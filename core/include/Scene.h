@@ -35,6 +35,8 @@ namespace IASLib
 #define BAD_FILE        (DWORD)1
 #define WRONG_VERSION   (DWORD)2
 
+struct CHazeSource;
+
 class CScene
 {
     protected:
@@ -117,6 +119,7 @@ class CScene
             /// "scatter": halos round lights and the beams of spot lights),
             /// with shadow rays for the lights it can't see.
         CColor              ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector &oDirection, FLT nLength );
+        CColor              ScatteredFrom( CRay &oRay, const CHazeSource &oSource, const CVector &oOrigin, const CVector &oDirection, FLT nLength, int nStep );
             /// The numbers of the objects that may come within nDistance of
             /// oPoint (their bounding boxes do, by the tree), and every
             /// unbounded object (planes), in scene order.
