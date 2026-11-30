@@ -453,7 +453,7 @@ namespace RayEditor
                 Triangle( oMesh, p[ 0 ], p[ 1 ], p[ 2 ], q[ 0 ], q[ 1 ], q[ 2 ] );
             }
         }
-        else if ( strType == "mesh" || strType == "text" || strType == "extrusion" || strType == "sweep" )
+        else if ( strType == "mesh" || strType == "text" || strType == "extrusion" || strType == "sweep" || strType == "neon" )
         {
             CMesh *pMesh = dynamic_cast<CMesh *>( pObject );
 

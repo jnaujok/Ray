@@ -15,6 +15,7 @@
 #include "Matrix.h"
 #include "PixelSampler.h"
 #include "ColorModel.h"
+#include "Bloom.h"
 #include "Lens.h"
 
 #include <memory>
@@ -52,6 +53,9 @@ class CCamera : public CObjects
             // The brightest any one sample's red, green or blue may be before
             // the sampler averages it in; 0 doesn't clamp.
         FLT                             m_nClamp = 0.0;
+            // The glow round bright lights, spread once the image is traced
+            // (off unless "bloom" is given).
+        CBloom                          m_oBloom;
             // How light splits into colors in dispersive glass and a
             // chromatic lens: into red, green and blue, or into single
             // wavelengths (see Spectrum.h).
@@ -168,6 +172,9 @@ class CCamera : public CObjects
             // 2 keeps it to its share, at the cost of a little of the
             // brightest highlights.
         FLT         GetClamp( void ) const { return m_nClamp; }
+            // The bloom ("bloom" in JSON; see Bloom.h): off by default.
+        const CBloom &GetBloom( void ) const { return m_oBloom; }
+        void        SetBloom( const CBloom &oBloom ) { m_oBloom = oBloom; }
         void        SetClamp( FLT nClamp ) { m_nClamp = nClamp; }
             // Whether dispersion is traced wavelength by wavelength
             // ("dispersion": "spectral") rather than in red, green and blue.

@@ -180,9 +180,18 @@ const TORTURE = [
   { v: "0.20.1", src: "images/a0.20.1-torture.jpg", note: "Stopped down to f/8 and refocused, so everything from the front row to the mirror is sharp; a true gold torus from the new metal material; rendered with the tuned adaptive sampler at under a third of the cost." },
   { v: "0.21",  src: "images/a0.21-torture.jpg",  note: "Smoother bounce light in shadow, from four times the rays where a point sits inside an object's bounds; frames finish 30% sooner on 16 threads." },
   { v: "0.21.6", src: "images/a0.21.6-torture.jpg", note: "The lump of regolith at the front right is mottled by a combine of two noise layers, studded with pebbles and rough (Oren-Nayar)." },
+  { v: "0.22",  src: "images/a0.22-torture.jpg",  note: "A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.22", date: "2026-11-30",
+    summary: "Things glow. A glow material lets any object give off light of its own and, with samples, light the scene as a light of its own shape, its shadow rays aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces by multiple importance sampling), with soft shadows and the falloff of a real lamp. Neon tubes are a new object, a glowing sweep that lights the scene as a line of light. Haze scatters the light of lamps and glowing things into halos and beams (single scattering, Henyey-Greenstein, equiangular sampling), and the camera can bloom, spreading the brightest light into a soft glow on the film.",
+    shots: [
+      { src: "../images/changelog/glow-halos-bloom.png", wide: true, title: "A neon street at night",
+        cap: "The new glow test: neon, glowing letters and a lamp's ball light a wet street. Left the glow alone, right with the mist's halos and bloom." },
+      { src: "../images/changelog/glow-torture-test.png", wide: true, title: "The torture test's reference render",
+        cap: "Before and after at twice its size: the neon wave above the RAY letters and the lantern on the checker column." },
+    ] },
   { v: "2026-alpha-0.21.6", date: "2026-11-22",
     summary: "Color for the Moon: the ground of Tranquility Base takes its albedo from the LROC NAC orthoimage of the site, the sunlight's shading divided out with the DTM (the orthoimage's sun fitted at 23\u00b0 in the west), the LM and its shadow painted over, mottled by noise at 2 m, 20 cm and 1.5 cm and roughened by pebbles, in Mare Tranquillitatis' warm gray. Ray gains a combine texture (multiply or add textures) and an optional Oren-Nayar term for regolith. AS11-40-5927 and its baked surroundings are rendered again on it, the sunlit ground still on the frame's brightness at f/11 and 1/250 s.",
     shots: [
@@ -494,7 +503,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.22", what: "Glowing objects like neon lights: any shape as a light source, neon tubes, halos in haze, and bloom", state: "Planned" },
 ];
 
 const el = (tag, props = {}, kids = []) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };

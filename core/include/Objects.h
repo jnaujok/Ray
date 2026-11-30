@@ -146,6 +146,26 @@ class CObjects
             // Whether this and pOther are the same surface: the same object,
             // or stand-ins for the same face of a mesh.
         virtual BOOL        SameSurface( const CObjects *pOther ) const { return ( pOther == this ) ? TRUE : FALSE; }
+            // A direction from oFrom toward the object, for the light of a
+            // glowing object (see GlowMaterial.h), picked by the point (nU,
+            // nV) of the unit square: nWeight is the solid angle it stands
+            // for (one over the chance of picking it, per unit of solid
+            // angle), and a ray along it nReach long surely gets past the
+            // object's near side. FALSE if there is none (an unbounded
+            // object; a point inside a tube). The default aims evenly over
+            // the cone the object's bounding sphere fills (every direction
+            // from inside it); shapes that can aim better override it.
+        virtual BOOL        AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
+            // The solid angle a direction AimAt picked stands for, now that
+            // its ray met the object first at oHit: nWeight, as AimAt gave
+            // it, unless the object weighs a direction by where it lands (a
+            // mesh mixes two ways of aiming); 0 if it doesn't count.
+        virtual FLT         AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
+                            { (void)oFrom; (void)oDirection; (void)oHit; return nWeight; }
+            // How many shadow rays the object lights the scene with as a
+            // glowing object: the most any of its materials asks for (a glow
+            // material's samples); 0 if it doesn't light the scene directly.
+        int                 GlowSamples( void );
         CMaterialList      &GetMaterials( void ) { return m_oMaterials; }
         virtual CColor      Shade( CLight *pLight, CVector &oIntersect ) { CColor oTemp( 0, 0, 0 ); return oTemp; }
         virtual CColor      Shade( CScene &oScene, CRay &oRay, CVector &oIntersect ) { CColor oTemp( 0, 0, 0 ); return oTemp; }
@@ -156,10 +176,18 @@ class CObjects
         void                BumpToJson( IASLib::CObjectNode &oNode ) const;
         BOOL                BumpFromJson( const IASLib::CJsonNode &oNode );
     protected:
+            // AimAt for a ball of nRadius about oCenter: evenly over the cone
+            // it fills, or every direction from inside it.
+        static BOOL         AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,
+                                       CVector &oDirection, FLT &nWeight, FLT &nReach );
         CColor              BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal );
             // Adds what an area light (nLight in the scene) gives the point.
         void                AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
                                             int nLight, CColor &oReturn );
+            // Adds what the glowing object pGlowing (the nGlowing'th of the
+            // scene's, see CScene::GetGlowing) gives the point.
+        void                GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CObjects *pGlowing,
+                                       int nGlowing, CColor &oReturn );
             // Adds the light the environment gives the point (when it has
             // samples), from directions over the half of the sky above it.
         void                EnvironmentShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal,

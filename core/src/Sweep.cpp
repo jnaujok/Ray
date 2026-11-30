@@ -135,6 +135,12 @@ BOOL CSweep::Build( std::string &strError )
 
     size_t nRings = aoAt.size();
 
+    m_aoSpine.clear();
+    for ( size_t i = 0; i < nRings; i++ )
+        m_aoSpine.push_back( CVector( aoAt[ i ].x, aoAt[ i ].y, aoAt[ i ].z ) );
+    if ( m_bClosedPath && nRings > 0 )
+        m_aoSpine.push_back( m_aoSpine[ 0 ] );
+
     for ( size_t i = 1; i < nRings; i++ )
     {
         if ( ( aoAt[ i ] - aoAt[ i - 1 ] ).Length() <= 0.0 )
@@ -387,5 +393,138 @@ BOOL CSweep::FromJson( const IASLib::CJsonNode &oNode )
 
     if ( ! Build( strError ) )
         return RayJson::Fail( "the sweep " + strError );
+    return TRUE;
+}
+
+BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )
+{
+    if ( m_bOutline || m_aoSpine.size() < 2 )
+        return CMesh::AimAt( oFrom, nU, nV, oDirection, nWeight, nReach );
+
+        // Each piece of the middle line's share: about the angle it fills
+        // seen from oFrom (its sine, cheaper than the angle and as good a
+        // guide while it is small; the angle itself past a right angle).
+        // The chosen piece's own angle is worked out exactly, and the weight
+        // undoes the difference, so the guide changes only the noise.
+    size_t  nPieces = m_aoSpine.size() - 1;
+    FLT     nTotal = 0.0;
+    CVector oAt( oFrom );
+    double  dX = (double)oAt.GetX();
+    double  dY = (double)oAt.GetY();
+    double  dZ = (double)oAt.GetZ();
+
+    m_anAimShare.resize( nPieces );
+
+    CVector oFirst( m_aoSpine[ 0 ] );
+    double  dAX = (double)oFirst.GetX() - dX;
+    double  dAY = (double)oFirst.GetY() - dY;
+    double  dAZ = (double)oFirst.GetZ() - dZ;
+    double  dALength = sqrt( ( dAX * dAX ) + ( dAY * dAY ) + ( dAZ * dAZ ) );
+
+    for ( size_t i = 0; i < nPieces; i++ )
+    {
+        CVector oNext( m_aoSpine[ i + 1 ] );
+        double  dBX = (double)oNext.GetX() - dX;
+        double  dBY = (double)oNext.GetY() - dY;
+        double  dBZ = (double)oNext.GetZ() - dZ;
+        double  dBLength = sqrt( ( dBX * dBX ) + ( dBY * dBY ) + ( dBZ * dBZ ) );
+        double  dCX = ( dAY * dBZ ) - ( dAZ * dBY );
+        double  dCY = ( dAZ * dBX ) - ( dAX * dBZ );
+        double  dCZ = ( dAX * dBY ) - ( dAY * dBX );
+        double  dSin = sqrt( ( dCX * dCX ) + ( dCY * dCY ) + ( dCZ * dCZ ) );
+        double  dCos = ( dAX * dBX ) + ( dAY * dBY ) + ( dAZ * dBZ );
+        double  dLengths = dALength * dBLength;
+        FLT     nShare = 0.0;
+
+        if ( dLengths > 0.0 )
+            nShare = ( dCos > 0.0 ) ? (FLT)( dSin / dLengths ) : (FLT)atan2( dSin, dCos );
+        m_anAimShare[ i ] = nShare;
+        nTotal = nTotal + nShare;
+        dAX = dBX;
+        dAY = dBY;
+        dAZ = dBZ;
+        dALength = dBLength;
+    }
+    if ( ! ( nTotal > 0.0 ) )
+        return FALSE;
+
+        // The piece, then the place along it, from nU.
+    FLT     nPick = nU * nTotal;
+    size_t  nPiece = 0;
+
+    while ( nPiece + 1 < nPieces && nPick >= m_anAimShare[ nPiece ] )
+    {
+        nPick = nPick - m_anAimShare[ nPiece ];
+        nPiece++;
+    }
+    if ( ! ( m_anAimShare[ nPiece ] > 0.0 ) )
+        return FALSE;
+
+    FLT     nPart = nPick / m_anAimShare[ nPiece ];
+    CVector oStart( m_aoSpine[ nPiece ] );
+    CVector oLine( m_aoSpine[ nPiece + 1 ] - oStart );
+    FLT     nLength = oLine.Magnitude();
+
+    if ( nPart > 1.0 )
+        nPart = 1.0;
+    if ( ! ( nLength > 0.0 ) )
+        return FALSE;
+    oLine = oLine * ( 1.0 / nLength );
+
+    CVector oToStart( oAt - oStart );
+    FLT     nFoot = oToStart.Dot( oLine );          // where along the line oFrom is nearest
+    CVector oToFoot( oLine * nFoot );
+    CVector oFootAt( oStart + oToFoot );
+    CVector oAcross( oAt - oFootAt );
+    FLT     nNearest = oAcross.Magnitude();
+    FLT     nAlong;
+    FLT     nAngle = 0.0;           // the piece's own angle, seen from oFrom
+
+    if ( nNearest > 1e-12 * ( 1.0 + nLength ) )
+    {
+            // Even by angle along the piece (equiangular).
+        FLT nAngleA = (FLT)atan2( (double)( - nFoot ), (double)nNearest );
+        FLT nAngleB = (FLT)atan2( (double)( nLength - nFoot ), (double)nNearest );
+
+        nAngle = nAngleB - nAngleA;
+        nAlong = nFoot + ( nNearest * (FLT)tan( (double)( nAngleA + ( nPart * nAngle ) ) ) );
+    }
+    else
+        return FALSE;
+    if ( nAlong < 0.0 )
+        nAlong = 0.0;
+    if ( nAlong > nLength )
+        nAlong = nLength;
+
+    CVector oToMiddleFromStart( oLine * nAlong );
+    CVector oMiddle( oStart + oToMiddleFromStart );
+    CVector oToMiddle( oMiddle - oAt );
+    FLT     nDistance = oToMiddle.Magnitude();
+
+    if ( ! ( nDistance > m_nRadius ) )
+        return FALSE;
+
+        // Across the tube, square to its line and to the line of sight,
+        // within the faceted tube's inner radius so the ray meets it.
+    CVector oSide( oLine.Cross( oToMiddle ) );
+    FLT     nSide = oSide.Magnitude();
+    FLT     nInner = m_nRadius * (FLT)cos( PI / (double)m_nSegments ) * 0.98;
+    CVector oAim( oMiddle );
+
+    if ( nSide > 0.0 )
+    {
+        CVector oOffset( oSide * ( ( ( 2.0 * nV ) - 1.0 ) * nInner / nSide ) );
+
+        oAim = oMiddle + oOffset;
+    }
+    oDirection = oAim - oAt;
+    oDirection.Normalize();
+
+    FLT nHalfWidth = m_nRadius / nDistance;
+
+    if ( nHalfWidth > 1.0 )
+        nHalfWidth = 1.0;
+    nWeight = 2.0 * (FLT)asin( (double)nHalfWidth ) * nAngle * nTotal / m_anAimShare[ nPiece ];
+    nReach = ( ( nDistance + m_nRadius ) * 1.0001 ) + 1e-9;
     return TRUE;
 }

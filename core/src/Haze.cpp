@@ -11,6 +11,63 @@ m_oColor( 0.7, 0.75, 0.8 )
     m_nDensity = 0.0;
     m_nHeightFalloff = 0.0;
     m_nBaseHeight = 0.0;
+    m_nScatter = 0.0;
+    m_nAnisotropy = 0.0;
+    m_nSteps = 8;
+    m_nScatterDepth = 0;
+}
+
+FLT CHaze::DensityAt( const CVector &oPoint ) const
+{
+    if ( m_nDensity <= 0.0 )
+        return 0.0;
+    if ( m_nHeightFalloff <= 0.0 )
+        return m_nDensity;
+
+    CVector oAt( oPoint );
+    double  dLift = - (double)m_nHeightFalloff * ( (double)oAt.GetY() - (double)m_nBaseHeight );
+
+    if ( dLift > 700.0 )
+        dLift = 700.0;
+    return (FLT)( (double)m_nDensity * exp( dLift ) );
+}
+
+FLT CHaze::DistanceForDepth( const CVector &oOrigin, const CVector &oDirection, FLT nDepth ) const
+{
+    if ( ! ( nDepth > 0.0 ) )
+        return 0.0;
+    if ( m_nDensity <= 0.0 )
+        return (FLT)1e300;
+    if ( m_nHeightFalloff <= 0.0 )
+        return nDepth / m_nDensity;
+
+        // The inverse of OpticalDepth's closed form: depth( t ) =
+        // s ( 1 - exp( -r t ) ) / r, with s the density at the origin and r
+        // the falloff times the climb, so t = -log( 1 - depth r / s ) / r.
+    CVector oAlong( oDirection );
+    double  dStart = (double)DensityAt( oOrigin );
+    double  dRate = (double)m_nHeightFalloff * (double)oAlong.GetY();
+
+    if ( ! ( dStart > 0.0 ) )
+        return (FLT)1e300;
+    if ( ABS( dRate ) < 1e-12 )
+        return (FLT)( (double)nDepth / dStart );
+
+    double  dPart = (double)nDepth * dRate / dStart;
+
+    if ( dPart >= 1.0 )
+        return (FLT)1e300;              // climbing out of the haze before it gets that deep
+    return (FLT)( - log1p( - dPart ) / dRate );
+}
+
+FLT CHaze::Phase( FLT nCos ) const
+{
+    double dG = (double)m_nAnisotropy;
+    double dDenominator = 1.0 + ( dG * dG ) - ( 2.0 * dG * (double)nCos );
+
+    if ( dG == 0.0 )
+        return (FLT)( 1.0 / ( 4.0 * PI ) );
+    return (FLT)( ( 1.0 - ( dG * dG ) ) / ( 4.0 * PI * dDenominator * sqrt( dDenominator ) ) );
 }
 
 FLT CHaze::OpticalDepth( const CVector &oOrigin, const CVector &oDirection, FLT nLength ) const
@@ -70,11 +127,22 @@ void CHaze::ToJson( IASLib::CObjectNode &oNode ) const
         RayJson::PutNumber( oNode, "heightFalloff", m_nHeightFalloff );
         RayJson::PutNumber( oNode, "baseHeight", m_nBaseHeight );
     }
+    if ( m_nScatter > 0.0 )
+    {
+        RayJson::PutNumber( oNode, "scatter", m_nScatter );
+        if ( m_nAnisotropy != 0.0 )
+            RayJson::PutNumber( oNode, "anisotropy", m_nAnisotropy );
+        if ( m_nSteps != 8 )
+            oNode.put( "steps", m_nSteps );
+        if ( m_nScatterDepth > 0 )
+            oNode.put( "depth", m_nScatterDepth );
+    }
 }
 
 BOOL CHaze::FromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrFields[] = { "color", "density", "heightFalloff", "baseHeight", NULL };
+    static const char *const astrFields[] = { "color", "density", "heightFalloff", "baseHeight", "scatter", "anisotropy", "steps",
+                                              "depth", NULL };
 
     if ( ! oNode.isObject() )
         return RayJson::Fail( "must be an object" );
@@ -82,8 +150,16 @@ BOOL CHaze::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetColor( oNode, "color", m_oColor, FALSE ) ||
          ! RayJson::GetNumber( oNode, "density", m_nDensity, TRUE ) ||
          ! RayJson::GetNumber( oNode, "heightFalloff", m_nHeightFalloff, FALSE ) ||
-         ! RayJson::GetNumber( oNode, "baseHeight", m_nBaseHeight, FALSE ) )
+         ! RayJson::GetNumber( oNode, "baseHeight", m_nBaseHeight, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "scatter", m_nScatter, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "anisotropy", m_nAnisotropy, FALSE ) ||
+         ! RayJson::GetInt( oNode, "steps", m_nSteps, 1, 256, FALSE ) ||
+         ! RayJson::GetInt( oNode, "depth", m_nScatterDepth, 0, 1000, FALSE ) )
         return FALSE;
+    if ( ! ( m_nScatter >= 0.0 && m_nScatter <= 1.0 ) )
+        return RayJson::Fail( "scatter must be from 0 to 1" );
+    if ( ! ( m_nAnisotropy >= -0.95 && m_nAnisotropy <= 0.95 ) )
+        return RayJson::Fail( "anisotropy must be from -0.95 to 0.95" );
     if ( ! ( m_nDensity >= 0.0 ) || m_nDensity > 1e6 )
         return RayJson::Fail( "density must be from 0 to 1000000" );
     if ( ! ( m_nHeightFalloff >= 0.0 ) || m_nHeightFalloff > 1e6 )

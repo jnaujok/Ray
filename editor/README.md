@@ -71,7 +71,7 @@ properties on the right.
   `raythrower`. Moving the view or changing the scene stops it (or press Esc). **Save Render as
   PNG** saves the finished image.
 - **Edit:** undo and redo (every change, back to the last open), add objects (sphere, box, plane,
-  cylinder, cone, triangle, torus, disc, annulus, paraboloid, hyperboloid, superquadric, rounded box)
+  cylinder, cone, triangle, torus, disc, annulus, paraboloid, hyperboloid, superquadric, rounded box, implicit, blob, fractal, neon tube)
   and lights (point, spot, directional, sphere, rectangle), add a sky,
   duplicate and delete.
 - **File:** new, open (scene archives and JSON), save (a `.ray` archive with every file the scene

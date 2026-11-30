@@ -162,9 +162,20 @@ with a slider comparing any two versions).
 
   <img src="docs/images/tests/bounce_test.png" alt="A white box room with a red left wall and a green right wall, a white block and ball, the walls' colors bleeding onto them" width="320">
 - **Haze:** an atmosphere (`haze`) that far things fade into and that dims light on its way to a
-  surface, the same everywhere or thinning with height into ground mist.
+  surface, the same everywhere or thinning with height into ground mist. With `scatter` it also
+  catches light on the way (single scattering, forward-leaning by `anisotropy`): halos round lamps
+  and glowing things, beams through the mist, shadows that cut through it.
 
   <img src="docs/images/tests/haze_test.png" alt="An avenue of colored columns and balls fading into ground mist under a blue sky" width="320">
+- **Glowing objects:** any object can wear a `glow` material and give off light of its own, a lit
+  panel or a glowing letter, whatever lights the scene. With `samples` it becomes a light: shadow
+  rays are aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces), so a glowing
+  shape of any form lights the scene as itself, falls off with distance as a real lamp does and
+  casts soft shadows. A `neon` tube is a sweep along a path that glows, brightest down its middle,
+  and lights the scene as a line of light. The camera's `bloom` spreads the brightest light into a
+  soft glow round it on the film.
+
+  <img src="docs/images/glow.png" alt="A night street: a blue neon ring round a yellow neon bolt and glowing pink letters RAY on a brick wall, a lamp's glowing ball on a post, a box and a mirror ball on a wet floor, halos in the mist and bloom round the lights" width="320">
 - **Materials:** ambient, diffuse, specular, reflective, and transparent, mixed per object by
   influence. Transparent materials can absorb light by how far it travels inside (Beer–Lambert),
   so thick glass is deeper in color than thin, and a glass ball darker through its middle than at
@@ -567,8 +578,9 @@ and a purple cluster of metaballs), mirrors, glass
 pips (constructive solid geometry), textures and presets (a walnut mirror frame, a malachite cone), a brushed
 gold tube, soft shadows from a sphere light, a rectangle light, a spot light with a Fresnel beam
 that projects dappled caustics onto the teapot, and a low sun under drifting cloud shadows (its intensity a noise texture), and an
-HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, and a
-light haze, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
+HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, a
+light haze that catches the lights as halos, a cyan neon wave over the mirror frame and a glowing
+lantern on the checkered pillar that light the scene, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
 dispersion) and clamped at 1.5. With the scene's own 5×5 stratified sampler (25 rays a pixel), its
 full 1024×768 takes about eight and a half minutes on an idle 16-core machine with a Release build:
 
@@ -606,7 +618,7 @@ Seven rays in ten are shadow rays: every point shaded casts one at each of the s
 included, whether or not the light reaches it (a point outside the spot's cone still asks), which
 is where the next optimizations should look.
 
-<img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top under an HDR sky in a light haze, through a real lens" width="720">
+<img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, under an HDR sky in a light haze, through a real lens" width="720">
 
 **Bring in a model**: name an STL or OBJ file in a mesh, and place it (here a printable model,
 which stands on z, turned to stand on y, 2 units across, on the floor):
@@ -701,7 +713,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, and a torture test of all of them through a real lens).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, and a torture test of all of them through a real lens).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -776,7 +788,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td><td align="center"><img src="docs/images/tests/as11_40_5903_test.png" alt="render_as11_40_5903" width="192"><br><code>render_as11_40_5903</code></td><td align="center"><img src="docs/images/tests/blend_test.png" alt="render_blend" width="260"><br><code>render_blend</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -863,7 +875,7 @@ and boxes, solid marble, wood and stone textures, glass that absorbs by thicknes
 and brushed mirrors, area lights with soft shadows, bump and normal maps, PNG textures, spot and
 directional lights, environment maps with image-based lighting, constructive solid geometry,
 dispersive glass with spectral dispersion, STL and OBJ model files with printed layer lines and
-lean, shared meshes, light bounced between surfaces, haze, a library of natural material presets,
+lean, shared meshes, light bounced between surfaces, haze that scatters light into halos, glowing objects and neon tubes that light the scene, bloom, a library of natural material presets,
 beam profiles, attenuation and projected light filters, texture maps for every material and
 light setting, textures inside glass, tori, discs, quadrics, superquadrics and rounded boxes, 3D text
 from TrueType fonts, Bézier patches and B-spline and NURBS surfaces traced exactly, solids turned on a lathe, extrusions
@@ -883,7 +895,8 @@ UVs, the LM-5 Eagle as Ray's own model, and a recreation of AS11-40-5927. 2026-a
 an equirectangular panorama camera, terrain meshes from digital terrain models, and puts
 AS11-40-5927 on the real ground of Tranquility Base, its view solved and exposed as it was shot.
 2026-alpha-0.21.6 colors that ground with the albedo of the LROC orthoimage, its shading divided
-out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith.
+out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith. 2026-alpha-0.22 makes things glow: any object can be a light of its own shape, with
+neon tubes, halos in scattering haze and bloom.
 
 ## Changelog
 

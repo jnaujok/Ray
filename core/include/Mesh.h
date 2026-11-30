@@ -187,6 +187,10 @@ class CMesh : public CObjects
             // keeps pointers to while it works out its own hit.
         std::vector<std::unique_ptr<CTriangle>> m_apLeafFaces;
         std::vector<int>        m_anLeafFace;       // which face each of those is
+            // The faces' areas added up in order, for aiming at the mesh
+            // when it glows (built when first needed).
+        std::vector<FLT>        m_anAreaSum;
+        void                    SumAreas( void );
 
             // A stand-in triangle for face nFace (for shading and the like).
         CTriangle              *MakeFace( int nFace );
@@ -263,6 +267,17 @@ class CMesh : public CObjects
             /// Stops at the first face the ray hits.
         virtual BOOL            Occludes( CRay &oRay, CObjects *pIgnore );
         virtual BOOL            GetBounds( CVector &oMinimum, CVector &oMaximum );
+            /// A glowing mesh is aimed at two ways, half its directions each:
+            /// over the cone its bounding sphere fills (good from afar), and
+            /// toward points spread evenly over its faces by area (good up
+            /// close, where the cone is mostly empty: a wall behind glowing
+            /// letters). Each direction is weighed by the chance either way
+            /// had of picking it (one-sample multiple importance sampling,
+            /// balance heuristic: Veach and Guibas, 1995), so it counts only
+            /// what it should; a point on a face hidden behind another face
+            /// counts for nothing.
+        virtual BOOL            AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
+        virtual FLT             AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight );
             // The face its last Intersect hit. A mesh is taken to be closed
             // (a csg needs it to be; a mesh with holes gives wrong results).
         virtual CObjects       *HitPart( BOOL &bFlip );

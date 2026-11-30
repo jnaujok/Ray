@@ -48,6 +48,7 @@ CRay::CRay( void )
     m_nChannel = 0;
     m_nBounce = 0;
     m_bGather = FALSE;
+    m_bGlowOnly = FALSE;
 }
 
 CRay::CRay( const CRay &oRay )
@@ -75,6 +76,7 @@ CRay::CRay( const CRay &oRay )
     m_nChannel = oRay.m_nChannel;
     m_nBounce = oRay.m_nBounce;
     m_bGather = oRay.m_bGather;
+    m_bGlowOnly = oRay.m_bGlowOnly;
 }
 
 CRay::~CRay( void )
@@ -106,6 +108,7 @@ CRay &CRay::operator =( const CRay &oRay )
     m_nChannel = oRay.m_nChannel;
     m_nBounce = oRay.m_nBounce;
     m_bGather = oRay.m_bGather;
+    m_bGlowOnly = oRay.m_bGlowOnly;
 
     return *this;
 }
@@ -137,6 +140,7 @@ void CRay::CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX
     m_nChannel = 0;
     m_nBounce = 0;
     m_bGather = FALSE;
+    m_bGlowOnly = FALSE;
 }
 
     // The primary ray from the camera through the center of pixel (nX, nY),
@@ -200,6 +204,7 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
     m_nChannel = nChannel;
     m_nBounce = 0;
     m_bGather = FALSE;
+    m_bGlowOnly = FALSE;
 }
 
 void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInfluence, int nPixelX, int nPixelY )
@@ -225,6 +230,7 @@ void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInf
     m_nChannel = 0;
     m_nBounce = 0;
     m_bGather = FALSE;
+    m_bGlowOnly = FALSE;
 }
 
 void CRay::SetT( FLT nNewT )
@@ -258,6 +264,7 @@ void CRay::InheritSample( const CRay &oParent, uint64_t nBranch )
     m_nChannel = oParent.m_nChannel;
     m_nBounce = oParent.m_nBounce;
     m_bGather = FALSE;
+    m_bGlowOnly = FALSE;
     m_nSampleIndex = oParent.m_nSampleIndex;
     m_nSampleCount = oParent.m_nSampleCount;
 }

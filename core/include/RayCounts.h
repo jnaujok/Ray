@@ -2,10 +2,12 @@
 *   CRayCounts                                                           *
 *                                                                        *
 *   How many rays of each kind a render cast into the scene: camera      *
-*   rays, shadow rays (by the kind of light they test), bounce rays for  *
-*   indirect light, reflected and refracted rays (rough and dispersed    *
-*   ones included), and anything else. A ray stopped by the depth limit  *
-*   or the depth threshold before it is traced isn't counted.            *
+*   rays, shadow rays (by the kind of light they test; toward glowing    *
+*   objects; from the haze toward the lights it scatters), bounce rays   *
+*   for indirect light, reflected and refracted rays (rough and          *
+*   dispersed ones included), and anything else. A ray stopped by the    *
+*   depth limit or the depth threshold before it is traced isn't         *
+*   counted.                                                             *
 *                                                                        *
 *   Each task counts into its own copy of the scene (no locks or atomics *
 *   on the way), and sends a tile's counts with its pixels; the master   *
@@ -35,6 +37,8 @@ class CRayCounts
             SHADOW_AREA,        // toward sphere and rectangle lights
             SHADOW_SUN,         // toward directional lights
             SHADOW_SKY,         // toward the environment, for sky lighting
+            SHADOW_GLOW,        // toward glowing objects that light the scene (a glow material with samples)
+            SHADOW_HAZE,        // from points in the haze toward the lights it scatters (halos)
             INDIRECT,           // gathering bounced light
             REFLECTION,
             REFRACTION,
@@ -77,7 +81,7 @@ class CRayCounts
         uint64_t    Shadows( void ) const
         {
             return anCounts[ SHADOW_POINT ] + anCounts[ SHADOW_SPOT ] + anCounts[ SHADOW_AREA ] + anCounts[ SHADOW_SUN ] +
-                   anCounts[ SHADOW_SKY ];
+                   anCounts[ SHADOW_SKY ] + anCounts[ SHADOW_GLOW ] + anCounts[ SHADOW_HAZE ];
         }
 
         bool        operator==( const CRayCounts &oOther ) const { return memcmp( anCounts, oOther.anCounts, sizeof( anCounts ) ) == 0; }
@@ -87,7 +91,8 @@ class CRayCounts
         {
             static const char *const astrNames[ KINDS ] =
             {
-                "camera", "shadowPoint", "shadowSpot", "shadowArea", "shadowSun", "shadowSky", "indirect", "reflection",
+                "camera", "shadowPoint", "shadowSpot", "shadowArea", "shadowSun", "shadowSky", "shadowGlow", "shadowHaze",
+                "indirect", "reflection",
                 "refraction", "other"
             };
 

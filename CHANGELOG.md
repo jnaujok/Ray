@@ -10,6 +10,88 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.22] - 2026-11-30
+
+Things glow: any object can give off light of its own and, with `samples`, light the scene as a
+light of its own shape, with soft shadows; neon tubes are a new object; haze scatters light into
+halos and beams; and the camera can bloom. Every existing render is byte for byte the same but the
+torture test, which shows all four off (its `render_torture` reference changes), and the new
+`render_glow`. The wire version goes to 7 for two new kinds of shadow ray.
+
+![A night street lit by neon, glowing letters and a lamp, without and with the haze's halos and bloom](docs/images/changelog/glow-halos-bloom.png)
+
+`scenes/glow_test.ray` at 320×240. Left, the glow alone: the neon ring and bolt, the letters and
+the lamp's ball light the wall, the floor, the box and the mirror ball (their shadows are soft, the
+shape of what casts them). Right, as the scene is saved: the mist scatters their light into halos
+and the bloom spreads the brightest light round the tubes and the ball. Look at the lamp.
+
+### Added
+
+- **`glow` material** (`core/src/GlowMaterial.cpp`): a surface that gives off light, `color`
+  times `intensity` (both maps; intensity 0 to 1,000,000), seen whatever lights it, on any object.
+  `edge` (0 to 1) dims it toward the outline, as gas in a glass tube is brightest down the middle.
+  With `samples` (1 to 256) the object becomes a light: every surface is shaded from it directly
+  by that many shadow rays aimed at it, each taking the glow it meets, so a glowing shape of any
+  form lights the scene as itself and casts soft shadows. Its light is radiance: a glow filling
+  solid angle Ω gives a matte surface the light of a lamp of its color times Ω/π, so it weakens
+  with distance as a real lamp does. Bounce light no longer gathers what such an object already
+  gave directly. Without `samples` it lights the scene through bounced light only, as `ambient`
+  does.
+- **Aiming at a shape** (`CObjects::AimAt`, `AimWeight`): how a glowing object spreads its shadow
+  rays. Anything bounded takes the cone of its bounding ball; a sphere the exact cone it fills; a
+  round sweep or neon tube is sampled as a line light (a piece picked by the angle it fills, then
+  equiangular along it, then across its width); a mesh mixes its bounding cone with points on its
+  faces by area (one-sample multiple importance sampling, the balance heuristic), so a glowing
+  panel lights what is near it without noise. `format_test` checks a glowing ball against
+  (R/d)² face on and the cosine aside, a glowing cube against its form factor (within 3%), a tube
+  against the integral of a line light (within 2%), that what stands in the way shadows, and that
+  bounce light doesn't count a glow twice.
+- **`neon` object** (`core/src/Neon.cpp`): a glowing tube along a path, a round `sweep` that
+  wears its own `glow` (default neon red-orange, radius 0.03, 8 samples, edge 0.5) and lights the
+  scene as a line of light. It takes the sweep's `path`, `smooth`, `closed`, `segments`, `steps`
+  and `capped`, and the glow's `color`, `intensity`, `samples` and `edge`. `ray-editor` can add one.
+- **Light scattered by haze**: `haze` gains `scatter` (its albedo, 0 to 1; default 0, off),
+  `anisotropy` (the Henyey-Greenstein g, -0.95 to 0.95), `steps` (points along a ray, default 8)
+  and `depth` (how deep in mirrors and glass rays still gather it; default every ray). Along each
+  ray, light from every light and glowing object that reaches a point in the haze is scattered
+  toward the eye: halos round lamps, beams from spots, shadows through the mist. Points crowd
+  toward lights that fade and glowing objects (equiangular sampling) and follow the haze for
+  sunlight and lights that don't fade; in mist thinning with height they come from the closed-form
+  inverse of its optical depth. `format_test` checks the phase function sums to 1, the inverse,
+  sunlit haze against its exact value, a lamp's halo against the integral (within 1%), that a
+  shadowed path scatters nothing, round trips and refusals.
+- **Bloom** (`core/src/Bloom.cpp`): the camera's `bloom` (`strength`, `radius` as a share of the
+  image's width, `threshold`) spreads what each channel has above the threshold over a narrow and
+  a wide Gaussian (the film's spread, `CFilmColorModel::Spread`), keeping every bit of the light.
+  The master applies it to the whole image once it is traced, before the color model, so engines
+  and threads give the same bytes. `format_test` checks the energy, the spread, its symmetry, that
+  far pixels and an image below the threshold are untouched, the camera's round trip and copy, and
+  the refusals.
+- **Two kinds of shadow ray** counted apart: `shadowGlow` (at glowing objects) and `shadowHaze`
+  (from points in the haze to lights).
+- **`scenes/glow_test.ray`** and its tests: `render_glow` (160×120), `roundtrip_glow_test`,
+  `network_glow` (engines match threads byte for byte) and `ray_counts_glow` (and the same ray
+  counts).
+
+### Changed
+
+- **The torture test** gains a cyan neon wave over the mirror frame and a glowing box lantern on
+  the checker column, each a light with one shadow ray, haze that scatters a little (`scatter`
+  0.3, one step, the camera's rays and one mirror deep) and a touch of bloom. The 160×120
+  reference renders in 24 s on four cores, from 17 s. The reference render, README preview and
+  full-size image are regenerated. (The full-size image and its time follow in the next commit.)
+
+  ![The torture test's reference render before and after](docs/images/changelog/glow-torture-test.png)
+
+  The reference render at twice its size. Look above the RAY letters for the neon wave and its
+  light on the frame and the letters, and at the top of the checker column for the lantern.
+
+- **Wire version 7** (`RAY_WIRE_VERSION`): the pixels message carries the two new ray kinds.
+- `README.md`, `scenes/README.md` (the `glow` material, `neon`, the haze's new fields, `bloom`)
+  and `editor/README.md` describe them; `tests/reference/renders.tar.gz` gains `glow_test` and a
+  new `torture_test`, and the README's expected-output images are regenerated
+  (`tools/render_previews.py`).
+
 ## [2026-alpha-0.21.6] - 2026-11-22
 
 The ground of Tranquility Base gets its color: an albedo texture made from the LROC orthoimage of
