@@ -28,11 +28,7 @@
 *   (default 8), crowded toward the lamp (equiangular sampling: Kulla    *
 *   and Fajardo, 2012), each with a shadow ray; sunlight, and a lamp     *
 *   whose light doesn't fade with distance, is sampled by how much of it *
-*   the haze lets through. With "lights": "one" (the default) each step *
-*   is lit by one of them, picked half by how bright it looks from the   *
-*   ray and half evenly, its light divided by the chance of picking it,  *
-*   so a step costs one shadow ray however many lights there are;        *
-*   "lights": "all" lights every step by every one. "anisotropy"         * (-0.95 to 0.95;                  *
+*   the haze lets through. "anisotropy" (-0.95 to 0.95;                  *
 *   default 0, the same every way) is the Henyey-Greenstein g: above 0   *
 *   the haze sends the light on forward, as fog does, so a lamp's halo   *
 *   is brightest looking toward it. "depth" (default 0: every ray)       *
@@ -74,7 +70,6 @@ class CHaze
         FLT         m_nAnisotropy;
         int         m_nSteps;
         int         m_nScatterDepth;
-        BOOL        m_bEveryLight;
 
     public:
                     CHaze( void );
@@ -89,10 +84,6 @@ class CHaze
             /// How many bounces from the camera a ray may be and still have
             /// light scattered along it (0: any).
         int         GetScatterDepth( void ) const { return m_nScatterDepth; }
-            /// TRUE when every step is lit by every light ("lights": "all"),
-            /// FALSE when by one picked at random ("one", the default).
-        BOOL        GetEveryLight( void ) const { return m_bEveryLight; }
-        void        SetEveryLight( BOOL bEvery ) { m_bEveryLight = bEvery; }
 
             /// The density at a point.
         FLT         DensityAt( const CVector &oPoint ) const;

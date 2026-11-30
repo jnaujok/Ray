@@ -4,7 +4,6 @@
 #include "SceneJson.h"
 
 #include <math.h>
-#include <string>
 
 CHaze::CHaze( void ) :
 m_oColor( 0.7, 0.75, 0.8 )
@@ -16,7 +15,6 @@ m_oColor( 0.7, 0.75, 0.8 )
     m_nAnisotropy = 0.0;
     m_nSteps = 8;
     m_nScatterDepth = 0;
-    m_bEveryLight = FALSE;
 }
 
 FLT CHaze::DensityAt( const CVector &oPoint ) const
@@ -138,16 +136,13 @@ void CHaze::ToJson( IASLib::CObjectNode &oNode ) const
             oNode.put( "steps", m_nSteps );
         if ( m_nScatterDepth > 0 )
             oNode.put( "depth", m_nScatterDepth );
-        if ( m_bEveryLight )
-            oNode.put( "lights", "all" );
     }
 }
 
 BOOL CHaze::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "color", "density", "heightFalloff", "baseHeight", "scatter", "anisotropy", "steps",
-                                              "depth", "lights", NULL };
-    std::string strLights( m_bEveryLight ? "all" : "one" );
+                                              "depth", NULL };
 
     if ( ! oNode.isObject() )
         return RayJson::Fail( "must be an object" );
@@ -159,15 +154,8 @@ BOOL CHaze::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "scatter", m_nScatter, FALSE ) ||
          ! RayJson::GetNumber( oNode, "anisotropy", m_nAnisotropy, FALSE ) ||
          ! RayJson::GetInt( oNode, "steps", m_nSteps, 1, 256, FALSE ) ||
-         ! RayJson::GetInt( oNode, "depth", m_nScatterDepth, 0, 1000, FALSE ) ||
-         ! RayJson::GetString( oNode, "lights", strLights, FALSE ) )
+         ! RayJson::GetInt( oNode, "depth", m_nScatterDepth, 0, 1000, FALSE ) )
         return FALSE;
-    if ( strLights == "all" )
-        m_bEveryLight = TRUE;
-    else if ( strLights == "one" )
-        m_bEveryLight = FALSE;
-    else
-        return RayJson::Fail( "lights must be \"one\" or \"all\"" );
     if ( ! ( m_nScatter >= 0.0 && m_nScatter <= 1.0 ) )
         return RayJson::Fail( "scatter must be from 0 to 1" );
     if ( ! ( m_nAnisotropy >= -0.95 && m_nAnisotropy <= 0.95 ) )

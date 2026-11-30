@@ -517,26 +517,6 @@ CColor CScene::GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit )
     return pObject->Shade( *this, oGlow, oHit );
 }
 
-    // One light, or glowing object, lighting the haze along a ray: where its
-    // steps go along the ray, and how much it matters there.
-struct CHazeSource
-{
-        int         nSource;        // its index: lights first, then glowing objects
-        CLight     *pLight;
-        CObjects   *pGlowing;
-        FLT         nFirstU;
-        FLT         nFirstV;
-        FLT         nFirstA;
-        FLT         nFirstB;
-        BOOL        bSun;
-        FLT         nThrough;
-        FLT         nOffset;
-        FLT         nNearest;
-        FLT         nAngleA;
-        FLT         nAngleB;
-        FLT         nChance;        // of being picked for a step, with "lights": "one"
-};
-
 CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector &oDirection, FLT nLength )
 {
     CColor      oScattered( 0, 0, 0 );
@@ -546,47 +526,39 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
         return oScattered;
 
     int         nSteps = pHaze->GetSteps();
+    FLT         nScatter = pHaze->GetScatter();
     CVector     oStart( oOrigin );
     CVector     oAlong( oDirection );
     int         nLights = m_oLights.GetSize();
     const std::vector<int> &anGlowing = GetGlowing();
     int         nSources = nLights + (int)anGlowing.size();
-    std::vector<CHazeSource> aoSources;
-    FLT         nTotal = 0.0;
 
-    aoSources.reserve( (size_t)nSources );
     for ( int nSource = 0; nSource < nSources; nSource++ )
     {
-        CHazeSource oSource;
+        CLight     *pLight = ( nSource < nLights ) ? m_oLights[ nSource ] : NULL;
+        CObjects   *pGlowing = ( nSource < nLights ) ? NULL : m_oObjects[ anGlowing[ (size_t)( nSource - nLights ) ] ];
+        FLT         nFirstU;
+        FLT         nFirstV;
+        FLT         nFirstA;
+        FLT         nFirstB;
         CVector     oCenter;
-        FLT         nRadius = 0.0;
-
-        oSource.nSource = nSource;
-        oSource.pLight = ( nSource < nLights ) ? m_oLights[ nSource ] : NULL;
-        oSource.pGlowing = ( nSource < nLights ) ? NULL : m_oObjects[ anGlowing[ (size_t)( nSource - nLights ) ] ];
-        oSource.bSun = FALSE;
-        oSource.nThrough = 1.0;
-        oSource.nOffset = 0.0;
-        oSource.nNearest = 0.0;
-        oSource.nAngleA = 0.0;
-        oSource.nAngleB = 0.0;
-        oSource.nChance = 0.0;
+        BOOL        bSun = FALSE;
 
             // One point of the unit square picks where along the ray each
             // step falls, another the point of an area light (or the
             // direction toward a glowing object) it is lit from.
-        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + (uint64_t)nSource, oSource.nFirstU, oSource.nFirstV );
-        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + ( (uint64_t)nSource << 24 ) + 0x10000ULL, oSource.nFirstA, oSource.nFirstB );
+        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + (uint64_t)nSource, nFirstU, nFirstV );
+        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + ( (uint64_t)nSource << 24 ) + 0x10000ULL, nFirstA, nFirstB );
 
-        if ( oSource.pLight )
+        if ( pLight )
         {
             CVector oFrom( oStart );
-            CVector oToLight( oSource.pLight->ToLight( oFrom ) );
+            CVector oToLight( pLight->ToLight( oFrom ) );
 
                 // Sunlight, and a lamp whose light doesn't weaken with
                 // distance, light the haze the same far along the ray as
                 // near: their steps follow the light the haze lets through.
-            oSource.bSun = ( oToLight.Magnitude() >= RAY_FAR_AWAY * 0.5 || ! oSource.pLight->Fades() ) ? TRUE : FALSE;
+            bSun = ( oToLight.Magnitude() >= RAY_FAR_AWAY * 0.5 || ! pLight->Fades() ) ? TRUE : FALSE;
             oCenter = oStart + oToLight;
         }
         else
@@ -594,14 +566,12 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
             CVector oMinimum;
             CVector oMaximum;
 
-            if ( ! oSource.pGlowing->GetBounds( oMinimum, oMaximum ) )
+            if ( ! pGlowing->GetBounds( oMinimum, oMaximum ) )
                 continue;
 
             CVector oSum( oMinimum + oMaximum );
-            CVector oSpan( oMaximum - oMinimum );
 
             oCenter = oSum * 0.5;
-            nRadius = oSpan.Magnitude() * 0.5;
         }
 
             // Where along the ray each step goes, and one over the chance of
@@ -609,238 +579,151 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
             // the same all along, so its steps follow the light the haze lets
             // through; a fading lamp's, and a glowing object's, crowd toward
             // the place nearest it, evenly by the angle they make there.
-        FLT     nWeight;            // about how much light it scatters along the ray
+        FLT     nThrough = 1.0;
+        FLT     nOffset = 0.0;
+        FLT     nNearest = 0.0;
+        FLT     nAngleA = 0.0;
+        FLT     nAngleB = 0.0;
 
-        if ( oSource.bSun )
+        if ( bSun )
         {
-            oSource.nThrough = pHaze->Transmittance( oStart, oAlong, nLength );
-            if ( ! ( oSource.nThrough < 1.0 ) )
+            nThrough = pHaze->Transmittance( oStart, oAlong, nLength );
+            if ( ! ( nThrough < 1.0 ) )
                 continue;
-
-            CVector oFrom( oStart );
-            CVector oToLight( oSource.pLight->ToLight( oFrom ) );
-            CColor  oSeen( oSource.pLight->ShadeAt( oFrom, oToLight ) );
-
-            nWeight = ( ( oSeen.GetR() + oSeen.GetG() + oSeen.GetB() ) / 3.0 ) * ( 1.0 - oSource.nThrough );
         }
         else
         {
             CVector oToCenter( oCenter - oStart );
             CVector oFoot;
 
-            oSource.nOffset = oToCenter.Dot( oAlong );
-            CVector oToFoot( oAlong * oSource.nOffset );
+            nOffset = oToCenter.Dot( oAlong );
+            CVector oToFoot( oAlong * nOffset );
 
             oFoot = oStart + oToFoot;
 
             CVector oAcross( oCenter - oFoot );
 
-            oSource.nNearest = oAcross.Magnitude();
-            if ( oSource.nNearest < 1e-9 * ( 1.0 + oToCenter.Magnitude() ) )
-                oSource.nNearest = 1e-9 * ( 1.0 + oToCenter.Magnitude() );
-            oSource.nAngleA = (FLT)atan2( (double)( - oSource.nOffset ), (double)oSource.nNearest );
-            oSource.nAngleB = (FLT)atan2( (double)( nLength - oSource.nOffset ), (double)oSource.nNearest );
-            if ( ! ( oSource.nAngleB > oSource.nAngleA ) )
+            nNearest = oAcross.Magnitude();
+            if ( nNearest < 1e-9 * ( 1.0 + oToCenter.Magnitude() ) )
+                nNearest = 1e-9 * ( 1.0 + oToCenter.Magnitude() );
+            nAngleA = (FLT)atan2( (double)( - nOffset ), (double)nNearest );
+            nAngleB = (FLT)atan2( (double)( nLength - nOffset ), (double)nNearest );
+            if ( ! ( nAngleB > nAngleA ) )
                 continue;
+        }
 
-                // How bright it looks from the point of the ray nearest it,
-                // times the length of ray it lights about as brightly.
-            FLT     nAt = oSource.nOffset;
+        for ( int nStep = 0; nStep < nSteps; nStep++ )
+        {
+            FLT     nU;
+            FLT     nV;
+            FLT     nA;
+            FLT     nB;
+            FLT     nT;
+            FLT     nFactor;        // the haze's scattering there over the chance of the step being there
 
-            if ( nAt < 0.0 )
-                nAt = 0.0;
-            if ( nAt > nLength )
-                nAt = nLength;
-
-            CVector oToNear( oAlong * nAt );
-            CVector oNear( oStart + oToNear );
-            FLT     nNear = pHaze->DensityAt( oNear ) * oSource.nNearest * ( oSource.nAngleB - oSource.nAngleA );
-
-            if ( oSource.pLight )
+            RaySampling::Spread( nFirstU, nFirstV, nStep, nU, nV );
+            RaySampling::Spread( nFirstA, nFirstB, nStep, nA, nB );
+            (void)nV;
+            if ( bSun )
             {
-                CVector oFrom( oNear );
-                CVector oToLight( oSource.pLight->ToLight( oFrom ) );
-                CColor  oSeen( oSource.pLight->ShadeAt( oFrom, oToLight ) );
+                    // Picked by the share of the light let through: the
+                    // haze's scattering over that chance is the scatter
+                    // times all the haze holds back along the ray.
+                FLT nDepth = - (FLT)log( 1.0 - (double)( nU * ( 1.0 - nThrough ) ) );
 
-                nWeight = ( ( oSeen.GetR() + oSeen.GetG() + oSeen.GetB() ) / 3.0 ) * nNear;
+                nT = pHaze->DistanceForDepth( oStart, oAlong, nDepth );
+                if ( nT > nLength )
+                    nT = nLength;
+                nFactor = nScatter * ( 1.0 - nThrough );
             }
             else
             {
-                CVector oToObject( oCenter - oNear );
-                FLT     nDistance = oToObject.Magnitude();
-                FLT     nFills = ( nDistance > nRadius ) ? ( nRadius * nRadius ) / ( nDistance * nDistance ) : 1.0;
+                FLT     nAngle = nAngleA + ( nU * ( nAngleB - nAngleA ) );
+                FLT     nFromFoot = nNearest * (FLT)tan( (double)nAngle );
 
-                nWeight = nFills * nNear;
+                nT = nOffset + nFromFoot;
+                if ( nT < 0.0 )
+                    nT = 0.0;
+                if ( nT > nLength )
+                    nT = nLength;
+
+                CVector oStep( oAlong * nT );
+                CVector oAt( oStart + oStep );
+                FLT     nChance = nNearest / ( ( nAngleB - nAngleA ) * ( ( nNearest * nNearest ) + ( nFromFoot * nFromFoot ) ) );
+
+                nFactor = nScatter * pHaze->DensityAt( oAt ) * pHaze->Transmittance( oStart, oAlong, nT ) / nChance;
             }
-        }
-        if ( ! ( nWeight >= 0.0 ) || ! ( nWeight < 1e300 ) )
-            nWeight = 0.0;
-        oSource.nChance = nWeight;
-        nTotal = nTotal + nWeight;
-        aoSources.push_back( oSource );
-    }
-    if ( aoSources.empty() )
-        return oScattered;
+            if ( ! ( nFactor > 0.0 ) )
+                continue;
 
-    if ( pHaze->GetEveryLight() )
-    {
-        for ( size_t nAt = 0; nAt < aoSources.size(); nAt++ )
-            for ( int nStep = 0; nStep < nSteps; nStep++ )
-                oScattered = oScattered + ScatteredFrom( oRay, aoSources[ nAt ], oStart, oAlong, nLength, nStep );
-        return oScattered;
-    }
+            CVector oStep( oAlong * nT );
+            CVector oAt( oStart + oStep );
+            CVector oToLight;
+            CColor  oLight;
 
-        // One source a step: half the chance spread evenly, so none that
-        // lights the haze is ever left out, half by how bright each looks.
-    FLT     nEven = 0.5 / (FLT)aoSources.size();
-
-    for ( size_t nAt = 0; nAt < aoSources.size(); nAt++ )
-        aoSources[ nAt ].nChance = ( nTotal > 0.0 ) ? nEven + ( 0.5 * aoSources[ nAt ].nChance / nTotal ) : 2.0 * nEven;
-
-    FLT     nPickU;
-    FLT     nPickV;
-
-    oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + 0x20000ULL, nPickU, nPickV );
-    for ( int nStep = 0; nStep < nSteps; nStep++ )
-    {
-        FLT     nU;
-        FLT     nV;
-        FLT     nSum = 0.0;
-        size_t  nPick = aoSources.size() - 1;
-
-        RaySampling::Spread( nPickU, nPickV, nStep, nU, nV );
-        (void)nV;
-        for ( size_t nAt = 0; nAt < aoSources.size(); nAt++ )
-        {
-            nSum = nSum + aoSources[ nAt ].nChance;
-            if ( nU < nSum )
+            if ( pLight )
             {
-                nPick = nAt;
-                break;
+                CVector oFrom( oAt );
+                CVector oPoint;
+
+                if ( pLight->GetSampleCount() > 0 )
+                {
+                    if ( ! pLight->SampleAt( oFrom, nA, nB, oPoint ) )
+                        continue;
+                    oToLight = oPoint - oAt;
+                }
+                else
+                    oToLight = pLight->ToLight( oFrom );
+
+                CRay    oShadow;
+
+                oShadow.CreateRay( oToLight, oAt, 1.0, -1, -1 );
+                CountRay( CRayCounts::SHADOW_HAZE );
+                if ( Intersect( oShadow, NULL ) )
+                    continue;
+                oLight = pLight->ShadeAt( oAt, oToLight ) * LightThrough( oAt, oToLight );
             }
+            else
+            {
+                CVector oFrom( oAt );
+                CVector oAim;
+                FLT     nWeight;
+                FLT     nReach;
+
+                if ( ! pGlowing->AimAt( oFrom, nA, nB, oAim, nWeight, nReach ) )
+                    continue;
+
+                CVector     oReach( oAim * nReach );
+                CRay        oShadow;
+                CVector     oHit;
+
+                oShadow.CreateRay( oReach, oAt, 1.0, -1, -1 );
+                CountRay( CRayCounts::SHADOW_HAZE );
+                if ( ClosestHit( oShadow, oHit, NULL ) != pGlowing )
+                    continue;
+                nWeight = pGlowing->AimWeight( oAt, oAim, oHit, nWeight );
+                if ( ! ( nWeight > 0.0 ) )
+                    continue;
+                oToLight = oHit - oAt;
+                oLight = GlowAt( oShadow, pGlowing, oHit ) * ( nWeight / PI ) * LightThrough( oAt, oToLight );
+            }
+
+            CVector oUnit( oToLight );
+            FLT     nDistance = oUnit.Magnitude();
+
+            if ( ! ( nDistance > 0.0 ) )
+                continue;
+            oUnit = oUnit * ( 1.0 / nDistance );
+
+                // A lamp of color c lights the haze as it would a matte white
+                // surface facing it, which sends on c: the haze sends on pi c
+                // times the phase function.
+            FLT nPhase = pHaze->Phase( oUnit.Dot( oAlong ) );
+
+            oScattered = oScattered + ( oLight * ( nFactor * nPhase * PI / (FLT)nSteps ) );
         }
-        oScattered = oScattered + ( ScatteredFrom( oRay, aoSources[ nPick ], oStart, oAlong, nLength, nStep ) * ( 1.0 / aoSources[ nPick ].nChance ) );
     }
     return oScattered;
-}
-
-CColor CScene::ScatteredFrom( CRay &oRay, const CHazeSource &oSource, const CVector &oOrigin, const CVector &oDirection, FLT nLength, int nStep )
-{
-    const CHaze *pHaze = m_pHaze.get();
-    int         nSteps = pHaze->GetSteps();
-    FLT         nScatter = pHaze->GetScatter();
-    CVector     oStart( oOrigin );
-    CVector     oAlong( oDirection );
-    CLight     *pLight = oSource.pLight;
-    CObjects   *pGlowing = oSource.pGlowing;
-    FLT         nU;
-    FLT         nV;
-    FLT         nA;
-    FLT         nB;
-    FLT         nT;
-    FLT         nFactor;        // the haze's scattering there over the chance of the step being there
-
-    RaySampling::Spread( oSource.nFirstU, oSource.nFirstV, nStep, nU, nV );
-    RaySampling::Spread( oSource.nFirstA, oSource.nFirstB, nStep, nA, nB );
-    (void)nV;
-    if ( oSource.bSun )
-    {
-            // Picked by the share of the light let through: the
-            // haze's scattering over that chance is the scatter
-            // times all the haze holds back along the ray.
-        FLT nDepth = - (FLT)log( 1.0 - (double)( nU * ( 1.0 - oSource.nThrough ) ) );
-
-        nT = pHaze->DistanceForDepth( oStart, oAlong, nDepth );
-        if ( nT > nLength )
-            nT = nLength;
-        nFactor = nScatter * ( 1.0 - oSource.nThrough );
-    }
-    else
-    {
-        FLT     nAngle = oSource.nAngleA + ( nU * ( oSource.nAngleB - oSource.nAngleA ) );
-        FLT     nFromFoot = oSource.nNearest * (FLT)tan( (double)nAngle );
-
-        nT = oSource.nOffset + nFromFoot;
-        if ( nT < 0.0 )
-            nT = 0.0;
-        if ( nT > nLength )
-            nT = nLength;
-
-        CVector oStep( oAlong * nT );
-        CVector oAt( oStart + oStep );
-        FLT     nChance = oSource.nNearest / ( ( oSource.nAngleB - oSource.nAngleA ) *
-                                               ( ( oSource.nNearest * oSource.nNearest ) + ( nFromFoot * nFromFoot ) ) );
-
-        nFactor = nScatter * pHaze->DensityAt( oAt ) * pHaze->Transmittance( oStart, oAlong, nT ) / nChance;
-    }
-    if ( ! ( nFactor > 0.0 ) )
-        return CColor( 0, 0, 0 );
-
-    CVector oStep( oAlong * nT );
-    CVector oAt( oStart + oStep );
-    CVector oToLight;
-    CColor  oLight;
-
-    if ( pLight )
-    {
-        CVector oFrom( oAt );
-        CVector oPoint;
-
-        if ( pLight->GetSampleCount() > 0 )
-        {
-            if ( ! pLight->SampleAt( oFrom, nA, nB, oPoint ) )
-                return CColor( 0, 0, 0 );
-            oToLight = oPoint - oAt;
-        }
-        else
-            oToLight = pLight->ToLight( oFrom );
-
-        CRay    oShadow;
-
-        oShadow.CreateRay( oToLight, oAt, 1.0, -1, -1 );
-        CountRay( CRayCounts::SHADOW_HAZE );
-        if ( Intersect( oShadow, NULL ) )
-            return CColor( 0, 0, 0 );
-        oLight = pLight->ShadeAt( oAt, oToLight ) * LightThrough( oAt, oToLight );
-    }
-    else
-    {
-        CVector oFrom( oAt );
-        CVector oAim;
-        FLT     nWeight;
-        FLT     nReach;
-
-        if ( ! pGlowing->AimAt( oFrom, nA, nB, oAim, nWeight, nReach ) )
-            return CColor( 0, 0, 0 );
-
-        CVector     oReach( oAim * nReach );
-        CRay        oShadow;
-        CVector     oHit;
-
-        oShadow.CreateRay( oReach, oAt, 1.0, -1, -1 );
-        CountRay( CRayCounts::SHADOW_HAZE );
-        if ( ClosestHit( oShadow, oHit, NULL ) != pGlowing )
-            return CColor( 0, 0, 0 );
-        nWeight = pGlowing->AimWeight( oAt, oAim, oHit, nWeight );
-        if ( ! ( nWeight > 0.0 ) )
-            return CColor( 0, 0, 0 );
-        oToLight = oHit - oAt;
-        oLight = GlowAt( oShadow, pGlowing, oHit ) * ( nWeight / PI ) * LightThrough( oAt, oToLight );
-    }
-
-    CVector oUnit( oToLight );
-    FLT     nDistance = oUnit.Magnitude();
-
-    if ( ! ( nDistance > 0.0 ) )
-        return CColor( 0, 0, 0 );
-    oUnit = oUnit * ( 1.0 / nDistance );
-
-        // A lamp of color c lights the haze as it would a matte white
-        // surface facing it, which sends on c: the haze sends on pi c
-        // times the phase function.
-    FLT nPhase = pHaze->Phase( oUnit.Dot( oAlong ) );
-
-    return oLight * ( nFactor * nPhase * PI / (FLT)nSteps );
 }
 
 
