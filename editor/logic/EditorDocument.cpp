@@ -378,7 +378,7 @@ namespace RayEditor
     std::vector<std::string> CEditorDocument::ObjectTypes( void )
     {
         return { "sphere", "box", "plane", "cylinder", "cone", "triangle", "torus", "disc", "annulus", "paraboloid", "hyperboloid",
-                 "superquadric", "roundedBox", "implicit", "blob", "fractal" };
+                 "superquadric", "roundedBox", "implicit", "blob", "fractal", "neon" };
     }
 
     std::vector<std::string> CEditorDocument::LightTypes( void )
@@ -423,6 +423,10 @@ namespace RayEditor
                                 "{ \"center\": [0.5, 1.0, 0.0], \"radius\": 1.2 } ], " ) + MATERIALS;
         if ( strType == "fractal" )
             return std::string( "{ \"type\": \"fractal\", \"center\": [0.0, 1.0, 0.0], \"kind\": \"menger\", " ) + MATERIALS;
+
+        if ( strType == "neon" )
+            return "{ \"type\": \"neon\", \"path\": [[-1.0, 1.0, 0.0], [-0.5, 1.6, 0.0], [0.0, 1.0, 0.0], [0.5, 1.6, 0.0], [1.0, 1.0, 0.0]], "
+                   "\"radius\": 0.04, \"color\": [1.0, 0.25, 0.1], \"intensity\": 2.0, \"samples\": 4 }";
 
         strList = "lights";
         if ( strType == "point" )

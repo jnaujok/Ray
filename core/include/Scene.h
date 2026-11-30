@@ -67,6 +67,7 @@ class CScene
         std::vector<int>        m_anTreeObjects;    // object numbers, grouped by leaf
         std::vector<int>        m_anUnbounded;      // object numbers
         std::vector<FLT>        m_anObjectBounds;   // min x, y, z, max x, y, z for each object
+        std::vector<int>        m_anGlowing;        // object numbers of the glowing objects that light the scene
         BOOL                    m_bTreeBuilt;
         CObjects               *m_pLastOccluder;    // what last blocked a shadow ray
         CRayCounts              m_oRayCounts;       // the rays this copy of the scene has cast
@@ -104,6 +105,18 @@ class CScene
             /// order. The tree must find exactly what these do; the tests
             /// hold it to that.
         CObjects           *ClosestHitByEachObject( CRay &oRay, CVector &oIntersect, CObjects *pDeny );
+            /// The numbers of the objects that light the scene as glowing
+            /// objects (a glow material with samples, and bounds), in scene
+            /// order.
+        const std::vector<int> &GetGlowing( void );
+            /// What the surface of pObject glows at oHit, seen along oRay:
+            /// its glowing materials alone, unlit (0 if it has none).
+        CColor              GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit );
+            /// The light the haze scatters toward the eye along a ray from
+            /// oOrigin along the unit oDirection for nLength (the haze's
+            /// "scatter": halos round lights and the beams of spot lights),
+            /// with shadow rays for the lights it can't see.
+        CColor              ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector &oDirection, FLT nLength );
             /// The numbers of the objects that may come within nDistance of
             /// oPoint (their bounding boxes do, by the tree), and every
             /// unbounded object (planes), in scene order.

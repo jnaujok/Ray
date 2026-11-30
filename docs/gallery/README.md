@@ -31,8 +31,27 @@ Pages).
 | alpha 0.20.1 | <img src="images/a0.20.1-torture.jpg" width="320" alt="Torture test at 0.20.1"> | Stopped down to f/8 and refocused, so everything from the front row to the mirror is sharp; a true gold torus from the new metal material; rendered with the tuned adaptive sampler at under a third of the cost. |
 | alpha 0.21 | <img src="images/a0.21-torture.jpg" width="320" alt="Torture test at 0.21"> | Smoother bounce light in shadow, from four times the rays where a point sits inside an object's bounds; frames finish 30% sooner on 16 threads. |
 | alpha 0.21.6 | <img src="images/a0.21.6-torture.jpg" width="320" alt="Torture test at 0.21.6"> | The lump of regolith at the front right is mottled by a combine of two noise layers, studded with pebbles and rough (Oren-Nayar). |
+| alpha 0.22 | <img src="images/a0.22-torture.jpg" width="320" alt="Torture test at 0.22"> | A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom. |
 
 ## Releases, newest first
+
+### alpha 0.22 (2026-11-30)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.22) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.22/CHANGELOG.md)
+
+Things glow. A glow material lets any object give off light of its own and, with samples, light the scene as a light of its own shape, its shadow rays aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces by multiple importance sampling), with soft shadows and the falloff of a real lamp. Neon tubes are a new object, a glowing sweep that lights the scene as a line of light. Haze scatters the light of lamps and glowing things into halos and beams (single scattering, Henyey-Greenstein, equiangular sampling), and the camera can bloom, spreading the brightest light into a soft glow on the film.
+
+<img src="../images/changelog/glow-halos-bloom.png" width="720" alt="A neon street at night">
+
+**A neon street at night.** The new glow test: neon, glowing letters and a lamp's ball light a wet street. Left the glow alone, right with the mist's halos and bloom.
+
+<img src="../images/changelog/glow-torture-test.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** Before and after at twice its size: the neon wave above the RAY letters and the lantern on the checker column.
+
+<img src="../images/changelog/glow-torture-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** The top of the full-size image before and after: the neon wave over the mirror frame and the glowing lantern on the column.
 
 ### alpha 0.21.6 (2026-11-22)
 
@@ -598,4 +617,3 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.22 | Glowing objects like neon lights: any shape as a light source, neon tubes, halos in haze, and bloom | Planned |

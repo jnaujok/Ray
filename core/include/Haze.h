@@ -18,6 +18,27 @@
 *   ground. Up is +y. The integral has a closed form either way, so T    *
 *   is exact and costs nothing to trace.                                 *
 *                                                                        *
+*   With "scatter" (0 to 1; default 0, off) the haze also scatters the   *
+*   scene's own lights toward the eye: that share of its density sends   *
+*   on the light falling on it, so a lamp in fog wears a halo, a spot    *
+*   light draws its beam through the air and a glowing object glows      *
+*   into the mist round it, with shadows in the beams where something    *
+*   blocks the light. Along each ray the light of each lamp (and each    *
+*   glowing object that lights the scene) is sampled at "steps" places   *
+*   (default 8), crowded toward the lamp (equiangular sampling: Kulla    *
+*   and Fajardo, 2012), each with a shadow ray; sunlight, and a lamp     *
+*   whose light doesn't fade with distance, is sampled by how much of it *
+*   the haze lets through. "anisotropy" (-0.95 to 0.95;                  *
+*   default 0, the same every way) is the Henyey-Greenstein g: above 0   *
+*   the haze sends the light on forward, as fog does, so a lamp's halo   *
+*   is brightest looking toward it. "depth" (default 0: every ray)       *
+*   scatters light only along rays that many bounces from the camera at  *
+*   most (1: camera rays alone), which saves a scene full of mirrors and *
+*   glass most of the cost. A lamp of color c lighting the haze          *
+*   adds the light a matte white surface lit by it would send, times     *
+*   the haze's density and pi times the phase function, all along the   *
+*   ray, dimmed by the haze between.                                     *
+*                                                                        *
 *   Sunlight (a directional light) comes from outside the scene: in      *
 *   haze that is the same everywhere its path would never end, so it is  *
 *   not dimmed then; with a falloff it is dimmed over its whole path up  *
@@ -45,6 +66,10 @@ class CHaze
         FLT         m_nDensity;
         FLT         m_nHeightFalloff;
         FLT         m_nBaseHeight;
+        FLT         m_nScatter;
+        FLT         m_nAnisotropy;
+        int         m_nSteps;
+        int         m_nScatterDepth;
 
     public:
                     CHaze( void );
@@ -53,6 +78,23 @@ class CHaze
         FLT         GetDensity( void ) const { return m_nDensity; }
         FLT         GetHeightFalloff( void ) const { return m_nHeightFalloff; }
         FLT         GetBaseHeight( void ) const { return m_nBaseHeight; }
+        FLT         GetScatter( void ) const { return m_nScatter; }
+        FLT         GetAnisotropy( void ) const { return m_nAnisotropy; }
+        int         GetSteps( void ) const { return m_nSteps; }
+            /// How many bounces from the camera a ray may be and still have
+            /// light scattered along it (0: any).
+        int         GetScatterDepth( void ) const { return m_nScatterDepth; }
+
+            /// The density at a point.
+        FLT         DensityAt( const CVector &oPoint ) const;
+            /// How far from oOrigin along the unit vector oDirection the
+            /// optical depth reaches nDepth (OpticalDepth's inverse); a very
+            /// long way (RAY_FAR_AWAY or more) if it never does.
+        FLT         DistanceForDepth( const CVector &oOrigin, const CVector &oDirection, FLT nDepth ) const;
+            /// The share of the light scattered at an angle of cosine nCos
+            /// from its path (Henyey-Greenstein, by the anisotropy), per unit
+            /// of solid angle: 1 / ( 4 pi ) every way when the anisotropy is 0.
+        FLT         Phase( FLT nCos ) const;
 
             /// The integral of the density from oOrigin along the unit
             /// vector oDirection for nLength scene units.

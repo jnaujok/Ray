@@ -49,6 +49,7 @@ CCamera::CCamera( const CCamera &oSource )
     m_nHorizontalAngle = oSource.m_nHorizontalAngle;
     m_nAspectRatio = oSource.m_nAspectRatio;
     m_nClamp = oSource.m_nClamp;
+    m_oBloom = oSource.m_oBloom;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -67,6 +68,7 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_nHorizontalAngle = oSource.m_nHorizontalAngle;
     m_nAspectRatio = oSource.m_nAspectRatio;
     m_nClamp = oSource.m_nClamp;
+    m_oBloom = oSource.m_oBloom;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -388,6 +390,8 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
     PutModel( oNode, "colorModel", GetColorModel() );
     if ( m_nClamp > 0.0 )
         RayJson::PutNumber( oNode, "clamp", m_nClamp );
+    if ( m_oBloom.IsOn() )
+        m_oBloom.ToJson( *oNode.putObject( "bloom" ) );
     if ( m_bSpectral )
         oNode.put( "dispersion", "spectral" );
     if ( m_bPanorama )
@@ -410,7 +414,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "position", "lookAt", "up", "verticalAngle",
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
-                                              "body", "reseau", "projection", NULL };
+                                              "body", "reseau", "projection", "bloom", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -434,6 +438,18 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     if ( nClamp < 0.0 || nClamp != nClamp )
         return RayJson::Fail( "clamp can't be negative (0 doesn't clamp)" );
     m_nClamp = nClamp;
+
+    const IASLib::CJsonNode *pBloom = oNode.get( "bloom" );
+    CBloom                   oBloom;
+
+    if ( pBloom )
+    {
+        RayJson::CWhere oWhere( "bloom" );
+
+        if ( ! oBloom.FromJson( *pBloom ) )
+            return FALSE;
+    }
+    m_oBloom = oBloom;
     if ( strDispersion != "rgb" && strDispersion != "spectral" )
     {
         RayJson::CWhere oWhere( "dispersion" );

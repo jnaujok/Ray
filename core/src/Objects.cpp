@@ -153,6 +153,28 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
     if ( m_pBump )
         m_pBump->Perturb( *this, oIntersect, oNormal, oRay );
 
+    if ( oRay.IsGlowOnly() )
+    {
+            // A shadow ray toward a glowing object asks only what it glows.
+        CColor oGlow( 0, 0, 0 );
+
+        for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+        {
+            CMaterial  *pGlowing = oMaterials[ nMaterial ];
+            FLT         nInfluence = oMaterials.InfluenceAt( nMaterial, oInfluenceAt );
+
+            if ( nInfluence == 0.0 || ! pGlowing->Glows() )
+                continue;
+
+            CVector oMaterialNormal( oNormal );
+            CVector oPoint( oIntersect );
+            CColor  oColor = pGlowing->GetColor( oScene, oRay, oPoint, oMaterialNormal, this );
+
+            oGlow = oGlow + ( oColor * nInfluence );
+        }
+        return oGlow;
+    }
+
     CColor      oReturn;
     CColor      oColor;
     CRay        oLightRay;
@@ -219,6 +241,19 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
         pLight = oScene.GetLight( nLight );
     }
 
+        // Glowing objects that light the scene, but not this one (a glowing
+        // surface doesn't light itself).
+    const std::vector<int> &anGlowing = oScene.GetGlowing();
+
+    for ( size_t nGlowing = 0; nGlowing < anGlowing.size(); nGlowing++ )
+    {
+        CObjects *pGlowing = oScene.GetObjectAt( anGlowing[ nGlowing ] );
+
+        if ( pGlowing == NULL || pGlowing == this || MeshFaceOf( pGlowing ) >= 0 )
+            continue;
+        GlowShade( oScene, oRay, oIntersect, oNormal, pGlowing, (int)nGlowing, oReturn );
+    }
+
     const CEnvironment *pEnvironment = oScene.GetEnvironment();
 
     if ( pEnvironment && pEnvironment->GetSamples() > 0 )
@@ -230,11 +265,15 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
         // Do the intersection/shadings that do NOT require light
         // i.e. reflections, transparency, etc.
 
+        // A glowing object that lights the scene has already lit the surface
+        // a gathering ray left from, directly: its glow isn't gathered again.
+    BOOL        bGlowGathered = bGather && ( GlowSamples() == 0 );
+
     nMaterial = 0;
     while ( nMaterial < oMaterials.GetSize() )
     {
         pMaterial = oMaterials[ nMaterial ];
-        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || pMaterial->Glows() ) )
+        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || ( bGlowGathered && pMaterial->Glows() ) ) )
         {
                 // The ray's influence on its pixel, scaled by this material's
                 // share: a reflected or refracted ray made from it carries that
@@ -293,6 +332,157 @@ void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, 
             continue;
 
         CColor  oLight( pLight->ShadeAt( oIntersect, oToLight ) * nShare );
+
+        if ( oScene.GetHaze() )
+            oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
+
+        for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+        {
+            if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) == 0.0 )
+                continue;
+            if ( oRay.IsGather() && ! oMaterials[ nMaterial ]->LitBySky() )
+                continue;
+
+            CVector oMaterialNormal( oNormal );
+            CVector oMaterialToLight( oToLight );
+            CVector oMaterialPoint( oIntersect );
+            CColor  oColor = oMaterials[ nMaterial ]->GetColor( oScene, oRay, oLight, oMaterialToLight, oMaterialPoint,
+                                                                  oMaterialNormal, this );
+
+            oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
+        }
+    }
+}
+
+int CObjects::GlowSamples( void )
+{
+    int     nSamples = 0;
+    CVector oMinimum;
+    CVector oMaximum;
+
+    for ( int nMaterial = 0; nMaterial < m_oMaterials.GetSize(); nMaterial++ )
+    {
+        int nAsked = m_oMaterials[ nMaterial ]->LightSamples();
+
+        if ( nAsked > nSamples )
+            nSamples = nAsked;
+    }
+        // Only a bounded object can be aimed at: an infinite plane's glow
+        // lights the scene through bounced light alone.
+    if ( nSamples > 0 && ! GetBounds( oMinimum, oMaximum ) )
+        return 0;
+    return nSamples;
+}
+
+BOOL CObjects::AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,
+                          CVector &oDirection, FLT &nWeight, FLT &nReach )
+{
+    CVector oCenterAt( oCenter );
+    CVector oFromAt( oFrom );
+    CVector oTo( oCenterAt - oFromAt );
+    FLT     nDistance = oTo.Magnitude();
+
+    nReach = ( ( nDistance + nRadius ) * 1.0001 ) + 1e-9;
+    if ( nDistance <= nRadius * 1.000001 )
+    {
+            // Inside it: every direction.
+        oDirection = RaySampling::Cone( CVector( 0.0, 1.0, 0.0 ), 2.0, nU, nV );
+        nWeight = 4.0 * PI;
+        return TRUE;
+    }
+
+    FLT     nSin = nRadius / nDistance;
+    FLT     nCos = SQRT( 1.0 - ( nSin * nSin ) );
+    FLT     nSpan = ( nSin * nSin ) / ( 1.0 + nCos );     // 1 - cos, without the loss of a small difference
+    CVector oAxis( oTo * ( 1.0 / nDistance ) );
+
+    oDirection = RaySampling::Cone( oAxis, nSpan, nU, nV );
+    nWeight = 2.0 * PI * nSpan;
+    return TRUE;
+}
+
+BOOL CObjects::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )
+{
+    CVector oMinimum;
+    CVector oMaximum;
+
+    if ( ! GetBounds( oMinimum, oMaximum ) )
+        return FALSE;
+
+    CVector oSum( oMinimum + oMaximum );
+    CVector oSpan( oMaximum - oMinimum );
+
+    return AimAtBall( oFrom, oSum * 0.5, oSpan.Magnitude() * 0.5, nU, nV, oDirection, nWeight, nReach );
+}
+
+void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CObjects *pGlowing, int nGlowing,
+                          CColor &oReturn )
+{
+    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+        // Where a material's influence is read, if a texture drives it.
+    CMapPoint       oInfluenceAt( oIntersect, this );
+    BOOL            bLit = FALSE;
+
+        // Only materials that light shades need its rays.
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize() && ! bLit; nMaterial++ )
+        bLit = ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! oRay.IsGather() || oMaterials[ nMaterial ]->LitBySky() ) );
+    if ( ! bLit )
+        return;
+
+        // A glowing object is shaded from nSamples directions toward it,
+        // each with its own shadow ray, that find what its surface glows
+        // there. A direction standing for solid angle w that meets glow L
+        // gives a light of L w / pi, shared among the samples: the light a
+        // patch of the sky that bright would give.
+    int     nSamples = pGlowing->GlowSamples();
+    FLT     nFirstU;
+    FLT     nFirstV;
+    CVector oUp( oNormal );
+    CVector oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
+
+    oUp.Normalize();
+    if ( oUp.Dot( oView ) > 0.0 )
+        oUp = oUp * -1.0;
+    oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_GLOW + (uint64_t)nGlowing, nFirstU, nFirstV );
+
+    for ( int nSample = 0; nSample < nSamples; nSample++ )
+    {
+        FLT     nU;
+        FLT     nV;
+        FLT     nWeight;
+        FLT     nReach;
+        CVector oDirection;
+        CVector oFrom( oIntersect );
+
+        RaySampling::Spread( nFirstU, nFirstV, nSample, nU, nV );
+        if ( ! pGlowing->AimAt( oFrom, nU, nV, oDirection, nWeight, nReach ) )
+            continue;
+            // Behind the surface: nothing it shades is lit from there.
+        if ( oDirection.Dot( oUp ) <= 0.0 )
+            continue;
+
+        CVector     oReach( oDirection * nReach );
+        CRay        oLightRay;
+        CVector     oHit;
+
+        oLightRay.CreateRay( oReach, oIntersect, 1.0, -1, -1 );
+        oScene.CountRay( CRayCounts::SHADOW_GLOW );
+
+        CObjects   *pHit = oScene.ClosestHit( oLightRay, oHit, this );
+
+        if ( pHit != pGlowing )
+            continue;
+        nWeight = pGlowing->AimWeight( oIntersect, oDirection, oHit, nWeight );
+        if ( ! ( nWeight > 0.0 ) )
+            continue;
+
+        CColor  oGlow( oScene.GlowAt( oLightRay, pHit, oHit ) );
+
+        if ( oGlow.GetR() == 0.0 && oGlow.GetG() == 0.0 && oGlow.GetB() == 0.0 )
+            continue;
+
+        CVector oToLight( oHit - oIntersect );
+        CColor  oLight( oGlow * ( nWeight / ( PI * (FLT)nSamples ) ) );
 
         if ( oScene.GetHaze() )
             oLight = oLight * oScene.LightThrough( oIntersect, oToLight );

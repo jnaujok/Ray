@@ -31,7 +31,9 @@ namespace RaySampling
         PURPOSE_ENVIRONMENT = 0x454E5649ULL,    // a direction toward the sky, for the environment's light
         PURPOSE_WAVELENGTH = 0x57415645ULL,     // the wavelengths white light splits into (spectral dispersion)
         PURPOSE_INDIRECT = 0x494E4449ULL,       // a direction to gather bounced light from (indirect light)
-        PURPOSE_VOLUME = 0x564F4C55ULL          // where in each step a textured absorption is read (glass)
+        PURPOSE_VOLUME = 0x564F4C55ULL,         // where in each step a textured absorption is read (glass)
+        PURPOSE_GLOW = 0x474C4F57ULL,           // plus the object's place among the glowing: a direction toward it
+        PURPOSE_HAZE = 0x48415A45ULL            // plus the light's index: where along a ray the haze scatters its light
     };
 
         /// SplitMix64's finalizer.
@@ -140,6 +142,29 @@ namespace RaySampling
         oFirst.Normalize();
         oSecond = oAxis.Cross( oFirst );
         oSecond.Normalize();
+    }
+
+        /// A direction in the cone about the unit vector oAxis whose edge
+        /// is at cosine 1 - nSpan (nSpan 2: every direction), even over its
+        /// solid angle (2 pi nSpan), from the point (nU, nV) of the unit
+        /// square.
+    inline CVector Cone( CVector oAxis, FLT nSpan, FLT nU, FLT nV )
+    {
+        CVector oFirst;
+        CVector oSecond;
+        FLT     nCos = 1.0 - ( nU * nSpan );
+        FLT     nSinSquared = 1.0 - ( nCos * nCos );
+        FLT     nSin = ( nSinSquared > 0.0 ) ? SQRT( nSinSquared ) : 0.0;
+        FLT     nTurn = 2.0 * PI * nV;
+
+        Basis( oAxis, oFirst, oSecond );
+
+        CVector oAlong = oAxis * nCos;
+        CVector oSide1 = oFirst * ( nSin * (FLT)cos( (double)nTurn ) );
+        CVector oSide2 = oSecond * ( nSin * (FLT)sin( (double)nTurn ) );
+        CVector oPartway = oAlong + oSide1;
+
+        return oPartway + oSide2;
     }
 
         /// A microfacet normal about the unit normal oNormal, drawn from the

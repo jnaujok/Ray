@@ -259,6 +259,21 @@ add_test(NAME render_haze
 set_tests_properties(render_haze PROPERTIES FIXTURES_SETUP render_haze TIMEOUT 300)
 add_test(NAME roundtrip_haze_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/haze_test.ray ${RENDER_DIR})
 
+# Glowing objects: a neon ring and bolt, glowing letters and a lamp's glowing
+# ball light a wet street at night, in mist that scatters their light (halos),
+# with bloom. Rendered small.
+add_test(NAME render_glow
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/glow_test.ray
+                 -DOUTPUT=${RENDER_DIR}/glow_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/glow_test.raw
+                 -DSIZE=160x120
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_glow PROPERTIES FIXTURES_SETUP render_glow TIMEOUT 300)
+add_test(NAME roundtrip_glow_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/glow_test.ray ${RENDER_DIR})
+
 # The material presets: thirty spheres, one of each finish in the library.
 add_test(NAME render_materials
          COMMAND ${CMAKE_COMMAND}
@@ -572,9 +587,9 @@ endforeach()
 
 # The rays a render casts, by kind (raythrower --stats-json), must be the same
 # with 4 threads, 2 threads and 3 networked engines. Between them the scenes
-# cast every kind: area, spot, sun and sky shadow rays, bounce rays,
-# reflections and refractions.
-foreach(scene IN ITEMS soft lights environment bounce)
+# cast every kind: area, spot, sun, sky, glow and haze shadow rays, bounce
+# rays, reflections and refractions.
+foreach(scene IN ITEMS soft lights environment bounce glow)
     math(EXPR port "${ray_network_port} + 1")
     set(ray_network_port ${port})
     add_test(NAME ray_counts_${scene}
@@ -616,7 +631,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 

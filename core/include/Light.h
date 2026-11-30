@@ -123,6 +123,8 @@ class CLight : public CObjects
         virtual BOOL    SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint )
                         { (void)oFrom; (void)nU; (void)nV; oPoint = m_oPosition; return TRUE; }
         virtual BOOL    IsALight( void ) { return TRUE; }
+            /// Whether its light weakens with distance (an "attenuation").
+        BOOL            Fades( void ) const { return ( m_nAttenuation != ATTENUATION_NONE ) ? TRUE : FALSE; }
             /// The kind of shadow ray (CRayCounts) cast toward the light.
         virtual int     ShadowRayKind( void ) const { return CRayCounts::SHADOW_POINT; }
 };

@@ -921,6 +921,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     m_apLeafFaces.clear();
     m_anLeafFace.clear();
     m_pGeometry.reset();
+    m_anAreaSum.clear();
 
     uint64_t                    nHash = HashInputs( *pGeometry );
     std::lock_guard<std::mutex> oLock( g_oGeometryLock );
@@ -932,6 +933,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
         if ( pShared && SameInputs( *pShared, *pGeometry ) )
         {
             m_pGeometry = pShared;
+            m_anAreaSum.clear();
             return TRUE;
         }
     }
@@ -946,6 +948,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
             ++itEntry;
     }
     m_pGeometry = pGeometry;
+    m_anAreaSum.clear();
     g_oGeometries.insert( std::make_pair( nHash, std::weak_ptr<const SGeometry>( m_pGeometry ) ) );
     return TRUE;
 }
@@ -2355,4 +2358,155 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
     }
 
     return SetGeometry( aoVertices, anFaces, bSmooth, bDoubleSided, aoNormals, anUVs );
+}
+
+void CMesh::SumAreas( void )
+{
+    if ( ! m_pGeometry )
+        return;
+
+    const SGeometry            &oGeometry = *m_pGeometry;
+    const std::vector<CVector> &aoVertices = oGeometry.aoVertices;
+    int                         nFaces = oGeometry.FaceCount();
+
+    if ( m_anAreaSum.size() == (size_t)nFaces )
+        return;
+
+    FLT nSum = 0.0;
+
+    m_anAreaSum.resize( (size_t)nFaces );
+    for ( int nFace = 0; nFace < nFaces; nFace++ )
+    {
+        CVector oA( aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 ] ] );
+        CVector oB( aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + 1 ] ] );
+        CVector oC( aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + 2 ] ] );
+        CVector oAB( oB - oA );
+        CVector oAC( oC - oA );
+        CVector oCross( oAB.Cross( oAC ) );
+
+        nSum = nSum + ( oCross.Magnitude() * 0.5 );
+        m_anAreaSum[ (size_t)nFace ] = nSum;
+    }
+}
+
+BOOL CMesh::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )
+{
+    CVector oMinimum;
+    CVector oMaximum;
+
+    if ( ! m_pGeometry || m_pGeometry->FaceCount() == 0 || ! GetBounds( oMinimum, oMaximum ) )
+        return FALSE;
+    SumAreas();
+    if ( nU < 0.5 )
+    {
+            // Over the bounding sphere's cone. The weight is worked out
+            // again where the ray lands.
+        CVector oSum( oMinimum + oMaximum );
+        CVector oSpan( oMaximum - oMinimum );
+
+        if ( ! AimAtBall( oFrom, oSum * 0.5, oSpan.Magnitude() * 0.5, nU * 2.0, nV, oDirection, nWeight, nReach ) )
+            return FALSE;
+        nWeight = 1.0;
+        return TRUE;
+    }
+
+        // Toward a point spread evenly over the faces by area.
+    const SGeometry            &oGeometry = *m_pGeometry;
+    const std::vector<CVector> &aoVertices = oGeometry.aoVertices;
+
+    FLT     nTotal = m_anAreaSum.back();
+
+    if ( ! ( nTotal > 0.0 ) )
+        return FALSE;
+
+    FLT     nPick = ( ( nU * 2.0 ) - 1.0 ) * nTotal;
+    size_t  nFace = (size_t)( std::upper_bound( m_anAreaSum.begin(), m_anAreaSum.end(), nPick ) - m_anAreaSum.begin() );
+
+    if ( nFace >= m_anAreaSum.size() )
+        nFace = m_anAreaSum.size() - 1;
+
+    FLT     nBefore = ( nFace > 0 ) ? m_anAreaSum[ nFace - 1 ] : 0.0;
+    FLT     nArea = m_anAreaSum[ nFace ] - nBefore;
+    FLT     nS = ( nArea > 0.0 ) ? ( nPick - nBefore ) / nArea : 0.5;
+
+    nS = ( nS < 0.0 ) ? 0.0 : ( ( nS > 1.0 ) ? 1.0 : nS );
+
+        // Evenly over the triangle (the square root folds the unit square
+        // onto it).
+    FLT     nRoot = SQRT( nS );
+    CVector oA( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 ] ] );
+    CVector oB( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 1 ] ] );
+    CVector oC( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 2 ] ] );
+    CVector oPartA( oA * ( 1.0 - nRoot ) );
+    CVector oPartB( oB * ( nRoot * ( 1.0 - nV ) ) );
+    CVector oPartC( oC * ( nRoot * nV ) );
+    CVector oAB( oPartA + oPartB );
+    CVector oPoint( oAB + oPartC );
+    CVector oFromAt( oFrom );
+    CVector oTo( oPoint - oFromAt );
+    FLT     nDistance = oTo.Magnitude();
+
+    if ( ! ( nDistance > 1e-9 * ( 1.0 + oFromAt.Magnitude() ) ) )
+        return FALSE;
+    oDirection = oTo * ( 1.0 / nDistance );
+    nReach = ( nDistance * 1.0001 ) + 1e-9;
+        // A note for AimWeight: how far the point was, so a ray that met
+        // another face before it (one hiding it) doesn't count.
+    nWeight = - nDistance;
+    return TRUE;
+}
+
+FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
+{
+    CVector oMinimum;
+    CVector oMaximum;
+    CVector oFromAt( oFrom );
+    CVector oHitAt( oHit );
+    CVector oTo( oHitAt - oFromAt );
+    FLT     nDistance = oTo.Magnitude();
+
+    SumAreas();
+    if ( ! m_pGeometry || m_nHitFace < 0 || m_nHitFace >= m_pGeometry->FaceCount() || m_anAreaSum.empty() ||
+         ! GetBounds( oMinimum, oMaximum ) || ! ( nDistance > 0.0 ) )
+        return 0.0;
+        // A point on a face that another face hides.
+    if ( nWeight < 0.0 && nDistance < ( - nWeight ) * ( 1.0 - 1e-6 ) - 1e-9 )
+        return 0.0;
+
+        // The chance the cone picked it: even over the cone, if it is in it.
+    CVector oSum( oMinimum + oMaximum );
+    CVector oSpan( oMaximum - oMinimum );
+    CVector oCenter( oSum * 0.5 );
+    FLT     nRadius = oSpan.Magnitude() * 0.5;
+    CVector oToCenter( oCenter - oFromAt );
+    FLT     nCenter = oToCenter.Magnitude();
+    CVector oAlong( oDirection );
+    FLT     nCone = 0.0;
+
+    if ( nCenter <= nRadius * 1.000001 )
+        nCone = 1.0 / ( 4.0 * PI );
+    else
+    {
+        FLT nSin = nRadius / nCenter;
+        FLT nCos = SQRT( 1.0 - ( nSin * nSin ) );
+        FLT nSpan = ( nSin * nSin ) / ( 1.0 + nCos );
+
+        if ( oAlong.Dot( oToCenter ) >= nCos * nCenter * ( 1.0 - 1e-9 ) )
+            nCone = 1.0 / ( 2.0 * PI * nSpan );
+    }
+
+        // The chance the faces picked it: by the face's area seen from
+        // there, d^2 / ( area cos ).
+    CVector oFaceNormal( m_pGeometry->aoFaceNormals[ (size_t)m_nHitFace ] );
+    FLT     nCosAt = ABS( oFaceNormal.Dot( oAlong ) );
+    FLT     nArea = 0.0;
+
+    if ( nCosAt > 1e-12 )
+        nArea = ( nDistance * nDistance ) / ( m_anAreaSum.back() * nCosAt );
+    else
+        return ( nCone > 0.0 ) ? 2.0 / nCone : 0.0;
+
+    FLT nChance = ( 0.5 * nCone ) + ( 0.5 * nArea );
+
+    return ( nChance > 0.0 ) ? 1.0 / nChance : 0.0;
 }

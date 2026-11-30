@@ -28,6 +28,9 @@ class CSphere : public CObjects
 
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL        GetBounds( CVector &oMinimum, CVector &oMaximum );
+            // A glowing ball is aimed at over the cone it fills, exactly.
+        virtual BOOL        AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )
+                            { return AimAtBall( oFrom, m_oCenter, m_nRadius * 1.000001, nU, nV, oDirection, nWeight, nReach ); }
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual BOOL        IsClosed( void ) { return TRUE; }
             // Longitude and latitude: u runs once around, left to right as

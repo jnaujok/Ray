@@ -3,7 +3,7 @@
 *                                                                        *
 *   A tube: a circle of radius (or any small outline, see Profile.h)     *
 *   carried along a path through the scene, for pipes, rails, springs    *
-*   and neon tubes. The path is a list of points [x, y, z]; smooth (the  *
+*   and neon tubes (see Neon.h). The path is a list of points [x, y, z]; smooth (the  *
 *   default) makes it a curve through them (Catmull-Rom), otherwise it   *
 *   runs straight from point to point. A closed path joins its last      *
 *   point back to its first. The cross-section is turned along the path  *
@@ -42,6 +42,11 @@ class CSweep : public CMesh
         int                     m_nSegments;
         int                     m_nSteps;
         BOOL                    m_bCapped;
+            // The line down the middle of a round tube, as built (the ring
+            // centers, the first again at the end of a closed path), for
+            // aiming at it when it glows.
+        std::vector<CVector>    m_aoSpine;
+        std::vector<FLT>        m_anAimShare;       // AimAt's own scratch: each piece's share
 
     public:
                                 DYNAMIC_OBJECTS( CSweep );
@@ -52,6 +57,17 @@ class CSweep : public CMesh
             /// Builds the mesh from the fields above. FALSE, with a reason
             /// in strError, if it can't be made.
         BOOL                    Build( std::string &strError );
+            /// A round tube that glows is aimed at as a line of light: a
+            /// point along its middle, picked evenly by the angle the tube
+            /// fills as seen from oFrom (equiangular along each piece, each
+            /// piece by its share of the angle), then evenly across the
+            /// tube's width there. Each direction stands for the angle the
+            /// whole tube fills times its width there, so a wall beside a
+            /// long tube is lit as smoothly from its far end as its near one.
+            /// A tube with an outline is aimed at as any object is.
+        virtual BOOL            AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
+        virtual FLT             AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
+                                { return ( m_bOutline || m_aoSpine.size() < 2 ) ? CMesh::AimWeight( oFrom, oDirection, oHit, nWeight ) : nWeight; }
 
 };
 

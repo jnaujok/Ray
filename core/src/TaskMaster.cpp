@@ -95,6 +95,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         // pixel's linear color.
     if ( oScene.GetCamera().GetColorModel().NeedsWholeImage() && ! oImageFile.KeepsLinear() )
         oImageFile.KeepLinear();
+        // Bloom spreads light over the whole image once it is in: every
+        // pixel's color is kept until then.
+    const CBloom                    &oBloom = oScene.GetCamera().GetBloom();
+    std::vector<FLT>                anBloom;
+
+    if ( oBloom.IsOn() && nWidth > 0 && nHeight > 0 )
+        anBloom.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
     if ( ( GetTaskCount() <= 0 ) || ( nWidth <= 0 ) || ( nHeight <= 0 ) )
     {
         m_strLastError = ( GetTaskCount() <= 0 ) ? "There are no tasks to trace with" : "The image has no pixels";
@@ -257,9 +264,22 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                 for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
                 {
                     for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nAt += 3 )
+                    {
                         oWriter.PutPixel( oTile.nLeft + nColumn, oTile.nTop + nRow,
                                           CColor( (FLT)oEvent.anColors[ nAt ], (FLT)oEvent.anColors[ nAt + 1 ],
                                                   (FLT)oEvent.anColors[ nAt + 2 ] ) );
+                        if ( ! anBloom.empty() )
+                        {
+                            size_t nPixel = ( ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ) * 3;
+
+                            if ( nPixel + 2 < anBloom.size() )
+                            {
+                                anBloom[ nPixel ] = (FLT)oEvent.anColors[ nAt ];
+                                anBloom[ nPixel + 1 ] = (FLT)oEvent.anColors[ nAt + 1 ];
+                                anBloom[ nPixel + 2 ] = (FLT)oEvent.anColors[ nAt + 2 ];
+                            }
+                        }
+                    }
                 }
                 nPixelsLeft -= (long long)oTile.nWidth * (long long)oTile.nHeight;
                 m_nRaysTraced += (long long)oEvent.oCounts.anCounts[ CRayCounts::CAMERA ];
@@ -284,6 +304,20 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     }
 
     m_bTracing = false;
+    if ( bRetVal && ! anBloom.empty() )
+    {
+            // Spread the bright light, then write every pixel again.
+        oBloom.Apply( anBloom, nWidth, nHeight );
+        for ( int nY = 0; nY < nHeight; nY++ )
+        {
+            for ( int nX = 0; nX < nWidth; nX++ )
+            {
+                size_t nPixel = ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3;
+
+                oWriter.PutPixel( nX, nY, CColor( anBloom[ nPixel ], anBloom[ nPixel + 1 ], anBloom[ nPixel + 2 ] ) );
+            }
+        }
+    }
     if ( bRetVal && oScene.GetCamera().GetColorModel().NeedsWholeImage() )
         oScene.GetCamera().GetColorModel().Finish( oImageFile );
     return bRetVal;

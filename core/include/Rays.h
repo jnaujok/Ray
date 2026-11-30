@@ -69,10 +69,16 @@ class CRay
             // the light it scatters diffusely, not its reflections.
         int             m_nBounce;
         BOOL            m_bGather;
+            // Whether the ray only asks what the surface it meets glows (a
+            // shadow ray toward a glowing object): it is shaded with the
+            // glowing materials alone, unlit.
+        BOOL            m_bGlowOnly;
     public:
         int             GetBounce( void ) const { return m_nBounce; }
         BOOL            IsGather( void ) const { return m_bGather; }
         void            SetGather( int nBounce ) { m_nBounce = nBounce; m_bGather = TRUE; }
+        BOOL            IsGlowOnly( void ) const { return m_bGlowOnly; }
+        void            SetGlowOnly( BOOL bGlowOnly ) { m_bGlowOnly = bGlowOnly; }
                         CRay( void );
                         CRay( const CRay &oSource );
         virtual        ~CRay( void );

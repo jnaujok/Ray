@@ -54,6 +54,10 @@ class CMaterial
             // Reflections and refraction don't: light gathered from a surface
             // is what it scatters diffusely.
         virtual BOOL        Glows( void ) { return FALSE; }
+            // How many shadow rays a surface wearing it is lit with when it
+            // glows as a light (a glow material's "samples"): 0 if it
+            // doesn't light the scene directly.
+        virtual int         LightSamples( void ) { return 0; }
             // The material as JSON for a scene file: its fields go into oNode,
             // which already holds its "type". FromJson reads them back and
             // returns FALSE, with RayJson::Fail, if one is missing or bad.

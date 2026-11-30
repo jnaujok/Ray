@@ -62,6 +62,7 @@ FetchContent_MakeAvailable(IASLib)
 set(RAY_CORE_SOURCES
     core/src/AdaptiveSampler.cpp
     core/src/AmbientMaterial.cpp
+    core/src/GlowMaterial.cpp
     core/src/Box.cpp
     core/src/BumpMap.cpp
     core/src/BoxSampler.cpp
@@ -160,6 +161,8 @@ set(RAY_CORE_SOURCES
     core/src/LensElements.cpp
     core/src/Extrusion.cpp
     core/src/Sweep.cpp
+    core/src/Neon.cpp
+    core/src/Bloom.cpp
     core/src/SrgbColorModel.cpp
     core/src/StratifiedSampler.cpp
     core/src/Texture.cpp

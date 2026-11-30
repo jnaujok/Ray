@@ -75,6 +75,9 @@
 #include "Fractal.h"
 #include "Extrusion.h"
 #include "Sweep.h"
+#include "Neon.h"
+#include "GlowMaterial.h"
+#include "Bloom.h"
 #include "LensElements.h"
 #include <map>
 
@@ -3704,6 +3707,348 @@ static void HazeChecks( void )
     ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": -1 }, \"lights\"" ), BAD_FILE, "density must be from 0" );
     ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": 1, \"heightFalloff\": -1 }, \"lights\"" ), BAD_FILE, "heightFalloff must be" );
     ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": 1, \"fog\": 2 }, \"lights\"" ), BAD_FILE, "fog" );
+}
+
+// --------------------------------------------------------------------------
+// Glowing objects, neon tubes, light scattered in haze, and bloom
+// --------------------------------------------------------------------------
+
+    // FloorUnder with settings (strSettings, a JSON object's fields) and haze
+    // (strHaze, a "haze" object, or empty).
+static std::string FloorWith( const char *strLights, const char *strExtra, const char *strSettings, const char *strHaze )
+{
+    std::string strText = FloorUnder( strLights, strExtra );
+
+    if ( strSettings[ 0 ] )
+        strText.replace( strText.find( "\"camera\"" ), 0, std::string( "\"settings\": { " ) + strSettings + " },\n  " );
+    if ( strHaze[ 0 ] )
+        strText.replace( strText.find( "\"camera\"" ), 0, std::string( "\"haze\": " ) + strHaze + ",\n  " );
+    return strText;
+}
+
+static void GlowChecks( void )
+{
+        // The camera sees a glow material's color times its intensity,
+        // whatever lights the scene, dimmed toward the outline by its edge.
+    CScene oGlowing;
+
+    Check( oGlowing.FromJson( FloorUnder( "", ", { \"type\": \"sphere\", \"center\": [0, 4, 0], \"radius\": 0.5, \"materials\": [ "
+                                              "{ \"type\": \"glow\", \"color\": [0.2, 0.4, 0.6], \"intensity\": 2, \"edge\": 0.5 } ] }" ) ) == 0,
+           "a glowing ball loads" );
+
+    CColor oFacing = TraceFrom( oGlowing, CVector( 0, 4, -3 ), CVector( 0, 0, 1 ) );
+    CColor oSide = TraceFrom( oGlowing, CVector( 0.49, 4, -3 ), CVector( 0, 0, 1 ) );
+
+    Check( ABS( oFacing.GetR() - 0.4 ) < 1e-12 && ABS( oFacing.GetG() - 0.8 ) < 1e-12 && ABS( oFacing.GetB() - 1.2 ) < 1e-12,
+           "a glow's color times its intensity is what the camera sees, head on" );
+    Check( oSide.GetG() < 0.8 * 0.7 && oSide.GetG() >= 0.8 * 0.5, "an edge dims the glow toward the outline, to 1 - edge" );
+    Check( FloorAt( oGlowing, 0.0, 0.0 ) == 0.0, "a glow without samples lights nothing directly" );
+    Check( oGlowing.GetGlowing().empty(), "a glow without samples isn't one of the scene's lights" );
+
+        // With samples, a ball of glow L, radius R, at d above a white floor
+        // lights it as a lamp of L ( R / d )^2 (the cap it fills, cosine
+        // weighted, over pi).
+    const char *strBall = ", { \"type\": \"sphere\", \"center\": [0, 4, 0], \"radius\": 0.5, \"materials\": [ "
+                          "{ \"type\": \"glow\", \"color\": [1, 1, 1], \"intensity\": 3, \"samples\": 256 } ] }";
+    CScene      oLamp;
+
+    Check( oLamp.FromJson( FloorUnder( "", strBall ) ) == 0 && oLamp.GetGlowing().size() == 1, "a glowing ball with samples is a light" );
+
+    double dUnder = FloorAt( oLamp, 0.0, 0.0 );
+    double dAside = FloorAt( oLamp, 3.0, 0.0 );
+    double dSin = 0.5 / 5.0;                    // seen from 3 aside: the center is 5 away
+    double dAsideExpected = 3.0 * dSin * dSin * 0.8;    // and the cosine there is 4 / 5
+
+    Check( ABS( dUnder - 3.0 * 0.125 * 0.125 ) < 3.0 * 0.125 * 0.125 * 2e-3, "a glowing ball lights the floor under it as L ( R / d )^2" );
+    Check( ABS( dAside - dAsideExpected ) < dAsideExpected * 5e-3, "and the floor aside by the cosine there" );
+
+        // Its glow isn't gathered again as bounced light: with indirect light
+        // on, the floor (lit by nothing else) is lit the same.
+    CScene oBounced;
+
+    Check( oBounced.FromJson( FloorWith( "", strBall, "\"indirect\": { \"method\": \"hemisphere\", \"bounces\": 1, \"samples\": 16, "
+                                                      "\"distance\": 20 }", "" ) ) == 0 &&
+           FloorAt( oBounced, 0.0, 0.0 ) == dUnder, "a glowing object's light isn't counted twice by indirect light" );
+
+        // A shadow: an opaque disc between them.
+    CScene oShadowed;
+
+    Check( oShadowed.FromJson( FloorUnder( "", ( std::string( strBall ) + ", { \"type\": \"disc\", \"center\": [0, 2, 0], \"radius\": 1, "
+                                                 "\"materials\": [ { \"type\": \"diffuse\", \"color\": [1, 1, 1] } ] }" ).c_str() ) ) == 0 &&
+           FloorAt( oShadowed, 0.0, 0.0 ) == 0.0, "a glowing object casts shadows" );
+
+        // An infinite plane can't be aimed at: its glow lights the scene by
+        // bounced light alone.
+    CScene oPlane;
+
+    Check( oPlane.FromJson( FloorUnder( "", ", { \"type\": \"plane\", \"position\": [0, 5, 0], \"normal\": [0, -1, 0], \"materials\": [ "
+                                            "{ \"type\": \"glow\", \"samples\": 4 } ] }" ) ) == 0 && oPlane.GetGlowing().empty(),
+           "a glowing plane isn't aimed at" );
+
+        // A glowing mesh, aimed at two ways, lights the floor as a glowing
+        // ball does (a closed icosphere-like box is near enough: compare a
+        // glowing box with its own brute-force cone).
+    CScene oBox;
+    CScene oBoxMesh;
+    const char *strCube = "{ \"type\": \"mesh\", \"vertices\": [[-0.5, 3.5, -0.5], [0.5, 3.5, -0.5], [0.5, 4.5, -0.5], [-0.5, 4.5, -0.5], "
+                          "[-0.5, 3.5, 0.5], [0.5, 3.5, 0.5], [0.5, 4.5, 0.5], [-0.5, 4.5, 0.5]], "
+                          "\"faces\": [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 6, 2], [3, 7, 6], "
+                          "[0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]], \"smooth\": false, \"materials\": [ "
+                          "{ \"type\": \"glow\", \"color\": [1, 1, 1], \"intensity\": 2, \"samples\": 256 } ] }";
+
+    Check( oBoxMesh.FromJson( FloorUnder( "", ( std::string( ", " ) + strCube ).c_str() ) ) == 0, "a glowing mesh loads" );
+
+        // The underside, 1 by 1 at 3.5 above: L / pi times the integral of
+        // cos over it (a square's form factor seen from below its middle).
+    double dHalf = 0.5 / 3.5;
+    double dForm = 4.0 * ( dHalf / sqrt( 1.0 + dHalf * dHalf ) ) * atan( dHalf / sqrt( 1.0 + dHalf * dHalf ) ) / ( 2.0 * PI ) * 2.0;
+    double dMesh = FloorAt( oBoxMesh, 0.0, 0.0 );
+
+    Check( ABS( dMesh - 2.0 * dForm ) < 2.0 * dForm * 0.03, "a glowing mesh lights the floor as its faces' form factor says" );
+    (void)oBox;
+
+        // Saved and read back; the errors.
+    std::string strSaved = oLamp.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"type\": \"glow\"" ) != std::string::npos && strSaved.find( "\"samples\": 256" ) != std::string::npos &&
+           oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved, "a glow material is saved and read back" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"sphere\", \"center\": [0, 4, 0], \"radius\": 0.5, \"materials\": [ "
+                                 "{ \"type\": \"glow\", \"intensity\": -1 } ] }" ), BAD_FILE, "intensity: must be from 0" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"sphere\", \"center\": [0, 4, 0], \"radius\": 0.5, \"materials\": [ "
+                                 "{ \"type\": \"glow\", \"edge\": 2 } ] }" ), BAD_FILE, "edge: must be from 0 to 1" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"sphere\", \"center\": [0, 4, 0], \"radius\": 0.5, \"materials\": [ "
+                                 "{ \"type\": \"glow\", \"samples\": 1000 } ] }" ), BAD_FILE, "samples" );
+}
+
+static void NeonChecks( void )
+{
+        // A long straight tube of radius r and glow L at D above a white
+        // floor lights the point under its middle as a line of light:
+        // L / pi times the integral of the cosine there times the angle the
+        // tube's width fills, along its length.
+    CScene oNeon;
+
+    Check( oNeon.FromJson( FloorUnder( "", ", { \"type\": \"neon\", \"path\": [[-20, 2, 0], [20, 2, 0]], \"smooth\": false, "
+                                           "\"radius\": 0.02, \"color\": [1, 1, 1], \"intensity\": 10, \"samples\": 256, \"edge\": 0 }" ) ) == 0 &&
+           oNeon.GetGlowing().size() == 1, "a neon tube loads, and is a light" );
+
+    double dSum = 0.0;
+    int    nSteps = 400000;
+
+    for ( int nStep = 0; nStep < nSteps; nStep++ )
+    {
+        double dT = -20.0 + ( ( nStep + 0.5 ) * 40.0 / nSteps );
+        double dDistance = sqrt( 4.0 + dT * dT );
+
+        dSum += ( 2.0 / dDistance ) * 2.0 * asin( 0.02 / dDistance ) * ( 2.0 / ( dDistance * dDistance ) ) * ( 40.0 / nSteps );
+    }
+
+    double dExpected = 10.0 * dSum / PI;
+    double dFloor = FloorAt( oNeon, 0.0, 0.0 );
+    double dSide = FloorAt( oNeon, 0.0, 3.0 );
+
+    Check( ABS( dFloor - dExpected ) < dExpected * 0.02, "a neon tube lights the floor as a line of light" );
+    Check( dSide > 0.0 && dSide < dFloor, "and less farther off" );
+
+        // The camera sees it, brightest down its middle by its edge.
+    CScene oSign;
+
+    Check( oSign.FromJson( FloorUnder( "", ", { \"type\": \"neon\", \"path\": [[-2, 2, 0], [2, 2, 0]], \"radius\": 0.1, "
+                                           "\"color\": [1, 0.5, 0.25], \"intensity\": 2 }" ) ) == 0, "a neon sign loads" );
+
+    CColor oMiddle = TraceFrom( oSign, CVector( 0, 2, -3 ), CVector( 0, 0, 1 ) );
+    CColor oEdge = TraceFrom( oSign, CVector( 0, 2.095, -3 ), CVector( 0, 0, 1 ) );
+
+    Check( oMiddle.GetR() > 1.95 && oMiddle.GetR() <= 2.0 && ABS( oMiddle.GetG() - oMiddle.GetR() / 2.0 ) < 1e-12,
+           "a neon tube's color times its intensity is seen down its middle" );
+    Check( oEdge.GetR() < oMiddle.GetR() * 0.8, "and dimmer toward its sides" );
+
+    std::string strSaved = oSign.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"type\": \"neon\"" ) != std::string::npos &&
+           oSign.PartToJson( "objects/1" ).find( "\"materials\"" ) == std::string::npos &&
+           oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved, "a neon tube is saved and read back" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"neon\", \"path\": [[0, 1, 0]] }" ), BAD_FILE, "at least two points" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"neon\", \"path\": [[0, 1, 0], [1, 1, 0]], \"radius\": 0 }" ), BAD_FILE,
+                 "radius must be more than 0" );
+    ExpectError( FloorUnder( "", ", { \"type\": \"neon\", \"path\": [[0, 1, 0], [1, 1, 0]], \"materials\": [] }" ), BAD_FILE, "materials" );
+}
+
+static void ScatterChecks( void )
+{
+        // The phase function sums to 1 over every direction.
+    CHaze oHaze;
+    CScene oForward;
+
+    Check( oForward.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": 0.1, \"scatter\": 1, \"anisotropy\": 0.6 }, \"lights\"" ) ) == 0 &&
+           oForward.GetHaze(), "haze that scatters forward loads" );
+    if ( oForward.GetHaze() )
+    {
+        double dSum = 0.0;
+        int    nSteps = 200000;
+
+        for ( int nStep = 0; nStep < nSteps; nStep++ )
+        {
+            double dCos = -1.0 + ( ( nStep + 0.5 ) * 2.0 / nSteps );
+
+            dSum += oForward.GetHaze()->Phase( (FLT)dCos ) * 2.0 * PI * ( 2.0 / nSteps );
+        }
+        Check( ABS( dSum - 1.0 ) < 1e-6, "the Henyey-Greenstein phase function sums to 1" );
+        Check( oForward.GetHaze()->Phase( 1.0 ) > oForward.GetHaze()->Phase( -1.0 ), "anisotropy above 0 sends light on forward" );
+    }
+    Check( ABS( oHaze.Phase( 0.3 ) - 1.0 / ( 4.0 * PI ) ) < 1e-15, "without anisotropy, the same every way" );
+
+        // DistanceForDepth undoes OpticalDepth, in mist too.
+    CScene oMist;
+
+    Check( oMist.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": 0.5, \"heightFalloff\": 0.7, \"baseHeight\": 1 }, \"lights\"" ) ) == 0,
+           "mist loads" );
+    if ( oMist.GetHaze() )
+    {
+        const CHaze *pMist = oMist.GetHaze();
+        bool         bInverse = true;
+        const double adDirection[][ 3 ] = { { 0.0, 0.6, 0.8 }, { 0.0, -0.28, 0.96 }, { 1.0, 0.0, 0.0 } };
+
+        for ( int nDirection = 0; nDirection < 3; nDirection++ )
+        {
+            CVector oFrom( 0.5, 2.0, -1.0 );
+            CVector oAlong( adDirection[ nDirection ][ 0 ], adDirection[ nDirection ][ 1 ], adDirection[ nDirection ][ 2 ] );
+
+            for ( double dLength = 0.5; dLength < 8.0; dLength += 1.5 )
+            {
+                FLT nDepth = pMist->OpticalDepth( oFrom, oAlong, dLength );
+
+                if ( ABS( pMist->DistanceForDepth( oFrom, oAlong, nDepth ) - dLength ) > 1e-9 * dLength )
+                    bInverse = false;
+            }
+        }
+        Check( bInverse, "DistanceForDepth undoes OpticalDepth" );
+        Check( pMist->DistanceForDepth( CVector( 0, 2, 0 ), CVector( 0, 1, 0 ), 100.0 ) >= RAY_FAR_AWAY,
+               "a depth climbing out of the mist never reached is a very long way" );
+    }
+
+        // Sunlight scattered along a ray leaving the scene through even
+        // haze: every step weighs the same, so it is exact: scatter times the
+        // sun's color over 4 (pi c times the phase, 1 / ( 4 pi )).
+    CScene oSun;
+
+    Check( oSun.FromJson( FloorWith( "{ \"type\": \"directional\", \"direction\": [0.3, -1, 0.2], \"color\": [1, 0.5, 0.25] }", "", "",
+                                     "{ \"color\": [0, 0, 0], \"density\": 0.1, \"scatter\": 0.5 }" ) ) == 0, "haze lit by the sun loads" );
+
+    CColor oSky = TraceFrom( oSun, CVector( 0, 1, 0 ), CVector( 0.2, 1, 0.1 ) );
+
+    Check( ABS( oSky.GetR() - 0.125 ) < 1e-12 && ABS( oSky.GetG() - 0.0625 ) < 1e-12 && ABS( oSky.GetB() - 0.03125 ) < 1e-12,
+           "even haze scatters scatter c / 4 of the sun toward the eye" );
+
+        // A lamp's halo: a ray passing 1 below a lamp whose light falls off
+        // as 1 / d^2, through haze of density 0.05. The steps crowd toward
+        // the lamp; with many the sum is close to a fine numerical integral.
+    CScene oLamp;
+
+    Check( oLamp.FromJson( FloorWith( "{ \"type\": \"point\", \"position\": [0, 3, 0], \"color\": [1, 1, 1], \"attenuation\": \"inverseSquare\" }",
+                                      "", "", "{ \"color\": [0, 0, 0], \"density\": 0.05, \"scatter\": 1, \"steps\": 256 }" ) ) == 0,
+           "haze round a lamp loads" );
+
+    double dIntegral = 0.0;
+    int    nSteps = 2000000;
+    double dStep = 400.0 / nSteps;
+
+    for ( int nStep = 0; nStep < nSteps; nStep++ )
+    {
+        double dT = ( nStep + 0.5 ) * dStep;
+        double dSquared = ( dT - 5.0 ) * ( dT - 5.0 ) + 1.0;
+
+        dIntegral += 0.05 * exp( -0.05 * dT ) * ( 1.0 / dSquared ) * exp( -0.05 * sqrt( dSquared ) ) * PI / ( 4.0 * PI ) * dStep;
+    }
+
+    double dHalo = TraceFrom( oLamp, CVector( -5, 2, 0 ), CVector( 1, 0, 0 ) ).GetR();
+
+    Check( ABS( dHalo - dIntegral ) < dIntegral * 0.01, "a lamp in haze wears a halo as bright as the integral of its scattered light" );
+
+        // A shadow in the haze: a wall between the ray and the lamp.
+    CScene oBlocked;
+
+    Check( oBlocked.FromJson( FloorWith( "{ \"type\": \"point\", \"position\": [0, 3, 0], \"color\": [1, 1, 1], \"attenuation\": \"inverseSquare\" }",
+                                         ", { \"type\": \"plane\", \"position\": [0, 2.5, 0], \"normal\": [0, -1, 0], \"materials\": [ "
+                                         "{ \"type\": \"diffuse\", \"color\": [0, 0, 0] } ] }", "",
+                                         "{ \"color\": [0, 0, 0], \"density\": 0.05, \"scatter\": 1 }" ) ) == 0 &&
+           TraceFrom( oBlocked, CVector( -5, 2, 0 ), CVector( 1, 0, 0 ) ).GetR() == 0.0, "haze in a lamp's shadow scatters none of its light" );
+
+        // Without scatter, nothing changes; saved and read back; errors.
+    std::string strSaved = oLamp.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"scatter\": 1.0" ) != std::string::npos && strSaved.find( "\"steps\": 256" ) != std::string::npos &&
+           oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved, "a haze's scatter is saved and read back" );
+    ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": 1, \"scatter\": 2 }, \"lights\"" ), BAD_FILE, "scatter must be from 0 to 1" );
+    ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": 1, \"anisotropy\": 1 }, \"lights\"" ), BAD_FILE, "anisotropy must be" );
+    ExpectError( Minimal( "\"lights\"", "\"haze\": { \"density\": 1, \"steps\": 0 }, \"lights\"" ), BAD_FILE, "steps" );
+}
+
+static void BloomChecks( void )
+{
+        // One bright pixel in an even field: the light above the threshold
+        // spreads round it, the total is kept, and pixels out of reach of
+        // the spread are as they were.
+    CBloom              oBloom;
+    int                 nSize = 41;
+    std::vector<FLT>    anImage( (size_t)nSize * nSize * 3, 0.5 );
+    double              dBefore = 0.0;
+    double              dAfter = 0.0;
+
+    oBloom.Set( 0.5, 0.05, 1.0 );
+    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        anImage[ ( (size_t)20 * nSize + 20 ) * 3 + nChannel ] = 101.0;
+    for ( FLT nValue : anImage )
+        dBefore += nValue;
+    oBloom.Apply( anImage, nSize, nSize );
+    for ( FLT nValue : anImage )
+        dAfter += nValue;
+
+    FLT nCenter = anImage[ ( (size_t)20 * nSize + 20 ) * 3 ];
+    FLT nNext = anImage[ ( (size_t)20 * nSize + 21 ) * 3 ];
+    FLT nAbove = anImage[ ( (size_t)19 * nSize + 20 ) * 3 ];
+    FLT nFar = anImage[ ( (size_t)2 * nSize + 2 ) * 3 ];
+
+    Check( ABS( dAfter - dBefore ) < 1e-9 * dBefore, "bloom keeps the image's light" );
+    Check( nCenter < 101.0 * 0.8 && nCenter > 1.0, "a bright pixel gives up some of its light" );
+    Check( nNext > 0.5 && ABS( nNext - nAbove ) < 1e-12, "and its neighbors take it, the same every way" );
+    Check( nFar == 0.5, "pixels out of the spread's reach are untouched" );
+
+        // Off, nothing changes; saved and read back with the camera; errors.
+    CBloom              oOff;
+    std::vector<FLT>    anSame( anImage );
+
+    oOff.Apply( anSame, nSize, nSize );
+    Check( anSame == anImage, "bloom without strength changes nothing" );
+
+    CScene oScene;
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"bloom\": { \"strength\": 0.2, \"radius\": 0.03 }" ) ) == 0 &&
+           oScene.GetCamera().GetBloom().IsOn() && oScene.GetCamera().GetBloom().GetRadius() == 0.03 &&
+           oScene.GetCamera().GetBloom().GetThreshold() == 1.0, "a camera's bloom is read" );
+
+    std::string strSaved = oScene.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"bloom\"" ) != std::string::npos && oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved,
+           "bloom is saved and read back" );
+
+    CCamera oCopy( oScene.GetCamera() );
+
+    Check( oCopy.GetBloom().GetStrength() == 0.2, "a copy of the camera keeps its bloom" );
+    Check( CScene().ToJson().find( "bloom" ) == std::string::npos, "a camera without bloom saves none" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"bloom\": { \"radius\": 0.03 }" ), BAD_FILE, "strength" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"bloom\": { \"strength\": 2 }" ), BAD_FILE,
+                 "strength: must be from 0 to 1" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"bloom\": { \"strength\": 0.1, \"radius\": 0.5 }" ), BAD_FILE,
+                 "radius: must be more than 0 and at most 0.1" );
+
+        // The new kinds of shadow ray have names.
+    Check( strcmp( CRayCounts::Name( CRayCounts::SHADOW_GLOW ), "shadowGlow" ) == 0 &&
+           strcmp( CRayCounts::Name( CRayCounts::SHADOW_HAZE ), "shadowHaze" ) == 0, "glow and haze shadow rays are counted by name" );
 }
 
 // --------------------------------------------------------------------------
@@ -7439,6 +7784,10 @@ int main( int argc, char **argv )
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();
+        GlowChecks();
+        NeonChecks();
+        ScatterChecks();
+        BloomChecks();
     }
 
     if ( g_nFailures == 0 )
