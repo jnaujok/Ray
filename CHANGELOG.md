@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The torture test's haze no longer scatters light** (`scenes/torture_test.ray`: its haze loses
+  `scatter`, `steps` and `depth`), to keep its render time down. Its shadow rays into the haze
+  were over a fifth of every ray it cast. The haze still thins with height and fades the far floor
+  and the horizon; the neon wave, the lantern and the bloom stay. Halos in haze are shown by
+  `scenes/glow_test.ray` (`render_glow`), which doesn't change. The `render_torture` reference
+  (`tests/reference/renders.tar.gz`, `torture_test.raw` only; every other reference is byte for
+  byte the same) and its README preview are regenerated.
+
+  ![The torture test's reference render at 0.22 and without scattering in its haze](docs/images/changelog/torture-no-scatter.png)
+
+  The 160×120 reference render, shown at 3×. Look at the speckle round the lights and over the
+  mirror wall, the haze's single scattering step, which is gone; the image is otherwise a little
+  darker (a mean of 3.0 levels in 255, 16 at most), the light the halos added.
+
+  At 160×120 (`render_torture`'s size and 5×5 sampler) on 16 tasks, Release build, the mean of two
+  runs each (wall clock, scene loading included):
+
+  | | Rays cast | Haze shadow rays | Time |
+  |---|---|---|---|
+  | Before (0.22) | 60,397,734 | 13,330,552 (22.1%) | 32.3 s |
+  | After | 47,067,182 | 0 | 27.7 s (−14%) |
+
+  The full-size `docs/images/torture_test.png` (and the gallery's 0.22 image) is not re-rendered:
+  it still shows 0.22's halos until the next release renders it again.
+
 ## [2026-alpha-0.22] - 2026-11-30
 
 Things glow: any object can give off light of its own and, with `samples`, light the scene as a

@@ -579,7 +579,7 @@ pips (constructive solid geometry), textures and presets (a walnut mirror frame,
 gold tube, soft shadows from a sphere light, a rectangle light, a spot light with a Fresnel beam
 that projects dappled caustics onto the teapot, and a low sun under drifting cloud shadows (its intensity a noise texture), and an
 HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, a
-light haze that catches the lights as halos, a cyan neon wave over the mirror frame and a glowing
+light haze that thins with height, a cyan neon wave over the mirror frame and a glowing
 lantern on the checkered pillar that light the scene, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
 dispersion) and clamped at 1.5. With the scene's own 5×5 stratified sampler (25 rays a pixel), its
 full 1024×768 takes about eight and a half minutes on an idle 16-core machine with a Release build:
@@ -592,7 +592,9 @@ The image below is rendered with the adaptive sampler instead (at least 16 rays 
 where Student's t says they don't yet agree, watching red, green and blue apart), which is much
 cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine (24,137
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
-2026-alpha-0.22's glows and scattering haze take it to about 1.4 times that):
+2026-alpha-0.22's glows and scattering haze take it to about 1.4 times that). It is still 0.22's
+image, halos in the haze and all; the scene's haze no longer scatters light, and the next release's
+full-size render will show it without them:
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png
