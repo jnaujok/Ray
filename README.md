@@ -591,7 +591,8 @@ raythrower scenes/torture_test.ray --png torture.png --hdr torture.hdr
 The image below is rendered with the adaptive sampler instead (at least 16 rays a pixel, up to 100
 where Student's t says they don't yet agree, watching red, green and blue apart), which is much
 cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine (24,137
-CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects):
+CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
+2026-alpha-0.22's glows and scattering haze take it to about 1.4 times that):
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png

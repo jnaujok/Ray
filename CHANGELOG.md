@@ -79,12 +79,19 @@ and the bloom spreads the brightest light round the tubes and the ball. Look at 
   the checker column, each a light with one shadow ray, haze that scatters a little (`scatter`
   0.3, one step, the camera's rays and one mirror deep) and a touch of bloom. The 160×120
   reference renders in 24 s on four cores, from 17 s. The reference render, README preview and
-  full-size image are regenerated. (The full-size image and its time follow in the next commit.)
+  full-size image are regenerated. The full-size image took
+  9,501 CPU seconds (52 minutes on four cores of a different machine from 0.21.6's 24,296, so the
+  two don't compare); a quarter of its rays are the haze's shadow rays and a tenth the glows'.
 
   ![The torture test's reference render before and after](docs/images/changelog/glow-torture-test.png)
 
   The reference render at twice its size. Look above the RAY letters for the neon wave and its
   light on the frame and the letters, and at the top of the checker column for the lantern.
+
+  ![The top of the full-size torture test before and after](docs/images/changelog/glow-torture-full.png)
+
+  The full-size image's top, at full size: the neon wave over the frame and the lantern lighting
+  the top of the column.
 
 - **Wire version 7** (`RAY_WIRE_VERSION`): the pixels message carries the two new ray kinds.
 - `README.md`, `scenes/README.md` (the `glow` material, `neon`, the haze's new fields, `bloom`)

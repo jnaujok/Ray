@@ -49,6 +49,10 @@ Things glow. A glow material lets any object give off light of its own and, with
 
 **The torture test's reference render.** Before and after at twice its size: the neon wave above the RAY letters and the lantern on the checker column.
 
+<img src="../images/changelog/glow-torture-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** The top of the full-size image before and after: the neon wave over the mirror frame and the glowing lantern on the column.
+
 ### alpha 0.21.6 (2026-11-22)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.21.6) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.21.6/CHANGELOG.md)
