@@ -519,7 +519,17 @@ const RELEASES = [
 
 const PLANNED = [
   { v: "0.23", what: "Lights: skip the shadow rays a light can't use (every image the same), then many-light sampling, so scenes full of glowing objects and neon stay cheap to render", state: "Planned" },
-  { v: "0.24", what: "The rest of the roadmap: texture filtering, motion blur, a denoiser and OpenEXR output, layered materials, uneven volumes, caustics, subsurface scattering, instancing, animation, fuller glTF materials, a Tranquility Base showcase, faster bounce light and lathes, and editor and render-farm tools", state: "Planned" },
+  { v: "0.24", what: "Faster bounce light (bounding boxes for the nearby-objects test) and an earlier stop for the lathe root finder", state: "Planned" },
+  { v: "0.25", what: "Texture filtering and mipmaps, and render cost (ray counts) tracked in CI", state: "Planned" },
+  { v: "0.26", what: "Motion blur, and OpenEXR output with albedo, normal and depth passes", state: "Planned" },
+  { v: "0.27", what: "A denoiser, and checkpoints so long renders can resume", state: "Planned" },
+  { v: "0.28", what: "Layered materials (clear coat, sheen, thin film), and fuller glTF materials", state: "Planned" },
+  { v: "0.29", what: "Instancing, and large embedded files sent to engines outside SJSON", state: "Planned" },
+  { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
+  { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
+  { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
+  { v: "0.33", what: "Real caustics by photon mapping, and subsurface scattering", state: "Planned" },
+  { v: "0.34", what: "An optional path-tracing integrator, and SIMD traversal of the scene's hierarchy", state: "Planned" },
 ];
 
 const el = (tag, props = {}, kids = []) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };

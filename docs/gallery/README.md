@@ -641,4 +641,14 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 | Version | Plan | State |
 |---|---|---|
 | alpha 0.23 | Lights: skip the shadow rays a light can't use (every image the same), then many-light sampling, so scenes full of glowing objects and neon stay cheap to render | Planned |
-| alpha 0.24 | The rest of the roadmap: texture filtering, motion blur, a denoiser and OpenEXR output, layered materials, uneven volumes, caustics, subsurface scattering, instancing, animation, fuller glTF materials, a Tranquility Base showcase, faster bounce light and lathes, and editor and render-farm tools | Planned |
+| alpha 0.24 | Faster bounce light (bounding boxes for the nearby-objects test) and an earlier stop for the lathe root finder | Planned |
+| alpha 0.25 | Texture filtering and mipmaps, and render cost (ray counts) tracked in CI | Planned |
+| alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |
+| alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |
+| alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
+| alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
+| alpha 0.30 | Animation, and engine status in the master | Planned |
+| alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
+| alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
+| alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
+| alpha 0.34 | An optional path-tracing integrator, and SIMD traversal of the scene's hierarchy | Planned |
