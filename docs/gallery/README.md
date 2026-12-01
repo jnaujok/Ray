@@ -32,8 +32,31 @@ Pages).
 | alpha 0.21 | <img src="images/a0.21-torture.jpg" width="320" alt="Torture test at 0.21"> | Smoother bounce light in shadow, from four times the rays where a point sits inside an object's bounds; frames finish 30% sooner on 16 threads. |
 | alpha 0.21.6 | <img src="images/a0.21.6-torture.jpg" width="320" alt="Torture test at 0.21.6"> | The lump of regolith at the front right is mottled by a combine of two noise layers, studded with pebbles and rough (Oren-Nayar). |
 | alpha 0.22 | <img src="images/a0.22-torture.jpg" width="320" alt="Torture test at 0.22"> | A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom. |
+| alpha 0.22.1 | <img src="images/a0.22.1-torture.jpg" width="320" alt="Torture test at 0.22.1"> | No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan. |
 
 ## Releases, newest first
+
+### alpha 0.22.1 (2026-11-30)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.22.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.22.1/CHANGELOG.md)
+
+The torture test tuned after 0.22: its haze no longer scatters light, which took a fifth of its rays; its mirror frame is pale pine, so the neon wave's light shows on it; and the wave is twice as bright, with no red in its color, so its core stays cyan instead of clipping to white. Every other render is byte for byte the same.
+
+<img src="../images/changelog/torture-0.22.1-full.png" width="720" alt="The full-size torture test, 0.22 and 0.22.1">
+
+**The full-size torture test, 0.22 and 0.22.1.** The top of the full-size image: the halos round the lights are gone, the frame is pine, and the cyan wave lights it. 31,127 CPU seconds on a busy 16-core machine.
+
+<img src="../images/changelog/torture-no-scatter.png" width="720" alt="No scattering in the haze">
+
+**No scattering in the haze.** The reference render at 0.22 and without the haze's scattering: the speckle round the lights and over the mirror is gone, 14% faster.
+
+<img src="../images/changelog/torture-neon-pine.png" width="720" alt="Pine frame, brighter neon">
+
+**Pine frame, brighter neon.** The walnut frame and the wave at intensity 4, against pine and intensity 8: the wave's light washes the pale wood.
+
+<img src="../images/changelog/torture-neon-cyan.png" width="720" alt="A cyan core">
+
+**A cyan core.** The neon's red at 0.2 and at 0: its core goes from white to cyan.
 
 ### alpha 0.22 (2026-11-30)
 
@@ -78,24 +101,6 @@ Color for the Moon: the ground of Tranquility Base takes its albedo from the LRO
 <img src="../images/changelog/torture-regolith-mottled.png" width="720" alt="The torture test's regolith">
 
 **The torture test's regolith.** The lump at the front right, three times full size: mottled by a combine of noise, pebbled and rough.
-
-### alpha 0.21.1 (2026-11-21)
-
-[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.21.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.21.1/CHANGELOG.md)
-
-JPEG and WebP decoders written from scratch (matching libjpeg-turbo and libwebp pixel for pixel on the test files), rays counted by kind and reported by raythrower, the chess set's own lacquer and marble textures, and the first downloadable builds for Linux, macOS and Windows.
-
-<img src="images/a0.21.1-chess_dof.jpg" width="720" alt="The chessboard with its own textures">
-
-**The chessboard with its own textures.** Poly Haven's chess set with its lacquered pieces and marble board, now decoded from its JPEG textures.
-
-<img src="../images/changelog/chess-textures.png" width="720" alt="Before and after textures">
-
-**Before and after textures.** The chessboard with flat colors and with the set's own textures.
-
-<img src="../images/changelog/jpeg-webp.png" width="720" alt="PNG, JPEG and WebP">
-
-**PNG, JPEG and WebP.** The same brick texture decoded from PNG, JPEG and WebP.
 
 ### alpha 0.21.4 (2026-11-22)
 
@@ -182,6 +187,24 @@ The torture test at 320×200 with the full-size adaptive settings (16 to 100 ray
 <img src="images/exp-heatmap.png" width="720" alt="Render and rays-per-pixel heat map">
 
 **Render and rays-per-pixel heat map.** Left, the render; right, camera rays per pixel from dark blue (16, the minimum) to white (100, the maximum). The bright floor squares and the sky take the most rays because the stopping threshold is absolute; the dark squares stop early.
+
+### alpha 0.21.1 (2026-11-21)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.21.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.21.1/CHANGELOG.md)
+
+JPEG and WebP decoders written from scratch (matching libjpeg-turbo and libwebp pixel for pixel on the test files), rays counted by kind and reported by raythrower, the chess set's own lacquer and marble textures, and the first downloadable builds for Linux, macOS and Windows.
+
+<img src="images/a0.21.1-chess_dof.jpg" width="720" alt="The chessboard with its own textures">
+
+**The chessboard with its own textures.** Poly Haven's chess set with its lacquered pieces and marble board, now decoded from its JPEG textures.
+
+<img src="../images/changelog/chess-textures.png" width="720" alt="Before and after textures">
+
+**Before and after textures.** The chessboard with flat colors and with the set's own textures.
+
+<img src="../images/changelog/jpeg-webp.png" width="720" alt="PNG, JPEG and WebP">
+
+**PNG, JPEG and WebP.** The same brick texture decoded from PNG, JPEG and WebP.
 
 ### alpha 0.21 (2026-11-21)
 

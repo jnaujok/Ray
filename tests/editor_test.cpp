@@ -429,8 +429,11 @@ static void TestRender( void )
     }
 
         // Stopping straight away leaves no thread behind and no finished image.
-    oRequest.nWidth = 400;
-    oRequest.nHeight = 300;
+        // The image is big enough that the render can't finish before Stop
+        // is called, even on a busy machine that holds this thread back
+        // (at 400 by 300 it once did, on a CI runner, and the job was done).
+    oRequest.nWidth = 4000;
+    oRequest.nHeight = 3000;
     CHECK( oJob.Start( oDoc.Scene(), oRequest, strError ) );
     oJob.Stop();
     CHECK( ! oJob.IsRunning() && ! oJob.IsDone() );

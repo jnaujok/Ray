@@ -181,9 +181,22 @@ const TORTURE = [
   { v: "0.21",  src: "images/a0.21-torture.jpg",  note: "Smoother bounce light in shadow, from four times the rays where a point sits inside an object's bounds; frames finish 30% sooner on 16 threads." },
   { v: "0.21.6", src: "images/a0.21.6-torture.jpg", note: "The lump of regolith at the front right is mottled by a combine of two noise layers, studded with pebbles and rough (Oren-Nayar)." },
   { v: "0.22",  src: "images/a0.22-torture.jpg",  note: "A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom." },
+  { v: "0.22.1", src: "images/a0.22.1-torture.jpg", note: "No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.22.1", date: "2026-11-30",
+    summary: "The torture test tuned after 0.22: its haze no longer scatters light, which took a fifth of its rays; its mirror frame is pale pine, so the neon wave's light shows on it; and the wave is twice as bright, with no red in its color, so its core stays cyan instead of clipping to white. Every other render is byte for byte the same.",
+    shots: [
+      { src: "../images/changelog/torture-0.22.1-full.png", wide: true, title: "The full-size torture test, 0.22 and 0.22.1",
+        cap: "The top of the full-size image: the halos round the lights are gone, the frame is pine, and the cyan wave lights it. 31,127 CPU seconds on a busy 16-core machine." },
+      { src: "../images/changelog/torture-no-scatter.png", wide: true, title: "No scattering in the haze",
+        cap: "The reference render at 0.22 and without the haze's scattering: the speckle round the lights and over the mirror is gone, 14% faster." },
+      { src: "../images/changelog/torture-neon-pine.png", wide: true, title: "Pine frame, brighter neon",
+        cap: "The walnut frame and the wave at intensity 4, against pine and intensity 8: the wave's light washes the pale wood." },
+      { src: "../images/changelog/torture-neon-cyan.png", wide: true, title: "A cyan core",
+        cap: "The neon's red at 0.2 and at 0: its core goes from white to cyan." },
+    ] },
   { v: "2026-alpha-0.22", date: "2026-11-30",
     summary: "Things glow. A glow material lets any object give off light of its own and, with samples, light the scene as a light of its own shape, its shadow rays aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces by multiple importance sampling), with soft shadows and the falloff of a real lamp. Neon tubes are a new object, a glowing sweep that lights the scene as a line of light. Haze scatters the light of lamps and glowing things into halos and beams (single scattering, Henyey-Greenstein, equiangular sampling), and the camera can bloom, spreading the brightest light into a soft glow on the film.",
     shots: [
@@ -207,16 +220,6 @@ const RELEASES = [
         cap: "The terrain to 2.4 km from the camera station before and after, tone mapped for show." },
       { src: "../images/changelog/torture-regolith-mottled.png", wide: true, title: "The torture test's regolith",
         cap: "The lump at the front right, three times full size: mottled by a combine of noise, pebbled and rough." },
-    ] },
-  { v: "2026-alpha-0.21.1", date: "2026-11-21",
-    summary: "JPEG and WebP decoders written from scratch (matching libjpeg-turbo and libwebp pixel for pixel on the test files), rays counted by kind and reported by raythrower, the chess set's own lacquer and marble textures, and the first downloadable builds for Linux, macOS and Windows.",
-    shots: [
-      { src: "images/a0.21.1-chess_dof.jpg", wide: true, title: "The chessboard with its own textures",
-        cap: "Poly Haven's chess set with its lacquered pieces and marble board, now decoded from its JPEG textures." },
-      { src: "../images/changelog/chess-textures.png", wide: true, title: "Before and after textures",
-        cap: "The chessboard with flat colors and with the set's own textures." },
-      { src: "../images/changelog/jpeg-webp.png", wide: true, title: "PNG, JPEG and WebP",
-        cap: "The same brick texture decoded from PNG, JPEG and WebP." },
     ] },
   { v: "2026-alpha-0.21.4", date: "2026-11-22",
     summary: "Two add-ons: an equirectangular 360°×180° panorama camera that renders straight to HDR, and a Python tool that turns the LROC NAC elevation model of the Apollo 11 site into terrain meshes. With them, an LM-free environment of Tranquility Base baked from the AS11-40-5927 camera station; and the AS11-40-5927 recreation on the real ground: the view solved from all four footpads and the LM's shadow, the Eagle model scaled to the real LM's proportions (height ×0.948), the true f/11 at 1/250 s exposure, gold-wrapped secondary struts, crinkled silver foil and a lighter engine bell.",
@@ -262,6 +265,16 @@ const RELEASES = [
     shots: [
       { src: "images/exp-heatmap.png", wide: true, title: "Render and rays-per-pixel heat map",
         cap: "Left, the render; right, camera rays per pixel from dark blue (16, the minimum) to white (100, the maximum). The bright floor squares and the sky take the most rays because the stopping threshold is absolute; the dark squares stop early." },
+    ] },
+  { v: "2026-alpha-0.21.1", date: "2026-11-21",
+    summary: "JPEG and WebP decoders written from scratch (matching libjpeg-turbo and libwebp pixel for pixel on the test files), rays counted by kind and reported by raythrower, the chess set's own lacquer and marble textures, and the first downloadable builds for Linux, macOS and Windows.",
+    shots: [
+      { src: "images/a0.21.1-chess_dof.jpg", wide: true, title: "The chessboard with its own textures",
+        cap: "Poly Haven's chess set with its lacquered pieces and marble board, now decoded from its JPEG textures." },
+      { src: "../images/changelog/chess-textures.png", wide: true, title: "Before and after textures",
+        cap: "The chessboard with flat colors and with the set's own textures." },
+      { src: "../images/changelog/jpeg-webp.png", wide: true, title: "PNG, JPEG and WebP",
+        cap: "The same brick texture decoded from PNG, JPEG and WebP." },
     ] },
   { v: "2026-alpha-0.21", date: "2026-11-21",
     summary: "Optimization: frames finish sooner by splitting the last tiles (torture test 153 s to 108 s wall on 16 threads), decoded model files are shared between threads (chessboard CPU down 21%), the scene is encoded once for every networked engine (33% faster over three engines), and lathe shadows and the root finder do less work. Every image is byte for byte the same, except that bounce light from inside an object's bounds now uses four times the rays.",
