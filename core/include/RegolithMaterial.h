@@ -43,6 +43,8 @@ class CRegolithMaterial : public CMaterial
         FLT                 Factor( FLT nMu0, FLT nMu, FLT nPhase, FLT nCosAzimuth ) const;
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
+        virtual BOOL        LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect,
+                                     const CVector &oNormal );
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
 };

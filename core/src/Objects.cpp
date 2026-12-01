@@ -209,10 +209,29 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
         }
 
         oToLight = pLight->ToLight( oIntersect );
+            // A light that can add nothing here (behind every material that
+            // takes light, or outside a spot light's cone) casts no shadow
+            // ray: the image is the same without it.
+        if ( ! LitFromAny( oRay, oToLight, oIntersect, oNormal ) )
+        {
+            nLight++;
+            pLight = oScene.GetLight( nLight );
+            continue;
+        }
+        oLight = pLight->ShadeAt( oIntersect, oToLight );
+        if ( oLight == oBlack )
+        {
+            nLight++;
+            pLight = oScene.GetLight( nLight );
+            continue;
+        }
         oLightRay.CreateRay( oToLight, oIntersect, 1.0, -1, -1 );
         oScene.CountRay( pLight->ShadowRayKind() );
         if ( ! oScene.Intersect( oLightRay, this ) )
         {
+                // The light, through any haze, is the same for every material.
+            if ( bHaze )
+                oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
             nMaterial = 0;
             while ( nMaterial < oMaterials.GetSize() )
             {
@@ -228,9 +247,6 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
                     CVector oMaterialToLight( oToLight );
                     CVector oPoint( oIntersect );
 
-                    oLight = pLight->ShadeAt( oIntersect, oToLight );
-                    if ( bHaze )
-                        oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
                     oColor = pMaterial->GetColor( oScene, oRay, oLight, oMaterialToLight, oPoint, oMaterialNormal, this );
                     oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
                 }
@@ -295,6 +311,23 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
     return oReturn;
 }
 
+BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal )
+{
+    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMapPoint       oInfluenceAt( oIntersect, this );
+
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+    {
+        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) == 0.0 )
+            continue;
+        if ( oRay.IsGather() && ! oMaterials[ nMaterial ]->LitBySky() )
+            continue;
+        if ( oMaterials[ nMaterial ]->LitFrom( oRay, oToLight, oIntersect, oNormal ) )
+            return TRUE;
+    }
+    return FALSE;
+}
+
 void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight, int nLight,
                                CColor &oReturn )
 {
@@ -326,12 +359,20 @@ void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, 
 
         CVector oToLight( oPoint - oIntersect );
 
+            // A sample that can add nothing here casts no shadow ray.
+        if ( ! LitFromAny( oRay, oToLight, oIntersect, oNormal ) )
+            continue;
+
+        CColor  oShade( pLight->ShadeAt( oIntersect, oToLight ) );
+
+        if ( oShade.GetR() == 0.0 && oShade.GetG() == 0.0 && oShade.GetB() == 0.0 )
+            continue;
         oLightRay.CreateRay( oToLight, oIntersect, 1.0, -1, -1 );
         oScene.CountRay( pLight->ShadowRayKind() );
         if ( oScene.Intersect( oLightRay, this ) )
             continue;
 
-        CColor  oLight( pLight->ShadeAt( oIntersect, oToLight ) * nShare );
+        CColor  oLight( oShade * nShare );
 
         if ( oScene.GetHaze() )
             oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
@@ -524,6 +565,15 @@ void CObjects::EnvironmentShade( CScene &oScene, CRay &oRay, CVector &oIntersect
     CVector oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
     CVector oFirst;
     CVector oSecond;
+
+    BOOL    bLit = FALSE;
+
+        // Only the materials the sky lights need its rays: a mirror or glass
+        // casts none.
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize() && ! bLit; nMaterial++ )
+        bLit = ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && oMaterials[ nMaterial ]->LitBySky() );
+    if ( ! bLit )
+        return;
 
     oUp.Normalize();
     if ( oUp.Dot( oView ) > 0.0 )

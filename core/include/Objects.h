@@ -181,6 +181,11 @@ class CObjects
         static BOOL         AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,
                                        CVector &oDirection, FLT &nWeight, FLT &nReach );
         CColor              BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal );
+            // Whether a light along oToLight could add anything to the point:
+            // whether any material it shades with (those with influence there,
+            // and only those lit by the sky when oRay gathers) is lit from that
+            // side (CMaterial::LitFrom). If not, its shadow ray is skipped.
+        BOOL                LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal );
             // Adds what an area light (nLight in the scene) gives the point.
         void                AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
                                             int nLight, CColor &oReturn );
