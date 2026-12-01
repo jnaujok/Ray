@@ -518,6 +518,8 @@ const RELEASES = [
 ];
 
 const PLANNED = [
+  { v: "0.23", what: "Lights: skip the shadow rays a light can't use (every image the same), then many-light sampling, so scenes full of glowing objects and neon stay cheap to render", state: "Planned" },
+  { v: "0.24", what: "The rest of the roadmap: texture filtering, motion blur, a denoiser and OpenEXR output, layered materials, uneven volumes, caustics, subsurface scattering, instancing, animation, fuller glTF materials, a Tranquility Base showcase, faster bounce light and lathes, and editor and render-farm tools", state: "Planned" },
 ];
 
 const el = (tag, props = {}, kids = []) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };

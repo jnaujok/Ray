@@ -640,3 +640,5 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
+| alpha 0.23 | Lights: skip the shadow rays a light can't use (every image the same), then many-light sampling, so scenes full of glowing objects and neon stay cheap to render | Planned |
+| alpha 0.24 | The rest of the roadmap: texture filtering, motion blur, a denoiser and OpenEXR output, layered materials, uneven volumes, caustics, subsurface scattering, instancing, animation, fuller glTF materials, a Tranquility Base showcase, faster bounce light and lathes, and editor and render-farm tools | Planned |

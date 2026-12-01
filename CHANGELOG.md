@@ -10,6 +10,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **A roadmap** (`docs/roadmap.md`): 2026-alpha-0.23 makes lights cheaper (skipping the shadow
+  rays a light can't use, then many-light sampling), and 2026-alpha-0.24 takes up the rest of a
+  survey of the feature set: performance, rendering quality, scene and format features, and
+  tooling, each item with its reason and rough cost. The release gallery's "Coming releases"
+  list (`docs/gallery/index.html`, `docs/gallery/README.md`) shows both. No code or image
+  changes.
+
 ## [2026-alpha-0.22.1] - 2026-11-30
 
 The torture test is tuned after 0.22: its haze no longer scatters light (a fifth of its rays went

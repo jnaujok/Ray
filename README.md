@@ -827,7 +827,7 @@ at its default exposure looks like `srgb` here: what it adds is the `--hdr` file
 | [`packaging/`](packaging) | The desktop entry, icon and AppStream metadata, the Linux archive's `ray-editor` launcher and Debian `copyright` (`linux/`), and the Flatpak manifest (`flatpak/`) |
 | [`tests/`](tests) | Regression tests and reference renders |
 | [`cmake/`](cmake) | The scene editor's build, `RayEditor.cmake` (wxWidgets) |
-| [`docs/`](docs) | README images, the changelog's before and after images, the performance notes (`performance.md`), and the [release gallery](docs/gallery/README.md) |
+| [`docs/`](docs) | README images, the changelog's before and after images, the performance notes (`performance.md`), the [roadmap](docs/roadmap.md), and the [release gallery](docs/gallery/README.md) |
 | [`legacy/`](legacy) | Visual C++ 4, 5, and 6 project files, kept for history |
 
 ## Scene files
@@ -900,7 +900,8 @@ AS11-40-5927 on the real ground of Tranquility Base, its view solved and exposed
 2026-alpha-0.21.6 colors that ground with the albedo of the LROC orthoimage, its shading divided
 out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith. 2026-alpha-0.22 makes things glow: any object can be a light of its own shape, with
 neon tubes, halos in scattering haze and bloom. 2026-alpha-0.22.1 tunes the torture test: no scattering in its haze, a
-pine mirror frame and a brighter, cyan neon wave.
+pine mirror frame and a brighter, cyan neon wave. Next, 2026-alpha-0.23 makes lights cheaper and 2026-alpha-0.24 takes up the rest of
+the plan; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 
