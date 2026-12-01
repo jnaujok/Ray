@@ -141,7 +141,9 @@ with a slider comparing any two versions).
   fixture's: linear, cosine, gaussian, a stage Fresnel's hot center, or a table of measured
   brightnesses. Lights can fall off with distance (`attenuation`), and any light can shine through
   a `filter`, an image or pattern it projects like a slide projector or a gobo: with haze and the
-  `caustics` pattern from the sun, a scene looks under water.
+  `caustics` pattern from the sun, a scene looks under water. A scene with many lights can light
+  each point from a few of them (`settings.lightSampling`, `"weighted"`), picked by how much each
+  is likely to add, so the light stays the same on average for a fraction of the shadow rays.
 
   <img src="docs/images/tests/projector_test.png" alt="Six spot lights on a wall, each with a different beam profile, a colored slide projected onto the floor, and a warm pool of light" width="320"> <img src="docs/images/tests/underwater_test.png" alt="An underwater scene: blue-green haze, sand rippled with bright caustics, a boulder, a jade ball, a terracotta block and a column" width="320">
 
@@ -593,8 +595,9 @@ where Student's t says they don't yet agree, watching red, green and blue apart)
 cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine (24,137
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
 2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
-turns the scattering off). The image is 2026-alpha-0.22.1's: a pine mirror frame washed by the
-cyan neon wave, and a haze that fades the distance without halos:
+turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds). The
+image is 2026-alpha-0.23's: a pine mirror frame washed by the cyan neon wave, and a haze that fades
+the distance without halos:
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png
@@ -602,26 +605,30 @@ raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,
 
 raythrower prints how many rays a render cast, by kind, at the end (`--stats` prints it even with
 `--quiet`, and `--stats-json <file>` writes it as JSON). The torture test at 240×180 with the
-adaptive command above, at 2026-alpha-0.22.1 and now (1,195 CPU-seconds, 88 s on 16 threads, against
-1,667 and 128 s):
+adaptive command above: at 2026-alpha-0.22.1 (1,667 CPU-seconds, 128 s on 16 threads), with
+2026-alpha-0.23's shadow-ray skipping alone (1,195 s, 88 s), and as 0.23 renders it, with two
+lights picked a point (955 s, 75 s; the shared machine's load varied between the runs):
 
-| Kind | 0.22.1 | Now | Change | Share now | Per pixel now |
-|------|-------:|----:|-------:|----------:|--------------:|
-| camera | 12,563,332 | 12,563,332 | | 6.9% | 291 |
-| shadow (point light) | 28,916,986 | 16,734,613 | −42% | 9.2% | 387 |
-| shadow (spot light) | 28,916,986 | 4,571,384 | −84% | 2.5% | 106 |
-| shadow (sphere and rectangle lights) | 57,833,972 | 31,881,127 | −45% | 17.6% | 738 |
-| shadow (sun) | 28,916,986 | 13,088,470 | −55% | 7.2% | 303 |
-| shadow (sky) | 28,916,986 | 19,056,350 | −34% | 10.5% | 441 |
-| shadow (glowing objects) | 31,290,685 | 31,290,685 | | 17.3% | 724 |
-| indirect (bounce) | 34,832,315 | 34,832,315 | | 19.2% | 806 |
-| reflection | 12,950,998 | 12,950,998 | | 7.1% | 300 |
-| refraction | 4,243,597 | 4,243,597 | | 2.3% | 98 |
-| total | 269,382,843 | 181,212,871 | −33% | | 4,195 |
+| Kind | 0.22.1 | Skipping (every light) | 0.23 (two picks) | Change | Per pixel |
+|------|-------:|-----:|-----:|-----:|-----:|
+| camera | 12,563,332 | 12,563,332 | 12,681,664 |  | 294 |
+| shadow (point light) | 28,916,986 | 16,734,613 | 8,042,311 | −72% | 186 |
+| shadow (spot light) | 28,916,986 | 4,571,384 | 1,385,016 | −95% | 32 |
+| shadow (sphere and rectangle lights) | 57,833,972 | 31,881,127 | 17,909,273 | −69% | 415 |
+| shadow (sun) | 28,916,986 | 13,088,470 | 3,467,645 | −88% | 80 |
+| shadow (sky) | 28,916,986 | 19,056,350 | 19,309,713 | −33% | 447 |
+| shadow (glowing objects) | 31,290,685 | 31,290,685 | 2,611,115 | −92% | 60 |
+| indirect (bounce) | 34,832,315 | 34,832,315 | 35,558,189 | +2% | 823 |
+| reflection | 12,950,998 | 12,950,998 | 13,036,566 |  | 302 |
+| refraction | 4,243,597 | 4,243,597 | 4,285,521 |  | 99 |
+| total | 269,382,843 | 181,212,871 | 118,287,013 | −56% | 2,738 |
 
 A point no longer casts a shadow ray at a light that can add nothing to it: one outside a spot's
 cone, behind the side of the surface the viewer sees, or on a mirror or glass, which no light
-shades directly (see [`docs/performance.md`](docs/performance.md)). Every image is the same.
+shades directly. That leaves every image the same. The torture test also uses weighted light
+sampling (`settings.lightSampling`), which picks two of its seven lights at each point by how much
+each is likely to add (see [`docs/performance.md`](docs/performance.md)). Bounce light is now the
+largest share.
 
 <img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, under an HDR sky in a light haze, through a real lens" width="720">
 
@@ -902,8 +909,9 @@ AS11-40-5927 on the real ground of Tranquility Base, its view solved and exposed
 2026-alpha-0.21.6 colors that ground with the albedo of the LROC orthoimage, its shading divided
 out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith. 2026-alpha-0.22 makes things glow: any object can be a light of its own shape, with
 neon tubes, halos in scattering haze and bloom. 2026-alpha-0.22.1 tunes the torture test: no scattering in its haze, a
-pine mirror frame and a brighter, cyan neon wave. Next, 2026-alpha-0.23 makes lights cheaper, and 0.24 to 0.34 take up the rest of the
-plan, two items a release; see the [roadmap](docs/roadmap.md).
+pine mirror frame and a brighter, cyan neon wave. 2026-alpha-0.23 makes lights cheaper: no shadow rays at
+lights that can't add anything, and weighted light sampling, which halves the torture test's render time.
+Next, 0.24 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

@@ -10,8 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.23] - 2026-12-01
+
+Lights get cheaper. A shaded point no longer casts shadow rays at lights that can't add anything
+to it, which leaves every image byte for byte the same. A new setting, weighted light sampling,
+lets a scene pick a few of its lights at each point by how much each is likely to add. The
+torture test switches to it and picks two of its seven lights a point. Every other scene still
+traces every light and renders exactly as before. The full-size torture test took 16,420
+CPU-seconds (22 minutes 45 seconds on 16 tasks of the shared 16-core machine, at a load of 15 to
+24) and cast 2.06 billion rays, against 31,127 CPU-seconds and 4.66 billion rays for 0.22.1.
+
+![The full-size torture test at 0.22.1 and 0.23](docs/images/changelog/torture-light-sampling-full.png)
+
+A part of the full-size image at full size. The two look the same: the light's brightness is
+unchanged, and at up to 100 samples a pixel the noise from picking lights averages out. Look at
+the soft shadows under the torus and the spring, which come from different picks in every sample.
+
+![The torture test's reference render at 0.22.1 and 0.23](docs/images/changelog/torture-light-sampling.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same picture, with
+the speckle moved around. The reference render and its README preview are regenerated.
+
 ### Added
 
+- **Weighted light sampling** (`settings.lightSampling`, `{ "method": "weighted", "picks": 2 }`):
+  each shaded point is lit by `picks` of the scene's lights and glowing objects instead of all of
+  them, each picked with a chance that follows a guess at how much it adds there (its unshadowed
+  light toward its middle times the cosine; for a glowing object its glow times the solid angle it
+  fills), with a tenth of the chance shared evenly so no light is ever left out. A picked light is
+  shaded as before and divided by its chance, so the light is the same on average; a light picked
+  twice is shaded once. A point with no more lights that can reach it than `picks` traces them
+  all. `{ "method": "all" }`, the default, traces every light as before; scenes that leave the
+  setting out are unchanged. The picks come from each ray's own sample point, so threads and
+  networked engines give the same image. On the torture test at 240×180, two picks cut its rays
+  by another 35% and its CPU time by about 20% (1,222 to 974 CPU-seconds, the two builds back to
+  back). Documented in `scenes/README.md`; `format_test` checks that `"all"` and enough picks
+  trace exactly what every light does, that two picks give the same light on average, and the
+  setting's errors.
 - **A roadmap** (`docs/roadmap.md`): 2026-alpha-0.23 makes lights cheaper (skipping the shadow
   rays a light can't use, then many-light sampling), and 2026-alpha-0.24 to 0.34 take up the
   rest of a survey of the feature set, at most two items a release: performance, rendering
@@ -30,6 +65,8 @@ Every change that alters rendered output shows its before and after images here.
   is lit by the sky. Every image is byte for byte the same (the benchmark's MD5s and every
   reference render); the torture test at 240×180 casts a third fewer rays and takes 28% less CPU
   (1,667 to 1,195 CPU-seconds). See `docs/performance.md`.
+- **The torture test uses weighted light sampling** with two picks. Its reference render, README
+  preview and full-size image are rendered again.
 
 ## [2026-alpha-0.22.1] - 2026-11-30
 

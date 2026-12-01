@@ -177,97 +177,50 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
 
     CColor      oReturn;
     CColor      oColor;
-    CRay        oLightRay;
-    CVector     oToLight;
     CLight     *pLight;
     int         nLight;
     CMaterial  *pMaterial;
     int         nMaterial;
-    CColor      oBlack( 0, 0, 0 );
-    CColor      oLight;
         // A ray gathering bounced light (IndirectShade) wants only the light
         // the surface scatters diffusely: its diffuse materials lit, and
         // what glows (ambient); no highlights, reflections or refraction.
     BOOL        bGather = oRay.IsGather();
-    BOOL        bHaze = ( oScene.GetHaze() != NULL );
 
     oReturn.Set( 0, 0, 0 );
 
         // First we do the shadings that require light to be effective
         // i.e. diffuse, specular, etc.
-    nLight = 0;
-    pLight = oScene.GetLight( nLight );
+    int         nPicks = oScene.GetSettings().GetLightPicks();
 
-    while ( pLight )
+    if ( nPicks > 0 )
+        PickedLightShade( oScene, oRay, oIntersect, oNormal, nPicks, oReturn );
+    else
     {
-        if ( pLight->GetSampleCount() > 0 )
-        {
-            AreaLightShade( oScene, oRay, oIntersect, oNormal, pLight, nLight, oReturn );
-            nLight++;
-            pLight = oScene.GetLight( nLight );
-            continue;
-        }
-
-        oToLight = pLight->ToLight( oIntersect );
-            // A light that can add nothing here (behind every material that
-            // takes light, or outside a spot light's cone) casts no shadow
-            // ray: the image is the same without it.
-        if ( ! LitFromAny( oRay, oToLight, oIntersect, oNormal ) )
-        {
-            nLight++;
-            pLight = oScene.GetLight( nLight );
-            continue;
-        }
-        oLight = pLight->ShadeAt( oIntersect, oToLight );
-        if ( oLight == oBlack )
-        {
-            nLight++;
-            pLight = oScene.GetLight( nLight );
-            continue;
-        }
-        oLightRay.CreateRay( oToLight, oIntersect, 1.0, -1, -1 );
-        oScene.CountRay( pLight->ShadowRayKind() );
-        if ( ! oScene.Intersect( oLightRay, this ) )
-        {
-                // The light, through any haze, is the same for every material.
-            if ( bHaze )
-                oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
-            nMaterial = 0;
-            while ( nMaterial < oMaterials.GetSize() )
-            {
-                pMaterial = oMaterials[ nMaterial ];
-                if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || pMaterial->LitBySky() ) )
-                {
-                        // Each material gets its own copies: materials adjust
-                        // the normal and light vector (normalizing them, turning
-                        // the normal toward the viewer), and those changes must
-                        // not reach the next material, the next light, or the
-                        // object (a plane's normal is its own member).
-                    CVector oMaterialNormal( oNormal );
-                    CVector oMaterialToLight( oToLight );
-                    CVector oPoint( oIntersect );
-
-                    oColor = pMaterial->GetColor( oScene, oRay, oLight, oMaterialToLight, oPoint, oMaterialNormal, this );
-                    oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
-                }
-                nMaterial++;
-            }
-        }
-        nLight++;
+        nLight = 0;
         pLight = oScene.GetLight( nLight );
-    }
 
-        // Glowing objects that light the scene, but not this one (a glowing
-        // surface doesn't light itself).
-    const std::vector<int> &anGlowing = oScene.GetGlowing();
+        while ( pLight )
+        {
+            if ( pLight->GetSampleCount() > 0 )
+                AreaLightShade( oScene, oRay, oIntersect, oNormal, pLight, nLight, oReturn );
+            else
+                PointLightShade( oScene, oRay, oIntersect, oNormal, pLight, oReturn );
+            nLight++;
+            pLight = oScene.GetLight( nLight );
+        }
 
-    for ( size_t nGlowing = 0; nGlowing < anGlowing.size(); nGlowing++ )
-    {
-        CObjects *pGlowing = oScene.GetObjectAt( anGlowing[ nGlowing ] );
+            // Glowing objects that light the scene, but not this one (a glowing
+            // surface doesn't light itself).
+        const std::vector<int> &anGlowing = oScene.GetGlowing();
 
-        if ( pGlowing == NULL || pGlowing == this || MeshFaceOf( pGlowing ) >= 0 )
-            continue;
-        GlowShade( oScene, oRay, oIntersect, oNormal, pGlowing, (int)nGlowing, oReturn );
+        for ( size_t nGlowing = 0; nGlowing < anGlowing.size(); nGlowing++ )
+        {
+            CObjects *pGlowing = oScene.GetObjectAt( anGlowing[ nGlowing ] );
+
+            if ( pGlowing == NULL || pGlowing == this || MeshFaceOf( pGlowing ) >= 0 )
+                continue;
+            GlowShade( oScene, oRay, oIntersect, oNormal, pGlowing, (int)nGlowing, oReturn );
+        }
     }
 
     const CEnvironment *pEnvironment = oScene.GetEnvironment();
@@ -309,6 +262,240 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
     }
 
     return oReturn;
+}
+
+void CObjects::PointLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
+                                CColor &oReturn )
+{
+    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+        // Where a material's influence is read, if a texture drives it.
+    CMapPoint       oInfluenceAt( oIntersect, this );
+    BOOL            bGather = oRay.IsGather();
+    CVector         oToLight( pLight->ToLight( oIntersect ) );
+    CColor          oBlack( 0, 0, 0 );
+
+        // A light that can add nothing here (behind every material that
+        // takes light, or outside a spot light's cone) casts no shadow ray:
+        // the image is the same without it.
+    if ( ! LitFromAny( oRay, oToLight, oIntersect, oNormal ) )
+        return;
+
+    CColor          oLight( pLight->ShadeAt( oIntersect, oToLight ) );
+
+    if ( oLight == oBlack )
+        return;
+
+    CRay            oLightRay;
+
+    oLightRay.CreateRay( oToLight, oIntersect, 1.0, -1, -1 );
+    oScene.CountRay( pLight->ShadowRayKind() );
+    if ( oScene.Intersect( oLightRay, this ) )
+        return;
+        // The light, through any haze, is the same for every material.
+    if ( oScene.GetHaze() != NULL )
+        oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+    {
+        CMaterial  *pMaterial = oMaterials[ nMaterial ];
+
+        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || pMaterial->LitBySky() ) )
+        {
+                // Each material gets its own copies: materials adjust the
+                // normal and light vector (normalizing them, turning the
+                // normal toward the viewer), and those changes must not reach
+                // the next material, the next light, or the object (a plane's
+                // normal is its own member).
+            CVector oMaterialNormal( oNormal );
+            CVector oMaterialToLight( oToLight );
+            CVector oPoint( oIntersect );
+            CColor  oColor = pMaterial->GetColor( oScene, oRay, oLight, oMaterialToLight, oPoint, oMaterialNormal, this );
+
+            oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
+        }
+    }
+}
+
+namespace
+{
+        // One light or glowing object a point may be shaded from, and how
+        // much it is likely to add there.
+    struct SEmitter
+    {
+        CLight     *pLight;
+        int         nLight;
+        CObjects   *pGlowing;
+        int         nGlowing;
+        FLT         nWeight;
+    };
+
+    FLT Brightness( CColor oColor )
+    {
+        return ( 0.2126 * ABS( oColor.GetR() ) ) + ( 0.7152 * ABS( oColor.GetG() ) ) + ( 0.0722 * ABS( oColor.GetB() ) );
+    }
+
+        // The cosine between the unit oUp and oTo (not 0 length).
+    FLT CosineTo( CVector &oUp, const CVector &oTo )
+    {
+        CVector oUnit( oTo );
+
+        oUnit.Normalize();
+        return oUp.Dot( oUnit );
+    }
+}
+
+void CObjects::PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, int nPicks, CColor &oReturn )
+{
+        // A share of every pick goes evenly to every light, whatever its
+        // guess, so one the guess misses (lit only near an area light's edge,
+        // or through a filter) still gets picked now and then: the light
+        // stays the same on average however rough the guesses are.
+    const FLT   nEven = 0.1;
+    std::vector<SEmitter> aoEmitters;
+    CVector     oUp( oNormal );
+    CVector     oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
+    CColor      oBlack( 0, 0, 0 );
+    FLT         nTotal = 0.0;
+
+    oUp.Normalize();
+    if ( oUp.Dot( oView ) > 0.0 )
+        oUp = oUp * -1.0;
+    aoEmitters.reserve( (size_t)oScene.GetLightCount() + oScene.GetGlowing().size() );
+
+        // The guesses: the light each gives, unshadowed, toward its middle,
+        // times the cosine there. A point or spot light or the sun that can
+        // add nothing (see PointLightShade) is left out, as it adds nothing.
+    for ( int nLight = 0; nLight < oScene.GetLightCount(); nLight++ )
+    {
+        CLight     *pLight = oScene.GetLight( nLight );
+        CVector     oToLight( pLight->ToLight( oIntersect ) );
+        SEmitter    oEmitter = { pLight, nLight, NULL, -1, 0.0 };
+
+        if ( pLight->GetSampleCount() == 0 && ! LitFromAny( oRay, oToLight, oIntersect, oNormal ) )
+            continue;
+        if ( oToLight.Magnitude() > 0.0 )
+        {
+            CColor  oLight( pLight->ShadeAt( oIntersect, oToLight ) );
+
+            if ( pLight->GetSampleCount() == 0 && oLight == oBlack )
+                continue;
+            oEmitter.nWeight = Brightness( oLight ) * (std::max)( CosineTo( oUp, oToLight ), (FLT)0.0 );
+        }
+        if ( ! ( oEmitter.nWeight >= 0.0 ) || oEmitter.nWeight > 1.0e30 )
+            oEmitter.nWeight = 0.0;
+        nTotal += oEmitter.nWeight;
+        aoEmitters.push_back( oEmitter );
+    }
+
+        // Glowing objects: their glow times the solid angle they fill over
+        // pi, times the cosine toward their middle.
+    const std::vector<int> &anGlowing = oScene.GetGlowing();
+
+    for ( size_t nGlowing = 0; nGlowing < anGlowing.size(); nGlowing++ )
+    {
+        CObjects   *pGlowing = oScene.GetObjectAt( anGlowing[ nGlowing ] );
+
+        if ( pGlowing == NULL || pGlowing == this || MeshFaceOf( pGlowing ) >= 0 || pGlowing->GlowSamples() == 0 )
+            continue;
+
+        SEmitter    oEmitter = { NULL, -1, pGlowing, (int)nGlowing, 0.0 };
+        CVector     oFrom( oIntersect );
+        CVector     oAim;
+        FLT         nSolid;
+        FLT         nReach;
+
+        if ( pGlowing->AimAt( oFrom, 0.5, 0.5, oAim, nSolid, nReach ) )
+        {
+            CColor  oGlow( 0, 0, 0 );
+
+            for ( int nMaterial = 0; nMaterial < pGlowing->m_oMaterials.GetSize(); nMaterial++ )
+                oGlow = oGlow + pGlowing->m_oMaterials[ nMaterial ]->GlowEstimate();
+
+            FLT     nCos = ( nSolid >= 4.0 * PI ) ? 1.0 : (std::max)( CosineTo( oUp, oAim ), (FLT)0.0 );
+
+            oEmitter.nWeight = Brightness( oGlow ) * ( nSolid / PI ) * nCos;
+        }
+        if ( ! ( oEmitter.nWeight >= 0.0 ) || oEmitter.nWeight > 1.0e30 )
+            oEmitter.nWeight = 0.0;
+        nTotal += oEmitter.nWeight;
+        aoEmitters.push_back( oEmitter );
+    }
+
+    int     nCount = (int)aoEmitters.size();
+
+    if ( nCount == 0 )
+        return;
+
+        // No more of them than picks: every one, as the "all" method does.
+    if ( nCount <= nPicks )
+    {
+        for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+        {
+            SEmitter &oEmitter = aoEmitters[ nEmitter ];
+
+            if ( oEmitter.pLight == NULL )
+                GlowShade( oScene, oRay, oIntersect, oNormal, oEmitter.pGlowing, oEmitter.nGlowing, oReturn );
+            else if ( oEmitter.pLight->GetSampleCount() > 0 )
+                AreaLightShade( oScene, oRay, oIntersect, oNormal, oEmitter.pLight, oEmitter.nLight, oReturn );
+            else
+                PointLightShade( oScene, oRay, oIntersect, oNormal, oEmitter.pLight, oReturn );
+        }
+        return;
+    }
+
+        // Each one's chance of being picked.
+    for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+    {
+        SEmitter &oEmitter = aoEmitters[ nEmitter ];
+
+        if ( nTotal > 0.0 )
+            oEmitter.nWeight = ( ( 1.0 - nEven ) * ( oEmitter.nWeight / nTotal ) ) + ( nEven / (FLT)nCount );
+        else
+            oEmitter.nWeight = 1.0 / (FLT)nCount;
+    }
+
+    FLT     nFirstU;
+    FLT     nFirstV;
+    std::vector<int> anPicked( (size_t)nCount, 0 );
+
+        // The picks, by the chance of each. One picked twice is shaded once
+        // and counted twice: its light here doesn't depend on the pick.
+    oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_PICK, nFirstU, nFirstV );
+    for ( int nPick = 0; nPick < nPicks; nPick++ )
+    {
+        FLT     nU;
+        FLT     nV;
+        int     nChosen = nCount - 1;
+        FLT     nSum = 0.0;
+
+        RaySampling::Spread( nFirstU, nFirstV, nPick, nU, nV );
+        (void)nV;
+        for ( int nEmitter = 0; nEmitter < nCount - 1; nEmitter++ )
+        {
+            nSum += aoEmitters[ nEmitter ].nWeight;
+            if ( nU < nSum )
+            {
+                nChosen = nEmitter;
+                break;
+            }
+        }
+        anPicked[ nChosen ]++;
+    }
+    for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+    {
+        if ( anPicked[ nEmitter ] == 0 )
+            continue;
+
+        SEmitter   &oEmitter = aoEmitters[ nEmitter ];
+        CColor      oAdded( 0, 0, 0 );
+
+        if ( oEmitter.pLight == NULL )
+            GlowShade( oScene, oRay, oIntersect, oNormal, oEmitter.pGlowing, oEmitter.nGlowing, oAdded );
+        else if ( oEmitter.pLight->GetSampleCount() > 0 )
+            AreaLightShade( oScene, oRay, oIntersect, oNormal, oEmitter.pLight, oEmitter.nLight, oAdded );
+        else
+            PointLightShade( oScene, oRay, oIntersect, oNormal, oEmitter.pLight, oAdded );
+        oReturn = oReturn + ( oAdded * ( (FLT)anPicked[ nEmitter ] / ( (FLT)nPicks * oEmitter.nWeight ) ) );
+    }
 }
 
 BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal )

@@ -33,8 +33,23 @@ Pages).
 | alpha 0.21.6 | <img src="images/a0.21.6-torture.jpg" width="320" alt="Torture test at 0.21.6"> | The lump of regolith at the front right is mottled by a combine of two noise layers, studded with pebbles and rough (Oren-Nayar). |
 | alpha 0.22 | <img src="images/a0.22-torture.jpg" width="320" alt="Torture test at 0.22"> | A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom. |
 | alpha 0.22.1 | <img src="images/a0.22.1-torture.jpg" width="320" alt="Torture test at 0.22.1"> | No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan. |
+| alpha 0.23 | <img src="images/a0.23-torture.jpg" width="320" alt="Torture test at 0.23"> | The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds. |
 
 ## Releases, newest first
+
+### alpha 0.23 (2026-12-01)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.23) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.23/CHANGELOG.md)
+
+Lights get cheaper. A shaded point no longer casts shadow rays at lights that can't add anything to it (outside a spot's cone, behind the surface, or on a mirror or glass), which leaves every image byte for byte the same and cuts the torture test's rays by a third. Weighted light sampling, a new setting, picks a few of a scene's lights and glowing objects at each point by how much each is likely to add, so the light is the same on average for a fraction of the shadow rays. The torture test picks two of its seven; every other scene still traces them all. Its full-size image took 16,420 CPU-seconds and 2.06 billion rays, against 31,127 and 4.66 billion for 0.22.1.
+
+<img src="../images/changelog/torture-light-sampling-full.png" width="720" alt="The full-size torture test, 0.22.1 and 0.23">
+
+**The full-size torture test, 0.22.1 and 0.23.** Part of the full-size image at full size: the same light, and the soft shadows under the torus and spring as smooth with two lights picked a point.
+
+<img src="../images/changelog/torture-light-sampling.png" width="720" alt="Two lights a point">
+
+**Two lights a point.** The reference render (160×120, 25 samples a pixel) with every light and with two picked a point: the same picture, the speckle moved around.
 
 ### alpha 0.22.1 (2026-11-30)
 
@@ -640,7 +655,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.23 | Lights: skip the shadow rays a light can't use (every image the same), then many-light sampling, so scenes full of glowing objects and neon stay cheap to render | Planned |
 | alpha 0.24 | Faster bounce light (bounding boxes for the nearby-objects test) and an earlier stop for the lathe root finder | Planned |
 | alpha 0.25 | Texture filtering and mipmaps, and render cost (ray counts) tracked in CI | Planned |
 | alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |

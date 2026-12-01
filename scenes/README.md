@@ -22,7 +22,7 @@ when the binary format was dropped; they are in the repository's history.
 | `chromatic_test.ray` | | `scan_test` through an uncorrected BK7 singlet (stop behind it), whose colors focus apart: chromatic aberration (traced spectrally), plus the softness of one simple lens |
 | `texture_test.ray` | | Textures: a checkered floor, `textures/uv_grid.ppm` on a wall and a sphere, and a solid checker sphere |
 | `primitives_test.ray` | | Cylinders, cones and boxes: a capped cylinder, an open tube lying on its side (lit only where light gets in), a cone, a truncated cone and a turned cube with `textures/uv_grid.ppm`, and a turned glass box |
-| `torture_test.ray` | | Everything at once, at 1024×768: the teapot (polished marble, the Utah teapot's own 32 Bezier patches traced exactly) among a mirror sphere, a frosted glass sphere, a textured sphere, a solid-checker column, an open brushed and hammered gold tube, a hammered cone, a textured truncated cone, a glass cube with green swirls inside (its `attenuationColor` a `marble` texture), a brick box (a PNG texture with a PNG normal map), a textured triangle, a flint glass prism that splits what is seen through it into colors, and a die with drilled pips (both csgs), a gold torus (the `metal` material) standing on its rim, a purple cluster of four metaballs (a `blob`) behind the mirror sphere, the word "RAY" in beveled red letters (Lato Bold) standing on top of the mirror frame, on a reflective checkered floor before a mirror wall frosted in patches (its `roughness` a `cells` texture) in a wooden frame whose grain is bumped (the `pine` preset, turned along the frame), a malachite cone (a preset), lit by a sphere light, a point light, a rectangle light, a soft-edged spot light on the teapot with a `fresnel` beam that throws a dappled `caustics` pattern (its `filter`) and a low sun with an angle whose `intensity` is a `noise` texture, so cloud shadows lie across the floor, under the HDR sky `textures/sky.hdr` (turned so its sun is over the key light), which shows in the mirrors and glass and lights the diffuse surfaces, through the double Gauss stopped down to f/8 (200 mm a unit, focused at 18, so everything from the front row to the mirror is sharp) with a 5×5 stratified sampler (25 rays a pixel, each traced at four single wavelengths: spectral dispersion), each sample clamped at 1.5, with one bounce of indirect light (one ray a sample aimed at each of the two objects within 4 units that fill the most of the view) and a light haze that thins with height, so the far floor and the horizon fade into it (it scatters no light: halos cost too much render time here, and `glow_test.ray` shows them), a cyan `neon` wave over the mirror frame (intensity 8, with no red in its color so its core stays cyan instead of clipping to white), whose light washes the pale frame behind it, and a glowing box lantern on the checker column (both lights, a shadow ray each) and a touch of `bloom` |
+| `torture_test.ray` | | Everything at once, at 1024×768: the teapot (polished marble, the Utah teapot's own 32 Bezier patches traced exactly) among a mirror sphere, a frosted glass sphere, a textured sphere, a solid-checker column, an open brushed and hammered gold tube, a hammered cone, a textured truncated cone, a glass cube with green swirls inside (its `attenuationColor` a `marble` texture), a brick box (a PNG texture with a PNG normal map), a textured triangle, a flint glass prism that splits what is seen through it into colors, and a die with drilled pips (both csgs), a gold torus (the `metal` material) standing on its rim, a purple cluster of four metaballs (a `blob`) behind the mirror sphere, the word "RAY" in beveled red letters (Lato Bold) standing on top of the mirror frame, on a reflective checkered floor before a mirror wall frosted in patches (its `roughness` a `cells` texture) in a wooden frame whose grain is bumped (the `pine` preset, turned along the frame), a malachite cone (a preset), lit by a sphere light, a point light, a rectangle light, a soft-edged spot light on the teapot with a `fresnel` beam that throws a dappled `caustics` pattern (its `filter`) and a low sun with an angle whose `intensity` is a `noise` texture, so cloud shadows lie across the floor, under the HDR sky `textures/sky.hdr` (turned so its sun is over the key light), which shows in the mirrors and glass and lights the diffuse surfaces, through the double Gauss stopped down to f/8 (200 mm a unit, focused at 18, so everything from the front row to the mirror is sharp) with a 5×5 stratified sampler (25 rays a pixel, each traced at four single wavelengths: spectral dispersion), each sample clamped at 1.5, with one bounce of indirect light (one ray a sample aimed at each of the two objects within 4 units that fill the most of the view) and a light haze that thins with height, so the far floor and the horizon fade into it (it scatters no light: halos cost too much render time here, and `glow_test.ray` shows them), a cyan `neon` wave over the mirror frame (intensity 8, with no red in its color so its core stays cyan instead of clipping to white), whose light washes the pale frame behind it, and a glowing box lantern on the checker column (both lights, a shadow ray each) and a touch of `bloom`, with `"weighted"` light sampling: two of its seven lights picked at each shaded point |
 | `solid_textures_test.ray` | | Solid textures and absorbing glass: a white marble sphere, a green marble cube, a wooden log and a wooden floor before a granite wall, three green glass slabs 0.15, 0.5 and 1.2 thick (the thicker, the darker), and an amber glass ball |
 | `bump_test.ray` | | Bump and normal maps, and PNG textures: a brick wall (a PNG color texture and an interlaced PNG normal map) lit from the side, a hammered copper ball and an orange-peel ball (`noise` height maps), a box embossed with bricks by a 16-bit grayscale PNG height map, and a wood floor bumped by its own grain, with a 3×3 stratified sampler |
 | `lights_test.ray` | | Spot and directional lights: a warm spot with a hard edge on a box, a white spot with a soft edge on a ball, a blue spot with a soft edge that is also a disc (`radius`), so the cone's shadows are soft, and a dim low sun with an angle of 4°, whose shadows blur the farther they fall, with a 4×4 stratified sampler |
@@ -109,6 +109,7 @@ places.
 | `maximumDepth` | `16` | How many levels deep a ray may be traced: the ray from the camera is level 1, and each reflection or refraction one more, so 16 allows 15 bounces |
 | `depthThreshold` | `0.01` | A ray whose influence on its pixel falls below this is not traced further. A reflected or refracted ray carries its parent's influence times its material's share, so rays off a weakly reflective surface stop after a few bounces; between strong mirrors `maximumDepth` stops them |
 | `indirect` | none (off) | Light bounced between surfaces, below |
+| `lightSampling` | none (`"all"`) | Which lights each shaded point is lit from, below |
 | `reserved1997` | | Settings the 1997 code defined but never implemented (anti-aliasing, caustics, focal blur, haze, and so on), kept so nothing is lost. Only the ones that differ from their defaults are written. The tracer ignores them. |
 
 **`settings.indirect`**: light bounced between surfaces, a "poor man's radiosity": colors bleed
@@ -143,6 +144,23 @@ Gathered light respects the camera's `clamp`. Two methods:
 With either, each sample gathers with `samples` rays (per object) at the first bounce and one at
 every bounce after it, so the cost grows with `bounces` instead of multiplying; a scene with a 5×5
 sampler and `samples` 1 still gathers 25 directions a pixel. One bounce is usually enough.
+
+**`settings.lightSampling`**: which of the scene's lights and glowing objects (those with
+`samples`) light each shaded point. `{ "method": "all" }`, the default (and what leaving it out
+means), traces every one at every point. `{ "method": "weighted", "picks": 2 }` picks `picks`
+(default 2, up to 64) of them at each point instead, each with a chance that follows a guess at how
+much it adds there: its light toward its middle, unshadowed (with its cone, filter, tint and
+attenuation), times the cosine there, and for a glowing object its glow times the solid angle it
+fills. A tenth of every pick is shared evenly among them all, so one the guess misses still gets
+picked now and then. A picked one is shaded as `"all"` would shade it (every sample of an area
+light, every shadow ray toward a glowing object) and its light divided by the chance of picking it,
+so the light is the same on average and only the noise moves; a light picked twice is shaded once
+and counted twice. A point with no more lights that can reach it than `picks` traces them all. The
+picks come from the ray's own sample point, so threads and engines trace the same image. Use it in
+scenes with more lights than a point needs: the torture test (seven lights) traces two a point.
+Lights that can add nothing at a point (behind every material there that takes light, outside a
+spot's cone, on a mirror or glass) cast no shadow rays with either method. Haze scattering and the
+environment's sky light always use every light.
 
 A sample's rays start from its sample point (where it fell in its pixel, as a rough mirror's
 direction does) and spread from there by the R2 sequence, so over a stratified sampler's samples
@@ -972,7 +990,8 @@ same image, and networked engines give exactly the same as threads.
   and an object's `name`, the `include` object, a model mesh's `creaseAngle`, `nodeFrame` and
   `materialMap`, the `faceColors` texture's `sample` and `lensElements`' `fanOpacity`
   (2026-alpha-0.21.3), and the `glow` material, the `neon` object, the haze's `scatter`,
-  `anisotropy`, `steps` and `depth` and the camera's `bloom` (2026-alpha-0.22).
+  `anisotropy`, `steps` and `depth` and the camera's `bloom` (2026-alpha-0.22), and the settings'
+  `lightSampling` (2026-alpha-0.23).
 
 `renders/` holds output files from 1997. `scan_test.raw` there is a partial trace from that time
 (a few scan lines over black), not a reference image.

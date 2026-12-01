@@ -33,7 +33,8 @@ namespace RaySampling
         PURPOSE_INDIRECT = 0x494E4449ULL,       // a direction to gather bounced light from (indirect light)
         PURPOSE_VOLUME = 0x564F4C55ULL,         // where in each step a textured absorption is read (glass)
         PURPOSE_GLOW = 0x474C4F57ULL,           // plus the object's place among the glowing: a direction toward it
-        PURPOSE_HAZE = 0x48415A45ULL            // plus the light's index: where along a ray the haze scatters its light
+        PURPOSE_HAZE = 0x48415A45ULL,           // plus the light's index: where along a ray the haze scatters its light
+        PURPOSE_PICK = 0x5049434BULL            // which lights a point is shaded from (weighted light sampling)
     };
 
         /// SplitMix64's finalizer.

@@ -68,6 +68,10 @@ class CMaterial
             // glows as a light (a glow material's "samples"): 0 if it
             // doesn't light the scene directly.
         virtual int         LightSamples( void ) { return 0; }
+            // A rough guess at the light it sends out (its glow's constant color
+            // times its intensity), for choosing which lights to sample: black
+            // if it doesn't glow.
+        virtual CColor      GlowEstimate( void ) { return CColor( 0, 0, 0 ); }
             // The material as JSON for a scene file: its fields go into oNode,
             // which already holds its "type". FromJson reads them back and
             // returns FALSE, with RayJson::Fail, if one is missing or bad.

@@ -3005,6 +3005,141 @@ static void ClampChecks( void )
 }
 
 // --------------------------------------------------------------------------
+// Light sampling ("lightSampling": every light, or a few weighted picks)
+// --------------------------------------------------------------------------
+
+    // A floor under six colored point lights and a sphere light, with a
+    // glowing ball as a seventh light, and the given settings.
+static std::string ManyLights( const char *strSettings )
+{
+    std::string strText =
+        "{ \"format\": \"Ray scene\", \"version\": 3, \"background\": [0, 0, 0],\n"
+        "  \"settings\": { \"imageWidth\": 40, \"imageHeight\": 30 ";
+
+    strText += strSettings;
+    strText +=
+        " },\n"
+        "  \"camera\": { \"position\": [0, 4, -10], \"lookAt\": [0, 0, 0] },\n"
+        "  \"objects\": [ { \"type\": \"plane\", \"position\": [0, 0, 0], \"normal\": [0, 1, 0],\n"
+        "                   \"materials\": [ { \"type\": \"diffuse\", \"color\": [0.8, 0.8, 0.8] } ] },\n"
+        "                 { \"type\": \"sphere\", \"center\": [2, 1.5, 1], \"radius\": 0.5,\n"
+        "                   \"materials\": [ { \"type\": \"glow\", \"color\": [1, 0.5, 0.2], \"intensity\": 4, \"samples\": 1 } ] } ],\n"
+        "  \"lights\": [ { \"type\": \"point\", \"position\": [-4, 5, 0], \"color\": [0.3, 0, 0] },\n"
+        "              { \"type\": \"point\", \"position\": [4, 5, 0], \"color\": [0, 0.3, 0] },\n"
+        "              { \"type\": \"point\", \"position\": [0, 5, 4], \"color\": [0, 0, 0.3] },\n"
+        "              { \"type\": \"point\", \"position\": [0, 3, -4], \"color\": [0.2, 0.2, 0.2], \"attenuation\": \"inverseSquare\", \"distance\": 3 },\n"
+        "              { \"type\": \"point\", \"position\": [-2, 8, 2], \"color\": [0.1, 0.1, 0.05] },\n"
+        "              { \"type\": \"spot\", \"position\": [0, 6, 0], \"direction\": [0, -1, 0], \"angle\": 20, \"color\": [0.4, 0.4, 0.4] },\n"
+        "              { \"type\": \"sphereLight\", \"position\": [-3, 6, 3], \"radius\": 1, \"samples\": 4, \"color\": [0.2, 0.15, 0.1] } ] }\n";
+    return strText;
+}
+
+    // The average color over a square of n x n even samples in the pixel
+    // (nX, nY).
+static CColor PixelAverage( CScene &oScene, int nX, int nY, int nSide )
+{
+    double adSum[ 3 ] = { 0.0, 0.0, 0.0 };
+
+    for ( int nSample = 0; nSample < nSide * nSide; nSample++ )
+    {
+        CRay    oRay;
+        CColor  oColor( 0, 0, 0 );
+
+        oRay.CreateRayAt( oScene, nX + ( ( nSample % nSide ) + 0.5 ) / nSide, nY + ( ( nSample / nSide ) + 0.5 ) / nSide, nX, nY );
+        oRay.SetSampleIndex( nSample, nSide * nSide );
+        oScene.TraceRay( oRay, oColor, NULL );
+        adSum[ 0 ] += oColor.GetR();
+        adSum[ 1 ] += oColor.GetG();
+        adSum[ 2 ] += oColor.GetB();
+    }
+    return CColor( (FLT)( adSum[ 0 ] / ( nSide * nSide ) ), (FLT)( adSum[ 1 ] / ( nSide * nSide ) ),
+                   (FLT)( adSum[ 2 ] / ( nSide * nSide ) ) );
+}
+
+static void LightSamplingChecks( void )
+{
+    CScene  oPlain;
+    CScene  oAll;
+    CScene  oWeighted;
+    CScene  oPlenty;
+
+    Check( oPlain.FromJson( ManyLights( "" ) ) == 0 &&
+           oAll.FromJson( ManyLights( ", \"lightSampling\": { \"method\": \"all\" }" ) ) == 0 &&
+           oWeighted.FromJson( ManyLights( ", \"lightSampling\": { \"method\": \"weighted\" }" ) ) == 0 &&
+           oPlenty.FromJson( ManyLights( ", \"lightSampling\": { \"method\": \"weighted\", \"picks\": 8 }" ) ) == 0,
+           "scenes with light sampling load" );
+    Check( oPlain.GetSettings().GetLightPicks() == 0 && oAll.GetSettings().GetLightPicks() == 0 &&
+           oPlain.ToJson().find( "lightSampling" ) == std::string::npos && oAll.ToJson().find( "lightSampling" ) == std::string::npos,
+           "every light is traced by default, and \"all\" isn't saved" );
+    Check( oWeighted.GetSettings().GetLightPicks() == 2, "weighted light sampling picks two lights unless told" );
+
+    CScene oReloaded;
+
+    Check( oReloaded.FromJson( oPlenty.ToJson() ) == 0 && oReloaded.GetSettings().GetLightPicks() == 8,
+           "weighted light sampling saves and loads its picks" );
+
+        // Over the same rays, "all" and the default trace exactly the same,
+        // and so do as many picks as there are lights (every one is traced).
+    BOOL bSame = TRUE;
+    BOOL bPlentySame = TRUE;
+
+    for ( int nPixel = 0; nPixel < 40 * 30; nPixel += 37 )
+    {
+        CRay    oRay;
+        CColor  oPlainColor( 0, 0, 0 );
+        CColor  oAllColor( 0, 0, 0 );
+        CColor  oPlentyColor( 0, 0, 0 );
+
+        oRay.CreateRayAt( oPlain, ( nPixel % 40 ) + 0.3, ( nPixel / 40 ) + 0.6, nPixel % 40, nPixel / 40 );
+
+        CRay    oAllRay( oRay );
+        CRay    oPlentyRay( oRay );
+
+        oPlain.TraceRay( oRay, oPlainColor, NULL );
+        oAll.TraceRay( oAllRay, oAllColor, NULL );
+        oPlenty.TraceRay( oPlentyRay, oPlentyColor, NULL );
+        if ( memcmp( &oPlainColor, &oAllColor, sizeof( CColor ) ) != 0 )
+            bSame = FALSE;
+        if ( memcmp( &oPlainColor, &oPlentyColor, sizeof( CColor ) ) != 0 )
+            bPlentySame = FALSE;
+    }
+    Check( bSame, "\"all\" traces exactly what the default does" );
+    Check( bPlentySame, "weighted with at least as many picks as lights traces every light, exactly" );
+
+        // Two picks of eight: the same light on average over a pixel's many
+        // samples, within the noise.
+    double dWorst = 0.0;
+
+    for ( int nPixel = 0; nPixel < 6; nPixel++ )
+    {
+        int     nX = 6 + ( nPixel * 6 );
+        int     nY = 18 + ( nPixel % 3 ) * 3;
+        CColor  oExact = PixelAverage( oPlain, nX, nY, 48 );
+        CColor  oPicked = PixelAverage( oWeighted, nX, nY, 48 );
+        double  dExact = (double)( oExact.GetR() + oExact.GetG() + oExact.GetB() );
+        double  dPicked = (double)( oPicked.GetR() + oPicked.GetG() + oPicked.GetB() );
+        double  dOff = ABS( dPicked - dExact ) / ( dExact > 1e-6 ? dExact : 1e-6 );
+
+        if ( dOff > dWorst )
+            dWorst = dOff;
+    }
+    if ( dWorst > 0.05 )
+    {
+        fprintf( stderr, "FAILED: weighted light sampling is %.1f%% off the light of every light\n", dWorst * 100.0 );
+        g_nFailures++;
+    }
+
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] }", "\"lookAt\": [0, 0, 0] }, \"settings\": { \"lightSampling\": { \"method\": \"some\" } }" ),
+                 BAD_FILE, "unknown method \"some\" (all or weighted)" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] }", "\"lookAt\": [0, 0, 0] }, \"settings\": { \"lightSampling\": { \"method\": \"all\", \"picks\": 2 } }" ),
+                 BAD_FILE, "picks is only for the weighted method" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] }", "\"lookAt\": [0, 0, 0] }, \"settings\": { \"lightSampling\": { \"method\": \"weighted\", \"picks\": 0 } }" ),
+                 BAD_FILE, "picks" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] }", "\"lookAt\": [0, 0, 0] }, \"settings\": { \"lightSampling\": { \"picks\": 2 } }" ),
+                 BAD_FILE, "method" );
+}
+
+// --------------------------------------------------------------------------
 // Indirect light (light bounced between surfaces) and haze
 // --------------------------------------------------------------------------
 
@@ -7802,6 +7937,7 @@ int main( int argc, char **argv )
         LeanMeshChecks();
         ClampChecks();
         IndirectChecks();
+        LightSamplingChecks();
         HazeChecks();
         PresetChecks();
         CellChecks();

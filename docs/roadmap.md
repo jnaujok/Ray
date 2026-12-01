@@ -12,7 +12,11 @@ adds at most two items, so each stays small enough to test, render and review on
 order follows the survey's priorities, with items that build on each other kept together (the
 denoiser after OpenEXR output, which carries its passes; animation after instancing).
 
-## 2026-alpha-0.23: lights
+## 2026-alpha-0.23: lights (released 2026-12-01)
+
+*Done: both items shipped in 2026-alpha-0.23 (see `CHANGELOG.md`). Weighted light sampling is the
+`settings.lightSampling` setting; only the torture test uses it, and the full-size torture test
+fell to 16,420 CPU-seconds.*
 
 0.22 made every glowing object a light, and seven rays in ten are already shadow rays (see the
 ray counts in [`performance.md`](performance.md)); the full-size torture test took 31,127
