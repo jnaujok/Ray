@@ -675,13 +675,20 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
                 else
                     oToLight = pLight->ToLight( oFrom );
 
+                    // Outside a spot light's cone the haze gets nothing from
+                    // it: no shadow ray.
+                CColor  oShade( pLight->ShadeAt( oAt, oToLight ) );
+
+                if ( oShade.GetR() == 0.0 && oShade.GetG() == 0.0 && oShade.GetB() == 0.0 )
+                    continue;
+
                 CRay    oShadow;
 
                 oShadow.CreateRay( oToLight, oAt, 1.0, -1, -1 );
                 CountRay( CRayCounts::SHADOW_HAZE );
                 if ( Intersect( oShadow, NULL ) )
                     continue;
-                oLight = pLight->ShadeAt( oAt, oToLight ) * LightThrough( oAt, oToLight );
+                oLight = oShade * LightThrough( oAt, oToLight );
             }
             else
             {

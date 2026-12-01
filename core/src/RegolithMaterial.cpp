@@ -63,6 +63,44 @@ CColor CRegolithMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector
     return CColor( 0, 0, 0 );
 }
 
+namespace
+{
+        // The unit vectors to the light and the eye, and the unit normal of
+        // the side the eye sees.
+    void Directions( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal,
+                     CVector &oToLt, CVector &oToEye, CVector &oNrm )
+    {
+        CVector oAt( oIntersect );
+
+        oToLt = oToLight;
+        oToEye = CVector( oViewIncident.GetX() - oAt.GetX(),
+                          oViewIncident.GetY() - oAt.GetY(),
+                          oViewIncident.GetZ() - oAt.GetZ() );
+        oNrm = oNormal;
+
+        oToLt.Normalize();
+        oToEye.Normalize();
+        oNrm.Normalize();
+        if ( oNrm.Dot( oToEye ) < 0.0 )
+            oNrm = oNrm * -1.0;
+    }
+}
+
+BOOL CRegolithMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal )
+{
+    CVector oToLt;
+    CVector oToEye;
+    CVector oNrm;
+
+    Directions( oViewIncident, oToLight, oIntersect, oNormal, oToLt, oToEye, oNrm );
+
+    FLT nMu0 = oNrm.Dot( oToLt );
+    FLT nMu = oNrm.Dot( oToEye );
+
+        // Where Factor gives 0, whatever its model.
+    return ( ! ( nMu0 > 0.0 ) || ( nMu0 + nMu ) <= 0.0 ) ? FALSE : TRUE;
+}
+
 CColor CRegolithMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
 {
     CColor  oBlack( 0, 0, 0 );
@@ -71,17 +109,11 @@ CColor CRegolithMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor 
     if ( oLt == oBlack )
         return oBlack;
 
-    CVector oToLt( oToLight );
-    CVector oToEye( oViewIncident.GetX() - oIntersect.GetX(),
-                    oViewIncident.GetY() - oIntersect.GetY(),
-                    oViewIncident.GetZ() - oIntersect.GetZ() );
-    CVector oNrm( oNormal );
+    CVector oToLt;
+    CVector oToEye;
+    CVector oNrm;
 
-    oToLt.Normalize();
-    oToEye.Normalize();
-    oNrm.Normalize();
-    if ( oNrm.Dot( oToEye ) < 0.0 )
-        oNrm = oNrm * -1.0;
+    Directions( oViewIncident, oToLight, oIntersect, oNormal, oToLt, oToEye, oNrm );
 
     FLT nMu0 = oNrm.Dot( oToLt );
     FLT nMu = oNrm.Dot( oToEye );

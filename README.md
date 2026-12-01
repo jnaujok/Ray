@@ -602,24 +602,26 @@ raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,
 
 raythrower prints how many rays a render cast, by kind, at the end (`--stats` prints it even with
 `--quiet`, and `--stats-json <file>` writes it as JSON). The torture test at 240×180 with the
-adaptive command above (2026-alpha-0.21.1; 1,389 CPU-seconds, 110 s on 16 threads):
+adaptive command above, at 2026-alpha-0.22.1 and now (1,195 CPU-seconds, 88 s on 16 threads, against
+1,667 and 128 s):
 
-| Kind | Rays | Share | Per pixel |
-|------|-----:|------:|----------:|
-| camera | 12,363,096 | 5.3% | 286 |
-| shadow (point light) | 28,490,826 | 12.2% | 660 |
-| shadow (spot light) | 28,490,826 | 12.2% | 660 |
-| shadow (sphere and rectangle lights) | 56,981,652 | 24.4% | 1,319 |
-| shadow (sun) | 28,490,826 | 12.2% | 660 |
-| shadow (sky) | 28,490,826 | 12.2% | 660 |
-| indirect (bounce) | 33,402,215 | 14.3% | 773 |
-| reflection | 12,910,932 | 5.5% | 299 |
-| refraction | 4,229,247 | 1.8% | 98 |
-| total | 233,850,446 | | 5,413 |
+| Kind | 0.22.1 | Now | Change | Share now | Per pixel now |
+|------|-------:|----:|-------:|----------:|--------------:|
+| camera | 12,563,332 | 12,563,332 | | 6.9% | 291 |
+| shadow (point light) | 28,916,986 | 16,734,613 | −42% | 9.2% | 387 |
+| shadow (spot light) | 28,916,986 | 4,571,384 | −84% | 2.5% | 106 |
+| shadow (sphere and rectangle lights) | 57,833,972 | 31,881,127 | −45% | 17.6% | 738 |
+| shadow (sun) | 28,916,986 | 13,088,470 | −55% | 7.2% | 303 |
+| shadow (sky) | 28,916,986 | 19,056,350 | −34% | 10.5% | 441 |
+| shadow (glowing objects) | 31,290,685 | 31,290,685 | | 17.3% | 724 |
+| indirect (bounce) | 34,832,315 | 34,832,315 | | 19.2% | 806 |
+| reflection | 12,950,998 | 12,950,998 | | 7.1% | 300 |
+| refraction | 4,243,597 | 4,243,597 | | 2.3% | 98 |
+| total | 269,382,843 | 181,212,871 | −33% | | 4,195 |
 
-Seven rays in ten are shadow rays: every point shaded casts one at each of the six lights, sky
-included, whether or not the light reaches it (a point outside the spot's cone still asks), which
-is where the next optimizations should look.
+A point no longer casts a shadow ray at a light that can add nothing to it: one outside a spot's
+cone, behind the side of the surface the viewer sees, or on a mirror or glass, which no light
+shades directly (see [`docs/performance.md`](docs/performance.md)). Every image is the same.
 
 <img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, under an HDR sky in a light haze, through a real lens" width="720">
 

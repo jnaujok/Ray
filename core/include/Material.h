@@ -44,6 +44,16 @@ class CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect ) = 0;
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect ) = 0;
         virtual LPCSTR      ClassType( void ) { return "CMaterial"; };
+            // Whether a light along oToLight could add anything through the
+            // GetColor that takes a light, with the same arguments: FALSE only
+            // when that GetColor would give black for any light (a light
+            // behind the side the viewer sees, or a material no light shades),
+            // so the shadow ray toward it can be skipped and the image stays
+            // the same. Work it out exactly as GetColor does. The default,
+            // TRUE, is always safe.
+        virtual BOOL        LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect,
+                                     const CVector &oNormal )
+                            { (void)oViewIncident; (void)oToLight; (void)oIntersect; (void)oNormal; return TRUE; }
             // Whether the environment's light (CEnvironment, with samples)
             // shades it: diffuse materials. Light from the sky's other
             // directions reaches shiny ones as their reflections.

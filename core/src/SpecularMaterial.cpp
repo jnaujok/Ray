@@ -37,12 +37,53 @@ CColor CSpecularMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector
     return oReturn;
 }
 
+namespace
+{
+        // The unit vectors to the light and the viewer, and the cosines of
+        // their angles from the normal of the side the viewer sees. oNormal
+        // comes back normalized and turned toward the viewer.
+    void Facing( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, CVector &oNormal, CVector &oToLt,
+                 CVector &oView, FLT &nNDotL, FLT &nNDotV )
+    {
+        CVector oAt( oIntersect );
+
+        oToLt = oToLight;
+        oView = CVector( oViewIncident.GetX() - oAt.GetX(),
+                         oViewIncident.GetY() - oAt.GetY(),
+                         oViewIncident.GetZ() - oAt.GetZ() );
+
+        oToLt.Normalize();
+
+        oNormal.Normalize();
+
+        oView.Normalize();
+
+            // Shade the side the viewer sees, as the diffuse material does.
+        if ( oNormal.Dot( oView ) < 0.0 )
+            oNormal = oNormal * -1.0;
+
+        nNDotL = oNormal.Dot( oToLt );
+        nNDotV = oNormal.Dot( oView );
+    }
+}
+
+BOOL CSpecularMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal )
+{
+    CVector oSide( oNormal );
+    CVector oToLt;
+    CVector oView;
+    FLT     nNDotL;
+    FLT     nNDotV;
+
+    Facing( oViewIncident, oToLight, oIntersect, oSide, oToLt, oView, nNDotL, nNDotV );
+        // GetColor's first test for no highlight.
+    return ( ( nNDotL <= 0.0 ) || ( nNDotV <= 0.0 ) ) ? FALSE : TRUE;
+}
+
 CColor CSpecularMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
 {
-    CVector     oToLt( oToLight );
-    CVector     oView( oViewIncident.GetX() - oIntersect.GetX(),
-                       oViewIncident.GetY() - oIntersect.GetY(),
-                       oViewIncident.GetZ() - oIntersect.GetZ() );
+    CVector     oToLt;
+    CVector     oView;
     CColor      oLt( oLight );
     CColor      oSpecular( 0, 0, 0 );
     FLT         nNDotV;
@@ -72,18 +113,7 @@ CColor CSpecularMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor 
         // Is the light black (ie are we outside of the light cone.)?
     if ( oLt != oSpecular )
     {
-        oToLt.Normalize();
-
-        oNormal.Normalize();
-
-        oView.Normalize();
-
-            // Shade the side the viewer sees, as the diffuse material does.
-        if ( oNormal.Dot( oView ) < 0.0 )
-            oNormal = oNormal * -1.0;
-
-        nNDotL = oNormal.Dot( oToLt );
-        nNDotV = oNormal.Dot( oView );
+        Facing( oViewIncident, oToLight, oIntersect, oNormal, oToLt, oView, nNDotL, nNDotV );
 
             // A light behind the surface, or a surface seen edge on, gives no
             // highlight (and would divide by zero below).

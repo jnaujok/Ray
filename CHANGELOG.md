@@ -19,6 +19,18 @@ Every change that alters rendered output shows its before and after images here.
   release gallery's "Coming releases" list (`docs/gallery/index.html`, `docs/gallery/README.md`)
   shows every step. No code or image changes.
 
+### Changed
+
+- **Shadow rays a light can't use are skipped.** A shaded point casts no shadow ray at a light
+  that would add nothing to it: one outside a spot light's cone (or black through its filter or
+  tint), behind the side of the surface the viewer sees for every material there that takes light,
+  or on a material no light shades directly (mirrors, metals, glass, glows, ambient). Materials say
+  which with a new `CMaterial::LitFrom`, worked out exactly as their `GetColor`. The haze's shadow
+  rays skip a spot light's dark side too, and the sky's shadow rays are skipped where no material
+  is lit by the sky. Every image is byte for byte the same (the benchmark's MD5s and every
+  reference render); the torture test at 240×180 casts a third fewer rays and takes 28% less CPU
+  (1,667 to 1,195 CPU-seconds). See `docs/performance.md`.
+
 ## [2026-alpha-0.22.1] - 2026-11-30
 
 The torture test is tuned after 0.22: its haze no longer scatters light (a fifth of its rays went

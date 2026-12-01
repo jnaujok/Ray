@@ -30,28 +30,41 @@ CColor CDiffuseMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector 
     return oReturn;
 }
 
-CColor CDiffuseMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
+namespace
 {
-    CVector     oToLt( oToLight );
-    CColor      oLt( oLight );
-    FLT         nIncidentCos;
-    CColor      oDiffuse( 0, 0, 0 );
-    CVector     oView( oIntersect.GetX() - oViewIncident.GetX(),
-                       oIntersect.GetY() - oViewIncident.GetY(),
-                       oIntersect.GetZ() - oViewIncident.GetZ() );
-
-    if ( oLt != oDiffuse )
+        // The cosine of the angle between the light and the normal of the
+        // side the viewer sees. oNormal comes back normalized and turned
+        // toward the viewer.
+    FLT IncidentCos( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, CVector &oNormal )
     {
+        CVector oToLt( oToLight );
+        CVector oAt( oIntersect );
+        CVector oView( oAt.GetX() - oViewIncident.GetX(),
+                       oAt.GetY() - oViewIncident.GetY(),
+                       oAt.GetZ() - oViewIncident.GetZ() );
+
         oToLt.Normalize();
 
         oNormal.Normalize();
-    
+
             // Are we viewing from the wrong side?
         if ( oNormal.Dot( oView ) > 0.0 )
             oNormal = oNormal * -1.0;
 
-        nIncidentCos = oNormal.Dot( oToLt );
-  
+        return oNormal.Dot( oToLt );
+    }
+}
+
+CColor CDiffuseMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
+{
+    CColor      oLt( oLight );
+    FLT         nIncidentCos;
+    CColor      oDiffuse( 0, 0, 0 );
+
+    if ( oLt != oDiffuse )
+    {
+        nIncidentCos = IncidentCos( oViewIncident, oToLight, oIntersect, oNormal );
+
         if ( nIncidentCos >= 0.0 )
         {
             oLt = oLt * nIncidentCos;
@@ -59,6 +72,13 @@ CColor CDiffuseMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &
         }
     }
     return oDiffuse;
+}
+
+BOOL CDiffuseMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal )
+{
+    CVector oSide( oNormal );
+
+    return ( IncidentCos( oViewIncident, oToLight, oIntersect, oSide ) >= 0.0 ) ? TRUE : FALSE;
 }
 
 

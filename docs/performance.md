@@ -79,6 +79,48 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON.
 
+## Skipping shadow rays a light can't use (2026-alpha-0.23)
+
+A shaded point used to cast a shadow ray at every light, then let the materials find the light
+added nothing. Now it asks first, and casts no shadow ray when:
+
+- **no material there takes light from that side.** Each material says, with
+  `CMaterial::LitFrom`, whether a light along a direction could add anything through its lit
+  `GetColor`, worked out with the same arithmetic (the diffuse, specular and regolith materials
+  share a helper with their `GetColor`, so the two can't drift apart). A light behind the side the
+  viewer sees adds nothing to diffuse, specular or regolith, and mirrors, metals, glass, glows and
+  ambient take no light at all, so a mirror or a glass ball casts no shadow rays;
+- **the light is black there** (`CLight::ShadeAt`): outside a spot light's cone, or where a filter
+  or tint is black. The haze's shadow rays toward a light skip this case too;
+- **for the sky** (an environment with samples), no material there is lit by the sky.
+
+The light is now worked out once a light rather than once a material, which gives the same
+numbers. Every image is byte for byte the same: `tools/bench.py`'s six MD5s, `glow_test.ray`, and
+every reference render match 0.22.1.
+
+The torture test at 240×180 with the full-size adaptive command, 16 threads, the two builds back to
+back on the shared machine (load 11 to 17): 1,667 CPU-seconds and 128 s before, 1,195 CPU-seconds
+and 88 s after, 28% less CPU. A third of its rays are gone:
+
+| Kind | 0.22.1 | Now | Change | Share now | Per pixel now |
+|------|-------:|----:|-------:|----------:|--------------:|
+| camera | 12,563,332 | 12,563,332 | | 6.9% | 291 |
+| shadow (point light) | 28,916,986 | 16,734,613 | −42% | 9.2% | 387 |
+| shadow (spot light) | 28,916,986 | 4,571,384 | −84% | 2.5% | 106 |
+| shadow (sphere and rectangle lights) | 57,833,972 | 31,881,127 | −45% | 17.6% | 738 |
+| shadow (sun) | 28,916,986 | 13,088,470 | −55% | 7.2% | 303 |
+| shadow (sky) | 28,916,986 | 19,056,350 | −34% | 10.5% | 441 |
+| shadow (glowing objects) | 31,290,685 | 31,290,685 | | 17.3% | 724 |
+| indirect (bounce) | 34,832,315 | 34,832,315 | | 19.2% | 806 |
+| reflection | 12,950,998 | 12,950,998 | | 7.1% | 300 |
+| refraction | 4,243,597 | 4,243,597 | | 2.3% | 98 |
+| total | 269,382,843 | 181,212,871 | −33% | | 4,195 |
+
+The glowing objects' shadow rays already skipped directions behind the surface, and the bounce
+light, reflections and refraction don't involve lights, so those counts stay. `glow_test.ray`
+barely changes (its rays go to glowing objects and into the haze); many-light sampling is the step
+for that.
+
 ## Ray counts (2026-alpha-0.21.1)
 
 `raythrower` now counts every ray it casts, by kind (`--stats`, `--stats-json`). The torture test at
