@@ -10,6 +10,23 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.22.1] - 2026-11-30
+
+The torture test is tuned after 0.22: its haze no longer scatters light (a fifth of its rays went
+into the haze's shadow rays), its mirror frame is pale pine so the neon wave's light shows on it,
+and the wave is brighter, with no red in its color so its core stays cyan. Its full-size image is
+rendered again. Every other render is byte for byte the same. A test that could fail on a busy
+machine is fixed.
+
+![The top of the full-size torture test at 0.22 and 0.22.1](docs/images/changelog/torture-0.22.1-full.png)
+
+The top of the full-size image, at full size. Look at the wave and the frame behind it: walnut
+under a faint white-cored wave before, pine washed in cyan light after; the halos round the lights
+are gone. The full-size image took 31,127 CPU seconds (64 minutes on 16 tasks of the shared
+16-core machine, which was running other jobs at a load of 35 to 50 the whole time, so the CPU
+time is inflated by contention and doesn't compare with 0.21.6's 24,296). It cast 4.66 billion
+rays, none of them into the haze (a quarter of 0.22's were).
+
 ### Changed
 
 - **The torture test's haze no longer scatters light** (`scenes/torture_test.ray`: its haze loses
@@ -34,8 +51,7 @@ Every change that alters rendered output shows its before and after images here.
   | Before (0.22) | 60,397,734 | 13,330,552 (22.1%) | 32.3 s |
   | After | 47,067,182 | 0 | 27.7 s (−14%) |
 
-  The full-size `docs/images/torture_test.png` (and the gallery's 0.22 image) is not re-rendered:
-  it still shows 0.22's halos until the next release renders it again.
+  The full-size `docs/images/torture_test.png` is rendered again for this release (above).
 - **The torture test's mirror frame is pine, and its neon wave is brighter, so the wave's light
   shows on the frame.** The neon always lit the frame (a glowing object with `samples` lights every
   surface it can see), but too faintly to see on walnut: the wave is a thin tube (radius 0.035)
@@ -44,14 +60,36 @@ Every change that alters rendered output shows its before and after images here.
   `pine` preset (its texture's scale, origin, axis and turbulence and its bump are unchanged) and
   the wave goes from intensity 4 to **8**, leaving its place and color as they were: a clear wash of
   its light round the wave on the pale wood, green-tinged where cyan light meets pine, without
-  bloom reaching the RAY letters. The tube's core now clips to white (its red, 0.2 × 8, is past 1)
-  with cyan at its edges. `format_test` checks that a neon tube 0.1 in front of a white wall lights
+  bloom reaching the RAY letters. The tube's core clipped to white (its red, 0.2 × 8, is past 1)
+  with cyan at its edges, until the next entry took its red out. `format_test` checks that a neon tube 0.1 in front of a white wall lights
   it as the line-light integral says (brightly, over 1) and, without `samples`, not at all. The
   `render_torture` reference (`torture_test.raw` only) and its README preview are regenerated.
 
   ![The torture test's reference render with the walnut frame and with the pine frame and brighter wave](docs/images/changelog/torture-neon-pine.png)
 
-  Look at the frame's top bar round the wave. The full-size image still shows 0.22's walnut frame.
+  Look at the frame's top bar round the wave.
+
+- **The torture test's neon wave has no red in its color** (`[0.0, 0.85, 1.0]`, from
+  `[0.2, 0.85, 1.0]`), so its core stays cyan instead of clipping to white. At intensity 8 its red
+  was 1.6 at the core, well past 1; even at 0.1 it was still 1.65, since the core picks up about 0.8
+  in red from the scene's other light, so the red goes to 0, leaving the core at about 0.8 in red
+  against 7 in green and 12 in blue: a pale cyan line with deeper cyan edges. Its light on the frame
+  is a little less yellow. The `render_torture` reference (`torture_test.raw` only) and its README
+  preview are regenerated.
+
+  ![The torture test's reference render with the neon's red at 0.2 and at 0](docs/images/changelog/torture-neon-cyan.png)
+
+  Look at the wave over the frame: white with cyan edges before, cyan after.
+
+### Fixed
+
+- **`editor_logic` could fail on a busy machine** (`tests/editor_test.cpp`). Its check that
+  stopping a render straight after starting it leaves no finished image started a 400×300 render,
+  which a slow or loaded runner could finish before the test called `Stop`; then the job was,
+  rightly, done, and the check failed. It did once, on macOS in CI, for the 0.22 merge. The render
+  is now 4000×3000, which can't finish in that time; it stops at once, so the test takes no longer.
+  `CRenderJob` itself was right and is unchanged.
+- `.claude/` (Claude Code's worktrees and local settings) is ignored by git.
 
 ## [2026-alpha-0.22] - 2026-11-30
 
@@ -3030,7 +3068,9 @@ The ray tracing code itself is unchanged.
 Original development of the distributed ray tracer: the MFC scene editor, the PVM ray engine, and
 the ray thrower, built with Visual C++ 4–6 on Windows and with `make` on Unix.
 
-[Unreleased]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.21.6...HEAD
+[Unreleased]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.22.1...HEAD
+[2026-alpha-0.22.1]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.22...2026-alpha-0.22.1
+[2026-alpha-0.22]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.21.6...2026-alpha-0.22
 [2026-alpha-0.21.6]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.21.5...2026-alpha-0.21.6
 [2026-alpha-0.21.5]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.21.4...2026-alpha-0.21.5
 [2026-alpha-0.21.4]: https://github.com/jnaujok/Ray/compare/2026-alpha-0.21.3...2026-alpha-0.21.4

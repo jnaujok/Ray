@@ -592,9 +592,9 @@ The image below is rendered with the adaptive sampler instead (at least 16 rays 
 where Student's t says they don't yet agree, watching red, green and blue apart), which is much
 cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine (24,137
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
-2026-alpha-0.22's glows and scattering haze take it to about 1.4 times that). It is still 0.22's
-image, halos in the haze and all; the scene's haze no longer scatters light, and its mirror frame is
-now pine, lit by a brighter neon wave. The next release's full-size render will show both:
+2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
+turns the scattering off). The image is 2026-alpha-0.22.1's: a pine mirror frame washed by the
+cyan neon wave, and a haze that fades the distance without halos:
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png
@@ -899,7 +899,8 @@ an equirectangular panorama camera, terrain meshes from digital terrain models, 
 AS11-40-5927 on the real ground of Tranquility Base, its view solved and exposed as it was shot.
 2026-alpha-0.21.6 colors that ground with the albedo of the LROC orthoimage, its shading divided
 out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith. 2026-alpha-0.22 makes things glow: any object can be a light of its own shape, with
-neon tubes, halos in scattering haze and bloom.
+neon tubes, halos in scattering haze and bloom. 2026-alpha-0.22.1 tunes the torture test: no scattering in its haze, a
+pine mirror frame and a brighter, cyan neon wave.
 
 ## Changelog
 
