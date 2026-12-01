@@ -36,6 +36,22 @@ Every change that alters rendered output shows its before and after images here.
 
   The full-size `docs/images/torture_test.png` (and the gallery's 0.22 image) is not re-rendered:
   it still shows 0.22's halos until the next release renders it again.
+- **The torture test's mirror frame is pine, and its neon wave is brighter, so the wave's light
+  shows on the frame.** The neon always lit the frame (a glowing object with `samples` lights every
+  surface it can see), but too faintly to see on walnut: the wave is a thin tube (radius 0.035)
+  0.38 in front of the frame, and at intensity 4 it added about 0.02 to 0.06 in green and blue to a
+  dark red-brown face the other lights had at 0.3 to 0.5, a 5 to 15% tint. The frame now takes the
+  `pine` preset (its texture's scale, origin, axis and turbulence and its bump are unchanged) and
+  the wave goes from intensity 4 to **8**, leaving its place and color as they were: a clear wash of
+  its light round the wave on the pale wood, green-tinged where cyan light meets pine, without
+  bloom reaching the RAY letters. The tube's core now clips to white (its red, 0.2 × 8, is past 1)
+  with cyan at its edges. `format_test` checks that a neon tube 0.1 in front of a white wall lights
+  it as the line-light integral says (brightly, over 1) and, without `samples`, not at all. The
+  `render_torture` reference (`torture_test.raw` only) and its README preview are regenerated.
+
+  ![The torture test's reference render with the walnut frame and with the pine frame and brighter wave](docs/images/changelog/torture-neon-pine.png)
+
+  Look at the frame's top bar round the wave. The full-size image still shows 0.22's walnut frame.
 
 ## [2026-alpha-0.22] - 2026-11-30
 

@@ -3851,6 +3851,42 @@ static void NeonChecks( void )
     Check( ABS( dFloor - dExpected ) < dExpected * 0.02, "a neon tube lights the floor as a line of light" );
     Check( dSide > 0.0 && dSide < dFloor, "and less farther off" );
 
+        // A tube just in front of a wall, as the torture test's wave is in
+        // front of its frame: 0.1 out from a white wall, a point of the wall
+        // 0.1 above the tube is lit as the integral of the tube's light says
+        // (the cosine there times the angle the tube's width fills, along
+        // it), and well: the light only goes as 1 / distance, so close in it
+        // is strong. Without samples it doesn't light the wall at all.
+    std::string strWall = FloorUnder( "", ", { \"type\": \"plane\", \"position\": [0, 0, 1], \"normal\": [0, 0, -1], "
+                                          "\"materials\": [ { \"type\": \"diffuse\", \"color\": [1, 1, 1] } ] }, "
+                                          "{ \"type\": \"neon\", \"path\": [[-20, 2, 0.9], [20, 2, 0.9]], \"smooth\": false, "
+                                          "\"radius\": 0.035, \"color\": [1, 1, 1], \"intensity\": 10, \"samples\": 256, \"edge\": 0 }" );
+    std::string strDark( strWall );
+    CScene      oWall;
+    CScene      oDarkWall;
+
+    strDark.replace( strDark.find( "\"samples\": 256" ), 14, "\"samples\": 0" );
+    Check( oWall.FromJson( strWall ) == 0 && oDarkWall.FromJson( strDark ) == 0, "a neon tube in front of a wall loads" );
+
+    double dWallSum = 0.0;
+
+    for ( int nStep = 0; nStep < nSteps; nStep++ )
+    {
+        double dT = -20.0 + ( ( nStep + 0.5 ) * 40.0 / nSteps );
+        double dAcross = sqrt( 0.02 );                      // 0.1 out and 0.1 up from the tube's middle
+        double dDistance = sqrt( 0.02 + dT * dT );
+
+        dWallSum += ( 0.1 / dDistance ) * 2.0 * asin( 0.035 / dDistance ) * ( dAcross / ( dDistance * dDistance ) ) * ( 40.0 / nSteps );
+    }
+
+    double dWallExpected = 10.0 * dWallSum / PI;
+    double dWall = TraceFrom( oWall, CVector( 0.0, 2.1, -3.0 ), CVector( 0.0, 0.0, 1.0 ) ).GetR();
+    double dDarkWall = TraceFrom( oDarkWall, CVector( 0.0, 2.1, -3.0 ), CVector( 0.0, 0.0, 1.0 ) ).GetR();
+
+    Check( dWallExpected > 1.0 && ABS( dWall - dWallExpected ) < dWallExpected * 0.03,
+           "a neon tube lights a wall just behind it brightly, as the integral of its light says" );
+    Check( dDarkWall == 0.0, "and without samples, not at all" );
+
         // The camera sees it, brightest down its middle by its edge.
     CScene oSign;
 
