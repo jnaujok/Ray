@@ -7,7 +7,10 @@ asks to be changed only on request; they are listed here as that request, item b
 release takes them up. Items not so marked keep every image byte for byte the same.
 
 The same plan, in short, is the "Coming releases" list in the [release gallery](gallery/README.md).
-These steps came from a survey of the feature set at 2026-alpha-0.22.1 (2026-12-01).
+These steps came from a survey of the feature set at 2026-alpha-0.22.1 (2026-12-01). Each release
+adds at most two items, so each stays small enough to test, render and review on its own. The
+order follows the survey's priorities, with items that build on each other kept together (the
+denoiser after OpenEXR output, which carries its passes; animation after instancing).
 
 ## 2026-alpha-0.23: lights
 
@@ -27,59 +30,81 @@ cheaper, in this order:
    (noise moves; brightness stays the same on average). Measure it on the torture test and
    `glow_test.ray` with `--stats`, and keep a setting that traces every light as today.
 
-## 2026-alpha-0.24: the rest of the survey
+## 2026-alpha-0.24: faster bounce light and lathes
 
-Everything else the survey suggested, by group, in priority order within each group. 0.24 may
-well split into several releases; the order says which to take first.
-
-### Performance
-
-1. **Bounding boxes instead of spheres for the nearby-objects test of bounce light.** Long
-   objects such as the mirror wall count as all around any point inside their bounding sphere,
-   and that drives most of the bounce-light cost. *M, changes images.*
+1. **Bounding boxes instead of spheres for the nearby-objects test of bounce light.** Long objects
+   such as the mirror wall count as all around any point inside their bounding sphere, and that
+   drives most of the bounce-light cost. *M, changes images.*
 2. **An earlier stop for the lathe root finder.** Still the largest single cost in the torture
    test. *M, changes images.*
-3. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
-   for Benchy before any engine starts. *M.*
-4. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
-   visible change. *L.*
 
-### Rendering quality
+## 2026-alpha-0.25: texture filtering, and render cost in CI
 
 1. **Texture filtering and mipmaps, from ray differentials.** Fine textures such as the LROC
    albedo and the checkered floor alias in the distance. *M, changes images.*
-2. **Motion blur.** The Apollo cameras already have shutter speeds; objects (and the camera)
-   would take a motion over the shutter's time. *M, changes images.*
-3. **A denoiser, with albedo, normal and depth passes.** Ray's own or an optional Intel Open
-   Image Denoise, so a render needs fewer rays a pixel for the same quality. *M.*
-4. **Layered materials: clear coat, sheen and thin-film iridescence.** Car paint, velvet, soap
-   bubbles and oil slicks. *M, changes images* (only in scenes that use them).
-5. **Uneven volumes:** smoke and clouds whose density is a texture, marched like the glass
-   volumes. Today's haze is uniform or thins with height. *L.*
-6. **Real caustics, by photon mapping.** Today they are a projected `caustics` pattern. *L.*
-7. **Subsurface scattering:** wax, skin, jade and marble that light shines into. *L.*
-8. **A path-tracing integrator as an option** beside the present one, for reference renders to
-   check it against. *L.*
-
-### Scene and format features
-
-1. **OpenEXR output, with the denoiser's passes as layers.** The next step after Radiance HDR.
-   *S to M.*
-2. **Instancing:** one mesh drawn many times, each copy with its own transform and materials,
-   costing its memory once. Rock fields and crowds; an `include` copies its contents today. *M.*
-3. **Animation:** a keyframed camera and objects, and a frame range to render. The engine farm
-   suits frame sequences. *M to L.*
-4. **Fuller glTF materials:** metallic-roughness, normal maps, and emissive mapped to `glow`. *M.*
-5. **A Tranquility Base showcase scene:** a large version of the 192×192 `tranquility_test.ray`
-   on the LROC terrain with the Eagle. *M.* The licenses of any assets it adds must be checked
-   first.
-
-### Tooling
-
-1. **Track render cost in CI:** compare the small torture render's `--stats-json` ray counts
+2. **Track render cost in CI.** Compare the small torture render's `--stats-json` ray counts
    against the last release, so a change that costs more rays shows in its pull request. *S.*
-2. **The editor's "Not yet" list:** moving objects by dragging them in the view (*M*), and adding
-   csgs, meshes and text from the menus (*S*).
-3. **Checkpoint and resume long renders:** save finished tiles, so an hour-long torture render
+
+## 2026-alpha-0.26: motion blur and OpenEXR
+
+1. **Motion blur.** The Apollo cameras already have shutter speeds; objects (and the camera) would
+   take a motion over the shutter's time. *M, changes images.*
+2. **OpenEXR output, with albedo, normal and depth passes as layers.** The next step after
+   Radiance HDR, and what the denoiser reads. *S to M.*
+
+## 2026-alpha-0.27: a denoiser, and resumable renders
+
+1. **A denoiser.** Ray's own or an optional Intel Open Image Denoise, guided by 0.26's passes, so
+   a render needs fewer rays a pixel for the same quality. *M.*
+2. **Checkpoint and resume long renders.** Save finished tiles, so an hour-long torture render
    survives a crash or a restart. *M.*
-4. **Engine status in the master:** tiles and rays per second for each engine. *S to M.*
+
+## 2026-alpha-0.28: layered materials and glTF materials
+
+1. **Layered materials: clear coat, sheen and thin-film iridescence.** Car paint, velvet, soap
+   bubbles and oil slicks. *M, changes images (only in scenes that use them).*
+2. **Fuller glTF materials.** Metallic-roughness, normal maps, and emissive mapped to `glow`, so
+   models arrive looking as their authors made them. *M.*
+
+## 2026-alpha-0.29: instancing and lighter scene transfer
+
+1. **Instancing.** One mesh drawn many times, each copy with its own transform and materials,
+   costing its memory once: rock fields and crowds. An `include` copies its contents today. *M.*
+2. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
+   for Benchy before any engine starts. *M.*
+
+## 2026-alpha-0.30: animation, and engine status
+
+1. **Animation.** A keyframed camera and objects, and a frame range to render. The engine farm
+   suits frame sequences. *M to L.*
+2. **Engine status in the master.** Tiles and rays per second for each engine, which a long
+   animation render needs. *S to M.*
+
+## 2026-alpha-0.31: the editor's "Not yet" list
+
+1. **Moving objects by dragging them in the view.** Positions are edited in the properties today.
+   *M.*
+2. **Adding csgs, meshes and text from the menus.** Today another object is added and its JSON
+   changed. *S.*
+
+## 2026-alpha-0.32: uneven volumes and a Tranquility Base showcase
+
+1. **Uneven volumes.** Smoke and clouds whose density is a texture, marched like the glass
+   volumes. Today's haze is uniform or thins with height. *L, changes images (only in scenes that
+   use them).*
+2. **A Tranquility Base showcase scene.** A large version of the 192×192 `tranquility_test.ray` on
+   the LROC terrain with the Eagle. The licenses of any assets it adds must be checked first. *M.*
+
+## 2026-alpha-0.33: caustics and subsurface scattering
+
+1. **Real caustics, by photon mapping.** Today they are a projected `caustics` pattern. *L,
+   changes images.*
+2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes
+   images (only in scenes that use it).*
+
+## 2026-alpha-0.34: a path tracer, and SIMD
+
+1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
+   the present integrator against. *L.*
+2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
+   visible change. *L.*

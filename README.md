@@ -900,8 +900,8 @@ AS11-40-5927 on the real ground of Tranquility Base, its view solved and exposed
 2026-alpha-0.21.6 colors that ground with the albedo of the LROC orthoimage, its shading divided
 out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar term for regolith. 2026-alpha-0.22 makes things glow: any object can be a light of its own shape, with
 neon tubes, halos in scattering haze and bloom. 2026-alpha-0.22.1 tunes the torture test: no scattering in its haze, a
-pine mirror frame and a brighter, cyan neon wave. Next, 2026-alpha-0.23 makes lights cheaper and 2026-alpha-0.24 takes up the rest of
-the plan; see the [roadmap](docs/roadmap.md).
+pine mirror frame and a brighter, cyan neon wave. Next, 2026-alpha-0.23 makes lights cheaper, and 0.24 to 0.34 take up the rest of the
+plan, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 
