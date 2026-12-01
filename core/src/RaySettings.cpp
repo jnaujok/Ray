@@ -42,6 +42,7 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nIndirectStrength = 1.0;
     m_nIndirectMethod = INDIRECT_OBJECTS;
     m_nIndirectObjects = 8;
+    m_nLightPicks = 0;
 }
 
 
@@ -78,6 +79,13 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( *pIndirect, "distance", m_nIndirectDistance );
         RayJson::PutNumber( *pIndirect, "strength", m_nIndirectStrength );
     }
+    if ( m_nLightPicks > 0 )
+    {
+        IASLib::CObjectNode *pLights = oNode.putObject( "lightSampling" );
+
+        pLights->put( "method", "weighted" );
+        pLights->put( "picks", m_nLightPicks );
+    }
 
     IASLib::CObjectNode *pReserved = new IASLib::CObjectNode;
     if ( m_bGammaCorrect != oDefault.m_bGammaCorrect ) RayJson::PutBool( *pReserved, "gammaCorrect", m_bGammaCorrect );
@@ -112,7 +120,8 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "lightSampling", "reserved1997", NULL };
+    static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
     std::string strImageFile = (const char *)m_strImageFile;
@@ -166,6 +175,32 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
         SetIndirect( oDefault.m_nIndirectBounces, oDefault.m_nIndirectSamples, oDefault.m_nIndirectDistance,
                      oDefault.m_nIndirectStrength );
         SetIndirectMethod( oDefault.m_nIndirectMethod, oDefault.m_nIndirectObjects );
+    }
+
+    const IASLib::CJsonNode *pLights = oNode.get( "lightSampling" );
+
+    m_nLightPicks = 0;
+    if ( pLights )
+    {
+        RayJson::CWhere oWhere( "lightSampling" );
+        std::string     strMethod = "all";
+        int             nPicks = 2;
+
+        if ( ! pLights->isObject() )
+            return RayJson::Fail( "must be an object" );
+        if ( ! RayJson::OnlyFields( *pLights, astrLightSampling ) ||
+             ! RayJson::GetString( *pLights, "method", strMethod, TRUE ) ||
+             ! RayJson::GetInt( *pLights, "picks", nPicks, 1, MAXIMUM_LIGHT_PICKS, FALSE ) )
+            return FALSE;
+        if ( strMethod == "weighted" )
+            m_nLightPicks = nPicks;
+        else if ( strMethod == "all" )
+        {
+            if ( pLights->get( "picks" ) )
+                return RayJson::Fail( "picks is only for the weighted method" );
+        }
+        else
+            return RayJson::Fail( "unknown method \"" + strMethod + "\" (all or weighted)" );
     }
 
     const IASLib::CJsonNode *pReserved = oNode.get( "reserved1997" );

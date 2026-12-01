@@ -16,6 +16,7 @@
 #define MAXIMUM_INDIRECT_BOUNCES    8
 #define MAXIMUM_INDIRECT_SAMPLES    256
 #define MAXIMUM_INDIRECT_OBJECTS    64
+#define MAXIMUM_LIGHT_PICKS         64
 #ifndef RAY_FAR_AWAY
 #define RAY_FAR_AWAY    1.0e6
 #endif
@@ -121,10 +122,18 @@ class CSettings
         FLT             m_nIndirectStrength;
         int             m_nIndirectMethod;      // INDIRECT_OBJECTS or INDIRECT_HEMISPHERE
         int             m_nIndirectObjects;     // the most nearby objects one point gathers from
+            // How a shaded point is lit by the scene's lights and glowing
+            // objects ("lightSampling"): 0 (method "all", the default) traces
+            // every one; more is how many it picks (method "weighted"), each
+            // by how much it is likely to add, its light divided by the chance
+            // of picking it, so the light is the same on average.
+        int             m_nLightPicks;
 
     public:
         enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
 
+        int             GetLightPicks( void ) const { return m_nLightPicks; }
+        void            SetLightPicks( int nPicks ) { m_nLightPicks = nPicks; }
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
         int             GetIndirectObjects( void ) const { return m_nIndirectObjects; }
         void            SetIndirectMethod( int nMethod, int nObjects ) { m_nIndirectMethod = nMethod; m_nIndirectObjects = nObjects; }

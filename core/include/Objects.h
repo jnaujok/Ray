@@ -186,6 +186,15 @@ class CObjects
             // and only those lit by the sky when oRay gathers) is lit from that
             // side (CMaterial::LitFrom). If not, its shadow ray is skipped.
         BOOL                LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal );
+            // Adds what the light pLight, which has no samples (a point, a
+            // spot or the sun), gives the point.
+        void                PointLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
+                                             CColor &oReturn );
+            // Adds the light of nPicks of the scene's lights and glowing objects
+            // (the "weighted" lightSampling), each chosen by how much it is
+            // likely to add and divided by the chance of choosing it.
+        void                PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, int nPicks,
+                                              CColor &oReturn );
             // Adds what an area light (nLight in the scene) gives the point.
         void                AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
                                             int nLight, CColor &oReturn );

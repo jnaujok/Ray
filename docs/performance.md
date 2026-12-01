@@ -121,6 +121,55 @@ light, reflections and refraction don't involve lights, so those counts stay. `g
 barely changes (its rays go to glowing objects and into the haze); many-light sampling is the step
 for that.
 
+## Weighted light sampling (2026-alpha-0.23)
+
+`settings.lightSampling` with `"method": "weighted"` lights each shaded point from `picks` of the
+scene's lights and glowing objects, picked by a guess at what each adds there (its unshadowed light
+toward its middle times the cosine; a glowing object's glow times its solid angle over pi), with a
+tenth of each pick shared evenly, and divides each picked one's light by its chance. Lights that
+can add nothing (above) are left out of the pick. A light picked twice is shaded once and counted
+twice, since its light at a point doesn't depend on the pick. It changes images (noise moves;
+brightness stays the same on average), so only the torture test uses it.
+
+The torture test at 240×180, adaptive, 16 threads, `--stats`, with picks 1 to 3 and every light,
+the same build, back to back (load 18 to 27):
+
+| Picks | Rays | CPU-seconds | Wall |
+|------:|-----:|------------:|-----:|
+| every light | 181.2 M | 1,222 | 100 s |
+| 1 | 107.5 M | 897 | 73 s |
+| 2 | 118.3 M | 974 | 80 s |
+| 3 | 127.7 M | 1,035 | 86 s |
+
+(Picks 1 was measured before a light picked twice was shaded once; it is if anything a little
+cheaper now.) The adaptive sampler spends only about 1% more camera rays on the extra noise. Two
+picks were kept: the difference from every light, RMS over the 8-bit image, is 3.3 levels with one
+pick, 2.5 with two and 1.7 with three, and two is where the image stopped showing noise. The
+full-size image took 16,420 CPU-seconds and 2.06 billion rays, against 31,127 and 4.66 billion
+for 0.22.1 (which ran on a busier machine).
+
+Ray counts at 240×180: 2026-alpha-0.22.1, with the shadow-ray skipping alone, and with two
+picks:
+
+| Kind | 0.22.1 | Skipping (every light) | 0.23 (two picks) | Change | Per pixel |
+|------|-------:|-----:|-----:|-----:|-----:|
+| camera | 12,563,332 | 12,563,332 | 12,681,664 |  | 294 |
+| shadow (point light) | 28,916,986 | 16,734,613 | 8,042,311 | −72% | 186 |
+| shadow (spot light) | 28,916,986 | 4,571,384 | 1,385,016 | −95% | 32 |
+| shadow (sphere and rectangle lights) | 57,833,972 | 31,881,127 | 17,909,273 | −69% | 415 |
+| shadow (sun) | 28,916,986 | 13,088,470 | 3,467,645 | −88% | 80 |
+| shadow (sky) | 28,916,986 | 19,056,350 | 19,309,713 | −33% | 447 |
+| shadow (glowing objects) | 31,290,685 | 31,290,685 | 2,611,115 | −92% | 60 |
+| indirect (bounce) | 34,832,315 | 34,832,315 | 35,558,189 | +2% | 823 |
+| reflection | 12,950,998 | 12,950,998 | 13,036,566 |  | 302 |
+| refraction | 4,243,597 | 4,243,597 | 4,285,521 |  | 99 |
+| total | 269,382,843 | 181,212,871 | 118,287,013 | −56% | 2,738 |
+
+What's left is mostly bounce light (30% of the rays), the sky's shadow rays (16%) and the camera
+rays through the spectral lens. Haze scattering still asks every light; `glow_test.ray`, where
+most rays go toward glowing objects and into the haze, stays on every light, as does every scene
+but the torture test.
+
 ## Ray counts (2026-alpha-0.21.1)
 
 `raythrower` now counts every ray it casts, by kind (`--stats`, `--stats-json`). The torture test at
