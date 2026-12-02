@@ -10,8 +10,9 @@
 *   The lathe is traced as it is, not cut into triangles: each piece of  *
 *   the profile spun around the axis meets a ray where a polynomial in   *
 *   the piece's own parameter is zero (degree 2 for a line, which makes  *
-*   a cone, up to 6 for a cubic), found by bisection between its turning *
-*   points and polished by Newton's method.                              *
+*   a cone, up to 6 for a cubic), found roughly between its turning      *
+*   points by Newton's method kept to a bracket, then polished by        *
+*   Newton's method on the ray and the profile together.                 *
 *                                                                        *
 *   Which side is outside: a profile that starts and ends on the axis    *
 *   (r = 0) encloses a solid, and so does one whose open ends capped     *

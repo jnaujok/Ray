@@ -473,7 +473,8 @@ static bool Certify( const double *anCoeffs, const double *anDerivative, int nDe
     return false;
 }
 
-int CLocalShape::PolynomialRoots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots )
+int CLocalShape::PolynomialRoots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots,
+                                  double nTolerance )
 {
         // Leading coefficients that are zero (to rounding) lower the degree.
     double nScale = 0.0;
@@ -511,7 +512,7 @@ int CLocalShape::PolynomialRoots( const double *anCoeffs, int nDegree, double nL
 
     for ( int n = 1; n <= nDegree; n++ )
         anDerivative[ n - 1 ] = anCoeffs[ n ] * n;
-    nTurns = PolynomialRoots( anDerivative, nDegree - 1, nLow, nHigh, anTurns );
+    nTurns = PolynomialRoots( anDerivative, nDegree - 1, nLow, nHigh, anTurns, nTolerance );
 
     anEnds[ nEnds++ ] = nLow;
     for ( int n = 0; n < nTurns; n++ )
@@ -534,6 +535,51 @@ int CLocalShape::PolynomialRoots( const double *anCoeffs, int nDegree, double nL
         {
             if ( fb == 0.0 && n + 2 == nEnds )
                 anRoots[ nRoots++ ] = b;
+            continue;
+        }
+        if ( nTolerance > 0.0 )
+        {
+                // Newton's method from the middle, kept inside the bracket
+                // (a step that would leave it bisects instead), each value
+                // shrinking the bracket by its sign. It stops when the
+                // bracket or a Newton step is within the tolerance.
+            bool   bNegative = ( fa < 0.0 );
+            double x = ( a + b ) / 2.0;
+            double nRoot = x;
+
+            for ( int nStep = 0; nStep < 100; nStep++ )
+            {
+                double f = Evaluate( anCoeffs, nDegree, x );
+
+                if ( f == 0.0 )
+                {
+                    nRoot = x;
+                    break;
+                }
+                if ( ( f < 0.0 ) == bNegative )
+                    a = x;
+                else
+                    b = x;
+                if ( b - a <= nTolerance )
+                {
+                    nRoot = ( a + b ) / 2.0;
+                    break;
+                }
+
+                double nSlope = Evaluate( anDerivative, nDegree - 1, x );
+                double x1 = ( nSlope != 0.0 ) ? x - ( f / nSlope ) : a;
+
+                if ( ! ( x1 > a && x1 < b ) )
+                    x1 = ( a + b ) / 2.0;
+                else if ( ( ( x1 > x ) ? x1 - x : x - x1 ) <= nTolerance )
+                {
+                    nRoot = x1;
+                    break;
+                }
+                x = x1;
+                nRoot = x;
+            }
+            anRoots[ nRoots++ ] = nRoot;
             continue;
         }
             // Bisection to neighboring doubles. Once the bracket is small,

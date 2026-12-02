@@ -595,9 +595,9 @@ where Student's t says they don't yet agree, watching red, green and blue apart)
 cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine (24,137
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
 2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
-turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds). The
-image is 2026-alpha-0.23's: a pine mirror frame washed by the cyan neon wave, and a haze that fades
-the distance without halos:
+turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds, and 2026-alpha-0.24's cheaper
+bounce light and lathes to 15,301). The image is 2026-alpha-0.24's: a pine mirror frame washed by
+the cyan neon wave, and a haze that fades the distance without halos:
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png
@@ -628,7 +628,10 @@ cone, behind the side of the surface the viewer sees, or on a mirror or glass, w
 shades directly. That leaves every image the same. The torture test also uses weighted light
 sampling (`settings.lightSampling`), which picks two of its seven lights at each point by how much
 each is likely to add (see [`docs/performance.md`](docs/performance.md)). Bounce light is now the
-largest share.
+largest share. 2026-alpha-0.24 sizes up the objects that bounce light gathers from by their bounding
+boxes instead of the spheres round them, which cuts its bounce rays by 31% (24,541,142 at 240×180)
+and all its rays by 10% (106,661,710), and finds a lathe's hits with a Newton search that stops
+early, which changes no image; together 11% less CPU.
 
 <img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, under an HDR sky in a light haze, through a real lens" width="720">
 
@@ -911,7 +914,9 @@ out and mottled down to centimeters, with a `combine` texture and an Oren-Nayar 
 neon tubes, halos in scattering haze and bloom. 2026-alpha-0.22.1 tunes the torture test: no scattering in its haze, a
 pine mirror frame and a brighter, cyan neon wave. 2026-alpha-0.23 makes lights cheaper: no shadow rays at
 lights that can't add anything, and weighted light sampling, which halves the torture test's render time.
-Next, 0.24 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
+2026-alpha-0.24 makes bounce light and lathes cheaper: bounding boxes for the objects bounce light
+gathers from, and a lathe root finder that stops early.
+Next, 0.25 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

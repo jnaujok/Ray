@@ -969,17 +969,18 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
             // so no direction counts twice, and each counts by the cosine at
             // the point and the share of the view it stands for, so the sum
             // is right whatever the number of rays.
-        enum { AIM_CONE = 0, AIM_HALF = 1, AIM_DISC = 2 };
+        enum { AIM_CONE = 0, AIM_HALF = 1, AIM_DISC = 2, AIM_WIDE = 3 };
         struct STarget
         {
             int         nObject;            // -1: the object itself, from inside
             CObjects   *pObject;
             int         nAim;
             FLT         nSolidAngle;
-            CVector     oCenter;            // cone: the bounding sphere's center; disc: its center on the plane
+            CVector     oCenter;            // cone: the bounding box's middle; disc: its center on the plane
             CVector     oNormal;            // disc: the plane's normal
-            FLT         nRadius;            // cone: the bounding sphere's; disc: the disc's
+            FLT         nRadius;            // cone and half: half the box's diagonal; disc: the disc's
             FLT         nCenterDistance;
+            FLT         nReach;             // cone and half: far enough to get past the object
         };
         std::vector<int>        anNearby;
         std::vector<STarget>    aoTargets;
@@ -1001,8 +1002,20 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
             oTarget.pObject = pObject;
             if ( pObject->GetBounds( oMinimum, oMaximum ) )
             {
+                    // The object's bounding box, not the sphere around it:
+                    // a long object (a wall) has a sphere far bigger than
+                    // itself, and every point inside that sphere would
+                    // gather from it over the whole half above the point.
                 CVector oSum( oMinimum + oMaximum );
                 CVector oSpan( oMaximum - oMinimum );
+                FLT     anLow[ 3 ] = { oMinimum.GetX(), oMinimum.GetY(), oMinimum.GetZ() };
+                FLT     anHigh[ 3 ] = { oMaximum.GetX(), oMaximum.GetY(), oMaximum.GetZ() };
+                FLT     anPoint[ 3 ] = { oAt.GetX(), oAt.GetY(), oAt.GetZ() };
+                FLT     nRoom = 1e-6 * oSpan.Magnitude();
+                BOOL    bInside = TRUE;
+
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    bInside = bInside && anPoint[ nAxis ] >= anLow[ nAxis ] - nRoom && anPoint[ nAxis ] <= anHigh[ nAxis ] + nRoom;
 
                 oTarget.oCenter = oSum * 0.5;
                 oTarget.nRadius = oSpan.Magnitude() * 0.5;
@@ -1010,22 +1023,51 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
                 CVector oToCenter( oTarget.oCenter - oAt );
 
                 oTarget.nCenterDistance = oToCenter.Magnitude();
-                if ( oTarget.nCenterDistance <= oTarget.nRadius * 1.000001 )
+                oTarget.nReach = oTarget.nCenterDistance + oTarget.nRadius;
+                if ( ! bInside && oTarget.nCenterDistance > 0.0 )
                 {
-                    oTarget.nAim = AIM_HALF;
-                    oTarget.nSolidAngle = 2.0 * PI;
-                }
-                else
-                {
-                    FLT nSin = oTarget.nRadius / oTarget.nCenterDistance;
-                    FLT nCos = SQRT( 1.0 - ( nSin * nSin ) );
+                        // The narrowest cone about the line to the box's
+                        // middle that holds its eight corners; nothing to
+                        // gather if every corner is below the horizon.
+                    CVector oAxis( oToCenter * ( 1.0 / oTarget.nCenterDistance ) );
+                    FLT     nCosLimit = 1.0;
+                    FLT     nFarthest = 0.0;
+                    BOOL    bAbove = FALSE;
 
-                        // Wholly below the point's horizon: nothing to gather.
-                    if ( oUp.Dot( oToCenter ) < - nSin * oTarget.nCenterDistance )
+                    for ( int nCorner = 0; nCorner < 8; nCorner++ )
+                    {
+                        CVector oCorner( ( nCorner & 1 ) ? anHigh[ 0 ] : anLow[ 0 ], ( nCorner & 2 ) ? anHigh[ 1 ] : anLow[ 1 ],
+                                         ( nCorner & 4 ) ? anHigh[ 2 ] : anLow[ 2 ] );
+                        CVector oToCorner( oCorner - oAt );
+                        FLT     nLength = oToCorner.Magnitude();
+                        FLT     nCos = ( nLength > 0.0 ) ? oAxis.Dot( oToCorner ) / nLength : -1.0;
+
+                        nCosLimit = ( nCos < nCosLimit ) ? nCos : nCosLimit;
+                        nFarthest = ( nLength > nFarthest ) ? nLength : nFarthest;
+                        bAbove = bAbove || oUp.Dot( oToCorner ) > 0.0;
+                    }
+                    if ( ! bAbove )
                         continue;
-                    oTarget.nAim = AIM_CONE;
-                    oTarget.nSolidAngle = 2.0 * PI * ( 1.0 - nCos );
+                    oTarget.nReach = nFarthest;
+                    if ( nCosLimit > 1e-6 )
+                    {
+                        oTarget.nAim = AIM_CONE;
+                        oTarget.nSolidAngle = 2.0 * PI * ( 1.0 - nCosLimit );
+                    }
+                    else
+                    {
+                            // A cone of half the view or more (a point close
+                            // beside a long box) is gathered over the whole
+                            // half above the point, but with only "samples"
+                            // rays: the point is outside the object.
+                        oTarget.nAim = AIM_WIDE;
+                        oTarget.nSolidAngle = 2.0 * PI;
+                    }
+                    aoTargets.push_back( oTarget );
+                    continue;
                 }
+                oTarget.nAim = AIM_HALF;
+                oTarget.nSolidAngle = 2.0 * PI;
             }
             else if ( pObject->PlaneOf( oPlanePoint, oPlaneNormal ) )
             {
@@ -1046,6 +1088,7 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
                 oTarget.oNormal = oPlaneNormal;
                 oTarget.nRadius = SQRT( ( nDistance * nDistance ) - ( nHeight * nHeight ) );
                 oTarget.nCenterDistance = nAbove;
+                oTarget.nReach = nDistance;
                 oTarget.nSolidAngle = 2.0 * PI * ( 1.0 - ( nAbove / nDistance ) );
             }
             else
@@ -1068,6 +1111,7 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
                 oSelf.nSolidAngle = 2.0 * PI;
                 oSelf.nRadius = 0.0;
                 oSelf.nCenterDistance = oSpan.Magnitude();
+                oSelf.nReach = oSelf.nCenterDistance;
                 aoTargets.push_back( oSelf );
             }
         }
@@ -1090,10 +1134,10 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
             FLT         nCosLimit = 1.0;
 
             oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_INDIRECT + nStream, nFirstU, nFirstV );
-                // A bounding sphere fills a cone of directions from the
+                // A bounding box fits in a cone of directions from the
                 // point, and so does the disc of a plane within nDistance
                 // (about the line straight down to the plane).
-            if ( oTarget.nAim != AIM_HALF )
+            if ( oTarget.nAim != AIM_HALF && oTarget.nAim != AIM_WIDE )
             {
                 CVector oToCenter( oTarget.oCenter - oAt );
 
@@ -1116,10 +1160,10 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
                 CColor  oBounced;
 
                 RaySampling::Spread( nFirstU, nFirstV, nSample, nU, nV );
-                if ( oTarget.nAim == AIM_HALF )
+                if ( oTarget.nAim == AIM_HALF || oTarget.nAim == AIM_WIDE )
                 {
                     CVector oDirection( CosineDirection( oUp, oFirst, oSecond, nU, nV ) );
-                    FLT     nReach = oTarget.nCenterDistance + oTarget.nRadius;
+                    FLT     nReach = oTarget.nReach;
 
                     if ( GatherAlong( oScene, oRay, oIntersect, oUp, oDirection, nReach * 1.0001 + 1e-9, nStream + (uint64_t)nSample,
                                       oTarget.pObject, oBounced ) )
@@ -1142,7 +1186,7 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
                     FLT     nFacing = oDirection.Dot( oUp );
 
                     FLT     nReach = ( oTarget.nAim == AIM_DISC ) ? oTarget.nCenterDistance / ( nCos > 1e-12 ? nCos : 1e-12 )
-                                                                  : oTarget.nCenterDistance + oTarget.nRadius;
+                                                                  : oTarget.nReach;
 
                     if ( nFacing <= 0.0 )
                         continue;

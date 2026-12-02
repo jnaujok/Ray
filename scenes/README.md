@@ -125,14 +125,19 @@ Gathered light respects the camera's `clamp`. Two methods:
 
 - **`"objects"`** (the default): each object near the point is treated as a light. The scene's
   tree finds the objects whose bounds come within `distance`; of those, the `objects` that fill the
-  most of the point's view (an object's share of it is the solid angle of its bounding sphere; a
-  plane's is the disc of it within `distance`) each get `samples` rays aimed evenly over the cone
-  of directions it fills. A ray counts only if that object is the first thing it meets, so no
-  direction counts twice, and it counts by the cosine at the point and the solid angle it stands
-  for, so the answer is right whatever the number of rays. An object the point is inside the bounds
-  of (the room it stands in, a mesh it is part of) is gathered from over the whole half above the
-  point instead, with four times `samples` rays (since 2026-alpha-0.21: spread that thin, one ray
-  showed as speckles), and a closed object (a sphere, a box) lights itself when seen from inside.
+  most of the point's view (an object's share of it is the solid angle of the narrowest cone about
+  the line to its bounding box's middle that holds the whole box; a plane's is the disc of it within
+  `distance`) each get `samples` rays aimed evenly over that cone. A ray counts only if that object
+  is the first thing it meets, so no direction counts twice, and it counts by the cosine at the
+  point and the solid angle it stands for, so the answer is right whatever the number of rays. An
+  object whose cone would be half the view or more (a point close beside a long wall) is gathered
+  from over the whole half above the point with `samples` rays. An object the point is inside the
+  bounding box of (the room it stands in, a mesh it is part of) is gathered from over the whole half
+  above the point too, with four times `samples` rays (since 2026-alpha-0.21: spread that thin, one
+  ray showed as speckles), and a closed object (a sphere, a box) lights itself when seen from
+  inside. Until 2026-alpha-0.24 an object's share was the cone of its bounding sphere, and a point
+  inside that sphere counted as inside the object, which gave the space all round a long object
+  four times the rays.
   Cost: at most `objects` × `samples` gathering rays at each diffuse hit (four times that for an
   object around the point), each shading what it meets with direct light (more with `bounces`
   above 1), so it stays predictable however big the scene.
@@ -446,8 +451,9 @@ saved as it was given.
 **Lathes.** A `lathe` spins its profile (r the distance from the axis, y the height) around its own
 +y, centered on `center` and turned by `rotation` as a box is. It is traced as it is: each piece of
 the profile, spun around, meets a ray where a polynomial in the piece's own parameter is zero (of
-degree 2 for a line, which makes a cone or a flat ring, up to 6 for a cubic), found by bisection
-between its turning points and polished by Newton's method, so curved profiles stay smooth at any
+degree 2 for a line, which makes a cone or a flat ring, up to 6 for a cubic), found between its
+turning points by Newton's method kept inside its bracket (to about 1e-10, since 2026-alpha-0.24;
+bisection to rounding before) and polished by Newton's method on the ray and the profile together, so curved profiles stay smooth at any
 size and nothing slips through where pieces join or at the axis. A profile that starts and ends on
 the axis (r = 0) encloses a solid, and so does any profile with `"capped": true`, whose open ends
 are closed by flat discs in to the axis; its normals point out of the solid whichever way the

@@ -4593,6 +4593,55 @@ static void ShapeChecks( void )
            ABS( anRoots[ 3 ] - 4 ) < 1e-12, "a quartic's four roots are found exactly, in order" );
     Check( CLocalShape::PolynomialRoots( anQuartic, 4, 4.5, 9.0, anRoots ) == 0, "no root is found outside the range asked" );
 
+        // With a tolerance (a lathe's hits): the same roots, to within it,
+        // for the quartic and for a degree-6 polynomial with roots close
+        // together, (x - 0.1)(x - 0.1001)(x - 0.5)(x - 0.7)(x^2 + 1).
+    {
+        double anClose[ 7 ] = { 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+        double anFactors[ 4 ] = { 0.1, 0.1001, 0.5, 0.7 };
+        int    nDegree = 0;
+        double anExact[ 6 ], anLoose[ 6 ];
+
+        for ( int k = 0; k < 5; k++ )
+        {
+                // Times (x - r), or (x^2 + 1) last.
+            double anNext[ 7 ] = {};
+            int    nUp = ( k < 4 ) ? 1 : 2;
+
+            for ( int i = 0; i <= nDegree; i++ )
+            {
+                if ( k < 4 )
+                {
+                    anNext[ i + 1 ] += anClose[ i ];
+                    anNext[ i ] -= anFactors[ k ] * anClose[ i ];
+                }
+                else
+                {
+                    anNext[ i + 2 ] += anClose[ i ];
+                    anNext[ i ] += anClose[ i ];
+                }
+            }
+            nDegree += nUp;
+            for ( int i = 0; i <= nDegree; i++ )
+                anClose[ i ] = anNext[ i ];
+        }
+
+        int  nLoose = CLocalShape::PolynomialRoots( anQuartic, 4, 0.0, 5.0, anLoose, 1e-10 );
+        BOOL bSame = ( nLoose == 4 );
+
+        for ( int k = 0; bSame && k < 4; k++ )
+            bSame = ABS( anLoose[ k ] - ( k + 1 ) ) < 1e-9;
+        Check( bSame, "a quartic's roots found with a tolerance are within it" );
+
+        int nExact = CLocalShape::PolynomialRoots( anClose, 6, -1e-9, 1.0 + 1e-9, anExact );
+
+        nLoose = CLocalShape::PolynomialRoots( anClose, 6, -1e-9, 1.0 + 1e-9, anLoose, 1e-10 );
+        bSame = ( nExact == 4 && nLoose == 4 );
+        for ( int k = 0; bSame && k < 4; k++ )
+            bSame = ABS( anLoose[ k ] - anExact[ k ] ) < 1e-9 && ABS( anExact[ k ] - anFactors[ k ] ) < 1e-12;
+        Check( bSame, "close roots of a degree-6 polynomial found with a tolerance match the exact ones" );
+    }
+
         // A ring of radius 1 and tube 0.25, around y.
     const char *strTorus = "{ \"type\": \"torus\", \"center\": [0, 0, 0], \"majorRadius\": 1, \"minorRadius\": 0.25 }";
 

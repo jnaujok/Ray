@@ -34,7 +34,10 @@ cheaper, in this order:
    (noise moves; brightness stays the same on average). Measure it on the torture test and
    `glow_test.ray` with `--stats`, and keep a setting that traces every light as today.
 
-## 2026-alpha-0.24: faster bounce light and lathes
+## 2026-alpha-0.24: faster bounce light and lathes (released 2026-12-01)
+
+*Done: both items shipped in 2026-alpha-0.24 (see `CHANGELOG.md`). The lathe change turned out to
+leave every image byte for byte the same; the bounce-light change moves noise only.*
 
 1. **Bounding boxes instead of spheres for the nearby-objects test of bounce light.** Long objects
    such as the mirror wall count as all around any point inside their bounding sphere, and that
