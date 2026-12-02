@@ -3,6 +3,7 @@
 #include "CheckerTexture.h"
 #include "SceneJson.h"
 
+#include <algorithm>
 #include <math.h>
 
     // Solid checks are moved this far (in sizes) off the scene's grid, so a
@@ -18,9 +19,69 @@ CCheckerTexture::CCheckerTexture( void ) :
     m_aoColors[ 1 ].Set( 1.0, 1.0, 1.0 );
 }
 
+namespace
+{
+        // How much of [nX - nWidth / 2, nX + nWidth / 2] lies in odd squares
+        // (those from an odd whole number up to the next), 0 to 1: the
+        // integral of the odd squares up to x, floor( x / 2 ) plus how far x
+        // is into an odd square, at each end.
+    double OddUpTo( double nX )
+    {
+        double nPairs = floor( nX / 2.0 );
+
+        return nPairs + (std::max)( nX - ( 2.0 * nPairs ) - 1.0, 0.0 );
+    }
+
+    double OddShare( double nX, double nWidth )
+    {
+        return ( OddUpTo( nX + ( nWidth / 2.0 ) ) - OddUpTo( nX - ( nWidth / 2.0 ) ) ) / nWidth;
+    }
+
+        // Filters narrower than this (in squares) look up the point alone.
+    const double NARROWEST = 1e-6;
+}
+
 CColor CCheckerTexture::ColorAt( const STexturePoint &oAt ) const
 {
     long long nSum;
+
+        // With a footprint (texture filtering), the share of the patch it
+        // covers that is in the second color's squares, over a box as wide
+        // as the footprint: each axis's share of odd squares, combined as
+        // the checks are (odd when an odd number of axes are).
+    oAt.Widths();
+    BOOL bSolid = ( m_bSolid || ! oAt.bHasUV ) ? TRUE : FALSE;
+
+    if ( bSolid ? ( oAt.nWidth / m_nSize > NARROWEST ) : ( (std::max)( oAt.nDU, oAt.nDV ) / m_nSize > NARROWEST ) )
+    {
+        double nEven;   // the product over axes of ( 1 - 2 * odd share )
+
+        if ( bSolid )
+        {
+            CVector oPoint( oAt.oPoint );
+            double  nWidth = (double)( oAt.nWidth / m_nSize );
+
+            nEven = ( 1.0 - 2.0 * OddShare( (double)( oPoint.GetX() / m_nSize ) + SOLID_SHIFT, nWidth ) ) *
+                    ( 1.0 - 2.0 * OddShare( (double)( oPoint.GetY() / m_nSize ) + SOLID_SHIFT, nWidth ) ) *
+                    ( 1.0 - 2.0 * OddShare( (double)( oPoint.GetZ() / m_nSize ) + SOLID_SHIFT, nWidth ) );
+        }
+        else
+        {
+            double nU = (double)( oAt.nU / m_nSize ), nWidthU = (double)( oAt.nDU / m_nSize );
+            double nV = (double)( oAt.nV / m_nSize ), nWidthV = (double)( oAt.nDV / m_nSize );
+            double nShareU = ( nWidthU > NARROWEST ) ? OddShare( nU, nWidthU ) : (double)( (long long)floor( nU ) & 1 );
+            double nShareV = ( nWidthV > NARROWEST ) ? OddShare( nV, nWidthV ) : (double)( (long long)floor( nV ) & 1 );
+
+            nEven = ( 1.0 - 2.0 * nShareU ) * ( 1.0 - 2.0 * nShareV );
+        }
+
+        FLT nOdd = (FLT)( ( 1.0 - nEven ) / 2.0 );
+
+        CColor oEven( m_aoColors[ 0 ] );
+        CColor oOddColor( m_aoColors[ 1 ] );
+
+        return ( oEven * ( 1.0 - nOdd ) ) + ( oOddColor * nOdd );
+    }
 
     if ( m_bSolid || ! oAt.bHasUV )
     {

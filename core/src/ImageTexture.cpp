@@ -6,6 +6,8 @@
 #include "PngImage.h"
 #include "WebpImage.h"
 
+#include <algorithm>
+#include <atomic>
 #include <map>
 #include <math.h>
 #include <mutex>
@@ -277,6 +279,158 @@ CColor CImageTexture::Pixel( int nX, int nY ) const
     return CColor( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
 }
 
+namespace
+{
+        // Mipmaps made, shared by every texture using the same image the
+        // same way (sRGB or not); kept only while something uses them.
+    std::mutex                                                                       s_oMipsLock;
+    std::map<std::pair<const CImageTexture::SImage *, int>, std::weak_ptr<const CImageTexture::SMips> > s_oMips;
+}
+
+std::shared_ptr<const CImageTexture::SMips> CImageTexture::Mips( void ) const
+{
+    std::shared_ptr<const SMips> pMips = std::atomic_load( &m_pMips );
+
+    if ( pMips )
+        return pMips;
+
+    std::pair<const SImage *, int> oKey( m_pImage.get(), m_bSrgb ? 1 : 0 );
+
+    {
+        std::lock_guard<std::mutex> oLock( s_oMipsLock );
+        std::map<std::pair<const SImage *, int>, std::weak_ptr<const SMips> >::iterator itFound = s_oMips.find( oKey );
+
+        if ( itFound != s_oMips.end() )
+            pMips = itFound->second.lock();
+    }
+    if ( ! pMips || pMips->pImage != m_pImage )
+    {
+        std::shared_ptr<SMips> pNew( new SMips );
+        int                    nWidth = m_pImage->nWidth;
+        int                    nHeight = m_pImage->nHeight;
+
+        pNew->pImage = m_pImage;
+        pNew->bSrgb = m_bSrgb;
+        while ( nWidth > 1 || nHeight > 1 )
+        {
+            SMips::SLevel oLevel;
+            int           nFromWidth = nWidth;
+            int           nFromHeight = nHeight;
+
+            oLevel.nWidth = nWidth = ( nWidth + 1 ) / 2;
+            oLevel.nHeight = nHeight = ( nHeight + 1 ) / 2;
+            oLevel.anPixels.resize( (size_t)nWidth * (size_t)nHeight * 3 );
+
+                // Each pixel averages the two by two below it, the last row
+                // or column repeated where the level above has an odd size.
+            const SMips::SLevel *pFrom = pNew->aoLevels.empty() ? NULL : &pNew->aoLevels.back();
+
+            for ( int nY = 0; nY < nHeight; nY++ )
+            {
+                for ( int nX = 0; nX < nWidth; nX++ )
+                {
+                    double anSum[ 3 ] = { 0.0, 0.0, 0.0 };
+
+                    for ( int nCorner = 0; nCorner < 4; nCorner++ )
+                    {
+                        int    nFromX = (std::min)( ( nX * 2 ) + ( nCorner & 1 ), nFromWidth - 1 );
+                        int    nFromY = (std::min)( ( nY * 2 ) + ( nCorner >> 1 ), nFromHeight - 1 );
+                        CColor oColor;
+
+                        if ( pFrom )
+                        {
+                            const float *pPixel = &pFrom->anPixels[ ( ( (size_t)nFromY * (size_t)nFromWidth ) + (size_t)nFromX ) * 3 ];
+
+                            oColor.Set( pPixel[ 0 ], pPixel[ 1 ], pPixel[ 2 ] );
+                        }
+                        else
+                            oColor = Pixel( nFromX, nFromY );
+                        anSum[ 0 ] += (double)oColor.GetR();
+                        anSum[ 1 ] += (double)oColor.GetG();
+                        anSum[ 2 ] += (double)oColor.GetB();
+                    }
+
+                    float *pTo = &oLevel.anPixels[ ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3 ];
+
+                    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+                        pTo[ nChannel ] = (float)( anSum[ nChannel ] / 4.0 );
+                }
+            }
+            pNew->aoLevels.push_back( oLevel );
+        }
+
+        std::lock_guard<std::mutex> oLock( s_oMipsLock );
+
+        for ( std::map<std::pair<const SImage *, int>, std::weak_ptr<const SMips> >::iterator it = s_oMips.begin(); it != s_oMips.end(); )
+        {
+            if ( it->second.expired() )
+                it = s_oMips.erase( it );
+            else
+                ++it;
+        }
+
+            // Another thread may have made them meanwhile: use the ones kept.
+        std::shared_ptr<const SMips> pKept = s_oMips[ oKey ].lock();
+
+        if ( pKept && pKept->pImage == m_pImage )
+            pMips = pKept;
+        else
+        {
+            pMips = pNew;
+            s_oMips[ oKey ] = pMips;
+        }
+    }
+    std::atomic_store( &m_pMips, pMips );
+    return pMips;
+}
+
+CColor CImageTexture::LevelPixel( const SMips::SLevel &oLevel, int nX, int nY ) const
+{
+    int nWidth = oLevel.nWidth;
+    int nHeight = oLevel.nHeight;
+
+    if ( m_bRepeat )
+    {
+        nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
+        nY = ( ( nY % nHeight ) + nHeight ) % nHeight;
+    }
+    else
+    {
+        nX = ( nX < 0 ) ? 0 : ( nX >= nWidth ) ? nWidth - 1 : nX;
+        nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
+    }
+
+    const float *pPixel = &oLevel.anPixels[ ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3 ];
+
+    return CColor( pPixel[ 0 ], pPixel[ 1 ], pPixel[ 2 ] );
+}
+
+CColor CImageTexture::Bilinear( const SMips *pMips, int nLevel, FLT nU, FLT nV ) const
+{
+    const SMips::SLevel *pLevel = ( nLevel > 0 ) ? &pMips->aoLevels[ (size_t)( nLevel - 1 ) ] : NULL;
+    int                  nWidth = pLevel ? pLevel->nWidth : m_pImage->nWidth;
+    int                  nHeight = pLevel ? pLevel->nHeight : m_pImage->nHeight;
+
+        // v = 0 is the bottom of the image, whose first row is its top.
+    FLT nX = ( nU * nWidth ) - 0.5;
+    FLT nY = ( ( 1.0 - nV ) * nHeight ) - 0.5;
+    FLT nX0 = (FLT)floor( (double)nX );
+    FLT nY0 = (FLT)floor( (double)nY );
+    FLT nFX = nX - nX0;
+    FLT nFY = nY - nY0;
+    int nPX = (int)nX0;
+    int nPY = (int)nY0;
+
+    CColor oTop = ( pLevel ? LevelPixel( *pLevel, nPX, nPY ) : Pixel( nPX, nPY ) ) * ( 1.0 - nFX );
+    CColor oTopRight = ( pLevel ? LevelPixel( *pLevel, nPX + 1, nPY ) : Pixel( nPX + 1, nPY ) ) * nFX;
+    CColor oBottom = ( pLevel ? LevelPixel( *pLevel, nPX, nPY + 1 ) : Pixel( nPX, nPY + 1 ) ) * ( 1.0 - nFX );
+    CColor oBottomRight = ( pLevel ? LevelPixel( *pLevel, nPX + 1, nPY + 1 ) : Pixel( nPX + 1, nPY + 1 ) ) * nFX;
+    CColor oUpper = oTop + oTopRight;
+    CColor oLower = oBottom + oBottomRight;
+
+    return ( oUpper * ( 1.0 - nFY ) ) + ( oLower * nFY );
+}
+
 CColor CImageTexture::ColorAt( const STexturePoint &oAt ) const
 {
     if ( ! m_pImage )
@@ -285,24 +439,33 @@ CColor CImageTexture::ColorAt( const STexturePoint &oAt ) const
     FLT nU = ( oAt.bHasUV ? oAt.nU : 0.0 ) * m_anScale[ 0 ] + m_anOffset[ 0 ];
     FLT nV = ( oAt.bHasUV ? oAt.nV : 0.0 ) * m_anScale[ 1 ] + m_anOffset[ 1 ];
 
-        // v = 0 is the bottom of the image, whose first row is its top.
-    FLT nX = ( nU * m_pImage->nWidth ) - 0.5;
-    FLT nY = ( ( 1.0 - nV ) * m_pImage->nHeight ) - 0.5;
-    FLT nX0 = (FLT)floor( (double)nX );
-    FLT nY0 = (FLT)floor( (double)nY );
-    FLT nFX = nX - nX0;
-    FLT nFY = nY - nY0;
-    int nPX = (int)nX0;
-    int nPY = (int)nY0;
+    oAt.Widths();
 
-    CColor oTop = Pixel( nPX, nPY ) * ( 1.0 - nFX );
-    CColor oTopRight = Pixel( nPX + 1, nPY ) * nFX;
-    CColor oBottom = Pixel( nPX, nPY + 1 ) * ( 1.0 - nFX );
-    CColor oBottomRight = Pixel( nPX + 1, nPY + 1 ) * nFX;
-    CColor oUpper = oTop + oTopRight;
-    CColor oLower = oBottom + oBottomRight;
+        // A footprint wider than a pixel of the image is looked up in the
+        // mipmap levels either side of its width, blended by where between
+        // them it falls.
+    if ( oAt.bHasUV && ( oAt.nDU > 0.0 || oAt.nDV > 0.0 ) )
+    {
+        FLT nTexels = (std::max)( oAt.nDU * ABS( m_anScale[ 0 ] ) * m_pImage->nWidth,
+                                  oAt.nDV * ABS( m_anScale[ 1 ] ) * m_pImage->nHeight );
 
-    return ( oUpper * ( 1.0 - nFY ) ) + ( oLower * nFY );
+        if ( nTexels > 1.0 )
+        {
+            std::shared_ptr<const SMips> pMips = Mips();
+            int                          nLast = (int)pMips->aoLevels.size();
+            FLT                          nLevel = (FLT)( log( (double)nTexels ) / log( 2.0 ) );
+
+            if ( nLevel >= (FLT)nLast )
+                return Bilinear( pMips.get(), nLast, nU, nV );
+
+            int nLower = (int)floor( (double)nLevel );
+            FLT nBlend = nLevel - nLower;
+
+            return ( Bilinear( pMips.get(), nLower, nU, nV ) * ( 1.0 - nBlend ) ) +
+                   ( Bilinear( pMips.get(), nLower + 1, nU, nV ) * nBlend );
+        }
+    }
+    return Bilinear( NULL, 0, nU, nV );
 }
 
 void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const

@@ -86,7 +86,13 @@ ctest --preset full             # every test
   adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png docs/images/torture_test.png` (the `render_torture`
   test keeps the scene's own 5×5 stratified sampler at 160×120). Report its time in the changelog.
   The `render_torture` test is labelled `torture`, and CI leaves it out (`ctest -LE torture`):
-  run it locally (the `full` preset does) before every merge.
+  run it locally (the `full` preset does) before every merge. Never add a torture render to CI.
+- **Ray cost:** `render_torture` writes its ray counts, and the `ray_cost_torture` test (also
+  labelled `torture`) runs `tools/ray_cost.py` on them, failing when they grow more than 1% over
+  the last release's (`tests/reference/torture_ray_counts.json`). A change that is meant to cost
+  more says so in its changelog entry. Each release, after reporting the change against the last
+  one, records its own counts: `tools/ray_cost.py --stats build/tests/renders/torture_test_stats.json
+  --update --release <version>`.
 - **Every release updates the release gallery** in `docs/gallery/`: add the release's full-size
   torture test (as `docs/gallery/images/a<version>-torture.jpg`, since `docs/images/torture_test.png`
   is replaced each release) to the `TORTURE` list in `docs/gallery/index.html`, a `RELEASES` entry

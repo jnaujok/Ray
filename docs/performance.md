@@ -236,6 +236,47 @@ rays, against 16,420 and 2.06 billion for 0.23. A first full-size render, while 
 test suites held the load at 85 to 110, took 16,711 CPU-seconds for the same image: on a machine
 that busy, hyperthreads sharing cores inflate CPU time as well as wall time.
 
+## Texture filtering and the ray-cost check (2026-alpha-0.25)
+
+**Texture filtering** (`settings.textureFiltering`) adds work at each textured lookup only: the
+rays a render casts don't change, except that weighted light picks follow the shaded colors and
+move a little. Measuring a footprint means stepping across it in two directions each way, four
+calls to the object's surface coordinates and four to its texture space, plus the box filter or
+two bilinear mipmap lookups. The first version measured it in every `TextureAt`, for every texture
+and every texture-driven setting, and the torture test at 160×120 (16 threads, load about 10)
+took 17% longer (12.8 to 14.9 s). Measuring it only when a checker or image texture asks
+(`STexturePoint::Widths`) brought that to about 1.5% (13.1 to 13.3 s), within the machine's noise.
+Every scene that leaves the setting off renders byte for byte as before (every reference render
+matches).
+
+The torture test at 160×120, its own 5×5 stratified sampler, without and with the setting:
+
+| Kind | Off (as 0.24) | On (0.25) | Change |
+|------|-----:|-----:|-----:|
+| camera | 1,920,000 | 1,920,000 |  |
+| shadow (point light) | 1,401,548 | 1,401,715 | +0.01% |
+| shadow (spot light) | 222,482 | 222,855 | +0.17% |
+| shadow (sphere and rectangle lights) | 3,056,243 | 3,055,609 | −0.02% |
+| shadow (sun) | 566,208 | 566,801 | +0.10% |
+| shadow (sky) | 3,264,050 | 3,263,988 |  |
+| shadow (glowing objects) | 429,926 | 430,790 | +0.20% |
+| indirect (bounce) | 4,337,417 | 4,338,784 | +0.03% |
+| reflection | 2,165,367 | 2,165,367 |  |
+| refraction | 771,508 | 771,508 |  |
+| total | 18,134,749 | 18,137,417 | +0.01% |
+
+**The ray-cost check.** These counts are the same on every run and with any number of threads or
+engines, so they measure what a change costs without the noise of timing on a shared machine.
+`render_torture` writes them (`--stats-json`) and `ray_cost_torture` runs `tools/ray_cost.py`,
+which compares them with the last release's in `tests/reference/torture_ray_counts.json` and fails
+when the total grows by more than 1%. Both are labelled `torture`, so they run with the `full`
+preset on pico-dev and never on the CI runners. 
+
+The full-size image took 15,023 CPU-seconds (22 minutes 42 seconds, load 10 to 30) and 1.84
+billion rays, against 15,301 and 1.86 billion for 0.24. The lookups' cost doesn't show at this
+size; the 1% fewer rays likely come from the adaptive sampler stopping a little sooner on the
+smoother distant floor (the CPU time also varies with the shared machine's load).
+
 ## Ray counts (2026-alpha-0.21.1)
 
 `raythrower` now counts every ray it casts, by kind (`--stats`, `--stats-json`). The torture test at

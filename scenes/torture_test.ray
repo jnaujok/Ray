@@ -19,7 +19,8 @@
         "lightSampling": {
             "method": "weighted",
             "picks": 2
-        }
+        },
+        "textureFiltering": true
     },
     "background": [0.55, 0.7, 0.95],
     "environment": {

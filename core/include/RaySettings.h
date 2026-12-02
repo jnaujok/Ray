@@ -128,12 +128,18 @@ class CSettings
             // by how much it is likely to add, its light divided by the chance
             // of picking it, so the light is the same on average.
         int             m_nLightPicks;
+            // Whether checker and image textures average over the patch of
+            // surface a ray's footprint covers ("textureFiltering"; off by
+            // default), so fine patterns don't alias in the distance.
+        BOOL            m_bTextureFiltering;
 
     public:
         enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
 
         int             GetLightPicks( void ) const { return m_nLightPicks; }
         void            SetLightPicks( int nPicks ) { m_nLightPicks = nPicks; }
+        BOOL            GetTextureFiltering( void ) const { return m_bTextureFiltering; }
+        void            SetTextureFiltering( BOOL bFilter ) { m_bTextureFiltering = bFilter; }
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
         int             GetIndirectObjects( void ) const { return m_nIndirectObjects; }
         void            SetIndirectMethod( int nMethod, int nObjects ) { m_nIndirectMethod = nMethod; m_nIndirectObjects = nObjects; }

@@ -49,6 +49,8 @@ CRay::CRay( void )
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_nConeWidth = 0.0;
+    m_nConeSpread = 0.0;
 }
 
 CRay::CRay( const CRay &oRay )
@@ -77,6 +79,8 @@ CRay::CRay( const CRay &oRay )
     m_nBounce = oRay.m_nBounce;
     m_bGather = oRay.m_bGather;
     m_bGlowOnly = oRay.m_bGlowOnly;
+    m_nConeWidth = oRay.m_nConeWidth;
+    m_nConeSpread = oRay.m_nConeSpread;
 }
 
 CRay::~CRay( void )
@@ -109,6 +113,8 @@ CRay &CRay::operator =( const CRay &oRay )
     m_nBounce = oRay.m_nBounce;
     m_bGather = oRay.m_bGather;
     m_bGlowOnly = oRay.m_bGlowOnly;
+    m_nConeWidth = oRay.m_nConeWidth;
+    m_nConeSpread = oRay.m_nConeSpread;
 
     return *this;
 }
@@ -141,6 +147,8 @@ void CRay::CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_nConeWidth = 0.0;
+    m_nConeSpread = 0.0;
 }
 
     // The primary ray from the camera through the center of pixel (nX, nY),
@@ -205,6 +213,16 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+
+        // The footprint starts at the camera and spreads by the angle one
+        // pixel takes up at the middle of the image (a pinhole's view of
+        // it, whatever the lens: a footprint only needs to be about right).
+    CVector oMiddle( oCamera.RayDirection( 0.0, 0.0, nWidth / nHeight ) );
+    CVector oNext( oCamera.RayDirection( 2.0 / nWidth, 0.0, nWidth / nHeight ) );
+    CVector oApart( oNext - oMiddle );
+
+    m_nConeWidth = 0.0;
+    m_nConeSpread = oApart.Magnitude();
 }
 
 void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInfluence, int nPixelX, int nPixelY )
@@ -231,6 +249,8 @@ void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInf
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_nConeWidth = 0.0;
+    m_nConeSpread = 0.0;
 }
 
 void CRay::SetT( FLT nNewT )
@@ -265,8 +285,25 @@ void CRay::InheritSample( const CRay &oParent, uint64_t nBranch )
     m_nBounce = oParent.m_nBounce;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+        // Its footprint starts as wide as its parent's had grown here.
+    CVector oHere( m_nX, m_nY, m_nZ );
+
+    m_nConeWidth = oParent.FootprintAt( oHere );
+    m_nConeSpread = oParent.m_nConeSpread;
     m_nSampleIndex = oParent.m_nSampleIndex;
     m_nSampleCount = oParent.m_nSampleCount;
+}
+
+FLT CRay::FootprintAt( const CVector &oPoint ) const
+{
+    if ( m_nConeSpread == 0.0 && m_nConeWidth == 0.0 )
+        return 0.0;
+
+    CVector oFrom( m_nX, m_nY, m_nZ );
+    CVector oTo( oPoint );
+    CVector oPath( oTo - oFrom );
+
+    return m_nConeWidth + ( m_nConeSpread * oPath.Magnitude() );
 }
 
 void CRay::SamplePoint( uint64_t nPurpose, FLT &nU, FLT &nV ) const

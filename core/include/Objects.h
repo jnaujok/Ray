@@ -55,6 +55,18 @@ struct STextureFrame
     }
 };
 
+    // The footprint of the ray being shaded (see CRay's cone), for texture
+    // filtering: set by BaseShade, for the object it shades, while it shades
+    // it, when the scene filters textures; TextureAt reads it.
+struct SFootprint
+{
+    const class CObjects   *pObject;
+    CVector                 oHit;
+    CVector                 oDirection;     // the ray's, unit length
+    CVector                 oNormal;        // the surface's, unit length
+    FLT                     nWidth;         // how wide the footprint is there
+};
+
 class CObjects
 {
     protected:
@@ -113,6 +125,9 @@ class CObjects
             // Everything a texture looks up at a point on the object: the
             // point in texture space, its surface coordinates and its color.
         void                TextureAt( CVector &oPoint, STexturePoint &oAt );
+            // How far across a footprint on the object reaches in surface
+            // coordinates and texture space, into oAt (STexturePoint::Widths).
+        void                FootprintAt( const SFootprint &oFootprint, CVector &oPoint, const STexturePoint &oAt );
             // Intersect, unless this is pIgnore: the object a shadow or
             // reflected ray leaves from. An object made of parts (a mesh)
             // skips only the part pIgnore names, so it can shadow itself.
@@ -181,6 +196,9 @@ class CObjects
         static BOOL         AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,
                                        CVector &oDirection, FLT &nWeight, FLT &nReach );
         CColor              BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal );
+            // The footprint being shaded on this thread, or NULL.
+        static const SFootprint *CurrentFootprint( void );
+
             // Whether a light along oToLight could add anything to the point:
             // whether any material it shades with (those with influence there,
             // and only those lit by the sky when oRay gathers) is lit from that

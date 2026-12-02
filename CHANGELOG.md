@@ -10,6 +10,73 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.25] - 2026-12-02
+
+Textures stop aliasing in the distance, and what a change costs in rays shows before it merges.
+A new setting, `settings.textureFiltering`, has each ray carry a footprint, a cone that widens with
+the distance from the camera and through reflections and refractions, and checker and image
+textures average over the patch of surface it covers: checkers by an exact box filter, images
+through mipmaps. Only the torture test and a new filtering test turn it on, so every other scene
+renders byte for byte as before. A new check compares the small torture render's ray counts with
+the last release's and fails when they grow by more than 1%; like the torture render it runs on
+pico-dev with the full preset, never on the CI runners. The full-size torture test took 15,023
+CPU-seconds (22 minutes 42 seconds on 16 tasks of the shared 16-core machine, at a load of 10 to
+30) and cast 1.84 billion rays, against 15,301 CPU-seconds and 1.86 billion rays for 0.24, likely
+because the adaptive sampler settles a little sooner on the smoother distant floor.
+
+![The full-size torture test at 0.24 and 0.25](docs/images/changelog/torture-texture-filtering-full.png)
+
+A part of the full-size image at full size. At up to 100 samples a pixel the floor barely aliased
+before; look at the checks toward the horizon at the left edge, whose black and white now blend a
+little sooner.
+
+![The torture test's reference render at 0.24 and 0.25](docs/images/changelog/torture-texture-filtering.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size. Look at the checkered
+floor toward the horizon, whose checks now fade to an even gray instead of breaking into a speckle
+of black and white, and the checkered pillar at the back left. Nearby checks and the noise
+textures (the teapot, the marble) are unchanged.
+
+### Added
+
+- **Texture filtering** (`settings.textureFiltering`, off by default). Each camera ray now carries
+  a footprint: it starts at the camera and widens by the angle one pixel takes up, and a reflected,
+  refracted or bounce ray starts as wide as its parent had grown where it was made. When the
+  setting is on, a shaded point measures the patch of surface the footprint covers, stretched
+  along the ray's direction by how obliquely it meets the surface (at most 16 times), in surface
+  coordinates and in texture space, by stepping each way across it. Checker textures average the
+  two colors over a box that size with an exact integral of the checks, on the surface or, for
+  `solid` checkers, in space. Image textures look up a footprint wider than a pixel of the image in
+  its mipmaps, the image halved again and again in linear color (after the sRGB curve for `srgb`
+  images), blending bilinearly within the two levels nearest the footprint's width and between
+  them. The mipmaps are made the first time a filtered lookup needs them and shared by every
+  texture using the image. Other textures, light filters and bump maps' own lookups are unchanged.
+  The footprint is measured only when a filtering texture asks for it: the small torture render
+  takes about 1.5% longer with the setting on and casts 0.01% more rays (weighted light picks
+  follow the colors). `scenes/README.md` describes the setting.
+- **The torture test filters its textures.** Its `render_torture` reference and README preview are
+  regenerated (`tests/reference/renders.tar.gz`, `torture_test.raw` only; every other reference is
+  byte for byte the same).
+- **A filtering test** (`scenes/filtering_test.ray`, `render_filtering` and `network_filtering`): a
+  fine checkered floor running to the horizon, a far wall tiled with the UV grid image, an image on
+  a sphere and solid checks on another, at one ray a pixel so that aliasing would show. Its
+  reference is in the README's expected output.
+
+  ![The filtering test without and with texture filtering](docs/images/changelog/filtering-test.png)
+
+  The filtering test at twice its size, with the setting off (left) and on (right). Look at the
+  floor past the spheres and the far wall: the moiré and the scattered white grid lines are gone.
+- **A ray-cost check** (`tools/ray_cost.py` and the `ray_cost_torture` test). `render_torture` now
+  writes its ray counts (`--stats-json`), and the check prints each kind beside the last release's
+  counts, kept in `tests/reference/torture_ray_counts.json`, and fails when the total grows by more
+  than 1% (`--tolerance`). Both tests are labelled `torture`, so the CI runners leave them out and
+  the full preset runs them on pico-dev before every merge. Each release records its own counts as
+  the new baseline (`--update --release <version>`); this one's are 2026-alpha-0.25's.
+
+### Changed
+
+- **The roadmap** marks 2026-alpha-0.25 done.
+
 ## [2026-alpha-0.24] - 2026-12-01
 
 Bounce light and lathes get cheaper. The objects method of bounce light now sizes up nearby

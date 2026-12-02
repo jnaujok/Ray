@@ -48,6 +48,23 @@ struct STexturePoint
         // that asks it for more (faceColors' "sample": "uv"); NULL if none.
     class CObjects     *pSurface = NULL;
     CVector             oHit;
+        // The patch of surface the ray's footprint covers, when the scene
+        // filters textures ("textureFiltering"): how far it reaches across
+        // in surface coordinates (nDU, nDV, if bHasUV) and in texture space
+        // (nWidth). 0 when there is no footprint: look up the point alone.
+        // Worked out only when a texture asks (Widths), since most don't
+        // filter.
+    mutable FLT         nDU = 0.0;
+    mutable FLT         nDV = 0.0;
+    mutable FLT         nWidth = 0.0;
+    mutable const struct SFootprint *pFootprint = NULL;     // set by TextureAt when there is one
+
+        /// Fills in nDU, nDV and nWidth, the first time it is asked.
+    void                Widths( void ) const { if ( pFootprint ) MeasureWidths(); }
+
+private:
+    void                MeasureWidths( void ) const;
+public:
 };
 
 class CTexture

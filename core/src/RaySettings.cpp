@@ -43,6 +43,7 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nIndirectMethod = INDIRECT_OBJECTS;
     m_nIndirectObjects = 8;
     m_nLightPicks = 0;
+    m_bTextureFiltering = FALSE;
 }
 
 
@@ -86,6 +87,8 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         pLights->put( "method", "weighted" );
         pLights->put( "picks", m_nLightPicks );
     }
+    if ( m_bTextureFiltering )
+        RayJson::PutBool( oNode, "textureFiltering", m_bTextureFiltering );
 
     IASLib::CObjectNode *pReserved = new IASLib::CObjectNode;
     if ( m_bGammaCorrect != oDefault.m_bGammaCorrect ) RayJson::PutBool( *pReserved, "gammaCorrect", m_bGammaCorrect );
@@ -120,7 +123,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "lightSampling", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "lightSampling", "textureFiltering", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -176,6 +179,10 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
                      oDefault.m_nIndirectStrength );
         SetIndirectMethod( oDefault.m_nIndirectMethod, oDefault.m_nIndirectObjects );
     }
+
+    m_bTextureFiltering = FALSE;
+    if ( ! RayJson::GetBool( oNode, "textureFiltering", m_bTextureFiltering, FALSE ) )
+        return FALSE;
 
     const IASLib::CJsonNode *pLights = oNode.get( "lightSampling" );
 

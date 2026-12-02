@@ -495,10 +495,21 @@ add_test(NAME render_torture
                  -DOUTPUT=${RENDER_DIR}/torture_test.raw
                  -DREFERENCE=${REFERENCE_DIR}/torture_test.raw
                  -DSIZE=160x120
+                 -DSTATS_JSON=${RENDER_DIR}/torture_test_stats.json
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
 # Labelled torture as well as slow: CI leaves it out (ctest -LE torture), since the runners are
 # too slow for it; the full preset runs it locally before every merge.
-set_tests_properties(render_torture PROPERTIES TIMEOUT 900 LABELS "slow;torture")
+set_tests_properties(render_torture PROPERTIES TIMEOUT 900 LABELS "slow;torture" FIXTURES_SETUP render_torture)
+# What that render costs: its rays, by kind, against the last release's
+# (tests/reference/torture_ray_counts.json); more than 1% more rays in all
+# fails. Labelled torture too, so it runs with the render, on pico-dev only.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME ray_cost_torture
+             COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ray_cost.py
+                     --stats ${RENDER_DIR}/torture_test_stats.json)
+    set_tests_properties(ray_cost_torture PROPERTIES FIXTURES_REQUIRED render_torture LABELS "slow;torture")
+endif()
 add_test(NAME roundtrip_torture_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/torture_test.ray ${RENDER_DIR})
 
 add_test(NAME render_sampler_stratified
@@ -611,8 +622,9 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # Models read straight from Blender .blend files, in both of Blender's mesh
 # layouts, Zstandard- and gzip-compressed; and textures from JPEG and WebP
 # files beside their PNG original; and a lens built as glass with its ray
-# fans (lensElements).
-foreach(scene IN ITEMS blend images lens_cutaway)
+# fans (lensElements); and checker and image textures filtered over each ray's
+# footprint (textureFiltering), with one ray a pixel so aliasing would show.
+foreach(scene IN ITEMS blend images lens_cutaway filtering)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -631,7 +643,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 
