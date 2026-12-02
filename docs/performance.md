@@ -72,10 +72,11 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 
 - The lathe root finder is still the largest single cost in the torture test. The bisection could
   stop earlier only by changing the roots it returns (and so the images), which this release didn't
-  do.
+  do. *(2026-alpha-0.24 did, and the images didn't change after all; see below.)*
 - Shading points inside a large object's bounding sphere count that object as being all around
   them; a bounding box would be a tighter test for long objects like the mirror wall, and would cut
   most of the bounce-light change's cost. It changes images, so it's left for a release that may.
+  *(Done in 2026-alpha-0.24; see below.)*
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON.
 
@@ -169,6 +170,71 @@ What's left is mostly bounce light (30% of the rays), the sky's shadow rays (16%
 rays through the spectral lens. Haze scattering still asks every light; `glow_test.ray`, where
 most rays go toward glowing objects and into the haze, stays on every light, as does every scene
 but the torture test.
+
+## Bounce light by bounding boxes, and an earlier stop for lathes (2026-alpha-0.24)
+
+**Bounce light.** The objects method sized up each nearby object by its bounding sphere: a point
+inside the sphere gathered from the object over the whole half above it, with four times
+`samples` rays. The torture test's mirror wall is 15 by 5 by 0.3, so its sphere (radius 7.9) holds
+most of the floor in front of it, the plinths and the frame; counting targets at 80×60, the wall
+and its frame were gathered "from inside" about 100,000 times, each with four rays. Now an object
+is sized up by its bounding box: the narrowest cone about the line to the box's middle that holds
+its eight corners (never wider than the sphere's cone), skipped when all eight are below the
+point's horizon. Only a point inside the box gets the four times the rays. A point outside whose
+cone would be half the view or more (close beside a long box, where the wall really does fill half
+the sky) gathers over the half above it with `samples` rays.
+
+The first try, with cones of half the view or more still treated as inside, cut the bounce rays
+by only 9%: most of the wall's "inside" points were just in front of it, where it fills half the
+view anyway. Giving those `samples` rays, not four times, made the 31%. Brightness is unchanged
+(the mean of each channel of the bounce test and two bounce studies at 320×240 is the same to
+0.1 level); the RMS difference is under one level in 255, the noise moving.
+
+**Lathes.** Each root of a piece's polynomial was bisected to neighboring doubles, about 18
+evaluations and a certification a root (see the table above), and then `CLathe::PieceHit` polished
+it with up to six Newton steps on the ray and the profile together, which stop at 1e-15. The
+polishing doubles the digits each step, so it only needs a close start. `PolynomialRoots` takes a
+tolerance now; with one it runs Newton's method from the middle of each monotone stretch, kept
+inside the bracket (a step that would leave it bisects instead) and shrinking the bracket by each
+value's sign, and stops once the bracket or a step is within the tolerance. Lathe hits use 1e-10,
+and the polishing lands on the same doubles as before: every image is byte for byte the same.
+A tolerance of 1e-6 was no faster. The torus and blob, which don't polish, and the lathe's
+nearest-point search (for normals) still bisect to rounding.
+
+The torture test at 240×180, adaptive, 16 threads, the same machine at a load of 105 to 150
+(other projects' test suites), CPU-seconds (user and system) as the mean of two, one and three runs:
+
+| Build | CPU-seconds | Rays | Image |
+|---|---:|---:|---|
+| 2026-alpha-0.23 | 1,118 | 118,287,012 | |
+| Lathe change only | 1,032 (−8%) | 118,287,012 | identical |
+| Both (0.24) | 991 (−11%) | 106,661,710 (−10%) | noise moves |
+
+The lathe test (320×240, 4 threads) went from 5.2 to 3.0 CPU-seconds, the same image.
+
+Ray counts at 240×180, 0.23 and 0.24:
+
+| Kind | 0.23 | 0.24 | Change |
+|------|-----:|-----:|-----:|
+| camera | 12,681,664 | 12,687,432 |  |
+| shadow (point light) | 8,042,311 | 7,979,086 | −1% |
+| shadow (spot light) | 1,385,016 | 1,357,742 | −2% |
+| shadow (sphere and rectangle lights) | 17,909,273 | 17,818,627 | −1% |
+| shadow (sun) | 3,467,645 | 3,404,164 | −2% |
+| shadow (sky) | 19,309,712 | 18,977,267 | −2% |
+| shadow (glowing objects) | 2,611,115 | 2,566,683 | −2% |
+| indirect (bounce) | 35,558,189 | 24,541,142 | −31% |
+| reflection | 13,036,566 | 13,044,919 |  |
+| refraction | 4,285,521 | 4,284,648 |  |
+| total | 118,287,012 | 106,661,710 | −10% |
+
+Bounce light is still the largest share (23%), then the sky's shadow rays (18%) and the area
+lights' (17%).
+
+The full-size image took 15,301 CPU-seconds (28 minutes 35 seconds, load 14 to 37) and 1.86 billion
+rays, against 16,420 and 2.06 billion for 0.23. A first full-size render, while other projects'
+test suites held the load at 85 to 110, took 16,711 CPU-seconds for the same image: on a machine
+that busy, hyperthreads sharing cores inflate CPU time as well as wall time.
 
 ## Ray counts (2026-alpha-0.21.1)
 

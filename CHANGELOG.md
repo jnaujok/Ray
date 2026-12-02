@@ -10,6 +10,58 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.24] - 2026-12-01
+
+Bounce light and lathes get cheaper. The objects method of bounce light now sizes up nearby
+objects by their bounding boxes instead of the spheres round them, so the space beside a long
+object such as the mirror wall no longer counts as inside it: the torture test casts 31% fewer
+bounce rays. A lathe's hits are found by a Newton search that stops once it is close and leaves
+the last digits to the polishing step it already had, which leaves every image byte for byte the
+same. On the torture test at 240×180 the two together cut its CPU time by 11% (1,118 to 991
+CPU-seconds); the lathe change alone takes 8% and makes the lathe test 41% faster. Only the two
+scenes that use the objects method change, and only in their noise: the torture test and the
+bounce test. The full-size torture test took 15,301 CPU-seconds (28 minutes 35 seconds on 16 tasks
+of the shared 16-core machine, at a load of 14 to 37) and cast 1.86 billion rays, against 16,420
+CPU-seconds and 2.06 billion rays for 0.23. (A first render, while other projects' tests held the
+load at 85 to 110, took 16,711 CPU-seconds: contention inflates CPU time too.)
+
+![The torture test's reference render at 0.23 and 0.24](docs/images/changelog/torture-bounce-boxes.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same picture, the
+speckle moved around (RMS difference under one level in 255, with no change in brightness). Look
+round the mirror wall and the plinths in front of it, which now gather from the wall with a
+quarter of the rays.
+
+### Changed
+
+- **Bounce light sizes up nearby objects by their bounding boxes** (the `"objects"` method of
+  `settings.indirect`). An object's share of a point's view was the cone of its bounding sphere,
+  and a point inside that sphere counted as inside the object, so it was gathered from over the
+  whole half above the point with four times `samples` rays. For a long object, such as the
+  torture test's 15-wide mirror wall, that sphere holds much of the scene. Now an object's share is
+  the narrowest cone about the line to its bounding box's middle that holds the whole box; only a
+  point inside the box gets the four times the rays, and an object whose cone would be half the
+  view or more is gathered over the half above the point with `samples` rays. The cone is never
+  wider than the sphere's, which also changes which objects are the nearest `objects`. Light is the
+  same on average; noise moves. The torture test at 240×180 casts 31% fewer bounce rays and 10%
+  fewer rays in all. `scenes/README.md` describes it. The `render_bounce` and `render_torture`
+  references (`tests/reference/renders.tar.gz`, `bounce_test.raw` and `torture_test.raw` only;
+  every other reference is byte for byte the same) and their README previews are regenerated.
+
+  ![The bounce test's reference render at 0.23 and 0.24](docs/images/changelog/bounce-boxes.png)
+
+  The bounce test at three times its size: the same light, a different speckle.
+- **A lathe's hits are found by a Newton search that stops early.** Each root of a piece's
+  polynomial was bisected to neighboring doubles before the Newton steps on the ray and the profile
+  together polished it. `CLocalShape::PolynomialRoots` takes a tolerance now: with one, each root
+  (and turning point) is found by Newton's method kept inside its bracket and stops within the
+  tolerance, about 1e-10 for a lathe's hits, and the polishing takes it the rest of the way. Every
+  image is byte for byte the same (the lathe and torture renders, and the benchmark's MD5s). The
+  lathe test takes 41% less CPU (5.2 to 3.0 CPU-seconds at 320×240) and the torture test 8%. The
+  torus, blob and a lathe's nearest-point search still bisect to rounding. `format_test` checks
+  that roots found with a tolerance are within it, close roots included.
+- **The roadmap** marks 2026-alpha-0.24 done.
+
 ## [2026-alpha-0.23] - 2026-12-01
 
 Lights get cheaper. A shaded point no longer casts shadow rays at lights that can't add anything

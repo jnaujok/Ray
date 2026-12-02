@@ -34,8 +34,23 @@ Pages).
 | alpha 0.22 | <img src="images/a0.22-torture.jpg" width="320" alt="Torture test at 0.22"> | A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom. |
 | alpha 0.22.1 | <img src="images/a0.22.1-torture.jpg" width="320" alt="Torture test at 0.22.1"> | No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan. |
 | alpha 0.23 | <img src="images/a0.23-torture.jpg" width="320" alt="Torture test at 0.23"> | The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds. |
+| alpha 0.24 | <img src="images/a0.24-torture.jpg" width="320" alt="Torture test at 0.24"> | The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner. |
 
 ## Releases, newest first
+
+### alpha 0.24 (2026-12-01)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.24) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.24/CHANGELOG.md)
+
+Bounce light and lathes get cheaper. Bounce light's objects method sizes up each nearby object by its bounding box instead of the sphere round it, so the space beside a long object like the mirror wall no longer counts as inside it: the torture test casts 31% fewer bounce rays, the light the same on average. A lathe's hits are found by a Newton search that stops once it is close, leaving the last digits to the polishing it already had, which changes no image and makes the lathe test 41% faster. Together the torture test takes 11% less CPU; its full-size image took 15,301 CPU-seconds and 1.86 billion rays, against 16,420 and 2.06 billion for 0.23.
+
+<img src="../images/changelog/torture-bounce-boxes.png" width="720" alt="Bounce light by bounding boxes">
+
+**Bounce light by bounding boxes.** The torture test's reference render (160×120) at 0.23 and 0.24: the same picture, the speckle round the mirror wall moved around.
+
+<img src="../images/changelog/bounce-boxes.png" width="720" alt="The bounce test">
+
+**The bounce test.** The bounce test at 0.23 and 0.24: the same light, a different speckle.
 
 ### alpha 0.23 (2026-12-01)
 
@@ -655,7 +670,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.24 | Faster bounce light (bounding boxes for the nearby-objects test) and an earlier stop for the lathe root finder | Planned |
 | alpha 0.25 | Texture filtering and mipmaps, and render cost (ray counts) tracked in CI | Planned |
 | alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |
 | alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |

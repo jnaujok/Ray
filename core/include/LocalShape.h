@@ -95,8 +95,13 @@ class CLocalShape : public CObjects
             /// in increasing order: each found by bisection between the
             /// turning points (the roots of the derivative, found the same
             /// way), so it is exact to rounding. A root where the polynomial
-            /// only touches zero without crossing is missed.
-        static int          PolynomialRoots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots );
+            /// only touches zero without crossing is missed. With nTolerance
+            /// above 0, each root (and turning point) is instead found by
+            /// Newton's method kept inside its bracket, and stops once it is
+            /// known to within about nTolerance: for callers that polish the
+            /// roots themselves (a lathe's hits).
+        static int          PolynomialRoots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots,
+                                             double nTolerance = 0.0 );
 
 };
 

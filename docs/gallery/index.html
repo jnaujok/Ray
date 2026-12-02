@@ -183,9 +183,18 @@ const TORTURE = [
   { v: "0.22",  src: "images/a0.22-torture.jpg",  note: "A cyan neon wave over the mirror frame and a glowing lantern on the checker column light the scene; the haze catches the lights as faint halos, and the brightest highlights bloom." },
   { v: "0.22.1", src: "images/a0.22.1-torture.jpg", note: "No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan." },
   { v: "0.23",  src: "images/a0.23-torture.jpg",  note: "The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds." },
+  { v: "0.24",  src: "images/a0.24-torture.jpg",  note: "The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.24", date: "2026-12-01",
+    summary: "Bounce light and lathes get cheaper. Bounce light's objects method sizes up each nearby object by its bounding box instead of the sphere round it, so the space beside a long object like the mirror wall no longer counts as inside it: the torture test casts 31% fewer bounce rays, the light the same on average. A lathe's hits are found by a Newton search that stops once it is close, leaving the last digits to the polishing it already had, which changes no image and makes the lathe test 41% faster. Together the torture test takes 11% less CPU; its full-size image took 15,301 CPU-seconds and 1.86 billion rays, against 16,420 and 2.06 billion for 0.23.",
+    shots: [
+      { src: "../images/changelog/torture-bounce-boxes.png", wide: true, title: "Bounce light by bounding boxes",
+        cap: "The torture test's reference render (160\u00d7120) at 0.23 and 0.24: the same picture, the speckle round the mirror wall moved around." },
+      { src: "../images/changelog/bounce-boxes.png", wide: true, title: "The bounce test",
+        cap: "The bounce test at 0.23 and 0.24: the same light, a different speckle." },
+    ] },
   { v: "2026-alpha-0.23", date: "2026-12-01",
     summary: "Lights get cheaper. A shaded point no longer casts shadow rays at lights that can't add anything to it (outside a spot's cone, behind the surface, or on a mirror or glass), which leaves every image byte for byte the same and cuts the torture test's rays by a third. Weighted light sampling, a new setting, picks a few of a scene's lights and glowing objects at each point by how much each is likely to add, so the light is the same on average for a fraction of the shadow rays. The torture test picks two of its seven; every other scene still traces them all. Its full-size image took 16,420 CPU-seconds and 2.06 billion rays, against 31,127 and 4.66 billion for 0.22.1.",
     shots: [
@@ -527,7 +536,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.24", what: "Faster bounce light (bounding boxes for the nearby-objects test) and an earlier stop for the lathe root finder", state: "Planned" },
   { v: "0.25", what: "Texture filtering and mipmaps, and render cost (ray counts) tracked in CI", state: "Planned" },
   { v: "0.26", what: "Motion blur, and OpenEXR output with albedo, normal and depth passes", state: "Planned" },
   { v: "0.27", what: "A denoiser, and checkpoints so long renders can resume", state: "Planned" },

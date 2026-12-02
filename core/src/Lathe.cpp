@@ -20,6 +20,10 @@ namespace
 {
     const double s_nTwoPi = 2.0 * PI;
     const double s_nReach = 1e-9;       // how far past its ends a piece's parameter is searched
+        // How closely a hit's piece parameter is found before the Newton
+        // steps in PieceHit polish it to rounding: they double its digits
+        // each step, so a start this close needs only one or two.
+    const double s_nHitTolerance = 1e-10;
 
     double Poly( const double *anC, int nDegree, double s )
     {
@@ -54,7 +58,7 @@ namespace
 
         // The roots in (nLow, nHigh) of a polynomial whose top terms may be
         // zero (or nearly, beside its other terms).
-    int Roots( double *anC, int nDegree, double nLow, double nHigh, double *anRoots )
+    int Roots( double *anC, int nDegree, double nLow, double nHigh, double *anRoots, double nTolerance = 0.0 )
     {
         double nMost = 0.0;
 
@@ -66,7 +70,7 @@ namespace
             nDegree--;
         if ( nDegree == 0 )
             return 0;
-        return CLocalShape::PolynomialRoots( anC, nDegree, nLow, nHigh, anRoots );
+        return CLocalShape::PolynomialRoots( anC, nDegree, nLow, nHigh, anRoots, nTolerance );
     }
 }
 
@@ -312,7 +316,7 @@ BOOL CLathe::PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 
             // can't find.)
         double anC[ 4 ] = { oPiece.anR[ 0 ] - std::sqrt( C ), oPiece.anR[ 1 ], oPiece.anR[ 2 ], oPiece.anR[ 3 ] };
 
-        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots );
+        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
         bLevel = FALSE;
     }
     else if ( bLevel )
@@ -321,7 +325,7 @@ BOOL CLathe::PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 
             // height is the ray's (Newton below takes up the small slope).
         double anC[ 4 ] = { anY[ 0 ], anY[ 1 ], anY[ 2 ], anY[ 3 ] };
 
-        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots );
+        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
     }
     else
     {
@@ -330,7 +334,7 @@ BOOL CLathe::PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 
         Multiply( oPiece.anR, d, oPiece.anR, d, anRR );
         for ( int i = 0; i <= 2 * d; i++ )
             anQ[ i ] = ( A * anYY[ i ] ) + ( ( i <= d ) ? B * dy * anY[ i ] : 0.0 ) + ( dy * dy * ( ( ( i == 0 ) ? C : 0.0 ) - anRR[ i ] ) );
-        nRoots = Roots( anQ, 2 * d, -s_nReach, 1.0 + s_nReach, anRoots );
+        nRoots = Roots( anQ, 2 * d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
     }
 
     BOOL bFound = FALSE;
