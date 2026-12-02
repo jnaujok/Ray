@@ -65,6 +65,21 @@ the same bytes. It needs GNU time (`/usr/bin/time`). `--runs` keeps the fastest 
 python3 tools/bench.py --runs 2 --json before.json
 ```
 
+## `ray_cost.py`
+
+Compares the torture test's ray counts at 160×120 (the `render_torture` test's render, which
+writes them with `--stats-json`) with the last release's, kept in
+`tests/reference/torture_ray_counts.json`, kind by kind, and fails when the total grows by more than
+`--tolerance` percent (default 1). The `ray_cost_torture` test runs it after `render_torture`; both
+are labelled `torture`, so only the `full` preset runs them, locally, never CI. `--raythrower`
+renders the counts itself instead of reading `--stats`. Each release records its own counts as the
+new baseline:
+
+```sh
+tools/ray_cost.py --stats build/tests/renders/torture_test_stats.json
+tools/ray_cost.py --stats build/tests/renders/torture_test_stats.json --update --release 2026-alpha-0.25
+```
+
 ## `adaptive_sweep.py`
 
 Measures the adaptive sampler's noise against its cost, to choose its settings:

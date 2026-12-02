@@ -203,7 +203,11 @@ with a slider comparing any two versions).
   clouds), made from Perlin gradient noise and a ramp of colors. Spheres, planes, cylinders, cones, and boxes have surface coordinates of their own; triangles and meshes take
   `uvs`, and a mesh without them can use a UV map (planar, cylindrical, spherical, or box
   projection) to work them out. Networked engines get the images inside the scene, so they need no
-  files.
+  files. With `settings.textureFiltering`, checkers and images average over the patch of surface
+  each ray covers (a footprint that widens with distance, and mipmaps for images), so fine patterns
+  fade evenly into the distance instead of breaking into moiré.
+
+  <img src="docs/images/tests/filtering_test.png" alt="A fine checkered floor running to the horizon and a far wall tiled with a UV grid, both fading smoothly into the distance, with an image-textured sphere and a solid-checker sphere" width="320">
 
   <img src="docs/images/textures.png" alt="A checkered floor, an image texture on a wall and a sphere, and a solid checker sphere" width="320"> <img src="docs/images/teapot_textured.png" alt="The Utah teapot with an image texture, spherically UV-mapped" width="320">
 
@@ -582,7 +586,7 @@ gold tube, soft shadows from a sphere light, a rectangle light, a spot light wit
 that projects dappled caustics onto the teapot, and a low sun under drifting cloud shadows (its intensity a noise texture), and an
 HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, a
 light haze that thins with height, a cyan neon wave over the mirror frame and a glowing
-lantern on the checkered pillar that light the scene (the wave washes the frame behind it), and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
+lantern on the checkered pillar that light the scene (the wave washes the frame behind it), filtered textures, so the floor's checks fade evenly toward the horizon, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
 dispersion) and clamped at 1.5. With the scene's own 5×5 stratified sampler (25 rays a pixel), its
 full 1024×768 takes about eight and a half minutes on an idle 16-core machine with a Release build:
 
@@ -596,8 +600,8 @@ cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
 2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
 turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds, and 2026-alpha-0.24's cheaper
-bounce light and lathes to 15,301). The image is 2026-alpha-0.24's: a pine mirror frame washed by
-the cyan neon wave, and a haze that fades the distance without halos:
+bounce light and lathes to 15,301, and 2026-alpha-0.25 to 15,023 with filtered textures). The image is 2026-alpha-0.25's: a pine mirror frame washed by
+the cyan neon wave, a haze that fades the distance without halos, and filtered textures:
 
 ```sh
 raythrower scenes/torture_test.ray --aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png torture.png
@@ -722,13 +726,16 @@ it found is in [`docs/performance.md`](docs/performance.md) (2026-alpha-0.21).
 `tools/bounce_sweep.py` measures indirect light's noise and render time against its number of rays
 (see the 2026-alpha-0.14.1 changelog; the scenes in `scenes/studies/` compare the two methods), and
 `tools/adaptive_sweep.py` the adaptive sampler's noise against its cost (2026-alpha-0.20.1); they
-are measurements, not tests.
+are measurements, not tests. `tools/ray_cost.py` compares the small torture render's ray counts,
+by kind, with the last release's (`tests/reference/torture_ray_counts.json`) and fails when they
+grow by more than 1%; the `ray_cost_torture` test runs it after `render_torture`, so it too runs
+only locally, with the `full` preset (2026-alpha-0.25).
 
 The tests render every sample scene and compare it with a reference render (four of them again with
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, and a torture test of all of them through a real lens).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -803,7 +810,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td><td align="center"><img src="docs/images/tests/as11_40_5903_test.png" alt="render_as11_40_5903" width="192"><br><code>render_as11_40_5903</code></td><td align="center"><img src="docs/images/tests/blend_test.png" alt="render_blend" width="260"><br><code>render_blend</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -916,7 +923,9 @@ pine mirror frame and a brighter, cyan neon wave. 2026-alpha-0.23 makes lights c
 lights that can't add anything, and weighted light sampling, which halves the torture test's render time.
 2026-alpha-0.24 makes bounce light and lathes cheaper: bounding boxes for the objects bounce light
 gathers from, and a lathe root finder that stops early.
-Next, 0.25 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
+2026-alpha-0.25 filters checker and image textures over each ray's footprint, with mipmaps, so they
+no longer alias in the distance, and checks each change's ray counts against the last release's.
+Next, 0.26 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

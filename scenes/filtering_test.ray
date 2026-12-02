@@ -1,0 +1,143 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 320,
+        "imageHeight": 160,
+        "imageFile": "filtering_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 8,
+        "depthThreshold": 0.01,
+        "textureFiltering": true
+    },
+    "background": [0.6, 0.75, 0.95],
+    "camera": {
+        "position": [0.0, 1.2, -6.0],
+        "lookAt": [0.0, 0.6, 10.0],
+        "up": [0.0, 1.0, 0.0],
+        "verticalAngle": 30.0,
+        "horizontalAngle": 56.0,
+        "aspectRatio": 2.0,
+        "sampler": "none",
+        "colorModel": "clip"
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [0.0, 0.0, 0.0],
+            "normal": [0.0, 1.0, 0.0],
+            "color": [0.5, 0.5, 0.5],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [0.15, 0.15, 0.15]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [1.0, 1.0, 1.0],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [0.1, 0.1, 0.1],
+                            [0.9, 0.9, 0.9]
+                        ],
+                        "size": 0.5,
+                        "solid": false
+                    }
+                }
+            ]
+        },
+        {
+            "type": "plane",
+            "position": [0.0, 0.0, 60.0],
+            "normal": [0.0, 0.0, -1.0],
+            "color": [0.5, 0.5, 0.5],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [0.15, 0.15, 0.15]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [1.0, 1.0, 1.0],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "image",
+                        "file": "textures/uv_grid.ppm",
+                        "scale": [0.25, 0.25],
+                        "offset": [0.0, 0.0],
+                        "repeat": true,
+                        "srgb": false
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [-2.2, 0.8, 4.0],
+            "radius": 0.8,
+            "color": [0.5, 0.5, 0.5],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [0.15, 0.15, 0.15]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [1.0, 1.0, 1.0],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "image",
+                        "file": "textures/uv_grid.ppm",
+                        "scale": [4.0, 4.0],
+                        "offset": [0.0, 0.0],
+                        "repeat": true,
+                        "srgb": false
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [2.2, 0.8, 4.0],
+            "radius": 0.8,
+            "color": [0.5, 0.5, 0.5],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [0.15, 0.15, 0.15]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [1.0, 1.0, 1.0],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [0.8, 0.1, 0.1],
+                            [0.95, 0.9, 0.8]
+                        ],
+                        "size": 0.08,
+                        "solid": true
+                    }
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [-4.0, 8.0, -6.0],
+            "color": [1.0, 1.0, 1.0]
+        }
+    ]
+}

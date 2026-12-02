@@ -73,7 +73,19 @@ class CRay
             // shadow ray toward a glowing object): it is shaded with the
             // glowing materials alone, unlit.
         BOOL            m_bGlowOnly;
+            // The ray's footprint, a cone for texture filtering: how wide it
+            // is where it starts, and how much wider it grows for each unit
+            // it travels. A primary ray starts at a point and spreads by one
+            // pixel's angle; a ray made from it at a surface (InheritSample)
+            // starts as wide as its parent had grown by then. 0 and 0, no
+            // footprint, for any other ray.
+        FLT             m_nConeWidth;
+        FLT             m_nConeSpread;
     public:
+        FLT             GetConeWidth( void ) const { return m_nConeWidth; }
+        FLT             GetConeSpread( void ) const { return m_nConeSpread; }
+            /// How wide the ray's footprint is at a point along it.
+        FLT             FootprintAt( const CVector &oPoint ) const;
         int             GetBounce( void ) const { return m_nBounce; }
         BOOL            IsGather( void ) const { return m_bGather; }
         void            SetGather( int nBounce ) { m_nBounce = nBounce; m_bGather = TRUE; }

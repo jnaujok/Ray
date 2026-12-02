@@ -4,7 +4,10 @@
 *   An image laid over the surface by its surface coordinates: (0, 0) is *
 *   the image's bottom left corner and (1, 1) its top right, repeated    *
 *   beyond (or with the edge pixels stretched, without "repeat").        *
-*   Pixels are blended bilinearly.                                       *
+*   Pixels are blended bilinearly. When the scene filters textures, a    *
+*   footprint wider than a pixel is looked up in the image's mipmaps     *
+*   (halved again and again, in linear color), between the two levels   *
+*   nearest its width.                                                   *
 *                                                                        *
 *   Images are PNG files (any kind: see PngImage.h), binary PPM (P6) or  *
 *   plain PPM (P3) files, as raythrower --ppm writes, or Ray's own raw   *
@@ -42,6 +45,24 @@ class CImageTexture : public CTexture
             std::vector<unsigned char>  anPixels;   // RGB, top row first
         };
 
+            /// The image halved again and again, in linear color (after the
+            /// sRGB curve, for an sRGB texture): level 1 is half the size of
+            /// the image, the last one pixel. Made the first time a filtered
+            /// lookup needs it and shared by every texture using the image.
+        struct SMips
+        {
+            struct SLevel
+            {
+                int                     nWidth;
+                int                     nHeight;
+                std::vector<float>      anPixels;   // RGB, top row first
+            };
+
+            std::shared_ptr<const SImage>   pImage;
+            BOOL                            bSrgb;
+            std::vector<SLevel>             aoLevels;   // [ 0 ] is level 1
+        };
+
     protected:
         std::string                     m_strFile;  // as the scene gave it
         std::string                     m_strPath;  // where it was read from, absolute (empty: an archive)
@@ -52,7 +73,14 @@ class CImageTexture : public CTexture
         BOOL                            m_bRepeat;
         BOOL                            m_bSrgb;
 
+        mutable std::shared_ptr<const SMips> m_pMips;  // read and set atomically
+
         CColor                  Pixel( int nX, int nY ) const;
+            // The image (level 0) or a mipmap level, blended bilinearly at
+            // (nU, nV), after scale and offset.
+        CColor                  Bilinear( const SMips *pMips, int nLevel, FLT nU, FLT nV ) const;
+        CColor                  LevelPixel( const SMips::SLevel &oLevel, int nX, int nY ) const;
+        std::shared_ptr<const SMips> Mips( void ) const;
 
     public:
                                 CImageTexture( void );

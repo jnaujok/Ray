@@ -108,6 +108,100 @@ CObjects *CObjects::ReadJson( const IASLib::CJsonNode &oNode, BOOL bLights, cons
     return pObject;
 }
 
+namespace
+{
+        // The footprint BaseShade is shading on this thread (NULL if none).
+    thread_local const SFootprint *s_pFootprint = NULL;
+
+        // Sets it for as long as a BaseShade runs, then puts back the one
+        // before (a reflection shades other objects inside BaseShade).
+    class CFootprintScope
+    {
+        const SFootprint *m_pBefore;
+
+    public:
+        explicit CFootprintScope( const SFootprint *pFootprint ) : m_pBefore( s_pFootprint ) { s_pFootprint = pFootprint; }
+        ~CFootprintScope( void ) { s_pFootprint = m_pBefore; }
+    };
+
+        // The footprint is stretched along the surface by 1 / cos of the
+        // angle the ray meets it at, up to this many times its width, so a
+        // ray grazing a surface doesn't average the whole of it.
+    const FLT MAXIMUM_STRETCH = 16.0;
+}
+
+const SFootprint *CObjects::CurrentFootprint( void )
+{
+    return s_pFootprint;
+}
+
+void CObjects::FootprintAt( const SFootprint &oFootprint, CVector &oPoint, const STexturePoint &oAt )
+{
+        // Two half-widths across the surface: along the ray's direction laid
+        // on the surface (stretched by how obliquely it meets it) and across
+        // that. Each is measured in surface coordinates and texture space by
+        // stepping each way from the point and taking the smaller step, so a
+        // seam where coordinates wrap round (a sphere's) doesn't count.
+    CVector oNormal( oFootprint.oNormal );
+    CVector oDirection( oFootprint.oDirection );
+    FLT     nCos = oDirection.Dot( oNormal );
+    CVector oOut( oNormal * nCos );
+    CVector oAlong( oDirection - oOut );
+    FLT     nAlong = oAlong.Magnitude();
+
+    if ( nAlong < 1e-9 )
+    {
+            // Head on: any direction on the surface will do.
+        CVector oAxis( ( ABS( oNormal.GetX() ) < 0.9 ) ? CVector( 1, 0, 0 ) : CVector( 0, 1, 0 ) );
+
+        CVector oAxisOut( oNormal * oAxis.Dot( oNormal ) );
+
+        oAlong = oAxis - oAxisOut;
+        nAlong = oAlong.Magnitude();
+    }
+    oAlong = oAlong * ( 1.0 / nAlong );
+
+    CVector oAcross( oNormal.Cross( oAlong ) );
+    FLT     nStretch = ( ABS( nCos ) * MAXIMUM_STRETCH > 1.0 ) ? 1.0 / ABS( nCos ) : MAXIMUM_STRETCH;
+    CVector aoStep[ 2 ] = { oAlong * ( oFootprint.nWidth * nStretch * 0.5 ), oAcross * ( oFootprint.nWidth * 0.5 ) };
+    CVector oSpace( TextureSpace( oPoint ) );
+    FLT     nDU = 0.0, nDV = 0.0, nWidth = 0.0;
+    BOOL    bUV = oAt.bHasUV;
+
+    for ( int nAxis = 0; nAxis < 2; nAxis++ )
+    {
+        CVector oPlus( oPoint + aoStep[ nAxis ] );
+        CVector oMinus( oPoint - aoStep[ nAxis ] );
+        CVector oPlusSpace( TextureSpace( oPlus ) );
+        CVector oMinusSpace( TextureSpace( oMinus ) );
+        CVector oSpacePlus( oPlusSpace - oSpace );
+        CVector oSpaceMinus( oSpace - oMinusSpace );
+
+        nWidth = (std::max)( nWidth, 2.0 * (std::min)( oSpacePlus.Magnitude(), oSpaceMinus.Magnitude() ) );
+        if ( bUV )
+        {
+            FLT nUPlus, nVPlus, nUMinus, nVMinus;
+
+            if ( ! SurfaceCoords( oPlus, nUPlus, nVPlus ) || ! SurfaceCoords( oMinus, nUMinus, nVMinus ) )
+                bUV = FALSE;
+            else
+            {
+                FLT nStepU = (std::min)( ABS( nUPlus - oAt.nU ), ABS( oAt.nU - nUMinus ) );
+                FLT nStepV = (std::min)( ABS( nVPlus - oAt.nV ), ABS( oAt.nV - nVMinus ) );
+
+                nDU = (std::max)( nDU, 2.0 * nStepU );
+                nDV = (std::max)( nDV, 2.0 * nStepV );
+            }
+        }
+    }
+    oAt.nWidth = nWidth;
+    if ( bUV )
+    {
+        oAt.nDU = nDU;
+        oAt.nDV = nDV;
+    }
+}
+
 void CObjects::TextureAt( CVector &oPoint, STexturePoint &oAt )
 {
     oAt.oPoint = TextureSpace( oPoint );
@@ -116,6 +210,19 @@ void CObjects::TextureAt( CVector &oPoint, STexturePoint &oAt )
     oAt.bHasColor = SurfaceColor( oPoint, oAt.oColor ) ? TRUE : FALSE;
     oAt.pSurface = this;
     oAt.oHit = oPoint;
+    oAt.nDU = oAt.nDV = oAt.nWidth = 0.0;
+    oAt.pFootprint = ( s_pFootprint && s_pFootprint->pObject == this ) ? s_pFootprint : NULL;
+}
+
+void STexturePoint::MeasureWidths( void ) const
+{
+    const SFootprint *pMeasure = pFootprint;
+    CVector           oPoint( oHit );
+
+        // Once only: a copy made later (a texture inside another) keeps what
+        // was found.
+    pFootprint = NULL;
+    pSurface->FootprintAt( *pMeasure, oPoint, *this );
 }
 
 void CObjects::BumpToJson( IASLib::CObjectNode &oNode ) const
@@ -149,6 +256,31 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
         // A bump map tilts the normal every material shades with. The smooth
         // normal is left as it is (a plane's is its own member).
     CVector     oNormal( oSmoothNormal );
+        // The ray's footprint here, for the textures to average over, if the
+        // scene filters them.
+    SFootprint  oFootprint;
+    BOOL        bFootprint = FALSE;
+
+    if ( oScene.GetSettings().GetTextureFiltering() )
+    {
+        oFootprint.nWidth = oRay.FootprintAt( oIntersect );
+        oFootprint.oDirection.Set( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
+        oFootprint.oNormal = oSmoothNormal;
+
+        FLT nDirection = oFootprint.oDirection.Magnitude();
+        FLT nNormal = oFootprint.oNormal.Magnitude();
+
+        if ( oFootprint.nWidth > 0.0 && nDirection > 0.0 && nNormal > 0.0 )
+        {
+            oFootprint.oDirection = oFootprint.oDirection * ( 1.0 / nDirection );
+            oFootprint.oNormal = oFootprint.oNormal * ( 1.0 / nNormal );
+            oFootprint.pObject = this;
+            oFootprint.oHit = oIntersect;
+            bFootprint = TRUE;
+        }
+    }
+
+    CFootprintScope oScope( bFootprint ? &oFootprint : NULL );
 
     if ( m_pBump )
         m_pBump->Perturb( *this, oIntersect, oNormal, oRay );

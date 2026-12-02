@@ -184,9 +184,20 @@ const TORTURE = [
   { v: "0.22.1", src: "images/a0.22.1-torture.jpg", note: "No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan." },
   { v: "0.23",  src: "images/a0.23-torture.jpg",  note: "The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds." },
   { v: "0.24",  src: "images/a0.24-torture.jpg",  note: "The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner." },
+  { v: "0.25",  src: "images/a0.25-torture.jpg",  note: "Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.25", date: "2026-12-02",
+    summary: "Textures stop aliasing in the distance, and a change's cost in rays shows before it merges. A new setting, textureFiltering, gives each ray a footprint, a cone that widens with distance and through reflections, and checker and image textures average over the patch it covers: checkers by an exact box filter, images through mipmaps. Only the torture test and a new filtering test turn it on, so every other scene renders byte for byte as before. A ray-cost check compares the small torture render's ray counts with the last release's and fails on more than 1% growth; it runs on pico-dev, never on the CI runners. The full-size torture test took 15,023 CPU-seconds and 1.84 billion rays, against 15,301 and 1.86 billion for 0.24.",
+    shots: [
+      { src: "../images/changelog/filtering-test.png", wide: true, title: "The filtering test",
+        cap: "One ray a pixel, without and with texture filtering: the moir\u00e9 in the far floor and the scattered grid lines on the far wall are gone." },
+      { src: "../images/changelog/torture-texture-filtering.png", wide: true, title: "The torture test's reference render",
+        cap: "The reference render (160\u00d7120, 25 rays a pixel) at 0.24 and 0.25: the floor's checks toward the horizon fade to an even gray." },
+      { src: "../images/changelog/torture-texture-filtering-full.png", wide: true, title: "The full-size torture test",
+        cap: "Part of the full-size image at full size: at up to 100 rays a pixel the change is slight, the far checks at the left blending a little sooner. 15,023 CPU-seconds." },
+    ] },
   { v: "2026-alpha-0.24", date: "2026-12-01",
     summary: "Bounce light and lathes get cheaper. Bounce light's objects method sizes up each nearby object by its bounding box instead of the sphere round it, so the space beside a long object like the mirror wall no longer counts as inside it: the torture test casts 31% fewer bounce rays, the light the same on average. A lathe's hits are found by a Newton search that stops once it is close, leaving the last digits to the polishing it already had, which changes no image and makes the lathe test 41% faster. Together the torture test takes 11% less CPU; its full-size image took 15,301 CPU-seconds and 1.86 billion rays, against 16,420 and 2.06 billion for 0.23.",
     shots: [
@@ -536,7 +547,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.25", what: "Texture filtering and mipmaps, and render cost (ray counts) tracked in CI", state: "Planned" },
   { v: "0.26", what: "Motion blur, and OpenEXR output with albedo, normal and depth passes", state: "Planned" },
   { v: "0.27", what: "A denoiser, and checkpoints so long renders can resume", state: "Planned" },
   { v: "0.28", what: "Layered materials (clear coat, sheen, thin film), and fuller glTF materials", state: "Planned" },

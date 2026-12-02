@@ -45,7 +45,13 @@ leave every image byte for byte the same; the bounce-light change moves noise on
 2. **An earlier stop for the lathe root finder.** Still the largest single cost in the torture
    test. *M, changes images.*
 
-## 2026-alpha-0.25: texture filtering, and render cost in CI
+## 2026-alpha-0.25: texture filtering, and render cost (released 2026-12-02)
+
+*Done: both items shipped in 2026-alpha-0.25 (see `CHANGELOG.md`). Texture filtering is the
+`settings.textureFiltering` setting, a ray cone rather than full ray differentials; only the
+torture test and the new filtering test use it, so every other image is unchanged. The ray-count
+check runs on pico-dev with the torture render, not in CI: the runners must not render the torture
+test.*
 
 1. **Texture filtering and mipmaps, from ray differentials.** Fine textures such as the LROC
    albedo and the checkered floor alias in the distance. *M, changes images.*

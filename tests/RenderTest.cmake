@@ -3,13 +3,15 @@
 #   cmake -DRAYTHROWER=... -DCOMPARE=... -DSCENE=... -DOUTPUT=...
 #         [-DREFERENCE=...] [-DMODE=threads|network] [-DEXACT_WITH=...]
 #         [-DSELF_CHECK=ON] [-DAA=<sampler>] [-DCOLOR=<color model>]
-#         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] -P RenderTest.cmake
+#         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>]
+#         -P RenderTest.cmake
 #
 # MODE network renders with rayengine processes over TCP. EXACT_WITH names
 # another render the output must match byte for byte; SELF_CHECK renders the
 # scene with threads first, with the same options, and makes that the one to
 # match. AA and COLOR pick the sampler and color model instead of the
-# scene's; TILE the size of the tiles the tasks ask for.
+# scene's; TILE the size of the tiles the tasks ask for. STATS_JSON has the
+# render write its ray counts there (raythrower --stats-json).
 
 if(NOT MODE)
     set(MODE threads)
@@ -27,6 +29,11 @@ if(SIZE)
 endif()
 if(TILE)
     list(APPEND COMMON_ARGS --tile ${TILE})
+endif()
+
+set(STATS_ARGS)
+if(STATS_JSON)
+    set(STATS_ARGS --stats-json "${STATS_JSON}")
 endif()
 
 function(run_raythrower output)
@@ -50,9 +57,9 @@ if(MODE STREQUAL "network")
     if(NOT PORT)
         set(PORT 0)     # let the system pick a free one
     endif()
-    run_raythrower("${OUTPUT}" -N3 --spawn --listen ${PORT} --timeout 60)
+    run_raythrower("${OUTPUT}" -N3 --spawn --listen ${PORT} --timeout 60 ${STATS_ARGS})
 else()
-    run_raythrower("${OUTPUT}" -N4)
+    run_raythrower("${OUTPUT}" -N4 ${STATS_ARGS})
 endif()
 
 if(REFERENCE)

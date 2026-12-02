@@ -35,8 +35,27 @@ Pages).
 | alpha 0.22.1 | <img src="images/a0.22.1-torture.jpg" width="320" alt="Torture test at 0.22.1"> | No halos: the haze no longer scatters light. The mirror frame is pale pine, washed by the brighter neon wave, whose core now stays cyan. |
 | alpha 0.23 | <img src="images/a0.23-torture.jpg" width="320" alt="Torture test at 0.23"> | The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds. |
 | alpha 0.24 | <img src="images/a0.24-torture.jpg" width="320" alt="Torture test at 0.24"> | The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner. |
+| alpha 0.25 | <img src="images/a0.25-torture.jpg" width="320" alt="Torture test at 0.25"> | Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24. |
 
 ## Releases, newest first
+
+### alpha 0.25 (2026-12-02)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.25) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.25/CHANGELOG.md)
+
+Textures stop aliasing in the distance, and a change's cost in rays shows before it merges. A new setting, textureFiltering, gives each ray a footprint, a cone that widens with distance and through reflections, and checker and image textures average over the patch it covers: checkers by an exact box filter, images through mipmaps. Only the torture test and a new filtering test turn it on, so every other scene renders byte for byte as before. A ray-cost check compares the small torture render's ray counts with the last release's and fails on more than 1% growth; it runs on pico-dev, never on the CI runners. The full-size torture test took 15,023 CPU-seconds and 1.84 billion rays, against 15,301 and 1.86 billion for 0.24.
+
+<img src="../images/changelog/filtering-test.png" width="720" alt="The filtering test">
+
+**The filtering test.** One ray a pixel, without and with texture filtering: the moiré in the far floor and the scattered grid lines on the far wall are gone.
+
+<img src="../images/changelog/torture-texture-filtering.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.24 and 0.25: the floor's checks toward the horizon fade to an even gray.
+
+<img src="../images/changelog/torture-texture-filtering-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** Part of the full-size image at full size: at up to 100 rays a pixel the change is slight, the far checks at the left blending a little sooner. 15,023 CPU-seconds.
 
 ### alpha 0.24 (2026-12-01)
 
@@ -670,7 +689,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.25 | Texture filtering and mipmaps, and render cost (ray counts) tracked in CI | Planned |
 | alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |
 | alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |
 | alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
