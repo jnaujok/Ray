@@ -36,6 +36,7 @@ namespace IASLib
 }
 
 struct STexturePoint;
+struct SPlacement;
 
     // An affine map, a 3x3 matrix and an offset (row by row, each row's
     // offset last), from scene points to the space an object's textures are
@@ -122,6 +123,10 @@ class CObjects
         virtual CVector     TextureSpace( const CVector &oPoint ) const
                             { return m_pTextureFrame ? m_pTextureFrame->Apply( oPoint ) : oPoint; }
         virtual void        SetTextureFrame( const std::shared_ptr<const STextureFrame> &pFrame ) { m_pTextureFrame = pFrame; }
+            // Moves the object rigidly (for motion blur, see Moving.h): its
+            // shape, and the space its textures are looked up in, so they
+            // move with it. FALSE if it can't be moved so (a mesh, a light).
+        virtual BOOL        Place( const SPlacement &oPlace ) { (void)oPlace; return FALSE; }
             // Everything a texture looks up at a point on the object: the
             // point in texture space, its surface coordinates and its color.
         void                TextureAt( CVector &oPoint, STexturePoint &oAt );
@@ -191,6 +196,9 @@ class CObjects
         void                BumpToJson( IASLib::CObjectNode &oNode ) const;
         BOOL                BumpFromJson( const IASLib::CJsonNode &oNode );
     protected:
+            // Moves the space textures are looked up in by oPlace, so a
+            // point moved by it finds what it found before (for Place).
+        void                PlaceTextureFrame( const SPlacement &oPlace );
             // AimAt for a ball of nRadius about oCenter: evenly over the cone
             // it fills, or every direction from inside it.
         static BOOL         AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,

@@ -287,6 +287,13 @@ with a slider comparing any two versions).
   many rays each pixel took.
 - **Camera:** pinhole camera with position, look-at point, up vector, and vertical field of view;
   square pixels at any image size.
+- **Motion blur:** each camera sample is traced at its own time in the shutter, a pixel's samples
+  spread evenly over it, and the camera can `move` while it is open. A `moving` object holds other
+  objects that move and turn over the shutter: a ball rolls, a bar spins, and their shadows streak
+  with them. The objects are placed again at evenly spaced times (32 unless the scene says), each a
+  real object where it is, so shading, shadows and textures (which move with them) stay exact.
+
+  <img src="docs/images/tests/motion_test.png" alt="A red ball sliding, a blue checkered ball rolling and a yellow bar spinning over a checkered floor, each streaked by motion blur with its shadow" width="320">
 - **Real lenses:** give the camera a lens prescription (spherical glass surfaces, front to back, as
   in lens patents) and rays are traced from the sensor back through each element. Rays the barrel or
   aperture stop blocks go dark, so depth of field, vignetting, and the lens's own aberrations and
@@ -355,7 +362,10 @@ with a slider comparing any two versions).
 - **Image output:** PNG (`--png`) and PPM (`--ppm`) beside the original raw format, and high
   dynamic range: `--hdr` writes every pixel's linear color, unclipped, as a Radiance HDR file
   that image editors, Blender and HDR viewers open. With the `hdr` color model, its `exposure`
-  scales the colors first.
+  scales the colors first. `--exr` writes an OpenEXR file (32-bit float, ZIP compressed, written by
+  Ray itself) of the linear colors with three more layers, what each pixel's camera rays first meet:
+  its albedo, its normal and its depth, the passes a denoiser or a compositor reads. Networked
+  engines send the passes back with their tiles, exactly as threads make them.
 - **Readable scene files:** scenes are JSON that you can write and edit by hand, with clear errors
   that say where a mistake is.
 - **Cross-platform scene editor:** `ray-editor`, built on wxWidgets for Windows, Linux and macOS:
@@ -674,6 +684,7 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--ppm <file>` | Also write the image as a PPM file |
 | `--png <file>` | Also write the image as a PNG file |
 | `--hdr <file>` | Also write the linear, unclipped colors as a Radiance HDR (`.hdr`) file, for high dynamic range |
+| `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file, with albedo, normal and depth layers |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
 | `--spawn` | Start the engines on this machine |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
@@ -735,7 +746,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -811,6 +822,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td><td align="center"><img src="docs/images/tests/as11_40_5903_test.png" alt="render_as11_40_5903" width="192"><br><code>render_as11_40_5903</code></td><td align="center"><img src="docs/images/tests/blend_test.png" alt="render_blend" width="260"><br><code>render_blend</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -925,7 +937,9 @@ lights that can't add anything, and weighted light sampling, which halves the to
 gathers from, and a lathe root finder that stops early.
 2026-alpha-0.25 filters checker and image textures over each ray's footprint, with mipmaps, so they
 no longer alias in the distance, and checks each change's ray counts against the last release's.
-Next, 0.26 to 0.34 take up the rest of the plan, two items a release, with 0.27.1 adding tile time limits and a heartbeat so a hung engine can't stall a render; see the [roadmap](docs/roadmap.md).
+2026-alpha-0.26 adds motion blur (a moving camera, and objects that move and turn over the shutter)
+and OpenEXR output with albedo, normal and depth layers.
+Next, 0.27 to 0.34 take up the rest of the plan, two items a release, with 0.27.1 adding tile time limits and a heartbeat so a hung engine can't stall a render; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

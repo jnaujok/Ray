@@ -23,7 +23,9 @@
 *                       the rays the tile cast, one 64-bit count for     *
 *                       each kind in CRayCounts (camera first), then     *
 *                       red, green, blue for each pixel, row by row, as  *
-*                       IEEE-754 doubles. A request follows.             *
+*                       IEEE-754 doubles; with the scene's "passes" on, *
+*                       then albedo, normal and depth (seven doubles)    *
+*                       for each pixel. A request follows.               *
 *       MESSAGE_STOP    master: the engine stops (no payload)            *
 *                                                                        *
 *   All numbers are big-endian. Pixels are doubles, carried exactly, so  *
@@ -49,7 +51,7 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)7)     // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays
+#define RAY_WIRE_VERSION        ((uint32_t)8)     // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels
 #define RAY_WIRE_DEFAULT_PORT   7997
 #define RAY_WIRE_MAX_PAYLOAD    ((uint32_t)( 256u * 1024u * 1024u ))
 

@@ -12,6 +12,7 @@
 #include "Csg.h"
 #include "Material.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 #include <algorithm>
 #include <math.h>
@@ -481,5 +482,17 @@ BOOL CCsg::FromJson( const IASLib::CJsonNode &oNode )
     m_bPrepared = FALSE;
     m_pHitLeaf = NULL;
     m_pShadeLeaf = NULL;
+    return TRUE;
+}
+
+BOOL CCsg::Place( const SPlacement &oPlace )
+{
+    for ( size_t nIndex = 0; nIndex < m_apParts.size(); nIndex++ )
+    {
+        if ( ! m_apParts[ nIndex ]->Place( oPlace ) )
+            return FALSE;
+    }
+    m_bPrepared = FALSE;
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }

@@ -10,6 +10,7 @@
 
 #include "Box.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 #include <math.h>
 
@@ -286,5 +287,14 @@ BOOL CBox::GetBounds( CVector &oMinimum, CVector &oMaximum )
 BOOL CBox::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 {
     oNormal = NormalAt( oPoint );
+    return TRUE;
+}
+
+BOOL CBox::Place( const SPlacement &oPlace )
+{
+    m_oCenter = oPlace.Point( m_oCenter );
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        m_aoAxes[ nAxis ] = oPlace.Direction( m_aoAxes[ nAxis ] );
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }

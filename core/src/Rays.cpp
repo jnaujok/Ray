@@ -18,6 +18,7 @@
 #include "Camera.h"
 #include "Scene.h"
 #include "Sampling.h"
+#include "Motion.h"
 
 #include <string.h>
 
@@ -183,6 +184,17 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
         nInfluence = 0.0;
     m_nImageX = nImageX;
     m_nImageY = nImageY;
+
+        // A camera that moves over the shutter starts the ray from where it
+        // is at the time this thread traces at.
+    if ( oCamera.Moves() && RayMotion::Time() != 0.0 )
+    {
+        CVector oMove( oCamera.GetMove() );
+        FLT     nTime = RayMotion::Time();
+
+        oStartPos.Set( oStartPos.GetX() + ( oMove.GetX() * nTime ), oStartPos.GetY() + ( oMove.GetY() * nTime ),
+                       oStartPos.GetZ() + ( oMove.GetZ() * nTime ) );
+    }
 
     m_nX = oStartPos.GetX();
     m_nY = oStartPos.GetY();
@@ -367,4 +379,35 @@ FLT CRay::WavelengthOffset( void ) const
     memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
     memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
     return RaySampling::Unit( RaySampling::Mix( RaySampling::Mix( nHash ^ nBitsU ) ^ nBitsV ) );
+}
+
+FLT CRay::ShutterTime( void ) const
+{
+    uint64_t    nHash = RaySampling::Mix( m_nSampleKey ^ RaySampling::Mix( (uint64_t)RaySampling::PURPOSE_SHUTTER ) );
+
+    if ( m_nSampleCount > 1 )
+    {
+        uint32_t    nStratum = RaySampling::Permute( m_nSampleIndex, m_nSampleCount, (uint32_t)( nHash >> 32 ) );
+        FLT         nJitter = RaySampling::Unit( RaySampling::Mix( nHash ^ RaySampling::Mix( (uint64_t)m_nSampleIndex + 7 ) ) );
+
+        return ( (FLT)nStratum + nJitter ) / (FLT)m_nSampleCount;
+    }
+
+    uint64_t    nBitsU;
+    uint64_t    nBitsV;
+    double      dU = (double)m_nSampleU;
+    double      dV = (double)m_nSampleV;
+
+    memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
+    memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
+    return RaySampling::Unit( RaySampling::Mix( RaySampling::Mix( nHash ^ nBitsV ) ^ nBitsU ) );
+}
+
+void CRay::MoveOrigin( const CVector &oMove, FLT nTime )
+{
+    CVector oBy( oMove );
+
+    m_nX = m_nX + ( oBy.GetX() * nTime );
+    m_nY = m_nY + ( oBy.GetY() * nTime );
+    m_nZ = m_nZ + ( oBy.GetZ() * nTime );
 }

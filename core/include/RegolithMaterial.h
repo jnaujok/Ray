@@ -41,6 +41,7 @@ class CRegolithMaterial : public CMaterial
             /// The same with the Oren-Nayar blend, which also needs the cosine
             /// of the azimuth between light and viewer about the normal.
         FLT                 Factor( FLT nMu0, FLT nMu, FLT nPhase, FLT nCosAzimuth ) const;
+        virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { return ColorAt( m_oColor, oPoint, pObject ); }
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual BOOL        LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect,

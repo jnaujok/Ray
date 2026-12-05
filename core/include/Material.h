@@ -72,6 +72,11 @@ class CMaterial
             // times its intensity), for choosing which lights to sample: black
             // if it doesn't glow.
         virtual CColor      GlowEstimate( void ) { return CColor( 0, 0, 0 ); }
+            // The share of light the material sends back at a point, as an
+            // albedo pass (Passes.h) gives it: its color for a diffuse
+            // surface, a mirror, glass or a metal; 0 for what only glows or
+            // adds a highlight.
+        virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { (void)oPoint; (void)pObject; return CColor( 0, 0, 0 ); }
             // The material as JSON for a scene file: its fields go into oNode,
             // which already holds its "type". FromJson reads them back and
             // returns FALSE, with RayJson::Fail, if one is missing or bad.

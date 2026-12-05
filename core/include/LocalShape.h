@@ -77,6 +77,7 @@ class CLocalShape : public CObjects
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore );
         virtual BOOL        GetBounds( CVector &oMinimum, CVector &oMaximum );
+        virtual BOOL        Place( const SPlacement &oPlace );
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal ) { oNormal = NormalAt( oPoint ); return TRUE; }
         virtual BOOL        SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
             /// The outward normal at a point on the surface.

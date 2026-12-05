@@ -49,6 +49,7 @@ namespace
         std::string strPpm;
         std::string strPng;
         std::string strHdr;
+        std::string strExr;             // --exr: OpenEXR, with albedo, normal and depth layers
         std::string strRayCount;        // --ray-count: a heat map of rays per pixel
         std::string strStatsJson;       // --stats-json: the ray counts as JSON
         std::string strEngine;
@@ -84,6 +85,8 @@ namespace
         printf( "                              through green and yellow to white for the most\n" );
         printf( "  --hdr <file>                Also write the linear, unclipped colors as a Radiance\n" );
         printf( "                              HDR (.hdr) file (with --color hdr, scaled by its exposure)\n" );
+        printf( "  --exr <file>                Also write the linear colors as an OpenEXR (.exr) file,\n" );
+        printf( "                              with albedo, normal and depth layers\n" );
         printf( "  --listen [port]             Trace with rayengine processes that connect on\n" );
         printf( "                              this port (default %d; 0 for any free port)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "                              instead of threads\n" );
@@ -394,7 +397,7 @@ namespace
                 nCount += 2;
             }
             else if ( strArg == "-o" || strArg == "--output" || strArg == "--ppm" || strArg == "--png" ||
-                      strArg == "--hdr" || strArg == "--ray-count" || strArg == "--engine" || strArg == "--save" ||
+                      strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" || strArg == "--save" ||
                       strArg == "--save-json" || strArg == "--stats-json" )
             {
                 if ( strNext == NULL )
@@ -405,6 +408,7 @@ namespace
                 std::string &strTarget = ( strArg == "--ppm" ) ? oOptions.strPpm :
                                          ( strArg == "--png" ) ? oOptions.strPng :
                                          ( strArg == "--hdr" ) ? oOptions.strHdr :
+                                         ( strArg == "--exr" ) ? oOptions.strExr :
                                          ( strArg == "--ray-count" ) ? oOptions.strRayCount :
                                          ( strArg == "--stats-json" ) ? oOptions.strStatsJson :
                                          ( strArg == "--save" ) ? oOptions.strSave :
@@ -737,8 +741,14 @@ int main( int argc, char **argv )
                     oScene.GetCamera().GetSampler().GetName(), oScene.GetCamera().GetColorModel().GetName(),
                     strImage.c_str() );
 
-        if ( ! oOptions.strHdr.empty() )
+        if ( ! oOptions.strHdr.empty() || ! oOptions.strExr.empty() )
             oImage.KeepLinear();
+        if ( ! oOptions.strExr.empty() )
+        {
+                // The tasks gather the passes too.
+            oSettings.SetPasses( TRUE );
+            oImage.KeepPasses();
+        }
         if ( ! oOptions.strRayCount.empty() )
             CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
 
@@ -748,6 +758,13 @@ int main( int argc, char **argv )
              ! CImageExport::WriteHdr( oOptions.strHdr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear() ) )
         {
             fprintf( stderr, "Couldn't write %s\n", oOptions.strHdr.c_str() );
+            bHdrFailed = true;
+        }
+        if ( bTraced && ! oOptions.strExr.empty() &&
+             ! CImageExport::WriteExr( oOptions.strExr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear(),
+                                       oImage.GetPasses() ) )
+        {
+            fprintf( stderr, "Couldn't write %s\n", oOptions.strExr.c_str() );
             bHdrFailed = true;
         }
     }

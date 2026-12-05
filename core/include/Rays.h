@@ -153,6 +153,15 @@ class CRay
             /// pixel each sample falls. Without one, a hash of its sample
             /// point. Always the same for the same ray.
         FLT             WavelengthOffset( void ) const;
+            /// When in the shutter a primary ray is traced, for motion blur
+            /// (0 when it opens, up to 1): spread over a pixel's samples as
+            /// WavelengthOffset spreads wavelengths, in strata of their own
+            /// shuffle, so a sample's time has nothing to do with where it
+            /// falls in its pixel or its wavelength.
+        FLT             ShutterTime( void ) const;
+            /// Moves where the ray starts by oMove * nTime (as CreateRayAt
+            /// does for a moving camera).
+        void            MoveOrigin( const CVector &oMove, FLT nTime );
 
 };
 

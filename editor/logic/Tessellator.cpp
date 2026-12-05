@@ -545,6 +545,30 @@ namespace RayEditor
             }
             return bAny;
         }
+        else if ( strType == "moving" )
+        {
+                // Objects that move over the shutter: drawn where they are
+                // when it opens.
+            const IASLib::CJsonNode *pParts = Get( oObject, "objects" );
+            bool                     bAny = false;
+
+            if ( ! pParts || ! pParts->isArray() )
+                return false;
+            for ( int i = 0; i < pParts->size(); i++ )
+            {
+                std::vector<SDrawMesh> aoParts;
+
+                if ( pParts->get( i ) && TessellateObject( *pParts->get( i ), NULL, nObject, nPlane, aoParts, nSegments ) )
+                {
+                    for ( SDrawMesh &oPart : aoParts )
+                    {
+                        aoOut.push_back( std::move( oPart ) );
+                        bAny = true;
+                    }
+                }
+            }
+            return bAny;
+        }
         else if ( pObject )
             BoundsBox( oMesh, *pObject );
 

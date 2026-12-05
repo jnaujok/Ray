@@ -15,6 +15,9 @@
 #include "BumpMap.h"
 #include "Texture.h"
 #include "SceneJson.h"
+#include "Motion.h"
+#include "Passes.h"
+#include "Material.h"
 
 #include <string.h>
 #include <algorithm>
@@ -202,6 +205,49 @@ void CObjects::FootprintAt( const SFootprint &oFootprint, CVector &oPoint, const
     }
 }
 
+void CObjects::PlaceTextureFrame( const SPlacement &oPlace )
+{
+        // The new frame looks a point up where the old one looked up the
+        // point it came from: old( unturn( p - pivot - move ) + pivot ).
+    FLT     anLinear[ 3 ][ 3 ];
+    FLT     anOffset[ 3 ];
+    CVector oPivot( oPlace.oPivot );
+    CVector oMove( oPlace.oMove );
+    FLT     anFrom[ 3 ] = { oPivot.GetX() + oMove.GetX(), oPivot.GetY() + oMove.GetY(), oPivot.GetZ() + oMove.GetZ() };
+    FLT     anPivot[ 3 ] = { oPivot.GetX(), oPivot.GetY(), oPivot.GetZ() };
+
+    for ( int i = 0; i < 3; i++ )
+    {
+        anOffset[ i ] = anPivot[ i ];
+        for ( int j = 0; j < 3; j++ )
+        {
+            anLinear[ i ][ j ] = oPlace.anTurn[ j ][ i ];
+            anOffset[ i ] -= anLinear[ i ][ j ] * anFrom[ j ];
+        }
+    }
+
+    std::shared_ptr<STextureFrame> pFrame = std::make_shared<STextureFrame>();
+
+    for ( int i = 0; i < 3; i++ )
+    {
+        FLT anOld[ 4 ] = { 0.0, 0.0, 0.0, 0.0 };
+
+        if ( m_pTextureFrame )
+        {
+            for ( int k = 0; k < 4; k++ )
+                anOld[ k ] = m_pTextureFrame->anMatrix[ i * 4 + k ];
+        }
+        else
+            anOld[ i ] = 1.0;
+        for ( int j = 0; j < 3; j++ )
+            pFrame->anMatrix[ i * 4 + j ] = ( anOld[ 0 ] * anLinear[ 0 ][ j ] ) + ( anOld[ 1 ] * anLinear[ 1 ][ j ] ) +
+                                            ( anOld[ 2 ] * anLinear[ 2 ][ j ] );
+        pFrame->anMatrix[ i * 4 + 3 ] = ( anOld[ 0 ] * anOffset[ 0 ] ) + ( anOld[ 1 ] * anOffset[ 1 ] ) +
+                                        ( anOld[ 2 ] * anOffset[ 2 ] ) + anOld[ 3 ];
+    }
+    SetTextureFrame( pFrame );
+}
+
 void CObjects::TextureAt( CVector &oPoint, STexturePoint &oAt )
 {
     oAt.oPoint = TextureSpace( oPoint );
@@ -284,6 +330,39 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
 
     if ( m_pBump )
         m_pBump->Perturb( *this, oIntersect, oNormal, oRay );
+
+        // A camera ray's first surface fills in its sample's passes.
+    RayPasses::SSample *pPasses = RayPasses::Armed();
+
+    if ( pPasses && ! pPasses->bHit && oRay.GetDepth() == 1 && ! oRay.IsGlowOnly() && ! oRay.IsGather() )
+    {
+        CVector oFrom( oRay.GetX(), oRay.GetY(), oRay.GetZ() );
+        CVector oPath( oIntersect - oFrom );
+        CVector oUnit( oNormal );
+        FLT     nLength = oUnit.Magnitude();
+        FLT     anAlbedo[ 3 ] = { 0.0, 0.0, 0.0 };
+
+        for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+        {
+            FLT nInfluence = oMaterials.InfluenceAt( nMaterial, oInfluenceAt );
+
+            if ( nInfluence == 0.0 )
+                continue;
+
+            CVector oPoint( oIntersect );
+            CColor  oAlbedo( oMaterials[ nMaterial ]->AlbedoAt( oPoint, this ) );
+
+            anAlbedo[ 0 ] += oAlbedo.GetR() * nInfluence;
+            anAlbedo[ 1 ] += oAlbedo.GetG() * nInfluence;
+            anAlbedo[ 2 ] += oAlbedo.GetB() * nInfluence;
+        }
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            anAlbedo[ nChannel ] = ( anAlbedo[ nChannel ] > 1.0 ) ? 1.0 : ( anAlbedo[ nChannel ] > 0.0 ) ? anAlbedo[ nChannel ] : 0.0;
+        pPasses->bHit = TRUE;
+        pPasses->oAlbedo.Set( anAlbedo[ 0 ], anAlbedo[ 1 ], anAlbedo[ 2 ] );
+        pPasses->oNormal = ( nLength > 0.0 ) ? oUnit * ( 1.0 / nLength ) : oUnit;
+        pPasses->nDepth = oPath.Magnitude();
+    }
 
     if ( oRay.IsGlowOnly() )
     {

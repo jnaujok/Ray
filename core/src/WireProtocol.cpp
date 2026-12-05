@@ -1,5 +1,6 @@
 
 #include "WireProtocol.h"
+#include "Passes.h"
 #include "Scene.h"
 #include "SceneJson.h"
 
@@ -216,9 +217,14 @@ namespace RayWire
         if ( ! GetTile( strPayload, nTrace, oTile ) )
             return false;
 
-        size_t nValues = (size_t)oTile.nWidth * (size_t)oTile.nHeight * 3;
+            // Three values a pixel, or ten when the tile carries passes
+            // (Passes.h) after its colors.
+        size_t nPixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+        size_t nValues = nPixels * 3;
 
-        if ( strPayload.size() != s_nTileBytes + s_nCountBytes + ( nValues * 8 ) )
+        if ( strPayload.size() == s_nTileBytes + s_nCountBytes + ( nPixels * ( 3 + RayPasses::VALUES ) * 8 ) )
+            nValues = nPixels * ( 3 + RayPasses::VALUES );
+        else if ( strPayload.size() != s_nTileBytes + s_nCountBytes + ( nValues * 8 ) )
             return false;
         for ( int nKind = 0; nKind < CRayCounts::KINDS; nKind++ )
             oCounts.anCounts[ nKind ] = ( (uint64_t)GetUInt32( strPayload, s_nTileBytes + nKind * 8 ) << 32 ) |
@@ -256,7 +262,7 @@ namespace RayWire
 
             IASLib::CArrayNode *pPixels = oDocument.putArray( "pixels" );
 
-            for ( size_t nAt = 0; nAt < anColors.size(); nAt += 3 )
+            for ( size_t nAt = 0; nAt < (size_t)oTile.nWidth * (size_t)oTile.nHeight * 3; nAt += 3 )
                 pPixels->addArray()->add( anColors[ nAt ] )->add( anColors[ nAt + 1 ] )->add( anColors[ nAt + 2 ] );
         }
         else

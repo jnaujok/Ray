@@ -46,6 +46,7 @@ class CMetalMaterial : public CMaterial
 
     public:
                             DEFINE_MATERIAL( CMetalMaterial );
+        virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { return ColorAt( m_oTint, oPoint, pObject ); }
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
             // No light shades it here: its light comes from GetColor without one.

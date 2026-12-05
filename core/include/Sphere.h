@@ -33,6 +33,7 @@ class CSphere : public CObjects
                             { return AimAtBall( oFrom, m_oCenter, m_nRadius * 1.000001, nU, nV, oDirection, nWeight, nReach ); }
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual BOOL        IsClosed( void ) { return TRUE; }
+        virtual BOOL        Place( const SPlacement &oPlace );
             // Longitude and latitude: u runs once around, left to right as
             // seen from -z, and v from 0 at the bottom to 1 at the top.
         virtual BOOL        SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );

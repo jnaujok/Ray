@@ -12,6 +12,7 @@
 #include "Plane.h"
 #include "Light.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 
 #define PLANE_VERSION   ((DWORD)3)
@@ -177,5 +178,13 @@ BOOL CPlane::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 
     nU = oOffset.Dot( oAxisU );
     nV = oOffset.Dot( oAxisV );
+    return TRUE;
+}
+
+BOOL CPlane::Place( const SPlacement &oPlace )
+{
+    m_oPosition = oPlace.Point( m_oPosition );
+    m_oNormal = oPlace.Direction( m_oNormal );
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }

@@ -154,6 +154,18 @@ BOOL CImageFile::PutLinear( int nX, int nY, const CColor &oColor )
     return TRUE;
 }
 
+BOOL CImageFile::PutPasses( int nX, int nY, const double *anValues )
+{
+    if ( m_anPasses.empty() || ( nX < 0 ) || ( nY < 0 ) || ( (DWORD)nX >= m_nWidth ) || ( (DWORD)nY >= m_nHeight ) )
+        return FALSE;
+
+    size_t nAt = ( ( (size_t)m_nWidth * (size_t)nY ) + (size_t)nX ) * 7;
+
+    for ( int nValue = 0; nValue < 7; nValue++ )
+        m_anPasses[ nAt + (size_t)nValue ] = (float)anValues[ nValue ];
+    return TRUE;
+}
+
 BOOL CImageFile::PutRGB( int nX, int nY, BYTE nRed, BYTE nGreen, BYTE nBlue )
 {
     long    dwOffset;

@@ -12,6 +12,7 @@
 #include "Triangle.h"
 #include "Light.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 
 CTriangle::CTriangle( void )
@@ -401,5 +402,18 @@ BOOL CTriangle::GetBounds( CVector &oMinimum, CVector &oMaximum )
         anHigh[ nAxis ] += nSlack;
     }
     PadBounds( anLow, anHigh, oMinimum, oMaximum );
+    return TRUE;
+}
+
+BOOL CTriangle::Place( const SPlacement &oPlace )
+{
+    m_oCorner1 = oPlace.Point( m_oCorner1 );
+    m_oCorner2 = oPlace.Point( m_oCorner2 );
+    m_oCorner3 = oPlace.Point( m_oCorner3 );
+    m_oSurfaceNormal = oPlace.Direction( m_oSurfaceNormal );
+    m_oNormal1 = oPlace.Direction( m_oNormal1 );
+    m_oNormal2 = oPlace.Direction( m_oNormal2 );
+    m_oNormal3 = oPlace.Direction( m_oNormal3 );
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }

@@ -21,9 +21,10 @@ when the binary format was dropped; they are in the repository's history.
 | `lens_test.ray` | | `scan_test` through a real lens: the built-in double Gauss wide open (f/2), focused on the glass sphere, with 1 scene unit = 10 cm and a 5×5 stratified sampler |
 | `chromatic_test.ray` | | `scan_test` through an uncorrected BK7 singlet (stop behind it), whose colors focus apart: chromatic aberration (traced spectrally), plus the softness of one simple lens |
 | `filtering_test.ray` | | Texture filtering (`textureFiltering`): a fine checkered floor running to the horizon, a far wall tiled with `textures/uv_grid.ppm`, the image on a sphere and solid checks on another, at one ray a pixel so aliasing would show |
+| `motion_test.ray` | | Motion blur (`moving`): a red ball sliding to the right, a blue checkered ball rolling (moving and turning, its solid checks turning with it) and a yellow bar spinning about its middle, each with its shadow, at 16 rays a pixel |
 | `texture_test.ray` | | Textures: a checkered floor, `textures/uv_grid.ppm` on a wall and a sphere, and a solid checker sphere |
 | `primitives_test.ray` | | Cylinders, cones and boxes: a capped cylinder, an open tube lying on its side (lit only where light gets in), a cone, a truncated cone and a turned cube with `textures/uv_grid.ppm`, and a turned glass box |
-| `torture_test.ray` | | Everything at once, at 1024×768: the teapot (polished marble, the Utah teapot's own 32 Bezier patches traced exactly) among a mirror sphere, a frosted glass sphere, a textured sphere, a solid-checker column, an open brushed and hammered gold tube, a hammered cone, a textured truncated cone, a glass cube with green swirls inside (its `attenuationColor` a `marble` texture), a brick box (a PNG texture with a PNG normal map), a textured triangle, a flint glass prism that splits what is seen through it into colors, and a die with drilled pips (both csgs), a gold torus (the `metal` material) standing on its rim, a purple cluster of four metaballs (a `blob`) behind the mirror sphere, the word "RAY" in beveled red letters (Lato Bold) standing on top of the mirror frame, on a reflective checkered floor before a mirror wall frosted in patches (its `roughness` a `cells` texture) in a wooden frame whose grain is bumped (the `pine` preset, turned along the frame), a malachite cone (a preset), lit by a sphere light, a point light, a rectangle light, a soft-edged spot light on the teapot with a `fresnel` beam that throws a dappled `caustics` pattern (its `filter`) and a low sun with an angle whose `intensity` is a `noise` texture, so cloud shadows lie across the floor, under the HDR sky `textures/sky.hdr` (turned so its sun is over the key light), which shows in the mirrors and glass and lights the diffuse surfaces, through the double Gauss stopped down to f/8 (200 mm a unit, focused at 18, so everything from the front row to the mirror is sharp) with a 5×5 stratified sampler (25 rays a pixel, each traced at four single wavelengths: spectral dispersion), each sample clamped at 1.5, with one bounce of indirect light (one ray a sample aimed at each of the two objects within 4 units that fill the most of the view) and a light haze that thins with height, so the far floor and the horizon fade into it (it scatters no light: halos cost too much render time here, and `glow_test.ray` shows them), a cyan `neon` wave over the mirror frame (intensity 8, with no red in its color so its core stays cyan instead of clipping to white), whose light washes the pale frame behind it, and a glowing box lantern on the checker column (both lights, a shadow ray each) and a touch of `bloom`, with `"weighted"` light sampling: two of its seven lights picked at each shaded point, and texture filtering (`textureFiltering`), so the floor's checks fade evenly toward the horizon |
+| `torture_test.ray` | | Everything at once, at 1024×768: the teapot (polished marble, the Utah teapot's own 32 Bezier patches traced exactly) among a mirror sphere, a frosted glass sphere, a textured sphere, a solid-checker column, an open brushed and hammered gold tube, a hammered cone, a textured truncated cone, a glass cube with green swirls inside (its `attenuationColor` a `marble` texture), a brick box (a PNG texture with a PNG normal map), a textured triangle, a flint glass prism that splits what is seen through it into colors, and a die with drilled pips (both csgs), a gold torus (the `metal` material) standing on its rim, a purple cluster of four metaballs (a `blob`) behind the mirror sphere, the word "RAY" in beveled red letters (Lato Bold) standing on top of the mirror frame, on a reflective checkered floor before a mirror wall frosted in patches (its `roughness` a `cells` texture) in a wooden frame whose grain is bumped (the `pine` preset, turned along the frame), a malachite cone (a preset), lit by a sphere light, a point light, a rectangle light, a soft-edged spot light on the teapot with a `fresnel` beam that throws a dappled `caustics` pattern (its `filter`) and a low sun with an angle whose `intensity` is a `noise` texture, so cloud shadows lie across the floor, under the HDR sky `textures/sky.hdr` (turned so its sun is over the key light), which shows in the mirrors and glass and lights the diffuse surfaces, through the double Gauss stopped down to f/8 (200 mm a unit, focused at 18, so everything from the front row to the mirror is sharp) with a 5×5 stratified sampler (25 rays a pixel, each traced at four single wavelengths: spectral dispersion), each sample clamped at 1.5, with one bounce of indirect light (one ray a sample aimed at each of the two objects within 4 units that fill the most of the view) and a light haze that thins with height, so the far floor and the horizon fade into it (it scatters no light: halos cost too much render time here, and `glow_test.ray` shows them), a cyan `neon` wave over the mirror frame (intensity 8, with no red in its color so its core stays cyan instead of clipping to white), whose light washes the pale frame behind it, and a glowing box lantern on the checker column (both lights, a shadow ray each) and a touch of `bloom`, with `"weighted"` light sampling: two of its seven lights picked at each shaded point, and texture filtering (`textureFiltering`), so the floor's checks fade evenly toward the horizon, and a red-and-white checkered ball rolling to the right in front of the gold torus while the shutter is open (a `moving` sphere that moves and turns), so it streaks |
 | `solid_textures_test.ray` | | Solid textures and absorbing glass: a white marble sphere, a green marble cube, a wooden log and a wooden floor before a granite wall, three green glass slabs 0.15, 0.5 and 1.2 thick (the thicker, the darker), and an amber glass ball |
 | `bump_test.ray` | | Bump and normal maps, and PNG textures: a brick wall (a PNG color texture and an interlaced PNG normal map) lit from the side, a hammered copper ball and an orange-peel ball (`noise` height maps), a box embossed with bricks by a 16-bit grayscale PNG height map, and a wood floor bumped by its own grain, with a 3×3 stratified sampler |
 | `lights_test.ray` | | Spot and directional lights: a warm spot with a hard edge on a box, a white spot with a soft edge on a ball, a blue spot with a soft edge that is also a disc (`radius`), so the cone's shadows are soft, and a dim low sun with an angle of 4°, whose shadows blur the farther they fall, with a 4×4 stratified sampler |
@@ -112,6 +113,7 @@ places.
 | `indirect` | none (off) | Light bounced between surfaces, below |
 | `lightSampling` | none (`"all"`) | Which lights each shaded point is lit from, below |
 | `textureFiltering` | `false` | Whether `checker` and `image` textures average over each ray's footprint, below |
+| `passes` | `false` | Whether each tile also gathers every pixel's albedo, normal and depth (the layers of an OpenEXR file; `raythrower --exr` turns it on for its render, so a scene seldom needs it). Changes nothing in the image |
 | `reserved1997` | | Settings the 1997 code defined but never implemented (anti-aliasing, caustics, focal blur, haze, and so on), kept so nothing is lost. Only the ones that differ from their defaults are written. The tracer ignores them. |
 
 **`settings.indirect`**: light bounced between surfaces, a "poor man's radiosity": colors bleed
@@ -258,6 +260,7 @@ light, so `depth` can keep it to the camera's rays (`1`) and those a mirror or g
 | `colorModel` | `"clip"` | How pixel colors become bytes: `"clip"` (clip at 1, as in 1997), `"gamma"`, `"srgb"`, `"reinhard"`, `"hdr"`, or `"film"` (a Kodak film stock, below) |
 | `dispersion` | `"rgb"` | How white light splits where it disperses (glass with an `abbe` number, a chromatic lens): `"rgb"`, into red, green and blue rays, or `"spectral"`, into four single wavelengths weighed by the CIE color matching functions, which smear into a continuous rainbow over a pixel's samples (see Dispersion, below). Scenes without dispersion render the same either way |
 | `bloom` | none (off) | The brightest light spread into a soft glow round it, as in a lens or the eye: `{ "strength": 0.1, "radius": 0.02, "threshold": 1 }`. What any channel has above `threshold` (default `1`, the brightest the screen shows) is spread by `strength` (required, 0 to 1; 0 is off) of it over two Gaussians, a narrow one `radius` (default `0.02`, more than 0 and at most 0.1) of the image's width across and a wide one four times that; the rest stays where it was, so no light is lost. Applied to the whole image once it is traced, before the color model |
+| `move` | `[0, 0, 0]` | How far the camera moves while the shutter is open, for motion blur: `position` is where it is when the shutter opens, and each camera sample is traced from where it is at its time in the shutter, looking the same way. Everything else in the scene stays where it is, so the whole picture streaks. See Motion blur, below |
 | `clamp` | `0` (off) | The brightest any one sample's red, green or blue may be before the sampler averages it in. A rare ray that finds a light through rough glass, off a rough mirror or from an area light can be far brighter than its pixel's other rays and show as a lone bright speck (a "firefly"); a clamp of 1.5 to 2 removes them, at the cost of a little of the brightest highlights. Can't be negative |
 
 A sampler or color model is a name, or an object with a `type` and its settings:
@@ -588,6 +591,38 @@ is turned inside out where it is subtracted.
 { "type": "csg", "operation": "difference", "childMaterials": true, "objects": [
     { "type": "box", "center": [0, 0.5, 0], "size": 1, "materials": [ { "type": "diffuse", "color": [1, 1, 1] } ] },
     { "type": "sphere", "center": [0, 1.03, 0], "radius": 0.09, "materials": [ { "type": "diffuse", "color": [0, 0, 0] } ] } ] }
+```
+
+**Motion blur.** Each camera sample is traced at one time in the shutter, from 0 when it opens
+to 1 when it closes (since 2026-alpha-0.26). A pixel's samples spread over the shutter in equal
+shares, one each, in an order shuffled for the pixel, so the time has nothing to do with where in
+the pixel a sample falls (a sampler that doesn't number its samples, such as `"none"`, takes a
+time hashed from the sample instead). Every ray made from a camera ray (reflections, refractions,
+shadows, bounced light) is traced at the same time, so shadows and reflections streak along. A
+camera `move`s (above); objects move inside a `moving` object:
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `objects` | (required) | The objects that move, written as in the scene's own list: any but lights and meshes (spheres, boxes, planes, cylinders, cones, triangles, csgs, every shape with a `center` and `rotation` such as tori, discs, lathes, patches, blobs and fractals, and other `moving` objects). A mesh (and `text`, `extrusion`, `sweep` and `neon`) can't move yet |
+| `move` | `[0, 0, 0]` | How far they move while the shutter is open. Where the scene gives them is where they are when it opens |
+| `turn` | `[0, 0, 0]` | How far they turn while it is open: degrees about x, then y, then z, as a box's `rotation`, about `pivot`, before they move. The angles grow evenly with time, so a turn about one axis spins at a steady rate (a ball of radius r rolling a distance d along x turns `-d / r` radians about z) |
+| `pivot` | the middle of their bounds | The point they turn about |
+| `steps` | `32` | How many places they are put in over the shutter, from 1 to 1024 |
+
+The objects are copied `steps` times, each copy placed where they are at the middle of its share
+of the shutter, and a ray meets the copies for its time. Each copy is a real object where it is,
+so it shades, casts shadows and reflects exactly as one standing still would, and its textures
+move and turn with it (a sphere's surface coordinates don't turn, so an image on a turning sphere
+stays put while its solid textures turn). More steps make a long streak smoother and take more
+memory. A glowing object inside a `moving` one shows its glow but doesn't light the scene. Motion
+blur needs several samples a pixel to look smooth; with one, a moving object is a scatter of
+specks. Scenes where nothing moves render exactly as before.
+
+```json
+{ "type": "moving", "move": [1.2, 0, 0], "turn": [0, 0, -115], "objects": [
+    { "type": "sphere", "center": [-0.6, 0.6, 3], "radius": 0.6,
+      "materials": [ { "type": "diffuse", "color": [1, 1, 1],
+                       "texture": { "type": "checker", "colors": [ [0.1, 0.2, 0.8], [0.95, 0.95, 0.9] ], "size": 0.3, "solid": true } } ] } ] }
 ```
 
 **Model files.** A mesh can take its triangles from a `file`, relative to the scene file as
@@ -1013,7 +1048,8 @@ same image, and networked engines give exactly the same as threads.
   `materialMap`, the `faceColors` texture's `sample` and `lensElements`' `fanOpacity`
   (2026-alpha-0.21.3), and the `glow` material, the `neon` object, the haze's `scatter`,
   `anisotropy`, `steps` and `depth` and the camera's `bloom` (2026-alpha-0.22), and the settings'
-  `lightSampling` (2026-alpha-0.23), and the settings' `textureFiltering` (2026-alpha-0.25).
+  `lightSampling` (2026-alpha-0.23), and the settings' `textureFiltering` (2026-alpha-0.25), and
+  the `moving` object, the camera's `move` and the settings' `passes` (2026-alpha-0.26).
 
 `renders/` holds output files from 1997. `scan_test.raw` there is a partial trace from that time
 (a few scan lines over black), not a reference image.

@@ -9,7 +9,12 @@
 *   - Radiance HDR (.hdr, RGBE): the linear colors, unclipped, as        *
 *     floating point with a shared exponent: high dynamic range.         *
 *                                                                        *
-*   Both take pixels row by row from the top left, red, green, blue.     *
+*   - OpenEXR (.exr): the linear colors as 32-bit floats (R, G, B), and, *
+*     when given, the passes as layers beside them: albedo (albedo.R, G, *
+*     B), normal (normal.X, Y, Z) and depth (depth.Z). Scanlines, ZIP    *
+*     compressed sixteen at a time with the same deflate encoder.        *
+*                                                                        *
+*   They take pixels row by row from the top left, red, green, blue.     *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -32,6 +37,14 @@ class CImageExport
         static BOOL     WritePng( const std::string &strFile, int nWidth, int nHeight, const std::vector<BYTE> &anPixels );
             /// Writes linear RGB colors as a Radiance HDR file.
         static BOOL     WriteHdr( const std::string &strFile, int nWidth, int nHeight, const std::vector<float> &anPixels );
+
+            /// Writes linear RGB colors as an OpenEXR file, with the passes
+            /// (seven values a pixel, see Passes.h) as layers if anPasses
+            /// isn't empty.
+        static BOOL     WriteExr( const std::string &strFile, int nWidth, int nHeight, const std::vector<float> &anPixels,
+                                  const std::vector<float> &anPasses );
+        static std::vector<BYTE> EncodeExr( int nWidth, int nHeight, const std::vector<float> &anPixels,
+                                            const std::vector<float> &anPasses );
 
             /// The PNG file's bytes, and the zlib stream inside it (for tests).
         static std::vector<BYTE> EncodePng( int nWidth, int nHeight, const std::vector<BYTE> &anPixels );

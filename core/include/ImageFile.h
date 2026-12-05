@@ -14,6 +14,7 @@ class CImageFile
         DWORD       m_nHeight;
         FILE       *m_pFile;
         std::vector<float>  m_anLinear;     // linear colors, if KeepLinear was called
+        std::vector<float>  m_anPasses;     // albedo, normal and depth for each pixel, if KeepPasses was called
         std::vector<BYTE>   m_abMemory;     // red, green, blue for each pixel, for an image kept in memory
     public:
                     CImageFile( LPCSTR strFilename, int nWidth, int nHeight, BOOL bRead );
@@ -35,6 +36,14 @@ class CImageFile
         BOOL        PutLinear( int nX, int nY, const CColor &oColor );
             // Red, green and blue for each pixel, row by row from the top left.
         const std::vector<float> &GetLinear( void ) const { return m_anLinear; }
+            // Keep every pixel's passes too (albedo red, green and blue,
+            // normal x, y and z, depth: seven values; see Passes.h), for an
+            // OpenEXR file.
+        void        KeepPasses( void ) { m_anPasses.assign( (size_t)m_nWidth * (size_t)m_nHeight * 7, 0.0f ); }
+        BOOL        KeepsPasses( void ) const { return m_anPasses.empty() ? FALSE : TRUE; }
+        BOOL        PutPasses( int nX, int nY, const double *anValues );
+            // Seven values for each pixel, row by row from the top left.
+        const std::vector<float> &GetPasses( void ) const { return m_anPasses; }
             // The bytes of an image kept in memory, red, green and blue for
             // each pixel, row by row from the top left (empty for a file).
         const std::vector<BYTE> &GetMemory( void ) const { return m_abMemory; }

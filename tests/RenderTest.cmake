@@ -3,7 +3,7 @@
 #   cmake -DRAYTHROWER=... -DCOMPARE=... -DSCENE=... -DOUTPUT=...
 #         [-DREFERENCE=...] [-DMODE=threads|network] [-DEXACT_WITH=...]
 #         [-DSELF_CHECK=ON] [-DAA=<sampler>] [-DCOLOR=<color model>]
-#         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>]
+#         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>] [-DEXR=ON]
 #         -P RenderTest.cmake
 #
 # MODE network renders with rayengine processes over TCP. EXACT_WITH names
@@ -11,7 +11,9 @@
 # scene with threads first, with the same options, and makes that the one to
 # match. AA and COLOR pick the sampler and color model instead of the
 # scene's; TILE the size of the tiles the tasks ask for. STATS_JSON has the
-# render write its ray counts there (raythrower --stats-json).
+# render write its ray counts there (raythrower --stats-json). EXR has each
+# render also write an OpenEXR file with its passes (raythrower --exr) beside
+# its image, and with EXACT_WITH the two files must match byte for byte too.
 
 if(NOT MODE)
     set(MODE threads)
@@ -37,7 +39,12 @@ if(STATS_JSON)
 endif()
 
 function(run_raythrower output)
-    execute_process(COMMAND "${RAYTHROWER}" ${COMMON_ARGS} -o "${output}" ${ARGN}
+    set(exr_args)
+    if(EXR)
+        string(REGEX REPLACE "\\.raw$" ".exr" exr_file "${output}")
+        set(exr_args --exr "${exr_file}")
+    endif()
+    execute_process(COMMAND "${RAYTHROWER}" ${COMMON_ARGS} -o "${output}" ${exr_args} ${ARGN}
                     RESULT_VARIABLE RESULT
                     OUTPUT_VARIABLE STDOUT
                     ERROR_VARIABLE  STDERR
@@ -73,5 +80,15 @@ if(EXACT_WITH)
     execute_process(COMMAND "${COMPARE}" "${OUTPUT}" "${EXACT_WITH}" --exact RESULT_VARIABLE RESULT)
     if(NOT RESULT EQUAL 0)
         message(FATAL_ERROR "The render is not identical to ${EXACT_WITH}")
+    endif()
+endif()
+
+if(EXR AND EXACT_WITH)
+    string(REGEX REPLACE "\\.raw$" ".exr" exr_out "${OUTPUT}")
+    string(REGEX REPLACE "\\.raw$" ".exr" exr_with "${EXACT_WITH}")
+    file(SHA256 "${exr_out}" exr_out_hash)
+    file(SHA256 "${exr_with}" exr_with_hash)
+    if(NOT exr_out_hash STREQUAL exr_with_hash)
+        message(FATAL_ERROR "The OpenEXR file is not identical to ${exr_with}")
     endif()
 endif()

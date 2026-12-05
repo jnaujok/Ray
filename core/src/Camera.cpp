@@ -45,6 +45,7 @@ CCamera::CCamera( const CCamera &oSource )
     m_oPosition = oSource.m_oPosition;
     m_oPointAt = oSource.m_oPointAt;
     m_oUp = oSource.m_oUp;
+    m_oMove = oSource.m_oMove;
     m_nVerticalAngle = oSource.m_nVerticalAngle;
     m_nHorizontalAngle = oSource.m_nHorizontalAngle;
     m_nAspectRatio = oSource.m_nAspectRatio;
@@ -64,6 +65,7 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_oPosition = oSource.m_oPosition;
     m_oPointAt = oSource.m_oPointAt;
     m_oUp = oSource.m_oUp;
+    m_oMove = oSource.m_oMove;
     m_nVerticalAngle = oSource.m_nVerticalAngle;
     m_nHorizontalAngle = oSource.m_nHorizontalAngle;
     m_nAspectRatio = oSource.m_nAspectRatio;
@@ -383,6 +385,8 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
     RayJson::PutVector( oNode, "position", m_oPosition );
     RayJson::PutVector( oNode, "lookAt", m_oPointAt );
     RayJson::PutVector( oNode, "up", m_oUp );
+    if ( Moves() )
+        RayJson::PutVector( oNode, "move", m_oMove );
     RayJson::PutAngle( oNode, "verticalAngle", m_nVerticalAngle );
     RayJson::PutAngle( oNode, "horizontalAngle", m_nHorizontalAngle );
     RayJson::PutNumber( oNode, "aspectRatio", m_nAspectRatio );
@@ -414,7 +418,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "position", "lookAt", "up", "verticalAngle",
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
-                                              "body", "reseau", "projection", "bloom", NULL };
+                                              "body", "reseau", "projection", "bloom", "move", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -428,6 +432,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetVector( oNode, "position", m_oPosition, TRUE ) ||
          ! RayJson::GetVector( oNode, "lookAt", m_oPointAt, TRUE ) ||
          ! RayJson::GetVector( oNode, "up", m_oUp, FALSE ) ||
+         ! RayJson::GetVector( oNode, "move", m_oMove, FALSE ) ||
          ! RayJson::GetAngle( oNode, "verticalAngle", m_nVerticalAngle, FALSE ) ||
          ! RayJson::GetAngle( oNode, "horizontalAngle", m_nHorizontalAngle, FALSE ) ||
          ! RayJson::GetNumber( oNode, "aspectRatio", m_nAspectRatio, FALSE ) )

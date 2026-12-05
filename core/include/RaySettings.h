@@ -132,6 +132,11 @@ class CSettings
             // surface a ray's footprint covers ("textureFiltering"; off by
             // default), so fine patterns don't alias in the distance.
         BOOL            m_bTextureFiltering;
+            // Whether each tile also gathers, for every pixel, the albedo,
+            // normal and depth of what its camera rays first meet ("passes";
+            // off by default; raythrower --exr turns it on), averaged over
+            // the pixel's samples: the layers an OpenEXR file carries.
+        BOOL            m_bPasses;
 
     public:
         enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
@@ -140,6 +145,8 @@ class CSettings
         void            SetLightPicks( int nPicks ) { m_nLightPicks = nPicks; }
         BOOL            GetTextureFiltering( void ) const { return m_bTextureFiltering; }
         void            SetTextureFiltering( BOOL bFilter ) { m_bTextureFiltering = bFilter; }
+        BOOL            GetPasses( void ) const { return m_bPasses; }
+        void            SetPasses( BOOL bPasses ) { m_bPasses = bPasses; }
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
         int             GetIndirectObjects( void ) const { return m_nIndirectObjects; }
         void            SetIndirectMethod( int nMethod, int nObjects ) { m_nIndirectMethod = nMethod; m_nIndirectObjects = nObjects; }

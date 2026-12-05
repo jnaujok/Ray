@@ -560,14 +560,17 @@ set(RAY_NETWORK_SIZE 96x72)
 set(RAY_NETWORK_TILE 16)
 set(ray_network_port 27997)
 
-# ray_network_test(<name> <scene file> [AA <sampler>] [LABELS <labels>])
+# ray_network_test(<name> <scene file> [AA <sampler>] [LABELS <labels>] [EXR])
 function(ray_network_test name scene)
-    cmake_parse_arguments(NET "" "AA;LABELS" "" ${ARGN})
+    cmake_parse_arguments(NET "EXR" "AA;LABELS" "" ${ARGN})
     math(EXPR port "${ray_network_port} + 1")
     set(ray_network_port ${port} PARENT_SCOPE)
     set(aa_arg "")
     if(NET_AA)
         set(aa_arg "-DAA=${NET_AA}")
+    endif()
+    if(NET_EXR)
+        list(APPEND aa_arg "-DEXR=ON")
     endif()
     add_test(NAME network_${name}
              COMMAND ${CMAKE_COMMAND}
@@ -623,8 +626,9 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # layouts, Zstandard- and gzip-compressed; and textures from JPEG and WebP
 # files beside their PNG original; and a lens built as glass with its ray
 # fans (lensElements); and checker and image textures filtered over each ray's
-# footprint (textureFiltering), with one ray a pixel so aliasing would show.
-foreach(scene IN ITEMS blend images lens_cutaway filtering)
+# footprint (textureFiltering), with one ray a pixel so aliasing would show;
+# and objects that move and turn over the shutter (motion blur).
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -643,9 +647,14 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
+
+# The passes an OpenEXR file carries (albedo, normal, depth) come back from
+# networked engines with their tiles, exactly as threads make them.
+ray_network_test(exr_motion ${PROJECT_SOURCE_DIR}/scenes/motion_test.ray EXR)
+ray_network_test(exr_materials ${PROJECT_SOURCE_DIR}/scenes/materials_test.ray EXR)
 
 # PNG and Radiance HDR output, checked with Python's own zlib.
 find_package(Python3 COMPONENTS Interpreter)

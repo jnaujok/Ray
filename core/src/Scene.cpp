@@ -13,6 +13,7 @@
 
 #include "RaySettings.h"
 #include "Scene.h"
+#include <string.h>
 #include "Sampling.h"
 
 #include <algorithm>
@@ -507,6 +508,18 @@ const std::vector<int> &CScene::GetGlowing( void )
     if ( ! m_bTreeBuilt )
         BuildTree();
     return m_anGlowing;
+}
+
+BOOL CScene::HasMotion( void )
+{
+    if ( GetCamera().Moves() )
+        return TRUE;
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        if ( strcmp( m_oObjects[ nIndex ]->ClassType(), "CMoving" ) == 0 )
+            return TRUE;
+    }
+    return FALSE;
 }
 
 CColor CScene::GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit )
