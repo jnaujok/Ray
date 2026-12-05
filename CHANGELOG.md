@@ -10,6 +10,13 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The roadmap** adds 2026-alpha-0.27.1: a time limit on each tile and a heartbeat between the
+  master and its engines, so an engine that hangs without closing its connection can't stall a
+  render. It explains why this beats moving the work queue to a message broker such as NATS. The
+  release gallery's "Coming releases" list has it too.
+
 ## [2026-alpha-0.25] - 2026-12-02
 
 Textures stop aliasing in the distance, and what a change costs in rays shows before it merges.

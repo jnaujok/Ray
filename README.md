@@ -925,7 +925,7 @@ lights that can't add anything, and weighted light sampling, which halves the to
 gathers from, and a lathe root finder that stops early.
 2026-alpha-0.25 filters checker and image textures over each ray's footprint, with mipmaps, so they
 no longer alias in the distance, and checks each change's ray counts against the last release's.
-Next, 0.26 to 0.34 take up the rest of the plan, two items a release; see the [roadmap](docs/roadmap.md).
+Next, 0.26 to 0.34 take up the rest of the plan, two items a release, with 0.27.1 adding tile time limits and a heartbeat so a hung engine can't stall a render; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 
