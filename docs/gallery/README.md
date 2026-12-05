@@ -691,6 +691,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 |---|---|---|
 | alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |
 | alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |
+| alpha 0.27.1 | A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render | Planned |
 | alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
 | alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |

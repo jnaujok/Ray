@@ -72,6 +72,23 @@ test.*
 2. **Checkpoint and resume long renders.** Save finished tiles, so an hour-long torture render
    survives a crash or a restart. *M.*
 
+## 2026-alpha-0.27.1: engines that hang
+
+A point release on 0.27, since it makes long renders survive trouble too. Today the master learns
+an engine is gone only when its connection closes. An engine that hangs, or a machine that drops
+off the network, without closing its socket keeps its tile forever, and the render never finishes.
+A message broker such as NATS JetStream would redeliver such a tile, but it would add a server to
+run and a new C dependency, and the master would still hold the image; these two changes give the
+same result on the direct connection:
+
+1. **A time limit on each tile.** A tile whose pixels don't come back in time (a generous multiple
+   of how long tiles have been taking) goes to another engine; the master already ignores pixels
+   for a tile it no longer expects from that engine. *S, images unchanged.*
+2. **A heartbeat.** TCP keepalive, or a small message both ways when the line is quiet, so the
+   master drops an engine that stops answering and hands its tiles to the others. *S, images
+   unchanged;* a new message bumps `RAY_WIRE_VERSION`. Test it in `engine_churn` with an engine
+   that stops without disconnecting.
+
 ## 2026-alpha-0.28: layered materials and glTF materials
 
 1. **Layered materials: clear coat, sheen and thin-film iridescence.** Car paint, velvet, soap
