@@ -109,6 +109,9 @@ class CScene
             /// objects (a glow material with samples, and bounds), in scene
             /// order.
         const std::vector<int> &GetGlowing( void );
+            /// Whether anything moves while the shutter is open (motion
+            /// blur): the camera, or a moving object.
+        BOOL                HasMotion( void );
             /// What the surface of pObject glows at oHit, seen along oRay:
             /// its glowing materials alone, unlit (0 if it has none).
         CColor              GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit );

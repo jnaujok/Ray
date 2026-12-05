@@ -19,6 +19,7 @@ class CPlane : public CObjects
 
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL        PlaneOf( CVector &oPoint, CVector &oNormal ) { oPoint = m_oPosition; oNormal = m_oNormal; return TRUE; }
+        virtual BOOL        Place( const SPlacement &oPlace );
             // Distances from the plane's position along two axes across it,
             // in scene units: on a floor, u along +x and v along +z; on a
             // wall facing -z, u along +x and v up.

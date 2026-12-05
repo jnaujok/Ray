@@ -10,8 +10,96 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.26] - 2026-12-05
+
+Things move while the shutter is open, and images come out with the passes a denoiser reads. Each
+camera sample is now traced at its own time in the shutter, a pixel's samples spread over it in
+equal shares; the camera can `move` over that time, and a new `moving` object holds objects that
+move and turn, so a rolling ball streaks and its shadow streaks with it. `--exr` writes an OpenEXR
+file of the linear colors with albedo, normal and depth layers, which networked engines send back
+with their tiles exactly as threads make them. Scenes where nothing moves render byte for byte as
+before, and every reference render but the torture test's is unchanged. The torture test gains a
+red-and-white ball rolling in front of the gold torus. Its full-size image took 14,876
+CPU-seconds (18 minutes 14 seconds on 16 tasks of the shared 16-core machine, at a load of 5 to 20) and
+cast 1.86 billion rays, against 15,023 CPU-seconds and 1.84 billion rays for 0.25.
+
+![The full-size torture test at 0.25 and 0.26](docs/images/changelog/torture-motion-blur-full.png)
+
+A part of the full-size image at full size: the ball rolling to the right in front of the gold
+torus, streaked by its motion, its checks smeared along its path and turning as it rolls.
+
+![The torture test's reference render at 0.25 and 0.26](docs/images/changelog/torture-motion-blur.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size. Look in front of the
+gold torus, where the ball is a pink streak. Everything else is the same picture, its speckle
+moved a little where bounce and reflection rays now find the ball.
+
+![The full-size torture test's passes](docs/images/changelog/torture-passes.png)
+
+The full-size torture test's OpenEXR file, its four layers at half size: the colors, the albedo
+(each surface's own color, before light), the normal (x, y and z as red, green and blue, from -1
+to 1) and the depth (nearer is lighter; the sky has none).
+
+### Added
+
+- **Motion blur.** Each camera sample is traced at a time in the shutter, 0 when it opens and 1
+  when it closes (`CRay::ShutterTime`): a pixel's numbered samples take one each of as many equal
+  shares of the shutter, in an order shuffled for the pixel, so the time has nothing to do with
+  where a sample falls in its pixel or its wavelength; a sampler that doesn't number its samples
+  takes a time hashed from the sample. The tile tracer sets the time for its thread
+  (`RayMotion::Time`) before it traces a sample, so every ray made from it (reflections,
+  refractions, shadows, bounced light, haze) is traced at the same time, on threads and engines
+  alike. A scene where nothing moves traces every ray at time 0, as before.
+- **A moving camera** (`move` in the camera): how far it moves over the shutter. Each camera ray
+  starts from where the camera is at its time, looking the same way.
+- **Moving objects** (`moving`): `objects` that `move` and `turn` (degrees about x, then y, then
+  z) about a `pivot` (the middle of their bounds unless given) over the shutter, where the scene
+  gives them being where they are when it opens. The objects are copied `steps` times (32 unless
+  given, up to 1024), each copy placed where they are at the middle of its share of the shutter,
+  and a ray meets the copies for its time. Each copy is a real object where it is (a new
+  `CObjects::Place` moves spheres, boxes, planes, cylinders, cones, triangles, csgs, every shape
+  worked out in a frame of its own, and moving objects themselves), so it shades, casts shadows,
+  reflects and refracts exactly as one standing still; its textures move and turn with it (its
+  texture frame moves). Meshes (with text, extrusions, sweeps and neon) and lights can't move yet,
+  and a glowing object inside a `moving` one doesn't light the scene. `ray-editor` draws the
+  objects where they are when the shutter opens. `scenes/README.md` describes both.
+- **OpenEXR output** (`raythrower --exr <file>`, `CImageExport::WriteExr`): the linear colors as
+  32-bit float `R`, `G` and `B`, and the layers `albedo.R`, `.G`, `.B`, `normal.X`, `.Y`, `.Z` and
+  `depth.Z`, in one scanline part, ZIP compressed sixteen lines at a time with Ray's own deflate
+  encoder (a block that doesn't shrink is kept as it is). OpenEXR 3.1 (through ImageMagick) and
+  ffmpeg read it, matching the PNG.
+- **Passes** (`settings.passes`, which `--exr` turns on for its render): every camera sample's
+  first surface records its albedo (each material's color, `CMaterial::AlbedoAt`, by its influence:
+  diffuse, mirror, glass, metal and regolith; 0 for what only glows or adds a highlight), its
+  shading normal (after any bump map) and its distance from the camera, in `CObjects::BaseShade`.
+  Each tile averages them over its pixels' samples in fixed point (so a different split of the
+  image can't change them), albedo and normal over all samples (0 where a sample met nothing) and
+  depth over those that met a surface (1e10 where none did), and sends them after its colors.
+- **A motion test** (`scenes/motion_test.ray`, `render_motion`, `roundtrip_motion_test` and
+  `network_motion`): a red ball sliding, a blue checkered ball rolling (its solid checks turning
+  with it) and a yellow bar spinning about its middle, each with its shadow, at 16 rays a pixel.
+  Its reference is in the README's expected output.
+
+  ![The motion test standing still and moving](docs/images/changelog/motion-test.png)
+
+  The motion test at twice its size, with nothing moving (left) and with the motion (right).
+- **The torture test has a rolling ball** (a `moving` sphere that moves 0.6 and turns 98 degrees,
+  so it rolls). Its `render_torture` reference and README preview are regenerated
+  (`tests/reference/renders.tar.gz`, `torture_test.raw` and the new `motion_test.raw` only; every
+  other reference is byte for byte the same). Its ray counts at 160×120 grew 0.16% against 0.25, and
+  `tests/reference/torture_ray_counts.json` now holds 0.26's.
+- **Tests:** `format_test` checks placements, moving objects' steps, bounds, saving and errors, the
+  textures moving with them, the spread of a pixel's shutter times, a moving camera, the OpenEXR
+  file read back value for value and the passes of a traced tile. `network_exr_motion` and
+  `network_exr_materials` render with threads and with engines and need the OpenEXR files byte for
+  byte the same. `image_output` checks the OpenEXR file against the raw image with
+  `tools/check_image.py --exr`, which reads it with Python's own zlib.
+
 ### Changed
 
+- **The wire** (`RAY_WIRE_VERSION` 8): with the scene's `passes` on, a tile's pixels message carries
+  seven more doubles a pixel, its passes, after its colors.
+- **The roadmap** marks 0.26 done, and the release gallery has 0.26.
 - **The roadmap** adds 2026-alpha-0.27.1: a time limit on each tile and a heartbeat between the
   master and its engines, so an engine that hangs without closing its connection can't stall a
   render. It explains why this beats moving the work queue to a message broker such as NATS. The

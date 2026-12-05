@@ -26,6 +26,10 @@ class CCamera : public CObjects
         CVector     m_oPosition;
         CVector     m_oPointAt;
         CVector     m_oUp;
+            // How far the camera moves while the shutter is open (motion
+            // blur): a ray at shutter time t (0 to 1) starts m_oMove * t
+            // from where it would. Zero for a camera that stands still.
+        CVector     m_oMove;
         FLT         m_nVerticalAngle;
         FLT         m_nHorizontalAngle;
         FLT         m_nAspectRatio;
@@ -111,6 +115,11 @@ class CCamera : public CObjects
         FLT         GetVerticalAngle( void ) { return m_nVerticalAngle; }
         CVector     GetPosition( void ) { return m_oPosition; }
         CVector     PointAt( void ) { return m_oPointAt; }
+            /// How far the camera moves over the shutter ("move"), and
+            /// whether it moves at all.
+        const CVector &GetMove( void ) const { return m_oMove; }
+        void        SetMove( const CVector &oMove ) { m_oMove = oMove; }
+        BOOL        Moves( void ) const { CVector o( m_oMove ); return ( o.GetX() != 0.0 || o.GetY() != 0.0 || o.GetZ() != 0.0 ) ? TRUE : FALSE; }
 
         DYNAMIC_OBJECTS( CCamera );
 

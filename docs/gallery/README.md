@@ -36,8 +36,31 @@ Pages).
 | alpha 0.23 | <img src="images/a0.23-torture.jpg" width="320" alt="Torture test at 0.23"> | The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds. |
 | alpha 0.24 | <img src="images/a0.24-torture.jpg" width="320" alt="Torture test at 0.24"> | The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner. |
 | alpha 0.25 | <img src="images/a0.25-torture.jpg" width="320" alt="Torture test at 0.25"> | Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24. |
+| alpha 0.26 | <img src="images/a0.26-torture.jpg" width="320" alt="Torture test at 0.26"> | Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers. |
 
 ## Releases, newest first
+
+### alpha 0.26 (2026-12-05)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.26) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.26/CHANGELOG.md)
+
+Things move while the shutter is open, and images come out with the passes a denoiser reads. Each camera sample is traced at its own time in the shutter, a pixel's samples spread over it evenly; the camera can move, and a new moving object holds objects that move and turn, copied at evenly spaced times so shading, shadows and textures stay exact. raythrower --exr writes an OpenEXR file of the linear colors with albedo, normal and depth layers, which networked engines send back exactly as threads make them. Scenes where nothing moves render byte for byte as before. The torture test gains a rolling ball; its full-size image took 14,876 CPU-seconds and 1.86 billion rays, against 15,023 and 1.84 billion for 0.25.
+
+<img src="../images/changelog/motion-test.png" width="720" alt="The motion test">
+
+**The motion test.** Standing still and moving over the shutter: a sliding ball, a rolling checkered ball and a spinning bar, each streaked with its shadow.
+
+<img src="../images/changelog/torture-motion-blur-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** Part of the full-size image at 0.25 and 0.26: the new ball rolls in front of the gold torus. 14,876 CPU-seconds.
+
+<img src="../images/changelog/torture-passes.png" width="720" alt="The OpenEXR passes">
+
+**The OpenEXR passes.** The full-size torture test's OpenEXR layers at half size: colors, albedo, normal and depth.
+
+<img src="../images/changelog/torture-motion-blur.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.25 and 0.26: a pink streak in front of the gold torus.
 
 ### alpha 0.25 (2026-12-02)
 
@@ -689,7 +712,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.26 | Motion blur, and OpenEXR output with albedo, normal and depth passes | Planned |
 | alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |
 | alpha 0.27.1 | A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render | Planned |
 | alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |

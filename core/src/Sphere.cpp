@@ -12,6 +12,7 @@
 #include "Sphere.h"
 #include "Light.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 #include <math.h>
 
@@ -226,5 +227,12 @@ BOOL CSphere::SurfaceNormal( CVector &oPoint, CVector &oNormal )
         // As Shade works it out.
     oNormal = oPoint - m_oCenter;
     oNormal.Normalize();
+    return TRUE;
+}
+
+BOOL CSphere::Place( const SPlacement &oPlace )
+{
+    m_oCenter = oPlace.Point( m_oCenter );
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }

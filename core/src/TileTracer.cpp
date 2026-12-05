@@ -16,6 +16,18 @@
 #include "Lens.h"
 #include "Sampling.h"
 #include "Spectrum.h"
+#include "Motion.h"
+#include "Passes.h"
+
+#include <math.h>
+
+namespace
+{
+        // The fixed point the passes are summed in: albedo and normals (no
+        // more than 1 across) to 2^-40, depth to 2^-24.
+    const double    PASS_SCALE = 1099511627776.0;
+    const double    DEPTH_SCALE = 16777216.0;
+}
 
 CTileTracer::CTileTracer( void ) :
     m_pColors( NULL )
@@ -31,6 +43,19 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     CRay            oRay;
     long long       nRays = 0;
     CRayCounts      oBefore( oScene.GetRayCounts() );
+        // Whether anything moves over the shutter (motion blur); a scene
+        // where nothing does traces every ray at time 0.
+    BOOL            bMotion = oScene.HasMotion();
+        // The passes (Passes.h), if the scene asks for them: each pixel's
+        // sums in fixed point (so the order samples come in, which a
+        // different split of the image may change, doesn't matter), its
+        // samples and the samples that met a surface.
+    BOOL                    bPasses = oScene.GetSettings().GetPasses();
+    size_t                  nTilePixels = (size_t)( oTile.nWidth > 0 ? oTile.nWidth : 0 ) * (size_t)( oTile.nHeight > 0 ? oTile.nHeight : 0 );
+    std::vector<int64_t>    anPassSums( bPasses ? nTilePixels * RayPasses::VALUES : 0, 0 );
+    std::vector<int64_t>    anPassSamples( bPasses ? nTilePixels : 0, 0 );
+    std::vector<int64_t>    anPassHits( bPasses ? nTilePixels : 0, 0 );
+    RayPasses::SSample      oPass;
 
     m_oTile = oTile;
     m_pColors = &anColors;
@@ -43,17 +68,34 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
             // sample falls; it needn't go through the lens.
         oCamera.SetAimOnly( nChannels > 1 ? TRUE : FALSE );
 
+            // The sampler's ray is made at the shutter's opening; once it
+            // says which sample it is, the sample's time is known, and the
+            // ray and everything traced from it go at that time.
+        RayMotion::SetTime( 0.0 );
+
         BOOL bMore = oSampler.NextRay( oScene, oRay );
 
         oCamera.SetAimOnly( FALSE );
         if ( ! bMore )
             break;
+        if ( bMotion )
+        {
+            FLT nTime = oRay.ShutterTime();
+
+            RayMotion::SetTime( nTime );
+            if ( oCamera.Moves() && nTime != 0.0 )
+                oRay.MoveOrigin( oCamera.GetMove(), nTime );
+        }
 
         CColor oColor;
 
+            // The sample's passes come from the first ray traced for it.
+        if ( bPasses )
+            RayPasses::Arm( &oPass );
         if ( nChannels == 1 )
         {
             oScene.TraceRay( oRay, oColor, NULL, CRayCounts::CAMERA );
+            RayPasses::Arm( NULL );
             if ( oRay.GetWeight() != 1.0 )
                 oColor = oColor * oRay.GetWeight();
             nRays++;
@@ -80,6 +122,7 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
                 oChannelRay.CreateRayAt( oScene, oRay.GetImageX(), oRay.GetImageY(), oRay.GetPixelX(), oRay.GetPixelY(), 1.0, nChannel );
                 oChannelRay.CopySampleIndex( oRay );
                 oScene.TraceRay( oChannelRay, oSeen, NULL, CRayCounts::CAMERA );
+                RayPasses::Arm( NULL );
                 anSum[ 0 ] += oSeen.GetR() * anWeight[ 0 ] * oChannelRay.GetWeight();
                 anSum[ 1 ] += oSeen.GetG() * anWeight[ 1 ] * oChannelRay.GetWeight();
                 anSum[ 2 ] += oSeen.GetB() * anWeight[ 2 ] * oChannelRay.GetWeight();
@@ -101,17 +144,63 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
 
                 oChannelRay.CreateRayAt( oScene, oRay.GetImageX(), oRay.GetImageY(), oRay.GetPixelX(), oRay.GetPixelY(), 1.0, nChannel );
                 oScene.TraceRay( oChannelRay, oSeen, NULL, CRayCounts::CAMERA );
+                RayPasses::Arm( NULL );
                 anChannel[ nChannel - 1 ] = ( ( nChannel == 1 ) ? oSeen.GetR() : ( nChannel == 2 ) ? oSeen.GetG() : oSeen.GetB() ) *
                                             oChannelRay.GetWeight();
                 nRays++;
             }
             oColor.Set( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
         }
+        if ( bPasses )
+        {
+                // The pixel the sample falls in, if it is in this tile.
+            int nColumn = (int)floor( (double)oRay.GetImageX() ) - oTile.nLeft;
+            int nRow = (int)floor( (double)oRay.GetImageY() ) - oTile.nTop;
+
+            if ( nColumn >= 0 && nRow >= 0 && nColumn < oTile.nWidth && nRow < oTile.nHeight )
+            {
+                size_t  nPixel = ( (size_t)nRow * (size_t)oTile.nWidth ) + (size_t)nColumn;
+                int64_t *pSums = &anPassSums[ nPixel * RayPasses::VALUES ];
+
+                anPassSamples[ nPixel ]++;
+                if ( oPass.bHit )
+                {
+                    anPassHits[ nPixel ]++;
+                    pSums[ 0 ] += llround( (double)oPass.oAlbedo.GetR() * PASS_SCALE );
+                    pSums[ 1 ] += llround( (double)oPass.oAlbedo.GetG() * PASS_SCALE );
+                    pSums[ 2 ] += llround( (double)oPass.oAlbedo.GetB() * PASS_SCALE );
+                    pSums[ 3 ] += llround( (double)oPass.oNormal.GetX() * PASS_SCALE );
+                    pSums[ 4 ] += llround( (double)oPass.oNormal.GetY() * PASS_SCALE );
+                    pSums[ 5 ] += llround( (double)oPass.oNormal.GetZ() * PASS_SCALE );
+                    pSums[ 6 ] += llround( (double)oPass.nDepth * DEPTH_SCALE );
+                }
+            }
+        }
         if ( oCamera.GetClamp() > 0.0 )
             oColor = oCamera.ClampSample( oColor );
         oSampler.PutSample( *this, oRay.GetPixelX(), oRay.GetPixelY(), oColor );
     }
     oSampler.End();
+    RayMotion::SetTime( 0.0 );
+    RayPasses::Arm( NULL );
+    if ( bPasses )
+    {
+            // After the colors, each pixel's passes: albedo and normal
+            // averaged over all its samples (0 where a sample met nothing),
+            // depth over those that met a surface (NO_DEPTH if none did).
+        anColors.resize( nTilePixels * ( 3 + RayPasses::VALUES ), 0.0 );
+        for ( size_t nPixel = 0; nPixel < nTilePixels; nPixel++ )
+        {
+            double  *pOut = &anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ];
+            int64_t *pSums = &anPassSums[ nPixel * RayPasses::VALUES ];
+            int64_t  nSamples = anPassSamples[ nPixel ];
+            int64_t  nHits = anPassHits[ nPixel ];
+
+            for ( int nValue = 0; nValue < 6; nValue++ )
+                pOut[ nValue ] = nSamples ? ( (double)pSums[ nValue ] / PASS_SCALE ) / (double)nSamples : 0.0;
+            pOut[ 6 ] = nHits ? ( (double)pSums[ 6 ] / DEPTH_SCALE ) / (double)nHits : RayPasses::NO_DEPTH;
+        }
+    }
     m_pColors = NULL;
     if ( pCounts )
         *pCounts = oScene.GetRayCounts().Since( oBefore );

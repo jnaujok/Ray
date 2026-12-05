@@ -78,6 +78,10 @@
 #include "Neon.h"
 #include "GlowMaterial.h"
 #include "Bloom.h"
+#include "Motion.h"
+#include "Moving.h"
+#include "Passes.h"
+#include "TileTracer.h"
 #include "LensElements.h"
 #include <map>
 
@@ -7942,6 +7946,241 @@ static void PanoramaChecks( void )
                  BAD_FILE, "can't have a lens" );
 }
 
+    // Motion blur: rigid placements, moving objects' steps, the shutter time
+    // of a pixel's samples, and a moving camera.
+static void MotionChecks( void )
+{
+    SPlacement  oPlace( SPlacement::Make( CVector( 0.0, 0.0, 90.0 ), CVector( 1.0, 0.0, 0.0 ), CVector( 0.0, 2.0, 0.0 ) ) );
+    CVector     oMoved( oPlace.Point( CVector( 2.0, 0.0, 0.0 ) ) );
+    CVector     oBack( oPlace.Unpoint( oMoved ) );
+
+        // (Ray's PI is good to about 1e-10.)
+    Check( ABS( oMoved.GetX() - 1.0 ) < 1e-9 && ABS( oMoved.GetY() - 3.0 ) < 1e-9 && ABS( oMoved.GetZ() ) < 1e-9,
+           "a placement turns about its pivot, then moves" );
+    Check( ABS( oBack.GetX() - 2.0 ) < 1e-12 && ABS( oBack.GetY() ) < 1e-12 && ABS( oBack.GetZ() ) < 1e-12,
+           "and Unpoint undoes it" );
+    Check( ! SPlacement::Make( CVector( 0, 0, 0 ), CVector( 5, 5, 5 ), CVector( 1, 0, 0 ) ).Turns(), "a move alone doesn't turn" );
+
+        // A sphere that moves 4 along x over the shutter, in 4 steps.
+    CScene      oScene;
+    std::string strMoving = Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                     "{ \"type\": \"moving\", \"move\": [4, 0, 0], \"steps\": 4, \"objects\": [ "
+                                     "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ "
+                                     "{ \"type\": \"diffuse\", \"influence\": 1, \"color\": [1, 1, 1], \"texture\": "
+                                     "{ \"type\": \"checker\", \"colors\": [ [0, 0, 0], [1, 1, 1] ], \"size\": 0.3, \"solid\": true } } ] } ] }" );
+
+    Check( oScene.FromJson( strMoving ) == 0, "a moving sphere loads" );
+    Check( oScene.HasMotion(), "a scene with a moving object has motion" );
+
+    CMoving *pMoving = dynamic_cast<CMoving *>( oScene.GetObjectAt( 0 ) );
+
+    Check( pMoving != NULL && pMoving->GetSteps() == 4, "it is a moving object of four steps" );
+    if ( pMoving )
+    {
+        Check( pMoving->StepAt( 0.0 ) == 0 && pMoving->StepAt( 0.26 ) == 1 && pMoving->StepAt( 0.999 ) == 3 && pMoving->StepAt( 1.0 ) == 3,
+               "each time falls in its step" );
+
+            // At time 0.9 (step 3, placed at time 0.875: x = 3.5) a ray down
+            // the z axis through x = 3.5 meets it; at time 0 it misses.
+        CRay    oRay;
+        CVector oFrom( 3.5, 0.0, -10.0 );
+        CVector oAlong( 0.0, 0.0, 20.0 );
+        CVector oHit;
+
+        RayMotion::SetTime( 0.9 );
+        oRay.CreateRay( oAlong, oFrom, 1.0, 0, 0 );
+        Check( pMoving->Intersect( oRay, oHit ) && ABS( oHit.GetZ() + 1.0 ) < 1e-9, "late in the shutter, the sphere is where it moved to" );
+        RayMotion::SetTime( 0.0 );
+        oRay.CreateRay( oAlong, oFrom, 1.0, 0, 0 );
+        Check( ! pMoving->Intersect( oRay, oHit ), "and early, it isn't there yet" );
+
+        CVector oMinimum, oMaximum;
+
+        Check( pMoving->GetBounds( oMinimum, oMaximum ) && oMinimum.GetX() < 0.5 - 1.0 + 1e-9 && oMaximum.GetX() > 3.5 + 1.0 - 1e-9,
+               "its bounds hold every step" );
+
+            // Its texture moves with it: a point on step 3 looks up where
+            // the same point of the sphere did before it moved.
+        CObjects   *pLast = pMoving->GetStep( 3 )[ 0 ];
+        CVector     oPoint( 3.5 + 0.3, 0.4, -0.2 );
+        CVector     oSpace( pLast->TextureSpace( oPoint ) );
+
+        Check( ABS( oSpace.GetX() - 0.3 ) < 1e-12 && ABS( oSpace.GetY() - 0.4 ) < 1e-12 && ABS( oSpace.GetZ() + 0.2 ) < 1e-12,
+               "a moving object's textures move with it" );
+    }
+
+        // Saved, it writes the motion and its objects, not the copies.
+    std::string strSaved = oScene.ToJson();
+    CScene      oAgain;
+
+    Check( strSaved.find( "\"moving\"" ) != std::string::npos && strSaved.find( "\"steps\": 4" ) != std::string::npos,
+           "a moving object saves as one" );
+    Check( oAgain.FromJson( strSaved ) == 0 && oAgain.ToJson() == strSaved, "and reads back the same" );
+
+        // A turning box, and a csg of moving parts, can move; a mesh can't yet.
+    Check( oAgain.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                     "{ \"type\": \"moving\", \"turn\": [0, 90, 0], \"objects\": [ "
+                                     "{ \"type\": \"box\", \"center\": [0, 0, 0], \"size\": [2, 1, 1] }, "
+                                     "{ \"type\": \"torus\", \"center\": [3, 0, 0], \"majorRadius\": 1, \"minorRadius\": 0.2 } ] }" ) ) == 0,
+           "boxes and tori can turn" );
+    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                          "{ \"type\": \"moving\", \"move\": [1, 0, 0], \"objects\": [ { \"type\": \"mesh\", "
+                          "\"vertices\": [ [0, 0, 0], [1, 0, 0], [0, 1, 0] ], \"faces\": [ [0, 1, 2] ] } ] }" ),
+                 BAD_FILE, "can't move" );
+    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                          "{ \"type\": \"moving\", \"move\": [1, 0, 0], \"steps\": 0, \"objects\": [ "
+                          "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ] }" ),
+                 BAD_FILE, "steps" );
+    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                          "{ \"type\": \"moving\", \"move\": [1, 0, 0], \"objects\": [] }" ),
+                 BAD_FILE, "array of objects" );
+
+        // A pixel's 16 samples take one each of 16 equal shares of the
+        // shutter.
+    CScene  oPlain;
+    int     anTaken[ 16 ] = { 0 };
+
+    Check( oPlain.FromJson( s_strMinimal ) == 0 && ! oPlain.HasMotion(), "a scene where nothing moves has no motion" );
+    for ( int nSample = 0; nSample < 16; nSample++ )
+    {
+        CRay oRay;
+
+        oRay.CreateRayAt( oPlain, 10 + ( ( nSample % 4 ) + 0.5 ) / 4.0, 7 + ( ( nSample / 4 ) + 0.5 ) / 4.0, 10, 7 );
+        oRay.SetSampleIndex( nSample, 16 );
+
+        FLT nTime = oRay.ShutterTime();
+
+        if ( nTime >= 0.0 && nTime < 1.0 )
+            anTaken[ (int)( nTime * 16.0 ) ]++;
+    }
+
+    BOOL bEach = TRUE;
+
+    for ( int nShare = 0; nShare < 16; nShare++ )
+        bEach = bEach && anTaken[ nShare ] == 1;
+    Check( bEach, "a pixel's samples spread evenly over the shutter" );
+
+        // A moving camera: saved and read back, and its rays start from
+        // where it is at the time.
+    CScene oCamera;
+
+    Check( oCamera.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"move\": [2, 0, 0]" ) ) == 0 &&
+           oCamera.HasMotion() && oCamera.ToJson().find( "\"move\"" ) != std::string::npos, "a camera can move over the shutter" );
+
+    CRay oStill, oLate;
+
+    oStill.CreateRayAt( oCamera, 20.5, 20.5, 20, 20 );
+    RayMotion::SetTime( 0.5 );
+    oLate.CreateRayAt( oCamera, 20.5, 20.5, 20, 20 );
+    RayMotion::SetTime( 0.0 );
+    Check( oLate.GetX() == oStill.GetX() + 1.0 && oLate.GetI() == oStill.GetI(), "halfway through, its rays start halfway along" );
+}
+
+    // OpenEXR output, and the passes behind it.
+static void ExrChecks( void )
+{
+    std::vector<float>  anPixels = { 0.5f, 1.5f, 2.0f, 0.0f, 0.25f, 0.125f };
+    std::vector<float>  anPasses = { 0.1f, 0.2f, 0.3f, 0.0f, 1.0f, 0.0f, 4.0f,  0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1e10f };
+    std::vector<BYTE>   anFile( CImageExport::EncodeExr( 2, 1, anPixels, anPasses ) );
+    std::string         strFile( anFile.begin(), anFile.end() );
+
+    Check( anFile.size() > 8 && anFile[ 0 ] == 0x76 && anFile[ 1 ] == 0x2F && anFile[ 2 ] == 0x31 && anFile[ 3 ] == 0x01 && anFile[ 4 ] == 2,
+           "an OpenEXR file starts with its magic number and version 2" );
+    Check( strFile.find( "albedo.R" ) != std::string::npos && strFile.find( "normal.Z" ) != std::string::npos &&
+           strFile.find( "depth.Z" ) != std::string::npos && strFile.find( "zip" ) == std::string::npos,
+           "it has albedo, normal and depth layers" );
+    Check( CImageExport::EncodeExr( 2, 1, anPixels, std::vector<float>() ).size() < anFile.size(), "and only colors without passes" );
+    Check( CImageExport::EncodeExr( 3, 1, anPixels, anPasses ).empty(), "a wrong size writes nothing" );
+
+        // The one block: its line, size and data, which (stored as it is,
+        // or deflated) gives back every value, channels by name.
+    size_t nEnd = strFile.find( "screenWindowWidth" );
+
+    nEnd = ( nEnd == std::string::npos ) ? 0 : nEnd + strlen( "screenWindowWidth" ) + 1 + strlen( "float" ) + 1 + 4 + 4 + 1;
+
+    uint64_t nOffset = 0;
+
+    for ( int nByte = 7; nByte >= 0 && nEnd + 8 <= anFile.size(); nByte-- )
+        nOffset = ( nOffset << 8 ) | anFile[ nEnd + (size_t)nByte ];
+
+    BOOL                bRead = FALSE;
+    std::vector<float>  anValues;
+
+    if ( nEnd > 0 && nOffset + 8 <= anFile.size() )
+    {
+        uint32_t nSize = (uint32_t)anFile[ nOffset + 4 ] | ( (uint32_t)anFile[ nOffset + 5 ] << 8 ) |
+                         ( (uint32_t)anFile[ nOffset + 6 ] << 16 ) | ( (uint32_t)anFile[ nOffset + 7 ] << 24 );
+        std::vector<BYTE> anData( anFile.begin() + (long)nOffset + 8, anFile.begin() + (long)nOffset + 8 + (long)nSize );
+
+        if ( anData.size() < 2 * 10 * 4 )
+        {
+            std::vector<BYTE>   anOut;
+            std::string         strError;
+
+            if ( CPngImage::InflateRaw( anData.data() + 2, anData.size() - 2, anOut, 1 << 20, strError, NULL ) )
+            {
+                for ( size_t nAt = 1; nAt < anOut.size(); nAt++ )
+                    anOut[ nAt ] = (BYTE)( ( anOut[ nAt - 1 ] + anOut[ nAt ] - 128 ) & 0xFF );
+
+                size_t nHalf = ( anOut.size() + 1 ) / 2;
+
+                anData.assign( anOut.size(), 0 );
+                for ( size_t nAt = 0; nAt < anOut.size(); nAt++ )
+                    anData[ nAt ] = ( nAt % 2 == 0 ) ? anOut[ nAt / 2 ] : anOut[ nHalf + ( nAt / 2 ) ];
+            }
+        }
+        if ( anData.size() == 2 * 10 * 4 )
+        {
+            for ( size_t nAt = 0; nAt < anData.size(); nAt += 4 )
+            {
+                uint32_t    nBits = (uint32_t)anData[ nAt ] | ( (uint32_t)anData[ nAt + 1 ] << 8 ) | ( (uint32_t)anData[ nAt + 2 ] << 16 ) |
+                                    ( (uint32_t)anData[ nAt + 3 ] << 24 );
+                float       nValue;
+
+                memcpy( &nValue, &nBits, sizeof( nValue ) );
+                anValues.push_back( nValue );
+            }
+            bRead = TRUE;
+        }
+    }
+        // B, G, R, albedo.B, albedo.G, albedo.R, depth.Z, normal.X, Y, Z;
+        // each two pixels across.
+    Check( bRead && anValues[ 0 ] == 2.0f && anValues[ 1 ] == 0.125f && anValues[ 4 ] == 0.5f && anValues[ 5 ] == 0.0f &&
+           anValues[ 10 ] == 0.1f && anValues[ 12 ] == 4.0f && anValues[ 13 ] == 1e10f && anValues[ 16 ] == 1.0f,
+           "every value reads back, channel by channel" );
+
+        // A tile traced with passes: the sphere straight ahead is white, faces
+        // the camera and is 9 away; the sky has none.
+    CScene oScene;
+
+    Check( oScene.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                     "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ "
+                                     "{ \"type\": \"diffuse\", \"influence\": 0.5, \"color\": [0.8, 0.6, 0.4] } ] }" ) ) == 0,
+           "a scene for the passes loads" );
+    oScene.GetSettings().SetImageWidth( 41 );
+    oScene.GetSettings().SetImageHeight( 41 );
+    oScene.GetSettings().SetPasses( TRUE );
+
+    CTileTracer         oTracer;
+    STile               oTile;
+    std::vector<double> anColors;
+
+    oTile.nLeft = 0;
+    oTile.nTop = 0;
+    oTile.nWidth = 41;
+    oTile.nHeight = 41;
+    oTracer.Trace( oScene, oTile, anColors );
+
+    size_t          nPixels = 41 * 41;
+    const double   *pMiddle = anColors.size() == nPixels * 10 ? &anColors[ ( nPixels * 3 ) + ( ( 20 * 41 + 20 ) * 7 ) ] : NULL;
+    const double   *pCorner = anColors.size() == nPixels * 10 ? &anColors[ nPixels * 3 ] : NULL;
+
+    Check( pMiddle && ABS( pMiddle[ 0 ] - 0.4 ) < 1e-9 && ABS( pMiddle[ 1 ] - 0.3 ) < 1e-9 && ABS( pMiddle[ 2 ] - 0.2 ) < 1e-9,
+           "the albedo pass is the surface's color, by its influence" );
+    Check( pMiddle && ABS( pMiddle[ 5 ] + 1.0 ) < 1e-6 && ABS( pMiddle[ 6 ] - 9.0 ) < 1e-6, "the normal faces the camera, 9 away" );
+    Check( pCorner && pCorner[ 0 ] == 0.0 && pCorner[ 6 ] == RayPasses::NO_DEPTH, "where nothing is met, no albedo and no depth" );
+}
+
 int main( int argc, char **argv )
 {
     if ( argc >= 4 && strcmp( argv[ 1 ], "--engines" ) == 0 )
@@ -8009,6 +8248,8 @@ int main( int argc, char **argv )
         NeonChecks();
         ScatterChecks();
         BloomChecks();
+        MotionChecks();
+        ExrChecks();
     }
 
     if ( g_nFailures == 0 )

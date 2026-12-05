@@ -14,6 +14,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
 
 namespace
 {
@@ -341,6 +343,163 @@ BOOL CImageExport::WriteHdr( const std::string &strFile, int nWidth, int nHeight
         ToRgbe( anPixels[ nPixel * 3 ], anPixels[ ( nPixel * 3 ) + 1 ], anPixels[ ( nPixel * 3 ) + 2 ], anRgbe );
         anOut.insert( anOut.end(), anRgbe, anRgbe + 4 );
     }
+    return SaveBytes( strFile, anOut );
+}
+
+namespace
+{
+    void PutLe32( std::vector<BYTE> &anOut, uint32_t nValue )
+    {
+        for ( int nByte = 0; nByte < 4; nByte++ )
+            anOut.push_back( (BYTE)( ( nValue >> ( nByte * 8 ) ) & 0xFF ) );
+    }
+
+    void PutFloat( std::vector<BYTE> &anOut, float nValue )
+    {
+        uint32_t nBits;
+
+        memcpy( &nBits, &nValue, sizeof( nBits ) );
+        PutLe32( anOut, nBits );
+    }
+
+    void PutText( std::vector<BYTE> &anOut, const char *strText )
+    {
+        anOut.insert( anOut.end(), strText, strText + strlen( strText ) + 1 );
+    }
+
+        // An attribute's name, type and size; its value follows.
+    void PutAttribute( std::vector<BYTE> &anOut, const char *strName, const char *strType, uint32_t nSize )
+    {
+        PutText( anOut, strName );
+        PutText( anOut, strType );
+        PutLe32( anOut, nSize );
+    }
+}
+
+std::vector<BYTE> CImageExport::EncodeExr( int nWidth, int nHeight, const std::vector<float> &anPixels, const std::vector<float> &anPasses )
+{
+    std::vector<BYTE> anOut;
+
+    if ( nWidth <= 0 || nHeight <= 0 || anPixels.size() != (size_t)nWidth * (size_t)nHeight * 3 ||
+         ( ! anPasses.empty() && anPasses.size() != (size_t)nWidth * (size_t)nHeight * 7 ) )
+        return anOut;
+
+        // The channels, in the order a file keeps them (by name, byte by
+        // byte), with where each value comes from: the colors (0 to 2) or
+        // the passes (3 to 9).
+    struct SChannel
+    {
+        const char *strName;
+        int         nSource;
+    };
+    static const SChannel aoAll[] = { { "B", 2 }, { "G", 1 }, { "R", 0 }, { "albedo.B", 5 }, { "albedo.G", 4 }, { "albedo.R", 3 },
+                                      { "depth.Z", 9 }, { "normal.X", 6 }, { "normal.Y", 7 }, { "normal.Z", 8 } };
+    int     nChannels = anPasses.empty() ? 3 : 10;
+
+        // The magic number, and version 2: one part, of scanlines.
+    PutLe32( anOut, 20000630u );
+    PutLe32( anOut, 2u );
+
+    uint32_t nList = 1;
+
+    for ( int nChannel = 0; nChannel < nChannels; nChannel++ )
+        nList += (uint32_t)strlen( aoAll[ nChannel ].strName ) + 1 + 16;
+    PutAttribute( anOut, "channels", "chlist", nList );
+    for ( int nChannel = 0; nChannel < nChannels; nChannel++ )
+    {
+        PutText( anOut, aoAll[ nChannel ].strName );
+        PutLe32( anOut, 2u );          // FLOAT
+        PutLe32( anOut, 0u );          // not perceptually linear, and three reserved bytes
+        PutLe32( anOut, 1u );          // x and y sampling
+        PutLe32( anOut, 1u );
+    }
+    anOut.push_back( 0 );
+
+    const int nLinesPerBlock = 16;     // ZIP_COMPRESSION's
+
+    PutAttribute( anOut, "compression", "compression", 1 );
+    anOut.push_back( 3 );              // ZIP_COMPRESSION
+    PutAttribute( anOut, "dataWindow", "box2i", 16 );
+    PutLe32( anOut, 0 );
+    PutLe32( anOut, 0 );
+    PutLe32( anOut, (uint32_t)( nWidth - 1 ) );
+    PutLe32( anOut, (uint32_t)( nHeight - 1 ) );
+    PutAttribute( anOut, "displayWindow", "box2i", 16 );
+    PutLe32( anOut, 0 );
+    PutLe32( anOut, 0 );
+    PutLe32( anOut, (uint32_t)( nWidth - 1 ) );
+    PutLe32( anOut, (uint32_t)( nHeight - 1 ) );
+    PutAttribute( anOut, "lineOrder", "lineOrder", 1 );
+    anOut.push_back( 0 );              // INCREASING_Y
+    PutAttribute( anOut, "pixelAspectRatio", "float", 4 );
+    PutFloat( anOut, 1.0f );
+    PutAttribute( anOut, "screenWindowCenter", "v2f", 8 );
+    PutFloat( anOut, 0.0f );
+    PutFloat( anOut, 0.0f );
+    PutAttribute( anOut, "screenWindowWidth", "float", 4 );
+    PutFloat( anOut, 1.0f );
+    anOut.push_back( 0 );              // the end of the header
+
+        // The offset table, filled in as the blocks are written.
+    int     nBlocks = ( nHeight + nLinesPerBlock - 1 ) / nLinesPerBlock;
+    size_t  nTable = anOut.size();
+
+    anOut.resize( anOut.size() + ( (size_t)nBlocks * 8 ), 0 );
+    for ( int nBlock = 0; nBlock < nBlocks; nBlock++ )
+    {
+        int                 nFirst = nBlock * nLinesPerBlock;
+        int                 nLast = (std::min)( nHeight, nFirst + nLinesPerBlock );
+        std::vector<BYTE>   anRaw;
+
+            // Each line: every channel's values across it, little-endian.
+        anRaw.reserve( (size_t)( nLast - nFirst ) * (size_t)nWidth * (size_t)nChannels * 4 );
+        for ( int nLine = nFirst; nLine < nLast; nLine++ )
+        {
+            for ( int nChannel = 0; nChannel < nChannels; nChannel++ )
+            {
+                int nSource = aoAll[ nChannel ].nSource;
+
+                for ( int nX = 0; nX < nWidth; nX++ )
+                {
+                    size_t nPixel = ( (size_t)nLine * (size_t)nWidth ) + (size_t)nX;
+
+                    PutFloat( anRaw, ( nSource < 3 ) ? anPixels[ ( nPixel * 3 ) + (size_t)nSource ]
+                                                     : anPasses[ ( nPixel * 7 ) + (size_t)( nSource - 3 ) ] );
+                }
+            }
+        }
+
+            // ZIP: the bytes split into the even and the odd ones, each
+            // stored as its difference from the one before (plus 128), then
+            // deflated; kept as they are if that comes out no smaller.
+        std::vector<BYTE>   anSplit( anRaw.size() );
+        size_t              nHalf = ( anRaw.size() + 1 ) / 2;
+
+        for ( size_t nAt = 0; nAt < anRaw.size(); nAt++ )
+            anSplit[ ( nAt % 2 == 0 ) ? nAt / 2 : nHalf + ( nAt / 2 ) ] = anRaw[ nAt ];
+        for ( size_t nAt = anSplit.size(); nAt-- > 1; )
+            anSplit[ nAt ] = (BYTE)( ( (int)anSplit[ nAt ] - (int)anSplit[ nAt - 1 ] + 128 + 256 ) & 0xFF );
+
+        std::vector<BYTE>   anPacked( Deflate( anSplit ) );
+        const std::vector<BYTE> &anData = ( anPacked.size() < anRaw.size() ) ? anPacked : anRaw;
+        uint64_t            nOffset = (uint64_t)anOut.size();
+
+        for ( int nByte = 0; nByte < 8; nByte++ )
+            anOut[ nTable + ( (size_t)nBlock * 8 ) + (size_t)nByte ] = (BYTE)( ( nOffset >> ( nByte * 8 ) ) & 0xFF );
+        PutLe32( anOut, (uint32_t)nFirst );
+        PutLe32( anOut, (uint32_t)anData.size() );
+        anOut.insert( anOut.end(), anData.begin(), anData.end() );
+    }
+    return anOut;
+}
+
+BOOL CImageExport::WriteExr( const std::string &strFile, int nWidth, int nHeight, const std::vector<float> &anPixels,
+                             const std::vector<float> &anPasses )
+{
+    std::vector<BYTE> anOut( EncodeExr( nWidth, nHeight, anPixels, anPasses ) );
+
+    if ( anOut.empty() )
+        return FALSE;
     return SaveBytes( strFile, anOut );
 }
 

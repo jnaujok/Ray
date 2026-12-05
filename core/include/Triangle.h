@@ -88,6 +88,7 @@ class CTriangle : public CObjects
 
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL        GetBounds( CVector &oMinimum, CVector &oMaximum );
+        virtual BOOL        Place( const SPlacement &oPlace );
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal ) { oNormal = NormalAt( oPoint ); return TRUE; }
             // The corners' surface coordinates blended by barycentric
             // weights; FALSE if the triangle has none.

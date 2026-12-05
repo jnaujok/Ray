@@ -88,6 +88,7 @@ class CCsg : public CObjects
         virtual BOOL            SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual CObjects       *HitPart( BOOL &bFlip ) { bFlip = m_bHitFlip; return m_pHitLeaf ? m_pHitLeaf : (CObjects *)this; }
         virtual BOOL            IsClosed( void ) { return TRUE; }
+        virtual BOOL            Place( const SPlacement &oPlace );
         virtual CColor          Shade( CScene &oScene, CRay &oRay, CVector &oIntersect );
 };
 

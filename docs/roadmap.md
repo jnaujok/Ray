@@ -58,7 +58,11 @@ test.*
 2. **Track render cost in CI.** Compare the small torture render's `--stats-json` ray counts
    against the last release, so a change that costs more rays shows in its pull request. *S.*
 
-## 2026-alpha-0.26: motion blur and OpenEXR
+## 2026-alpha-0.26: motion blur and OpenEXR (released 2026-12-05)
+
+*Done: both items shipped in 2026-alpha-0.26 (see `CHANGELOG.md`). Objects move inside a `moving`
+object, copied at evenly spaced times in the shutter, so shading stays exact; meshes can't move
+yet. The camera can `move`. `--exr` writes the passes from engines as well as threads.*
 
 1. **Motion blur.** The Apollo cameras already have shutter speeds; objects (and the camera) would
    take a motion over the shutter's time. *M, changes images.*

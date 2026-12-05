@@ -11,6 +11,7 @@
 
 #include "LocalShape.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 #include <math.h>
 
@@ -703,4 +704,19 @@ namespace LocalMesh
                 Add( anPositions, anNormals, a, c, d, anUp, anUp, anUp );
         }
     }
+}
+
+BOOL CLocalShape::Place( const SPlacement &oPlace )
+{
+        // The shape stays as it is in its own frame; the frame moves.
+    m_oCenter = oPlace.Point( m_oCenter );
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        m_aoAxes[ nAxis ] = oPlace.Direction( m_aoAxes[ nAxis ] );
+        m_anAxes[ nAxis ][ 0 ] = m_aoAxes[ nAxis ].GetX();
+        m_anAxes[ nAxis ][ 1 ] = m_aoAxes[ nAxis ].GetY();
+        m_anAxes[ nAxis ][ 2 ] = m_aoAxes[ nAxis ].GetZ();
+    }
+    PlaceTextureFrame( oPlace );
+    return TRUE;
 }

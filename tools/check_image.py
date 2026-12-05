@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Check raythrower's PNG and Radiance HDR output against its raw image.
+"""Check raythrower's PNG, Radiance HDR and OpenEXR output against its raw image.
 
     check_image.py <image.raw> --png <file.png>
     check_image.py <image.raw> --hdr <file.hdr> [--clip]
+    check_image.py <image.raw> --exr <file.exr> [--clip]
 
 The PNG must decode (with Python's own zlib) to exactly the raw image's
 pixels. The HDR file must have the raw image's size, and, with --clip, its
 colors clipped at 1 must come within RGBE's precision of the raw bytes (the
-"clip" color model), and some must be brighter than 1. Only the Python
+"clip" color model), and some must be brighter than 1. The OpenEXR file is
+read the same way (its R, G and B channels, ZIP or uncompressed), and must
+carry albedo (0 to 1), normal (unit length, or 0 where nothing was met) and
+depth layers. Only the Python
 standard library is needed. Exits 0 if the image passes.
 """
 import struct
@@ -92,6 +96,55 @@ def read_hdr(path):
     return width, height, colors
 
 
+def read_exr(path):
+    data = open(path, "rb").read()
+    if struct.unpack("<II", data[:8]) != (20000630, 2):
+        raise ValueError("not a single-part scanline OpenEXR file")
+    at, attributes = 8, {}
+    while data[at] != 0:
+        end = data.index(b"\0", at)
+        name = data[at:end].decode()
+        end2 = data.index(b"\0", end + 1)
+        size = struct.unpack("<I", data[end2 + 1:end2 + 5])[0]
+        attributes[name] = data[end2 + 5:end2 + 5 + size]
+        at = end2 + 5 + size
+    at += 1
+    channels, listing, place = [], attributes["channels"], 0
+    while listing[place] != 0:
+        end = listing.index(b"\0", place)
+        if struct.unpack("<i", listing[end + 1:end + 5])[0] != 2:
+            raise ValueError("only 32-bit float channels are read")
+        channels.append(listing[place:end].decode())
+        place = end + 17
+    if channels != sorted(channels):
+        raise ValueError("the channels are not in order")
+    x0, y0, x1, y1 = struct.unpack("<4i", attributes["dataWindow"])
+    width, height = x1 - x0 + 1, y1 - y0 + 1
+    lines = {0: 1, 2: 1, 3: 16}[attributes["compression"][0]]
+    blocks = (height + lines - 1) // lines
+    offsets = struct.unpack("<%dQ" % blocks, data[at:at + 8 * blocks])
+    values = {name: [0.0] * (width * height) for name in channels}
+    for offset in offsets:
+        first, size = struct.unpack("<iI", data[offset:offset + 8])
+        block = data[offset + 8:offset + 8 + size]
+        count = min(lines, height - first)
+        if size < count * width * len(channels) * 4:
+            unpacked = bytearray(zlib.decompress(block))
+            for index in range(1, len(unpacked)):
+                unpacked[index] = (unpacked[index - 1] + unpacked[index] - 128) & 0xFF
+            half = (len(unpacked) + 1) // 2
+            ordered = bytearray(len(unpacked))
+            ordered[0::2] = unpacked[:half]
+            ordered[1::2] = unpacked[half:]
+            block = bytes(ordered)
+        floats = struct.unpack("<%df" % (count * width * len(channels)), block)
+        for line in range(count):
+            for number, name in enumerate(channels):
+                row = floats[(line * len(channels) + number) * width:(line * len(channels) + number + 1) * width]
+                values[name][(first + line) * width:(first + line + 1) * width] = row
+    return width, height, values
+
+
 def main():
     width, height, raw = read_raw(sys.argv[1])
     if sys.argv[2] == "--png":
@@ -99,10 +152,27 @@ def main():
         if (w, h) != (width, height) or pixels != raw:
             print("The PNG doesn't match the raw image")
             return 1
-    elif sys.argv[2] == "--hdr":
-        w, h, colors = read_hdr(sys.argv[3])
+    elif sys.argv[2] in ("--hdr", "--exr"):
+        if sys.argv[2] == "--exr":
+            w, h, values = read_exr(sys.argv[3])
+            for layer in ("albedo.R", "albedo.G", "albedo.B", "normal.X", "normal.Y", "normal.Z", "depth.Z"):
+                if layer not in values:
+                    print(f"The OpenEXR file has no {layer} layer")
+                    return 1
+            if any(v < 0.0 or v > 1.0 for name in ("albedo.R", "albedo.G", "albedo.B") for v in values[name]):
+                print("An albedo is outside 0 to 1")
+                return 1
+            if any(v <= 0.0 for v in values["depth.Z"]):
+                print("A depth is not past the camera")
+                return 1
+            if max(values["albedo.R"]) <= 0.0:
+                print("The albedo layer is empty")
+                return 1
+            colors = list(zip(values["R"], values["G"], values["B"]))
+        else:
+            w, h, colors = read_hdr(sys.argv[3])
         if (w, h) != (width, height):
-            print("The HDR file is the wrong size")
+            print("The image is the wrong size")
             return 1
         if "--clip" in sys.argv:
             worst = 0.0

@@ -1559,6 +1559,49 @@
                     "samples": 1
                 }
             ]
+        },
+        {
+            "type": "moving",
+            "name": "rolling ball",
+            "objects": [
+                {
+                    "type": "sphere",
+                    "center": [0.9, 0.35, -9.45],
+                    "radius": 0.35,
+                    "color": [0.5, 0.5, 0.5],
+                    "materials": [
+                        {
+                            "type": "ambient",
+                            "influence": 1.0,
+                            "color": [0.12, 0.12, 0.12]
+                        },
+                        {
+                            "type": "diffuse",
+                            "influence": 0.8,
+                            "color": [1.0, 1.0, 1.0],
+                            "texture": {
+                                "type": "checker",
+                                "colors": [
+                                    [0.85, 0.12, 0.1],
+                                    [0.95, 0.92, 0.85]
+                                ],
+                                "size": 0.15,
+                                "solid": true
+                            }
+                        },
+                        {
+                            "type": "specular",
+                            "influence": 0.4,
+                            "color": [1.0, 1.0, 1.0],
+                            "power": 0.1,
+                            "indexOfRefraction": 1.5,
+                            "materialHighlight": false
+                        }
+                    ]
+                }
+            ],
+            "move": [0.6, 0.0, 0.0],
+            "turn": [0.0, 0.0, -98.0]
         }
     ],
     "lights": [

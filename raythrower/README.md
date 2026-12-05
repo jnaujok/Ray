@@ -21,6 +21,7 @@ raythrower <FileToTrace> [options]
 | `--ppm <file>` | Also write the image as a PPM file |
 | `--png <file>` | Also write the image as a PNG file |
 | `--hdr <file>` | Also write the linear, unclipped colors as a Radiance HDR (`.hdr`) file, for high dynamic range |
+| `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file: 32-bit float `R`, `G` and `B`, and layers of what each pixel's camera rays first meet, averaged over its samples: `albedo.R`, `.G`, `.B` (the surface's color, 0 to 1), `normal.X`, `.Y`, `.Z` (its normal, in the scene's coordinates) and `depth.Z` (how far from the camera; 1e10 where nothing was met). Works with threads and networked engines alike |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
 | `--spawn` | With `--listen`, start the engines on this machine |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |

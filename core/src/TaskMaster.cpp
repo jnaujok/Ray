@@ -6,6 +6,7 @@
 #include "ColorModel.h"
 #include "ImageFile.h"
 #include "TaskMaster.h"
+#include "Passes.h"
 #include "Color.h"
 #include "Threading/Thread.h"
 
@@ -253,8 +254,10 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                            oTile.nWidth == oEvent.oTile.nWidth && oTile.nHeight == oEvent.oTile.nHeight;
                 } );
 
-                if ( itTile == aoOut.end() ||
-                     oEvent.anColors.size() != (size_t)oEvent.oTile.nWidth * (size_t)oEvent.oTile.nHeight * 3 )
+                size_t nTilePixels = (size_t)oEvent.oTile.nWidth * (size_t)oEvent.oTile.nHeight;
+                BOOL   bPasses = ( oEvent.anColors.size() == nTilePixels * ( 3 + RayPasses::VALUES ) ) ? TRUE : FALSE;
+
+                if ( itTile == aoOut.end() || ( ! bPasses && oEvent.anColors.size() != nTilePixels * 3 ) )
                     break;
                 aoOut.erase( itTile );
 
@@ -279,6 +282,18 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                                 anBloom[ nPixel + 2 ] = (FLT)oEvent.anColors[ nAt + 2 ];
                             }
                         }
+                    }
+                }
+                if ( bPasses )
+                {
+                        // The passes follow the tile's colors.
+                    size_t nPixel = 0;
+
+                    for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+                    {
+                        for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nPixel++ )
+                            oImageFile.PutPasses( oTile.nLeft + nColumn, oTile.nTop + nRow,
+                                                  &oEvent.anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ] );
                     }
                 }
                 nPixelsLeft -= (long long)oTile.nWidth * (long long)oTile.nHeight;

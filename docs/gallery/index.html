@@ -185,9 +185,22 @@ const TORTURE = [
   { v: "0.23",  src: "images/a0.23-torture.jpg",  note: "The same picture at half the cost: no shadow rays at lights that can't add anything, and two of the seven lights picked at each point by how much each adds." },
   { v: "0.24",  src: "images/a0.24-torture.jpg",  note: "The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner." },
   { v: "0.25",  src: "images/a0.25-torture.jpg",  note: "Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24." },
+  { v: "0.26",  src: "images/a0.26-torture.jpg",  note: "Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.26", date: "2026-12-05",
+    summary: "Things move while the shutter is open, and images come out with the passes a denoiser reads. Each camera sample is traced at its own time in the shutter, a pixel's samples spread over it evenly; the camera can move, and a new moving object holds objects that move and turn, copied at evenly spaced times so shading, shadows and textures stay exact. raythrower --exr writes an OpenEXR file of the linear colors with albedo, normal and depth layers, which networked engines send back exactly as threads make them. Scenes where nothing moves render byte for byte as before. The torture test gains a rolling ball; its full-size image took 14,876 CPU-seconds and 1.86 billion rays, against 15,023 and 1.84 billion for 0.25.",
+    shots: [
+      { src: "../images/changelog/motion-test.png", wide: true, title: "The motion test",
+        cap: "Standing still and moving over the shutter: a sliding ball, a rolling checkered ball and a spinning bar, each streaked with its shadow." },
+      { src: "../images/changelog/torture-motion-blur-full.png", wide: true, title: "The full-size torture test",
+        cap: "Part of the full-size image at 0.25 and 0.26: the new ball rolls in front of the gold torus. 14,876 CPU-seconds." },
+      { src: "../images/changelog/torture-passes.png", wide: true, title: "The OpenEXR passes",
+        cap: "The full-size torture test's OpenEXR layers at half size: colors, albedo, normal and depth." },
+      { src: "../images/changelog/torture-motion-blur.png", wide: true, title: "The torture test's reference render",
+        cap: "The reference render (160\u00d7120, 25 rays a pixel) at 0.25 and 0.26: a pink streak in front of the gold torus." },
+    ] },
   { v: "2026-alpha-0.25", date: "2026-12-02",
     summary: "Textures stop aliasing in the distance, and a change's cost in rays shows before it merges. A new setting, textureFiltering, gives each ray a footprint, a cone that widens with distance and through reflections, and checker and image textures average over the patch it covers: checkers by an exact box filter, images through mipmaps. Only the torture test and a new filtering test turn it on, so every other scene renders byte for byte as before. A ray-cost check compares the small torture render's ray counts with the last release's and fails on more than 1% growth; it runs on pico-dev, never on the CI runners. The full-size torture test took 15,023 CPU-seconds and 1.84 billion rays, against 15,301 and 1.86 billion for 0.24.",
     shots: [
@@ -547,7 +560,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.26", what: "Motion blur, and OpenEXR output with albedo, normal and depth passes", state: "Planned" },
   { v: "0.27", what: "A denoiser, and checkpoints so long renders can resume", state: "Planned" },
   { v: "0.27.1", what: "A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render", state: "Planned" },
   { v: "0.28", what: "Layered materials (clear coat, sheen, thin film), and fuller glTF materials", state: "Planned" },

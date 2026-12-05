@@ -10,6 +10,7 @@
 
 #include "Cone.h"
 #include "SceneJson.h"
+#include "Motion.h"
 
 #include <math.h>
 
@@ -352,5 +353,21 @@ BOOL CCone::GetBounds( CVector &oMinimum, CVector &oMaximum )
         anHigh[ nAxis ] = ( nBaseHigh > nTopHigh ) ? nBaseHigh : nTopHigh;
     }
     PadBounds( anLow, anHigh, oMinimum, oMaximum );
+    return TRUE;
+}
+
+BOOL CCone::Place( const SPlacement &oPlace )
+{
+        // The axes across turn with it, so its surface coordinates do too.
+    CVector oAcross1( oPlace.Direction( m_oAcross1 ) );
+    CVector oAcross2( oPlace.Direction( m_oAcross2 ) );
+
+    m_oBase = oPlace.Point( m_oBase );
+    m_oTop = oPlace.Point( m_oTop );
+    if ( ! Prepare() )
+        return FALSE;
+    m_oAcross1 = oAcross1;
+    m_oAcross2 = oAcross2;
+    PlaceTextureFrame( oPlace );
     return TRUE;
 }
