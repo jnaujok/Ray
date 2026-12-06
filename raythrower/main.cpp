@@ -54,6 +54,8 @@ namespace
         std::string strStatsJson;       // --stats-json: the ray counts as JSON
         std::string strCheckpoint;      // --checkpoint: finished tiles, to pick up from
         int         nStopAfter = 0;     // --stop-after: stop after this many tiles (testing)
+        double      nTileLimit = -1;    // --tile-limit, seconds; -1: the default
+        double      nHeartbeat = -1;    // --heartbeat, seconds; -1: the default
         std::string strEngine;
         std::string strSampler;         // Empty: what the scene says.
         std::string strColorModel;      // Empty: what the scene says.
@@ -101,6 +103,12 @@ namespace
         printf( "  --spawn                     With --listen, start the rayengines on this machine\n" );
         printf( "  --engine <path>             The rayengine to start (default: next to raythrower)\n" );
         printf( "  --timeout <seconds>         How long to wait for engines to connect (default 60)\n" );
+        printf( "  --heartbeat <seconds>       With --listen, drop an engine silent this long (it hung, or\n" );
+        printf( "                              its machine left the network) and give its tiles to the\n" );
+        printf( "                              others (default %d; heartbeats go six times as often)\n", RAY_WIRE_DEFAULT_HEARTBEAT_MS / 1000 );
+        printf( "  --tile-limit <seconds>      With --listen, give a tile not back in this long (or %d times\n", RAY_TILE_LIMIT_MULTIPLE );
+        printf( "                              what the slowest so far took, if longer) to another\n" );
+        printf( "                              engine (default %d; 0 for no limit)\n", RAY_DEFAULT_TILE_LIMIT_MS / 1000 );
         printf( "  --tile <pixels>             Size of the square tiles the tasks ask for (default %d)\n", RAY_DEFAULT_TILE_SIZE );
         printf( "  --size <width>x<height>     Image size, instead of the scene's\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
@@ -379,6 +387,21 @@ namespace
                 }
                 oOptions.nWidth = nWidth;
                 oOptions.nHeight = nHeight;
+                nCount++;
+            }
+            else if ( strArg == "--tile-limit" || strArg == "--heartbeat" )
+            {
+                double &nTarget = ( strArg == "--tile-limit" ) ? oOptions.nTileLimit : oOptions.nHeartbeat;
+                char   *pEnd = NULL;
+
+                if ( strNext != NULL )
+                    nTarget = strtod( strNext, &pEnd );
+                if ( strNext == NULL || pEnd == strNext || *pEnd != '\0' || ! ( nTarget >= 0.0 && nTarget <= 1.0e6 ) ||
+                     ( strArg == "--heartbeat" && ! ( nTarget > 0.0 ) ) )
+                {
+                    fprintf( stderr, "%s needs a number of seconds\n", strArg.c_str() );
+                    return false;
+                }
                 nCount++;
             }
             else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" )
@@ -696,6 +719,10 @@ int main( int argc, char **argv )
         CSocketTaskMaster *pSockets = new CSocketTaskMaster( oOptions.nPort, oOptions.nTimeout );
 
         pMaster.reset( pSockets );
+        if ( oOptions.nHeartbeat > 0.0 )
+            pSockets->SetHeartbeat( (int)( oOptions.nHeartbeat * 1000.0 + 0.5 ) );
+        if ( oOptions.nTileLimit >= 0.0 )
+            pSockets->SetTileLimit( (int)( oOptions.nTileLimit * 1000.0 + 0.5 ) );
         if ( ! pSockets->Listen() )
         {
             fprintf( stderr, "Couldn't listen on port %d: %s\n", pSockets->GetPort(), pSockets->GetLastError() );
@@ -765,6 +792,8 @@ int main( int argc, char **argv )
             CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
 
         bTraced = pMaster->TraceScene( oScene, oImage );
+        if ( ! oOptions.bQuiet && pMaster->GetTilesTimedOut() > 0 )
+            printf( "%d tile(s) took too long and were traced by another engine\n", pMaster->GetTilesTimedOut() );
         if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )
             printf( "Picked up %lld pixels from the checkpoint %s\n", pMaster->GetResumedPixels(), oOptions.strCheckpoint.c_str() );
 

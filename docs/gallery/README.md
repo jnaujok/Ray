@@ -41,6 +41,14 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.27.1 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.27.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.27.1/CHANGELOG.md)
+
+Engines that hang no longer stall a render. Heartbeats go both ways when the line is quiet, and the master drops an engine it hears nothing from for 30 seconds (raythrower --heartbeat), handing its tiles to the others; an engine sends its own heartbeats even while tracing, so a busy one is never taken for a lost one. Each tile also has a time limit, at least 60 seconds or 10 times what the slowest tile so far took (--tile-limit), after which another engine traces it, for an engine that still answers but never sends its tile back. Every image is byte for byte as before. The full-size torture test came out byte for byte as 0.27's, in 14,803 CPU-seconds and 1.86 billion rays.
+
+*No picture changed: this release makes networked renders survive engines that hang. The full-size torture test is byte for byte 0.27's.*
+
 ### alpha 0.27 (2026-12-06)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.27) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.27/CHANGELOG.md)
@@ -731,7 +739,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.27.1 | A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render | Planned |
 | alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
 | alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |

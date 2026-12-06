@@ -81,7 +81,11 @@ resumed render matches one traced in one go byte for byte.*
 2. **Checkpoint and resume long renders.** Save finished tiles, so an hour-long torture render
    survives a crash or a restart. *M.*
 
-## 2026-alpha-0.27.1: engines that hang
+## 2026-alpha-0.27.1: engines that hang (released 2026-12-06)
+
+*Done: both items shipped in 2026-alpha-0.27.1 (see `CHANGELOG.md`). The heartbeat is a small
+message both ways (`MESSAGE_HEARTBEAT`), sent by a thread of its own on each side, so it works the
+same on every platform without TCP keepalive's system settings.*
 
 A point release on 0.27, since it makes long renders survive trouble too. Today the master learns
 an engine is gone only when its connection closes. An engine that hangs, or a machine that drops
