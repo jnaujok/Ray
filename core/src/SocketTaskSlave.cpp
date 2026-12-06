@@ -55,6 +55,7 @@ class CSocketTaskSlave::CHeartbeat : public IASLib::CThread
 
 CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_pStream( NULL ),
+    m_pIn( NULL ),
     m_pSocket( NULL ),
     m_pHeartbeat( NULL ),
     m_nLastSentMs( 0 ),
@@ -87,6 +88,8 @@ void CSocketTaskSlave::Disconnect( void )
 
     IASLib::CMutexLock oLock( m_mutexSend );
 
+    delete m_pIn;
+    m_pIn = NULL;
     delete m_pStream;       // closes and deletes the socket
     m_pStream = NULL;
     m_pSocket = NULL;
@@ -135,7 +138,11 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
         {
             IASLib::CMutexLock oLock( m_mutexSend );
 
+                // Reading and sending go through streams of their own, since
+                // the heartbeat thread sends while the engine reads.
             m_pStream = new IASLib::CSocketStream( pSocket );
+            m_pIn = new IASLib::CSocketStream( pSocket );
+            m_pIn->SetNoDelete();
             m_pSocket = pSocket;
             break;
         }
@@ -164,7 +171,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
     uint8_t     nTag;
     std::string strPayload;
 
-    if ( m_pStream == NULL )
+    if ( m_pIn == NULL )
         return FROM_MASTER_ERROR;
 
         // Heartbeats only say the master is there.
@@ -178,7 +185,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
 
         try
         {
-            bGot = RayWire::ReceiveFrame( *m_pStream, nTag, strPayload );
+            bGot = RayWire::ReceiveFrame( *m_pIn, nTag, strPayload );
         }
         catch ( IASLib::CException &oException )
         {

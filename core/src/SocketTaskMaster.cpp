@@ -98,23 +98,26 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         }
 
             /// Sends a heartbeat if the line has been quiet for nIntervalMs,
-            /// and drops the engine (closing the line, so its reader tells
-            /// the master it is lost) if it has said nothing for nTimeoutMs.
-        void Beat( int nIntervalMs, int nTimeoutMs )
+            /// and drops the engine (closing the line) if it has said nothing
+            /// for nTimeoutMs. TRUE if it was dropped just now.
+        bool Beat( int nIntervalMs, int nTimeoutMs )
         {
             long long nNow = NowMs();
 
             if ( m_bDropped )
-                return;
+                return false;
             if ( nNow - m_nLastHeardMs > nTimeoutMs )
             {
                 m_bDropped = true;
                 Shutdown();
-                return;
+                return true;
             }
             if ( nNow - m_nLastSentMs >= nIntervalMs )
                 SendHeartbeat( nIntervalMs );
+            return false;
         }
+
+        int GetTask( void ) const { return m_nTask; }
 
         void SendHeartbeat( int nIntervalMs )
         {
@@ -266,7 +269,20 @@ void CSocketTaskMaster::Beat( void )
     int nInterval = m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT;
 
     for ( CConnection *pConnection : apConnections )
-        pConnection->Beat( ( nInterval > 0 ) ? nInterval : 1, m_nHeartbeatMs );
+    {
+            // The master hears of a dropped engine at once, without waiting
+            // for its reader to see the line close (on some systems a
+            // shutdown doesn't wake a blocked read); a second word from the
+            // reader changes nothing.
+        if ( pConnection->Beat( ( nInterval > 0 ) ? nInterval : 1, m_nHeartbeatMs ) && ! m_bClosing )
+        {
+            CTaskMaster::SEvent oLost;
+
+            oLost.nKind = CTaskMaster::SEvent::EVENT_LOST;
+            oLost.nTask = pConnection->GetTask();
+            PostEvent( std::move( oLost ) );
+        }
+    }
 }
 
 CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :

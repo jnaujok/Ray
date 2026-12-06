@@ -36,7 +36,8 @@ class CSocketTaskSlave : public CTaskSlave
         class CHeartbeat;
 
     protected:
-        IASLib::CSocketStream  *m_pStream;
+        IASLib::CSocketStream  *m_pStream;      // for sending; owns the socket
+        IASLib::CSocketStream  *m_pIn;          // for reading, on the engine's thread; shares it
         IASLib::CSocket        *m_pSocket;      // the stream's, for closing under a blocked read
         IASLib::CMutex          m_mutexSend;    // m_pStream, for sending, and closing
         CHeartbeat             *m_pHeartbeat;

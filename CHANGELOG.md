@@ -30,8 +30,10 @@ CPU-seconds (at a higher load) and 1.86 billion rays for 0.27.
   as it connects), and drops an engine it has heard nothing from for the whole time, closing its
   connection so its tiles go back to the queue. An engine sends its own heartbeats as often from a
   thread of its own (`CSocketTaskSlave`), even while it traces, so a busy engine is never taken
-  for a lost one; while it waits for work it gives up on a master silent for as long, so an engine
-  whose master has vanished exits instead of waiting forever.
+  for a lost one (it now reads and sends through streams of its own, as the master does); while it
+  waits for work it gives up on a master silent for as long, so an engine whose master has vanished
+  exits instead of waiting forever. The master's heartbeat thread reports a dropped engine itself,
+  without waiting for its reader to see the line close.
 - **A time limit on each tile** (`raythrower --tile-limit <seconds>`, `CTaskMaster::SetTileLimit`;
   on for engines, off for threads): a tile not back within the larger of the limit (60 seconds
   unless set) and 10 times what the slowest tile so far took for its size goes back to the front
