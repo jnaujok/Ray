@@ -6,9 +6,9 @@
 *   or added with weights, so several height patterns make one bump      *
 *   map. The result is then multiplied by "color" (default white).       *
 *                                                                        *
-*   JSON: "mode" ("multiply" or "add"), "textures" (two or more, any     *
-*   types, presets included), "weights" (add only: one a texture,        *
-*   default 1 each) and "color".                                         *
+*   JSON: "mode" ("multiply" or "add"), "textures" (one or more, any     *
+*   types, presets included; one alone is tinted by "color"), "weights"  *
+*   (add only: one a texture, default 1 each) and "color".              *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/

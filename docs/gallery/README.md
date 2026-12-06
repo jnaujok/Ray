@@ -38,8 +38,31 @@ Pages).
 | alpha 0.25 | <img src="images/a0.25-torture.jpg" width="320" alt="Torture test at 0.25"> | Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24. |
 | alpha 0.26 | <img src="images/a0.26-torture.jpg" width="320" alt="Torture test at 0.26"> | Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers. |
 | alpha 0.27 | <img src="images/a0.27-torture.jpg" width="320" alt="Torture test at 0.27"> | Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26. |
+| alpha 0.28 | <img src="images/a0.28-torture.jpg" width="320" alt="Torture test at 0.28"> | Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame. |
 
 ## Releases, newest first
+
+### alpha 0.28 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.28) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.28/CHANGELOG.md)
+
+Layered materials, and glTF models in their own materials. A new layered material puts a clear coat, a sheen and a thin film over any materials: car paint and varnish, velvet, soap bubbles, oil slicks and coated lenses, the film's colors coming from real interference worked out at 32 wavelengths. A new pbr material is glTF's metallic-roughness model, and a mesh's modelMaterials dresses a glTF model in its own materials: metallic and roughness with their image, normal maps, emission, and the clearcoat, sheen and iridescence extensions. Scenes that use none of them render byte for byte as before. The full-size torture test took 15,357 CPU-seconds and 1.85 billion rays, against 14,803 and 1.86 billion for 0.27.1.
+
+<img src="../images/changelog/layers-test.png" width="720" alt="The layers test">
+
+**The layers test.** Red paint under a clear coat, metallic blue paint under a coat, velvet with a sheen, a soap bubble and an interference coating whose thickness swirls.
+
+<img src="../images/changelog/gltf-materials.png" width="720" alt="The glTF materials test">
+
+**The glTF materials test.** Seven spheres from one glTF file with only their base colors, as 0.27.1 showed them, and in their own materials: plastic, gold, metal bands and dimples from images, glowing bands, a clear coat, a sheen and iridescence.
+
+<img src="../images/changelog/torture-layers-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** Part of the full-size image at 0.27.1 and 0.28: the coated UV-grid ball, the velvet roll, the soap bubble and the glTF spheres on the frame. 15,357 CPU-seconds.
+
+<img src="../images/changelog/torture-layers.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.27.1 and 0.28.
 
 ### alpha 0.27.1 (2026-12-06)
 
@@ -739,7 +762,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
 | alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |

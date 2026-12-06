@@ -237,8 +237,22 @@ namespace RayEditor
                 const IASLib::CJsonNode *pMaterial = pMaterials->get( i );
                 std::string              strType = pMaterial ? Text( *pMaterial, "type" ) : std::string();
 
-                if ( strType == "diffuse" && ! pChosen )
+                if ( ( strType == "diffuse" || strType == "pbr" ) && ! pChosen )
                     pChosen = pMaterial;
+                else if ( strType == "layered" && ! pChosen )
+                {
+                        // Layers over a base: the base's diffuse color shows.
+                    const IASLib::CJsonNode *pBase = Get( *pMaterial, "base" );
+
+                    for ( int j = 0; pBase && pBase->isArray() && j < pBase->size() && ! pChosen; j++ )
+                    {
+                        const IASLib::CJsonNode *pPart = pBase->get( j );
+                        std::string              strPart = pPart ? Text( *pPart, "type" ) : std::string();
+
+                        if ( strPart == "diffuse" || strPart == "pbr" )
+                            pChosen = pPart;
+                    }
+                }
                 else if ( strType == "transparent" )
                     nTransparent = (std::max)( nTransparent, Number( *pMaterial, "influence", 0.0 ) );
                 else if ( strType == "reflective" )

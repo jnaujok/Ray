@@ -1,0 +1,348 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 240,
+        "imageHeight": 80,
+        "imageFile": "layers_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 6,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.55,
+        0.62,
+        0.72
+    ],
+    "camera": {
+        "position": [
+            0,
+            1.4,
+            -7.5
+        ],
+        "lookAt": [
+            0,
+            0,
+            0
+        ],
+        "up": [
+            0,
+            1,
+            0
+        ],
+        "verticalAngle": 15.0,
+        "horizontalAngle": 45.0,
+        "aspectRatio": 3.0,
+        "sampler": "stratified",
+        "colorModel": "clip"
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0,
+                -0.5,
+                0
+            ],
+            "normal": [
+                0,
+                1,
+                0
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.06,
+                        0.06,
+                        0.06
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.7,
+                        0.7,
+                        0.7
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.25,
+                                0.25,
+                                0.27
+                            ],
+                            [
+                                0.8,
+                                0.8,
+                                0.78
+                            ]
+                        ],
+                        "size": 0.5,
+                        "solid": true
+                    }
+                }
+            ]
+        },
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                3
+            ],
+            "normal": [
+                0,
+                0,
+                -1
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.05,
+                        0.05,
+                        0.06
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.35,
+                        0.4,
+                        0.5
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -2.4,
+                0,
+                0
+            ],
+            "radius": 0.5,
+            "materials": [
+                {
+                    "type": "layered",
+                    "base": [
+                        {
+                            "type": "ambient",
+                            "influence": 1.0,
+                            "color": [
+                                0.04,
+                                0.0,
+                                0.0
+                            ]
+                        },
+                        {
+                            "type": "diffuse",
+                            "influence": 1.0,
+                            "color": [
+                                0.6,
+                                0.03,
+                                0.02
+                            ]
+                        }
+                    ],
+                    "coat": {
+                        "ior": 1.5
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -1.2,
+                0,
+                0
+            ],
+            "radius": 0.5,
+            "materials": [
+                {
+                    "type": "layered",
+                    "base": [
+                        {
+                            "type": "diffuse",
+                            "influence": 0.8,
+                            "color": [
+                                0.02,
+                                0.05,
+                                0.25
+                            ]
+                        },
+                        {
+                            "type": "metal",
+                            "influence": 0.5,
+                            "metal": "aluminum",
+                            "roughness": 0.35,
+                            "tint": [
+                                0.3,
+                                0.45,
+                                0.9
+                            ]
+                        }
+                    ],
+                    "coat": {
+                        "ior": 1.5,
+                        "roughness": 0.02
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0,
+                0,
+                0
+            ],
+            "radius": 0.5,
+            "materials": [
+                {
+                    "type": "layered",
+                    "base": [
+                        {
+                            "type": "ambient",
+                            "influence": 1.0,
+                            "color": [
+                                0.03,
+                                0.0,
+                                0.01
+                            ]
+                        },
+                        {
+                            "type": "diffuse",
+                            "influence": 1.0,
+                            "color": [
+                                0.35,
+                                0.02,
+                                0.08
+                            ]
+                        }
+                    ],
+                    "sheen": {
+                        "color": [
+                            1.0,
+                            0.55,
+                            0.7
+                        ],
+                        "roughness": 0.35
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                1.2,
+                0,
+                0
+            ],
+            "radius": 0.5,
+            "materials": [
+                {
+                    "type": "layered",
+                    "base": [
+                        {
+                            "type": "transparent",
+                            "influence": 1.0,
+                            "color": [
+                                1,
+                                1,
+                                1
+                            ],
+                            "indexOfRefraction": 1.0
+                        }
+                    ],
+                    "film": {
+                        "ior": 1.33,
+                        "thickness": {
+                            "texture": {
+                                "type": "noise",
+                                "scale": 0.35,
+                                "turbulence": 0.0
+                            },
+                            "scale": 500,
+                            "offset": 200
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                2.4,
+                0,
+                0
+            ],
+            "radius": 0.5,
+            "materials": [
+                {
+                    "type": "layered",
+                    "base": [
+                        {
+                            "type": "diffuse",
+                            "influence": 1.0,
+                            "color": [
+                                0.02,
+                                0.02,
+                                0.02
+                            ]
+                        }
+                    ],
+                    "coat": {
+                        "ior": 1.5
+                    },
+                    "film": {
+                        "ior": 2.2,
+                        "thickness": {
+                            "texture": {
+                                "type": "noise",
+                                "scale": 0.5
+                            },
+                            "scale": 450,
+                            "offset": 150
+                        }
+                    }
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [
+                -5,
+                6,
+                -8
+            ],
+            "color": [
+                0.9,
+                0.9,
+                0.9
+            ]
+        },
+        {
+            "type": "point",
+            "position": [
+                6,
+                3,
+                -6
+            ],
+            "color": [
+                0.35,
+                0.35,
+                0.4
+            ]
+        }
+    ]
+}

@@ -10,6 +10,94 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.28] - 2026-12-06
+
+Layered materials, and glTF models that arrive in their own materials. A new `layered` material
+puts a clear coat, a sheen and a thin film over any materials: car paint and varnish, velvet,
+soap bubbles, oil slicks and coated lenses, the film's colors coming from real interference worked
+out at 32 wavelengths. A new `pbr` material is glTF's metallic-roughness model, and a mesh's
+`modelMaterials` dresses a glTF model in its own materials: metallic and roughness with their
+image, normal maps, emission, and the clearcoat, sheen and iridescence extensions. Scenes that use
+none of them render byte for byte as before; of the reference renders only the torture test's
+changes, and two new test scenes are added. The full-size torture test took 15,357 CPU-seconds (17
+minutes 28 seconds on 16 tasks, at a load of 5 to 17) and cast 1.85 billion rays, against 14,803
+CPU-seconds and 1.86 billion rays for 0.27.1.
+
+![The full-size torture test at 0.27.1 and 0.28](docs/images/changelog/torture-layers-full.png)
+
+A part of the full-size image at full size. Look at the UV-grid ball on the right, now under a
+clear coat that reflects the scene and catches the lights; the yellow roll at the left, now velvet
+whose sheen brightens toward its outline; the soap bubble left of the teapot; and the seven glTF
+spheres on top of the mirror frame, right of the letters.
+
+![The torture test's reference render at 0.27.1 and 0.28](docs/images/changelog/torture-layers.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same changes, small.
+
+![The layers test](docs/images/changelog/layers-test.png)
+
+The new layers test at three times its size: red paint under a clear coat; blue paint with rough
+aluminum flakes under a slightly rough coat; a deep red velvet with a pink sheen; a soap bubble,
+a free film over clear glass whose thickness comes from noise; and a black ball under an
+interference coating of index 2.2 whose thickness swirls.
+
+![The glTF materials test before and after](docs/images/changelog/gltf-materials.png)
+
+The new glTF materials test at twice its size: the seven spheres of `models/gltf_materials.glb`
+with only their base colors, as 0.27.1 could show them (left), and in their own materials with
+`modelMaterials` (right): plastic, gold, a textured sphere with polished metal bands and dimples
+from its metallicRoughness and normal images, glowing bands, a clear coat, a sheen and iridescence.
+
+### Added
+
+- **Layered materials** (`layered`, `CLayeredMaterial`): `base` (any materials, presets included)
+  with, over it from the bottom up, an optional `sheen`, `coat` and `film`. The **coat** is a clear
+  dielectric of index `ior` (default 1.5) that reflects by the exact Fresnel equations, sharply or
+  blurred by its `roughness` (GGX, its own sample stream, `RaySampling::PURPOSE_COAT`); the light it
+  reflects never reaches the base, which is dimmed on the way in and out and multiplied by `tint`;
+  `weight` fades it in, and `highlight` (default on) gives it each light's GGX highlight, as if at
+  least slightly rough. The **film** is `thickness` nanometers (default 400) of index `ior`
+  (default 1.33): its reflectance is the Airy sum of the light reflected inside it, for both
+  polarizations, at 32 wavelengths, each weighed by the CIE 1931 color matching functions
+  (`RaySpectrum`). It lies on the coat or, without one, is the top layer itself over a substrate
+  of index `over` (default 1, a soap bubble). The **sheen** is Estevez and Kulla's Charlie sheen,
+  as glTF's `KHR_materials_sheen` gives it: `color` and `roughness`, lit by each light, with the
+  base under it dimmed by its directional albedo (integrated once, numerically, into a table). Every
+  setting can be a map.
+- **glTF's metallic-roughness material** (`pbr`, `CPbrMaterial`): `color`, `metallic`, `roughness`
+  and `ior`, as the glTF specification's appendix B gives the BRDF: a dielectric is diffuse under a
+  clear Fresnel-weighted reflection, a metal reflects in its color, both blurred about GGX normals
+  of alpha = roughness², with a GGX highlight from each light.
+- **A glTF model in its own materials** (a mesh's `modelMaterials`): each part the `materialMap`
+  doesn't name wears its glTF material, built when the model loads (and not saved): a `pbr` material
+  from `pbrMetallicRoughness` and `KHR_materials_ior`, its metallic and roughness times the
+  `metallicRoughnessTexture`; the `normalTexture` as a normal bump map; `emissiveFactor` times the
+  `emissiveTexture` as a `glow` of `KHR_materials_emissive_strength`'s intensity; and
+  `KHR_materials_clearcoat`, `KHR_materials_sheen` and `KHR_materials_iridescence` as a `layered`
+  material around the `pbr` one. The reader keeps each part's material (`ModelFile::SMaterial`)
+  and, for such a mesh, decodes its metallicRoughness, normal and emissive images too.
+- **The `faceColors` texture's `map`**: `"metallicRoughness"`, `"normal"` or `"emissive"` reads that
+  glTF image through each face's coordinates, as `"sample": "uv"` reads the base color
+  (`CObjects::SurfaceImage`, which replaces `SurfaceImageColor`).
+- **`scenes/models/gltf_materials.glb`** and [`tools/make_gltf_materials.py`](tools/make_gltf_materials.py),
+  which writes it: seven spheres, each in a glTF material using one of these features.
+- **Two test scenes**, `layers_test.ray` and `gltf_materials_test.ray` (`render_layers`,
+  `render_gltf_materials` and their networked and round-trip tests), and unit tests of the Fresnel
+  and thin-film reflectances (a film of no thickness is the bare interface, a quarter-wave coating
+  of index √n cancels reflection), the sheen's albedo, both materials' shading and saving, and the
+  glTF reader and mesh.
+
+### Changed
+
+- **The torture test** wears the new materials: the UV-grid ball has a clear coat (in place of its
+  specular highlight), the yellow roll is velvet with a sheen (in place of its glossy reflection), a
+  soap bubble floats left of the teapot, and the seven glTF spheres stand on the mirror frame in their
+  own materials. Its reference render, README preview and full-size image are regenerated. Its
+  160×120 render casts 0.84% fewer rays than 0.27.1's (the coat and sheen replace a highlight and a
+  reflection; the bubble adds refraction rays).
+- **A `combine` texture** takes one texture as well as several (a single texture tinted by its
+  `color`).
+
 ## [2026-alpha-0.27.1] - 2026-12-06
 
 Engines that hang no longer stall a render. Until now the master learned an engine was gone only

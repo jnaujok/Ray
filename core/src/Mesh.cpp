@@ -59,7 +59,8 @@ namespace
 
     std::shared_ptr<const ModelFile::SModel> ReadModelOnce( const std::string &strData, const std::string &strName,
                                                             const ModelFile::SGltfFiles &oFiles, const std::string &strNode,
-                                                            const std::string &strMaterial, std::string &strError, BOOL bWorld = FALSE )
+                                                            const std::string &strMaterial, std::string &strError, BOOL bWorld = FALSE,
+                                                            BOOL bMaterialImages = FALSE )
     {
         SModelKey oKey;
         uint64_t  nHash = 1469598103934665603ULL;
@@ -80,6 +81,7 @@ namespace
         for ( size_t nIndex = 0; nIndex < strMaterial.size(); nIndex++ )
             nHash = ( nHash ^ (unsigned char)strMaterial[ nIndex ] ) * 1099511628211ULL;
         nHash = ( nHash ^ ( bWorld ? 0x57 : 0x4C ) ) * 1099511628211ULL;
+        nHash = ( nHash ^ ( bMaterialImages ? 0x4D : 0x6D ) ) * 1099511628211ULL;
         for ( const auto &oFile : oFiles.aoFiles )
         {
             for ( char chNext : oFile.first )
@@ -109,7 +111,7 @@ namespace
         BOOL bRead;
 
         if ( ModelFile::IsGltf( strData, strName ) )
-            bRead = ModelFile::ReadGltf( strData, &oFiles, strNode, strMaterial, *pModel, strError, bWorld );
+            bRead = ModelFile::ReadGltf( strData, &oFiles, strNode, strMaterial, *pModel, strError, bWorld, bMaterialImages );
         else if ( ModelFile::IsBlend( strData, strName ) )
             bRead = ModelFile::ReadBlend( strData, strNode, *pModel, strError );
         else
@@ -274,7 +276,8 @@ namespace
 
 BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, std::string &strError )
 {
-    std::shared_ptr<const ModelFile::SModel> pModel = ReadModelOnce( strData, strName, m_oGltfFiles, m_strNode, m_strGltfMaterial, strError, m_bNodeWorld );
+    std::shared_ptr<const ModelFile::SModel> pModel = ReadModelOnce( strData, strName, m_oGltfFiles, m_strNode, m_strGltfMaterial, strError, m_bNodeWorld,
+                                                                        m_bModelMaterials );
 
     if ( ! pModel )
         return FALSE;
@@ -469,6 +472,7 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
 
     oExtras.astrParts = oModel.astrParts;
     oExtras.anFacePart = oModel.anFacePart;
+    oExtras.aoPartMaterials = oModel.aoPartMaterials;
     oExtras.apImages = oModel.apImages;
     oExtras.anFaceImage = oModel.anFaceImage;
     oExtras.aoFaceFactor = oModel.aoFaceFactor;
@@ -532,17 +536,29 @@ namespace
                             }
 
             virtual int     MeshFaceOf( const CObjects *pMesh ) const { return ( pMesh == m_pMesh ) ? m_nFace : -1; }
-                // The face's base color image at a point on it, sampled
-                // (bilinear, wrapping) through its corners' image coordinates.
-            virtual BOOL    SurfaceImageColor( CVector &oPoint, CColor &oColor )
+                // One of the face's images at a point on it, sampled
+                // (bilinear, wrapping) through its corners' image coordinates:
+                // its base color image (sRGB, times its color factor), or its
+                // part's metallicRoughness, normal (plain values) or emissive
+                // (sRGB) image.
+            virtual BOOL    SurfaceImage( CVector &oPoint, int nMap, CColor &oColor )
                             {
                                 const CMesh::SGeometry &oGeometry = *m_pGeometry;
 
-                                if ( oGeometry.anFaceImage.empty() )
+                                if ( oGeometry.anFaceImage.empty() || oGeometry.anFaceImageUVs.size() < ( (size_t)m_nFace + 1 ) * 6 )
                                     return FALSE;
 
-                                int nImage = oGeometry.anFaceImage[ (size_t)m_nFace ];
+                                int nImage = -1;
 
+                                if ( nMap == ModelFile::MAP_BASE_COLOR )
+                                    nImage = oGeometry.anFaceImage[ (size_t)m_nFace ];
+                                else if ( nMap > 0 && nMap < ModelFile::MAP_COUNT && ! oGeometry.anFacePart.empty() )
+                                {
+                                    int nPart = oGeometry.anFacePart[ (size_t)m_nFace ];
+
+                                    if ( nPart >= 0 && (size_t)nPart < oGeometry.aoPartMaterials.size() )
+                                        nImage = oGeometry.aoPartMaterials[ (size_t)nPart ].anImage[ nMap ];
+                                }
                                 if ( nImage < 0 || (size_t)nImage >= oGeometry.apImages.size() || ! oGeometry.apImages[ (size_t)nImage ] )
                                     return FALSE;
 
@@ -567,6 +583,7 @@ namespace
                                 FLT        nU = nA * pUV[ 0 ] + nB * pUV[ 2 ] + nC * pUV[ 4 ];
                                 FLT        nV = nA * pUV[ 1 ] + nB * pUV[ 3 ] + nC * pUV[ 5 ];
                                 const CImageTexture::SImage &oImage = *oGeometry.apImages[ (size_t)nImage ];
+                                BOOL       bSrgb = ( nMap == ModelFile::MAP_BASE_COLOR || nMap == ModelFile::MAP_EMISSIVE ) ? TRUE : FALSE;
 
                                 if ( oImage.nWidth <= 0 || oImage.nHeight <= 0 )
                                     return FALSE;
@@ -591,8 +608,16 @@ namespace
                                     {
                                         double dValue = pPixel[ nChannel ] / 255.0;
 
-                                        adSum[ nChannel ] += dWeight * ( ( dValue <= 0.04045 ) ? dValue / 12.92 : pow( ( dValue + 0.055 ) / 1.055, 2.4 ) );
+                                        if ( bSrgb )
+                                            dValue = ( dValue <= 0.04045 ) ? dValue / 12.92 : pow( ( dValue + 0.055 ) / 1.055, 2.4 );
+                                        adSum[ nChannel ] += dWeight * dValue;
                                     }
+                                }
+
+                                if ( nMap != ModelFile::MAP_BASE_COLOR )
+                                {
+                                    oColor = CColor( adSum[ 0 ], adSum[ 1 ], adSum[ 2 ] );
+                                    return TRUE;
                                 }
 
                                 CColor oFactor = oGeometry.aoFaceFactor[ (size_t)m_nFace ];
@@ -673,6 +698,12 @@ namespace
         for ( size_t nIndex = 0; nIndex < oGeometry.anGivenParts.size(); nIndex++ )
             Mix( nHash, (uint64_t)(int64_t)oGeometry.anGivenParts[ nIndex ] );
         Mix( nHash, oGeometry.astrParts.size() );
+        Mix( nHash, oGeometry.aoPartMaterials.size() );
+        for ( size_t nIndex = 0; nIndex < oGeometry.aoPartMaterials.size(); nIndex++ )
+        {
+            for ( int nMap = 0; nMap < ModelFile::MAP_COUNT; nMap++ )
+                Mix( nHash, (uint64_t)(int64_t)oGeometry.aoPartMaterials[ nIndex ].anImage[ nMap ] );
+        }
         Mix( nHash, oGeometry.apImages.size() );
         for ( size_t nIndex = 0; nIndex < oGeometry.apImages.size(); nIndex++ )
             Mix( nHash, (uint64_t)(uintptr_t)oGeometry.apImages[ nIndex ].get() );
@@ -719,8 +750,16 @@ namespace
              ! SameVectors( oA.aoVertices, oB.aoVertices ) || ! SameVectors( oA.aoGivenNormals, oB.aoGivenNormals ) ||
              oA.anGivenParts != oB.anGivenParts || oA.astrParts != oB.astrParts || oA.apImages != oB.apImages ||
              oA.anGivenFaceImage != oB.anGivenFaceImage || oA.anGivenImageUVs.size() != oB.anGivenImageUVs.size() ||
-             oA.aoGivenFactor.size() != oB.aoGivenFactor.size() )
+             oA.aoGivenFactor.size() != oB.aoGivenFactor.size() || oA.aoPartMaterials.size() != oB.aoPartMaterials.size() )
             return FALSE;
+        for ( size_t nIndex = 0; nIndex < oA.aoPartMaterials.size(); nIndex++ )
+        {
+            for ( int nMap = 0; nMap < ModelFile::MAP_COUNT; nMap++ )
+            {
+                if ( oA.aoPartMaterials[ nIndex ].anImage[ nMap ] != oB.aoPartMaterials[ nIndex ].anImage[ nMap ] )
+                    return FALSE;
+            }
+        }
         for ( size_t nIndex = 0; nIndex < oA.anGivenImageUVs.size(); nIndex++ )
         {
             if ( Bits( oA.anGivenImageUVs[ nIndex ] ) != Bits( oB.anGivenImageUVs[ nIndex ] ) )
@@ -767,6 +806,7 @@ CMesh::CMesh( void ) :
     m_nFitSize( 0.0 ),
     m_nCreaseAngle( 0.0 ),
     m_bNodeWorld( FALSE ),
+    m_bModelMaterials( FALSE ),
     m_bOuter( FALSE ),
     m_nOuterScale( 1.0 ),
     m_oOuterRotation( 0.0, 0.0, 0.0 ),
@@ -904,6 +944,8 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
         {
             pGeometry->anGivenParts = pModel->anFacePart;
             pGeometry->astrParts = pModel->astrParts;
+            if ( pModel->aoPartMaterials.size() == pModel->astrParts.size() )
+                pGeometry->aoPartMaterials = pModel->aoPartMaterials;
         }
         if ( pModel->anFaceImage.size() == nFaces && pModel->aoFaceFactor.size() == nFaces &&
              pModel->anFaceImageUVs.size() == nFaces * 6 && ! pModel->apImages.empty() )
@@ -1793,6 +1835,12 @@ BOOL CMesh::ResolveParts( std::string &strError )
 {
     std::vector<std::string> astrParts = GetPartNames();
 
+        // Parts built from the model last time are built again.
+    for ( size_t nEntry = m_apParts.size(); nEntry-- > 0; )
+    {
+        if ( m_apParts[ nEntry ]->bFromModel )
+            m_apParts.erase( m_apParts.begin() + (long)nEntry );
+    }
     m_anPartEntry.assign( astrParts.size(), -1 );
     for ( size_t nEntry = 0; nEntry < m_apParts.size(); nEntry++ )
     {
@@ -1817,8 +1865,135 @@ BOOL CMesh::ResolveParts( std::string &strError )
             return FALSE;
         }
     }
+    if ( m_bModelMaterials && m_pGeometry )
+    {
+        const std::vector<ModelFile::SMaterial> &aoMaterials = m_pGeometry->aoPartMaterials;
+
+        for ( size_t nPart = 0; nPart < astrParts.size() && nPart < aoMaterials.size(); nPart++ )
+        {
+            if ( m_anPartEntry[ nPart ] >= 0 || ! aoMaterials[ nPart ].bKnown )
+                continue;
+
+            std::unique_ptr<SPart> pPart( new SPart );
+
+            pPart->strName = astrParts[ nPart ];
+            pPart->bFromModel = TRUE;
+            if ( ! ModelPart( aoMaterials[ nPart ], *pPart, strError ) )
+            {
+                strError = "can't dress its part \"" + astrParts[ nPart ] + "\" in its own material: " + strError;
+                return FALSE;
+            }
+            m_anPartEntry[ nPart ] = (int)m_apParts.size();
+            m_apParts.push_back( std::move( pPart ) );
+        }
+    }
     m_apLeafFaces.clear();
     m_anLeafFace.clear();
+    return TRUE;
+}
+
+namespace
+{
+    std::string Number( FLT nValue )
+    {
+        char achText[ 40 ];
+
+        snprintf( achText, sizeof( achText ), "%.17g", (double)nValue );
+        return achText;
+    }
+
+    std::string ColorText( const CColor &oColor )
+    {
+        CColor &oValue = const_cast<CColor &>( oColor );
+
+        return "[" + Number( oValue.GetR() ) + ", " + Number( oValue.GetG() ) + ", " + Number( oValue.GetB() ) + "]";
+    }
+
+    FLT Within( FLT nValue, FLT nMin, FLT nMax )
+    {
+        return ( nValue < nMin ) ? nMin : ( nValue > nMax ) ? nMax : nValue;
+    }
+}
+
+BOOL CMesh::ModelPart( const ModelFile::SMaterial &oMaterial, SPart &oPart, std::string &strError )
+{
+        // glTF's metallic-roughness material as a "pbr" one, its images read
+        // through faceColors; its extensions as a "layered" one around it;
+        // its emission as a "glow"; its normal map as a bump map.
+    BOOL        bMetalRough = ( oMaterial.anImage[ ModelFile::MAP_METALLIC_ROUGHNESS ] >= 0 ) ? TRUE : FALSE;
+    FLT         nMetallic = Within( oMaterial.nMetallic, 0.0, 1.0 );
+    FLT         nRoughness = Within( oMaterial.nRoughness, 0.0, 1.0 );
+    std::string strMetalRough = "{ \"texture\": { \"type\": \"faceColors\", \"map\": \"metallicRoughness\", \"default\": [1, 1, 1] }, ";
+    std::string strPbr = "{ \"type\": \"pbr\", \"influence\": 1, \"color\": { \"type\": \"faceColors\", \"sample\": \"uv\", \"default\": [1, 1, 1] }, ";
+
+    strPbr += "\"metallic\": " + ( bMetalRough ? strMetalRough + "\"channel\": \"blue\", \"scale\": " + Number( nMetallic ) + " }" : Number( nMetallic ) ) + ", ";
+    strPbr += "\"roughness\": " + ( bMetalRough ? strMetalRough + "\"channel\": \"green\", \"scale\": " + Number( nRoughness ) + " }" : Number( nRoughness ) ) + ", ";
+    strPbr += "\"ior\": " + Number( Within( oMaterial.nIOR, 1.0, 5.0 ) ) + " }";
+
+    CColor      oSheen( oMaterial.oSheen );
+    BOOL        bSheen = ( oSheen.GetR() > 0.0 || oSheen.GetG() > 0.0 || oSheen.GetB() > 0.0 ) ? TRUE : FALSE;
+    BOOL        bCoat = ( oMaterial.nClearcoat > 0.0 ) ? TRUE : FALSE;
+    BOOL        bFilm = ( oMaterial.nIridescence > 0.0 ) ? TRUE : FALSE;
+    std::string strMain = strPbr;
+
+    if ( bSheen || bCoat || bFilm )
+    {
+        strMain = "{ \"type\": \"layered\", \"influence\": 1, \"base\": [ " + strPbr + " ]";
+        if ( bSheen )
+            strMain += ", \"sheen\": { \"color\": " + ColorText( oSheen ) + ", \"roughness\": " + Number( Within( oMaterial.nSheenRoughness, 0.0, 1.0 ) ) + " }";
+        if ( bCoat )
+            strMain += ", \"coat\": { \"weight\": " + Number( Within( oMaterial.nClearcoat, 0.0, 1.0 ) ) + ", \"ior\": 1.5, \"roughness\": " +
+                       Number( Within( oMaterial.nClearcoatRoughness, 0.0, 1.0 ) ) + " }";
+        if ( bFilm )
+        {
+            strMain += ", \"film\": { \"weight\": " + Number( Within( oMaterial.nIridescence, 0.0, 1.0 ) ) + ", \"ior\": " +
+                       Number( Within( oMaterial.nIridescenceIOR, 1.0, 5.0 ) ) + ", \"thickness\": " +
+                       Number( Within( oMaterial.nIridescenceThickness, 0.0, 5000.0 ) );
+                // Without a coat, the film lies on the base material's index.
+            if ( ! bCoat )
+                strMain += ", \"over\": " + Number( Within( oMaterial.nIOR, 1.0, 5.0 ) );
+            strMain += " }";
+        }
+        strMain += " }";
+    }
+
+    std::string strMaterials = "{ \"materials\": [ " + strMain;
+    CColor      oEmissive( oMaterial.oEmissive );
+
+    if ( oEmissive.GetR() > 0.0 || oEmissive.GetG() > 0.0 || oEmissive.GetB() > 0.0 )
+    {
+        std::string strColor = ColorText( oEmissive );
+
+        if ( oMaterial.anImage[ ModelFile::MAP_EMISSIVE ] >= 0 )
+            strColor = "{ \"type\": \"combine\", \"textures\": [ { \"type\": \"faceColors\", \"map\": \"emissive\", \"default\": [1, 1, 1] } ], \"color\": " +
+                       strColor + " }";
+        strMaterials += ", { \"type\": \"glow\", \"influence\": 1, \"color\": " + strColor + ", \"intensity\": " +
+                        Number( Within( oMaterial.nEmissiveStrength, 0.0, 1000000.0 ) ) + " }";
+    }
+    strMaterials += " ] }";
+
+    std::unique_ptr<IASLib::CJsonNode> pMaterials( RayJson::Parse( strMaterials ) );
+
+    if ( ! pMaterials || ! oPart.oMaterials.FromJson( *pMaterials, "materials" ) )
+    {
+        strError = RayJson::GetError();
+        return FALSE;
+    }
+    if ( oMaterial.anImage[ ModelFile::MAP_NORMAL ] >= 0 )
+    {
+        std::string strBump = "{ \"mode\": \"normal\", \"texture\": { \"type\": \"faceColors\", \"map\": \"normal\", \"default\": [0.5, 0.5, 1] }, "
+                              "\"strength\": " + Number( Within( oMaterial.nNormalScale, 0.0, 100.0 ) ) + " }";
+        std::unique_ptr<IASLib::CJsonNode> pBump( RayJson::Parse( strBump ) );
+        std::shared_ptr<CBumpMap>          pNew( new CBumpMap );
+
+        if ( ! pBump || ! pNew->FromJson( *pBump ) )
+        {
+            strError = RayJson::GetError();
+            return FALSE;
+        }
+        oPart.pBump = pNew;
+        oPart.bBump = TRUE;
+    }
     return TRUE;
 }
 
@@ -1873,13 +2048,20 @@ BOOL CMesh::MaterialMapFromJson( const IASLib::CJsonNode &oNode )
 
 void CMesh::MaterialMapToJson( IASLib::CObjectNode &oNode ) const
 {
-    if ( m_apParts.empty() )
+    BOOL bAny = FALSE;
+
+    for ( const auto &pPart : m_apParts )
+        bAny = bAny || ! pPart->bFromModel;
+    if ( ! bAny )
         return;
 
     IASLib::CObjectNode *pMap = oNode.putObject( "materialMap" );
 
     for ( const auto &pPart : m_apParts )
     {
+        if ( pPart->bFromModel )
+            continue;
+
         IASLib::CObjectNode *pEntry = pMap->putObject( pPart->strName.c_str() );
 
         const_cast<CMaterialList &>( pPart->oMaterials ).ToJson( *pEntry->putArray( "materials" ) );
@@ -1946,6 +2128,8 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
             oNode.put( "gltfMaterial", m_strGltfMaterial.c_str() );
         if ( m_bNodeWorld )
             oNode.put( "nodeFrame", "world" );
+        if ( m_bModelMaterials )
+            RayJson::PutBool( oNode, "modelMaterials", TRUE );
         if ( ! m_oGltfFiles.aoFiles.empty() )
         {
                 // A .gltf's buffers and images go into an archive beside it,
@@ -2146,6 +2330,9 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
         return RayJson::Fail( "nodeFrame is for a picked \"node\"" );
     if ( m_nCreaseAngle < 0.0 || m_nCreaseAngle > 180.0 )
         return RayJson::Fail( "creaseAngle must be from 0 (off) to 180 degrees" );
+    m_bModelMaterials = FALSE;
+    if ( ! RayJson::GetBool( oNode, "modelMaterials", m_bModelMaterials, FALSE ) )
+        return FALSE;
     if ( ! MaterialMapFromJson( oNode ) )
         return FALSE;
 
@@ -2205,11 +2392,11 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
     }
     else if ( ModelFile::IsBlend( strData, m_strFile ) )
     {
-        if ( ! m_strGltfMaterial.empty() || oNode.get( "files" ) )
-            return RayJson::Fail( "\"gltfMaterial\" and \"files\" are for glTF models" );
+        if ( ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials )
+            return RayJson::Fail( "\"gltfMaterial\", \"files\" and \"modelMaterials\" are for glTF models" );
     }
-    else if ( ! m_strNode.empty() || ! m_strGltfMaterial.empty() || oNode.get( "files" ) )
-        return RayJson::Fail( "\"node\" is for glTF and Blender models, and \"gltfMaterial\" and \"files\" for glTF ones" );
+    else if ( ! m_strNode.empty() || ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials )
+        return RayJson::Fail( "\"node\" is for glTF and Blender models, and \"gltfMaterial\", \"files\" and \"modelMaterials\" for glTF ones" );
 
     m_bSmooth = bSmooth;
     m_bDoubleSided = bDoubleSided;
@@ -2223,9 +2410,9 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
                                               "file", "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                              "creaseAngle", "nodeFrame", "materialMap", NULL };
+                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", NULL };
     static const char *const astrModelOnly[] = { "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                                 "creaseAngle", "nodeFrame", "materialMap", NULL };
+                                                 "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", NULL };
     static const char *const astrInlineOnly[] = { "vertices", "faces", "normals", "uvs", NULL };
     std::vector<CVector>    aoVertices;
     std::vector<int>        anFaces;

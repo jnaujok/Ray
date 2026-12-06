@@ -84,6 +84,8 @@
 #include "Passes.h"
 #include "TileTracer.h"
 #include "LensElements.h"
+#include "LayeredMaterial.h"
+#include "PbrMaterial.h"
 #include <map>
 
 
@@ -632,8 +634,8 @@ static void CombineTextureChecks( void )
                    "an adding combine saves its mode and weights" );
     }
 
-    ExpectError( WithTexture( "{ \"type\": \"combine\", \"textures\": [ { \"type\": \"noise\" } ] }" ), BAD_FILE,
-                 "textures must be an array of two or more textures" );
+    ExpectError( WithTexture( "{ \"type\": \"combine\", \"textures\": [] }" ), BAD_FILE,
+                 "textures must be an array of one or more textures" );
     ExpectError( WithTexture( "{ \"type\": \"combine\", \"mode\": \"divide\", \"textures\": [ { \"type\": \"noise\" }, { \"type\": \"noise\" } ] }" ),
                  BAD_FILE, "mode must be \"multiply\" or \"add\"" );
     ExpectError( WithTexture( "{ \"type\": \"combine\", \"weights\": [1, 2], \"textures\": [ { \"type\": \"noise\" }, { \"type\": \"noise\" } ] }" ),
@@ -7835,7 +7837,7 @@ static void ModelPartChecks( const char *strScenes, const char *strDir )
         CObjects *pFace = pMesh->HitPart( bFlip );
         CColor    oColor;
 
-        Check( pFace && pFace->SurfaceImageColor( oHit, oColor ) && oColor.GetR() >= 0.0 && oColor.GetR() <= 1.0,
+        Check( pFace && pFace->SurfaceImage( oHit, ModelFile::MAP_BASE_COLOR, oColor ) && oColor.GetR() >= 0.0 && oColor.GetR() <= 1.0,
                "a face with an image samples it at the hit" );
 
         std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( "{\"type\": \"faceColors\", \"sample\": \"uv\"}" ) );
@@ -8278,6 +8280,304 @@ static void ExrChecks( void )
     Check( pCorner && pCorner[ 0 ] == 0.0 && pCorner[ 6 ] == RayPasses::NO_DEPTH, "where nothing is met, no albedo and no depth" );
 }
 
+
+    // A scene of one ball at the origin against a background of strBackground,
+    // with no lights, wearing strMaterials.
+static std::string BallIn( const char *strBackground, const char *strMaterials, const char *strLights = "" )
+{
+    std::string strText = "{ \"format\": \"Ray scene\", \"version\": 3, \"background\": ";
+
+    strText += strBackground;
+    strText += ", \"camera\": { \"position\": [0, 0, -10], \"lookAt\": [0, 0, 0] }, \"objects\": [ "
+               "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": ";
+    strText += strMaterials;
+    strText += " } ], \"lights\": [ ";
+    strText += strLights;
+    strText += " ] }";
+    return strText;
+}
+
+static void LayeredChecks( void )
+{
+        // The coat's Fresnel reflectance, and the film's.
+    Check( ABS( CLayeredMaterial::Reflectance( 1.0, 1.5 ) - 0.04 ) < 1e-12 && CLayeredMaterial::Reflectance( 0.0, 1.5 ) > 0.999999 &&
+           CLayeredMaterial::Reflectance( 1.0, 1.0 ) == 0.0, "a coat reflects 4% face on at index 1.5, all of it at grazing, none at index 1" );
+
+    BOOL bZero = TRUE, bMatched = TRUE;
+
+    for ( int nAngle = 0; nAngle < 9; nAngle++ )
+    {
+        FLT nCos = cos( nAngle * 10.0 * PI / 180.0 );
+
+        for ( FLT nOver = 1.0; nOver < 2.6; nOver += 0.5 )
+        {
+            if ( ABS( CLayeredMaterial::FilmReflectance( nCos, 1.8, 0.0, nOver, 550.0 ) - CLayeredMaterial::Reflectance( nCos, nOver ) ) > 1e-12 )
+                bZero = FALSE;
+            if ( ABS( CLayeredMaterial::FilmReflectance( nCos, nOver, 333.0, nOver, 480.0 ) - CLayeredMaterial::Reflectance( nCos, nOver ) ) > 1e-12 )
+                bMatched = FALSE;
+        }
+    }
+    Check( bZero, "a film 0 nm thick reflects as the interface beneath it" );
+    Check( bMatched, "a film of the substrate's own index reflects as its top interface, whatever its thickness" );
+
+    FLT nCoating = sqrt( 1.5 );
+
+    Check( CLayeredMaterial::FilmReflectance( 1.0, nCoating, 550.0 / ( 4.0 * nCoating ), 1.5, 550.0 ) < 1e-12,
+           "a quarter-wave coating of index sqrt( n ) reflects nothing at its wavelength (an anti-reflection coating)" );
+    Check( CLayeredMaterial::FilmReflectance( 1.0, 2.2, 62.5, 1.5, 550.0 ) > CLayeredMaterial::FilmReflectance( 1.0, 2.2, 0.0, 1.5, 550.0 ) * 4.0,
+           "a quarter-wave film of a high index reflects far more" );
+
+    FLT anGrey[ 3 ], anColored[ 3 ];
+
+    CLayeredMaterial::FilmColor( 1.0, 1.33, 0.0, 1.0, anGrey );
+    CLayeredMaterial::FilmColor( 1.0, 2.2, 150.0, 1.5, anColored );
+    Check( ABS( anGrey[ 0 ] - anGrey[ 1 ] ) < 2e-3 && ABS( anGrey[ 1 ] - anGrey[ 2 ] ) < 2e-3 && anGrey[ 1 ] == 0.0,
+           "a film of no thickness with air beneath (no film at all) has no color" );
+    Check( anColored[ 2 ] > anColored[ 0 ] * 2.0, "a 150 nm film of index 2.2 on glass looks blue-violet" );
+
+    BOOL bAlbedo = TRUE;
+
+    for ( int nAt = 0; nAt <= 10; nAt++ )
+    {
+        for ( int nRough = 0; nRough <= 10; nRough++ )
+        {
+            FLT nE = CLayeredMaterial::SheenAlbedo( nAt / 10.0, nRough / 10.0 );
+
+            if ( ! ( nE >= 0.0 && nE <= 1.0 ) )
+                bAlbedo = FALSE;
+        }
+    }
+    Check( bAlbedo, "a white sheen sends back no more light than reaches it" );
+    Check( CLayeredMaterial::Sheen( 0.1, 0.9, 0.1, 0.3 ) > CLayeredMaterial::Sheen( 0.9, 0.9, 0.99, 0.3 ),
+           "a sheen is brightest toward grazing" );
+
+        // A layered material with no layers is its base: lit and unlit, as
+        // the plain materials are (to the last bit or so: it adds its base's
+        // light up before the rest).
+    const char *strLight = "{ \"type\": \"point\", \"position\": [-3, 4, -6], \"color\": [1, 1, 1] }";
+    CScene      oPlain, oWrapped;
+
+    Check( oPlain.FromJson( BallIn( "[0.2, 0.3, 0.4]", "[ { \"type\": \"ambient\", \"color\": [0.1, 0.1, 0.1] }, "
+                                                       "{ \"type\": \"diffuse\", \"color\": [0.6, 0.4, 0.2] }, "
+                                                       "{ \"type\": \"reflective\", \"influence\": 0.3, \"color\": [1, 1, 1] } ]", strLight ) ) == 0 &&
+           oWrapped.FromJson( BallIn( "[0.2, 0.3, 0.4]", "[ { \"type\": \"layered\", \"base\": [ "
+                                                         "{ \"type\": \"ambient\", \"color\": [0.1, 0.1, 0.1] }, "
+                                                         "{ \"type\": \"diffuse\", \"color\": [0.6, 0.4, 0.2] }, "
+                                                         "{ \"type\": \"reflective\", \"influence\": 0.3, \"color\": [1, 1, 1] } ] } ]", strLight ) ) == 0,
+           "a layered material loads" );
+
+    BOOL bSame = TRUE;
+
+    for ( int nX = -4; nX <= 4; nX++ )
+    {
+        CColor oA = TraceFrom( oPlain, CVector( nX * 0.2, 0.3, -5 ), CVector( 0, 0, 1 ) );
+        CColor oB = TraceFrom( oWrapped, CVector( nX * 0.2, 0.3, -5 ), CVector( 0, 0, 1 ) );
+
+        if ( ABS( oA.GetR() - oB.GetR() ) > 1e-12 || ABS( oA.GetG() - oB.GetG() ) > 1e-12 || ABS( oA.GetB() - oB.GetB() ) > 1e-12 )
+            bSame = FALSE;
+    }
+    Check( bSame, "a layered material without layers shades as its base (but for the order its sums are added in)" );
+
+        // A clear coat face on: 4% of what it reflects, over 96% of the base.
+    CScene oCoat;
+
+    Check( oCoat.FromJson( BallIn( "[1, 1, 1]", "[ { \"type\": \"layered\", \"base\": [ { \"type\": \"ambient\", \"color\": [0.5, 0.25, 0] } ], "
+                                                "\"coat\": { \"ior\": 1.5 } } ]" ) ) == 0, "a coated ball loads" );
+
+    CColor oFace = TraceFrom( oCoat, CVector( 0, 0, -5 ), CVector( 0, 0, 1 ) );
+
+    Check( ABS( oFace.GetR() - ( 0.5 * 0.96 + 0.04 ) ) < 1e-9 && ABS( oFace.GetG() - ( 0.25 * 0.96 + 0.04 ) ) < 1e-9 &&
+           ABS( oFace.GetB() - 0.04 ) < 1e-9, "a coat reflects 4% face on and lets 96% of the base through" );
+
+    CScene oTinted;
+
+    Check( oTinted.FromJson( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"base\": [ { \"type\": \"ambient\", \"color\": [1, 1, 1] } ], "
+                                                  "\"coat\": { \"ior\": 1.5, \"weight\": 0.5, \"tint\": [1, 0, 0] } } ]" ) ) == 0,
+           "a tinted coat loads" );
+    oFace = TraceFrom( oTinted, CVector( 0, 0, -5 ), CVector( 0, 0, 1 ) );
+    Check( ABS( oFace.GetR() - 0.98 ) < 1e-9 && ABS( oFace.GetG() - 0.98 * 0.5 ) < 1e-9, "a coat's weight fades its reflection and its tint" );
+
+        // A free film (a soap bubble's wall) over clear glass of index 1.
+    CScene oBubble;
+
+    Check( oBubble.FromJson( BallIn( "[1, 1, 1]", "[ { \"type\": \"layered\", \"film\": { \"thickness\": 300 } } ]" ) ) == 0, "a bubble loads" );
+    oFace = TraceFrom( oBubble, CVector( 0, 0, -5 ), CVector( 0, 0, 1 ) );
+    Check( oFace.GetG() > 0.0 && oFace.GetG() < 0.2 && ABS( oFace.GetR() - oFace.GetG() ) + ABS( oFace.GetG() - oFace.GetB() ) > 0.01,
+           "a soap film reflects a little light, colored" );
+
+        // Saved and read back; the errors.
+    CScene oAll;
+
+    Check( oAll.FromJson( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"base\": [ { \"type\": \"diffuse\", \"color\": [0.5, 0.1, 0.1] } ], "
+                                               "\"sheen\": { \"color\": [1, 0.5, 0.5], \"roughness\": 0.4 }, "
+                                               "\"coat\": { \"ior\": 1.6, \"roughness\": 0.1, \"weight\": 0.8, \"tint\": [1, 0.9, 0.8], \"highlight\": false }, "
+                                               "\"film\": { \"thickness\": { \"type\": \"noise\" }, \"ior\": 1.4, \"weight\": 0.5 } } ]" ) ) == 0,
+           "every layer loads" );
+
+    std::string strSaved = oAll.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"sheen\"" ) != std::string::npos && strSaved.find( "\"highlight\": false" ) != std::string::npos &&
+           oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved, "a layered material is saved and read back" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"coat\": { \"ior\": 0.5 } } ]" ), BAD_FILE, "ior must be between 1 and 5" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"film\": { \"thickness\": -1 } } ]" ), BAD_FILE, "thickness must be between" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"coat\": {}, \"film\": { \"over\": 1.5 } } ]" ), BAD_FILE,
+                 "a film on a coat lies on the coat's ior" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"paint\": {} } ]" ), BAD_FILE, "paint" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"layered\", \"sheen\": { \"roughness\": 2 } } ]" ), BAD_FILE, "roughness must be between 0 and 1" );
+}
+
+static void PbrChecks( void )
+{
+    Check( CPbrMaterial::Schlick( 0.04, 1.0 ) == 0.04 && CPbrMaterial::Schlick( 0.04, 0.0 ) == 1.0, "Schlick's Fresnel runs from F0 face on to 1 at grazing" );
+    Check( ABS( CPbrMaterial::Highlight( 0.5, 0.7, 0.9, 0.3 ) - CPbrMaterial::Highlight( 0.7, 0.5, 0.9, 0.3 ) * ( 0.5 / 0.7 ) ) < 1e-12 &&
+           CPbrMaterial::Highlight( 0.5, 0.7, 0.999, 0.1 ) > CPbrMaterial::Highlight( 0.5, 0.7, 0.9, 0.1 ),
+           "the GGX highlight is reciprocal and peaks at the mirror direction" );
+
+        // Face on and smooth, with nothing lit: a dielectric reflects 4%, a
+        // metal its base color.
+    CScene oPlastic, oMetal;
+
+    Check( oPlastic.FromJson( BallIn( "[1, 1, 1]", "[ { \"type\": \"pbr\", \"color\": [0.2, 0.4, 0.8], \"roughness\": 0 } ]" ) ) == 0 &&
+           oMetal.FromJson( BallIn( "[1, 1, 1]", "[ { \"type\": \"pbr\", \"color\": [1, 0.5, 0.25], \"metallic\": 1, \"roughness\": 0 } ]" ) ) == 0,
+           "pbr materials load" );
+
+    CColor oPlasticFace = TraceFrom( oPlastic, CVector( 0, 0, -5 ), CVector( 0, 0, 1 ) );
+    CColor oMetalFace = TraceFrom( oMetal, CVector( 0, 0, -5 ), CVector( 0, 0, 1 ) );
+
+    Check( ABS( oPlasticFace.GetR() - 0.04 ) < 1e-9 && ABS( oPlasticFace.GetB() - 0.04 ) < 1e-9, "a smooth dielectric reflects 4% face on" );
+    Check( ABS( oMetalFace.GetR() - 1.0 ) < 1e-9 && ABS( oMetalFace.GetG() - 0.5 ) < 1e-9 && ABS( oMetalFace.GetB() - 0.25 ) < 1e-9,
+           "a smooth metal reflects its base color face on" );
+
+        // Lit from the viewer's side, a rough dielectric is mostly its
+        // diffuse color; a metal has none.
+    const char *strLight = "{ \"type\": \"point\", \"position\": [0, 0, -10], \"color\": [1, 1, 1] }";
+    CScene      oLitPlastic, oLitMetal;
+
+    Check( oLitPlastic.FromJson( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"color\": [0.5, 0.5, 0.5], \"roughness\": 1 } ]", strLight ) ) == 0 &&
+           oLitMetal.FromJson( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"color\": [0.5, 0.5, 0.5], \"roughness\": 1, \"metallic\": 1 } ]", strLight ) ) == 0,
+           "lit pbr balls load" );
+
+    CColor oSide = TraceFrom( oLitPlastic, CVector( 0.6, 0, -5 ), CVector( 0, 0, 1 ) );
+    CColor oMetalSide = TraceFrom( oLitMetal, CVector( 0.6, 0, -5 ), CVector( 0, 0, 1 ) );
+
+    Check( oSide.GetR() > 0.3 && oSide.GetR() < 0.5 && oMetalSide.GetR() < oSide.GetR(), "a rough dielectric is lit diffusely, a metal isn't" );
+
+    std::string strSaved = oPlastic.ToJson();
+    CScene      oRead;
+
+    Check( strSaved.find( "\"type\": \"pbr\"" ) != std::string::npos && oRead.FromJson( strSaved ) == 0 && oRead.ToJson() == strSaved,
+           "a pbr material is saved and read back" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"metallic\": 2 } ]" ), BAD_FILE, "metallic must be between 0 and 1" );
+    ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"ior\": 0.5 } ]" ), BAD_FILE, "ior must be between 1 and 5" );
+}
+
+static void GltfMaterialChecks( const char *strScenes )
+{
+    std::string             strModels = std::string( strScenes ) + "/models/";
+    RayJson::CBaseDirectory oBase( strScenes );
+    std::string             strError;
+    std::string             strData = ReadFile( strModels + "gltf_materials.glb" );
+    ModelFile::SModel       oPlain, oFull;
+
+    Check( ModelFile::ReadGltf( strData, NULL, "", "", oPlain, strError ) == TRUE &&
+           ModelFile::ReadGltf( strData, NULL, "", "", oFull, strError, FALSE, TRUE ) == TRUE, "the glTF materials model reads" );
+    Check( oFull.astrParts.size() == 7 && oFull.aoPartMaterials.size() == 7, "each of its seven materials is a part, with its settings" );
+    if ( oFull.aoPartMaterials.size() != 7 )
+        return;
+
+    const ModelFile::SMaterial &oGold = oFull.aoPartMaterials[ 1 ];
+    const ModelFile::SMaterial &oTextured = oFull.aoPartMaterials[ 2 ];
+    const ModelFile::SMaterial &oEmissive = oFull.aoPartMaterials[ 3 ];
+
+    Check( oGold.bKnown && oGold.nMetallic == 1.0 && ABS( oGold.nRoughness - 0.2 ) < 1e-6, "metallicFactor and roughnessFactor are read" );
+    Check( oTextured.anImage[ ModelFile::MAP_METALLIC_ROUGHNESS ] >= 0 && oTextured.anImage[ ModelFile::MAP_NORMAL ] >= 0 &&
+           oEmissive.anImage[ ModelFile::MAP_EMISSIVE ] >= 0 && oEmissive.nEmissiveStrength == 2.0 &&
+           ABS( CColor( oEmissive.oEmissive ).GetG() - 0.55 ) < 1e-6, "the metallicRoughness, normal and emissive images and the emission are read" );
+    Check( oFull.aoPartMaterials[ 4 ].nClearcoat == 1.0 && ABS( oFull.aoPartMaterials[ 5 ].nSheenRoughness - 0.4 ) < 1e-6 &&
+           ABS( oFull.aoPartMaterials[ 6 ].nIridescenceIOR - 1.8 ) < 1e-6 && oFull.aoPartMaterials[ 6 ].nIridescenceThickness == 450.0,
+           "the clearcoat, sheen and iridescence extensions are read" );
+    Check( oPlain.aoPartMaterials[ 2 ].anImage[ ModelFile::MAP_NORMAL ] < 0 && oPlain.apImages.size() == 1 && oFull.apImages.size() == 4,
+           "the other images are decoded only when asked for" );
+    Check( oPlain.anFaces == oFull.anFaces && oPlain.anFaceImage.size() == oFull.anFaceImage.size(), "the geometry is the same either way" );
+
+        // A mesh dressed in the model's materials.
+    auto Mesh = [ & ]( const std::string &strJson, BOOL &bRead ) -> std::unique_ptr<CMesh>
+    {
+        std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strJson ) );
+        std::unique_ptr<CMesh>             pMesh( new CMesh );
+
+        bRead = ( pNode && pMesh->FromJson( *pNode ) ) ? TRUE : FALSE;
+        if ( ! bRead )
+        {
+            strError = RayJson::GetError();
+            RayJson::ClearError();
+        }
+        return pMesh;
+    };
+    BOOL                   bRead = FALSE;
+    std::unique_ptr<CMesh> pMesh = Mesh( "{\"file\": \"models/gltf_materials.glb\", \"smooth\": true, \"modelMaterials\": true, "
+                                         "\"materialMap\": {\"gold\": {\"materials\": [{\"type\": \"diffuse\"}]}}}", bRead );
+
+    Check( bRead == TRUE, "a mesh with modelMaterials reads" );
+    if ( ! bRead )
+        return;
+
+    const CMesh::SGeometry &oGeometry = *pMesh->GetGeometry();
+    int                     anFirst[ 7 ] = { -1, -1, -1, -1, -1, -1, -1 };
+
+    for ( size_t i = 0; i < oGeometry.anFacePart.size(); i++ )
+    {
+        int nPart = oGeometry.anFacePart[ i ];
+
+        if ( nPart >= 0 && nPart < 7 && anFirst[ nPart ] < 0 )
+            anFirst[ nPart ] = (int)i;
+    }
+    Check( anFirst[ 2 ] >= 0 && pMesh->FaceHasBump( anFirst[ 2 ] ) && ! pMesh->FaceHasBump( anFirst[ 0 ] ),
+           "a part with a normal map gets a normal bump map, the others none" );
+
+    std::unique_ptr<IASLib::CObjectNode> pOut( new IASLib::CObjectNode );
+
+    pMesh->ToJson( *pOut );
+    Check( pOut->get( "modelMaterials" ) && pOut->get( "materialMap" ) && pOut->get( "materialMap" )->get( "gold" ) &&
+           ! pOut->get( "materialMap" )->get( "plastic" ), "modelMaterials is saved, and only the materialMap's own entries with it" );
+
+        // The textured part's metallicRoughness image, through its face.
+    {
+        int     nFace = anFirst[ 2 ] + 40;
+        CVector oA = oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 ] ];
+        CVector oB = oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + 1 ] ];
+        CVector oC = oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + 2 ] ];
+        CVector oN = oGeometry.aoFaceNormals[ (size_t)nFace ];
+        FLT     nX = ( oA.GetX() + oB.GetX() + oC.GetX() ) / 3.0, nY = ( oA.GetY() + oB.GetY() + oC.GetY() ) / 3.0;
+        FLT     nZ = ( oA.GetZ() + oB.GetZ() + oC.GetZ() ) / 3.0;
+        CRay    oRay;
+        CVector oHit;
+        BOOL    bFlip = FALSE;
+
+        oRay.Set( nX + oN.GetX() * 1e-4, nY + oN.GetY() * 1e-4, nZ + oN.GetZ() * 1e-4, -oN.GetX(), -oN.GetY(), -oN.GetZ(), 1e100, 1.0, 0, 0 );
+        Check( pMesh->Intersect( oRay, oHit ) == TRUE, "a ray at a textured face hits it" );
+
+        CObjects *pFace = pMesh->HitPart( bFlip );
+        CColor    oMetalRough, oNormal, oNone;
+
+        Check( pFace && pFace->SurfaceImage( oHit, ModelFile::MAP_METALLIC_ROUGHNESS, oMetalRough ) &&
+               ( oMetalRough.GetB() < 0.02 || oMetalRough.GetB() > 0.98 ) && oMetalRough.GetG() > 0.1 && oMetalRough.GetG() < 0.85,
+               "a face samples its part's metallicRoughness image" );
+        Check( pFace && pFace->SurfaceImage( oHit, ModelFile::MAP_NORMAL, oNormal ) && oNormal.GetB() > 0.7 &&
+               ! pFace->SurfaceImage( oHit, ModelFile::MAP_EMISSIVE, oNone ), "and its normal map, but no emissive image it hasn't got" );
+    }
+
+    Mesh( "{\"file\": \"models/color_cube.stl\", \"modelMaterials\": true}", bRead );
+    Check( bRead == FALSE && strError.find( "modelMaterials" ) != std::string::npos, "modelMaterials is for glTF models" );
+
+        // faceColors' map.
+    std::unique_ptr<IASLib::CJsonNode> pBad( RayJson::Parse( "{\"type\": \"faceColors\", \"map\": \"occlusion\"}" ) );
+
+    Check( CTexture::Read( *pBad ) == NULL && RayJson::GetError().find( "map must be" ) != std::string::npos, "an unknown faceColors map is refused" );
+    RayJson::ClearError();
+}
+
 int main( int argc, char **argv )
 {
     if ( argc >= 4 && strcmp( argv[ 1 ], "--engines" ) == 0 )
@@ -8298,6 +8598,7 @@ int main( int argc, char **argv )
         TextChecks( argv[ 2 ] );
         PatchFileChecks( argv[ 2 ] );
         ImageFormatChecks( argv[ 2 ] );
+        GltfMaterialChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
@@ -8347,6 +8648,8 @@ int main( int argc, char **argv )
         BloomChecks();
         MotionChecks();
         ExrChecks();
+        LayeredChecks();
+        PbrChecks();
     }
 
     if ( g_nFailures == 0 )

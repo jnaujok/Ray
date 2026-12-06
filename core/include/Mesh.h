@@ -73,6 +73,7 @@ class CMesh : public CObjects
         FLT                     m_nFitSize;         // 0: use m_oScale
         FLT                     m_nCreaseAngle;     // >0: the file's normals are ignored, and worked out up to this angle (degrees)
         BOOL                    m_bNodeWorld;       // a picked glTF node sits where its parents put it ("nodeFrame": "world")
+        BOOL                    m_bModelMaterials;  // parts not in the materialMap wear the model's own materials
             // A placement on top of the mesh's own, given by an include.
         BOOL                    m_bOuter;
         FLT                     m_nOuterScale;
@@ -86,6 +87,7 @@ class CMesh : public CObjects
             CMaterialList                   oMaterials;
             std::shared_ptr<const CBumpMap> pBump;
             BOOL                            bBump = FALSE;     // the entry gave a bump (else the mesh's)
+            BOOL                            bFromModel = FALSE; // built from the model's own material, not saved
                                             ~SPart( void );
         };
         std::vector< std::unique_ptr<SPart> > m_apParts;
@@ -93,8 +95,11 @@ class CMesh : public CObjects
         BOOL                    MaterialMapFromJson( const IASLib::CJsonNode &oNode );
         void                    MaterialMapToJson( IASLib::CObjectNode &oNode ) const;
             // Matches the materialMap with the model's parts; FALSE, with a
-            // reason, for a name the model doesn't have.
+            // reason, for a name the model doesn't have. With
+            // modelMaterials, dresses the other parts in the model's own.
         BOOL                    ResolveParts( std::string &strError );
+            // A part's materials and bump, built from a glTF material.
+        static BOOL             ModelPart( const ModelFile::SMaterial &oMaterial, SPart &oPart, std::string &strError );
             // The materials and bump a face shades with.
         CMaterialList          *FaceMaterials( int nFace, std::shared_ptr<const CBumpMap> &pBump );
         CVector                 m_oRotation;
@@ -151,6 +156,7 @@ class CMesh : public CObjects
             std::vector<int>            anGivenFaceImage;
             std::vector<CColor>         aoGivenFactor;
             std::vector<FLT>            anGivenImageUVs;
+            std::vector<ModelFile::SMaterial> aoPartMaterials;  // each part's glTF material, or empty
             BOOL                        bSmooth;
             BOOL                        bDoubleSided;
             SUVMap                      oUVMap;

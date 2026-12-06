@@ -84,7 +84,7 @@ class CMoving : public CObjects
         virtual BOOL                            GetBounds( CVector &oMinimum, CVector &oMaximum );
         virtual BOOL                            SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
         virtual BOOL                            SurfaceColor( CVector &oPoint, CColor &oColor );
-        virtual BOOL                            SurfaceImageColor( CVector &oPoint, CColor &oColor );
+        virtual BOOL                            SurfaceImage( CVector &oPoint, int nMap, CColor &oColor );
         virtual CVector                         TextureSpace( const CVector &oPoint ) const;
         virtual BOOL                            SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual CObjects                       *HitPart( BOOL &bFlip );

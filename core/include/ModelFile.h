@@ -45,8 +45,10 @@
 *   baseColorTexture at the middle of each face when that image is a     *
 *   PNG, JPEG or WebP (sRGB, as glTF says; the plain source, else         *
 *   EXT_texture_webp's); other images (KTX2) are skipped and counted in  *
-*   nSkippedImages, and the factor alone is used. Everything             *
-*   else about materials, cameras, lights, skins and animations is       *
+*   nSkippedImages, and the factor alone is used. Each material's other  *
+*   settings go in aoPartMaterials (SMaterial), and with bMaterialImages *
+*   its metallicRoughness, normal and emissive images in apImages, for   *
+*   a mesh's "modelMaterials". Cameras, lights, skins and animations are *
 *   ignored. Draco- or meshopt-compressed models are refused. glTF is    *
 *   right-handed and Ray's scenes are left-handed, so z is negated and   *
 *   each face turned back round: the model isn't mirrored.               *
@@ -69,6 +71,34 @@
 
 namespace ModelFile
 {
+        // The images a glTF material can give, for a face's SurfaceImage.
+    enum EMap { MAP_BASE_COLOR = 0, MAP_METALLIC_ROUGHNESS, MAP_NORMAL, MAP_EMISSIVE, MAP_COUNT };
+
+        // What a glTF material says, for a mesh's "modelMaterials": its
+        // metallic-roughness settings, its images (indices into a model's
+        // apImages, or -1), its emission, and the extensions Ray reads
+        // (KHR_materials_emissive_strength, _ior, _clearcoat, _sheen and
+        // _iridescence; their factors, not their images).
+    struct SMaterial
+    {
+        BOOL                bKnown = FALSE;     // the part came from a glTF material
+        CColor              oBaseFactor = CColor( 1.0, 1.0, 1.0 );
+        FLT                 nMetallic = 1.0;
+        FLT                 nRoughness = 1.0;
+        int                 anImage[ MAP_COUNT ] = { -1, -1, -1, -1 };
+        FLT                 nNormalScale = 1.0;
+        CColor              oEmissive = CColor( 0.0, 0.0, 0.0 );
+        FLT                 nEmissiveStrength = 1.0;
+        FLT                 nIOR = 1.5;
+        FLT                 nClearcoat = 0.0;
+        FLT                 nClearcoatRoughness = 0.0;
+        CColor              oSheen = CColor( 0.0, 0.0, 0.0 );
+        FLT                 nSheenRoughness = 0.0;
+        FLT                 nIridescence = 0.0;
+        FLT                 nIridescenceIOR = 1.3;
+        FLT                 nIridescenceThickness = 400.0;
+    };
+
     struct SModel
     {
         std::vector<CVector>        aoVertices;
@@ -82,6 +112,9 @@ namespace ModelFile
             // material's or a Blender material's), for a mesh's materialMap.
         std::vector<std::string>    astrParts;      // the names, in the order first met
         std::vector<int>            anFacePart;     // one a face (an index into astrParts, or -1), or empty
+            // Each part's glTF material (with astrParts; empty for other
+            // formats).
+        std::vector<SMaterial>      aoPartMaterials;
             // Base color images, for sampling through the faces' own
             // coordinates (faceColors with "sample": "uv"): each face's image
             // (an index into apImages, or -1), its color factor, and the
@@ -114,8 +147,11 @@ namespace ModelFile
         /// empty, only the primitives whose material has that name.
         /// bWorld places a picked node by its own and its parents'
         /// transforms (as it sits in the scene) instead of in its own frame.
+        /// bMaterialImages also decodes each material's metallicRoughness,
+        /// normal and emissive images (for a mesh's "modelMaterials").
     BOOL        ReadGltf( const std::string &strData, const SGltfFiles *pFiles, const std::string &strNode,
-                          const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld = FALSE );
+                          const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld = FALSE,
+                          BOOL bMaterialImages = FALSE );
         /// The files a glTF model names besides itself: its buffers' and its
         /// PNG images' URIs (data: URIs left out). FALSE for a URI that leaves
         /// its folder, or JSON that isn't glTF.

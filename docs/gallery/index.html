@@ -187,9 +187,22 @@ const TORTURE = [
   { v: "0.25",  src: "images/a0.25-torture.jpg",  note: "Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24." },
   { v: "0.26",  src: "images/a0.26-torture.jpg",  note: "Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers." },
   { v: "0.27",  src: "images/a0.27-torture.jpg",  note: "Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26." },
+  { v: "0.28",  src: "images/a0.28-torture.jpg",  note: "Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.28", date: "2026-12-06",
+    summary: "Layered materials, and glTF models in their own materials. A new layered material puts a clear coat, a sheen and a thin film over any materials: car paint and varnish, velvet, soap bubbles, oil slicks and coated lenses, the film's colors coming from real interference worked out at 32 wavelengths. A new pbr material is glTF's metallic-roughness model, and a mesh's modelMaterials dresses a glTF model in its own materials: metallic and roughness with their image, normal maps, emission, and the clearcoat, sheen and iridescence extensions. Scenes that use none of them render byte for byte as before. The full-size torture test took 15,357 CPU-seconds and 1.85 billion rays, against 14,803 and 1.86 billion for 0.27.1.",
+    shots: [
+      { src: "../images/changelog/layers-test.png", wide: true, title: "The layers test",
+        cap: "Red paint under a clear coat, metallic blue paint under a coat, velvet with a sheen, a soap bubble and an interference coating whose thickness swirls." },
+      { src: "../images/changelog/gltf-materials.png", wide: true, title: "The glTF materials test",
+        cap: "Seven spheres from one glTF file with only their base colors, as 0.27.1 showed them, and in their own materials: plastic, gold, metal bands and dimples from images, glowing bands, a clear coat, a sheen and iridescence." },
+      { src: "../images/changelog/torture-layers-full.png", wide: true, title: "The full-size torture test",
+        cap: "Part of the full-size image at 0.27.1 and 0.28: the coated UV-grid ball, the velvet roll, the soap bubble and the glTF spheres on the frame. 15,357 CPU-seconds." },
+      { src: "../images/changelog/torture-layers.png", wide: true, title: "The torture test's reference render",
+        cap: "The reference render (160\u00d7120, 25 rays a pixel) at 0.27.1 and 0.28." },
+    ] },
   { v: "2026-alpha-0.27.1", date: "2026-12-06",
     summary: "Engines that hang no longer stall a render. Heartbeats go both ways when the line is quiet, and the master drops an engine it hears nothing from for 30 seconds (raythrower --heartbeat), handing its tiles to the others; an engine sends its own heartbeats even while tracing, so a busy one is never taken for a lost one. Each tile also has a time limit, at least 60 seconds or 10 times what the slowest tile so far took (--tile-limit), after which another engine traces it, for an engine that still answers but never sends its tile back. Every image is byte for byte as before. The full-size torture test came out byte for byte as 0.27's, in 14,803 CPU-seconds and 1.86 billion rays.",
     shots: [], none: "No picture changed: this release makes networked renders survive engines that hang. The full-size torture test is byte for byte 0.27's." },
@@ -574,7 +587,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.28", what: "Layered materials (clear coat, sheen, thin film), and fuller glTF materials", state: "Planned" },
   { v: "0.29", what: "Instancing, and large embedded files sent to engines outside SJSON", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },

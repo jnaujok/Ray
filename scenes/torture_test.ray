@@ -22,7 +22,11 @@
         },
         "textureFiltering": true
     },
-    "background": [0.55, 0.7, 0.95],
+    "background": [
+        0.55,
+        0.7,
+        0.95
+    ],
     "environment": {
         "type": "image",
         "file": "textures/sky.hdr",
@@ -32,15 +36,31 @@
         "samples": 1
     },
     "haze": {
-        "color": [0.74, 0.78, 0.85],
+        "color": [
+            0.74,
+            0.78,
+            0.85
+        ],
         "density": 0.012,
         "heightFalloff": 0.25,
         "baseHeight": 0.0
     },
     "camera": {
-        "position": [0.0, 5.5, -22.0],
-        "lookAt": [0.0, 1.4, 1.0],
-        "up": [0.0, 1.0, 0.0],
+        "position": [
+            0.0,
+            5.5,
+            -22.0
+        ],
+        "lookAt": [
+            0.0,
+            1.4,
+            1.0
+        ],
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
         "verticalAngle": 30.0,
         "horizontalAngle": 40.0,
         "aspectRatio": 1.333333,
@@ -78,25 +98,53 @@
     "objects": [
         {
             "type": "plane",
-            "position": [0.0, 0.0, 0.0],
-            "normal": [0.0, 1.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "normal": [
+                0.0,
+                1.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.75,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "checker",
                         "colors": [
-                            [0.12, 0.12, 0.14],
-                            [0.85, 0.85, 0.8]
+                            [
+                                0.12,
+                                0.12,
+                                0.14
+                            ],
+                            [
+                                0.85,
+                                0.85,
+                                0.8
+                            ]
                         ],
                         "size": 1.5,
                         "solid": false
@@ -105,7 +153,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.2,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -113,32 +165,72 @@
         },
         {
             "type": "box",
-            "center": [0.0, 2.5, 9.5],
-            "size": [15.0, 5.0, 0.3],
-            "rotation": [0.0, 0.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "center": [
+                0.0,
+                2.5,
+                9.5
+            ],
+            "size": [
+                15.0,
+                5.0,
+                0.3
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.02, 0.02, 0.02]
+                    "color": [
+                        0.02,
+                        0.02,
+                        0.02
+                    ]
                 },
                 {
                     "type": "reflective",
                     "influence": 0.85,
-                    "color": [0.9, 0.95, 1.0],
+                    "color": [
+                        0.9,
+                        0.95,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false,
                     "roughness": {
                         "texture": {
                             "type": "cells",
                             "colors": [
-                                [0.0, 0.0, 0.0],
-                                [0.0, 0.0, 0.0],
-                                [1.0, 1.0, 1.0]
+                                [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
                             ],
                             "scale": 2.2,
-                            "origin": [0.0, 0.0, 0.0],
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
                             "turbulence": 0.0,
                             "octaves": 6,
                             "seed": 13,
@@ -151,17 +243,41 @@
         },
         {
             "type": "box",
-            "center": [0.0, 2.7, 9.81],
-            "size": [16.2, 5.6, 0.3],
-            "rotation": [0.0, 0.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "center": [
+                0.0,
+                2.7,
+                9.81
+            ],
+            "size": [
+                16.2,
+                5.6,
+                0.3
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "preset": "pine",
                     "texture": {
                         "scale": 0.12,
-                        "origin": [0.0, 1.3, 10.6],
-                        "axis": [1.0, 0.0, 0.0],
+                        "origin": [
+                            0.0,
+                            1.3,
+                            10.6
+                        ],
+                        "axis": [
+                            1.0,
+                            0.0,
+                            0.0
+                        ],
                         "turbulence": 0.25
                     }
                 }
@@ -171,17 +287,41 @@
                 "texture": {
                     "type": "wood",
                     "colors": [
-                        [0.66, 0.4, 0.22],
-                        [0.58, 0.33, 0.18],
-                        [0.45, 0.24, 0.12],
-                        [0.22, 0.1, 0.04]
+                        [
+                            0.66,
+                            0.4,
+                            0.22
+                        ],
+                        [
+                            0.58,
+                            0.33,
+                            0.18
+                        ],
+                        [
+                            0.45,
+                            0.24,
+                            0.12
+                        ],
+                        [
+                            0.22,
+                            0.1,
+                            0.04
+                        ]
                     ],
                     "scale": 0.12,
-                    "origin": [0.0, 1.3, 10.6],
+                    "origin": [
+                        0.0,
+                        1.3,
+                        10.6
+                    ],
                     "turbulence": 0.25,
                     "octaves": 4,
                     "seed": 4,
-                    "axis": [1.0, 0.0, 0.0]
+                    "axis": [
+                        1.0,
+                        0.0,
+                        0.0
+                    ]
                 },
                 "depth": 0.01,
                 "step": 0.001
@@ -189,45 +329,109 @@
         },
         {
             "type": "bezier",
-            "center": [0.0, 0.0, 0.0],
+            "center": [
+                0.0,
+                0.0,
+                0.0
+            ],
             "file": "models/teapot.bpt",
-            "rotation": [-90.0, 0.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                -90.0,
+                0.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.1, 0.1, 0.1]
+                    "color": [
+                        0.1,
+                        0.1,
+                        0.1
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "marble",
                         "colors": [
-                            [0.36, 0.36, 0.39],
-                            [0.7, 0.7, 0.72],
-                            [0.88, 0.87, 0.86],
-                            [0.93, 0.92, 0.89],
-                            [0.93, 0.92, 0.89],
-                            [0.93, 0.92, 0.89],
-                            [0.93, 0.92, 0.89],
-                            [0.93, 0.92, 0.89]
+                            [
+                                0.36,
+                                0.36,
+                                0.39
+                            ],
+                            [
+                                0.7,
+                                0.7,
+                                0.72
+                            ],
+                            [
+                                0.88,
+                                0.87,
+                                0.86
+                            ],
+                            [
+                                0.93,
+                                0.92,
+                                0.89
+                            ],
+                            [
+                                0.93,
+                                0.92,
+                                0.89
+                            ],
+                            [
+                                0.93,
+                                0.92,
+                                0.89
+                            ],
+                            [
+                                0.93,
+                                0.92,
+                                0.89
+                            ],
+                            [
+                                0.93,
+                                0.92,
+                                0.89
+                            ]
                         ],
                         "scale": 1.8,
-                        "origin": [0.0, 0.0, 0.0],
+                        "origin": [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
                         "turbulence": 1.6,
                         "octaves": 6,
                         "seed": 7,
-                        "axis": [0.880451, 0.440225, 0.17609]
+                        "axis": [
+                            0.880451,
+                            0.440225,
+                            0.17609
+                        ]
                     }
                 },
                 {
                     "type": "specular",
                     "influence": 0.4,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.15,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -235,7 +439,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.06,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -243,19 +451,35 @@
         },
         {
             "type": "sphere",
-            "center": [-5.0, 1.5, 2.5],
+            "center": [
+                -5.0,
+                1.5,
+                2.5
+            ],
             "radius": 1.5,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.02, 0.02, 0.02]
+                    "color": [
+                        0.02,
+                        0.02,
+                        0.02
+                    ]
                 },
                 {
                     "type": "reflective",
                     "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -263,21 +487,37 @@
         },
         {
             "type": "sphere",
-            "center": [3.3, 1.0, -3.6],
+            "center": [
+                3.3,
+                1.0,
+                -3.6
+            ],
             "radius": 1.0,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "transparent",
                     "influence": 0.9,
-                    "color": [0.92, 0.96, 1.0],
+                    "color": [
+                        0.92,
+                        0.96,
+                        1.0
+                    ],
                     "indexOfRefraction": 1.5,
                     "roughness": 0.12
                 },
                 {
                     "type": "specular",
                     "influence": 0.5,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.1,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -286,62 +526,113 @@
         },
         {
             "type": "sphere",
-            "center": [6.2, 1.2, 2.8],
+            "center": [
+                6.2,
+                1.2,
+                2.8
+            ],
             "radius": 1.2,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
-                    "type": "ambient",
+                    "type": "layered",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
-                },
-                {
-                    "type": "diffuse",
-                    "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
-                    "diffuseCast": false,
-                    "texture": {
-                        "type": "image",
-                        "file": "textures/uv_grid.ppm",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
-                        "repeat": true,
-                        "srgb": false
+                    "base": [
+                        {
+                            "type": "ambient",
+                            "influence": 1.0,
+                            "color": [
+                                0.08,
+                                0.08,
+                                0.08
+                            ]
+                        },
+                        {
+                            "type": "diffuse",
+                            "influence": 0.9,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "diffuseCast": false,
+                            "texture": {
+                                "type": "image",
+                                "file": "textures/uv_grid.ppm",
+                                "scale": [
+                                    1.0,
+                                    1.0
+                                ],
+                                "offset": [
+                                    0.0,
+                                    0.0
+                                ],
+                                "repeat": true,
+                                "srgb": false
+                            }
+                        }
+                    ],
+                    "coat": {
+                        "ior": 1.5
                     }
-                },
-                {
-                    "type": "specular",
-                    "influence": 0.3,
-                    "color": [1.0, 1.0, 1.0],
-                    "power": 0.25,
-                    "indexOfRefraction": 1.5,
-                    "materialHighlight": false
                 }
             ]
         },
         {
             "type": "cylinder",
-            "base": [-6.6, 0.0, 6.5],
-            "top": [-6.6, 5.0, 6.5],
+            "base": [
+                -6.6,
+                0.0,
+                6.5
+            ],
+            "top": [
+                -6.6,
+                5.0,
+                6.5
+            ],
             "radius": 0.8,
             "capped": true,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "checker",
                         "colors": [
-                            [0.55, 0.1, 0.1],
-                            [0.95, 0.9, 0.85]
+                            [
+                                0.55,
+                                0.1,
+                                0.1
+                            ],
+                            [
+                                0.95,
+                                0.9,
+                                0.85
+                            ]
                         ],
                         "size": 0.5,
                         "solid": true
@@ -350,7 +641,11 @@
                 {
                     "type": "specular",
                     "influence": 0.3,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.3,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -359,30 +654,56 @@
         },
         {
             "type": "cylinder",
-            "base": [-4.4, 0.6, -4.6],
-            "top": [-2.0, 0.6, -3.5],
+            "base": [
+                -4.4,
+                0.6,
+                -4.6
+            ],
+            "top": [
+                -2.0,
+                0.6,
+                -3.5
+            ],
             "radius": 0.6,
             "capped": false,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
-                    "type": "ambient",
+                    "type": "layered",
                     "influence": 1.0,
-                    "color": [0.08, 0.07, 0.02]
-                },
-                {
-                    "type": "diffuse",
-                    "influence": 0.7,
-                    "color": [0.9, 0.75, 0.2],
-                    "diffuseCast": false
-                },
-                {
-                    "type": "reflective",
-                    "influence": 0.25,
-                    "color": [1.0, 0.85, 0.4],
-                    "diffuseReflectivity": 0.0,
-                    "filterReflection": false,
-                    "roughness": 0.15
+                    "base": [
+                        {
+                            "type": "ambient",
+                            "influence": 1.0,
+                            "color": [
+                                0.08,
+                                0.07,
+                                0.02
+                            ]
+                        },
+                        {
+                            "type": "diffuse",
+                            "influence": 0.7,
+                            "color": [
+                                0.9,
+                                0.75,
+                                0.2
+                            ],
+                            "diffuseCast": false
+                        }
+                    ],
+                    "sheen": {
+                        "color": [
+                            1.0,
+                            0.9,
+                            0.55
+                        ],
+                        "roughness": 0.35
+                    }
                 }
             ],
             "bump": {
@@ -390,11 +711,23 @@
                 "texture": {
                     "type": "noise",
                     "colors": [
-                        [0.0, 0.0, 0.0],
-                        [1.0, 1.0, 1.0]
+                        [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
                     ],
                     "scale": 0.1,
-                    "origin": [0.0, 0.0, 0.0],
+                    "origin": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
                     "turbulence": 0.0,
                     "octaves": 2,
                     "seed": 5
@@ -405,12 +738,24 @@
         },
         {
             "type": "cone",
-            "base": [2.0, 0.0, 5.2],
-            "top": [2.0, 3.6, 5.2],
+            "base": [
+                2.0,
+                0.0,
+                5.2
+            ],
+            "top": [
+                2.0,
+                3.6,
+                5.2
+            ],
             "baseRadius": 1.1,
             "topRadius": 0.0,
             "capped": true,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "preset": "malachite",
@@ -424,11 +769,23 @@
                 "texture": {
                     "type": "noise",
                     "colors": [
-                        [0.0, 0.0, 0.0],
-                        [1.0, 1.0, 1.0]
+                        [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
                     ],
                     "scale": 0.14,
-                    "origin": [0.0, 0.0, 0.0],
+                    "origin": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
                     "turbulence": 0.0,
                     "octaves": 2,
                     "seed": 3
@@ -439,28 +796,54 @@
         },
         {
             "type": "cone",
-            "base": [5.4, 0.0, -1.2],
-            "top": [5.4, 1.8, -1.2],
+            "base": [
+                5.4,
+                0.0,
+                -1.2
+            ],
+            "top": [
+                5.4,
+                1.8,
+                -1.2
+            ],
             "baseRadius": 1.0,
             "topRadius": 0.5,
             "capped": true,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "image",
                         "file": "textures/uv_grid.ppm",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
                         "repeat": true,
                         "srgb": false
                     }
@@ -469,37 +852,81 @@
         },
         {
             "type": "box",
-            "center": [0.6, 0.6, -5.3],
+            "center": [
+                0.6,
+                0.6,
+                -5.3
+            ],
             "size": 1.2,
-            "rotation": [0.0, 35.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                0.0,
+                35.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "reflective",
                     "influence": 0.08,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 },
                 {
                     "type": "transparent",
                     "influence": 0.92,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "indexOfRefraction": 1.5,
                     "attenuationColor": {
                         "type": "marble",
                         "colors": [
-                            [0.08, 0.5, 0.2],
-                            [0.5, 0.85, 0.58],
-                            [0.92, 0.99, 0.94],
-                            [0.25, 0.7, 0.4]
+                            [
+                                0.08,
+                                0.5,
+                                0.2
+                            ],
+                            [
+                                0.5,
+                                0.85,
+                                0.58
+                            ],
+                            [
+                                0.92,
+                                0.99,
+                                0.94
+                            ],
+                            [
+                                0.25,
+                                0.7,
+                                0.4
+                            ]
                         ],
                         "scale": 0.3,
-                        "origin": [0.0, 0.0, 0.0],
+                        "origin": [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
                         "turbulence": 2.0,
                         "octaves": 5,
                         "seed": 5,
-                        "axis": [1.0, 0.0, 0.0]
+                        "axis": [
+                            1.0,
+                            0.0,
+                            0.0
+                        ]
                     },
                     "attenuationDistance": 0.6,
                     "attenuationStep": 0.04
@@ -507,7 +934,11 @@
                 {
                     "type": "specular",
                     "influence": 0.4,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.1,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -516,20 +947,42 @@
         },
         {
             "type": "box",
-            "center": [-2.3, 0.75, 5.2],
+            "center": [
+                -2.3,
+                0.75,
+                5.2
+            ],
             "size": 1.5,
-            "rotation": [0.0, 20.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                0.0,
+                20.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.1, 0.1, 0.1],
+                    "color": [
+                        0.1,
+                        0.1,
+                        0.1
+                    ],
                     "texture": {
                         "type": "image",
                         "file": "textures/bricks.png",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
                         "repeat": true,
                         "srgb": false
                     }
@@ -537,13 +990,23 @@
                 {
                     "type": "diffuse",
                     "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "image",
                         "file": "textures/bricks.png",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
                         "repeat": true,
                         "srgb": false
                     }
@@ -554,8 +1017,14 @@
                 "texture": {
                     "type": "image",
                     "file": "textures/bricks_normal.png",
-                    "scale": [1.0, 1.0],
-                    "offset": [0.0, 0.0],
+                    "scale": [
+                        1.0,
+                        1.0
+                    ],
+                    "offset": [
+                        0.0,
+                        0.0
+                    ],
                     "repeat": true,
                     "srgb": false
                 },
@@ -566,34 +1035,73 @@
         {
             "type": "triangle",
             "corners": [
-                [3.6, 0.0, 8.4],
-                [6.8, 0.0, 6.6],
-                [5.6, 4.4, 7.8]
+                [
+                    3.6,
+                    0.0,
+                    8.4
+                ],
+                [
+                    6.8,
+                    0.0,
+                    6.6
+                ],
+                [
+                    5.6,
+                    4.4,
+                    7.8
+                ]
             ],
             "doubleSided": true,
             "smooth": false,
             "uvs": [
-                [0.0, 0.0],
-                [1.0, 0.0],
-                [0.5, 1.0]
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    1.0,
+                    0.0
+                ],
+                [
+                    0.5,
+                    1.0
+                ]
             ],
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "image",
                         "file": "textures/uv_grid.ppm",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
                         "repeat": true,
                         "srgb": false
                     }
@@ -610,26 +1118,50 @@
                     "objects": [
                         {
                             "type": "box",
-                            "center": [2.55, 0.55, -7.1],
+                            "center": [
+                                2.55,
+                                0.55,
+                                -7.1
+                            ],
                             "size": 1.1,
-                            "rotation": [0.0, 25.0, 0.0],
-                            "color": [0.5, 0.5, 0.5],
+                            "rotation": [
+                                0.0,
+                                25.0,
+                                0.0
+                            ],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "materials": [
                                 {
                                     "type": "ambient",
                                     "influence": 1.0,
-                                    "color": [0.1, 0.1, 0.1]
+                                    "color": [
+                                        0.1,
+                                        0.1,
+                                        0.1
+                                    ]
                                 },
                                 {
                                     "type": "diffuse",
                                     "influence": 0.85,
-                                    "color": [0.95, 0.94, 0.9],
+                                    "color": [
+                                        0.95,
+                                        0.94,
+                                        0.9
+                                    ],
                                     "diffuseCast": false
                                 },
                                 {
                                     "type": "specular",
                                     "influence": 0.5,
-                                    "color": [1.0, 1.0, 1.0],
+                                    "color": [
+                                        1.0,
+                                        1.0,
+                                        1.0
+                                    ],
                                     "power": 0.12,
                                     "indexOfRefraction": 1.5,
                                     "materialHighlight": false
@@ -638,25 +1170,45 @@
                         },
                         {
                             "type": "sphere",
-                            "center": [2.55, 0.55, -7.1],
+                            "center": [
+                                2.55,
+                                0.55,
+                                -7.1
+                            ],
                             "radius": 0.748,
-                            "color": [0.5, 0.5, 0.5],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "materials": [
                                 {
                                     "type": "ambient",
                                     "influence": 1.0,
-                                    "color": [0.1, 0.1, 0.1]
+                                    "color": [
+                                        0.1,
+                                        0.1,
+                                        0.1
+                                    ]
                                 },
                                 {
                                     "type": "diffuse",
                                     "influence": 0.85,
-                                    "color": [0.95, 0.94, 0.9],
+                                    "color": [
+                                        0.95,
+                                        0.94,
+                                        0.9
+                                    ],
                                     "diffuseCast": false
                                 },
                                 {
                                     "type": "specular",
                                     "influence": 0.5,
-                                    "color": [1.0, 1.0, 1.0],
+                                    "color": [
+                                        1.0,
+                                        1.0,
+                                        1.0
+                                    ],
                                     "power": 0.12,
                                     "indexOfRefraction": 1.5,
                                     "materialHighlight": false
@@ -664,37 +1216,65 @@
                             ]
                         }
                     ],
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "diffuse",
                             "influence": 1.0,
-                            "color": [0.5, 0.5, 0.5],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "diffuseCast": false
                         }
                     ]
                 },
                 {
                     "type": "sphere",
-                    "center": [2.55, 1.1315, -7.1],
+                    "center": [
+                        2.55,
+                        1.1315,
+                        -7.1
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -703,25 +1283,45 @@
                 },
                 {
                     "type": "sphere",
-                    "center": [2.079936, 0.7975, -7.52242],
+                    "center": [
+                        2.079936,
+                        0.7975,
+                        -7.52242
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -730,25 +1330,45 @@
                 },
                 {
                     "type": "sphere",
-                    "center": [2.528559, 0.3025, -7.731616],
+                    "center": [
+                        2.528559,
+                        0.3025,
+                        -7.731616
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -757,25 +1377,45 @@
                 },
                 {
                     "type": "sphere",
-                    "center": [2.97242, 0.7975, -7.570064],
+                    "center": [
+                        2.97242,
+                        0.7975,
+                        -7.570064
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -784,25 +1424,45 @@
                 },
                 {
                     "type": "sphere",
-                    "center": [3.077018, 0.55, -7.345753],
+                    "center": [
+                        3.077018,
+                        0.55,
+                        -7.345753
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -811,25 +1471,45 @@
                 },
                 {
                     "type": "sphere",
-                    "center": [3.181616, 0.3025, -7.121441],
+                    "center": [
+                        3.181616,
+                        0.3025,
+                        -7.121441
+                    ],
                     "radius": 0.09,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.01, 0.01, 0.01]
+                            "color": [
+                                0.01,
+                                0.01,
+                                0.01
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [0.04, 0.04, 0.05],
+                            "color": [
+                                0.04,
+                                0.04,
+                                0.05
+                            ],
                             "diffuseCast": false
                         },
                         {
                             "type": "specular",
                             "influence": 0.3,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.12,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -838,12 +1518,20 @@
                 }
             ],
             "childMaterials": true,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "diffuse",
                     "influence": 1.0,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "diffuseCast": false
                 }
             ]
@@ -854,63 +1542,135 @@
             "objects": [
                 {
                     "type": "box",
-                    "center": [-3.95, 0.951, -2.64],
-                    "size": [3.84, 1.898, 3.84],
-                    "rotation": [0.0, 0.0, 0.0],
-                    "color": [0.5, 0.5, 0.5],
+                    "center": [
+                        -3.95,
+                        0.951,
+                        -2.64
+                    ],
+                    "size": [
+                        3.84,
+                        1.898,
+                        3.84
+                    ],
+                    "rotation": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "diffuse",
                             "influence": 1.0,
-                            "color": [0.5, 0.5, 0.5],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "diffuseCast": false
                         }
                     ]
                 },
                 {
                     "type": "box",
-                    "center": [-5.197077, 0.951, -0.48],
-                    "size": [3.84, 1.898, 3.84],
-                    "rotation": [0.0, 120.0, 0.0],
-                    "color": [0.5, 0.5, 0.5],
+                    "center": [
+                        -5.197077,
+                        0.951,
+                        -0.48
+                    ],
+                    "size": [
+                        3.84,
+                        1.898,
+                        3.84
+                    ],
+                    "rotation": [
+                        0.0,
+                        120.0,
+                        0.0
+                    ],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "diffuse",
                             "influence": 1.0,
-                            "color": [0.5, 0.5, 0.5],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "diffuseCast": false
                         }
                     ]
                 },
                 {
                     "type": "box",
-                    "center": [-2.702923, 0.951, -0.48],
-                    "size": [3.84, 1.898, 3.84],
-                    "rotation": [0.0, 240.0, 0.0],
-                    "color": [0.5, 0.5, 0.5],
+                    "center": [
+                        -2.702923,
+                        0.951,
+                        -0.48
+                    ],
+                    "size": [
+                        3.84,
+                        1.898,
+                        3.84
+                    ],
+                    "rotation": [
+                        0.0,
+                        240.0,
+                        0.0
+                    ],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "diffuse",
                             "influence": 1.0,
-                            "color": [0.5, 0.5, 0.5],
+                            "color": [
+                                0.5,
+                                0.5,
+                                0.5
+                            ],
                             "diffuseCast": false
                         }
                     ]
                 }
             ],
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "transparent",
                     "influence": 0.9,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "indexOfRefraction": 1.62,
                     "abbe": 20.0
                 },
                 {
                     "type": "specular",
                     "influence": 0.4,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.1,
                     "indexOfRefraction": 1.62,
                     "materialHighlight": false
@@ -918,7 +1678,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.06,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -928,41 +1692,81 @@
             "type": "mesh",
             "file": "models/3DBenchy.stl",
             "fitSize": 2.0,
-            "rotation": [-90.0, 145.0, 0.0],
+            "rotation": [
+                -90.0,
+                145.0,
+                0.0
+            ],
             "align": "bottom",
-            "translation": [-3.9, 0.0, -6.9],
+            "translation": [
+                -3.9,
+                0.0,
+                -6.9
+            ],
             "smooth": false,
             "doubleSided": false,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.04, 0.01]
+                    "color": [
+                        0.08,
+                        0.04,
+                        0.01
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "layers",
                         "colors": [
-                            [0.8, 0.36, 0.07],
-                            [0.95, 0.45, 0.1]
+                            [
+                                0.8,
+                                0.36,
+                                0.07
+                            ],
+                            [
+                                0.95,
+                                0.45,
+                                0.1
+                            ]
                         ],
                         "scale": 0.1,
-                        "origin": [0.0, 0.0, 0.0],
+                        "origin": [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
                         "turbulence": 0.0,
                         "octaves": 6,
                         "seed": 0,
-                        "axis": [0.0, 0.0, 1.0]
+                        "axis": [
+                            0.0,
+                            0.0,
+                            1.0
+                        ]
                     }
                 },
                 {
                     "type": "specular",
                     "influence": 0.3,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.25,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -973,15 +1777,31 @@
                 "texture": {
                     "type": "layers",
                     "colors": [
-                        [0.0, 0.0, 0.0],
-                        [1.0, 1.0, 1.0]
+                        [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
                     ],
                     "scale": 0.1,
-                    "origin": [0.0, 0.0, 0.0],
+                    "origin": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
                     "turbulence": 0.0,
                     "octaves": 6,
                     "seed": 0,
-                    "axis": [0.0, 0.0, 1.0]
+                    "axis": [
+                        0.0,
+                        0.0,
+                        1.0
+                    ]
                 },
                 "depth": 0.03,
                 "step": 0.002
@@ -991,36 +1811,68 @@
             "type": "mesh",
             "file": "models/color_cube.stl",
             "fitSize": 0.9,
-            "rotation": [0.0, 25.0, 0.0],
+            "rotation": [
+                0.0,
+                25.0,
+                0.0
+            ],
             "align": "bottom",
-            "translation": [4.5, 0.0, -6.3],
+            "translation": [
+                4.5,
+                0.0,
+                -6.3
+            ],
             "smooth": false,
             "doubleSided": false,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 0.12,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "texture": {
                         "type": "faceColors",
-                        "default": [0.8, 0.8, 0.8]
+                        "default": [
+                            0.8,
+                            0.8,
+                            0.8
+                        ]
                     }
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "faceColors",
-                        "default": [0.8, 0.8, 0.8]
+                        "default": [
+                            0.8,
+                            0.8,
+                            0.8
+                        ]
                     }
                 },
                 {
                     "type": "specular",
                     "influence": 0.35,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.2,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1030,29 +1882,59 @@
         {
             "type": "mesh",
             "file": "models/ring.obj",
-            "scale": [0.55, 0.55, 0.55],
-            "rotation": [0.0, 15.0, 0.0],
+            "scale": [
+                0.55,
+                0.55,
+                0.55
+            ],
+            "rotation": [
+                0.0,
+                15.0,
+                0.0
+            ],
             "align": "bottom",
-            "translation": [-0.9, 0.0, -7.6],
+            "translation": [
+                -0.9,
+                0.0,
+                -7.6
+            ],
             "smooth": true,
             "doubleSided": false,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.08, 0.08, 0.08]
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseCast": false,
                     "texture": {
                         "type": "image",
                         "file": "textures/uv_grid.ppm",
-                        "scale": [1.0, 1.0],
-                        "offset": [0.0, 0.0],
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
                         "repeat": true,
                         "srgb": false
                     }
@@ -1060,7 +1942,11 @@
                 {
                     "type": "specular",
                     "influence": 0.3,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.2,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1069,11 +1955,23 @@
         },
         {
             "type": "torus",
-            "center": [1.1, 0.61, -8.0],
+            "center": [
+                1.1,
+                0.61,
+                -8.0
+            ],
             "majorRadius": 0.45,
             "minorRadius": 0.16,
-            "rotation": [90.0, 25.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                90.0,
+                25.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "metal",
@@ -1083,7 +1981,11 @@
                 {
                     "type": "specular",
                     "influence": 0.35,
-                    "color": [1.0, 0.85, 0.5],
+                    "color": [
+                        1.0,
+                        0.85,
+                        0.5
+                    ],
                     "power": 0.12,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1098,25 +2000,49 @@
             "depth": 0.3,
             "bevel": 0.035,
             "align": "center",
-            "position": [0.0, 5.5, 9.6],
-            "rotation": [0.0, -12.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "position": [
+                0.0,
+                5.5,
+                9.6
+            ],
+            "rotation": [
+                0.0,
+                -12.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.06, 0.01, 0.01]
+                    "color": [
+                        0.06,
+                        0.01,
+                        0.01
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.8,
-                    "color": [0.85, 0.12, 0.1],
+                    "color": [
+                        0.85,
+                        0.12,
+                        0.1
+                    ],
                     "diffuseCast": false
                 },
                 {
                     "type": "specular",
                     "influence": 0.45,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.15,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1124,7 +2050,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.12,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -1132,55 +2062,118 @@
         },
         {
             "type": "lathe",
-            "center": [-2.3, 0.002, -8.3],
+            "center": [
+                -2.3,
+                0.002,
+                -8.3
+            ],
             "profile": [
-                [0.0, 0.0],
-                [0.425, 0.0],
-                [0.425, 0.0255],
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    0.425,
+                    0.0
+                ],
+                [
+                    0.425,
+                    0.0255
+                ],
                 {
                     "quadratic": [
-                        [0.085, 0.0425],
-                        [0.051, 0.102]
+                        [
+                            0.085,
+                            0.0425
+                        ],
+                        [
+                            0.051,
+                            0.102
+                        ]
                     ]
                 },
-                [0.0425, 0.527],
+                [
+                    0.0425,
+                    0.527
+                ],
                 {
                     "cubic": [
-                        [0.425, 0.561],
-                        [0.4675, 0.935],
-                        [0.391, 1.2325]
+                        [
+                            0.425,
+                            0.561
+                        ],
+                        [
+                            0.4675,
+                            0.935
+                        ],
+                        [
+                            0.391,
+                            1.2325
+                        ]
                     ]
                 },
-                [0.3655, 1.2325],
+                [
+                    0.3655,
+                    1.2325
+                ],
                 {
                     "cubic": [
-                        [0.425, 0.952],
-                        [0.357, 0.629],
-                        [0.0, 0.612]
+                        [
+                            0.425,
+                            0.952
+                        ],
+                        [
+                            0.357,
+                            0.629
+                        ],
+                        [
+                            0.0,
+                            0.612
+                        ]
                     ]
                 }
             ],
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "reflective",
                     "influence": 0.08,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 },
                 {
                     "type": "transparent",
                     "influence": 0.92,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "indexOfRefraction": 1.5,
-                    "attenuationColor": [0.85, 0.75, 1.0],
+                    "attenuationColor": [
+                        0.85,
+                        0.75,
+                        1.0
+                    ],
                     "attenuationDistance": 0.6
                 },
                 {
                     "type": "specular",
                     "influence": 0.4,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.1,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1189,40 +2182,99 @@
         },
         {
             "type": "lathe",
-            "center": [2.75, 0.002, -8.7],
+            "center": [
+                2.75,
+                0.002,
+                -8.7
+            ],
             "profile": [
-                [0.0, 0.0],
-                [0.375, 0.0],
-                [0.375, 0.0525],
-                [0.3, 0.105],
-                [0.225, 0.225],
-                [0.15, 0.525],
-                [0.12, 0.825],
-                [0.225, 0.885],
-                [0.135, 0.945],
-                [0.18, 1.065],
-                [0.105, 1.14],
-                [0.0675, 1.215],
-                [0.0, 1.26]
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    0.375,
+                    0.0
+                ],
+                [
+                    0.375,
+                    0.0525
+                ],
+                [
+                    0.3,
+                    0.105
+                ],
+                [
+                    0.225,
+                    0.225
+                ],
+                [
+                    0.15,
+                    0.525
+                ],
+                [
+                    0.12,
+                    0.825
+                ],
+                [
+                    0.225,
+                    0.885
+                ],
+                [
+                    0.135,
+                    0.945
+                ],
+                [
+                    0.18,
+                    1.065
+                ],
+                [
+                    0.105,
+                    1.14
+                ],
+                [
+                    0.0675,
+                    1.215
+                ],
+                [
+                    0.0,
+                    1.26
+                ]
             ],
             "smooth": true,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.012, 0.01, 0.008]
+                    "color": [
+                        0.012,
+                        0.01,
+                        0.008
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.85,
-                    "color": [0.12, 0.1, 0.08],
+                    "color": [
+                        0.12,
+                        0.1,
+                        0.08
+                    ],
                     "diffuseCast": false
                 },
                 {
                     "type": "specular",
                     "influence": 0.5,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.2,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1230,7 +2282,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.12,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -1239,39 +2295,93 @@
         {
             "type": "extrusion",
             "outline": [
-                [0.0, 0.7],
-                [-0.176336, 0.242705],
-                [-0.66574, 0.216312],
-                [-0.285317, -0.092705],
-                [-0.41145, -0.566312],
-                [0.0, -0.3],
-                [0.41145, -0.566312],
-                [0.285317, -0.092705],
-                [0.66574, 0.216312],
-                [0.176336, 0.242705]
+                [
+                    0.0,
+                    0.7
+                ],
+                [
+                    -0.176336,
+                    0.242705
+                ],
+                [
+                    -0.66574,
+                    0.216312
+                ],
+                [
+                    -0.285317,
+                    -0.092705
+                ],
+                [
+                    -0.41145,
+                    -0.566312
+                ],
+                [
+                    0.0,
+                    -0.3
+                ],
+                [
+                    0.41145,
+                    -0.566312
+                ],
+                [
+                    0.285317,
+                    -0.092705
+                ],
+                [
+                    0.66574,
+                    0.216312
+                ],
+                [
+                    0.176336,
+                    0.242705
+                ]
             ],
             "depth": 1.1,
             "taper": 0.45,
             "twist": 72.0,
-            "position": [4.55, 0.002, -8.4],
-            "rotation": [-90.0, 0.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "position": [
+                4.55,
+                0.002,
+                -8.4
+            ],
+            "rotation": [
+                -90.0,
+                0.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.02, 0.06, 0.09]
+                    "color": [
+                        0.02,
+                        0.06,
+                        0.09
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.8,
-                    "color": [0.2, 0.6, 0.9],
+                    "color": [
+                        0.2,
+                        0.6,
+                        0.9
+                    ],
                     "diffuseCast": false
                 },
                 {
                     "type": "specular",
                     "influence": 0.5,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.2,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1281,86 +2391,346 @@
         {
             "type": "sweep",
             "path": [
-                [0.43, 0.05, -8.9],
-                [0.392487, 0.06, -8.76],
-                [0.29, 0.07, -8.657513],
-                [0.15, 0.08, -8.62],
-                [0.01, 0.09, -8.657513],
-                [-0.092487, 0.1, -8.76],
-                [-0.13, 0.11, -8.9],
-                [-0.092487, 0.12, -9.04],
-                [0.01, 0.13, -9.142487],
-                [0.15, 0.14, -9.18],
-                [0.29, 0.15, -9.142487],
-                [0.392487, 0.16, -9.04],
-                [0.43, 0.17, -8.9],
-                [0.392487, 0.18, -8.76],
-                [0.29, 0.19, -8.657513],
-                [0.15, 0.2, -8.62],
-                [0.01, 0.21, -8.657513],
-                [-0.092487, 0.22, -8.76],
-                [-0.13, 0.23, -8.9],
-                [-0.092487, 0.24, -9.04],
-                [0.01, 0.25, -9.142487],
-                [0.15, 0.26, -9.18],
-                [0.29, 0.27, -9.142487],
-                [0.392487, 0.28, -9.04],
-                [0.43, 0.29, -8.9],
-                [0.392487, 0.3, -8.76],
-                [0.29, 0.31, -8.657513],
-                [0.15, 0.32, -8.62],
-                [0.01, 0.33, -8.657513],
-                [-0.092487, 0.34, -8.76],
-                [-0.13, 0.35, -8.9],
-                [-0.092487, 0.36, -9.04],
-                [0.01, 0.37, -9.142487],
-                [0.15, 0.38, -9.18],
-                [0.29, 0.39, -9.142487],
-                [0.392487, 0.4, -9.04],
-                [0.43, 0.41, -8.9],
-                [0.392487, 0.42, -8.76],
-                [0.29, 0.43, -8.657513],
-                [0.15, 0.44, -8.62],
-                [0.01, 0.45, -8.657513],
-                [-0.092487, 0.46, -8.76],
-                [-0.13, 0.47, -8.9],
-                [-0.092487, 0.48, -9.04],
-                [0.01, 0.49, -9.142487],
-                [0.15, 0.5, -9.18],
-                [0.29, 0.51, -9.142487],
-                [0.392487, 0.52, -9.04],
-                [0.43, 0.53, -8.9],
-                [0.392487, 0.54, -8.76],
-                [0.29, 0.55, -8.657513],
-                [0.15, 0.56, -8.62],
-                [0.01, 0.57, -8.657513],
-                [-0.092487, 0.58, -8.76],
-                [-0.13, 0.59, -8.9],
-                [-0.092487, 0.6, -9.04],
-                [0.01, 0.61, -9.142487],
-                [0.15, 0.62, -9.18],
-                [0.29, 0.63, -9.142487],
-                [0.392487, 0.64, -9.04],
-                [0.43, 0.65, -8.9]
+                [
+                    0.43,
+                    0.05,
+                    -8.9
+                ],
+                [
+                    0.392487,
+                    0.06,
+                    -8.76
+                ],
+                [
+                    0.29,
+                    0.07,
+                    -8.657513
+                ],
+                [
+                    0.15,
+                    0.08,
+                    -8.62
+                ],
+                [
+                    0.01,
+                    0.09,
+                    -8.657513
+                ],
+                [
+                    -0.092487,
+                    0.1,
+                    -8.76
+                ],
+                [
+                    -0.13,
+                    0.11,
+                    -8.9
+                ],
+                [
+                    -0.092487,
+                    0.12,
+                    -9.04
+                ],
+                [
+                    0.01,
+                    0.13,
+                    -9.142487
+                ],
+                [
+                    0.15,
+                    0.14,
+                    -9.18
+                ],
+                [
+                    0.29,
+                    0.15,
+                    -9.142487
+                ],
+                [
+                    0.392487,
+                    0.16,
+                    -9.04
+                ],
+                [
+                    0.43,
+                    0.17,
+                    -8.9
+                ],
+                [
+                    0.392487,
+                    0.18,
+                    -8.76
+                ],
+                [
+                    0.29,
+                    0.19,
+                    -8.657513
+                ],
+                [
+                    0.15,
+                    0.2,
+                    -8.62
+                ],
+                [
+                    0.01,
+                    0.21,
+                    -8.657513
+                ],
+                [
+                    -0.092487,
+                    0.22,
+                    -8.76
+                ],
+                [
+                    -0.13,
+                    0.23,
+                    -8.9
+                ],
+                [
+                    -0.092487,
+                    0.24,
+                    -9.04
+                ],
+                [
+                    0.01,
+                    0.25,
+                    -9.142487
+                ],
+                [
+                    0.15,
+                    0.26,
+                    -9.18
+                ],
+                [
+                    0.29,
+                    0.27,
+                    -9.142487
+                ],
+                [
+                    0.392487,
+                    0.28,
+                    -9.04
+                ],
+                [
+                    0.43,
+                    0.29,
+                    -8.9
+                ],
+                [
+                    0.392487,
+                    0.3,
+                    -8.76
+                ],
+                [
+                    0.29,
+                    0.31,
+                    -8.657513
+                ],
+                [
+                    0.15,
+                    0.32,
+                    -8.62
+                ],
+                [
+                    0.01,
+                    0.33,
+                    -8.657513
+                ],
+                [
+                    -0.092487,
+                    0.34,
+                    -8.76
+                ],
+                [
+                    -0.13,
+                    0.35,
+                    -8.9
+                ],
+                [
+                    -0.092487,
+                    0.36,
+                    -9.04
+                ],
+                [
+                    0.01,
+                    0.37,
+                    -9.142487
+                ],
+                [
+                    0.15,
+                    0.38,
+                    -9.18
+                ],
+                [
+                    0.29,
+                    0.39,
+                    -9.142487
+                ],
+                [
+                    0.392487,
+                    0.4,
+                    -9.04
+                ],
+                [
+                    0.43,
+                    0.41,
+                    -8.9
+                ],
+                [
+                    0.392487,
+                    0.42,
+                    -8.76
+                ],
+                [
+                    0.29,
+                    0.43,
+                    -8.657513
+                ],
+                [
+                    0.15,
+                    0.44,
+                    -8.62
+                ],
+                [
+                    0.01,
+                    0.45,
+                    -8.657513
+                ],
+                [
+                    -0.092487,
+                    0.46,
+                    -8.76
+                ],
+                [
+                    -0.13,
+                    0.47,
+                    -8.9
+                ],
+                [
+                    -0.092487,
+                    0.48,
+                    -9.04
+                ],
+                [
+                    0.01,
+                    0.49,
+                    -9.142487
+                ],
+                [
+                    0.15,
+                    0.5,
+                    -9.18
+                ],
+                [
+                    0.29,
+                    0.51,
+                    -9.142487
+                ],
+                [
+                    0.392487,
+                    0.52,
+                    -9.04
+                ],
+                [
+                    0.43,
+                    0.53,
+                    -8.9
+                ],
+                [
+                    0.392487,
+                    0.54,
+                    -8.76
+                ],
+                [
+                    0.29,
+                    0.55,
+                    -8.657513
+                ],
+                [
+                    0.15,
+                    0.56,
+                    -8.62
+                ],
+                [
+                    0.01,
+                    0.57,
+                    -8.657513
+                ],
+                [
+                    -0.092487,
+                    0.58,
+                    -8.76
+                ],
+                [
+                    -0.13,
+                    0.59,
+                    -8.9
+                ],
+                [
+                    -0.092487,
+                    0.6,
+                    -9.04
+                ],
+                [
+                    0.01,
+                    0.61,
+                    -9.142487
+                ],
+                [
+                    0.15,
+                    0.62,
+                    -9.18
+                ],
+                [
+                    0.29,
+                    0.63,
+                    -9.142487
+                ],
+                [
+                    0.392487,
+                    0.64,
+                    -9.04
+                ],
+                [
+                    0.43,
+                    0.65,
+                    -8.9
+                ]
             ],
             "radius": 0.04,
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.05, 0.05, 0.05]
+                    "color": [
+                        0.05,
+                        0.05,
+                        0.05
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.5,
-                    "color": [0.8, 0.8, 0.85],
+                    "color": [
+                        0.8,
+                        0.8,
+                        0.85
+                    ],
                     "diffuseCast": false
                 },
                 {
                     "type": "specular",
                     "influence": 0.6,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.15,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1368,7 +2738,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.4,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -1376,42 +2750,78 @@
         },
         {
             "type": "blob",
-            "center": [-4.0, 0.0, 7.3],
+            "center": [
+                -4.0,
+                0.0,
+                7.3
+            ],
             "balls": [
                 {
-                    "center": [0.0, 0.9, 0.0],
+                    "center": [
+                        0.0,
+                        0.9,
+                        0.0
+                    ],
                     "radius": 1.1
                 },
                 {
-                    "center": [0.55, 1.75, -0.1],
+                    "center": [
+                        0.55,
+                        1.75,
+                        -0.1
+                    ],
                     "radius": 0.85
                 },
                 {
-                    "center": [-0.35, 2.35, 0.15],
+                    "center": [
+                        -0.35,
+                        2.35,
+                        0.15
+                    ],
                     "radius": 0.7
                 },
                 {
-                    "center": [0.7, 0.6, -0.4],
+                    "center": [
+                        0.7,
+                        0.6,
+                        -0.4
+                    ],
                     "radius": 0.7
                 }
             ],
-            "color": [0.5, 0.5, 0.5],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "ambient",
                     "influence": 1.0,
-                    "color": [0.05, 0.02, 0.08]
+                    "color": [
+                        0.05,
+                        0.02,
+                        0.08
+                    ]
                 },
                 {
                     "type": "diffuse",
                     "influence": 0.75,
-                    "color": [0.55, 0.25, 0.85],
+                    "color": [
+                        0.55,
+                        0.25,
+                        0.85
+                    ],
                     "diffuseCast": false
                 },
                 {
                     "type": "specular",
                     "influence": 0.5,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "power": 0.15,
                     "indexOfRefraction": 1.5,
                     "materialHighlight": false
@@ -1419,7 +2829,11 @@
                 {
                     "type": "reflective",
                     "influence": 0.15,
-                    "color": [1.0, 1.0, 1.0],
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
                     "diffuseReflectivity": 0.0,
                     "filterReflection": false
                 }
@@ -1427,17 +2841,37 @@
         },
         {
             "type": "superquadric",
-            "center": [5.7, 0.38, -4.2],
-            "radius": [0.6, 0.4, 0.5],
+            "center": [
+                5.7,
+                0.38,
+                -4.2
+            ],
+            "radius": [
+                0.6,
+                0.4,
+                0.5
+            ],
             "e1": 0.8,
             "e2": 0.8,
-            "rotation": [0.0, 25.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                0.0,
+                25.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "regolith",
                     "influence": 1.0,
-                    "color": [0.13, 0.126, 0.12],
+                    "color": [
+                        0.13,
+                        0.126,
+                        0.12
+                    ],
                     "surge": 1.0,
                     "width": 0.06,
                     "orenNayar": 0.9,
@@ -1449,11 +2883,23 @@
                             {
                                 "type": "noise",
                                 "colors": [
-                                    [0.7, 0.68, 0.65],
-                                    [1.3, 1.32, 1.35]
+                                    [
+                                        0.7,
+                                        0.68,
+                                        0.65
+                                    ],
+                                    [
+                                        1.3,
+                                        1.32,
+                                        1.35
+                                    ]
                                 ],
                                 "scale": 0.3,
-                                "origin": [0.0, 0.0, 0.0],
+                                "origin": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
                                 "turbulence": 0.0,
                                 "octaves": 2,
                                 "seed": 31
@@ -1461,17 +2907,33 @@
                             {
                                 "type": "noise",
                                 "colors": [
-                                    [0.75, 0.75, 0.75],
-                                    [1.25, 1.25, 1.25]
+                                    [
+                                        0.75,
+                                        0.75,
+                                        0.75
+                                    ],
+                                    [
+                                        1.25,
+                                        1.25,
+                                        1.25
+                                    ]
                                 ],
                                 "scale": 0.04,
-                                "origin": [0.0, 0.0, 0.0],
+                                "origin": [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
                                 "turbulence": 0.0,
                                 "octaves": 2,
                                 "seed": 32
                             }
                         ],
-                        "color": [0.135, 0.125, 0.112]
+                        "color": [
+                            0.135,
+                            0.125,
+                            0.112
+                        ]
                     }
                 }
             ],
@@ -1484,11 +2946,23 @@
                         {
                             "type": "noise",
                             "colors": [
-                                [0.0, 0.0, 0.0],
-                                [1.0, 1.0, 1.0]
+                                [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ],
+                                [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ]
                             ],
                             "scale": 0.12,
-                            "origin": [0.0, 0.0, 0.0],
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
                             "turbulence": 0.0,
                             "octaves": 5,
                             "seed": 21
@@ -1496,18 +2970,33 @@
                         {
                             "type": "cells",
                             "colors": [
-                                [1.0, 1.0, 1.0],
-                                [0.0, 0.0, 0.0]
+                                [
+                                    1.0,
+                                    1.0,
+                                    1.0
+                                ],
+                                [
+                                    0.0,
+                                    0.0,
+                                    0.0
+                                ]
                             ],
                             "scale": 0.05,
-                            "origin": [0.0, 0.0, 0.0],
+                            "origin": [
+                                0.0,
+                                0.0,
+                                0.0
+                            ],
                             "turbulence": 0.3,
                             "octaves": 6,
                             "seed": 22,
                             "mode": "distance"
                         }
                     ],
-                    "weights": [1.0, 0.4]
+                    "weights": [
+                        1.0,
+                        0.4
+                    ]
                 },
                 "depth": 0.02,
                 "step": 0.002
@@ -1516,50 +3005,170 @@
         {
             "type": "neon",
             "path": [
-                [-4.8, 5.22, 9.28],
-                [-4.4, 5.3066, 9.28],
-                [-4.0, 5.3066, 9.28],
-                [-3.6, 5.22, 9.28],
-                [-3.2, 5.1334, 9.28],
-                [-2.8, 5.1334, 9.28],
-                [-2.4, 5.22, 9.28],
-                [-2.0, 5.3066, 9.28],
-                [-1.6, 5.3066, 9.28],
-                [-1.2, 5.22, 9.28],
-                [-0.8, 5.1334, 9.28],
-                [-0.4, 5.1334, 9.28],
-                [0.0, 5.22, 9.28],
-                [0.4, 5.3066, 9.28],
-                [0.8, 5.3066, 9.28],
-                [1.2, 5.22, 9.28],
-                [1.6, 5.1334, 9.28],
-                [2.0, 5.1334, 9.28],
-                [2.4, 5.22, 9.28],
-                [2.8, 5.3066, 9.28],
-                [3.2, 5.3066, 9.28],
-                [3.6, 5.22, 9.28],
-                [4.0, 5.1334, 9.28],
-                [4.4, 5.1334, 9.28],
-                [4.8, 5.22, 9.28]
+                [
+                    -4.8,
+                    5.22,
+                    9.28
+                ],
+                [
+                    -4.4,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    -4.0,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    -3.6,
+                    5.22,
+                    9.28
+                ],
+                [
+                    -3.2,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    -2.8,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    -2.4,
+                    5.22,
+                    9.28
+                ],
+                [
+                    -2.0,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    -1.6,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    -1.2,
+                    5.22,
+                    9.28
+                ],
+                [
+                    -0.8,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    -0.4,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    0.0,
+                    5.22,
+                    9.28
+                ],
+                [
+                    0.4,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    0.8,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    1.2,
+                    5.22,
+                    9.28
+                ],
+                [
+                    1.6,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    2.0,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    2.4,
+                    5.22,
+                    9.28
+                ],
+                [
+                    2.8,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    3.2,
+                    5.3066,
+                    9.28
+                ],
+                [
+                    3.6,
+                    5.22,
+                    9.28
+                ],
+                [
+                    4.0,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    4.4,
+                    5.1334,
+                    9.28
+                ],
+                [
+                    4.8,
+                    5.22,
+                    9.28
+                ]
             ],
             "radius": 0.035,
             "steps": 4,
-            "color": [0.0, 0.85, 1.0],
+            "color": [
+                0.0,
+                0.85,
+                1.0
+            ],
             "intensity": 8.0,
             "samples": 1,
             "edge": 0.5
         },
         {
             "type": "box",
-            "center": [-6.6, 5.32, 6.5],
+            "center": [
+                -6.6,
+                5.32,
+                6.5
+            ],
             "size": 0.6,
-            "rotation": [0.0, 35.0, 0.0],
-            "color": [0.5, 0.5, 0.5],
+            "rotation": [
+                0.0,
+                35.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
             "materials": [
                 {
                     "type": "glow",
                     "influence": 1.0,
-                    "color": [1.0, 0.72, 0.4],
+                    "color": [
+                        1.0,
+                        0.72,
+                        0.4
+                    ],
                     "intensity": 3.0,
                     "samples": 1
                 }
@@ -1571,24 +3180,48 @@
             "objects": [
                 {
                     "type": "sphere",
-                    "center": [0.9, 0.35, -9.45],
+                    "center": [
+                        0.9,
+                        0.35,
+                        -9.45
+                    ],
                     "radius": 0.35,
-                    "color": [0.5, 0.5, 0.5],
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ],
                     "materials": [
                         {
                             "type": "ambient",
                             "influence": 1.0,
-                            "color": [0.12, 0.12, 0.12]
+                            "color": [
+                                0.12,
+                                0.12,
+                                0.12
+                            ]
                         },
                         {
                             "type": "diffuse",
                             "influence": 0.8,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "texture": {
                                 "type": "checker",
                                 "colors": [
-                                    [0.85, 0.12, 0.1],
-                                    [0.95, 0.92, 0.85]
+                                    [
+                                        0.85,
+                                        0.12,
+                                        0.1
+                                    ],
+                                    [
+                                        0.95,
+                                        0.92,
+                                        0.85
+                                    ]
                                 ],
                                 "size": 0.15,
                                 "solid": true
@@ -1597,7 +3230,11 @@
                         {
                             "type": "specular",
                             "influence": 0.4,
-                            "color": [1.0, 1.0, 1.0],
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
                             "power": 0.1,
                             "indexOfRefraction": 1.5,
                             "materialHighlight": false
@@ -1605,36 +3242,145 @@
                     ]
                 }
             ],
-            "move": [0.6, 0.0, 0.0],
-            "turn": [0.0, 0.0, -98.0]
+            "move": [
+                0.6,
+                0.0,
+                0.0
+            ],
+            "turn": [
+                0.0,
+                0.0,
+                -98.0
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -2.3,
+                3.3,
+                -1.2
+            ],
+            "radius": 0.5,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "layered",
+                    "influence": 1.0,
+                    "base": [
+                        {
+                            "type": "transparent",
+                            "influence": 1.0,
+                            "color": [
+                                1.0,
+                                1.0,
+                                1.0
+                            ],
+                            "indexOfRefraction": 1.0
+                        }
+                    ],
+                    "film": {
+                        "ior": 1.33,
+                        "thickness": {
+                            "texture": {
+                                "type": "noise",
+                                "scale": 0.35,
+                                "seed": 7
+                            },
+                            "scale": 500,
+                            "offset": 200
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "type": "mesh",
+            "file": "models/gltf_materials.glb",
+            "fitSize": 4.0,
+            "align": "bottom",
+            "translation": [
+                4.6,
+                5.5,
+                9.75
+            ],
+            "smooth": true,
+            "modelMaterials": true
         }
     ],
     "lights": [
         {
             "type": "sphereLight",
-            "position": [-9.0, 14.0, -11.0],
-            "color": [0.55, 0.55, 0.55],
+            "position": [
+                -9.0,
+                14.0,
+                -11.0
+            ],
+            "color": [
+                0.55,
+                0.55,
+                0.55
+            ],
             "radius": 3.0,
             "samples": 1
         },
         {
             "type": "point",
-            "position": [10.0, 9.0, -7.0],
-            "color": [0.25, 0.25, 0.28]
+            "position": [
+                10.0,
+                9.0,
+                -7.0
+            ],
+            "color": [
+                0.25,
+                0.25,
+                0.28
+            ]
         },
         {
             "type": "rectangleLight",
-            "position": [0.0, 9.0, 3.0],
-            "color": [0.12, 0.12, 0.12],
-            "edge1": [3.0, 0.0, 0.0],
-            "edge2": [0.0, 0.0, 3.0],
+            "position": [
+                0.0,
+                9.0,
+                3.0
+            ],
+            "color": [
+                0.12,
+                0.12,
+                0.12
+            ],
+            "edge1": [
+                3.0,
+                0.0,
+                0.0
+            ],
+            "edge2": [
+                0.0,
+                0.0,
+                3.0
+            ],
             "samples": 1
         },
         {
             "type": "spot",
-            "position": [9.0, 11.0, -12.0],
-            "direction": [-0.477079, -0.552978, 0.68309],
-            "color": [0.5, 0.46, 0.4],
+            "position": [
+                9.0,
+                11.0,
+                -12.0
+            ],
+            "direction": [
+                -0.477079,
+                -0.552978,
+                0.68309
+            ],
+            "color": [
+                0.5,
+                0.46,
+                0.4
+            ],
             "angle": 13.0,
             "falloff": 5.0,
             "radius": 0.4,
@@ -1651,19 +3397,39 @@
         },
         {
             "type": "directional",
-            "direction": [0.474237, -0.615661, 0.629333],
-            "color": [0.35, 0.33, 0.3],
+            "direction": [
+                0.474237,
+                -0.615661,
+                0.629333
+            ],
+            "color": [
+                0.35,
+                0.33,
+                0.3
+            ],
             "angle": 1.5,
             "samples": 1,
             "intensity": {
                 "texture": {
                     "type": "noise",
                     "colors": [
-                        [0.0, 0.0, 0.0],
-                        [1.0, 1.0, 1.0]
+                        [
+                            0.0,
+                            0.0,
+                            0.0
+                        ],
+                        [
+                            1.0,
+                            1.0,
+                            1.0
+                        ]
                     ],
                     "scale": 0.08,
-                    "origin": [0.0, 0.0, 0.0],
+                    "origin": [
+                        0.0,
+                        0.0,
+                        0.0
+                    ],
                     "turbulence": 0.6,
                     "octaves": 4,
                     "seed": 17
