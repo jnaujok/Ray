@@ -27,6 +27,7 @@
 ## Table of contents
 
 - [About](#about)
+- [Showcase](#showcase)
 - [Features](#features)
 - [How it works](#how-it-works)
 - [Platforms](#platforms)
@@ -63,6 +64,22 @@ The ray tracing itself is the 1997 code.
 **[Release gallery](docs/gallery/README.md):** every release's pictures, from the 1997 code to
 today, with the torture test version by version ([interactive version](docs/gallery/index.html),
 with a slider comparing any two versions).
+
+## Showcase
+
+Four scenes built round public-domain (CC0) models from the Khronos Group's
+[glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets), each arriving in its own
+glTF materials (`modelMaterials`), rendered at 3840×2160 (click for the full image). The scenes are
+`scenes/showcase_*.ray`, written by `tools/make_model_showcases.py`; the models and their credits
+are in [`scenes/models/README.md`](scenes/models/README.md).
+
+<table>
+<tr><td align="center"><a href="docs/images/showcase/lantern.jpg"><img src="docs/images/showcase/lantern.jpg" alt="Microsoft's Lantern at night by a brick wall, its glass glowing in a black haze, a pink and cyan neon sign mirrored in the puddles on wet cobbles" width="420"></a><br><b>Lantern</b> (<code>showcase_lantern.ray</code>)</td><td align="center"><a href="docs/images/showcase/toycar.jpg"><img src="docs/images/showcase/toycar.jpg" alt="The Toy Car on its red cloth in a gray studio, its clear-coated green paint mirroring the softbox, shot through the double Gauss at f/2.8 so the back of the car falls out of focus" width="420"></a><br><b>Toy Car</b> (<code>showcase_toycar.ray</code>)</td></tr>
+<tr><td align="center"><a href="docs/images/showcase/chair.jpg"><img src="docs/images/showcase/chair.jpg" alt="Wayfair's orange velvet chair in a low sunbeam from a window, its sheen bright toward its edges, with Microsoft's BoomBox glowing blue on the oak floor" width="420"></a><br><b>Sheen Chair</b> (<code>showcase_chair.ray</code>)</td><td align="center"><a href="docs/images/showcase/helmet.jpg"><img src="docs/images/showcase/helmet.jpg" alt="The SciFi Helmet on a black marble plinth, its normal-mapped metal lit by a softbox and two neon rings, cyan and magenta, behind it" width="420"></a><br><b>SciFi Helmet</b> (<code>showcase_helmet.ray</code>)</td></tr>
+</table>
+
+Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 --png lantern.png`
+(each scene carries its own adaptive sampler).
 
 ## Features
 
@@ -852,7 +869,8 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td><td align="center"><img src="docs/images/tests/denoise_test.png" alt="render_denoise" width="240"><br><code>render_denoise</code></td><td align="center"><img src="docs/images/tests/layers_test.png" alt="render_layers" width="240"><br><code>render_layers</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td><td align="center"><img src="docs/images/tests/showcase_lantern.png" alt="render_showcase_lantern (128x72)" width="256"><br><code>render_showcase_lantern (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_toycar.png" alt="render_showcase_toycar (128x72)" width="256"><br><code>render_showcase_toycar (128x72)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/showcase_chair.png" alt="render_showcase_chair (128x72)" width="256"><br><code>render_showcase_chair (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_helmet.png" alt="render_showcase_helmet (128x72)" width="256"><br><code>render_showcase_helmet (128x72)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -972,7 +990,8 @@ and OpenEXR output with albedo, normal and depth layers. 2026-alpha-0.27 adds a 
 checkpoints that let a long render survive a crash, and 0.27.1 heartbeats and tile time limits so a
 hung engine can't stall a render. 2026-alpha-0.28 adds layered materials (clear coat, sheen and
 thin-film iridescence) and glTF models in their own materials (metallic-roughness, normal maps and
-emission). Next, 0.29 to 0.34 take up the rest of the plan, two items a release; see the
+emission), and 0.28.1 four showcase scenes of public-domain glTF models at 4K (see
+[Showcase](#showcase)). Next, 0.29 to 0.34 take up the rest of the plan, two items a release; see the
 [roadmap](docs/roadmap.md).
 
 ## Changelog

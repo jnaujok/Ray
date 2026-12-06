@@ -191,6 +191,18 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.28.1", date: "2026-12-06",
+    summary: "Four showcase scenes built round public-domain (CC0) models from the Khronos Group's glTF Sample Assets, each arriving in its own glTF materials, rendered at 3840\u00d72160: Microsoft's Lantern at night, the Toy Car in a studio through a wide-open lens, Wayfair's Sheen Chair in a sunbeam with Microsoft's BoomBox, and the SciFi Helmet under neon. Nothing in the renderer changed; every reference render and the torture test are byte for byte as in 0.28.",
+    shots: [
+      { src: "../images/showcase/lantern.jpg", wide: true, title: "Lantern at night",
+        cap: "Microsoft's Lantern by a brick wall, its glass glowing in a black haze that scatters the light, a neon sign mirrored in the puddles on wet cobbles. At 3840\u00d72160: 29,325 CPU-seconds (34 minutes on 16 tasks), 10.1 billion rays." },
+      { src: "../images/showcase/toycar.jpg", wide: true, title: "Toy car in the studio",
+        cap: "The Toy Car's clear-coated paint mirroring the softbox, its red cloth and green glass, through the double Gauss at f/2.8 with a macro lens's depth of field. At 3840\u00d72160: 80,700 CPU-seconds (1 hour 49 minutes on 16 tasks), 23.7 billion rays." },
+      { src: "../images/showcase/chair.jpg", wide: true, title: "Velvet chair by a window",
+        cap: "Wayfair's Sheen Chair in orange velvet in a low sunbeam through faint haze, one bounce of indirect light, and Microsoft's BoomBox glowing on the oak floor. At 3840\u00d72160: 58,463 CPU-seconds (1 hour 10 minutes on 16 tasks), 24.2 billion rays." },
+      { src: "../images/showcase/helmet.jpg", wide: true, title: "SciFi helmet under neon",
+        cap: "The SciFi Helmet's normal-mapped metal on a black marble plinth, lit by a softbox and two neon rings, on a dark mirror floor. At 3840\u00d72160: 25,776 CPU-seconds (31 minutes on 16 tasks), 2.33 billion rays." },
+    ] },
   { v: "2026-alpha-0.28", date: "2026-12-06",
     summary: "Layered materials, and glTF models in their own materials. A new layered material puts a clear coat, a sheen and a thin film over any materials: car paint and varnish, velvet, soap bubbles, oil slicks and coated lenses, the film's colors coming from real interference worked out at 32 wavelengths. A new pbr material is glTF's metallic-roughness model, and a mesh's modelMaterials dresses a glTF model in its own materials: metallic and roughness with their image, normal maps, emission, and the clearcoat, sheen and iridescence extensions. Scenes that use none of them render byte for byte as before. The full-size torture test took 15,357 CPU-seconds and 1.85 billion rays, against 14,803 and 1.86 billion for 0.27.1.",
     shots: [

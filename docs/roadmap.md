@@ -116,6 +116,15 @@ read yet.*
 2. **Fuller glTF materials.** Metallic-roughness, normal maps, and emissive mapped to `glow`, so
    models arrive looking as their authors made them. *M.*
 
+## 2026-alpha-0.28.1: model showcases (released 2026-12-06)
+
+*Done, asked for after 0.28: four showcase scenes of public-domain (CC0) glTF models from the
+Khronos sample set in their own materials, rendered at 3840×2160 (`scenes/showcase_*.ray`, written
+by `tools/make_model_showcases.py`). Making them showed what glTF reading still lacks:
+transmission (the toy car's glass is dressed by hand), alpha and `KHR_texture_transform` (the
+chair's velvet tiles at the wrong scale), and a light can't shine out of a model's solid glass (the
+lantern's flame is four small lights round its head).*
+
 ## 2026-alpha-0.29: instancing and lighter scene transfer
 
 1. **Instancing.** One mesh drawn many times, each copy with its own transform and materials,
