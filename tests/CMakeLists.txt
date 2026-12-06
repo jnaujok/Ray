@@ -641,6 +641,25 @@ foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers
     add_test(NAME roundtrip_${scene}_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ${RENDER_DIR})
 endforeach()
 
+# The model showcases (tools/make_model_showcases.py): public-domain glTF
+# models from the Khronos sample set in their own materials, written at
+# 1280x720 for the README and gallery, tested small with a 2x2 stratified
+# sampler.
+foreach(scene IN ITEMS lantern toycar chair helmet)
+    add_test(NAME render_showcase_${scene}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/showcase_${scene}.ray
+                     -DOUTPUT=${RENDER_DIR}/showcase_${scene}.raw
+                     -DREFERENCE=${REFERENCE_DIR}/showcase_${scene}.raw
+                     -DSIZE=128x72
+                     -DAA=stratified:grid=2
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+    set_tests_properties(render_showcase_${scene} PROPERTIES FIXTURES_SETUP render_showcase_${scene} TIMEOUT 300)
+    add_test(NAME roundtrip_showcase_${scene} COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/showcase_${scene}.ray ${RENDER_DIR})
+endforeach()
+
 # The channel a ray is traced in travels in its tag; it must come back from
 # networked engines intact. Engines get texture images, PNGs, the sky and
 # model files inside the scene, so they need no files.

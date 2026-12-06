@@ -66,6 +66,18 @@ scenes/terrain/apollo11_surroundings.hdr is Ray's render of those meshes
 themselves are not included.
 NASA and ASU do not endorse this project.
 
+scenes/models/khronos/ holds five models from the Khronos Group's glTF Sample
+Assets (https://github.com/KhronosGroup/glTF-Sample-Assets), included
+unmodified with the LICENSE.md file each comes with: Lantern (by sbtron,
+Microsoft, with Draco work by Frank Galligan), BoomBox (Microsoft), ToyCar (by
+Guido Odendahl, extensions and composition by Eric Chadwick), SheenChair (by
+Eric Chadwick, Wayfair, LLC) and SciFiHelmet (by Michael Pavlovich, converted
+to glTF by Norbert Nopper). The models have been dedicated to the public
+domain under Creative Commons CC0 1.0 Universal; their LICENSE.md files are
+licensed under Creative Commons Attribution 4.0 International. None of them
+is covered by the Apache License. The Khronos Group, Microsoft and Wayfair do
+not endorse this project.
+
 core/src/WebpImage.cpp contains the VP8 token, mode and quantizer tables of
 RFC 6386, "VP8 Data Format and Decoding Guide" (J. Bankoski et al., 2011).
 They are code components of that document: Copyright (c) 2011 IETF Trust and

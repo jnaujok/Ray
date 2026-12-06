@@ -1,0 +1,257 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 1280,
+        "imageHeight": 720,
+        "colorDepth": 8,
+        "maximumDepth": 8,
+        "depthThreshold": 0.01,
+        "imageFile": "showcase_toycar.out"
+    },
+    "background": [
+        0.1,
+        0.1,
+        0.11
+    ],
+    "environment": {
+        "type": "sky",
+        "zenith": [
+            0.9,
+            0.9,
+            0.92
+        ],
+        "horizon": [
+            0.25,
+            0.25,
+            0.27
+        ],
+        "ground": [
+            0.12,
+            0.12,
+            0.12
+        ],
+        "exponent": 0.8,
+        "intensity": 1.0
+    },
+    "camera": {
+        "position": [
+            -2.35,
+            1.35,
+            -3.25
+        ],
+        "lookAt": [
+            0.05,
+            0.68,
+            0.0
+        ],
+        "up": [
+            0,
+            1,
+            0
+        ],
+        "verticalAngle": 30,
+        "aspectRatio": 1.7777777777777777,
+        "sampler": {
+            "type": "adaptive",
+            "min": 16,
+            "max": 100,
+            "threshold": 0.006,
+            "confidence": 0.95,
+            "channels": "rgb"
+        },
+        "colorModel": "srgb",
+        "clamp": 3.0,
+        "lens": {
+            "prescription": "double-gauss-50mm",
+            "fNumber": 2.8,
+            "focusDistance": 3.75,
+            "millimetersPerUnit": 30.0
+        },
+        "denoise": {
+            "strength": 0.5,
+            "levels": 4,
+            "color": 0.25
+        }
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "normal": [
+                0,
+                1,
+                0
+            ],
+            "materials": [
+                {
+                    "type": "diffuse",
+                    "influence": 0.9,
+                    "color": [
+                        0.42,
+                        0.42,
+                        0.44
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "power": 0.4
+                }
+            ]
+        },
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                6.0
+            ],
+            "normal": [
+                0,
+                0,
+                -1
+            ],
+            "materials": [
+                {
+                    "type": "diffuse",
+                    "influence": 0.9,
+                    "color": [
+                        0.42,
+                        0.42,
+                        0.44
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "mesh",
+            "name": "toy car",
+            "file": "models/khronos/ToyCar/ToyCar.glb",
+            "fitSize": 2.4,
+            "align": "bottom",
+            "rotation": [
+                0,
+                0,
+                0
+            ],
+            "smooth": true,
+            "modelMaterials": true,
+            "materialMap": {
+                "Glass": {
+                    "materials": [
+                        {
+                            "type": "transparent",
+                            "color": [
+                                0.82,
+                                0.95,
+                                0.82
+                            ],
+                            "indexOfRefraction": 1.0
+                        },
+                        {
+                            "type": "layered",
+                            "base": [],
+                            "coat": {
+                                "ior": 1.5
+                            }
+                        },
+                        {
+                            "type": "specular",
+                            "influence": 0.6,
+                            "color": [
+                                1,
+                                1,
+                                1
+                            ],
+                            "power": 0.08
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.0,
+                2.63,
+                -0.9
+            ],
+            "size": [
+                1.8,
+                0.02,
+                1.4
+            ],
+            "materials": [
+                {
+                    "type": "glow",
+                    "color": [
+                        1,
+                        1,
+                        1
+                    ],
+                    "intensity": 1.6
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "rectangleLight",
+            "position": [
+                -1.0,
+                2.6,
+                -0.9
+            ],
+            "color": [
+                1.1,
+                1.08,
+                1.04
+            ],
+            "edge1": [
+                1.8,
+                0,
+                0
+            ],
+            "edge2": [
+                0,
+                0,
+                1.4
+            ],
+            "samples": 8
+        },
+        {
+            "type": "rectangleLight",
+            "position": [
+                2.4,
+                1.6,
+                2.4
+            ],
+            "color": [
+                0.55,
+                0.6,
+                0.7
+            ],
+            "edge1": [
+                0,
+                1.4,
+                0
+            ],
+            "edge2": [
+                0.3,
+                0,
+                -0.3
+            ],
+            "samples": 4
+        }
+    ]
+}

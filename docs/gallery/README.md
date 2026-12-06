@@ -42,6 +42,28 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.28.1 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.28.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.28.1/CHANGELOG.md)
+
+Four showcase scenes built round public-domain (CC0) models from the Khronos Group's glTF Sample Assets, each arriving in its own glTF materials, rendered at 3840×2160: Microsoft's Lantern at night, the Toy Car in a studio through a wide-open lens, Wayfair's Sheen Chair in a sunbeam with Microsoft's BoomBox, and the SciFi Helmet under neon. Nothing in the renderer changed; every reference render and the torture test are byte for byte as in 0.28.
+
+<img src="../images/showcase/lantern.jpg" width="720" alt="Lantern at night">
+
+**Lantern at night.** Microsoft's Lantern by a brick wall, its glass glowing in a black haze that scatters the light, a neon sign mirrored in the puddles on wet cobbles. At 3840×2160: 29,325 CPU-seconds (34 minutes on 16 tasks), 10.1 billion rays.
+
+<img src="../images/showcase/toycar.jpg" width="720" alt="Toy car in the studio">
+
+**Toy car in the studio.** The Toy Car's clear-coated paint mirroring the softbox, its red cloth and green glass, through the double Gauss at f/2.8 with a macro lens's depth of field. At 3840×2160: 80,700 CPU-seconds (1 hour 49 minutes on 16 tasks), 23.7 billion rays.
+
+<img src="../images/showcase/chair.jpg" width="720" alt="Velvet chair by a window">
+
+**Velvet chair by a window.** Wayfair's Sheen Chair in orange velvet in a low sunbeam through faint haze, one bounce of indirect light, and Microsoft's BoomBox glowing on the oak floor. At 3840×2160: 58,463 CPU-seconds (1 hour 10 minutes on 16 tasks), 24.2 billion rays.
+
+<img src="../images/showcase/helmet.jpg" width="720" alt="SciFi helmet under neon">
+
+**SciFi helmet under neon.** The SciFi Helmet's normal-mapped metal on a black marble plinth, lit by a softbox and two neon rings, on a dark mirror floor. At 3840×2160: 25,776 CPU-seconds (31 minutes on 16 tasks), 2.33 billion rays.
+
 ### alpha 0.28 (2026-12-06)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.28) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.28/CHANGELOG.md)

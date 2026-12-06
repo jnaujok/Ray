@@ -10,6 +10,48 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.28.1] - 2026-12-06
+
+Four showcase scenes built round public-domain models from the Khronos Group's glTF Sample
+Assets, each in its own glTF materials, rendered at 3840×2160 for the README and the gallery.
+Nothing in the renderer changes: every existing reference render and the torture test are byte
+for byte as in 0.28.
+
+![The four model showcases](docs/images/showcase/lantern.jpg)
+
+![](docs/images/showcase/toycar.jpg)
+
+![](docs/images/showcase/chair.jpg)
+
+![](docs/images/showcase/helmet.jpg)
+
+The lantern at night, the toy car, the velvet chair and the SciFi helmet, each at 3840×2160 with
+its own adaptive sampler (at least 16 rays a pixel, at most 100) on pico-dev with 16 tasks: the
+lantern 29,325 CPU-seconds (34 minutes) and 10.1 billion rays (half of them haze shadow rays, at
+3 steps), the toy car 80,700 CPU-seconds (1 hour 49 minutes) and 23.7 billion rays (its lens
+spends rays on depth of field), the chair 58,463 CPU-seconds (1 hour 10 minutes) and 24.2 billion
+rays (one bounce of indirect light), and the helmet 25,776 CPU-seconds (31 minutes) and 2.33
+billion rays. Look at the neon sign broken up in the lantern's puddles, the softbox in the toy
+car's clear coat and its rear falling out of focus, the velvet's sheen brightening toward the
+chair's edges, and the helmet's normal-mapped panels catching the two rings.
+
+### Added
+
+- **Model showcases** (`scenes/showcase_lantern.ray`, `showcase_toycar.ray`, `showcase_chair.ray`
+  and `showcase_helmet.ray`, written by `tools/make_model_showcases.py`): Microsoft's Lantern at
+  night by a brick wall, its glass glowing, over wet cobbles whose puddles mirror a neon sign, in a
+  scattering black haze; the Toy Car's clear-coated paint, cloth and green glass in a studio,
+  through the double Gauss at f/2.8 with a macro lens's depth of field; Wayfair's Sheen Chair in
+  orange velvet in a sunbeam, with Microsoft's BoomBox glowing on the floor; and the SciFi Helmet's
+  normal-mapped metal on a black marble plinth before two neon rings. Each renders at 1280×720 as
+  written (the README's images are 3840×2160, `--size 3840x2160`).
+- **Five glTF models** in `scenes/models/khronos/` (Lantern, ToyCar, SheenChair, BoomBox and
+  SciFiHelmet), unmodified, with their `LICENSE.md` files: CC0, credited in
+  `scenes/models/README.md` and `NOTICE`. Models under non-commercial terms (the Stanford scans,
+  the Damaged Helmet) were left out, since they can't sit in an Apache-licensed repository.
+- **Tests** `render_showcase_lantern`, `_toycar`, `_chair` and `_helmet` (128×72, a 2×2
+  stratified sampler) and `roundtrip_showcase_*`, with their reference renders and README previews.
+
 ## [2026-alpha-0.28] - 2026-12-06
 
 Layered materials, and glTF models that arrive in their own materials. A new `layered` material
