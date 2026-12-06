@@ -186,9 +186,20 @@ const TORTURE = [
   { v: "0.24",  src: "images/a0.24-torture.jpg",  note: "The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner." },
   { v: "0.25",  src: "images/a0.25-torture.jpg",  note: "Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24." },
   { v: "0.26",  src: "images/a0.26-torture.jpg",  note: "Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers." },
+  { v: "0.27",  src: "images/a0.27-torture.jpg",  note: "Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.27", date: "2026-12-06",
+    summary: "A denoiser, and renders that survive a crash. The camera's new denoise setting smooths the grain a few rays a pixel leave once the image is traced, with Ray's own edge-avoiding wavelet filter guided by the albedo, normal and depth passes, so edges, outlines and textures stay sharp while a render needs fewer rays. raythrower --checkpoint keeps every finished tile in a file as it comes in; a render that is stopped or crashes picks up from it and comes out byte for byte as one traced in one go, on threads or networked engines. Scenes without denoise render as before. The torture test denoises at half strength; its full-size image took 15,273 CPU-seconds and 1.86 billion rays, against 14,876 and 1.86 billion for 0.26.",
+    shots: [
+      { src: "../images/changelog/denoise-test.png", wide: true, title: "The denoise test",
+        cap: "Four random rays a pixel, without and with the denoiser: the soft shadows, frosted glass and glossy spheres lose their grain; the checks and outlines stay sharp." },
+      { src: "../images/changelog/torture-denoise-full.png", wide: true, title: "The full-size torture test",
+        cap: "Part of the full-size image at 0.26 and 0.27: the speckle in the haze over the mirror wall is gone. 15,273 CPU-seconds." },
+      { src: "../images/changelog/torture-denoise.png", wide: true, title: "The torture test's reference render",
+        cap: "The reference render (160\u00d7120, 25 rays a pixel) at 0.26 and 0.27: softer speckle in the haze and on the glossy surfaces." },
+    ] },
   { v: "2026-alpha-0.26", date: "2026-12-05",
     summary: "Things move while the shutter is open, and images come out with the passes a denoiser reads. Each camera sample is traced at its own time in the shutter, a pixel's samples spread over it evenly; the camera can move, and a new moving object holds objects that move and turn, copied at evenly spaced times so shading, shadows and textures stay exact. raythrower --exr writes an OpenEXR file of the linear colors with albedo, normal and depth layers, which networked engines send back exactly as threads make them. Scenes where nothing moves render byte for byte as before. The torture test gains a rolling ball; its full-size image took 14,876 CPU-seconds and 1.86 billion rays, against 15,023 and 1.84 billion for 0.25.",
     shots: [
@@ -560,7 +571,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.27", what: "A denoiser, and checkpoints so long renders can resume", state: "Planned" },
   { v: "0.27.1", what: "A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render", state: "Planned" },
   { v: "0.28", what: "Layered materials (clear coat, sheen, thin film), and fuller glTF materials", state: "Planned" },
   { v: "0.29", what: "Instancing, and large embedded files sent to engines outside SJSON", state: "Planned" },

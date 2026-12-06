@@ -628,7 +628,7 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # fans (lensElements); and checker and image textures filtered over each ray's
 # footprint (textureFiltering), with one ray a pixel so aliasing would show;
 # and objects that move and turn over the shutter (motion blur).
-foreach(scene IN ITEMS blend images lens_cutaway filtering motion)
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -647,7 +647,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 
@@ -655,6 +655,32 @@ endforeach()
 # networked engines with their tiles, exactly as threads make them.
 ray_network_test(exr_motion ${PROJECT_SOURCE_DIR}/scenes/motion_test.ray EXR)
 ray_network_test(exr_materials ${PROJECT_SOURCE_DIR}/scenes/materials_test.ray EXR)
+
+# Checkpoint and resume: a render stopped part way and picked up from its
+# checkpoint is the same, byte for byte (passes and ray counts too), with
+# threads and with networked engines.
+add_test(NAME checkpoint_threads
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/soft_test.ray
+                 -DOUTPUT=${RENDER_DIR}
+                 -DNAME=checkpoint_threads
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckpointTest.cmake)
+set_tests_properties(checkpoint_threads PROPERTIES PROCESSORS 4 TIMEOUT 300)
+math(EXPR ray_network_port "${ray_network_port} + 1")
+add_test(NAME checkpoint_network
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/denoise_test.ray
+                 -DOUTPUT=${RENDER_DIR}
+                 -DNAME=checkpoint_network
+                 -DMODE=network
+                 -DPORT=${ray_network_port}
+                 -DEXR=ON
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckpointTest.cmake)
+set_tests_properties(checkpoint_network PROPERTIES PROCESSORS 4 TIMEOUT 300)
 
 # PNG and Radiance HDR output, checked with Python's own zlib.
 find_package(Python3 COMPONENTS Interpreter)

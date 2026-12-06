@@ -12,6 +12,14 @@
 *   Everything here runs on the thread that calls TraceScene; the tasks  *
 *   reach it through PostEvent.                                          *
 *                                                                        *
+*   With a checkpoint file (SetCheckpoint), every tile that comes in is  *
+*   added to it, as the wire's pixels message (exact doubles), so a      *
+*   long trace that is stopped, or crashes, picks up where it was: the   *
+*   next trace of the same scene (its compact JSON, files and all, the   *
+*   image's size and the passes included) reads the tiles back and       *
+*   traces only the rest, and the image is the same, byte for byte, as   *
+*   one traced in one go.                                                *
+*                                                                        *
 * Copyright (c) 1996, Jeffrey R. Naujok                                  *
 *************************************************************************/
 
@@ -70,6 +78,9 @@ class CTaskMaster
         TWorkQueue<SEvent>      m_oEvents;
         std::vector<char>       m_abLive;           // by task
         std::vector<uint32_t>   m_anSceneTrace;     // the trace whose scene each task has
+        std::string             m_strCheckpoint;    // empty: none
+        int                     m_nStopAfter;       // stop after this many new tiles; 0: never
+        long long               m_nResumedPixels;   // read back from the checkpoint by the last trace
 
             /// For the tasks' threads: tells the master something.
         void                    PostEvent( SEvent &&oEvent ) { m_oEvents.Push( std::move( oEvent ) ); }
@@ -102,6 +113,16 @@ class CTaskMaster
         int                     GetTaskCount( void ) const;
         void                    SetTileSize( int nPixels ) { if ( nPixels > 0 ) m_nTileSize = nPixels; }
         int                     GetTileSize( void ) const { return m_nTileSize; }
+            /// Keeps finished tiles in this file and picks up from it (see
+            /// above); empty for none. The caller deletes it when it is done
+            /// with the image. A file of another scene fails the trace.
+        void                    SetCheckpoint( const std::string &strFile ) { m_strCheckpoint = strFile; }
+            /// Stops the trace once this many tiles have come in (not
+            /// counting ones read from the checkpoint), as if it crashed;
+            /// for testing resumes. 0, the default, never does.
+        void                    SetStopAfter( int nTiles ) { m_nStopAfter = ( nTiles > 0 ) ? nTiles : 0; }
+            /// How many pixels the last trace read from its checkpoint.
+        long long               GetResumedPixels( void ) const { return m_nResumedPixels; }
             /// The number of rays cast from the camera by the last trace.
         long long               GetRaysTraced( void ) const { return m_nRaysTraced; }
             /// Every ray the last trace cast, by kind, from the tiles that

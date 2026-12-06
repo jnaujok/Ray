@@ -69,7 +69,12 @@ yet. The camera can `move`. `--exr` writes the passes from engines as well as th
 2. **OpenEXR output, with albedo, normal and depth passes as layers.** The next step after
    Radiance HDR, and what the denoiser reads. *S to M.*
 
-## 2026-alpha-0.27: a denoiser, and resumable renders
+## 2026-alpha-0.27: a denoiser, and resumable renders (released 2026-12-06)
+
+*Done: both items shipped in 2026-alpha-0.27 (see `CHANGELOG.md`). The denoiser is Ray's own, an
+edge-avoiding wavelet filter guided by the passes (the camera's `denoise`); Intel Open Image
+Denoise could still be added as an option. Checkpoints are `raythrower --checkpoint <file>`; a
+resumed render matches one traced in one go byte for byte.*
 
 1. **A denoiser.** Ray's own or an optional Intel Open Image Denoise, guided by 0.26's passes, so
    a render needs fewer rays a pixel for the same quality. *M.*

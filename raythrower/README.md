@@ -22,6 +22,8 @@ raythrower <FileToTrace> [options]
 | `--png <file>` | Also write the image as a PNG file |
 | `--hdr <file>` | Also write the linear, unclipped colors as a Radiance HDR (`.hdr`) file, for high dynamic range |
 | `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file: 32-bit float `R`, `G` and `B`, and layers of what each pixel's camera rays first meet, averaged over its samples: `albedo.R`, `.G`, `.B` (the surface's color, 0 to 1), `normal.X`, `.Y`, `.Z` (its normal, in the scene's coordinates) and `depth.Z` (how far from the camera; 1e10 where nothing was met). Works with threads and networked engines alike |
+| `--checkpoint <file>` | Keep every finished tile in this file as it comes in (flushed, its exact colors, passes and ray counts), and pick up from it if it is there: a render that crashes or is stopped, run again with the same file, traces only the tiles it lacks and comes out byte for byte as one traced in one go. A checkpoint of another scene (its JSON and files) or image size is refused, not used; delete it to start afresh. The file is deleted once every image is written |
+| `--stop-after <tiles>` | Stop the trace after this many tiles have come in, as if it crashed, leaving the checkpoint (to test `--checkpoint`) |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
 | `--spawn` | With `--listen`, start the engines on this machine |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |

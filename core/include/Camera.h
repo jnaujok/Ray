@@ -16,6 +16,7 @@
 #include "PixelSampler.h"
 #include "ColorModel.h"
 #include "Bloom.h"
+#include "Denoise.h"
 #include "Lens.h"
 
 #include <memory>
@@ -60,6 +61,9 @@ class CCamera : public CObjects
             // The glow round bright lights, spread once the image is traced
             // (off unless "bloom" is given).
         CBloom                          m_oBloom;
+            // The denoiser, run once the image is traced (off unless
+            // "denoise" is given).
+        CDenoise                        m_oDenoise;
             // How light splits into colors in dispersive glass and a
             // chromatic lens: into red, green and blue, or into single
             // wavelengths (see Spectrum.h).
@@ -184,6 +188,9 @@ class CCamera : public CObjects
             // The bloom ("bloom" in JSON; see Bloom.h): off by default.
         const CBloom &GetBloom( void ) const { return m_oBloom; }
         void        SetBloom( const CBloom &oBloom ) { m_oBloom = oBloom; }
+            // The denoiser ("denoise" in JSON; see Denoise.h): off by default.
+        const CDenoise &GetDenoise( void ) const { return m_oDenoise; }
+        void        SetDenoise( const CDenoise &oDenoise ) { m_oDenoise = oDenoise; }
         void        SetClamp( FLT nClamp ) { m_nClamp = nClamp; }
             // Whether dispersion is traced wavelength by wavelength
             // ("dispersion": "spectral") rather than in red, green and blue.

@@ -52,6 +52,8 @@ namespace
         std::string strExr;             // --exr: OpenEXR, with albedo, normal and depth layers
         std::string strRayCount;        // --ray-count: a heat map of rays per pixel
         std::string strStatsJson;       // --stats-json: the ray counts as JSON
+        std::string strCheckpoint;      // --checkpoint: finished tiles, to pick up from
+        int         nStopAfter = 0;     // --stop-after: stop after this many tiles (testing)
         std::string strEngine;
         std::string strSampler;         // Empty: what the scene says.
         std::string strColorModel;      // Empty: what the scene says.
@@ -87,6 +89,12 @@ namespace
         printf( "                              HDR (.hdr) file (with --color hdr, scaled by its exposure)\n" );
         printf( "  --exr <file>                Also write the linear colors as an OpenEXR (.exr) file,\n" );
         printf( "                              with albedo, normal and depth layers\n" );
+        printf( "  --checkpoint <file>         Keep finished tiles in this file as they come in, and\n" );
+        printf( "                              pick up from it if it is there (the same scene and\n" );
+        printf( "                              size), so a long render survives a crash or a restart.\n" );
+        printf( "                              Deleted once the image is written\n" );
+        printf( "  --stop-after <tiles>        Stop the trace after this many tiles, as if it crashed\n" );
+        printf( "                              (to test --checkpoint)\n" );
         printf( "  --listen [port]             Trace with rayengine processes that connect on\n" );
         printf( "                              this port (default %d; 0 for any free port)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "                              instead of threads\n" );
@@ -373,9 +381,10 @@ namespace
                 oOptions.nHeight = nHeight;
                 nCount++;
             }
-            else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" )
+            else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" )
             {
                 int &nTarget = ( strArg == "--tasks" ) ? oOptions.nTasks :
+                               ( strArg == "--stop-after" ) ? oOptions.nStopAfter :
                                ( strArg == "--timeout" ) ? oOptions.nTimeout : oOptions.nTile;
                 if ( ! ParseInt( strNext, nTarget ) )
                 {
@@ -398,7 +407,7 @@ namespace
             }
             else if ( strArg == "-o" || strArg == "--output" || strArg == "--ppm" || strArg == "--png" ||
                       strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" || strArg == "--save" ||
-                      strArg == "--save-json" || strArg == "--stats-json" )
+                      strArg == "--save-json" || strArg == "--stats-json" || strArg == "--checkpoint" )
             {
                 if ( strNext == NULL )
                 {
@@ -411,6 +420,7 @@ namespace
                                          ( strArg == "--exr" ) ? oOptions.strExr :
                                          ( strArg == "--ray-count" ) ? oOptions.strRayCount :
                                          ( strArg == "--stats-json" ) ? oOptions.strStatsJson :
+                                         ( strArg == "--checkpoint" ) ? oOptions.strCheckpoint :
                                          ( strArg == "--save" ) ? oOptions.strSave :
                                          ( strArg == "--save-json" ) ? oOptions.strSaveJson :
                                          ( strArg == "--engine" ) ? oOptions.strEngine : oOptions.strOutput;
@@ -717,6 +727,8 @@ int main( int argc, char **argv )
 
     if ( oOptions.nTile > 0 )
         pMaster->SetTileSize( oOptions.nTile );
+    pMaster->SetCheckpoint( oOptions.strCheckpoint );
+    pMaster->SetStopAfter( oOptions.nStopAfter );
 
         // Trace.
     BOOL bTraced;
@@ -753,6 +765,8 @@ int main( int argc, char **argv )
             CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
 
         bTraced = pMaster->TraceScene( oScene, oImage );
+        if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )
+            printf( "Picked up %lld pixels from the checkpoint %s\n", pMaster->GetResumedPixels(), oOptions.strCheckpoint.c_str() );
 
         if ( bTraced && ! oOptions.strHdr.empty() &&
              ! CImageExport::WriteHdr( oOptions.strHdr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear() ) )
@@ -810,6 +824,9 @@ int main( int argc, char **argv )
     }
     if ( bHdrFailed )
         return 1;
+        // Every image is written: the checkpoint has done its job.
+    if ( ! oOptions.strCheckpoint.empty() )
+        remove( oOptions.strCheckpoint.c_str() );
 
     double  dSeconds = std::chrono::duration<double>( tEnd - tStart ).count();
     long    nPixels = (long)oSettings.GetImageHeight() * (long)oSettings.GetImageWidth();
