@@ -10,6 +10,73 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.27] - 2026-12-06
+
+A denoiser, and renders that survive a crash. The camera's new `denoise` smooths the grain a few
+rays a pixel leave once the image is traced, with Ray's own edge-avoiding wavelet filter guided by
+0.26's passes, so a render needs fewer rays a pixel for the same look. `--checkpoint <file>` keeps
+every finished tile in a file as it comes in, and a render that is stopped or crashes picks up from
+it, coming out byte for byte as one traced in one go, on threads or networked engines. Scenes
+without `denoise` render byte for byte as before; of the reference renders only the torture test's
+changes, where the denoiser runs at half strength. Its full-size image took 15,273 CPU-seconds (19
+minutes 44 seconds on 16 tasks of the shared 16-core machine, at a load of 5 to 25, some of it
+other builds) and cast 1.86 billion rays, against 14,876 CPU-seconds and 1.86 billion rays for
+0.26: the denoiser casts no rays and takes a second or two on the master.
+
+![The full-size torture test at 0.26 and 0.27](docs/images/changelog/torture-denoise-full.png)
+
+A part of the full-size image at full size. Look at the haze over the mirror wall and the frosted
+patches, whose speckle is smoothed, while the frame's edges, the letters and the checks stay sharp.
+
+![The torture test's reference render at 0.26 and 0.27](docs/images/changelog/torture-denoise.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the speckle in the haze
+and on the glossy surfaces is softer at 0.27; nothing else moves.
+
+![The denoise test without and with the denoiser](docs/images/changelog/denoise-test.png)
+
+The new denoise test, `soft_test.ray` with only four random rays a pixel, without the denoiser
+(left) and with it (right) at twice its size: the soft shadows, frosted glass and glossy spheres
+lose their grain; the checks and the outlines of the boxes and spheres stay sharp. With so few rays,
+what a mirror or a frosted pane shows is softened too (a smaller `color` keeps more of it).
+
+### Added
+
+- **A denoiser** (`denoise` on the camera, `CDenoise`): `{ "strength": 1, "levels": 4, "color":
+  0.25 }`. Once every tile is in, the master runs an edge-avoiding a-trous wavelet filter (Dammertz
+  et al., 2010) over the linear colors, before the bloom: `levels` rounds of a 5×5 B3-spline blur
+  whose taps are twice as far apart each round. A tap counts for less as its normal, depth and
+  albedo differ from the pixel's, and as its color does (colors scaled by the camera's exposure and
+  compressed to 0..1, `color` apart counting for about a third, the allowance halving each round).
+  Colors are divided by their albedo before and multiplied back after, so the light on a surface is
+  smoothed and its texture isn't; pixels that met nothing blend only with each other. `strength`
+  mixes the result with the traced image. The denoiser turns on the scene's `passes`, so tiles
+  bring their albedo, normal and depth back with them; it runs on the master alone, so engines and
+  threads give the same image. `scenes/README.md` describes it.
+- **Checkpoint and resume** (`raythrower --checkpoint <file>`, `CTaskMaster::SetCheckpoint`): every
+  tile that comes in is added to the file, flushed, as the wire's pixels message (exact doubles,
+  its passes and ray counts too) after a header naming the scene (a 64-bit FNV-1a hash of its
+  compact JSON, files and all) and the image's size. Run again with the same file, the master reads
+  the tiles back, ignores a tile cut short at the end (a crash while writing), writes the file
+  afresh, and queues only what is missing, splitting a part-done tile into the quarters the end of
+  a trace makes, so the image and its ray counts come out as one traced in one go. A checkpoint of
+  another scene or size is refused, not used or deleted; raythrower deletes the file once every
+  image is written. `--stop-after <tiles>` stops a trace part way, as if it crashed, for testing.
+- **A denoise test** (`scenes/denoise_test.ray`, `render_denoise`, `roundtrip_denoise_test` and
+  `network_denoise`).
+- **Checkpoint tests** (`checkpoint_threads`, and `checkpoint_network` with engines, the denoiser
+  and an OpenEXR file): a render stopped twice, its checkpoint cut short by garbage on its end, and
+  refused at another size, then finished, must match one traced in one go byte for byte, OpenEXR
+  file and ray counts included.
+
+### Changed
+
+- **The torture test denoises at half strength** (`"denoise": { "strength": 0.5 }`), so the speckle
+  the adaptive sampler leaves in the haze, glass and glossy surfaces is smoothed. Its reference
+  render is regenerated (`tests/reference/renders.tar.gz`, `torture_test.raw` only, and the new
+  `denoise_test.raw`), with the README's previews. The denoiser casts no rays, so its ray counts
+  are unchanged.
+
 ## [2026-alpha-0.26] - 2026-12-05
 
 Things move while the shutter is open, and images come out with the passes a denoiser reads. Each

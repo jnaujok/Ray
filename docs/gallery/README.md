@@ -37,8 +37,27 @@ Pages).
 | alpha 0.24 | <img src="images/a0.24-torture.jpg" width="320" alt="Torture test at 0.24"> | The same picture again for less: bounce light sizes up the mirror wall by its box, not the sphere round it, and the lathes' hits are found sooner. |
 | alpha 0.25 | <img src="images/a0.25-torture.jpg" width="320" alt="Torture test at 0.25"> | Filtered textures: the checkered floor fades evenly into the distance instead of breaking into speckle, for a little less CPU than 0.24. |
 | alpha 0.26 | <img src="images/a0.26-torture.jpg" width="320" alt="Torture test at 0.26"> | Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers. |
+| alpha 0.27 | <img src="images/a0.27-torture.jpg" width="320" alt="Torture test at 0.27"> | Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26. |
 
 ## Releases, newest first
+
+### alpha 0.27 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.27) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.27/CHANGELOG.md)
+
+A denoiser, and renders that survive a crash. The camera's new denoise setting smooths the grain a few rays a pixel leave once the image is traced, with Ray's own edge-avoiding wavelet filter guided by the albedo, normal and depth passes, so edges, outlines and textures stay sharp while a render needs fewer rays. raythrower --checkpoint keeps every finished tile in a file as it comes in; a render that is stopped or crashes picks up from it and comes out byte for byte as one traced in one go, on threads or networked engines. Scenes without denoise render as before. The torture test denoises at half strength; its full-size image took 15,273 CPU-seconds and 1.86 billion rays, against 14,876 and 1.86 billion for 0.26.
+
+<img src="../images/changelog/denoise-test.png" width="720" alt="The denoise test">
+
+**The denoise test.** Four random rays a pixel, without and with the denoiser: the soft shadows, frosted glass and glossy spheres lose their grain; the checks and outlines stay sharp.
+
+<img src="../images/changelog/torture-denoise-full.png" width="720" alt="The full-size torture test">
+
+**The full-size torture test.** Part of the full-size image at 0.26 and 0.27: the speckle in the haze over the mirror wall is gone. 15,273 CPU-seconds.
+
+<img src="../images/changelog/torture-denoise.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.26 and 0.27: softer speckle in the haze and on the glossy surfaces.
 
 ### alpha 0.26 (2026-12-05)
 
@@ -712,7 +731,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.27 | A denoiser, and checkpoints so long renders can resume | Planned |
 | alpha 0.27.1 | A time limit on each tile and a heartbeat, so an engine that hangs can't stall a render | Planned |
 | alpha 0.28 | Layered materials (clear coat, sheen, thin film), and fuller glTF materials | Planned |
 | alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |

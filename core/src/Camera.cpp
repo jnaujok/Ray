@@ -51,6 +51,7 @@ CCamera::CCamera( const CCamera &oSource )
     m_nAspectRatio = oSource.m_nAspectRatio;
     m_nClamp = oSource.m_nClamp;
     m_oBloom = oSource.m_oBloom;
+    m_oDenoise = oSource.m_oDenoise;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -71,6 +72,7 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_nAspectRatio = oSource.m_nAspectRatio;
     m_nClamp = oSource.m_nClamp;
     m_oBloom = oSource.m_oBloom;
+    m_oDenoise = oSource.m_oDenoise;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -396,6 +398,8 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( oNode, "clamp", m_nClamp );
     if ( m_oBloom.IsOn() )
         m_oBloom.ToJson( *oNode.putObject( "bloom" ) );
+    if ( m_oDenoise.IsOn() )
+        m_oDenoise.ToJson( *oNode.putObject( "denoise" ) );
     if ( m_bSpectral )
         oNode.put( "dispersion", "spectral" );
     if ( m_bPanorama )
@@ -418,7 +422,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "position", "lookAt", "up", "verticalAngle",
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
-                                              "body", "reseau", "projection", "bloom", "move", NULL };
+                                              "body", "reseau", "projection", "bloom", "denoise", "move", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -455,6 +459,18 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
             return FALSE;
     }
     m_oBloom = oBloom;
+
+    const IASLib::CJsonNode *pDenoise = oNode.get( "denoise" );
+    CDenoise                 oDenoise;
+
+    if ( pDenoise )
+    {
+        RayJson::CWhere oWhere( "denoise" );
+
+        if ( ! oDenoise.FromJson( *pDenoise ) )
+            return FALSE;
+    }
+    m_oDenoise = oDenoise;
     if ( strDispersion != "rgb" && strDispersion != "spectral" )
     {
         RayJson::CWhere oWhere( "dispersion" );

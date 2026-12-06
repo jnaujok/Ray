@@ -56,6 +56,11 @@
             "radius": 0.01,
             "threshold": 1.0
         },
+        "denoise": {
+            "strength": 0.5,
+            "levels": 4,
+            "color": 0.25
+        },
         "dispersion": "spectral",
         "lens": {
             "prescription": "double-gauss-50mm",

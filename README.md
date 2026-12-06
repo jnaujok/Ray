@@ -366,6 +366,13 @@ with a slider comparing any two versions).
   Ray itself) of the linear colors with three more layers, what each pixel's camera rays first meet:
   its albedo, its normal and its depth, the passes a denoiser or a compositor reads. Networked
   engines send the passes back with their tiles, exactly as threads make them.
+- **Denoising:** the camera's `denoise` smooths the grain a few rays a pixel leave (soft shadows,
+  frosted glass, glossy reflections, haze) once the image is traced, with Ray's own edge-avoiding
+  wavelet filter guided by those passes, so edges, outlines and textures stay sharp while a
+  render needs fewer rays a pixel.
+- **Checkpoint and resume:** `--checkpoint <file>` keeps every finished tile in a file as it comes
+  in; a render that crashes or is stopped picks up from it when run again with the same scene, and
+  the image comes out byte for byte as one traced in one go.
 - **Readable scene files:** scenes are JSON that you can write and edit by hand, with clear errors
   that say where a mistake is.
 - **Cross-platform scene editor:** `ray-editor`, built on wxWidgets for Windows, Linux and macOS:
@@ -685,6 +692,8 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--png <file>` | Also write the image as a PNG file |
 | `--hdr <file>` | Also write the linear, unclipped colors as a Radiance HDR (`.hdr`) file, for high dynamic range |
 | `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file, with albedo, normal and depth layers |
+| `--checkpoint <file>` | Keep finished tiles in this file and pick up from it if it is there (the same scene and size), so a long render survives a crash or a restart; deleted once the image is written |
+| `--stop-after <tiles>` | Stop the trace after this many tiles, as if it crashed (to test `--checkpoint`) |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
 | `--spawn` | Start the engines on this machine |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
@@ -822,7 +831,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td><td align="center"><img src="docs/images/tests/as11_40_5903_test.png" alt="render_as11_40_5903" width="192"><br><code>render_as11_40_5903</code></td><td align="center"><img src="docs/images/tests/blend_test.png" alt="render_blend" width="260"><br><code>render_blend</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td><td align="center"><img src="docs/images/tests/denoise_test.png" alt="render_denoise" width="240"><br><code>render_denoise</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,

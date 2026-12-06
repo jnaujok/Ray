@@ -9,9 +9,15 @@
 #include "Passes.h"
 #include "Color.h"
 #include "Threading/Thread.h"
+#include "WireProtocol.h"
+#include "MsgTag.h"
+
+#include <stdio.h>
+#include <string.h>
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 
 CTaskMaster::CTaskMaster( void ) :
     m_nTasks( 0 ),
@@ -20,7 +26,9 @@ CTaskMaster::CTaskMaster( void ) :
     m_bStop( false ),
     m_nStatus( 0 ),
     m_nRaysTraced( 0 ),
-    m_nTrace( 0 )
+    m_nTrace( 0 ),
+    m_nStopAfter( 0 ),
+    m_nResumedPixels( 0 )
 {
 }
 
@@ -75,6 +83,118 @@ BOOL CTaskMaster::EndTrace( void )
     return ( nCount < 100 );
 }
 
+namespace
+{
+        // A checkpoint file: this header, then each tile that came in, framed
+        // as on the wire (MESSAGE_PIXELS, a 4-byte big-endian length, the
+        // pixels message).
+    const char      CHECKPOINT_MAGIC[ 8 ] = { 'R', 'A', 'Y', 'C', 'K', 'P', 'T', '1' };
+    const size_t    CHECKPOINT_HEADER = 8 + 8 + 4 + 4;
+
+    struct SSaved
+    {
+        STile               oTile;
+        CRayCounts          oCounts;
+        std::vector<double> anColors;
+    };
+
+        // 64-bit FNV-1a, of the scene's compact JSON.
+    uint64_t SceneKey( const std::string &strJson )
+    {
+        uint64_t nHash = 14695981039346656037ull;
+
+        for ( unsigned char nByte : strJson )
+        {
+            nHash ^= nByte;
+            nHash *= 1099511628211ull;
+        }
+        return nHash;
+    }
+
+    void PutBig( std::string &strOut, uint64_t nValue, int nBytes )
+    {
+        for ( int nByte = nBytes - 1; nByte >= 0; nByte-- )
+            strOut.push_back( (char)( ( nValue >> ( nByte * 8 ) ) & 0xFF ) );
+    }
+
+    uint64_t GetBig( const unsigned char *pBytes, int nBytes )
+    {
+        uint64_t nValue = 0;
+
+        for ( int nByte = 0; nByte < nBytes; nByte++ )
+            nValue = ( nValue << 8 ) | pBytes[ nByte ];
+        return nValue;
+    }
+
+    std::string CheckpointHeader( uint64_t nKey, int nWidth, int nHeight )
+    {
+        std::string strHeader( CHECKPOINT_MAGIC, sizeof( CHECKPOINT_MAGIC ) );
+
+        PutBig( strHeader, nKey, 8 );
+        PutBig( strHeader, (uint32_t)nWidth, 4 );
+        PutBig( strHeader, (uint32_t)nHeight, 4 );
+        return strHeader;
+    }
+
+    std::string CheckpointFrame( const std::string &strPayload )
+    {
+        std::string strFrame( 1, (char)MESSAGE_PIXELS );
+
+        PutBig( strFrame, (uint32_t)strPayload.size(), 4 );
+        return strFrame + strPayload;
+    }
+
+        // Reads a checkpoint's tiles. A missing or empty file has none; one
+        // cut short (a crash while writing) has those before the cut. FALSE
+        // if the file is of another scene or size, or isn't a checkpoint.
+    BOOL ReadCheckpoint( const std::string &strFile, const std::string &strHeader, std::vector<SSaved> &aoSaved,
+                         std::string &strError )
+    {
+        FILE *pFile = fopen( strFile.c_str(), "rb" );
+
+        aoSaved.clear();
+        if ( pFile == NULL )
+            return TRUE;
+
+        std::string     strData;
+        char            achBuffer[ 65536 ];
+        size_t          nRead;
+
+        while ( ( nRead = fread( achBuffer, 1, sizeof( achBuffer ), pFile ) ) > 0 )
+            strData.append( achBuffer, nRead );
+        fclose( pFile );
+        if ( strData.empty() )
+            return TRUE;
+        if ( strData.size() < CHECKPOINT_HEADER || memcmp( strData.data(), CHECKPOINT_MAGIC, sizeof( CHECKPOINT_MAGIC ) ) != 0 )
+        {
+            strError = strFile + " isn't a checkpoint file";
+            return FALSE;
+        }
+        if ( strData.compare( 0, CHECKPOINT_HEADER, strHeader ) != 0 )
+        {
+            strError = strFile + " is a checkpoint of another scene or image size; delete it to start afresh";
+            return FALSE;
+        }
+
+        size_t nAt = CHECKPOINT_HEADER;
+
+        while ( nAt + 5 <= strData.size() )
+        {
+            const unsigned char *pBytes = (const unsigned char *)strData.data() + nAt;
+            size_t               nLength = (size_t)GetBig( pBytes + 1, 4 );
+            SSaved               oSaved;
+            uint32_t             nTrace;
+
+            if ( pBytes[ 0 ] != MESSAGE_PIXELS || nAt + 5 + nLength > strData.size() ||
+                 ! RayWire::DecodePixels( strData.substr( nAt + 5, nLength ), nTrace, oSaved.oTile, oSaved.oCounts, oSaved.anColors ) )
+                break;      // cut short
+            aoSaved.push_back( std::move( oSaved ) );
+            nAt += 5 + nLength;
+        }
+        return TRUE;
+    }
+}
+
 BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 {
     CSettings                       &oSettings = oScene.GetSettings();
@@ -87,27 +207,203 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     long long                       nPixelsLeft = (long long)nWidth * (long long)nHeight;
     long long                       nPixels = nPixelsLeft;
     uint32_t                        nTrace = ++m_nTrace;
+    int                             nNewTiles = 0;
+    FILE                           *pCheckpoint = NULL;
     BOOL                            bRetVal = TRUE;
 
     m_nRaysTraced = 0;
+    m_nResumedPixels = 0;
     m_oRayCounts.Clear();
     m_strLastError.clear();
         // A color model that works on the whole image (film) needs every
         // pixel's linear color.
     if ( oScene.GetCamera().GetColorModel().NeedsWholeImage() && ! oImageFile.KeepsLinear() )
         oImageFile.KeepLinear();
-        // Bloom spreads light over the whole image once it is in: every
-        // pixel's color is kept until then.
+        // Bloom spreads light over the whole image once it is in, and the
+        // denoiser blurs it, guided by the passes: every pixel's color (and
+        // its passes) is kept until then.
     const CBloom                    &oBloom = oScene.GetCamera().GetBloom();
-    std::vector<FLT>                anBloom;
+    const CDenoise                  &oDenoise = oScene.GetCamera().GetDenoise();
+    std::vector<FLT>                anWhole;
+    std::vector<double>             anPasses;
 
-    if ( oBloom.IsOn() && nWidth > 0 && nHeight > 0 )
-        anBloom.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
+    if ( oDenoise.IsOn() )
+        oSettings.SetPasses( TRUE );
+    if ( ( oBloom.IsOn() || oDenoise.IsOn() ) && nWidth > 0 && nHeight > 0 )
+        anWhole.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
+    if ( oDenoise.IsOn() && nWidth > 0 && nHeight > 0 )
+        anPasses.assign( (size_t)nWidth * (size_t)nHeight * RayPasses::VALUES, 0.0 );
     if ( ( GetTaskCount() <= 0 ) || ( nWidth <= 0 ) || ( nHeight <= 0 ) )
     {
         m_strLastError = ( GetTaskCount() <= 0 ) ? "There are no tasks to trace with" : "The image has no pixels";
         return FALSE;
     }
+
+        // What a checkpoint holds: those pixels are done.
+    std::vector<SSaved>             aoSaved;
+    std::vector<char>               abDone;
+    std::string                     strHeader;
+
+    if ( ! m_strCheckpoint.empty() )
+    {
+        strHeader = CheckpointHeader( SceneKey( oScene.ToJson( TRUE ) ), nWidth, nHeight );
+        if ( ! ReadCheckpoint( m_strCheckpoint, strHeader, aoSaved, m_strLastError ) )
+            return FALSE;
+        abDone.assign( (size_t)nWidth * (size_t)nHeight, 0 );
+
+            // Written afresh, without any cut-short tile at its end.
+        pCheckpoint = fopen( m_strCheckpoint.c_str(), "wb" );
+        if ( pCheckpoint == NULL )
+        {
+            m_strLastError = "Couldn't write the checkpoint " + m_strCheckpoint;
+            return FALSE;
+        }
+        fwrite( strHeader.data(), 1, strHeader.size(), pCheckpoint );
+    }
+
+        // A tile's pixels are in: into the image (and anything kept for
+        // the whole image).
+    auto Accept = [ & ]( const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors, BOOL bPasses )
+    {
+        size_t      nTilePixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+        size_t      nAt = 0;
+        long long   nNew = 0;       // pixels not done before
+
+        for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+        {
+            for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nAt += 3 )
+            {
+                size_t nPixel = ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn );
+
+                oWriter.PutPixel( oTile.nLeft + nColumn, oTile.nTop + nRow,
+                                  CColor( (FLT)anColors[ nAt ], (FLT)anColors[ nAt + 1 ], (FLT)anColors[ nAt + 2 ] ) );
+                if ( ! anWhole.empty() )
+                {
+                    anWhole[ nPixel * 3 ] = (FLT)anColors[ nAt ];
+                    anWhole[ nPixel * 3 + 1 ] = (FLT)anColors[ nAt + 1 ];
+                    anWhole[ nPixel * 3 + 2 ] = (FLT)anColors[ nAt + 2 ];
+                }
+                if ( abDone.empty() || ! abDone[ nPixel ] )
+                    nNew++;
+                if ( ! abDone.empty() )
+                    abDone[ nPixel ] = 1;
+            }
+        }
+        if ( bPasses )
+        {
+                // The passes follow the tile's colors.
+            size_t nPixel = 0;
+
+            for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+            {
+                for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nPixel++ )
+                {
+                    const double *pPasses = &anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ];
+
+                    oImageFile.PutPasses( oTile.nLeft + nColumn, oTile.nTop + nRow, pPasses );
+                    if ( ! anPasses.empty() )
+                    {
+                        size_t nAtImage = ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn );
+
+                        std::copy( pPasses, pPasses + RayPasses::VALUES, &anPasses[ nAtImage * RayPasses::VALUES ] );
+                    }
+                }
+            }
+        }
+        nPixelsLeft -= nNew;
+        m_nRaysTraced += (long long)oCounts.anCounts[ CRayCounts::CAMERA ];
+        m_oRayCounts.Add( oCounts );
+        m_nStatus = (int)( ( ( nPixels - nPixelsLeft ) * 10000 ) / nPixels );
+    };
+
+        // Whether a tile's pixels are a whole tile of colors (and passes).
+    auto Fits = [ & ]( const STile &oTile, const std::vector<double> &anColors, BOOL &bPasses )
+    {
+        size_t nTilePixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+
+        bPasses = ( anColors.size() == nTilePixels * ( 3 + RayPasses::VALUES ) ) ? TRUE : FALSE;
+        return bPasses || anColors.size() == nTilePixels * 3;
+    };
+
+        // The checkpoint's tiles go in first, and back into the file.
+    for ( const SSaved &oSaved : aoSaved )
+    {
+        const STile &oTile = oSaved.oTile;
+        BOOL         bPasses;
+
+        if ( oTile.nLeft < 0 || oTile.nTop < 0 || oTile.nWidth <= 0 || oTile.nHeight <= 0 ||
+             oTile.nLeft + oTile.nWidth > nWidth || oTile.nTop + oTile.nHeight > nHeight ||
+             ! Fits( oTile, oSaved.anColors, bPasses ) || bPasses != oSettings.GetPasses() )
+            continue;
+
+        BOOL bAlready = FALSE;
+
+        for ( int nRow = 0; nRow < oTile.nHeight && ! bAlready; nRow++ )
+            for ( int nColumn = 0; nColumn < oTile.nWidth && ! bAlready; nColumn++ )
+                if ( abDone[ ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ] )
+                    bAlready = TRUE;
+        if ( bAlready )
+            continue;
+        Accept( oTile, oSaved.oCounts, oSaved.anColors, bPasses );
+        m_nResumedPixels += (long long)oTile.nWidth * (long long)oTile.nHeight;
+
+        std::string strFrame = CheckpointFrame( RayWire::EncodePixels( 0, oTile, oSaved.oCounts, oSaved.anColors ) );
+
+        fwrite( strFrame.data(), 1, strFrame.size(), pCheckpoint );
+    }
+    aoSaved.clear();
+    if ( pCheckpoint )
+        fflush( pCheckpoint );
+
+        // How much of a tile is done already: 0 none, 1 some, 2 all.
+    auto DoneIn = [ & ]( const STile &oTile )
+    {
+        long long nDone = 0;
+
+        if ( abDone.empty() )
+            return 0;
+        for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+            for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++ )
+                nDone += abDone[ ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ];
+        return ( nDone == 0 ) ? 0 : ( nDone == (long long)oTile.nWidth * (long long)oTile.nHeight ) ? 2 : 1;
+    };
+
+        // Splits a tile into quarters (halving each side bigger than 8
+        // pixels), in reading order, as the end of a trace does.
+    auto Quarters = [ & ]( const STile &oBig, std::vector<STile> &aoParts )
+    {
+        int nW1 = ( oBig.nWidth > 8 ) ? oBig.nWidth / 2 : oBig.nWidth;
+        int nH1 = ( oBig.nHeight > 8 ) ? oBig.nHeight / 2 : oBig.nHeight;
+
+        aoParts.clear();
+        aoParts.push_back( { oBig.nLeft, oBig.nTop, nW1, nH1 } );
+        if ( oBig.nWidth > nW1 )
+            aoParts.push_back( { oBig.nLeft + nW1, oBig.nTop, oBig.nWidth - nW1, nH1 } );
+        if ( oBig.nHeight > nH1 )
+            aoParts.push_back( { oBig.nLeft, oBig.nTop + nH1, nW1, oBig.nHeight - nH1 } );
+        if ( oBig.nHeight > nH1 && oBig.nWidth > nW1 )
+            aoParts.push_back( { oBig.nLeft + nW1, oBig.nTop + nH1, oBig.nWidth - nW1, oBig.nHeight - nH1 } );
+    };
+
+        // Queues what of a tile isn't done: the tiles a checkpoint holds
+        // were whole tiles or such quarters of them.
+    std::function<void( const STile & )> Queue = [ & ]( const STile &oTile )
+    {
+        int nDone = DoneIn( oTile );
+
+        if ( nDone == 2 )
+            return;
+        if ( nDone == 1 && ( oTile.nWidth > 8 || oTile.nHeight > 8 ) )
+        {
+            std::vector<STile> aoParts;
+
+            Quarters( oTile, aoParts );
+            for ( const STile &oPart : aoParts )
+                Queue( oPart );
+            return;
+        }
+        aoTiles.push_back( oTile );
+    };
 
         // Tiles in reading order, so the image fills from the top.
     for ( int nTop = 0; nTop < nHeight; nTop += m_nTileSize )
@@ -116,13 +412,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         {
             STile oTile = { nLeft, nTop, (std::min)( m_nTileSize, nWidth - nLeft ), (std::min)( m_nTileSize, nHeight - nTop ) };
 
-            aoTiles.push_back( oTile );
+            Queue( oTile );
         }
     }
-
     m_bTracing = true;
     m_bStop = false;
-    m_nStatus = 0;
+    if ( m_nResumedPixels == 0 )
+        m_nStatus = 0;
 
     auto Grow = [ & ]( int nTask )
     {
@@ -163,18 +459,12 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         while ( (int)aoTiles.size() < 2 * nLive && ( aoTiles.front().nWidth > 8 || aoTiles.front().nHeight > 8 ) )
         {
-            STile oBig = aoTiles.front();
-            int   nW1 = ( oBig.nWidth > 8 ) ? oBig.nWidth / 2 : oBig.nWidth;
-            int   nH1 = ( oBig.nHeight > 8 ) ? oBig.nHeight / 2 : oBig.nHeight;
+            std::vector<STile> aoParts;
 
+            Quarters( aoTiles.front(), aoParts );
             aoTiles.pop_front();
-            if ( oBig.nHeight > nH1 && oBig.nWidth > nW1 )
-                aoTiles.push_front( { oBig.nLeft + nW1, oBig.nTop + nH1, oBig.nWidth - nW1, oBig.nHeight - nH1 } );
-            if ( oBig.nHeight > nH1 )
-                aoTiles.push_front( { oBig.nLeft, oBig.nTop + nH1, nW1, oBig.nHeight - nH1 } );
-            if ( oBig.nWidth > nW1 )
-                aoTiles.push_front( { oBig.nLeft + nW1, oBig.nTop, oBig.nWidth - nW1, nH1 } );
-            aoTiles.push_front( { oBig.nLeft, oBig.nTop, nW1, nH1 } );
+            for ( size_t nIndex = aoParts.size(); nIndex > 0; nIndex-- )
+                aoTiles.push_front( aoParts[ nIndex - 1 ] );
         }
 
         STile oTile = aoTiles.front();
@@ -196,10 +486,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             Lose( nTask );
     };
 
-    for ( int nTask = 0; nTask < (int)m_abLive.size(); nTask++ )
+    if ( nPixelsLeft > 0 )
     {
-        if ( m_abLive[ (size_t)nTask ] )
-            SendScene( nTask );
+        for ( int nTask = 0; nTask < (int)m_abLive.size(); nTask++ )
+        {
+            if ( m_abLive[ (size_t)nTask ] )
+                SendScene( nTask );
+        }
     }
 
     while ( nPixelsLeft > 0 )
@@ -253,53 +546,22 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                     return oTile.nLeft == oEvent.oTile.nLeft && oTile.nTop == oEvent.oTile.nTop &&
                            oTile.nWidth == oEvent.oTile.nWidth && oTile.nHeight == oEvent.oTile.nHeight;
                 } );
+                BOOL bPasses;
 
-                size_t nTilePixels = (size_t)oEvent.oTile.nWidth * (size_t)oEvent.oTile.nHeight;
-                BOOL   bPasses = ( oEvent.anColors.size() == nTilePixels * ( 3 + RayPasses::VALUES ) ) ? TRUE : FALSE;
-
-                if ( itTile == aoOut.end() || ( ! bPasses && oEvent.anColors.size() != nTilePixels * 3 ) )
+                if ( itTile == aoOut.end() || ! Fits( oEvent.oTile, oEvent.anColors, bPasses ) )
                     break;
                 aoOut.erase( itTile );
-
-                const STile &oTile = oEvent.oTile;
-                size_t       nAt = 0;
-
-                for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+                Accept( oEvent.oTile, oEvent.oCounts, oEvent.anColors, bPasses );
+                if ( pCheckpoint )
                 {
-                    for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nAt += 3 )
-                    {
-                        oWriter.PutPixel( oTile.nLeft + nColumn, oTile.nTop + nRow,
-                                          CColor( (FLT)oEvent.anColors[ nAt ], (FLT)oEvent.anColors[ nAt + 1 ],
-                                                  (FLT)oEvent.anColors[ nAt + 2 ] ) );
-                        if ( ! anBloom.empty() )
-                        {
-                            size_t nPixel = ( ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ) * 3;
+                    std::string strFrame = CheckpointFrame( RayWire::EncodePixels( 0, oEvent.oTile, oEvent.oCounts, oEvent.anColors ) );
 
-                            if ( nPixel + 2 < anBloom.size() )
-                            {
-                                anBloom[ nPixel ] = (FLT)oEvent.anColors[ nAt ];
-                                anBloom[ nPixel + 1 ] = (FLT)oEvent.anColors[ nAt + 1 ];
-                                anBloom[ nPixel + 2 ] = (FLT)oEvent.anColors[ nAt + 2 ];
-                            }
-                        }
-                    }
+                    fwrite( strFrame.data(), 1, strFrame.size(), pCheckpoint );
+                    fflush( pCheckpoint );
                 }
-                if ( bPasses )
-                {
-                        // The passes follow the tile's colors.
-                    size_t nPixel = 0;
-
-                    for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
-                    {
-                        for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nPixel++ )
-                            oImageFile.PutPasses( oTile.nLeft + nColumn, oTile.nTop + nRow,
-                                                  &oEvent.anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ] );
-                    }
-                }
-                nPixelsLeft -= (long long)oTile.nWidth * (long long)oTile.nHeight;
-                m_nRaysTraced += (long long)oEvent.oCounts.anCounts[ CRayCounts::CAMERA ];
-                m_oRayCounts.Add( oEvent.oCounts );
-                m_nStatus = (int)( ( ( nPixels - nPixelsLeft ) * 10000 ) / nPixels );
+                nNewTiles++;
+                if ( m_nStopAfter > 0 && nNewTiles >= m_nStopAfter && nPixelsLeft > 0 )
+                    m_bStop = true;
                 break;
             }
 
@@ -319,17 +581,23 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     }
 
     m_bTracing = false;
-    if ( bRetVal && ! anBloom.empty() )
+    if ( pCheckpoint )
+        fclose( pCheckpoint );
+    if ( bRetVal && ! anWhole.empty() )
     {
-            // Spread the bright light, then write every pixel again.
-        oBloom.Apply( anBloom, nWidth, nHeight );
+            // Denoise, then spread the bright light, then write every pixel
+            // again.
+        if ( oDenoise.IsOn() )
+            oDenoise.Apply( anWhole, anPasses, nWidth, nHeight, oScene.GetCamera().GetExposure() );
+        if ( oBloom.IsOn() )
+            oBloom.Apply( anWhole, nWidth, nHeight );
         for ( int nY = 0; nY < nHeight; nY++ )
         {
             for ( int nX = 0; nX < nWidth; nX++ )
             {
                 size_t nPixel = ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3;
 
-                oWriter.PutPixel( nX, nY, CColor( anBloom[ nPixel ], anBloom[ nPixel + 1 ], anBloom[ nPixel + 2 ] ) );
+                oWriter.PutPixel( nX, nY, CColor( anWhole[ nPixel ], anWhole[ nPixel + 1 ], anWhole[ nPixel + 2 ] ) );
             }
         }
     }
