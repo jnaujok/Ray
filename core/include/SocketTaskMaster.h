@@ -11,6 +11,16 @@
 *   starts asking for tiles, even in the middle of a trace. An engine    *
 *   that drops out has its unfinished tiles handed to the others.        *
 *                                                                        *
+*   An engine that hangs, or a machine that drops off the network,       *
+*   without closing its connection is caught two ways. A heartbeat goes  *
+*   to each engine whenever the line has been quiet for a sixth of the   *
+*   heartbeat time (SetHeartbeat; 30 seconds unless set), and engines    *
+*   send their own, even while tracing: an engine heard nothing from for *
+*   the heartbeat time is dropped, and its tiles go to the others. And   *
+*   each tile has a time limit (CTaskMaster::SetTileLimit; on here, 60   *
+*   seconds at least): an engine that still answers but never sends a    *
+*   tile back has it traced by another.                                  *
+*                                                                        *
 *************************************************************************/
 
 #ifndef __SOCKETTASKMASTER_H__
@@ -35,6 +45,7 @@ class CSocketTaskMaster : public CTaskMaster
     public:
         class CConnection;
         class CAcceptor;
+        class CHeartbeat;
 
     protected:
         int                         m_nPort;
@@ -43,6 +54,8 @@ class CSocketTaskMaster : public CTaskMaster
         IASLib::CMutex              m_mutexConnections;
         std::vector<CConnection *>  m_apConnections;    // by task; only ever added to during a run
         CAcceptor                  *m_pAcceptor;
+        CHeartbeat                 *m_pHeartbeat;
+        int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
             // fresh stream (sequence 0, so a receiver starts afresh too) and
@@ -72,6 +85,13 @@ class CSocketTaskMaster : public CTaskMaster
             /// call it first to start engines only once the port is open.
         BOOL            Listen( void );
         int             GetPort( void ) const { return m_nPort; }
+            /// How long an engine may be silent before it is dropped (its
+            /// tiles going to the others); heartbeats go six times as
+            /// often. Set before SpawnTasks.
+        void            SetHeartbeat( int nMilliseconds ) { if ( nMilliseconds > 0 ) m_nHeartbeatMs = nMilliseconds; }
+        int             GetHeartbeat( void ) const { return m_nHeartbeatMs; }
+            /// For the heartbeat thread: beats and drops silent engines.
+        void            Beat( void );
 
             /// Waits for nTasksToSpawn engines to connect and say hello, then
             /// keeps accepting more in the background.

@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include <algorithm>
+#include <chrono>
 #include <deque>
 #include <functional>
 
@@ -28,7 +29,9 @@ CTaskMaster::CTaskMaster( void ) :
     m_nRaysTraced( 0 ),
     m_nTrace( 0 ),
     m_nStopAfter( 0 ),
-    m_nResumedPixels( 0 )
+    m_nResumedPixels( 0 ),
+    m_nTileLimitMs( 0 ),
+    m_nTilesTimedOut( 0 )
 {
 }
 
@@ -90,6 +93,20 @@ namespace
         // pixels message).
     const char      CHECKPOINT_MAGIC[ 8 ] = { 'R', 'A', 'Y', 'C', 'K', 'P', 'T', '1' };
     const size_t    CHECKPOINT_HEADER = 8 + 8 + 4 + 4;
+
+        // A tile handed out to a task.
+    struct SOut
+    {
+        STile       oTile;
+        long long   nGivenMs = 0;
+        BOOL        bTimedOut = FALSE;     // since given to another
+    };
+
+    long long NowMs( void )
+    {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch() ).count();
+    }
 
     struct SSaved
     {
@@ -202,17 +219,19 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     int                             nHeight = oSettings.GetImageHeight();
     CImageWriter                    oWriter( oImageFile, oScene.GetCamera().GetColorModel(), oScene.GetCamera().GetExposure() );
     std::deque<STile>               aoTiles;            // not handed out yet
-    std::vector<std::vector<STile>> aaoOut;             // handed out, by task
+    std::vector<std::vector<SOut>>  aaoOut;             // handed out, by task
     std::deque<int>                 anIdle;             // tasks waiting for a tile
     long long                       nPixelsLeft = (long long)nWidth * (long long)nHeight;
     long long                       nPixels = nPixelsLeft;
     uint32_t                        nTrace = ++m_nTrace;
     int                             nNewTiles = 0;
+    double                          nSlowestMsPerPixel = 0.0;   // the slowest tile so far
     FILE                           *pCheckpoint = NULL;
     BOOL                            bRetVal = TRUE;
 
     m_nRaysTraced = 0;
     m_nResumedPixels = 0;
+    m_nTilesTimedOut = 0;
     m_oRayCounts.Clear();
     m_strLastError.clear();
         // A color model that works on the whole image (film) needs every
@@ -244,12 +263,14 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     std::vector<char>               abDone;
     std::string                     strHeader;
 
+        // Which pixels are in, so a tile that comes in twice (one that was
+        // late, and given to another) counts once.
+    abDone.assign( (size_t)nWidth * (size_t)nHeight, 0 );
     if ( ! m_strCheckpoint.empty() )
     {
         strHeader = CheckpointHeader( SceneKey( oScene.ToJson( TRUE ) ), nWidth, nHeight );
         if ( ! ReadCheckpoint( m_strCheckpoint, strHeader, aoSaved, m_strLastError ) )
             return FALSE;
-        abDone.assign( (size_t)nWidth * (size_t)nHeight, 0 );
 
             // Written afresh, without any cut-short tile at its end.
         pCheckpoint = fopen( m_strCheckpoint.c_str(), "wb" );
@@ -433,9 +454,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             return;
         Grow( nTask );
         m_abLive[ (size_t)nTask ] = 0;
-        std::vector<STile> &aoOut = aaoOut[ (size_t)nTask ];
+        std::vector<SOut> &aoOut = aaoOut[ (size_t)nTask ];
         for ( size_t nIndex = aoOut.size(); nIndex > 0; nIndex-- )
-            aoTiles.push_front( aoOut[ nIndex - 1 ] );
+        {
+                // A tile that timed out is in the queue already.
+            if ( ! aoOut[ nIndex - 1 ].bTimedOut && DoneIn( aoOut[ nIndex - 1 ].oTile ) != 2 )
+                aoTiles.push_front( aoOut[ nIndex - 1 ].oTile );
+        }
         aoOut.clear();
         anIdle.erase( std::remove( anIdle.begin(), anIdle.end(), nTask ), anIdle.end() );
     };
@@ -445,6 +470,9 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     {
         if ( nTask < 0 || (size_t)nTask >= m_abLive.size() || ! m_abLive[ (size_t)nTask ] )
             return;
+            // A tile that timed out may have come in since.
+        while ( ! aoTiles.empty() && DoneIn( aoTiles.front() ) == 2 )
+            aoTiles.pop_front();
         if ( aoTiles.empty() )
         {
             anIdle.push_back( nTask );
@@ -471,7 +499,11 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         aoTiles.pop_front();
         Grow( nTask );
-        aaoOut[ (size_t)nTask ].push_back( oTile );
+        SOut oOut;
+
+        oOut.oTile = oTile;
+        oOut.nGivenMs = NowMs();
+        aaoOut[ (size_t)nTask ].push_back( oOut );
         if ( ! TileToTask( nTask, nTrace, oTile ) )
             Lose( nTask );
     };
@@ -520,7 +552,60 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         SEvent oEvent;
 
-        if ( GetTaskCount() > 0 )
+            // With tile limits, the soonest a tile handed out runs out of
+            // time.
+        long long nDeadline = -1;
+
+        if ( m_nTileLimitMs > 0 )
+        {
+            for ( const std::vector<SOut> &aoOut : aaoOut )
+            {
+                for ( const SOut &oOut : aoOut )
+                {
+                    if ( oOut.bTimedOut )
+                        continue;
+
+                    double    nPixelsIn = (double)oOut.oTile.nWidth * (double)oOut.oTile.nHeight;
+                    long long nLimit = (std::max)( (long long)m_nTileLimitMs,
+                                                   (long long)( RAY_TILE_LIMIT_MULTIPLE * nSlowestMsPerPixel * nPixelsIn ) );
+
+                    if ( nDeadline < 0 || oOut.nGivenMs + nLimit < nDeadline )
+                        nDeadline = oOut.nGivenMs + nLimit;
+                }
+            }
+        }
+
+        if ( GetTaskCount() > 0 && nDeadline >= 0 )
+        {
+            long long nWait = nDeadline - NowMs();
+
+            if ( nWait < 0 )
+                nWait = 0;
+            if ( ! m_oEvents.PopFor( oEvent, (int)(std::min)( nWait + 1, (long long)3600000 ) ) )
+            {
+                    // Tiles out of time go to other tasks, from the front.
+                long long nNow = NowMs();
+
+                for ( std::vector<SOut> &aoOut : aaoOut )
+                {
+                    for ( SOut &oOut : aoOut )
+                    {
+                        double    nPixelsIn = (double)oOut.oTile.nWidth * (double)oOut.oTile.nHeight;
+                        long long nLimit = (std::max)( (long long)m_nTileLimitMs,
+                                                       (long long)( RAY_TILE_LIMIT_MULTIPLE * nSlowestMsPerPixel * nPixelsIn ) );
+
+                        if ( ! oOut.bTimedOut && nNow >= oOut.nGivenMs + nLimit && DoneIn( oOut.oTile ) != 2 )
+                        {
+                            oOut.bTimedOut = TRUE;
+                            aoTiles.push_front( oOut.oTile );
+                            m_nTilesTimedOut++;
+                        }
+                    }
+                }
+                continue;
+            }
+        }
+        else if ( GetTaskCount() > 0 )
             oEvent = m_oEvents.Pop();
         else if ( ! m_oEvents.PopFor( oEvent, JoinWaitMs() ) )
         {
@@ -540,9 +625,11 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                 if ( oEvent.nTrace != nTrace || oEvent.nTask < 0 || (size_t)oEvent.nTask >= aaoOut.size() )
                     break;      // from a stopped trace
 
-                std::vector<STile> &aoOut = aaoOut[ (size_t)oEvent.nTask ];
-                auto itTile = std::find_if( aoOut.begin(), aoOut.end(), [ & ]( const STile &oTile )
+                std::vector<SOut> &aoOut = aaoOut[ (size_t)oEvent.nTask ];
+                auto itTile = std::find_if( aoOut.begin(), aoOut.end(), [ & ]( const SOut &oOut )
                 {
+                    const STile &oTile = oOut.oTile;
+
                     return oTile.nLeft == oEvent.oTile.nLeft && oTile.nTop == oEvent.oTile.nTop &&
                            oTile.nWidth == oEvent.oTile.nWidth && oTile.nHeight == oEvent.oTile.nHeight;
                 } );
@@ -550,7 +637,16 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
                 if ( itTile == aoOut.end() || ! Fits( oEvent.oTile, oEvent.anColors, bPasses ) )
                     break;
+
+                    // How long tiles take, for their time limits.
+                double nTookPerPixel = (double)( NowMs() - itTile->nGivenMs ) /
+                                       ( (double)oEvent.oTile.nWidth * (double)oEvent.oTile.nHeight );
+
+                if ( nTookPerPixel > nSlowestMsPerPixel )
+                    nSlowestMsPerPixel = nTookPerPixel;
                 aoOut.erase( itTile );
+                if ( DoneIn( oEvent.oTile ) == 2 )
+                    break;      // late, and another task's came first
                 Accept( oEvent.oTile, oEvent.oCounts, oEvent.anColors, bPasses );
                 if ( pCheckpoint )
                 {

@@ -41,6 +41,11 @@ class CImageFile;
 
     // Tiles are this many pixels square, unless set otherwise.
 #define RAY_DEFAULT_TILE_SIZE   32
+    // The least time a tile is given before it goes to another task, where
+    // tile limits are on (engines), and how many times what the slowest
+    // tile so far took (per pixel) it is given at least.
+#define RAY_DEFAULT_TILE_LIMIT_MS   60000
+#define RAY_TILE_LIMIT_MULTIPLE     10
 
 class CTaskMaster
 {
@@ -81,6 +86,8 @@ class CTaskMaster
         std::string             m_strCheckpoint;    // empty: none
         int                     m_nStopAfter;       // stop after this many new tiles; 0: never
         long long               m_nResumedPixels;   // read back from the checkpoint by the last trace
+        int                     m_nTileLimitMs;     // 0: tiles have no time limit
+        int                     m_nTilesTimedOut;   // by the last trace
 
             /// For the tasks' threads: tells the master something.
         void                    PostEvent( SEvent &&oEvent ) { m_oEvents.Push( std::move( oEvent ) ); }
@@ -121,6 +128,15 @@ class CTaskMaster
             /// counting ones read from the checkpoint), as if it crashed;
             /// for testing resumes. 0, the default, never does.
         void                    SetStopAfter( int nTiles ) { m_nStopAfter = ( nTiles > 0 ) ? nTiles : 0; }
+            /// Gives each tile a time limit: the larger of this and
+            /// RAY_TILE_LIMIT_MULTIPLE times what the slowest tile so far
+            /// took for its size. A tile not back in time goes to another
+            /// task (the first one's pixels still count if they come before
+            /// the other's). 0, the default for threads, is no limit.
+        void                    SetTileLimit( int nMilliseconds ) { m_nTileLimitMs = ( nMilliseconds > 0 ) ? nMilliseconds : 0; }
+        int                     GetTileLimit( void ) const { return m_nTileLimitMs; }
+            /// How many tiles the last trace gave to another task in time.
+        int                     GetTilesTimedOut( void ) const { return m_nTilesTimedOut; }
             /// How many pixels the last trace read from its checkpoint.
         long long               GetResumedPixels( void ) const { return m_nResumedPixels; }
             /// The number of rays cast from the camera by the last trace.

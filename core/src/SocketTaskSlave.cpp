@@ -9,27 +9,116 @@
 #include "Streams/SocketStream.h"
 #include "Threading/Thread.h"
 
+#include <chrono>
 #include <errno.h>
 #include <string.h>
 #include <time.h>
 
+namespace
+{
+    long long NowMs( void )
+    {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch() ).count();
+    }
+}
+
+    // Sends heartbeats, and watches for a silent master.
+class CSocketTaskSlave::CHeartbeat : public IASLib::CThread
+{
+    protected:
+        CSocketTaskSlave   &m_oEngine;
+        std::atomic<bool>   m_bStop;
+
+    public:
+        explicit CHeartbeat( CSocketTaskSlave &oEngine ) :
+            IASLib::CThread( "rayengine heartbeat", true ),
+            m_oEngine( oEngine ),
+            m_bStop( false )
+        {
+            SetNoDelete( true );
+        }
+
+        void Stop( void ) { m_bStop = true; }
+
+        virtual void *Run( void )
+        {
+            while ( ! m_bStop && m_oEngine.Beat() )
+            {
+                int nSleep = m_oEngine.m_nIntervalMs / 8;
+
+                IASLib::CThread::Millisleep( ( nSleep < 10 ) ? 10 : ( nSleep > 250 ) ? 250 : nSleep );
+            }
+            return NULL;
+        }
+};
+
 CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_pStream( NULL ),
+    m_pIn( NULL ),
+    m_pSocket( NULL ),
+    m_pHeartbeat( NULL ),
+    m_nLastSentMs( 0 ),
+    m_nLastHeardMs( 0 ),
+    m_nIntervalMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS / RAY_WIRE_HEARTBEATS_PER_TIMEOUT ),
+    m_bWaiting( false ),
     m_oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID )
 {
 }
 
 CSocketTaskSlave::~CSocketTaskSlave( void )
 {
+    Disconnect();
+}
+
+void CSocketTaskSlave::StopHeartbeat( void )
+{
+    if ( m_pHeartbeat )
+    {
+        m_pHeartbeat->Stop();
+        m_pHeartbeat->Join();
+        delete m_pHeartbeat;
+        m_pHeartbeat = NULL;
+    }
+}
+
+void CSocketTaskSlave::Disconnect( void )
+{
+    StopHeartbeat();
+
+    IASLib::CMutexLock oLock( m_mutexSend );
+
+    delete m_pIn;
+    m_pIn = NULL;
     delete m_pStream;       // closes and deletes the socket
+    m_pStream = NULL;
+    m_pSocket = NULL;
+}
+
+BOOL CSocketTaskSlave::Beat( void )
+{
+    long long nNow = NowMs();
+    int       nInterval = m_nIntervalMs;
+
+    if ( m_bWaiting && nNow - m_nLastHeardMs > (long long)nInterval * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
+    {
+            // The master has gone quiet: close the line under the read.
+        IASLib::CMutexLock oLock( m_mutexSend );
+
+        if ( m_pSocket )
+            m_pSocket->Shutdown();
+        return FALSE;
+    }
+    if ( nNow - m_nLastSentMs >= nInterval )
+        return Send( MESSAGE_HEARTBEAT, std::string() );
+    return TRUE;
 }
 
 BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySeconds )
 {
     time_t  nGiveUp = time( NULL ) + nRetrySeconds;
 
-    delete m_pStream;
-    m_pStream = NULL;
+    Disconnect();
 
     for ( ;; )
     {
@@ -47,7 +136,14 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
 
         if ( pSocket && pSocket->IsConnected() )
         {
+            IASLib::CMutexLock oLock( m_mutexSend );
+
+                // Reading and sending go through streams of their own, since
+                // the heartbeat thread sends while the engine reads.
             m_pStream = new IASLib::CSocketStream( pSocket );
+            m_pIn = new IASLib::CSocketStream( pSocket );
+            m_pIn->SetNoDelete();
+            m_pSocket = pSocket;
             break;
         }
 
@@ -62,15 +158,11 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
         IASLib::CThread::Millisleep( 250 );
     }
 
-    try
-    {
-        RayWire::SendFrame( *m_pStream, MESSAGE_HELLO, RayWire::EncodeHello() );
-    }
-    catch ( IASLib::CException &oException )
-    {
-        m_strLastError = oException.GetMessage();
+    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello() ) )
         return FALSE;
-    }
+    m_nLastHeardMs = NowMs();
+    m_pHeartbeat = new CHeartbeat( *this );
+    m_pHeartbeat->Start();
     return TRUE;
 }
 
@@ -79,22 +171,43 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
     uint8_t     nTag;
     std::string strPayload;
 
-    if ( m_pStream == NULL )
+    if ( m_pIn == NULL )
         return FROM_MASTER_ERROR;
 
-    try
+        // Heartbeats only say the master is there.
+    m_nLastHeardMs = NowMs();
+    m_bWaiting = true;
+    for ( ;; )
     {
-        if ( ! RayWire::ReceiveFrame( *m_pStream, nTag, strPayload ) )
+        uint32_t nInterval;
+        bool     bGot = false;
+        bool     bThrew = false;
+
+        try
         {
-            m_strLastError = "The master closed the connection";
+            bGot = RayWire::ReceiveFrame( *m_pIn, nTag, strPayload );
+        }
+        catch ( IASLib::CException &oException )
+        {
+            m_strLastError = oException.GetMessage();
+            bThrew = true;
+        }
+        if ( ! bGot )
+        {
+            m_bWaiting = false;
+            if ( m_pHeartbeat && NowMs() - m_nLastHeardMs > (long long)m_nIntervalMs * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
+                m_strLastError = "The master stopped answering";
+            else if ( ! bThrew )
+                m_strLastError = "The master closed the connection";
             return FROM_MASTER_ERROR;
         }
+        m_nLastHeardMs = NowMs();
+        if ( nTag != MESSAGE_HEARTBEAT )
+            break;
+        if ( RayWire::DecodeHeartbeat( strPayload, nInterval ) )
+            m_nIntervalMs = (int)nInterval;
     }
-    catch ( IASLib::CException &oException )
-    {
-        m_strLastError = oException.GetMessage();
-        return FROM_MASTER_ERROR;
-    }
+    m_bWaiting = false;
 
     switch ( nTag )
     {
@@ -127,11 +240,14 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
 
 BOOL CSocketTaskSlave::Send( uint8_t nTag, const std::string &strPayload )
 {
+    IASLib::CMutexLock oLock( m_mutexSend );
+
     if ( m_pStream == NULL )
         return FALSE;
     try
     {
         RayWire::SendFrame( *m_pStream, nTag, strPayload );
+        m_nLastSentMs = NowMs();
     }
     catch ( IASLib::CException &oException )
     {

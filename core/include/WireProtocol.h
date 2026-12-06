@@ -27,6 +27,14 @@
 *                       then albedo, normal and depth (seven doubles)    *
 *                       for each pixel. A request follows.               *
 *       MESSAGE_STOP    master: the engine stops (no payload)            *
+*       MESSAGE_HEARTBEAT  both ways, when nothing else has gone for a   *
+*                       while: the master's carries how often it sends   *
+*                       them, in milliseconds (32-bit), and an engine    *
+*                       sends its own as often (no payload), even while  *
+*                       it traces. The master drops an engine it hears   *
+*                       nothing from for its heartbeat time (six times   *
+*                       that), and an engine waiting for work gives up   *
+*                       on a master as silent as long.                   *
 *                                                                        *
 *   All numbers are big-endian. Pixels are doubles, carried exactly, so  *
 *   networked engines give the same image as threads. When the master    *
@@ -51,8 +59,12 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)8)     // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels
+#define RAY_WIRE_VERSION        ((uint32_t)9)     // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats
 #define RAY_WIRE_DEFAULT_PORT   7997
+    // How long a peer may be silent before it is given up on, by default,
+    // and how many heartbeats go in that time.
+#define RAY_WIRE_DEFAULT_HEARTBEAT_MS   30000
+#define RAY_WIRE_HEARTBEATS_PER_TIMEOUT 6
 #define RAY_WIRE_MAX_PAYLOAD    ((uint32_t)( 256u * 1024u * 1024u ))
 
     // SJSON sender ids.
@@ -81,6 +93,9 @@ namespace RayWire
 
     std::string EncodeHello( void );
     bool        DecodeHello( const std::string &strPayload );
+    std::string EncodeHeartbeat( uint32_t nIntervalMs );
+        /// False if the payload isn't a master's heartbeat.
+    bool        DecodeHeartbeat( const std::string &strPayload, uint32_t &nIntervalMs );
     std::string EncodeTile( uint32_t nTrace, const STile &oTile );
     bool        DecodeTile( const std::string &strPayload, uint32_t &nTrace, STile &oTile );
     std::string EncodePixels( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors );

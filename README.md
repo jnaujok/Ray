@@ -384,7 +384,9 @@ with a slider comparing any two versions).
   the image from its queue, trace them (camera rays, lens and sampling included) and send back the
   pixels; faster machines simply take more tiles. Engines can run anywhere that can reach the
   master, can join in the middle of a render, and if one drops out its unfinished tiles go to the
-  others.
+  others. One that hangs without closing its connection is caught too: an engine that misses its
+  heartbeats (`--heartbeat`, 30 seconds) is dropped, and a tile not back within its time limit
+  (`--tile-limit`, at least 60 seconds) goes to another engine.
 - **Local rendering:** the same master can trace with one thread per CPU instead, pulling tiles the
   same way.
 - **Models:** meshes load STL and OBJ files directly; [`tools/obj_to_ray.py`](tools/obj_to_ray.py)
@@ -423,8 +425,9 @@ flowchart LR
    camera (and its lens) makes them, and the sampler turns their colors into the tile's pixels,
    which go back to the master as linear colors. The task asks for another tile.
 4. The master writes each tile's pixels through the camera's color model into the image. A task
-   that goes away has its unfinished tiles handed to the others; when the image is done the master
-   tells the tasks to stop.
+   that goes away has its unfinished tiles handed to the others, and so does an engine that stops
+   sending heartbeats; a tile that takes far longer than tiles have been taking goes to another
+   task too. When the image is done the master tells the tasks to stop.
 
 Which primary rays are made for each pixel, and how their colors become the pixel, is up to the
 camera's pixel sampler ([`core/include/PixelSampler.h`](core/include/PixelSampler.h)). The default
@@ -699,6 +702,8 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
 | `--timeout <seconds>` | How long to wait for engines to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32) |
+| `--heartbeat <seconds>` | With `--listen`, drop an engine silent this long (hung, or its machine off the network) and give its tiles to the others (default 30; heartbeats go both ways six times as often) |
+| `--tile-limit <seconds>` | With `--listen`, give a tile not back in this long, or in 10 times what the slowest tile so far took for its size if that is longer, to another engine (default 60; 0 for no limit) |
 | `--aa <sampler>` | Pixel sampler, instead of the scene's: `none`, `corners`, `box`, `random`, `stratified`, or `adaptive`; settings after a colon, as in `random:samples=9` or `adaptive:min=16,threshold=0.005` |
 | `--color <model>` | Color model, instead of the scene's: `clip`, `gamma`, `srgb`, `reinhard`, or `hdr`; settings as for `--aa`, as in `reinhard:exposure=1.5` |
 | `--size <w>x<h>` | Image size, instead of the scene's |
@@ -762,7 +767,7 @@ the tracer's camera does, picking, model import, saving, and the progressive ren
 They check that a lens has the focal length, f-number, focus and color dispersion its
 prescription should, that
 networked engines produce exactly the same bytes as threads (even when an engine drops out mid-render
-and another joins), and that tiles and pixels cross the wire
+and another joins, or an engine hangs without disconnecting), and that tiles and pixels cross the wire
 exactly (including texture images embedded in the scene), that scene files survive a load and save, that mistakes in JSON scenes are reported where
 they are, triangle sidedness and that smooth mesh faces agree along shared edges, where rays hit
 cylinders, cones, and boxes and the normals there, and that a mesh's bounding volume hierarchy finds

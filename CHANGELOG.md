@@ -10,6 +10,42 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.27.1] - 2026-12-06
+
+Engines that hang no longer stall a render. Until now the master learned an engine was gone only
+when its connection closed, so an engine that hung, or a machine that dropped off the network,
+kept its tile forever. Now heartbeats go both ways when the line is quiet, and the master drops an
+engine it hears nothing from for 30 seconds (`--heartbeat`), handing its tiles to the others; and
+each tile has a time limit, at least 60 seconds or 10 times what the slowest tile so far took
+(`--tile-limit`), after which another engine traces it. Every image is byte for byte as before.
+The full-size torture test came out byte for byte as 0.27's; it took 14,803 CPU-seconds (16
+minutes 36 seconds on 16 tasks, at a load of 12 to 16) and cast 1.86 billion rays, against 15,273
+CPU-seconds (at a higher load) and 1.86 billion rays for 0.27.
+
+### Added
+
+- **Heartbeats** (`MESSAGE_HEARTBEAT`, `RAY_WIRE_VERSION` 9; `raythrower --heartbeat <seconds>`,
+  `CSocketTaskMaster::SetHeartbeat`): the master sends each engine a heartbeat, carrying the
+  interval, whenever nothing else has gone to it for a sixth of the heartbeat time (and one as soon
+  as it connects), and drops an engine it has heard nothing from for the whole time, closing its
+  connection so its tiles go back to the queue. An engine sends its own heartbeats as often from a
+  thread of its own (`CSocketTaskSlave`), even while it traces, so a busy engine is never taken
+  for a lost one (it now reads and sends through streams of its own, as the master does); while it
+  waits for work it gives up on a master silent for as long, so an engine whose master has vanished
+  exits instead of waiting forever. The master's heartbeat thread reports a dropped engine itself,
+  without waiting for its reader to see the line close.
+- **A time limit on each tile** (`raythrower --tile-limit <seconds>`, `CTaskMaster::SetTileLimit`;
+  on for engines, off for threads): a tile not back within the larger of the limit (60 seconds
+  unless set) and 10 times what the slowest tile so far took for its size goes back to the front
+  of the queue for another task, for an engine that still answers but never sends its tile. The
+  master keeps track of which pixels are in, so if the first engine's pixels come first after all
+  they are used, and a tile that comes in twice counts once. raythrower says how many tiles timed
+  out.
+- **Hang checks in `engine_churn`**: an engine that goes silent without disconnecting (no tile
+  limit, so only its missed heartbeats can free its tile) and one that keeps its heartbeats going
+  but never sends its tile back (its tile times out, and it isn't dropped) must leave the image
+  exactly what threads make.
+
 ## [2026-alpha-0.27] - 2026-12-06
 
 A denoiser, and renders that survive a crash. The camera's new `denoise` smooths the grain a few

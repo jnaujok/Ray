@@ -129,6 +129,22 @@ namespace RayWire
                ( GetUInt32( strPayload, 4 ) == RAY_WIRE_VERSION );
     }
 
+    std::string EncodeHeartbeat( uint32_t nIntervalMs )
+    {
+        std::string strBeat;
+
+        PutUInt32( strBeat, nIntervalMs );
+        return strBeat;
+    }
+
+    bool DecodeHeartbeat( const std::string &strPayload, uint32_t &nIntervalMs )
+    {
+        if ( strPayload.size() != 4 )
+            return false;
+        nIntervalMs = GetUInt32( strPayload, 0 );
+        return nIntervalMs > 0;
+    }
+
     CEncoder::CEncoder( unsigned nSenderId ) :
         m_oSjson( nSenderId, true )
     {

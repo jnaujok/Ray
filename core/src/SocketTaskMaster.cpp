@@ -10,7 +10,17 @@
 #include "Streams/SocketStream.h"
 #include "Threading/Thread.h"
 
+#include <chrono>
 #include <stdio.h>
+
+namespace
+{
+    long long NowMs( void )
+    {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch() ).count();
+    }
+}
 
     // How often the background acceptor looks up from waiting to see if it
     // should stop.
@@ -28,6 +38,18 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         IASLib::CSocket            *m_pSocket;
         IASLib::CSocketStream       m_oOut;     // owns the socket
         IASLib::CSocketStream       m_oIn;      // shares it
+        IASLib::CMutex              m_mutexSend;    // the master's thread and the heartbeat's both send
+        std::atomic<long long>      m_nLastSentMs;
+        std::atomic<long long>      m_nLastHeardMs;
+        std::atomic<bool>           m_bDropped;
+
+        void Send( uint8_t nTag, const std::string &strPayload )
+        {
+            IASLib::CMutexLock oLock( m_mutexSend );
+
+            RayWire::SendFrame( m_oOut, nTag, strPayload );
+            m_nLastSentMs = NowMs();
+        }
 
     public:
         CConnection( CSocketTaskMaster &oMaster, IASLib::CSocket *pSocket ) :
@@ -36,7 +58,10 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             m_nTask( -1 ),
             m_pSocket( pSocket ),
             m_oOut( pSocket ),
-            m_oIn( pSocket )
+            m_oIn( pSocket ),
+            m_nLastSentMs( NowMs() ),
+            m_nLastHeardMs( NowMs() ),
+            m_bDropped( false )
         {
             m_oIn.SetNoDelete();
             SetNoDelete( true );
@@ -59,17 +84,50 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
 
         void SendScene( const std::string &strPacket )
         {
-            RayWire::SendFrame( m_oOut, MESSAGE_SCENE, strPacket );
+            Send( MESSAGE_SCENE, strPacket );
         }
 
         void SendTile( uint32_t nTrace, const STile &oTile )
         {
-            RayWire::SendFrame( m_oOut, MESSAGE_TILE, RayWire::EncodeTile( nTrace, oTile ) );
+            Send( MESSAGE_TILE, RayWire::EncodeTile( nTrace, oTile ) );
         }
 
         void SendStop( void )
         {
-            RayWire::SendFrame( m_oOut, MESSAGE_STOP, std::string() );
+            Send( MESSAGE_STOP, std::string() );
+        }
+
+            /// Sends a heartbeat if the line has been quiet for nIntervalMs,
+            /// and drops the engine (closing the line) if it has said nothing
+            /// for nTimeoutMs. TRUE if it was dropped just now.
+        bool Beat( int nIntervalMs, int nTimeoutMs )
+        {
+            long long nNow = NowMs();
+
+            if ( m_bDropped )
+                return false;
+            if ( nNow - m_nLastHeardMs > nTimeoutMs )
+            {
+                m_bDropped = true;
+                Shutdown();
+                return true;
+            }
+            if ( nNow - m_nLastSentMs >= nIntervalMs )
+                SendHeartbeat( nIntervalMs );
+            return false;
+        }
+
+        int GetTask( void ) const { return m_nTask; }
+
+        void SendHeartbeat( int nIntervalMs )
+        {
+            try
+            {
+                Send( MESSAGE_HEARTBEAT, RayWire::EncodeHeartbeat( (uint32_t)nIntervalMs ) );
+            }
+            catch ( IASLib::CException & )
+            {
+            }
         }
 
             /// Stops the reader by closing the connection under it.
@@ -89,6 +147,10 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
                 while ( RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
                 {
                     CTaskMaster::SEvent oEvent;
+
+                    m_nLastHeardMs = NowMs();
+                    if ( nTag == MESSAGE_HEARTBEAT )
+                        continue;
 
                     oEvent.nTask = m_nTask;
                     if ( nTag == MESSAGE_REQUEST )
@@ -159,13 +221,82 @@ class CSocketTaskMaster::CAcceptor : public IASLib::CThread
         }
 };
 
+    // Sends heartbeats to the engines and drops silent ones.
+class CSocketTaskMaster::CHeartbeat : public IASLib::CThread
+{
+    protected:
+        CSocketTaskMaster  &m_oMaster;
+        std::atomic<bool>   m_bStop;
+
+    public:
+        explicit CHeartbeat( CSocketTaskMaster &oMaster ) :
+            IASLib::CThread( "rayengine heartbeat", true ),
+            m_oMaster( oMaster ),
+            m_bStop( false )
+        {
+            SetNoDelete( true );
+        }
+
+        void Stop( void ) { m_bStop = true; }
+
+        virtual void *Run( void )
+        {
+            int nSleep = m_oMaster.m_nHeartbeatMs / ( RAY_WIRE_HEARTBEATS_PER_TIMEOUT * 4 );
+
+            if ( nSleep < 10 )
+                nSleep = 10;
+            if ( nSleep > 250 )
+                nSleep = 250;
+            while ( ! m_bStop )
+            {
+                m_oMaster.Beat();
+                IASLib::CThread::Millisleep( nSleep );
+            }
+            return NULL;
+        }
+};
+
+void CSocketTaskMaster::Beat( void )
+{
+    std::vector<CConnection *> apConnections;
+
+    {
+        IASLib::CMutexLock oLock( m_mutexConnections );
+
+        apConnections = m_apConnections;
+    }
+
+    int nInterval = m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT;
+
+    for ( CConnection *pConnection : apConnections )
+    {
+            // The master hears of a dropped engine at once, without waiting
+            // for its reader to see the line close (on some systems a
+            // shutdown doesn't wake a blocked read); a second word from the
+            // reader changes nothing.
+        if ( pConnection->Beat( ( nInterval > 0 ) ? nInterval : 1, m_nHeartbeatMs ) && ! m_bClosing )
+        {
+            CTaskMaster::SEvent oLost;
+
+            oLost.nKind = CTaskMaster::SEvent::EVENT_LOST;
+            oLost.nTask = pConnection->GetTask();
+            PostEvent( std::move( oLost ) );
+        }
+    }
+}
+
 CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
     m_nPort( ( nPort > 0 ) ? nPort : 0 ),
     m_nAcceptTimeoutMs( nAcceptTimeoutSeconds * 1000 ),
     m_pServer( NULL ),
     m_pAcceptor( NULL ),
+    m_pHeartbeat( NULL ),
+    m_nHeartbeatMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS ),
     m_bClosing( false )
 {
+        // Engines are on other machines: a tile not back in time goes to
+        // another (see CTaskMaster::SetTileLimit).
+    SetTileLimit( RAY_DEFAULT_TILE_LIMIT_MS );
 }
 
 CSocketTaskMaster::~CSocketTaskMaster( void )
@@ -225,6 +356,8 @@ int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket )
     }
     pConnection->SetTask( nTask );
     pConnection->Start();
+        // Tells it the interval at once.
+    pConnection->SendHeartbeat( ( m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT > 0 ) ? m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT : 1 );
     return nTask;
 }
 
@@ -244,6 +377,8 @@ BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
         return FALSE;
 
     m_bClosing = false;
+    m_pHeartbeat = new CHeartbeat( *this );
+    m_pHeartbeat->Start();
     while ( GetTaskCount() < nTasksToSpawn )
     {
         IASLib::CSocket *pSocket = NULL;
@@ -290,6 +425,13 @@ BOOL CSocketTaskMaster::EndTasks( void )
         m_pAcceptor->Join();
         delete m_pAcceptor;
         m_pAcceptor = NULL;
+    }
+    if ( m_pHeartbeat )
+    {
+        m_pHeartbeat->Stop();
+        m_pHeartbeat->Join();
+        delete m_pHeartbeat;
+        m_pHeartbeat = NULL;
     }
 
     {

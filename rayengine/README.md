@@ -22,11 +22,15 @@ rayengine <master-host> [port] [--retry <seconds>]
 
 1. Connects to the master and sends a hello with the protocol version. The master turns away an
    engine of a different version, so engines and masters must come from the same release
-   (version 4: the scene as SJSON, then tiles of the image).
+   (version 9: the scene as SJSON, then tiles of the image, and heartbeats).
 2. Receives the scene, as SJSON, and asks for a tile.
 3. Traces each tile it is given (making its own camera rays, through the lens if the camera has
    one, and sampling them as the camera says), sends the tile's pixels back, and asks for the next.
-4. Exits when the master tells it to stop, or goes away. An engine can connect at any time, even
+4. Sends the master a heartbeat whenever it has sent nothing for the master's heartbeat interval
+   (which the master's own heartbeats carry), from a thread of its own, so the master knows a busy
+   engine from a hung one. While it waits for work it gives up on a master it hears nothing from
+   for six intervals (30 seconds by default), so an engine whose master has vanished exits.
+5. Exits when the master tells it to stop, or goes away. An engine can connect at any time, even
    in the middle of a render: it gets the scene and starts asking for tiles.
 
 The engine is a `CSocketTaskSlave` (`core/src/SocketTaskSlave.cpp`) running the shared

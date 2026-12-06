@@ -27,6 +27,7 @@
 #include "SocketTaskMaster.h"
 #include "SocketTaskSlave.h"
 #include "Streams/SocketStream.h"
+#include <atomic>
 #include <thread>
 #include <chrono>
 #include "SpecularMaterial.h"
@@ -1280,11 +1281,106 @@ class CQuitter : public CSocketTaskSlave
         virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
         {
             (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
-            delete m_pStream;       // drops the connection
-            m_pStream = NULL;
+            Disconnect();           // drops the connection
             return FALSE;
         }
 };
+
+static std::atomic<bool> g_bReleaseHangers( false );
+
+    // An engine that hangs on its first tile without closing its connection:
+    // still sending heartbeats (a tracer stuck in a loop), or silent (a
+    // process stopped, or a machine gone from the network).
+class CHanger : public CSocketTaskSlave
+{
+    protected:
+        bool    m_bSilent;
+
+    public:
+        explicit CHanger( bool bSilent ) : m_bSilent( bSilent ) {}
+
+        virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
+        {
+            (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
+            if ( m_bSilent )
+                StopHeartbeat();
+            while ( ! g_bReleaseHangers )
+                std::this_thread::sleep_for( std::chrono::milliseconds( 20 ) );
+            return FALSE;
+        }
+};
+
+    // Traces scan_test with a hung engine and a good one; the image must be
+    // whole and exactly what threads make. Returns the master's tiles timed
+    // out, and its tasks left, through the references.
+static bool TraceWithHanger( CScene &oScene, const std::string &strImage, bool bSilent, int nHeartbeatMs, int nTileLimitMs,
+                             int &nTimedOut, int &nTasksLeft )
+{
+    CSocketTaskMaster oMaster( 0, 30 );
+    bool              bTraced;
+
+    g_bReleaseHangers = false;
+    Check( oMaster.Listen() == TRUE, "the master listens" );
+    oMaster.SetHeartbeat( nHeartbeatMs );
+    oMaster.SetTileLimit( nTileLimitMs );
+    oMaster.SetTileSize( 16 );
+
+    int         nPort = oMaster.GetPort();
+    std::thread oHung( [ nPort, bSilent ]()
+    {
+        CHanger oHanger( bSilent );
+
+        if ( oHanger.Connect( "127.0.0.1", nPort, 10 ) )
+            oHanger.RunEngine();
+    } );
+
+    Check( oMaster.SpawnTasks( 1 ) == TRUE, "the hanging engine connects" );
+
+    std::thread oGood( [ nPort ]()
+    {
+        CSocketTaskSlave oEngine;
+
+        std::this_thread::sleep_for( std::chrono::milliseconds( 200 ) );
+        if ( oEngine.Connect( "127.0.0.1", nPort, 10 ) )
+            oEngine.RunEngine();
+    } );
+
+    {
+        CImageFile oImage( strImage.c_str(), 96, 72, FALSE );
+
+        bTraced = ( oMaster.TraceScene( oScene, oImage ) == TRUE );
+    }
+    nTimedOut = oMaster.GetTilesTimedOut();
+    nTasksLeft = oMaster.GetTaskCount();
+    g_bReleaseHangers = true;
+    oMaster.EndTasks();
+    oHung.join();
+    oGood.join();
+    return bTraced;
+}
+
+    // Engines that hang without closing their connections: one gone silent
+    // is dropped by the heartbeat, and the tile of one that still answers
+    // goes to another engine when its time is up.
+static void HangChecks( CScene &oScene, const std::string &strThreads, const char *strDir )
+{
+    std::string strImage = std::string( strDir ) + "/hang_engines.raw";
+    int         nTimedOut, nTasksLeft;
+
+        // No tile limit: only the heartbeat can free the silent engine's tile.
+    Check( TraceWithHanger( oScene, strImage, true, 1000, 0, nTimedOut, nTasksLeft ),
+           "the trace finishes though an engine went silent without disconnecting" );
+    Check( nTasksLeft == 1 && nTimedOut == 0, "the silent engine was dropped for missing its heartbeats" );
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, with a silent engine dropped" );
+
+        // A heartbeat of 1 s and a tile limit of 3 s: the stuck engine keeps
+        // its heartbeats going, so it isn't dropped; its tile times out.
+    Check( TraceWithHanger( oScene, strImage, false, 1000, 3000, nTimedOut, nTasksLeft ),
+           "the trace finishes though an engine never sends its tile back" );
+    Check( nTasksLeft == 2 && nTimedOut >= 1, "the stuck engine's heartbeats kept it, and its tile went to the other in time" );
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, with a tile timed out" );
+    remove( strImage.c_str() );
+}
 
     // Engines that come and go: the image must still be whole, and exactly
     // what threads make.
@@ -1345,6 +1441,7 @@ static void EngineChecks( const char *strScenes, const char *strDir )
 
     Check( ReadFile( strEngines ).size() == 4 + 96 * 72 * 3 && ReadFile( strEngines ) == ReadFile( strThreads ),
            "the image is exactly what threads make, with an engine lost and one joining late" );
+    HangChecks( oScene, strThreads, strDir );
     remove( strThreads.c_str() );
     remove( strEngines.c_str() );
 }

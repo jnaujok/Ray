@@ -29,6 +29,8 @@ raythrower <FileToTrace> [options]
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
 | `--timeout <seconds>` | How long to wait for each engine to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32). With `--listen`, `-N` engines must connect before tracing starts; more can join at any time |
+| `--heartbeat <seconds>` | With `--listen`, how long an engine may say nothing before it is dropped and its tiles go to the others (default 30). The master sends each engine a heartbeat whenever the line has been quiet for a sixth of that, and engines send their own as often, even while tracing, so only an engine that has hung or whose machine has left the network goes quiet |
+| `--tile-limit <seconds>` | With `--listen`, how long a tile may be out before it goes to another engine: this (default 60), or 10 times what the slowest tile so far took for its size if that is longer; 0 for no limit. For an engine that still answers but never sends its tile back. If the first engine's pixels come before the other's they are used, and the tile counts once |
 | `--aa <sampler>` | Pixel sampler, instead of the scene's: `none`, `corners`, `box`, `random`, `stratified`, or `adaptive`, with any settings after a colon (`random:samples=9,seed=2`, `stratified:grid=8`, `adaptive:min=16,max=100,threshold=0.005`) |
 | `--color <model>` | Color model, instead of the scene's: `clip`, `gamma`, `srgb`, `reinhard`, or `hdr`, with settings as for `--aa` (`reinhard:exposure=1.5`, `hdr:exposure=2`) |
 | `--size <w>x<h>` | Image size, instead of the scene's |
