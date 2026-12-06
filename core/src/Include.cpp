@@ -9,6 +9,7 @@
 
 #include "Include.h"
 #include "Mesh.h"
+#include "Instance.h"
 #include "SceneJson.h"
 
 #include "Resources/Resource.h"
@@ -70,7 +71,7 @@ BOOL CInclude::ReadObjects( const IASLib::CJsonNode &oArray )
 
                 if ( ! bPlaced )
                     return TRUE;
-                if ( pMesh == NULL )
+                if ( pMesh == NULL || dynamic_cast<CInstance *>( pNew ) )
                     return RayJson::Fail( "an include can only place meshes, so one with a scale, rotation or position can't bring in a " +
                                           std::string( pNew->ClassType() ) );
                 pMesh->SetOuterPlacement( m_nScale, m_oRotation, m_oPosition );

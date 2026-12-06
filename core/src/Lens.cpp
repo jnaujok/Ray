@@ -1367,7 +1367,7 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
         IASLib::CObjectNode *pTables = oNode.putObject( "exitPupil" );
 
         pTables->put( "key", m_strTablesKey );
-        pTables->putBinary( "data", TablesToBytes( m_pTables->aoRings, m_pTables->anPass ) );
+        RayJson::PutBinary( *pTables, "data", TablesToBytes( m_pTables->aoRings, m_pTables->anPass ) );
     }
 }
 

@@ -95,6 +95,78 @@
             }
         }
     },
+    "prototypes": [
+        {
+            "type": "mesh",
+            "name": "small ring",
+            "file": "models/ring.obj",
+            "scale": [
+                0.55,
+                0.55,
+                0.55
+            ],
+            "rotation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "align": "bottom",
+            "translation": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "smooth": true,
+            "doubleSided": false,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.08,
+                        0.08,
+                        0.08
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "image",
+                        "file": "textures/uv_grid.ppm",
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
+                        "repeat": true,
+                        "srgb": false
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 0.2,
+                    "indexOfRefraction": 1.5,
+                    "materialHighlight": false
+                }
+            ]
+        }
+    ],
     "objects": [
         {
             "type": "plane",
@@ -3309,6 +3381,65 @@
             ],
             "smooth": true,
             "modelMaterials": true
+        },
+        {
+            "type": "instance",
+            "of": "small ring",
+            "scale": 0.55,
+            "rotation": [
+                0.0,
+                40.0,
+                0.0
+            ],
+            "position": [
+                -3.15,
+                0.0,
+                -9.35
+            ],
+            "materials": [
+                {
+                    "type": "metal",
+                    "influence": 1.0,
+                    "metal": "silver"
+                }
+            ]
+        },
+        {
+            "type": "instance",
+            "of": "small ring",
+            "scale": 0.45,
+            "rotation": [
+                0.0,
+                -20.0,
+                0.0
+            ],
+            "position": [
+                -2.45,
+                0.0,
+                -9.85
+            ]
+        },
+        {
+            "type": "instance",
+            "of": "small ring",
+            "scale": 0.45,
+            "rotation": [
+                0.0,
+                10.0,
+                0.0
+            ],
+            "position": [
+                -1.75,
+                0.0,
+                -10.25
+            ],
+            "materials": [
+                {
+                    "type": "metal",
+                    "influence": 1.0,
+                    "metal": "copper"
+                }
+            ]
         }
     ],
     "lights": [

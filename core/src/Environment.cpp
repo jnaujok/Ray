@@ -503,9 +503,7 @@ void CEnvironment::ToJson( IASLib::CObjectNode &oNode ) const
         oNode.put( "file", RayJson::SceneFileName( m_strFile, m_strPath, m_pFileData ) );
         if ( m_pFileData && RayJson::EmbeddingData() )
         {
-            std::vector<unsigned char> anData( m_pFileData->begin(), m_pFileData->end() );
-
-            oNode.putBinary( "data", anData );
+            RayJson::PutBinary( oNode, "data", m_pFileData );
         }
         RayJson::PutNumber( oNode, "rotation", m_nRotation );
         RayJson::PutBool( oNode, "srgb", m_bSrgb );

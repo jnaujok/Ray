@@ -27,6 +27,8 @@ namespace
     thread_local std::string                t_strSaveDirectory;
     thread_local IASLib::CResourceFile     *t_pArchive = NULL;
     thread_local RayJson::CFileCollector   *t_pCollector = NULL;
+    thread_local RayJson::SDataSet         *t_pDataCollector = NULL;
+    thread_local const RayJson::SDataSet   *t_pDataSource = NULL;
     thread_local std::string                t_strArchiveFolder;     // "" or a relative folder ending in '/' 
 
     std::string Where( void )
@@ -721,12 +723,85 @@ namespace RayJson
         anHash[ 1 ] = b ^ ( b >> 29 );
     }
 
+    std::string DataKey( const std::string &strData )
+    {
+        uint64_t anHash[ 2 ];
+        char     achKey[ 80 ];
+
+        HashBytes( strData.data(), strData.size(), anHash );
+        snprintf( achKey, sizeof( achKey ), "ray-data:%016llx%016llx:%llu", (unsigned long long)anHash[ 0 ],
+                  (unsigned long long)anHash[ 1 ], (unsigned long long)strData.size() );
+        return achKey;
+    }
+
+    CDataCollector::CDataCollector( SDataSet &oData ) :
+        m_pPrevious( t_pDataCollector )
+    {
+        t_pDataCollector = &oData;
+    }
+
+    CDataCollector::~CDataCollector( void )
+    {
+        t_pDataCollector = m_pPrevious;
+    }
+
+    CDataSource::CDataSource( const SDataSet &oData ) :
+        m_pPrevious( t_pDataSource )
+    {
+        t_pDataSource = &oData;
+    }
+
+    CDataSource::~CDataSource( void )
+    {
+        t_pDataSource = m_pPrevious;
+    }
+
+    void PutBinary( IASLib::CObjectNode &oNode, const char *strKey, const std::shared_ptr<const std::string> &pData )
+    {
+        if ( ! pData )
+            return;
+        if ( t_pDataCollector && EmbeddingData() && pData->size() >= SIDE_DATA_MIN )
+        {
+            std::string strDataKey = DataKey( *pData );
+
+            ( *t_pDataCollector )[ strDataKey ] = pData;
+            oNode.put( strKey, strDataKey.c_str() );
+            return;
+        }
+
+        std::vector<unsigned char> anData( pData->begin(), pData->end() );
+
+        oNode.putBinary( strKey, anData );
+    }
+
+    void PutBinary( IASLib::CObjectNode &oNode, const char *strKey, const std::vector<unsigned char> &anData )
+    {
+        if ( t_pDataCollector && EmbeddingData() && anData.size() >= SIDE_DATA_MIN )
+            PutBinary( oNode, strKey, std::make_shared<const std::string>( (const char *)anData.data(), anData.size() ) );
+        else
+            oNode.putBinary( strKey, anData );
+    }
+
     bool BinaryValue( const IASLib::CJsonNode &oNode, std::vector<unsigned char> &anData )
     {
         if ( ! oNode.isTextual() )
             return oNode.binaryValue( anData );
 
         const std::string &strText = oNode.textString();
+
+            // A file carried beside the JSON, named by its key.
+        if ( strText.compare( 0, 9, "ray-data:" ) == 0 )
+        {
+            if ( t_pDataSource == NULL )
+                return false;
+
+            auto itFound = t_pDataSource->find( strText );
+
+            if ( itFound == t_pDataSource->end() || ! itFound->second )
+                return false;
+            anData.assign( itFound->second->begin(), itFound->second->end() );
+            return true;
+        }
 
             // Small ones aren't worth keeping.
         if ( strText.size() < 4096 )

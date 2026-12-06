@@ -497,15 +497,13 @@ void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const
             // task decodes to the same pixels; else the pixels.
         if ( m_pFileData && m_pFileData->size() < m_pImage->anPixels.size() )
         {
-            std::vector<unsigned char> anData( m_pFileData->begin(), m_pFileData->end() );
-
-            oNode.putBinary( "data", anData );
+            RayJson::PutBinary( oNode, "data", m_pFileData );
         }
         else
         {
             oNode.put( "width", m_pImage->nWidth );
             oNode.put( "height", m_pImage->nHeight );
-            oNode.putBinary( "pixels", m_pImage->anPixels );
+            RayJson::PutBinary( oNode, "pixels", m_pImage->anPixels );
         }
     }
     oNode.putArray( "scale" )->add( (double)m_anScale[ 0 ] )->add( (double)m_anScale[ 1 ] );

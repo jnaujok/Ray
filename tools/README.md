@@ -281,6 +281,17 @@ Python 3, and writes the same file every time:
 tools/make_gltf_materials.py
 ```
 
+## `make_instances_scene.py`
+
+Writes `scenes/models/rock.obj`, a lumpy boulder, and `scenes/instances_test.ray`, which keeps it
+and `ring.obj` in its `prototypes` and draws thirty rocks and three rings with `instance` objects,
+each placed by a seeded random number generator, a few in materials of their own. It needs only
+Python 3, and writes the same files every time:
+
+```sh
+tools/make_instances_scene.py
+```
+
 ## `make_shape_scenes.py`
 
 Writes `scenes/lathe_test.ray` and `scenes/extrusion_test.ray` from `shapes_test.ray`'s settings

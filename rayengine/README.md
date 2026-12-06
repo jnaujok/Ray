@@ -22,8 +22,11 @@ rayengine <master-host> [port] [--retry <seconds>]
 
 1. Connects to the master and sends a hello with the protocol version. The master turns away an
    engine of a different version, so engines and masters must come from the same release
-   (version 9: the scene as SJSON, then tiles of the image, and heartbeats).
-2. Receives the scene, as SJSON, and asks for a tile.
+   (version 10: the scene as SJSON with its large files beside it, then tiles of the image, and
+   heartbeats).
+2. Receives the large files the scene uses (models, images, fonts) as raw data messages, keeping
+   each for the connection's life by a hash of its bytes, so the master sends a file only once;
+   then the scene, as SJSON, which names those files by their hashes; and asks for a tile.
 3. Traces each tile it is given (making its own camera rays, through the lens if the camera has
    one, and sampling them as the camera says), sends the tile's pixels back, and asks for the next.
 4. Sends the master a heartbeat whenever it has sent nothing for the master's heartbeat interval

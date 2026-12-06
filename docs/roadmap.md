@@ -125,7 +125,15 @@ transmission (the toy car's glass is dressed by hand), alpha and `KHR_texture_tr
 chair's velvet tiles at the wrong scale), and a light can't shine out of a model's solid glass (the
 lantern's flame is four small lights round its head).*
 
-## 2026-alpha-0.29: instancing and lighter scene transfer
+## 2026-alpha-0.29: instancing and lighter scene transfer (released 2026-12-06)
+
+*Done: both items shipped in 2026-alpha-0.29 (see `CHANGELOG.md`). Instancing is the `instance`
+object, which copies a named mesh (kept in the scene's new `prototypes`, or among its objects) with
+its own placement and, if it gives them, materials; the copy turns rays into the mesh's frame, so
+it costs no faces or tree of its own. Large files now travel beside a task's copy of the scene, to
+threads and engines alike, as raw data an engine keeps by hash: Benchy over three engines traces
+in 2.1 s instead of 5.0 s. An instance's scale is the same along every axis, an instance can't move
+in a `moving` object yet, and the editor doesn't list the prototypes.*
 
 1. **Instancing.** One mesh drawn many times, each copy with its own transform and materials,
    costing its memory once: rock fields and crowds. An `include` copies its contents today. *M.*

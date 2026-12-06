@@ -46,6 +46,7 @@ class CSocketTaskSlave : public CTaskSlave
         std::atomic<int>        m_nIntervalMs;  // the master's heartbeat interval
         std::atomic<bool>       m_bWaiting;     // in FromMaster
         RayWire::CDecoder       m_oDecoder;     // the scene from the master
+        RayJson::SDataSet       m_oData;        // the files the master has sent, by key, for its scenes
         IASLib::CString         m_strLastError;
 
     public:

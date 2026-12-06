@@ -188,7 +188,7 @@ class CObjects
             // How many shadow rays the object lights the scene with as a
             // glowing object: the most any of its materials asks for (a glow
             // material's samples); 0 if it doesn't light the scene directly.
-        int                 GlowSamples( void );
+        virtual int         GlowSamples( void );
         CMaterialList      &GetMaterials( void ) { return m_oMaterials; }
         virtual CColor      Shade( CLight *pLight, CVector &oIntersect ) { CColor oTemp( 0, 0, 0 ); return oTemp; }
         virtual CColor      Shade( CScene &oScene, CRay &oRay, CVector &oIntersect ) { CColor oTemp( 0, 0, 0 ); return oTemp; }
@@ -199,6 +199,8 @@ class CObjects
         void                BumpToJson( IASLib::CObjectNode &oNode ) const;
         BOOL                BumpFromJson( const IASLib::CJsonNode &oNode );
     protected:
+            // GlowSamples for these materials.
+        int                 GlowSamplesOf( CMaterialList &oMaterials );
             // Moves the space textures are looked up in by oPlace, so a
             // point moved by it finds what it found before (for Place).
         void                PlaceTextureFrame( const SPlacement &oPlace );

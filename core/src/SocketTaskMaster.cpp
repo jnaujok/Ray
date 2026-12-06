@@ -1,6 +1,8 @@
 #include "Globals.h"
 
 #include "Scene.h"
+
+#include <set>
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 
@@ -42,6 +44,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         std::atomic<long long>      m_nLastSentMs;
         std::atomic<long long>      m_nLastHeardMs;
         std::atomic<bool>           m_bDropped;
+        std::set<std::string>       m_oSent;    // the keys of the files the engine has (master's thread only)
 
         void Send( uint8_t nTag, const std::string &strPayload )
         {
@@ -82,8 +85,18 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             return ( nTag == MESSAGE_HELLO ) && RayWire::DecodeHello( strPayload );
         }
 
-        void SendScene( const std::string &strPacket )
+            /// Sends the files the scene names that the engine hasn't had
+            /// yet, then the scene.
+        void SendScene( const std::string &strPacket, const RayJson::SDataSet &oData )
         {
+            for ( const auto &oFile : oData )
+            {
+                if ( m_oSent.count( oFile.first ) == 0 )
+                {
+                    Send( MESSAGE_DATA, *oFile.second );
+                    m_oSent.insert( oFile.first );
+                }
+            }
             Send( MESSAGE_SCENE, strPacket );
         }
 
@@ -476,10 +489,11 @@ BOOL CSocketTaskMaster::SceneToTask( int nTask, CScene &oScene )
         {
             RayWire::CEncoder oEncoder( RAY_WIRE_MASTER_ID );
 
-            m_strScenePacket = oEncoder.Scene( oScene );
+            m_oSceneData.clear();
+            m_strScenePacket = oEncoder.Scene( oScene, m_oSceneData );
             m_nScenePacketTrace = m_nTrace;
         }
-        pConnection->SendScene( m_strScenePacket );
+        pConnection->SendScene( m_strScenePacket, m_oSceneData );
     }
     catch ( IASLib::CException &oException )
     {

@@ -160,9 +160,10 @@ namespace RayWire
         return true;
     }
 
-    std::string CEncoder::Scene( CScene &oScene )
+    std::string CEncoder::Scene( CScene &oScene, RayJson::SDataSet &oData )
     {
         RayJson::CEmbedData                     oEmbed;     // engines may not have the scene's files
+        RayJson::CDataCollector                 oCollect( oData );
         std::unique_ptr<IASLib::CObjectNode>    pScene( oScene.ToJsonTree() );
         std::string                             strPacket;
 
@@ -185,9 +186,10 @@ namespace RayWire
         return pDocument;
     }
 
-    bool CDecoder::Scene( const std::string &strPacket, CScene &oScene )
+    bool CDecoder::Scene( const std::string &strPacket, CScene &oScene, const RayJson::SDataSet &oData )
     {
         std::unique_ptr<IASLib::CJsonNode> pScene( Decode( strPacket ) );
+        RayJson::CDataSource               oSource( oData );
 
         if ( ! pScene )
             return false;

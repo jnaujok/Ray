@@ -11,5 +11,6 @@
 #define MESSAGE_REQUEST     0x05    // task -> master: ready for a tile
 #define MESSAGE_STOP        0x06    // master -> task: stop
 #define MESSAGE_HEARTBEAT   0x07    // both ways: still here, when the line is quiet
+#define MESSAGE_DATA        0x08    // master -> task: a file the next scene names by its key
 
 #endif

@@ -11,11 +11,19 @@
 *   RAY_WIRE_MAGIC and RAY_WIRE_VERSION, so an engine of another version *
 *   is turned away. The engine pulls its work:                           *
 *                                                                        *
+*       MESSAGE_DATA    master: a file the scene names by its key       *
+*                       (RayJson::DataKey), its bytes as they are; the   *
+*                       engine works out the key itself and keeps the    *
+*                       file for the connection's life. Before a scene,  *
+*                       the master sends each large file it names that   *
+*                       the engine hasn't had yet.                       *
 *       MESSAGE_SCENE   master: the scene as an SJSON packet (IASLib's   *
 *                       compact binary JSON) of the scene file's JSON,   *
 *                       unrounded, each one starting the stream afresh   *
 *                       (sequence 0), so the master encodes it once for  *
-*                       every engine. The engine answers with a request. *
+*                       every engine. Files of 4 KB or more go as data   *
+*                       messages, not in it. The engine answers with a   *
+*                       request.                                         *
 *       MESSAGE_REQUEST engine: ready for a tile (no payload)            *
 *       MESSAGE_TILE    master: a tile to trace: the trace number, then  *
 *                       left, top, width and height, 32-bit each         *
@@ -54,12 +62,13 @@
 #include "Streams/Stream.h"
 
 #include "SJSON/Sjson.h"
+#include "SceneJson.h"
 
 #include <stdint.h>
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)9)     // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats
+#define RAY_WIRE_VERSION        ((uint32_t)10)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene
 #define RAY_WIRE_DEFAULT_PORT   7997
     // How long a peer may be silent before it is given up on, by default,
     // and how many heartbeats go in that time.
@@ -114,7 +123,9 @@ namespace RayWire
         public:
             explicit            CEncoder( unsigned nSenderId );
 
-            std::string         Scene( CScene &oScene );
+                /// The scene's packet; the large files it names go into
+                /// oData, to be sent as MESSAGE_DATA before it.
+            std::string         Scene( CScene &oScene, RayJson::SDataSet &oData );
                 /// Any JSON document. Returns false if it can't be encoded.
             bool                Encode( const IASLib::CJsonNode &oDocument, std::string &strPacket );
 
@@ -132,7 +143,8 @@ namespace RayWire
         public:
                                 CDecoder( unsigned nOwnId, unsigned nPeerId );
 
-            bool                Scene( const std::string &strPacket, CScene &oScene );
+                /// Reads a scene, taking the files it names from oData.
+            bool                Scene( const std::string &strPacket, CScene &oScene, const RayJson::SDataSet &oData );
                 /// Any SJSON packet as a JSON tree, which the caller owns; NULL
                 /// on error. Readable with toPrettyString().
             IASLib::CJsonNode  *Decode( const std::string &strPacket );

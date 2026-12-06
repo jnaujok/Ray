@@ -101,6 +101,7 @@ set(RAY_CORE_SOURCES
     core/src/Matrix.cpp
     core/src/Include.cpp
     core/src/Mesh.cpp
+    core/src/Instance.cpp
     core/src/ModelFile.cpp
     core/src/GltfFile.cpp
     core/src/DracoDecoder.cpp

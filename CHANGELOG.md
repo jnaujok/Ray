@@ -10,6 +10,52 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29] - 2026-12-06
+
+Instancing, and lighter scenes for engines. An `instance` draws a mesh again, with its own
+position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree rather
+than copying them, so a field of rocks costs one rock; meshes kept only to be copied go in the
+scene's new `prototypes`. And a task's copy of the scene no longer carries its large files inside
+its JSON: they travel beside it, raw, once per engine, which more than halves Benchy's start-up
+over three engines. Scenes without instances render byte for byte as before; of the reference
+renders only the torture test's changes (three small rings), and a test scene is added.
+TORTURE_TIMING
+
+![The full-size torture test at 0.28.1 and 0.29](docs/images/changelog/torture-instances-full.png)
+
+A part of the full-size image at full size. Look at the front left, below the goblet: three small
+rings, silver, rainbow and copper, all instances of one ring mesh in the scene's `prototypes`.
+
+![The torture test's reference render at 0.28.1 and 0.29](docs/images/changelog/torture-instances.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same rings, small.
+
+![The instances test](docs/images/changelog/instances-test.png)
+
+The new instances test at three times its size: thirty boulders, every one an instance of the one
+rock mesh with its own position, turn and scale (the granite's noise texture moves with each), a
+few in moss or sandstone of their own, and three gold rings from one ring mesh.
+
+### Added
+
+- **Instancing** (`instance`, `CInstance`): `of` names a mesh (by its `name`) and the instance
+  draws that mesh's geometry again, placed by its own `scale` (one number), `rotation` and
+  `position`, without a copy of its faces or tree. A ray is turned into the mesh's frame and tested
+  against the shared tree there (`CMesh::SPlace`; distances along the ray stay the same in both
+  frames); a face it hits shades through a stand-in placed where the copy is, so a copy shades,
+  shadows and glows exactly as a mesh standing there would, and an instance at the origin renders
+  byte for byte as its mesh. Its faces wear the mesh's materials (its `materialMap` too) unless it
+  gives `materials` (and a `bump`) of its own; the mesh's textures move, turn and grow with each
+  copy. The editor draws instances.
+- **The scene's `prototypes`**: objects (meshes, or includes that bring meshes) that are never
+  drawn themselves, only copied by instances. Instances can copy a named mesh among the objects
+  too.
+- **`scenes/instances_test.ray`** and `scenes/models/rock.obj`, written by
+  [`tools/make_instances_scene.py`](tools/make_instances_scene.py), with `render_instances`,
+  `network_instances` and `roundtrip_instances_test`, and unit tests of instances (hits against a
+  mesh built where the copy is, the tree against every face, bounds, stand-ins, materials and glow,
+  saving, a removed mesh, errors) and of files carried beside the scene.
+
 ### Changed
 
 - **Roadmap:** 1950s and 60s tube television cameras (image orthicon, vidicon, Plumbicon, with
@@ -18,6 +64,20 @@ Every change that alters rendered output shows its before and after images here.
 - **Roadmap:** historic optics planned as 2026-alpha-0.29.1 to 0.29.7 (period lenses, camera
   bodies and movements, spectral filters, and emulsions from the daguerreotype to CCDs), with the
   research in issue #20; added to `docs/roadmap.md` and the gallery's coming releases. Docs only.
+- **Large files travel beside a task's copy of the scene** (`RayJson::SDataSet`, written with
+  `RayJson::PutBinary` and read back by `RayJson::BinaryValue`): any file of 4 KB or more that a
+  copy for threads or engines carried in its JSON, as base64 and then SJSON, now goes beside it,
+  named in the JSON by a hash of its bytes (`ray-data:…`). Threads share the bytes in memory; the
+  socket master sends each file as a raw `MESSAGE_DATA` frame before the scene, once per engine for
+  the connection's life. Benchy at 160×120 over three engines traces in 2.10 s instead of 4.97 s
+  (the master's CPU halves), and on three threads in 0.55 s instead of 1.00 s; images are byte for
+  byte the same. See [`docs/performance.md`](docs/performance.md). **Wire version 10**: engines and
+  masters must come from the same release.
+- **The torture test** gains three small rings at the front left, instances (silver, copper and
+  the ring's own rainbow) of a ring mesh in its `prototypes`. Its reference render, README preview
+  and full-size image are regenerated. Its 160×120 render casts 0.96% fewer rays than 0.28.1's
+  (refraction rays fall most, 4.7%: the rings cover floor whose reflections showed glass).
+- `CObjects::GlowSamples` is virtual, so an instance glows as its mesh does.
 
 ## [2026-alpha-0.28.1] - 2026-12-06
 
