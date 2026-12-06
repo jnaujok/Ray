@@ -102,7 +102,14 @@ same result on the direct connection:
    unchanged;* a new message bumps `RAY_WIRE_VERSION`. Test it in `engine_churn` with an engine
    that stops without disconnecting.
 
-## 2026-alpha-0.28: layered materials and glTF materials
+## 2026-alpha-0.28: layered materials and glTF materials (released 2026-12-06)
+
+*Done: both items shipped in 2026-alpha-0.28 (see `CHANGELOG.md`). Layers are the `layered`
+material (a `coat`, `sheen` and `film` over any `base` materials; the film's colors from real
+interference at 32 wavelengths); glTF's metallic-roughness model is the `pbr` material, and a mesh's
+`modelMaterials` builds a model's materials from its file, its clearcoat, sheen and iridescence
+extensions included. glTF's occlusion and transmission, alpha and `KHR_texture_transform` are not
+read yet.*
 
 1. **Layered materials: clear coat, sheen and thin-film iridescence.** Car paint, velvet, soap
    bubbles and oil slicks. *M, changes images (only in scenes that use them).*

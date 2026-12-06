@@ -1,0 +1,124 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 280,
+        "imageHeight": 64,
+        "imageFile": "gltf_materials_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 6,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.55,
+        0.62,
+        0.72
+    ],
+    "camera": {
+        "position": [
+            0,
+            1.4,
+            -9.0
+        ],
+        "lookAt": [
+            0,
+            0.45,
+            0
+        ],
+        "up": [
+            0,
+            1,
+            0
+        ],
+        "verticalAngle": 12.7,
+        "horizontalAngle": 52.0,
+        "aspectRatio": 4.375,
+        "sampler": "stratified",
+        "colorModel": "clip"
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "normal": [
+                0,
+                1,
+                0
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "color": [
+                        0.06,
+                        0.06,
+                        0.06
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.7,
+                        0.7,
+                        0.7
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.25,
+                                0.25,
+                                0.27
+                            ],
+                            [
+                                0.8,
+                                0.8,
+                                0.78
+                            ]
+                        ],
+                        "size": 0.5,
+                        "solid": true
+                    }
+                }
+            ]
+        },
+        {
+            "type": "mesh",
+            "file": "models/gltf_materials.glb",
+            "smooth": true,
+            "modelMaterials": true
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [
+                -5,
+                6,
+                -8
+            ],
+            "color": [
+                0.9,
+                0.9,
+                0.9
+            ]
+        },
+        {
+            "type": "point",
+            "position": [
+                6,
+                3,
+                -6
+            ],
+            "color": [
+                0.35,
+                0.35,
+                0.4
+            ]
+        }
+    ]
+}

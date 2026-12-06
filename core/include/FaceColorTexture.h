@@ -8,6 +8,11 @@
 *   that should show it, typically the ambient and diffuse ones, so a    *
 *   specular highlight can stay white.                                   *
 *                                                                        *
+*   "map" picks another of a glTF model's images, read through the       *
+*   face's coordinates: "metallicRoughness", "normal" or "emissive"      *
+*   (each where the face's material has one, else "default"). They are   *
+*   what a mesh's "modelMaterials" builds its materials from.            *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #ifndef __FACECOLORTEXTURE_H__
@@ -20,6 +25,7 @@ class CFaceColorTexture : public CTexture
     protected:
         CColor                  m_oDefault;
         BOOL                    m_bUV;          // "sample": "uv": the model's base color image through the face's coordinates
+        int                     m_nMap;         // which image (ModelFile::EMap)
 
     public:
                                 CFaceColorTexture( void );

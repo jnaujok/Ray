@@ -104,6 +104,7 @@ namespace
             BOOL Read( const std::string &strData, const std::string &strNode );
             std::string                     m_strMaterial;   // only primitives with this material, if set
             BOOL                            m_bWorld = FALSE;   // a picked node placed by its parents' transforms too
+            BOOL                            m_bMaterialImages = FALSE;  // decode the metallicRoughness, normal and emissive images too
 
         private:
             const ModelFile::SGltfFiles    *m_pFiles;
@@ -136,6 +137,13 @@ namespace
             BOOL Primitive( const IASLib::CJsonNode &oPrimitive, const SMatrix &oMatrix );
             BOOL BaseColor( int nMaterial, CColor &oFactor, int &nImage, int &nTexCoord );
             const CImageTexture::SImage *Image( int nImage );
+                // A texture info's image (its texture's source), or -1.
+            int  TextureImage( const IASLib::CJsonNode *pInfo );
+                // An image's index in the model's apImages, adding it if it
+                // decodes; -1 if it doesn't.
+            int  ModelImage( int nImage );
+                // A material's settings, for a part's aoPartMaterials.
+            void Material( int nMaterial, ModelFile::SMaterial &oOut );
     };
 
     const IASLib::CJsonNode *CGltfReader::Array( const char *strName ) const
@@ -619,6 +627,100 @@ namespace
         return oImage.pImage ? oImage.pImage.get() : NULL;
     }
 
+    int CGltfReader::TextureImage( const IASLib::CJsonNode *pInfo )
+    {
+        double dTexture = 0.0;
+
+        if ( ! Number( pInfo, "index", dTexture ) )
+            return -1;
+
+        const IASLib::CJsonNode *pTextures = Array( "textures" );
+        const IASLib::CJsonNode *pEntry = pTextures ? pTextures->get( (int)dTexture ) : NULL;
+        const IASLib::CJsonNode *pExtensions = pEntry ? pEntry->get( "extensions" ) : NULL;
+        const IASLib::CJsonNode *pWebp = pExtensions ? pExtensions->get( "EXT_texture_webp" ) : NULL;
+        double                   dSource = 0.0;
+
+        if ( Number( pEntry, "source", dSource ) || Number( pWebp, "source", dSource ) )
+            return (int)dSource;
+        return -1;
+    }
+
+    int CGltfReader::ModelImage( int nImage )
+    {
+        if ( nImage < 0 || Image( nImage ) == NULL )
+            return -1;
+
+        std::shared_ptr<const CImageTexture::SImage> pShared = m_aoImages[ (size_t)nImage ].pImage;
+
+        for ( size_t nAt = 0; nAt < m_oModel.apImages.size(); nAt++ )
+        {
+            if ( m_oModel.apImages[ nAt ] == pShared )
+                return (int)nAt;
+        }
+        m_oModel.apImages.push_back( pShared );
+        return (int)m_oModel.apImages.size() - 1;
+    }
+
+    void CGltfReader::Material( int nMaterial, ModelFile::SMaterial &oOut )
+    {
+        const IASLib::CJsonNode *pMaterials = Array( "materials" );
+        const IASLib::CJsonNode *pMaterial = ( pMaterials && nMaterial >= 0 ) ? pMaterials->get( nMaterial ) : NULL;
+
+        oOut = ModelFile::SMaterial();
+        if ( pMaterial == NULL || ! pMaterial->isObject() )
+            return;
+        oOut.bKnown = TRUE;
+
+        auto Color = [ & ]( const IASLib::CJsonNode *pNode, const char *strField, CColor &oColor )
+        {
+            const IASLib::CJsonNode *pValue = pNode ? pNode->get( strField ) : NULL;
+
+            if ( pValue && pValue->isArray() && pValue->size() >= 3 )
+                oColor = CColor( pValue->get( 0 )->doubleValue(), pValue->get( 1 )->doubleValue(), pValue->get( 2 )->doubleValue() );
+        };
+        auto Scalar = [ & ]( const IASLib::CJsonNode *pNode, const char *strField, FLT &nValue )
+        {
+            double dValue = 0.0;
+
+            if ( Number( pNode, strField, dValue ) )
+                nValue = (FLT)dValue;
+        };
+
+        const IASLib::CJsonNode *pPbr = pMaterial->get( "pbrMetallicRoughness" );
+
+        Color( pPbr, "baseColorFactor", oOut.oBaseFactor );
+        Scalar( pPbr, "metallicFactor", oOut.nMetallic );
+        Scalar( pPbr, "roughnessFactor", oOut.nRoughness );
+        Color( pMaterial, "emissiveFactor", oOut.oEmissive );
+
+        const IASLib::CJsonNode *pNormal = pMaterial->get( "normalTexture" );
+
+        Scalar( pNormal, "scale", oOut.nNormalScale );
+        if ( m_bMaterialImages )
+        {
+            oOut.anImage[ ModelFile::MAP_METALLIC_ROUGHNESS ] = ModelImage( TextureImage( pPbr ? pPbr->get( "metallicRoughnessTexture" ) : NULL ) );
+            oOut.anImage[ ModelFile::MAP_NORMAL ] = ModelImage( TextureImage( pNormal ) );
+            oOut.anImage[ ModelFile::MAP_EMISSIVE ] = ModelImage( TextureImage( pMaterial->get( "emissiveTexture" ) ) );
+        }
+
+        const IASLib::CJsonNode *pExtensions = pMaterial->get( "extensions" );
+        const IASLib::CJsonNode *pStrength = pExtensions ? pExtensions->get( "KHR_materials_emissive_strength" ) : NULL;
+        const IASLib::CJsonNode *pIor = pExtensions ? pExtensions->get( "KHR_materials_ior" ) : NULL;
+        const IASLib::CJsonNode *pClearcoat = pExtensions ? pExtensions->get( "KHR_materials_clearcoat" ) : NULL;
+        const IASLib::CJsonNode *pSheen = pExtensions ? pExtensions->get( "KHR_materials_sheen" ) : NULL;
+        const IASLib::CJsonNode *pIridescence = pExtensions ? pExtensions->get( "KHR_materials_iridescence" ) : NULL;
+
+        Scalar( pStrength, "emissiveStrength", oOut.nEmissiveStrength );
+        Scalar( pIor, "ior", oOut.nIOR );
+        Scalar( pClearcoat, "clearcoatFactor", oOut.nClearcoat );
+        Scalar( pClearcoat, "clearcoatRoughnessFactor", oOut.nClearcoatRoughness );
+        Color( pSheen, "sheenColorFactor", oOut.oSheen );
+        Scalar( pSheen, "sheenRoughnessFactor", oOut.nSheenRoughness );
+        Scalar( pIridescence, "iridescenceFactor", oOut.nIridescence );
+        Scalar( pIridescence, "iridescenceIor", oOut.nIridescenceIOR );
+        Scalar( pIridescence, "iridescenceThicknessMaximum", oOut.nIridescenceThickness );
+    }
+
     BOOL CGltfReader::Primitive( const IASLib::CJsonNode &oPrimitive, const SMatrix &oMatrix )
     {
         double dMode = 4.0;
@@ -679,8 +781,12 @@ namespace
             }
             if ( nPart < 0 )
             {
+                ModelFile::SMaterial oMaterial;
+
                 nPart = (int)m_oModel.astrParts.size();
                 m_oModel.astrParts.push_back( strPart );
+                Material( (int)dMaterial, oMaterial );
+                m_oModel.aoPartMaterials.push_back( oMaterial );
             }
         }
         if ( ! m_strMaterial.empty() )
@@ -828,6 +934,20 @@ namespace
 
         const CImageTexture::SImage *pImage = ( bColored && nImage >= 0 ) ? Image( nImage ) : NULL;
         int                          nModelImage = -1;
+            // Whether the part's material has other images, read through the
+            // same coordinates as its base color.
+        BOOL                         bOtherImages = FALSE;
+
+        if ( nPart >= 0 && (size_t)nPart < m_oModel.aoPartMaterials.size() && adColorCoords.size() == nPoints * 2 )
+        {
+            const ModelFile::SMaterial &oPartMaterial = m_oModel.aoPartMaterials[ (size_t)nPart ];
+
+            for ( int nMap = ModelFile::MAP_METALLIC_ROUGHNESS; nMap < ModelFile::MAP_COUNT; nMap++ )
+            {
+                if ( oPartMaterial.anImage[ nMap ] >= 0 )
+                    bOtherImages = TRUE;
+            }
+        }
 
         if ( pImage && adColorCoords.size() == nPoints * 2 )
         {
@@ -893,7 +1013,7 @@ namespace
 
             for ( int nCorner = 0; nCorner < 3; nCorner++ )
             {
-                BOOL bHave = ( nModelImage >= 0 ) ? TRUE : FALSE;
+                BOOL bHave = ( nModelImage >= 0 || bOtherImages ) ? TRUE : FALSE;
 
                 m_oModel.anFaceImageUVs.push_back( bHave ? adColorCoords[ anCorner[ nCorner ] * 2 ] : 0.0 );
                 m_oModel.anFaceImageUVs.push_back( bHave ? adColorCoords[ anCorner[ nCorner ] * 2 + 1 ] : 0.0 );
@@ -1104,12 +1224,13 @@ BOOL IsGltf( const std::string &strData, const std::string &strName )
 }
 
 BOOL ReadGltf( const std::string &strData, const SGltfFiles *pFiles, const std::string &strNode,
-               const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld )
+               const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld, BOOL bMaterialImages )
 {
     CGltfReader oReader( pFiles, oModel, strError );
 
     oReader.m_strMaterial = strMaterial;
     oReader.m_bWorld = bWorld;
+    oReader.m_bMaterialImages = bMaterialImages;
     oModel = SModel();
     return oReader.Read( strData, strNode );
 }

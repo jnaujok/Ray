@@ -268,6 +268,19 @@ It needs only Python 3, and writes the same files every time:
 tools/make_models.py
 ```
 
+## `make_gltf_materials.py`
+
+Writes `scenes/models/gltf_materials.glb` for `gltf_materials_test.ray`, `format_test` and the
+torture test: seven spheres in a row, each a primitive with its own glTF material (plastic, gold, a
+textured one with base color, metallicRoughness and normal images, an emissive one with an
+emissive image and `KHR_materials_emissive_strength`, and one each with `KHR_materials_clearcoat`,
+`KHR_materials_sheen` and `KHR_materials_iridescence`), its four images 64×64 PNGs. It needs only
+Python 3, and writes the same file every time:
+
+```sh
+tools/make_gltf_materials.py
+```
+
 ## `make_shape_scenes.py`
 
 Writes `scenes/lathe_test.ray` and `scenes/extrusion_test.ray` from `shapes_test.ray`'s settings

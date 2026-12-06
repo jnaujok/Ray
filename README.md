@@ -178,7 +178,7 @@ with a slider comparing any two versions).
   soft glow round it on the film.
 
   <img src="docs/images/glow.png" alt="A night street: a blue neon ring round a yellow neon bolt and glowing pink letters RAY on a brick wall, a lamp's glowing ball on a post, a box and a mirror ball on a wet floor, halos in the mist and bloom round the lights" width="320">
-- **Materials:** ambient, diffuse, specular, reflective, and transparent, mixed per object by
+- **Materials:** ambient, diffuse, specular, reflective, transparent, metal, glow, glTF's metallic-roughness `pbr` and `layered`, mixed per object by
   influence. Transparent materials can absorb light by how far it travels inside (Beer–Lambert),
   so thick glass is deeper in color than thin, and a glass ball darker through its middle than at
   its rim. Glass and mirrors can be rough: frosted glass blurs what is behind it, and a brushed or
@@ -195,6 +195,15 @@ with a slider comparing any two versions).
   <img src="docs/images/tests/prism_test.png" alt="A flint glass prism and ball before white bars on a black wall, fanning them out into a spectrum" width="320">
 
   <img src="docs/images/soft.png" alt="Clear, lightly frosted and heavily frosted glass panes before a striped poster, a mirror ball and a brushed gold ball, and soft shadows from a rectangle light and a sphere light" width="320">
+- **Layered materials:** a `layered` material puts layers over any materials: a clear `coat` (car
+  paint, varnish) that reflects by the exact Fresnel equations, sharply or blurred, tints and dims
+  what is under it and catches each light's highlight; a `sheen` that brightens cloth toward its
+  outline (velvet, satin); and a thin `film` whose colors come from real interference, worked out
+  at 32 wavelengths and seen through the CIE color matching functions, so a soap bubble, an oil
+  slick or a coated lens shifts color with thickness and angle. A texture can swirl a film's
+  thickness or vary a coat's weight.
+
+  <img src="docs/images/tests/layers_test.png" alt="Red paint under a clear coat, blue metallic paint under a coat, a red velvet ball with a pink sheen, a soap bubble with faint rainbow swirls and a black ball under an interference coating, on a checkered floor" width="320">
 - **Textures:** any material's color can come from a texture instead: a checkerboard, on the
   surface or solid (carved from a checkered block), an image file (PNG of any kind, JPEG baseline
   or progressive, WebP lossless or lossy, PPM, or Ray raw, told apart by their contents and read by
@@ -248,14 +257,20 @@ with a slider comparing any two versions).
   through each face's coordinates), and a mesh can pick one `node`
   (a chess piece from a whole set, in its own frame or, with `"nodeFrame": "world"`, where the file
   places it) or one material's primitives (`gltfMaterial`: a visor apart from
-  its suit). A model's parts (a glTF file's materials, a Blender file's material slots) can each
-  wear their own materials and bump map (`materialMap`), and `creaseAngle` works smooth normals out
+  its suit). With `modelMaterials` a glTF model arrives looking as its author made it: each
+  material becomes Ray's `pbr` (glTF's metallic-roughness model, which scenes can use directly too),
+  with its metallicRoughness image, its normal map as a bump map, its emission as a `glow`, and its
+  clearcoat, sheen and iridescence extensions as a `layered` material. A model's parts (a glTF
+  file's materials, a Blender file's material slots) can each wear their own materials and bump map
+  (`materialMap`), and `creaseAngle` works smooth normals out
   from the faces, keeping edges sharper than it sharp. Draco-compressed glTF (`KHR_draco_mesh_compression`, as most of NASA's 3D Resources
   are) is decoded by Ray's own decoder. Blender `.blend` files from 2.8 to 4.x are read directly,
   gzip- or Zstandard-compressed or not: every mesh object (or one, by its `node` name) with its world
   placement, active UV map and material colors. The sample scenes include
   [#3DBenchy](https://3dbenchy.com) (225,706 triangles), Poly Haven's chess set and NASA's lunar
   module and astronaut.
+
+  <img src="docs/images/tests/gltf_materials_test.png" alt="Seven spheres from one glTF file in their own materials: red plastic, gold, a checked sphere with metal bands and dimples, orange glowing bands, a clear-coated blue, a velvet and an iridescent black" width="320">
 - **Prefabs:** any object can be saved as a scene of its own (`raythrower --save-object`, or the
   editor's Export Object), and an `include` brings a scene's objects into another, placed by its
   own `scale`, `rotation` and `position`; a saved scene keeps the include, and an archive carries
@@ -836,7 +851,8 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td><td align="center"><img src="docs/images/tests/as11_40_5903_test.png" alt="render_as11_40_5903" width="192"><br><code>render_as11_40_5903</code></td><td align="center"><img src="docs/images/tests/blend_test.png" alt="render_blend" width="260"><br><code>render_blend</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/images_test.png" alt="render_images" width="260"><br><code>render_images</code></td><td align="center"><img src="docs/images/tests/lens_cutaway_test.png" alt="render_lens_cutaway" width="260"><br><code>render_lens_cutaway</code></td><td align="center"><img src="docs/images/tests/as11_40_5927_test.png" alt="render_as11_40_5927" width="192"><br><code>render_as11_40_5927</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td><td align="center"><img src="docs/images/tests/denoise_test.png" alt="render_denoise" width="240"><br><code>render_denoise</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td><td align="center"><img src="docs/images/tests/denoise_test.png" alt="render_denoise" width="240"><br><code>render_denoise</code></td><td align="center"><img src="docs/images/tests/layers_test.png" alt="render_layers" width="240"><br><code>render_layers</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -952,8 +968,12 @@ gathers from, and a lathe root finder that stops early.
 2026-alpha-0.25 filters checker and image textures over each ray's footprint, with mipmaps, so they
 no longer alias in the distance, and checks each change's ray counts against the last release's.
 2026-alpha-0.26 adds motion blur (a moving camera, and objects that move and turn over the shutter)
-and OpenEXR output with albedo, normal and depth layers.
-Next, 0.27 to 0.34 take up the rest of the plan, two items a release, with 0.27.1 adding tile time limits and a heartbeat so a hung engine can't stall a render; see the [roadmap](docs/roadmap.md).
+and OpenEXR output with albedo, normal and depth layers. 2026-alpha-0.27 adds a denoiser and
+checkpoints that let a long render survive a crash, and 0.27.1 heartbeats and tile time limits so a
+hung engine can't stall a render. 2026-alpha-0.28 adds layered materials (clear coat, sheen and
+thin-film iridescence) and glTF models in their own materials (metallic-roughness, normal maps and
+emission). Next, 0.29 to 0.34 take up the rest of the plan, two items a release; see the
+[roadmap](docs/roadmap.md).
 
 ## Changelog
 

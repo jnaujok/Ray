@@ -92,8 +92,8 @@ BOOL CCombineTexture::FromJson( const IASLib::CJsonNode &oNode )
 
     const IASLib::CJsonNode *pTextures = oNode.get( "textures" );
 
-    if ( ! pTextures || ! pTextures->isArray() || pTextures->size() < 2 )
-        return RayJson::Fail( "textures must be an array of two or more textures" );
+    if ( ! pTextures || ! pTextures->isArray() || pTextures->size() < 1 )
+        return RayJson::Fail( "textures must be an array of one or more textures" );
     m_apTextures.clear();
     for ( int nIndex = 0; nIndex < (int)pTextures->size(); nIndex++ )
     {

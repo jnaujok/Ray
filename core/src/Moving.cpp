@@ -411,11 +411,11 @@ BOOL CMoving::SurfaceColor( CVector &oPoint, CColor &oColor )
     return pObject ? pObject->SurfaceColor( oPoint, oColor ) : FALSE;
 }
 
-BOOL CMoving::SurfaceImageColor( CVector &oPoint, CColor &oColor )
+BOOL CMoving::SurfaceImage( CVector &oPoint, int nMap, CColor &oColor )
 {
     CObjects *pObject = Current();
 
-    return pObject ? pObject->SurfaceImageColor( oPoint, oColor ) : FALSE;
+    return pObject ? pObject->SurfaceImage( oPoint, nMap, oColor ) : FALSE;
 }
 
 CVector CMoving::TextureSpace( const CVector &oPoint ) const
