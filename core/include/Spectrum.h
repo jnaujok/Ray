@@ -27,6 +27,8 @@
 
 #include "Globals.h"
 
+#include <string>
+
 namespace RaySpectrum
 {
         // The range traced, in nanometers.
@@ -47,6 +49,55 @@ namespace RaySpectrum
         /// The wavelength (in nanometers) part nPart of a split takes at
         /// nWhere (0 up to 1), and its weights.
     void        PartWeights( int nPart, FLT nWhere, FLT &nNanometers, FLT anRGB[ 3 ] );
+
+        // Light spectra (a light's or a glow's "spectrum"). Colors are
+        // white-balanced to CIE D65: a light of that spectrum is white, and
+        // what any other gives is its spectrum's color under that balance
+        // (each of red, green and blue as the spectrum's share over D65's),
+        // scaled so its luminance is 1, so a spectrum changes a light's
+        // color, never its brightness.
+    enum ELight { LIGHT_D65 = 0, LIGHT_E, LIGHT_A, LIGHT_BLACKBODY, LIGHT_CANDLE, LIGHT_TUNGSTEN, LIGHT_PHOTOFLOOD,
+                  LIGHT_FLASH, LIGHT_SODIUM_LOW, LIGHT_SODIUM_HIGH, LIGHT_MERCURY, LIGHT_FLUORESCENT, LIGHT_LED,
+                  LIGHT_NEON, LIGHT_ARGON_MERCURY, LIGHT_COUNT };
+        /// A light spectrum's name in scene files ("d65", "tungsten", ...)
+        /// and what it is.
+    const char *LightName( int nLight );
+    const char *LightNote( int nLight );
+        /// The light spectrum of that name, or -1.
+    int         LightByName( const std::string &strName );
+        /// A light spectrum's relative power at a wavelength; nKelvin is
+        /// the temperature of LIGHT_BLACKBODY.
+    FLT         LightPower( int nLight, FLT nKelvin, FLT nNanometers );
+        /// A black body's relative power at a wavelength (Planck's law).
+    FLT         Blackbody( FLT nKelvin, FLT nNanometers );
+        /// CIE D65 at a wavelength, scaled so its average over the range is
+        /// 1 (the CIE's table, 10 nm apart, between its rows in a line).
+    FLT         D65( FLT nNanometers );
+        /// The linear color of a light spectrum, white-balanced to D65 and
+        /// scaled to luminance 1.
+    void        LightColor( int nLight, FLT nKelvin, FLT anRGB[ 3 ] );
+
+        // RGB to spectrum: a color (r, g, b) stands for the spectrum
+        // D65(l) * ( r B0(l) + g B1(l) + b B2(l) ), from three smooth bands
+        // (blue, green and red, adding up to 1 at every wavelength) mixed so
+        // that the spectrum seen again gives exactly (r, g, b) back. White
+        // is D65 itself, and the step from color to spectrum and back is
+        // linear, so a filter's effect on any color is a 3 by 3 matrix:
+        // what the camera's "matrix" mode uses, and what its "spectral" mode
+        // gets on average.
+        /// The bands at a wavelength (B0, B1 and B2).
+    void        Basis( FLT nNanometers, FLT anBasis[ 3 ] );
+        /// What a wavelength of that spectrum adds to each of red, green and
+        /// blue, before multiplying by its power: the weights over D65's
+        /// average weighted power (so with Basis, a color comes back as
+        /// itself on average over the range).
+    void        BalancedWeights( FLT nNanometers, FLT anRGB[ 3 ] );
+        /// The luminance of a linear color.
+    inline FLT  Luminance( FLT nR, FLT nG, FLT nB ) { return ( 0.2126 * nR ) + ( 0.7152 * nG ) + ( 0.0722 * nB ); }
+        /// How many steps the range is summed in, and the wavelength of the
+        /// middle of one.
+    const int   STEPS = 680;
+    inline FLT  StepWavelength( int nStep ) { return SHORTEST + ( ( ( (FLT)nStep + 0.5 ) / (FLT)STEPS ) * ( LONGEST - SHORTEST ) ); }
 }
 
 #endif // __SPECTRUM_H__

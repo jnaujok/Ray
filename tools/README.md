@@ -111,8 +111,9 @@ attachments (from the attachment table): the Speed Panchro behind the 2× anamor
 x-z section (`section: "x"`), and the Planar f/0.7 behind the Kollmorgen adapter, and the 4 × 5
 view camera's Protar 200 mm focused at 1.9 m with fans from a table below it
 (`zeiss-protar-200mm-view.ray` square to the film, `zeiss-protar-200mm-tilt.ray` tilted 18.5°
-forward; drawn mirrored top to bottom so the table comes out below the lens). Only the Python
-standard library is needed.
+forward; drawn mirrored top to bottom so the table comes out below the lens), and the Speed
+Panchro with a 3 mm N-BK7 filter plate behind it (`speed-panchro-50mm-rear-filter.ray`,
+`rearFilter`). Only the Python standard library is needed.
 
 ## `make_lm5_eagle.py`
 
@@ -316,6 +317,22 @@ same shots without the movements (the second aimed up at the tower instead), for
 
 ```sh
 tools/make_historic_scenes.py
+```
+
+## `make_filter_scenes.py`
+
+Writes the filter tests at 240×160 (2026-alpha-0.29.5): `scenes/filters_test.ray` (a farm on
+Panatomic-X black-and-white film through a Wratten 25 red filter), `scenes/lamps_test.ray` (a
+night street lit by lamps of six spectra and two neon sign tubes, through a star filter) and
+`scenes/spectral_test.ray` (a color-uncorrected single lens through a blue gelatin behind it,
+traced wavelength by wavelength). `--size W H` writes them larger, and `--gallery` also writes
+the gallery's comparisons beside them: the farm through no filter and the 8, 58 and 47
+(`bw_*`), a still life under tungsten lamps without and with an 80A and balanced for tungsten
+(`tungsten_*`), the lamps through no filter and a diffusion filter (`lamps_*`), and the single
+lens through no filter and a green one (`spectral_*`). It needs only Python 3:
+
+```sh
+tools/make_filter_scenes.py
 ```
 
 ## `publish_gallery_web.sh`

@@ -43,6 +43,32 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.5 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.5) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.5/CHANGELOG.md)
+
+The spectral path and filters. Lights, glowing surfaces and neon tubes take a spectrum (daylight, tungsten, sodium, mercury, fluorescent, LED, neon and more), and the camera a white balance. Every color stands for a spectrum, so the camera's filters act as real ones: 63 Wratten and Schott filters modeled from their published edges, neutral density, color conversion and curves of your own, each with its filter factor, which the camera opens up for. A filter can go behind the lens, traced as a plate that moves the focus; star and diffusion filters spread the light. In the spectral mode every camera ray goes as four single wavelengths. No existing image changed. No torture render: sample scenes and a cross-section.
+
+<img src="../images/historic/filters-bw.jpg" width="720" alt="Filters on black-and-white film">
+
+**Filters on black-and-white film.** A farm on Panatomic-X through no filter, a yellow 8, a red 25 and a blue 47, each opened up by its filter factor: the red darkens the sky and lightens the red barn, the blue lightens the sky and blackens the barn.
+
+<img src="../images/historic/filters-tungsten.jpg" width="720" alt="Tungsten light">
+
+**Tungsten light.** A still life under studio tungsten lamps: orange on daylight film, about daylight through an 80A blue conversion filter, and neutral balanced for tungsten.
+
+<img src="../images/historic/filters-lamps.jpg" width="720" alt="Lamps, a star and a mist">
+
+**Lamps, a star and a mist.** Sodium, mercury, fluorescent, LED and tungsten lamps under neon and argon-mercury tubes: through no filter, a six-point star filter whose streaks fan into color, and a diffusion filter.
+
+<img src="../images/historic/filters-spectral.jpg" width="720" alt="Chemical focus">
+
+**Chemical focus.** A single uncorrected lens focused in yellow light, traced wavelength by wavelength: in white light the colors fringe, through a green gelatin behind the lens the chart is sharpest, through a blue one it goes soft.
+
+<img src="../images/historic/cutaways-rear-filter.jpg" width="720" alt="A filter behind the lens">
+
+**A filter behind the lens.** The Speed Panchro with a 3 mm glass filter behind its rear element, traced as part of the lens: the focus, and the film, move back about a millimeter.
+
 ### alpha 0.29.4 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.4) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.4/CHANGELOG.md)
@@ -879,7 +905,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.5–0.29.8 | More historic optics: spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
+| alpha 0.29.6–0.29.8 | More historic optics: emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes, and the polarizer; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

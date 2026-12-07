@@ -97,6 +97,11 @@ class CLensElements : public CObjects
         FLT                     m_nFocusDistance;
         std::vector<FLT>        m_anObjectPoints;   // y, z of each
         FLT                     m_nPivotZ;          // the stop, where the lens turns (set by Build)
+            // A filter behind the lens (a camera's rear filter): its
+            // thickness (mm; 0 none), gap behind the rear element and glass.
+        FLT                     m_nPlateThickness;
+        FLT                     m_nPlateGap;
+        std::string             m_strPlateGlass;
 
             // The generated parts, in order: elements, stop, barrel, rays.
         std::vector<CObjects *> m_apParts;

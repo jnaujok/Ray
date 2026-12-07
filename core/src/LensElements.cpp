@@ -85,6 +85,8 @@ CLensElements::CLensElements( void ) :
     m_nTilt( 0.0 ),
     m_nFocusDistance( 0.0 ),
     m_nPivotZ( 0.0 ),
+    m_nPlateThickness( 0.0 ),
+    m_nPlateGap( 1.0 ),
     m_nElements( 0 ),
     m_nRayCount( 0 ),
     m_bHasBounds( FALSE ),
@@ -166,6 +168,8 @@ BOOL CLensElements::Build( std::string &strError )
         oLens.SetSensorWidth( m_nSensorWidth );
     oLens.SetBlades( m_nBlades, m_nBladeRounding, m_nBladeRotation );
     oLens.SetFocusDistance( ( m_nFocusDistance > 0.0 ) ? m_nFocusDistance / oLens.GetMillimetersPerUnit() : 1e9 );
+    if ( m_nPlateThickness > 0.0 )
+        oLens.SetRearPlate( m_nPlateThickness, m_nPlateGap, m_strPlateGlass );
     if ( m_nTilt != 0.0 )
     {
         CLens::SMovements oMovements;
@@ -793,6 +797,15 @@ void CLensElements::ToJson( IASLib::CObjectNode &oNode )
         oNode.put( "section", "x" );
     if ( m_nTilt != 0.0 )
         RayJson::PutNumber( oNode, "tilt", m_nTilt );
+    if ( m_nPlateThickness > 0.0 )
+    {
+        IASLib::CObjectNode *pPlate = oNode.putObject( "rearFilter" );
+
+        RayJson::PutNumber( *pPlate, "thickness", m_nPlateThickness );
+        RayJson::PutNumber( *pPlate, "gap", m_nPlateGap );
+        if ( ! m_strPlateGlass.empty() )
+            pPlate->put( "glass", m_strPlateGlass.c_str() );
+    }
     if ( m_nFocusDistance > 0.0 )
         RayJson::PutNumber( oNode, "focusDistance", m_nFocusDistance );
     if ( ! m_anObjectPoints.empty() )
@@ -814,7 +827,7 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "prescription", "fNumber", "scale", "position", "rotation", "cutaway", "barrel",
                                               "fans", "rays", "fields", "tubeRadius", "fanOpacity", "lead", "sensorWidth", "blades",
                                               "bladeRounding", "bladeRotation", "film", "attachment", "attachmentGap", "section",
-                                              "tilt", "focusDistance", "objectPoints", NULL };
+                                              "tilt", "focusDistance", "objectPoints", "rearFilter", NULL };
     std::string              strSection = "y";
 
     Clear();
@@ -845,6 +858,27 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
     m_nTilt = 0.0;
     m_nFocusDistance = 0.0;
     m_anObjectPoints.clear();
+    m_nPlateThickness = 0.0;
+    m_nPlateGap = 1.0;
+    m_strPlateGlass.clear();
+
+    const IASLib::CJsonNode *pPlate = oNode.get( "rearFilter" );
+
+    if ( pPlate )
+    {
+        static const char *const astrPlate[] = { "thickness", "gap", "glass", NULL };
+        RayJson::CWhere          oWhere( "rearFilter" );
+
+        if ( ! RayJson::OnlyFields( *pPlate, astrPlate ) ||
+             ! RayJson::GetNumber( *pPlate, "thickness", m_nPlateThickness, TRUE ) ||
+             ! RayJson::GetNumber( *pPlate, "gap", m_nPlateGap, FALSE ) ||
+             ! RayJson::GetString( *pPlate, "glass", m_strPlateGlass, FALSE ) )
+            return FALSE;
+        if ( ! ( m_nPlateThickness > 0.0 && m_nPlateThickness <= 20.0 ) || ! ( m_nPlateGap >= 0.0 ) )
+            return RayJson::Fail( "a rear filter needs a thickness from 0 to 20 mm and a gap of 0 or more" );
+        if ( ! m_strPlateGlass.empty() && CLens::GlassByName( m_strPlateGlass ) == CLens::GLASS_NONE )
+            return RayJson::Fail( "unknown glass \"" + m_strPlateGlass + "\"" );
+    }
     if ( ! RayJson::GetNumber( oNode, "tilt", m_nTilt, FALSE ) ||
          ! RayJson::GetNumber( oNode, "focusDistance", m_nFocusDistance, FALSE ) )
         return FALSE;

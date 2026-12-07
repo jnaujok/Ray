@@ -16,6 +16,11 @@
 *                   lights: a color, or a texture read at that point in  *
 *                   the scene (a solid texture: marble, noise, cells,    *
 *                   caustics), so what light arrives depends on where.   *
+*   "spectrum"      the light's spectrum (see Spectrum.h: "tungsten",     *
+*                   "sodium-low", "neon", "blackbody" with "kelvin", ...): *
+*                   its color, white-balanced to D65 daylight, multiplies *
+*                   the light's own, with its luminance kept, so a        *
+*                   "tungsten" lamp of "color" white glows warm.         *
 *   "intensity"     a number the light is multiplied by there (default   *
 *                   1): a number, or a texture read the same way.        *
 *   "filter"        an image or pattern the light shines through, like a *
@@ -77,6 +82,11 @@ class CLight : public CObjects
             // given (a constant, or a texture read at that point).
         CColorMap       m_oTint;
         CScalarMap      m_nIntensity;
+            // The light's spectrum (RaySpectrum::ELight, or -1: its color
+            // alone), and the color it multiplies the light by.
+        int             m_nSpectrum = -1;
+        FLT             m_nKelvin = 0.0;
+        CColor          m_oSpectrum = CColor( 1.0, 1.0, 1.0 );
 
             // The beam's brightness at nCos (the cosine of the angle from the
             // axis), in a cone of nAngle degrees whose edge fades over the

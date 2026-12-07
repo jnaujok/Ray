@@ -40,6 +40,11 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     CCamera        &oCamera = oScene.GetCamera();
     CPixelSampler  &oSampler = oCamera.GetSampler();
     int             nChannels = oCamera.GetChannels();
+        // The camera's filters: a matrix every sample's color goes through,
+        // or (spectral) every camera ray traced as single wavelengths.
+    const CFilters &oFilters = oCamera.GetFilters();
+    BOOL            bFilterSpectral = oFilters.IsSpectral();
+    BOOL            bFilterColor = oFilters.ChangesColor();
     CRay            oRay;
     long long       nRays = 0;
     CRayCounts      oBefore( oScene.GetRayCounts() );
@@ -66,7 +71,7 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     {
             // With channels apart, the sampler's own ray is only where the
             // sample falls; it needn't go through the lens.
-        oCamera.SetAimOnly( nChannels > 1 ? TRUE : FALSE );
+        oCamera.SetAimOnly( ( nChannels > 1 || bFilterSpectral ) ? TRUE : FALSE );
 
             // The sampler's ray is made at the shutter's opening; once it
             // says which sample it is, the sample's time is known, and the
@@ -92,7 +97,40 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
             // The sample's passes come from the first ray traced for it.
         if ( bPasses )
             RayPasses::Arm( &oPass );
-        if ( nChannels == 1 )
+        if ( bFilterSpectral )
+        {
+                // Through the filters wavelength by wavelength: four single
+                // wavelengths, one from each quarter of the range, each
+                // seeing its share of the spectrum the color it meets stands
+                // for, through the filters (see Filters.h).
+            FLT anSum[ 3 ] = { 0.0, 0.0, 0.0 };
+            FLT nWhere = oRay.WavelengthOffset();
+
+            for ( int nPart = 0; nPart < RaySpectrum::PARTS; nPart++ )
+            {
+                FLT     nNanometers = RaySpectrum::PartWavelength( nPart, nWhere );
+                FLT     anFactor[ 3 ];
+                FLT     anBasis[ 3 ];
+                int     nChannel = CLens::WavelengthChannel( nNanometers );
+                CRay    oChannelRay;
+                CColor  oSeen;
+
+                oFilters.SpectralFactors( nNanometers, anFactor, anBasis );
+                oChannelRay.CreateRayAt( oScene, oRay.GetImageX(), oRay.GetImageY(), oRay.GetPixelX(), oRay.GetPixelY(), 1.0, nChannel );
+                oChannelRay.CopySampleIndex( oRay );
+                oScene.TraceRay( oChannelRay, oSeen, NULL, CRayCounts::CAMERA );
+                RayPasses::Arm( NULL );
+
+                FLT nPower = ( ( anBasis[ 0 ] * oSeen.GetR() ) + ( anBasis[ 1 ] * oSeen.GetG() ) + ( anBasis[ 2 ] * oSeen.GetB() ) ) *
+                             oChannelRay.GetWeight();
+
+                for ( int nIndex = 0; nIndex < 3; nIndex++ )
+                    anSum[ nIndex ] += anFactor[ nIndex ] * nPower;
+                nRays++;
+            }
+            oColor.Set( anSum[ 0 ] / RaySpectrum::PARTS, anSum[ 1 ] / RaySpectrum::PARTS, anSum[ 2 ] / RaySpectrum::PARTS );
+        }
+        else if ( nChannels == 1 )
         {
             oScene.TraceRay( oRay, oColor, NULL, CRayCounts::CAMERA );
             RayPasses::Arm( NULL );
@@ -176,6 +214,8 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
                 }
             }
         }
+        if ( bFilterColor && ! bFilterSpectral )
+            oColor = oFilters.Filter( oColor );
         if ( oCamera.GetClamp() > 0.0 )
             oColor = oCamera.ClampSample( oColor );
         oSampler.PutSample( *this, oRay.GetPixelX(), oRay.GetPixelY(), oColor );

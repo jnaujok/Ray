@@ -24,6 +24,11 @@
 *   glass tube is brightest down the middle, where a ray passes through  *
 *   the most of it.                                                      *
 *                                                                        *
+*   "spectrum" (and "kelvin" for "blackbody"; see Spectrum.h) colors the *
+*   glow as a lamp's: its color, white-balanced to D65, multiplies the   *
+*   glow's, so a white tube of "spectrum": "neon" glows neon's red-orange *
+*   and one of "argon-mercury" its blue.                                 *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 
@@ -37,6 +42,9 @@ class CGlowMaterial : public CMaterial
 {
     protected:
         CColorMap           m_oColor;
+        int                 m_nSpectrum = -1;   // RaySpectrum::ELight, or -1
+        FLT                 m_nKelvin = 0.0;
+        CColor              m_oSpectrum = CColor( 1.0, 1.0, 1.0 );
         CScalarMap          m_nIntensity;
         int                 m_nSamples;
         FLT                 m_nEdge;
@@ -52,7 +60,18 @@ class CGlowMaterial : public CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
         virtual BOOL        Glows( void ) { return TRUE; }
-        virtual CColor      GlowEstimate( void ) { CColor oColor( m_oColor.Get() ); return oColor * m_nIntensity.Get(); }
+        virtual CColor      GlowEstimate( void )
+                            {
+                                CColor oColor( m_oColor.Get() );
+
+                                return CColor( oColor.GetR() * m_oSpectrum.GetR(), oColor.GetG() * m_oSpectrum.GetG(),
+                                               oColor.GetB() * m_oSpectrum.GetB() ) * m_nIntensity.Get();
+                            }
+            /// The glow's spectrum (see Filters::ReadSpectrum).
+        void                SetSpectrum( int nLight, FLT nKelvin, const CColor &oColor )
+                            { m_nSpectrum = nLight; m_nKelvin = nKelvin; m_oSpectrum = oColor; }
+        int                 GetSpectrum( void ) const { return m_nSpectrum; }
+        FLT                 GetKelvin( void ) const { return m_nKelvin; }
         virtual int         LightSamples( void ) { return m_nSamples; }
 
         void                SetIntensity( FLT nIntensity ) { m_nIntensity = nIntensity; }

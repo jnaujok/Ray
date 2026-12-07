@@ -137,6 +137,7 @@ set(RAY_CORE_SOURCES
     core/src/Sphere.cpp
     core/src/SphereLight.cpp
     core/src/Spectrum.cpp
+    core/src/Filters.cpp
     core/src/SpotLight.cpp
     core/src/DirectionalLight.cpp
     core/src/Environment.cpp
