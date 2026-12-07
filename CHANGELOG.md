@@ -10,6 +10,101 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.5] - 2026-12-07
+
+The spectral path and filters. Lights, glowing surfaces and neon tubes can take a spectrum, and
+the camera a white balance. Every scene color now stands for a spectrum (D65 daylight times a mix
+of three smooth bands that is seen as that color again), so the camera's filters act as real ones:
+Kodak Wratten gelatins and Schott colored glasses modeled from their published edges, neutral
+density, color conversion and light balancing, and curves of your own, each with its filter
+factor, which the camera opens up for. In the `matrix` mode the filters make one 3 × 3 matrix,
+which costs nothing; in the `spectral` mode every camera ray is traced as four single wavelengths,
+so through a chromatic lens a filter also picks out its own wavelengths' focus. A filter can go
+behind the lens, traced as a plate that moves the focus back, and star and diffusion filters
+spread the light. No existing scene or reference render changes. As for every 0.29.x release,
+there is no full-size torture render: the release shows sample scenes and a cross-section.
+
+![Filters on black-and-white film](docs/images/historic/filters-bw.jpg)
+
+A farm under a deep blue sky on Kodak Panatomic-X, through no filter, a Wratten 8 yellow, a 25
+red and a 47 blue, each opened up by its filter factor (Ray rates them at 1.6, 6.3 and 4.4;
+Kodak's are 2, 8 and 6). The red filter darkens the sky so the clouds stand out and turns the red
+barn pale and the green trees dark; the blue one does the opposite (960×640 each, 64 rays a
+pixel).
+
+![Tungsten light, an 80A and a white balance](docs/images/historic/filters-tungsten.jpg)
+
+A still life lit only by studio tungsten lamps (3200 K): seen as daylight film sees it (left), it
+is orange; through a Wratten 80A blue conversion filter (middle) it comes out about as 5500 K
+light would, still a little warm; balanced for tungsten (right) the gray card is gray.
+
+![Lamps of different spectra, star and diffusion filters](docs/images/historic/filters-lamps.jpg)
+
+A street at night lit by low- and high-pressure sodium, mercury, fluorescent, LED and tungsten
+lamps, under a neon and an argon-mercury sign tube: through no filter, a six-point star filter
+(red reaches farther than blue, so the streaks' tips fan into color) and a diffusion filter
+(960×640 each, 64 rays a pixel, about 2,400 CPU-seconds each).
+
+![A blue filter behind a chromatic lens](docs/images/historic/filters-spectral.jpg)
+
+A single plano-convex crown-glass element, uncorrected for color, at about f/8 on a frame 9 mm
+wide, focused on the chart in the yellow light the eye focuses by, every camera ray traced as
+single wavelengths: in white light (left) the colors focus apart and fringe; through a green
+gelatin behind the lens (middle) the chart is sharpest; through a blue one (right), only blue light
+reaches the film, focused short of the chart, and it goes soft, as early photographers' "chemical
+focus" did (960×640 each, 64 rays a pixel, spectral, about 680 CPU-seconds each).
+
+![A filter behind the lens in cross-section](docs/images/historic/cutaways-rear-filter.jpg)
+
+The Speed Panchro 50 mm with a 3 mm N-BK7 filter 2 mm behind its rear element, traced as part of
+the lens: the plate moves the focus back about a millimeter, and the film with it.
+
+### Added
+
+- **Light spectra** (a light's, a `glow` material's or a `neon`'s `spectrum`, with `kelvin` for
+  `"blackbody"`): `d65`, `e`, `a`, `blackbody`, `candle`, `tungsten`, `photoflood`, `flash`,
+  `sodium-low`, `sodium-high`, `mercury`, `fluorescent`, `led`, `neon` and `argon-mercury`
+  (`core/src/Spectrum.cpp`, with CIE D65's table, Planck's law, and lines from NIST with rough
+  strengths). A spectrum gives its light a color, white-balanced to D65 and scaled to the same
+  luminance, which multiplies the light's own; the light itself is not traced spectrally.
+- **RGB-to-spectrum upsampling** (`RaySpectrum::Basis`): a color stands for D65 times a mix of
+  three smooth bands, chosen so it is seen as the same color again; the step there and back is
+  linear and exact, so with no filter nothing changes.
+- **Camera filters** (the camera's `filters`, `core/src/Filters.cpp`): 39 Wratten gelatins
+  (yellows, oranges, reds, the tricolor blues and greens, the 80, 81, 82 and 85 conversion and
+  light-balancing series), 24 Schott colored glasses (GG, OG, RG, BG, VG9, KG3), `nd` (a `density`,
+  or `nd-0.9`), `conversion` (a `mired` shift) and `custom` (a `transmission` curve). The
+  built-in curves are modeled from each filter's published 50% points and peak transmission, not
+  measured; a conversion filter is the ratio of two black bodies a mired shift apart.
+- **Filter factors**: 1 over the share of white daylight the filters pass as panchromatic film
+  sees it (a fifth by red, two fifths each by green and blue), printed by `raythrower`; the
+  camera opens up by it unless its `filterCompensation` is `false`.
+- **The camera's `spectrum`**: `"matrix"` (the default; the filters as one 3 × 3 matrix on every
+  sample) or `"spectral"` (every camera ray traced as four single wavelengths, each passed by the
+  filters in its own share; the same image on average, four rays a sample).
+- **A white balance** (the camera's `whiteBalance`: a light spectrum's name or a temperature in
+  kelvin): that light comes out white.
+- **A filter behind the lens** (a color filter's `"position": "rear"`, with `thickness`, `glass`
+  and `gap`): a gelatin (0.1 mm of index 1.53) or a glass plate added to the lens as its last two
+  surfaces (`CLens::SetRearPlate`), so it moves the focus back by about a third of its thickness;
+  `lensElements` draws one (`rearFilter`).
+- **Star and diffusion filters** (`"star"`: `points`, `length`, `strength`, `threshold`, `angle`;
+  `"diffusion"`: `strength`, `radius`, `threshold`), applied by the master to the whole image
+  before the camera's bloom, so engines and threads agree.
+- **The filter tests** (`filters_test.ray`, `lamps_test.ray` and `spectral_test.ray`, written by
+  `tools/make_filter_scenes.py`, which writes the gallery's comparisons with `--gallery`), with
+  `render_*`, `network_*` and `roundtrip_*` tests, reference renders and README previews; the
+  rear filter's cross-section in `scenes/cutaways/`; unit tests of the upsampling, the light
+  spectra, the filters and their factors, the 80A's conversion, the white balance, the spectral
+  mode against the matrix, the star filter, the rear plate's focus shift and the new fields.
+
+### Changed
+
+- `CTileTracer` passes every sample through the camera's filters (none unless given), and in the
+  spectral mode traces each camera ray as four wavelengths; `CLight::ShadeAt` and the `glow`
+  material multiply by their spectrum's color when they have one. A scene without the new fields
+  renders byte for byte as before.
+
 ## [2026-alpha-0.29.4] - 2026-12-07
 
 Camera bodies and movements. A lens can move as on a view camera: its front standard raised,

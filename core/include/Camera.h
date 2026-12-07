@@ -17,6 +17,7 @@
 #include "ColorModel.h"
 #include "Bloom.h"
 #include "Denoise.h"
+#include "Filters.h"
 #include "Lens.h"
 
 #include <memory>
@@ -64,6 +65,9 @@ class CCamera : public CObjects
             // The denoiser, run once the image is traced (off unless
             // "denoise" is given).
         CDenoise                        m_oDenoise;
+            // The filters and white balance (see Filters.h; none unless
+            // given).
+        CFilters                        m_oFilters;
             // How light splits into colors in dispersive glass and a
             // chromatic lens: into red, green and blue, or into single
             // wavelengths (see Spectrum.h).
@@ -195,6 +199,9 @@ class CCamera : public CObjects
             // The denoiser ("denoise" in JSON; see Denoise.h): off by default.
         const CDenoise &GetDenoise( void ) const { return m_oDenoise; }
         void        SetDenoise( const CDenoise &oDenoise ) { m_oDenoise = oDenoise; }
+            // The filters ("filters", "spectrum", "whiteBalance" and
+            // "filterCompensation" in JSON; see Filters.h): none by default.
+        const CFilters &GetFilters( void ) const { return m_oFilters; }
         void        SetClamp( FLT nClamp ) { m_nClamp = nClamp; }
             // Whether dispersion is traced wavelength by wavelength
             // ("dispersion": "spectral") rather than in red, green and blue.

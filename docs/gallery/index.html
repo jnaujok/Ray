@@ -192,6 +192,20 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.5", date: "2026-12-07",
+    summary: "The spectral path and filters. Lights, glowing surfaces and neon tubes take a spectrum (daylight, tungsten, sodium, mercury, fluorescent, LED, neon and more), and the camera a white balance. Every color stands for a spectrum, so the camera's filters act as real ones: 63 Wratten and Schott filters modeled from their published edges, neutral density, color conversion and curves of your own, each with its filter factor, which the camera opens up for. A filter can go behind the lens, traced as a plate that moves the focus; star and diffusion filters spread the light. In the spectral mode every camera ray goes as four single wavelengths. No existing image changed. No torture render: sample scenes and a cross-section.",
+    shots: [
+      { src: "../images/historic/filters-bw.jpg", wide: true, title: "Filters on black-and-white film",
+        cap: "A farm on Panatomic-X through no filter, a yellow 8, a red 25 and a blue 47, each opened up by its filter factor: the red darkens the sky and lightens the red barn, the blue lightens the sky and blackens the barn." },
+      { src: "../images/historic/filters-tungsten.jpg", wide: true, title: "Tungsten light",
+        cap: "A still life under studio tungsten lamps: orange on daylight film, about daylight through an 80A blue conversion filter, and neutral balanced for tungsten." },
+      { src: "../images/historic/filters-lamps.jpg", wide: true, title: "Lamps, a star and a mist",
+        cap: "Sodium, mercury, fluorescent, LED and tungsten lamps under neon and argon-mercury tubes: through no filter, a six-point star filter whose streaks fan into color, and a diffusion filter." },
+      { src: "../images/historic/filters-spectral.jpg", wide: true, title: "Chemical focus",
+        cap: "A single uncorrected lens focused in yellow light, traced wavelength by wavelength: in white light the colors fringe, through a green gelatin behind the lens the chart is sharpest, through a blue one it goes soft." },
+      { src: "../images/historic/cutaways-rear-filter.jpg", wide: true, title: "A filter behind the lens",
+        cap: "The Speed Panchro with a 3 mm glass filter behind its rear element, traced as part of the lens: the focus, and the film, move back about a millimeter." },
+    ] },
   { v: "2026-alpha-0.29.4", date: "2026-12-07",
     summary: "Camera bodies and movements. A lens can move as on a view camera: its front raised, shifted, tilted and swung, its back tilted and swung, its bellows drawn out past infinity focus, onto film that can be curved. Seven historic bodies join the Hasselblads, among them the Mitchell BNC cut back for Barry Lyndon's Planar f/0.7 and the Giroux daguerreotype camera, whose pictures are mirror images. Film can be exposed at the lens's working stop, its T-stop times the bellows factor. No existing image changed. No torture render: sample scenes and a cross-section of the view camera.",
     shots: [
@@ -652,7 +666,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.5–0.29.8", what: "More historic optics: spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8)", state: "Planned" },
+  { v: "0.29.6–0.29.8", what: "More historic optics: emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes, and the polarizer; then a spring-grid cloth object (0.29.8)", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

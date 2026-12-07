@@ -754,6 +754,26 @@ void CLens::Combine( void )
         }
     }
     m_aoSurfaces.insert( m_aoSurfaces.end(), m_aoPrime.begin(), m_aoPrime.end() );
+    m_nPlateSurfaces = 0;
+    if ( m_nPlateThickness > 0.0 && ! m_aoSurfaces.empty() )
+    {
+            // The rear filter: its glass, then air again. Prepare sizes it.
+        SSurface    oPlate = SSurface();
+        int         nGlass = m_strPlateGlass.empty() ? (int)GLASS_NONE : GlassByName( m_strPlateGlass );
+
+        m_aoSurfaces.back().nThickness = m_nPlateGap;
+        oPlate.nRadius = 0.0;
+        oPlate.nThickness = m_nPlateThickness;
+        oPlate.nGlass = nGlass;
+        oPlate.nIor = ( nGlass != GLASS_NONE ) ? SellmeierIndex( nGlass, WAVELENGTH_D ) : 1.53;
+        oPlate.nAperture = m_aoSurfaces.back().nAperture;
+        m_aoSurfaces.push_back( oPlate );
+        oPlate.nThickness = 0.0;
+        oPlate.nGlass = GLASS_NONE;
+        oPlate.nIor = 1.0;
+        m_aoSurfaces.push_back( oPlate );
+        m_nPlateSurfaces = 2;
+    }
     m_bAnamorphic = FALSE;
     for ( size_t nSurface = 0; nSurface < m_aoSurfaces.size(); nSurface++ )
     {
@@ -763,6 +783,18 @@ void CLens::Combine( void )
     m_bPrepared = FALSE;
     for ( int nChannel = 0; nChannel < 4; nChannel++ )
         m_anIorTable[ nChannel ].clear();
+}
+
+void CLens::SetRearPlate( FLT nThickness, FLT nGap, const std::string &strGlass )
+{
+    if ( nThickness < 0.0 )
+        nThickness = 0.0;
+    if ( nThickness == m_nPlateThickness && ( nThickness == 0.0 || ( nGap == m_nPlateGap && strGlass == m_strPlateGlass ) ) )
+        return;
+    m_nPlateThickness = nThickness;
+    m_nPlateGap = nGap;
+    m_strPlateGlass = strGlass;
+    Combine();
 }
 
 void CLens::PlaceVertices( void )
@@ -799,6 +831,9 @@ CLens::CLens( void ) :
     m_bExtension( FALSE ),
     m_nExtension( 0.0 ),
     m_nFilmRadius( 0.0 ),
+    m_nPlateThickness( 0.0 ),
+    m_nPlateGap( 1.0 ),
+    m_nPlateSurfaces( 0 ),
     m_bMoved( FALSE ),
     m_nPivotZ( 0.0 ),
     m_nFilmSpread( 0.0 ),
@@ -1520,6 +1555,15 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         return FALSE;
     }
 
+        // A rear filter must pass everything: wide open while the focal
+        // length is found, then sized below.
+    if ( m_nPlateSurfaces == 2 && m_aoSurfaces.size() >= 3 )
+    {
+        size_t nPlate = m_aoSurfaces.size() - 2;
+
+        m_aoSurfaces[ nPlate ].nAperture = m_aoSurfaces[ nPlate + 1 ].nAperture = 1.0e6;
+    }
+
         // Every index, worked out once.
     for ( int nChannel = 0; nChannel < 4; nChannel++ )
     {
@@ -1553,6 +1597,18 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
             return FALSE;
         }
         m_nFocalLength = -PARAXIAL_HEIGHT / ( anDirection[ 1 ] / anDirection[ 2 ] );
+    }
+
+        // A rear filter covers every ray from the rear element to the film's
+        // corners, the film taken as no nearer than half the focal length.
+    if ( m_nPlateSurfaces == 2 && m_aoSurfaces.size() >= 3 )
+    {
+        size_t  nPlate = m_aoSurfaces.size() - 2;
+        FLT     nRear = m_aoSurfaces[ nPlate - 1 ].nAperture;
+        FLT     nCover = nRear + ( ( m_nPlateGap + m_nPlateThickness ) * ( ( 0.62 * m_nSensorWidth ) + nRear ) /
+                                   ( 0.5 * ABS( m_nFocalLength ) ) ) + 0.5;
+
+        m_aoSurfaces[ nPlate ].nAperture = m_aoSurfaces[ nPlate + 1 ].nAperture = nCover;
     }
 
         // Wide open: the entrance pupil is the widest beam of parallel rays

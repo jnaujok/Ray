@@ -248,7 +248,9 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
     if ( oDenoise.IsOn() )
         oSettings.SetPasses( TRUE );
-    if ( ( oBloom.IsOn() || oDenoise.IsOn() ) && nWidth > 0 && nHeight > 0 )
+    const CFilters                  &oFilters = oScene.GetCamera().GetFilters();
+
+    if ( ( oBloom.IsOn() || oDenoise.IsOn() || oFilters.NeedsWholeImage() ) && nWidth > 0 && nHeight > 0 )
         anWhole.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
     if ( oDenoise.IsOn() && nWidth > 0 && nHeight > 0 )
         anPasses.assign( (size_t)nWidth * (size_t)nHeight * RayPasses::VALUES, 0.0 );
@@ -685,6 +687,9 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             // again.
         if ( oDenoise.IsOn() )
             oDenoise.Apply( anWhole, anPasses, nWidth, nHeight, oScene.GetCamera().GetExposure() );
+            // Filters over the lens spread the light first, then the lens
+            // and film's own glow.
+        oFilters.Apply( anWhole, nWidth, nHeight );
         if ( oBloom.IsOn() )
             oBloom.Apply( anWhole, nWidth, nHeight );
         for ( int nY = 0; nY < nHeight; nY++ )

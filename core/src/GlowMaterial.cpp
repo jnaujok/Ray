@@ -11,6 +11,7 @@
 #include "Vector.h"
 
 #include "GlowMaterial.h"
+#include "Filters.h"
 #include "SceneJson.h"
 
 #define MAXIMUM_GLOW_SAMPLES    256
@@ -31,6 +32,9 @@ CColor CGlowMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
     (void)oScene;
 
     CColor  oGlow( ColorAt( m_oColor, oIntersect, pIntersect ) );
+
+    if ( m_nSpectrum >= 0 )
+        oGlow = CColor( oGlow.GetR() * m_oSpectrum.GetR(), oGlow.GetG() * m_oSpectrum.GetG(), oGlow.GetB() * m_oSpectrum.GetB() );
     FLT     nIntensity = m_nIntensity.Get();
 
     if ( m_nIntensity.IsMapped() )
@@ -78,13 +82,16 @@ void CGlowMaterial::ToJson( IASLib::CObjectNode &oNode )
         oNode.put( "samples", m_nSamples );
     if ( m_nEdge > 0.0 )
         RayJson::PutNumber( oNode, "edge", m_nEdge );
+    CFilters::WriteSpectrum( oNode, m_nSpectrum, m_nKelvin );
 }
 
 BOOL CGlowMaterial::FromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrFields[] = { "influence", "texture", "color", "intensity", "samples", "edge", NULL };
+    static const char *const astrFields[] = { "influence", "texture", "color", "intensity", "samples", "edge", "spectrum",
+                                              "kelvin", NULL };
 
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
+         ! CFilters::ReadSpectrum( oNode, m_nSpectrum, m_nKelvin, m_oSpectrum ) ||
          ! m_oColor.Read( oNode, "color", FALSE ) ||
          ! m_nIntensity.Read( oNode, "intensity", FALSE ) ||
          ! RayJson::GetInt( oNode, "samples", m_nSamples, 0, MAXIMUM_GLOW_SAMPLES, FALSE ) ||

@@ -176,7 +176,12 @@ adds cloth (asked for on 2026-12-07).
   film, Leica M3, view cameras, the Giroux daguerreotype camera, an image orthicon studio
   camera), mirror-image direct positives, the large-format lenses, and exposure from the real
   T-stop and bellows factor. *M to L.*
-- **0.29.5: the spectral path and filters.** Light spectra, RGB-to-spectrum upsampling, and a
+- **0.29.5: the spectral path and filters** *(released 2026-12-07: light spectra for lights,
+  glows and neon tubes, a white balance, the matrix and spectral camera modes, 63 Wratten and
+  Schott filters modeled from their published edges, ND and conversion filters, filter factors, a rear
+  gelatin or glass traced as a plate in the lens, star and diffusion filters; a light's spectrum
+  gives it a color rather than being traced through the scene, which waits for spectral
+  shading; see `CHANGELOG.md`)*. Light spectra, RGB-to-spectrum upsampling, and a
   matrix mode (free) and a spectral mode for the camera; Wratten, Schott, ND and color-balancing
   filters with filter factors, a filter behind the lens traced as a plate, diffusion and star
   filters. *L.*

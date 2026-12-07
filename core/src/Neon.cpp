@@ -10,6 +10,7 @@
 
 #include "Neon.h"
 #include "GlowMaterial.h"
+#include "Filters.h"
 #include "SceneJson.h"
 
 DYNAMIC_IMPLEMENTS( CNeon, "neon" );
@@ -56,12 +57,13 @@ void CNeon::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( oNode, "intensity", m_pGlow->GetIntensity().Get() );
     oNode.put( "samples", m_pGlow->GetSamples() );
     RayJson::PutNumber( oNode, "edge", m_pGlow->GetEdge() );
+    CFilters::WriteSpectrum( oNode, m_pGlow->GetSpectrum(), m_pGlow->GetKelvin() );
 }
 
 BOOL CNeon::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "path", "smooth", "closed", "radius", "segments", "steps", "capped", "color",
-                                              "intensity", "samples", "edge", NULL };
+                                              "intensity", "samples", "edge", "spectrum", "kelvin", NULL };
     FLT     nIntensity = m_pGlow->GetIntensity().Get();
     int     nSamples = m_pGlow->GetSamples();
     FLT     nEdge = m_pGlow->GetEdge();
@@ -78,6 +80,15 @@ BOOL CNeon::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetInt( oNode, "samples", nSamples, 0, MAXIMUM_NEON_SAMPLES, FALSE ) ||
          ! RayJson::GetNumber( oNode, "edge", nEdge, FALSE ) )
         return FALSE;
+    {
+        int     nLight;
+        FLT     nKelvin;
+        CColor  oSpectrum;
+
+        if ( ! CFilters::ReadSpectrum( oNode, nLight, nKelvin, oSpectrum ) )
+            return FALSE;
+        m_pGlow->SetSpectrum( nLight, nKelvin, oSpectrum );
+    }
     if ( ! ( m_nRadius > 0.0 ) )
         return RayJson::Fail( "radius must be more than 0" );
     if ( ! ( nIntensity >= 0.0 && nIntensity <= 1.0e6 ) )

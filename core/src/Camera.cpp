@@ -52,6 +52,7 @@ CCamera::CCamera( const CCamera &oSource )
     m_nClamp = oSource.m_nClamp;
     m_oBloom = oSource.m_oBloom;
     m_oDenoise = oSource.m_oDenoise;
+    m_oFilters = oSource.m_oFilters;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -75,6 +76,7 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_nClamp = oSource.m_nClamp;
     m_oBloom = oSource.m_oBloom;
     m_oDenoise = oSource.m_oDenoise;
+    m_oFilters = oSource.m_oFilters;
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
@@ -343,8 +345,15 @@ void CCamera::CalcRotate( void )
     m_strLensError.clear();
     if ( m_pLens )
     {
-        CVector oToLookAt( m_oPointAt - m_oPosition );
+        CVector     oToLookAt( m_oPointAt - m_oPosition );
+        FLT         nThickness = 0.0, nGap = 0.0;
+        std::string strGlass;
 
+            // A filter behind the lens is a plate in the light's path.
+        if ( m_oFilters.GetRearPlate( nThickness, nGap, strGlass ) )
+            m_pLens->SetRearPlate( nThickness, nGap, strGlass );
+        else
+            m_pLens->SetRearPlate( 0.0, 0.0, "" );
         if ( m_pLens->Prepare( oToLookAt.Magnitude(), m_strLensError ) )
         {
                 // The body's shutter or mirror needs room behind the lens.
@@ -445,6 +454,7 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
         m_oDenoise.ToJson( *oNode.putObject( "denoise" ) );
     if ( m_bSpectral )
         oNode.put( "dispersion", "spectral" );
+    m_oFilters.ToJson( oNode );
     if ( m_bPanorama )
         oNode.put( "projection", "equirectangular" );
     if ( m_bMirror )
@@ -470,7 +480,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
                                               "body", "reseau", "projection", "bloom", "denoise", "move", "mirror",
-                                              "clearance", NULL };
+                                              "clearance", "filters", "spectrum", "whiteBalance", "filterCompensation", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -507,6 +517,8 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
             return FALSE;
     }
     m_oBloom = oBloom;
+    if ( ! m_oFilters.FromJson( oNode ) )
+        return FALSE;
 
     const IASLib::CJsonNode *pDenoise = oNode.get( "denoise" );
     CDenoise                 oDenoise;

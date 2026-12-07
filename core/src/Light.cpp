@@ -1,6 +1,7 @@
     #include "Globals.h"
 
 #include "Light.h"
+#include "Filters.h"
 #include "Sampling.h"
 #include "SceneJson.h"
 
@@ -150,6 +151,9 @@ CColor CLight::ShadeAt( const CVector &oPoint, const CVector &oToLight )
 {
     CColor oLight( GetShade( oToLight ) );
 
+    if ( m_nSpectrum >= 0 )
+        oLight = CColor( oLight.GetR() * m_oSpectrum.GetR(), oLight.GetG() * m_oSpectrum.GetG(), oLight.GetB() * m_oSpectrum.GetB() );
+
     if ( m_nAttenuation != ATTENUATION_NONE )
     {
         CVector oTo( oToLight );
@@ -205,6 +209,7 @@ void CLight::OptionsToJson( IASLib::CObjectNode &oNode, BOOL bProfile ) const
         m_oTint.Write( oNode, "tint" );
     if ( m_nIntensity.IsMapped() || m_nIntensity.Get() != 1.0 )
         m_nIntensity.Write( oNode, "intensity" );
+    CFilters::WriteSpectrum( oNode, m_nSpectrum, m_nKelvin );
     if ( m_nAttenuation != ATTENUATION_NONE )
     {
         oNode.put( "attenuation", s_astrAttenuations[ m_nAttenuation ] );
@@ -277,7 +282,8 @@ namespace
 BOOL CLight::OptionsFromJson( const IASLib::CJsonNode &oNode, BOOL bAttenuation, BOOL bProfile )
 {
     if ( ! m_oTint.Read( oNode, "tint", FALSE ) ||
-         ! m_nIntensity.Read( oNode, "intensity", FALSE ) )
+         ! m_nIntensity.Read( oNode, "intensity", FALSE ) ||
+         ! CFilters::ReadSpectrum( oNode, m_nSpectrum, m_nKelvin, m_oSpectrum ) )
         return FALSE;
     if ( ! m_nIntensity.IsMapped() && ! ( m_nIntensity.Get() >= 0.0 && m_nIntensity.Get() <= 1.0e6 ) )
     {
@@ -388,6 +394,8 @@ BOOL CLight::OnlyLightFields( const IASLib::CJsonNode &oNode, const char *const 
     astrFields.push_back( "filter" );
     astrFields.push_back( "tint" );
     astrFields.push_back( "intensity" );
+    astrFields.push_back( "spectrum" );
+    astrFields.push_back( "kelvin" );
     if ( bAttenuation )
     {
         astrFields.push_back( "attenuation" );

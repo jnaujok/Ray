@@ -250,6 +250,12 @@ class CLens
         BOOL                    m_bExtension;
         FLT                     m_nExtension;
         FLT                     m_nFilmRadius;
+            // A filter behind the lens: a plate of glass (or gelatin) this
+            // thick (mm; 0: none), this far behind the rear element.
+        FLT                     m_nPlateThickness;
+        FLT                     m_nPlateGap;
+        std::string             m_strPlateGlass;
+        int                     m_nPlateSurfaces;   // 2 if the plate is in m_aoSurfaces
             // Worked out by Prepare from them: whether the film or lens is
             // moved off the plain layout, each standard's turn (row by row),
             // the point the lens turns round, how far film points stray
@@ -403,6 +409,12 @@ class CLens
         void                    SetExtension( FLT nMillimeters ) { m_bExtension = TRUE; m_nExtension = nMillimeters; m_bPrepared = FALSE; }
         void                    SetFilmRadius( FLT nMillimeters ) { m_nFilmRadius = nMillimeters; m_bPrepared = FALSE; }
         FLT                     GetFilmRadius( void ) const { return m_nFilmRadius; }
+            /// A filter behind the lens (a camera's rear filter): a flat
+            /// plate nThickness mm thick (0: none), nGap mm behind the rear
+            /// element, of a named glass or (empty) gelatin, traced as the
+            /// last two surfaces.
+        void                    SetRearPlate( FLT nThickness, FLT nGap, const std::string &strGlass );
+        BOOL                    HasRearPlate( void ) const { return ( m_nPlateSurfaces > 0 ) ? TRUE : FALSE; }
             /// The bellows factor (image distance over focal length; after
             /// Prepare), and the working stop exposure goes by: the T-stop
             /// (the f-number over the root of the coatings' transmission)

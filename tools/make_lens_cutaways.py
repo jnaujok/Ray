@@ -184,6 +184,15 @@ def main():
                             120.0, extra=extra), f, indent=4)
             f.write("\n")
         print(path)
+    # A filter behind the lens (2026-alpha-0.29.5): the Speed Panchro on 35 mm
+    # film's 4-perf width with a 3 mm plate of N-BK7 2 mm behind its rear
+    # element, which moves the focus back about a millimeter.
+    path = os.path.join(out, "speed-panchro-50mm-rear-filter.ray")
+    with open(path, "w") as f:
+        json.dump(scene("speed-panchro-50mm", tables["speed-panchro-50mm"], (960, 540), stratified, [0.0, 0.7], 22.0,
+                        extra={"rearFilter": {"thickness": 3.0, "gap": 2.0, "glass": "n-bk7"}}), f, indent=4)
+        f.write("\n")
+    print(path)
     path = os.path.join(root, "scenes", "lens_cutaway_test.ray")
     with open(path, "w") as f:
         json.dump(scene("double-gauss-50mm", tables["double-gauss-50mm"], (320, 180),

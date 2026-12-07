@@ -17,6 +17,7 @@
 #include "ImageExport.h"
 #include "HdrColorModel.h"
 #include "Lens.h"
+#include "Filters.h"
 #include "FilmColorModel.h"
 #include "RegolithMaterial.h"
 #include "CombineTexture.h"
@@ -6666,6 +6667,193 @@ static void MovementChecks( void )
                  BAD_FILE, "fStop must be a number or \"lens\"" );
 }
 
+static void FilterChecks( void )
+{
+        // The step from a color to its spectrum and back is the identity:
+        // white is D65, and each color comes back as itself.
+    FLT anIdentity[ 3 ][ 3 ] = { { 0.0 } };
+
+    for ( int nStep = 0; nStep < RaySpectrum::STEPS; nStep++ )
+    {
+        FLT nNanometers = RaySpectrum::StepWavelength( nStep );
+        FLT anWeight[ 3 ], anBasis[ 3 ];
+
+        RaySpectrum::BalancedWeights( nNanometers, anWeight );
+        RaySpectrum::Basis( nNanometers, anBasis );
+        for ( int nRow = 0; nRow < 3; nRow++ )
+        {
+            for ( int nColumn = 0; nColumn < 3; nColumn++ )
+                anIdentity[ nRow ][ nColumn ] += anWeight[ nRow ] * RaySpectrum::D65( nNanometers ) * anBasis[ nColumn ] / RaySpectrum::STEPS;
+        }
+    }
+
+    BOOL bIdentity = TRUE;
+
+    for ( int nRow = 0; nRow < 3; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < 3; nColumn++ )
+            bIdentity = bIdentity && ABS( anIdentity[ nRow ][ nColumn ] - ( ( nRow == nColumn ) ? 1.0 : 0.0 ) ) < 1e-9;
+    }
+    Check( bIdentity, "a color's spectrum is seen as the color again" );
+
+        // Light spectra: D65 is white, tungsten is warm, each of luminance 1.
+    FLT anD65[ 3 ], anTungsten[ 3 ], anNeon[ 3 ], anSky[ 3 ];
+
+    RaySpectrum::LightColor( RaySpectrum::LIGHT_D65, 0.0, anD65 );
+    RaySpectrum::LightColor( RaySpectrum::LIGHT_TUNGSTEN, 0.0, anTungsten );
+    RaySpectrum::LightColor( RaySpectrum::LIGHT_NEON, 0.0, anNeon );
+    RaySpectrum::LightColor( RaySpectrum::LIGHT_BLACKBODY, 12000.0, anSky );
+    Check( ABS( anD65[ 0 ] - 1.0 ) < 1e-6 && ABS( anD65[ 1 ] - 1.0 ) < 1e-6 && ABS( anD65[ 2 ] - 1.0 ) < 1e-6, "D65 light is white" );
+    Check( anTungsten[ 0 ] > anTungsten[ 1 ] && anTungsten[ 1 ] > anTungsten[ 2 ] &&
+           ABS( RaySpectrum::Luminance( anTungsten[ 0 ], anTungsten[ 1 ], anTungsten[ 2 ] ) - 1.0 ) < 1e-6,
+           "a tungsten lamp is warm, and as bright" );
+    Check( anNeon[ 0 ] > 2.0 * anNeon[ 1 ] && anNeon[ 2 ] < anNeon[ 1 ], "neon glows red-orange" );
+    Check( anSky[ 2 ] > anSky[ 0 ], "a 12000 K black body is blue" );
+    Check( RaySpectrum::LightByName( "sodium-low" ) == RaySpectrum::LIGHT_SODIUM_LOW && RaySpectrum::LightByName( "argon" ) < 0,
+           "light spectra are found by name" );
+
+        // Filters: a red filter keeps red, an ND filter keeps its share, and
+        // filter factors are about the makers'.
+    CScene      oScene;
+    std::string strText = Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"wratten-25\" } ]" );
+
+    Check( oScene.FromJson( strText ) == 0 && oScene.GetCamera().GetFilters().ChangesColor(), "a camera takes filters" );
+
+    const CFilters &oRed = oScene.GetCamera().GetFilters();
+    CColor          oRedSeen( oRed.Filter( CColor( 1.0, 0.0, 0.0 ) ) );
+    CColor          oBlueSeen( oRed.Filter( CColor( 0.0, 0.0, 1.0 ) ) );
+
+    Check( oRedSeen.GetR() > 10.0 * ( oBlueSeen.GetR() + oBlueSeen.GetG() + oBlueSeen.GetB() ) && oBlueSeen.GetB() < 0.01,
+           "a red filter passes red and stops blue" );
+    Check( oRed.GetFactor() > 5.0 && oRed.GetFactor() < 10.0, "a Wratten 25's filter factor is about 8" );
+    Check( oScene.ToJson().find( "\"filter\": \"wratten-25\"" ) != std::string::npos, "filters save" );
+
+    CScene oNd;
+
+    Check( oNd.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filterCompensation\": false, "
+                                  "\"filters\": [ { \"filter\": \"nd-0.9\" } ]" ) ) == 0 &&
+           ABS( oNd.GetCamera().GetFilters().GetFactor() - pow( 10.0, 0.9 ) ) < 1e-6 &&
+           ABS( oNd.GetCamera().GetFilters().Filter( CColor( 0.5, 0.5, 0.5 ) ).GetG() - 0.5 * pow( 10.0, -0.9 ) ) < 1e-6,
+           "an ND 0.9 filter keeps an eighth of the light, uncompensated" );
+
+    CScene oNdOpen;
+
+    Check( oNdOpen.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"nd\", \"density\": 2 } ]" ) ) == 0 &&
+           ABS( oNdOpen.GetCamera().GetFilters().Filter( CColor( 0.3, 0.6, 0.9 ) ).GetB() - 0.9 ) < 1e-6,
+           "the camera opens up for an ND filter" );
+
+        // A conversion filter turns tungsten light to about daylight.
+    CScene oBlue;
+
+    Check( oBlue.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filterCompensation\": false, "
+                                    "\"filters\": [ { \"filter\": \"wratten-80a\" } ]" ) ) == 0, "an 80A filter reads" );
+
+    CColor  oConverted( oBlue.GetCamera().GetFilters().Filter( CColor( anTungsten[ 0 ], anTungsten[ 1 ], anTungsten[ 2 ] ) ) );
+    FLT     anDaylight[ 3 ];
+    FLT     nY = RaySpectrum::Luminance( oConverted.GetR(), oConverted.GetG(), oConverted.GetB() );
+
+    RaySpectrum::LightColor( RaySpectrum::LIGHT_BLACKBODY, 5500.0, anDaylight );
+    Check( ABS( oConverted.GetR() / nY - anDaylight[ 0 ] ) < 0.05 && ABS( oConverted.GetB() / nY - anDaylight[ 2 ] ) < 0.05,
+           "an 80A filter turns 3200 K light to about 5500 K" );
+
+        // A white balance for tungsten makes a tungsten lamp white.
+    CScene oBalance;
+
+    Check( oBalance.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"whiteBalance\": \"tungsten\"" ) ) == 0,
+           "a white balance reads" );
+
+    CColor oWhite( oBalance.GetCamera().GetFilters().Filter( CColor( anTungsten[ 0 ], anTungsten[ 1 ], anTungsten[ 2 ] ) ) );
+
+    Check( ABS( oWhite.GetR() - 1.0 ) < 1e-6 && ABS( oWhite.GetG() - 1.0 ) < 1e-6 && ABS( oWhite.GetB() - 1.0 ) < 1e-6,
+           "balanced for tungsten, a tungsten lamp is white" );
+
+        // In the spectral mode, a color comes back as itself on average over
+        // the range, through the same filters as the matrix.
+    CScene oSpectral;
+
+    Check( oSpectral.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"spectrum\": \"spectral\", "
+                                        "\"filters\": [ { \"filter\": \"wratten-11\" } ]" ) ) == 0 &&
+           oSpectral.GetCamera().GetFilters().IsSpectral(), "the spectral mode reads" );
+
+    const CFilters &oGreen = oSpectral.GetCamera().GetFilters();
+    FLT             anColor[ 3 ] = { 0.2, 0.7, 0.4 };
+    FLT             anSum[ 3 ] = { 0.0, 0.0, 0.0 };
+
+    for ( int nStep = 0; nStep < RaySpectrum::STEPS; nStep++ )
+    {
+        FLT anFactor[ 3 ], anBasis[ 3 ];
+
+        oGreen.SpectralFactors( RaySpectrum::StepWavelength( nStep ), anFactor, anBasis );
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            anSum[ nChannel ] += anFactor[ nChannel ] * ( ( anBasis[ 0 ] * anColor[ 0 ] ) + ( anBasis[ 1 ] * anColor[ 1 ] ) +
+                                                          ( anBasis[ 2 ] * anColor[ 2 ] ) ) / RaySpectrum::STEPS;
+    }
+
+    CColor oMatrix( oGreen.Filter( CColor( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] ) ) );
+
+    Check( ABS( anSum[ 0 ] - oMatrix.GetR() ) < 1e-9 && ABS( anSum[ 1 ] - oMatrix.GetG() ) < 1e-9 && ABS( anSum[ 2 ] - oMatrix.GetB() ) < 1e-9,
+           "the spectral mode gives the matrix's color on average" );
+
+        // Star and diffusion filters keep the image's light.
+    CScene oStar;
+
+    Check( oStar.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"star\", \"points\": 6, "
+                                    "\"length\": 0.2 }, { \"filter\": \"diffusion\" } ]" ) ) == 0 &&
+           oStar.GetCamera().GetFilters().NeedsWholeImage() && ! oStar.GetCamera().GetFilters().ChangesColor(),
+           "star and diffusion filters read" );
+
+    std::vector<FLT> anImage( 41 * 41 * 3, 0.1 );
+    FLT              nBefore = 0.0, nAfter = 0.0;
+
+    anImage[ ( 20 * 41 + 20 ) * 3 ] = anImage[ ( 20 * 41 + 20 ) * 3 + 1 ] = anImage[ ( 20 * 41 + 20 ) * 3 + 2 ] = 50.0;
+    for ( FLT nValue : anImage )
+        nBefore += nValue;
+    oStar.GetCamera().GetFilters().Apply( anImage, 41, 41 );
+    for ( FLT nValue : anImage )
+        nAfter += nValue;
+    Check( ABS( nAfter - nBefore ) < 0.05 * nBefore && anImage[ ( 20 * 41 + 26 ) * 3 ] > 0.1 + 1e-3,
+           "a star filter streaks a bright point and keeps its light" );
+
+        // A rear filter is a plate in the lens: it moves the film back.
+    CLens       oPlain, oPlate;
+    std::string strError;
+
+    oPlain.SetPrescription( "speed-panchro-50mm" );
+    oPlate.SetPrescription( "speed-panchro-50mm" );
+    oPlate.SetRearPlate( 2.0, 1.0, "n-bk7" );
+    Check( oPlain.Prepare( 5.0, strError ) && oPlate.Prepare( 5.0, strError ) && oPlate.HasRearPlate() &&
+           oPlate.GetSurfaceCount() == oPlain.GetSurfaceCount() + 2,
+           "a rear filter adds a plate to the lens" );
+
+    FLT nShift = ( oPlate.GetVertexZ( oPlate.GetSurfaceCount() - 1 ) + oPlate.GetFilmDistance() ) -
+                 ( oPlain.GetVertexZ( oPlain.GetSurfaceCount() - 1 ) + oPlain.GetFilmDistance() );
+
+    Check( ABS( nShift - 2.0 * ( 1.0 - 1.0 / 1.5168 ) ) < 0.05, "a 2 mm plate moves the focus back a third of its thickness" );
+    oPlate.SetRearPlate( 0.0, 0.0, "" );
+    Check( oPlate.GetSurfaceCount() == oPlain.GetSurfaceCount(), "taking the rear filter away takes its plate out" );
+
+        // Bad filters.
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"wratten-99\" } ]" ),
+                 BAD_FILE, "unknown filter" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"star\", \"points\": 5 } ]" ),
+                 BAD_FILE, "must be even" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"wratten-8\", \"position\": \"rear\" }, "
+                          "{ \"filter\": \"wratten-25\", \"position\": \"rear\" } ]" ),
+                 BAD_FILE, "only one filter behind the lens" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"wratten-8\", \"thickness\": 2 } ]" ),
+                 BAD_FILE, "only a filter behind the lens" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"spectrum\": \"rainbow\"" ), BAD_FILE, "\"matrix\" or \"spectral\"" );
+    ExpectError( Minimal( "\"color\": [1, 1, 1] }", "\"color\": [1, 1, 1], \"spectrum\": \"plasma\" }" ), BAD_FILE, "unknown light spectrum" );
+    ExpectError( Minimal( "\"color\": [1, 1, 1] }", "\"color\": [1, 1, 1], \"spectrum\": \"blackbody\" }" ), BAD_FILE, "kelvin" );
+
+        // A light's spectrum colors it and saves.
+    CScene oLamp;
+
+    Check( oLamp.FromJson( Minimal( "\"color\": [1, 1, 1] }", "\"color\": [1, 1, 1], \"spectrum\": \"blackbody\", \"kelvin\": 2700 }" ) ) == 0 &&
+           oLamp.ToJson().find( "\"spectrum\": \"blackbody\"" ) != std::string::npos &&
+           oLamp.ToJson().find( "\"kelvin\": 2700.0" ) != std::string::npos, "a light's spectrum saves and reads back" );
+}
+
 static void AsphereChecks( void )
 {
         // A conic of k = 0 and no terms is the sphere; k = -1 the parabola.
@@ -9265,6 +9453,7 @@ int main( int argc, char **argv )
         AsphereChecks();
         AnamorphicChecks();
         MovementChecks();
+        FilterChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();
