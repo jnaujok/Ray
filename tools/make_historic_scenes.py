@@ -16,6 +16,12 @@
     the flare lies across the frame opposite the lamp (--coated also
     writes flare_coated.ray, the same with a single MgF2 coating).
 
+  - anamorphic_test.ray (2026-alpha-0.29.3): the Speed Panchro behind the
+    Kowa 2x anamorphic on 35 mm film's 4-perf width, 2.39:1 once
+    unsqueezed, the ball at 1 m: the lamps behind blur into tall ovals.
+  - kollmorgen_test.ray: the Planar 50 mm f/0.7 behind the Kollmorgen
+    0.73x adapter, wide open, as for Barry Lyndon.
+
 The first two are 240 x 160 with a 5 x 5 stratified sampler for the test
 suite, the flare test with 10 x 10;
 --size W H writes them larger (the gallery's renders). Only the Python
@@ -27,12 +33,12 @@ import os
 import sys
 
 
-def scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sensor):
+def scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sensor, squeeze=1.0):
     width, height = size
-    hfov = 2.0 * math.degrees(math.atan(sensor / 2.0 / focal))
-    vfov = 2.0 * math.degrees(math.atan(sensor * height / width / 2.0 / focal))
+    hfov = 2.0 * math.degrees(math.atan(squeeze * sensor / 2.0 / focal))
+    vfov = 2.0 * math.degrees(math.atan(squeeze * sensor * height / width / 2.0 / focal))
     lamps = []
-    span_x = far * sensor / focal * 0.5 * 1.08
+    span_x = far * squeeze * sensor / focal * 0.5 * 1.08
     span_y = span_x * height / width
     count_x, count_y = counts
     for j in range(count_y):
@@ -67,14 +73,13 @@ def scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sens
     }
 
 
-def flare_scene(name, lens, size, grid):
+def flare_scene(name, lens, size, grid, sensor=36.0, squeeze=1.0):
     """A bright lamp off to the upper right over a gray bar, through a lens
     whose ghosts are traced (2026-alpha-0.29.2)."""
     width, height = size
     focal = 50.0
-    sensor = 36.0
-    hfov = 2.0 * math.degrees(math.atan(sensor / 2.0 / focal))
-    vfov = 2.0 * math.degrees(math.atan(sensor * height / width / 2.0 / focal))
+    hfov = 2.0 * math.degrees(math.atan(squeeze * sensor / 2.0 / focal))
+    vfov = 2.0 * math.degrees(math.atan(squeeze * sensor * height / width / 2.0 / focal))
     return {
         "format": "Ray scene",
         "version": 3,
@@ -120,6 +125,25 @@ def main():
             json.dump(scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sensor), f, indent=4)
             f.write("\n")
         print(path)
+    # The anamorphic (2026-alpha-0.29.3): the Speed Panchro behind the 2x
+    # Kowa on 35 mm film's full 4-perf width (22 mm), the picture 2.39:1 once
+    # unsqueezed; the lamps blur into tall ovals.
+    wide = (size[0], int(round(size[0] / 2.39)))
+    kowa = {"prescription": "speed-panchro-50mm", "attachment": "kowa-anamorphic-2x", "fNumber": 2.0}
+    # The Planar 50 mm f/0.7 behind the Kollmorgen 0.73x adapter, wide open
+    # on 35 mm film, as for Barry Lyndon's candlelit scenes: about 36.5 mm at
+    # f/0.72 (the adapter's edge rays cost the Planar a little of its f/0.7).
+    path = os.path.join(scenes, "kollmorgen_test.ray")
+    with open(path, "w", newline="\n") as f:
+        json.dump(scene("kollmorgen_test", {"prescription": "planar-50mm-f0.7", "attachment": "kollmorgen-0.73x"},
+                        36.5, size, grid, 1.5, 0.12, 6.0, 0.03, (9, 6), 22.0), f, indent=4)
+        f.write("\n")
+    print(path)
+    path = os.path.join(scenes, "anamorphic_test.ray")
+    with open(path, "w", newline="\n") as f:
+        json.dump(scene("anamorphic_test", kowa, 50.0, wide, grid, 1.0, 0.07, 12.0, 0.04, (11, 5), 22.0, 1.85), f, indent=4)
+        f.write("\n")
+    print(path)
     # The Speed Panchro uncoated, as the 1930s lens was, its ghosts traced.
     flares = [("flare_test", {"prescription": "speed-panchro-50mm", "fNumber": 2.8, "coating": "uncoated", "ghosts": 0.3})]
     if "--coated" in sys.argv:

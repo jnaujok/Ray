@@ -80,6 +80,8 @@ CLensElements::CLensElements( void ) :
     m_nBladeRounding( 0.0 ),
     m_nBladeRotation( 0.0 ),
     m_bFilm( FALSE ),
+    m_nAttachmentGap( 10.0 ),
+    m_bSectionX( FALSE ),
     m_nElements( 0 ),
     m_nRayCount( 0 ),
     m_bHasBounds( FALSE ),
@@ -113,7 +115,8 @@ CVector CLensElements::ToScene( FLT nX, FLT nY, FLT nZ ) const
     CVector oRotation( m_oRotation );
     CVector oPosition( m_oPosition );
     FLT nToRadians = PI / 180.0;
-    FLT anPoint[ 3 ] = { nX * m_nScale, nY * m_nScale, nZ * m_nScale };
+        // The x-z section on the cut face: the lens's x and y swapped.
+    FLT anPoint[ 3 ] = { ( m_bSectionX ? nY : nX ) * m_nScale, ( m_bSectionX ? nX : nY ) * m_nScale, nZ * m_nScale };
 
     CLocalShape::RotateXYZ( anPoint, oRotation.GetX() * nToRadians, oRotation.GetY() * nToRadians, oRotation.GetZ() * nToRadians );
     return CVector( anPoint[ 0 ] + oPosition.GetX(), anPoint[ 1 ] + oPosition.GetY(), anPoint[ 2 ] + oPosition.GetZ() );
@@ -133,6 +136,11 @@ BOOL CLensElements::Build( std::string &strError )
         for ( int nIndex = 0; nIndex < nCount; nIndex++ )
             strNames += std::string( nIndex ? ", " : "" ) + aoPrescriptions[ nIndex ].strName;
         strError = "has no built-in lens \"" + m_strPrescription + "\" (there are " + strNames + ")";
+        return FALSE;
+    }
+    if ( ! m_strAttachment.empty() && ! oLens.SetAttachment( m_strAttachment.c_str(), m_nAttachmentGap ) )
+    {
+        strError = "has no attachment \"" + m_strAttachment + "\"";
         return FALSE;
     }
     if ( m_nFNumber > 0.0 )
@@ -170,6 +178,24 @@ BOOL CLensElements::Build( std::string &strError )
         return "{\"type\": \"cylinder\", \"base\": " + Point( ToScene( 0.0, 0.0, nZ0 ) ) + ", \"top\": " +
                Point( ToScene( 0.0, 0.0, nZ1 ) ) + ", \"radius\": " + Number( nRadius * m_nScale ) + ", \"capped\": true}";
     };
+        // A cylindrical surface's solid: a cylinder across the lens (its
+        // axis along y for one curved in x-z, along x for one curved in
+        // y-z), longer than the lens is wide.
+    auto Across = [ & ]( int nCylinder, FLT nZ, FLT nRadius )
+    {
+        FLT nLong = nWidest * 2.0 + 2.0;
+        FLT nX = ( nCylinder == CLens::CYLINDER_Y ) ? nLong : 0.0;
+        FLT nY = ( nCylinder == CLens::CYLINDER_X ) ? nLong : 0.0;
+
+        return "{\"type\": \"cylinder\", \"base\": " + Point( ToScene( -nX, -nY, nZ ) ) + ", \"top\": " +
+               Point( ToScene( nX, nY, nZ ) ) + ", \"radius\": " + Number( nRadius * m_nScale ) + ", \"capped\": true}";
+    };
+    auto Curved = [ & ]( const CLens::SSurface &oSurface, FLT nZ )
+    {
+        if ( oSurface.nCylinder != CLens::CYLINDER_NONE )
+            return Across( oSurface.nCylinder, nZ + oSurface.nRadius, std::fabs( oSurface.nRadius ) );
+        return Sphere( 0.0, 0.0, nZ + oSurface.nRadius, std::fabs( oSurface.nRadius ) );
+    };
     auto Csg = []( const char *strOperation, const std::string &strA, const std::string &strB, const std::string &strTail )
     {
         return std::string( "{\"type\": \"csg\", \"operation\": \"" ) + strOperation + "\", \"objects\": [" + strA + ", " + strB +
@@ -185,7 +211,9 @@ BOOL CLensElements::Build( std::string &strError )
                 // Give the solid its materials: put them after its last field.
             return strSolid.substr( 0, strSolid.size() - 1 ) + strTail + "}";
         }
-        std::string strCut = "{\"type\": \"sphere\", \"center\": " + Point( ToScene( BIG_RADIUS, 0.0, 0.0 ) ) + ", \"radius\": " +
+            // (For an x section the lens's y is drawn where its x was.)
+        std::string strCut = "{\"type\": \"sphere\", \"center\": " +
+                             Point( m_bSectionX ? ToScene( 0.0, BIG_RADIUS, 0.0 ) : ToScene( BIG_RADIUS, 0.0, 0.0 ) ) + ", \"radius\": " +
                              Number( nScaledBig ) + "}";
 
         return Csg( "intersection", strSolid, strCut, strTail );
@@ -214,14 +242,12 @@ BOOL CLensElements::Build( std::string &strError )
         if ( oFront.nRadius == 0.0 )
             strSolid = Csg( "intersection", strSolid, Sphere( 0.0, 0.0, nFrontZ + BIG_RADIUS, BIG_RADIUS ), "" );
         else
-            strSolid = Csg( ( oFront.nRadius > 0.0 ) ? "intersection" : "difference", strSolid,
-                            Sphere( 0.0, 0.0, nFrontZ + oFront.nRadius, std::fabs( oFront.nRadius ) ), "" );
+            strSolid = Csg( ( oFront.nRadius > 0.0 ) ? "intersection" : "difference", strSolid, Curved( oFront, nFrontZ ), "" );
             // In front of the back surface: the other way round.
         if ( oBack.nRadius == 0.0 )
             strSolid = Csg( "intersection", strSolid, Sphere( 0.0, 0.0, nBackZ - BIG_RADIUS, BIG_RADIUS ), "" );
         else
-            strSolid = Csg( ( oBack.nRadius > 0.0 ) ? "difference" : "intersection", strSolid,
-                            Sphere( 0.0, 0.0, nBackZ + oBack.nRadius, std::fabs( oBack.nRadius ) ), "" );
+            strSolid = Csg( ( oBack.nRadius > 0.0 ) ? "difference" : "intersection", strSolid, Curved( oBack, nBackZ ), "" );
 
             // Glass that reads as solid in a diagram: a pale blue tint and a
             // little diffuse light on top of the clear glass.
@@ -303,7 +329,7 @@ BOOL CLensElements::Build( std::string &strError )
         FLT     nFilmZ = oLens.GetSensorZ();
             // As tall as the frame's diagonal, which the fans are traced
             // along, so the cut face shows where every fan lands.
-        FLT     nDiagonal = nWidth * SQRT( 1.0 + ( 4.0 / 9.0 ) );
+        FLT     nDiagonal = m_bSectionX ? nWidth : nWidth * SQRT( 1.0 + ( 4.0 / 9.0 ) );
         CVector oRotation( m_oRotation );
         std::string strPlate = "{\"type\": \"box\", \"center\": " + Point( ToScene( 0.0, 0.0, nFilmZ + 0.15 ) ) +
                                ", \"size\": [" + Number( nWidth * m_nScale ) + ", " + Number( nDiagonal * m_nScale ) + ", " +
@@ -320,6 +346,14 @@ BOOL CLensElements::Build( std::string &strError )
         FLT nFocal = oLens.GetFocalLength();
         FLT nWidth = ( m_nSensorWidth > 0.0 ) ? m_nSensorWidth : 36.0;
         FLT nHalfDiagonal = 0.5 * SQRT( ( nWidth * nWidth ) + ( nWidth * nWidth * 4.0 / 9.0 ) );
+        int nAcross = m_bSectionX ? 0 : 1;      // the lens axis the fans are traced across
+
+            // Across x: to the half width, at the focal length across.
+        if ( m_bSectionX )
+        {
+            nFocal /= oLens.GetSqueeze();
+            nHalfDiagonal = 0.5 * nWidth;
+        }
         FLT nLength = oLens.GetVertexZ( nSurfaces - 1 );
         FLT nLead = ( m_nLead > 0.0 ) ? m_nLead : (std::max)( 0.5 * nLength, 0.4 * nWidest );
         FLT nFront = aoSurfaces[ 0 ].nAperture;
@@ -329,13 +363,16 @@ BOOL CLensElements::Build( std::string &strError )
         {
             FLT nTan = m_anFields[ nField ] * nHalfDiagonal / nFocal;
             FLT nAngle = std::atan( nTan );
-            FLT anDirection[ 3 ] = { 0.0, SIN( nAngle ), COS( nAngle ) };
+            FLT anDirection[ 3 ] = { 0.0, 0.0, COS( nAngle ) };
+
+            anDirection[ nAcross ] = SIN( nAngle );
 
                 // Where on the front a ray at this angle gets through.
             auto Passes = [ & ]( FLT nHeight, int nChannel, std::vector<FLT> &anPath )
             {
-                FLT anOrigin[ 3 ] = { 0.0, nHeight - ( nLead * nTan ), -nLead };
+                FLT anOrigin[ 3 ] = { 0.0, 0.0, -nLead };
 
+                anOrigin[ nAcross ] = nHeight - ( nLead * nTan );
                 return oLens.TracePath( anOrigin, anDirection, nChannel, anPath );
             };
 
@@ -388,9 +425,16 @@ BOOL CLensElements::Build( std::string &strError )
                     std::vector<CVector> aoPath;
                     std::string          strPath;
 
-                    aoPath.push_back( ToScene( nOffsetX, nHeight - ( nLead * nTan ), -nLead ) );
+                        // In the section's plane, just in front of the cut
+                        // face (ToScene swaps x and y back for an x section).
+                    auto Place = [ & ]( FLT nAt, FLT nZ )
+                    {
+                        return m_bSectionX ? ToScene( nAt, nOffsetX, nZ ) : ToScene( nOffsetX, nAt, nZ );
+                    };
+
+                    aoPath.push_back( Place( nHeight - ( nLead * nTan ), -nLead ) );
                     for ( size_t nPoint = 0; nPoint + 2 < anPath.size(); nPoint += 3 )
-                        aoPath.push_back( ToScene( nOffsetX, anPath[ nPoint + 1 ], anPath[ nPoint + 2 ] ) );
+                        aoPath.push_back( Place( anPath[ nPoint + (size_t)nAcross ], anPath[ nPoint + 2 ] ) );
                     for ( size_t nPoint = 0; nPoint < aoPath.size(); nPoint++ )
                         strPath += ( nPoint ? ", " : "" ) + Point( aoPath[ nPoint ] );
 
@@ -602,15 +646,26 @@ void CLensElements::ToJson( IASLib::CObjectNode &oNode )
     }
     if ( m_bFilm )
         RayJson::PutBool( oNode, "film", TRUE );
+    if ( ! m_strAttachment.empty() )
+    {
+        oNode.put( "attachment", m_strAttachment.c_str() );
+        RayJson::PutNumber( oNode, "attachmentGap", m_nAttachmentGap );
+    }
+    if ( m_bSectionX )
+        oNode.put( "section", "x" );
 }
 
 BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "prescription", "fNumber", "scale", "position", "rotation", "cutaway", "barrel",
                                               "fans", "rays", "fields", "tubeRadius", "fanOpacity", "lead", "sensorWidth", "blades",
-                                              "bladeRounding", "bladeRotation", "film", NULL };
+                                              "bladeRounding", "bladeRotation", "film", "attachment", "attachmentGap", "section",
+                                              NULL };
+    std::string              strSection = "y";
 
     Clear();
+    m_strAttachment.clear();
+    m_nAttachmentGap = 10.0;
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
          ! RayJson::GetString( oNode, "prescription", m_strPrescription, TRUE ) ||
          ! RayJson::GetNumber( oNode, "fNumber", m_nFNumber, FALSE ) ||
@@ -628,8 +683,16 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetInt( oNode, "blades", m_nBlades, 0, 64, FALSE ) ||
          ! RayJson::GetNumber( oNode, "bladeRounding", m_nBladeRounding, FALSE ) ||
          ! RayJson::GetNumber( oNode, "bladeRotation", m_nBladeRotation, FALSE ) ||
-         ! RayJson::GetBool( oNode, "film", m_bFilm, FALSE ) )
+         ! RayJson::GetBool( oNode, "film", m_bFilm, FALSE ) ||
+         ! RayJson::GetString( oNode, "attachment", m_strAttachment, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "attachmentGap", m_nAttachmentGap, FALSE ) ||
+         ! RayJson::GetString( oNode, "section", strSection, FALSE ) )
         return FALSE;
+    if ( strSection != "x" && strSection != "y" )
+        return RayJson::Fail( "section must be \"y\" (the y-z section, the default) or \"x\"" );
+    m_bSectionX = ( strSection == "x" ) ? TRUE : FALSE;
+    if ( m_nAttachmentGap < 0.0 )
+        return RayJson::Fail( "attachmentGap can't be negative" );
     if ( m_nBlades == 1 || m_nBlades == 2 )
         return RayJson::Fail( "blades must be 0 (a round opening) or from 3 to 64" );
     if ( m_nBladeRounding < 0.0 || m_nBladeRounding > 1.0 )

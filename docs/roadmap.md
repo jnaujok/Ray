@@ -140,14 +140,15 @@ in a `moving` object yet, and the editor doesn't list the prototypes.*
 2. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
    for Benchy before any engine starts. *M.*
 
-## 2026-alpha-0.29.1 to 0.29.7: historic optics
+## 2026-alpha-0.29.1 to 0.29.8: historic optics, and cloth
 
 Asked for on 2026-12-06: historic cinema and still lenses, the large-format lenses of Ansel Adams
 and John Fielder, camera bodies where the film's place behind the lens changes the picture, lens
 filters with real spectral responses, and emulsions from digital sensors back to the
 daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
-items each, every one opt-in: no existing scene or reference render changes.
+items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
+adds cloth (asked for on 2026-12-07).
 
 - **0.29.1: historic lenses I and aperture blades** *(released 2026-12-07: sixteen lenses, three
   of them their patents' own examples and the rest reconstructions, a Schott glass catalogue and
@@ -159,7 +160,9 @@ items each, every one opt-in: no existing scene or reference render changes.
 - **0.29.2: aspherics, and coatings and flare** *(released 2026-12-07: aspheric surfaces, the Noctilux f/1.2 from its patent and three aspheric reconstructions, coatings, T-stops and traced ghosts; see `CHANGELOG.md`)*. Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
   the Canon K35 set); per-surface coatings as T-stop loss, veiling glare and optional ghosts
   (uncoated against coated, as on *Citizen Kane*). *M to L.*
-- **0.29.3: anamorphic.** Cylindrical surfaces and exit-pupil tables over the whole sensor
+- **0.29.3: anamorphic** *(released 2026-12-07: cylindrical surfaces, a pupil grid for
+  anamorphic lenses, the Kowa-style 2× anamorphic focusing both its planes, the Kollmorgen 0.73×
+  adapter, and the picture unsqueezed on output; see `CHANGELOG.md`)*. Cylindrical surfaces and exit-pupil tables over the whole sensor
   instead of rings; the Kowa 2× and front afocal attachments (the Planar 0.7's Kollmorgen
   adapter), desqueezed on output. *M to L.*
 - **0.29.4: camera bodies and movements.** Shift, rise and fall, tilt and swing at either standard
@@ -183,6 +186,16 @@ items each, every one opt-in: no existing scene or reference render changes.
   and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
   moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
   swirl, an anamorphic night street, and a 1950s live studio set through an image orthicon. *M.*
+- **0.29.8: cloth.** A `cloth` object: a grid of masses joined by structural, shear and bend
+  springs with a strain limit, integrated at a fixed step under gravity, wind (gusting from a
+  noise texture), drag and pins, colliding with the scene's objects and itself, and baked once
+  (when the scene loads or with `raythrower --bake`) into a smooth mesh that any material dresses.
+  The baked vertices go with the scene to engines, so they never simulate; intermediate frames
+  serve motion blur and 0.30's animation. *M to L.*
+
+**No torture render in 0.29.x** (Jeffrey, 2026-12-07): each of these releases renders a sample
+scene of what it adds, with a cross-section of the lens, camera and film, instead of the
+full-size torture test; 0.29.8 renders a sample cloth scene.
 
 ## 2026-alpha-0.30: animation, and engine status
 

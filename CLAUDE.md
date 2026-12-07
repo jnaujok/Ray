@@ -101,6 +101,10 @@ ctest --preset full             # every test
   move the release out of `PLANNED`, then run `tools/make_gallery_md.py` to regenerate
   `docs/gallery/README.md`. A copy is also published as the claude.ai artifact
   https://claude.ai/artifact/XScoVjKwNUscrc3fhGN35Z.
+  After each build or release, also publish the gallery to https://naujok.com/jeff/ray/ with
+  `tools/publish_gallery_web.sh`: it copies `docs/gallery/index.html` and every image it uses onto
+  the web volume of the `naujok-web` deployment on the Kubernetes cluster (Eratosthenes, cluster01,
+  cluster02), not over SSH to naujok.com itself.
 - If a change is meant to alter rendered output, regenerate `tests/reference/renders.tar.gz`,
   then run `tools/render_previews.py` to update the README's expected-output images
   (`docs/images/tests/`), and say so in the changelog. Otherwise a reference mismatch is a bug.
@@ -191,6 +195,9 @@ ctest --preset full             # every test
   them with a script; a mesh reads every file a model names (a `.gltf`'s buffers) through
   `RayJson::ReadSceneFile` and writes it back with `RayJson::SceneFileName`, so it goes into the
   archive and to engines.
+- **New afocal attachments** (anamorphics, wide-angle and tele adapters) go in the attachment
+  table in `core/src/Lens.cpp` (`s_aoAttachments`), with the surface whose gap their focus ring
+  moves (or -1); a lens takes one by name (`attachment`). `tools/make_lens_cutaways.py` reads it.
 - **New film stocks** go in the table in `core/src/FilmColorModel.cpp`, **new camera bodies** in
   `CCamera`'s table in `core/src/Camera.cpp`, and **new Apollo lens prescriptions** in
   `tools/apollo_lenses.py`, which writes them into `core/src/Lens.cpp` (`--write core/src/Lens.cpp`)

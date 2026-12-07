@@ -41,6 +41,12 @@
 *   "rotation" (degrees about x, then y, then z, as other shapes turn),  *
 *   and moved to "position".                                             *
 *                                                                        *
+*   "attachment" puts a built-in afocal attachment in front of the lens  *
+*   (CLens::SetAttachment), "attachmentGap" mm in front of it, and       *
+*   "section": "x" shows the lens's x-z section instead of its y-z one   *
+*   on the cut face, with the fans traced across x (for an anamorphic,   *
+*   whose cylinders are curved across x, to the sensor's half width).   *
+*                                                                        *
 *   It is one object made of the generated parts; a scene file keeps    *
 *   only its settings, and the parts are made again when it is read.    *
 *   A ray that leaves a part may meet that part again (the far side of   *
@@ -79,6 +85,9 @@ class CLensElements : public CObjects
         FLT                     m_nBladeRounding;
         FLT                     m_nBladeRotation;
         BOOL                    m_bFilm;
+        std::string             m_strAttachment;    // an afocal attachment in front, or empty
+        FLT                     m_nAttachmentGap;   // mm
+        BOOL                    m_bSectionX;        // show the x-z section (lens x and y swapped)
 
             // The generated parts, in order: elements, stop, barrel, rays.
         std::vector<CObjects *> m_apParts;
