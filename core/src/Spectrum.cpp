@@ -404,3 +404,92 @@ void RaySpectrum::LightColor( int nLight, FLT nKelvin, FLT anRGB[ 3 ] )
     for ( int nChannel = 0; nChannel < 3; nChannel++ )
         anRGB[ nChannel ] = ( dLuminance > 0.0 ) ? (FLT)( adColor[ nChannel ] / dLuminance ) : 0.0;
 }
+
+namespace
+{
+        // A response that is flat up to nEdge and falls off past it as a
+        // Gaussian of width nWidth.
+    double Shoulder( double dNanometers, double dEdge, double dWidth )
+    {
+        if ( dNanometers <= dEdge )
+            return 1.0;
+
+        double dX = ( dNanometers - dEdge ) / dWidth;
+
+        return exp( -dX * dX );
+    }
+
+    double Bump( double dNanometers, double dPeak, double dWidth )
+    {
+        double dX = ( dNanometers - dPeak ) / dWidth;
+
+        return exp( -dX * dX );
+    }
+}
+
+FLT RaySpectrum::Sensitivity( int nSensitivity, FLT nNanometers )
+{
+        // Shapes from the published curves (Mees, The Theory of the
+        // Photographic Process; RCA and Philips tube data), smoothed: the
+        // edges are where each falls to a few percent.
+    double dL = (double)nNanometers;
+
+    switch ( nSensitivity )
+    {
+        case SENSITIVITY_IODIDE:
+            return (FLT)Shoulder( dL, 415.0, 30.0 );
+        case SENSITIVITY_COLLODION:
+            return (FLT)Shoulder( dL, 430.0, 38.0 );
+        case SENSITIVITY_BLUE:
+            return (FLT)Shoulder( dL, 445.0, 38.0 );
+        case SENSITIVITY_ORTHO:
+        {
+                // The native blue, and a dye's green band from about 480 to
+                // 590 nm.
+            double dRise = ( dL <= 470.0 ) ? 0.0 : ( ( dL >= 510.0 ) ? 1.0 : ( dL - 470.0 ) / 40.0 );
+
+            return (FLT)( Shoulder( dL, 445.0, 38.0 ) + 0.75 * dRise * dRise * ( 3.0 - 2.0 * dRise ) * Shoulder( dL, 575.0, 16.0 ) );
+        }
+        case SENSITIVITY_PAN:
+        {
+            double dSensitized = 0.8 * Shoulder( dL, 640.0, 22.0 ) * ( 1.0 - 0.35 * Bump( dL, 500.0, 18.0 ) );
+
+            return (FLT)( 0.4 * Shoulder( dL, 445.0, 38.0 ) + dSensitized );
+        }
+        case SENSITIVITY_COLOR_BLUE:
+            return (FLT)Bump( dL, 445.0, 32.0 );
+        case SENSITIVITY_COLOR_GREEN:
+            return (FLT)Bump( dL, 545.0, 32.0 );
+        case SENSITIVITY_COLOR_RED:
+            return (FLT)Bump( dL, 645.0, 28.0 );
+        case SENSITIVITY_IMAGE_ORTHICON:
+            return (FLT)( Bump( dL, 450.0, 110.0 ) * Shoulder( dL, 600.0, 45.0 ) );
+        case SENSITIVITY_VIDICON:
+            return (FLT)( 0.6 + 0.4 * Bump( dL, 600.0, 90.0 ) );
+        case SENSITIVITY_PLUMBICON:
+            return (FLT)( Bump( dL, 500.0, 75.0 ) * Shoulder( dL, 600.0, 30.0 ) );
+        default:
+            return 1.0;
+    }
+}
+
+void RaySpectrum::SensitivityWeights( int nSensitivity, FLT anRGB[ 3 ] )
+{
+    double adSum[ 3 ] = { 0.0, 0.0, 0.0 };
+
+    for ( int nStep = 0; nStep < STEPS; nStep++ )
+    {
+        FLT     nNanometers = StepWavelength( nStep );
+        FLT     anBasis[ 3 ];
+        double  dSeen = (double)Sensitivity( nSensitivity, nNanometers ) * (double)D65( nNanometers );
+
+        Basis( nNanometers, anBasis );
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            adSum[ nChannel ] += dSeen * (double)anBasis[ nChannel ];
+    }
+
+    double dTotal = adSum[ 0 ] + adSum[ 1 ] + adSum[ 2 ];
+
+    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        anRGB[ nChannel ] = (FLT)( ( dTotal > 0.0 ) ? adSum[ nChannel ] / dTotal : 1.0 / 3.0 );
+}

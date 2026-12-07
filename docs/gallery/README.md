@@ -43,6 +43,40 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.6 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.6) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.6/CHANGELOG.md)
+
+Emulsions, camera tubes and digital sensors. Film stocks are exposed through their emulsions' spectral sensitivities, from the daguerreotype's iodized silver (violet and blue only) through wet collodion, the dry plate, orthochromatic and panchromatic film to Kodachrome; prints can be toned, development pushes or pulls the contrast, and long exposures lose speed. New color models show the picture as a 1950s television camera tube did, scanned in lines, and as a CCD or CMOS sensor behind a Bayer filter. The Giroux camera now takes a daguerreotype plate, so its picture is monochrome. No torture render: sample scenes and the sensitivity curves.
+
+<img src="../images/historic/emulsions.jpg" width="720" alt="Six emulsions">
+
+**Six emulsions.** A still life in sunlight in color, on a daguerreotype (red black, blue white, in silver on a dark mirror), a tintype, orthochromatic Verichrome, panchromatic Super-XX and Kodachrome 25.
+
+<img src="../images/historic/daguerreotype-plate.jpg" width="720" alt="The daguerreotype, at last">
+
+**The daguerreotype, at last.** The Giroux camera's still life as 0.29.4 showed it, in full color, and on the plate: the red checks go dark, the blue checks of the box all but vanish.
+
+<img src="../images/historic/emulsions-toning.jpg" width="720" alt="Toned prints">
+
+**Toned prints.** Super-XX printed neutral and toned in sepia, selenium and cyanotype.
+
+<img src="../images/historic/tubes.jpg" width="720" alt="Three camera tubes">
+
+**Three camera tubes.** A 1950s studio on 525 lines: the image orthicon's knee and dark halo round the lamp, the vidicon's flat gamma, the Plumbicon's clean, red-shy picture.
+
+<img src="../images/historic/tube-405.jpg" width="720" alt="405 lines">
+
+**405 lines.** The image orthicon on the BBC's 405-line standard, its 377 active lines showing, softened by the 3 MHz bandwidth and edged by aperture correction.
+
+<img src="../images/historic/sensors.jpg" width="720" alt="CCD and CMOS">
+
+**CCD and CMOS.** A night street at ISO 800: the CCD blooms its lamps into vertical streaks and smears its columns; both sensors give the fine grille false color from demosaicing.
+
+<img src="../images/historic/sensitivity.jpg" width="720" alt="Spectral sensitivities">
+
+**Spectral sensitivities.** The emulsions' and tubes' sensitivity curves as Ray models them.
+
 ### alpha 0.29.5 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.5) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.5/CHANGELOG.md)
@@ -905,7 +939,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.6–0.29.8 | More historic optics: emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes, and the polarizer; then a spring-grid cloth object (0.29.8) | Planned |
+| alpha 0.29.7–0.29.8 | The polarizer and historic showcase scenes; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

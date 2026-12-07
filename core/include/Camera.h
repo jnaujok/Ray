@@ -103,6 +103,8 @@ class CCamera : public CObjects
             BOOL        bReseau;
             FLT         nClearance;         // the least room from the rear element to the film, mm (0: any)
             BOOL        bMirror;            // a direct positive, seen mirrored
+            const char *strMedium;          // its film stock or camera tube (NULL: the film model's default stock)
+            FLT         nShutter;           // its default exposure time, seconds (0: 1/250)
         };
         static const SBody *GetBodies( int &nCount );
 

@@ -28,7 +28,13 @@
             "grid": 5,
             "seed": 0
         },
-        "colorModel": "srgb",
+        "colorModel": {
+            "type": "film",
+            "stock": "daguerreotype",
+            "shutter": 900.0,
+            "fStop": "lens",
+            "width": 216.0
+        },
         "position": [
             0.0,
             1.0,

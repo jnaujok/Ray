@@ -31,7 +31,10 @@ when the binary format was dropped; they are in the repository's history.
 | `anamorphic_test.ray` | | An anamorphic attachment (a lens's `attachment`): the Speed Panchro at f/2 behind the Kowa-style 2× anamorphic on 35 mm film's 4-perf width (22 mm), 2.39:1 once unsqueezed, focused on a ball at 1 m, where the attachment squeezes 1.77×; the lamps 12 m behind blur into tall ovals; 240×100, a 5×5 stratified sampler. |
 | `tilt_test.ray` | | A view camera's front tilt (a `view-4x5` body, the lens's `movements`): 0.6 m over a checkered table, looking down 18° at balls from 0.75 to 6 m through the Protar 200 mm at f/7.5, the front tilted 18.5° forward so the plane of focus lies along the table and every ball is sharp; 200×160, a 5×5 stratified sampler |
 | `rise_test.ray` | | Front rise: an 8 m tower 13 m off from a level 4 × 5 camera 1.5 m up, the front raised 38 mm so the whole tower is in frame with its sides upright; 128×160 |
-| `daguerreotype_test.ray` | | The Giroux daguerreotype camera (`giroux-daguerreotype`): the Chevalier landscape lens at f/15 on a whole plate, a mirror image, so the sign behind a ball and a box reads backward; 209×160. Camera and lens only, in full color: the daguerreotype plate's monochrome, blue-sensitive response comes with the emulsions in 0.29.6 |
+| `daguerreotype_test.ray` | | The Giroux daguerreotype camera (`giroux-daguerreotype`): the Chevalier landscape lens at f/15 on a whole plate, a mirror image, so the sign behind a ball and a box reads backward, on the plate itself since 0.29.6 (the `"daguerreotype"` stock, 15 minutes at the lens's stop): iodized silver sees only violet and blue, so the red checks come out dark, the blue ones nearly as pale as the white, and the gold sign dim, in silver-mercury highlights on the plate's dark mirror; 209×160 |
+| `emulsions_test.ray` | | Emulsions (written by `tools/make_emulsion_scenes.py`, like the two below): a still life in sunlight (red, orange and yellow fruit, a green bottle, a blue vase, a purple plum and a gray scale) on Kodak Verichrome, an orthochromatic `film` blind to red, developed 1.2 times as long (`development`) and printed in sepia (`tone`): the apple comes out nearly black, the vase pale; 240×160, a 4×4 stratified sampler |
+| `tube_test.ray` | | A camera tube (the `tube` color model): a 1950s television studio (a desk, a globe, a red vase with white flowers, a lit lamp before a dark curtain under a "RAY TV" sign) through an image orthicon on the 405-line standard: the lamp squeezed by the tube's knee with a dark halo round it, noise in the blacks, the 3 MHz bandwidth's softness and aperture correction's edges; 320×240 (too small for the lines themselves to show) |
+| `sensor_test.ray` | | A digital sensor (the `sensor` color model): a street at night under sodium and LED lamps through a CCD behind a Bayer filter at ISO 800: the lamps bloom into vertical streaks and smear faintly along their columns, the bars of a fine grille pick up false color from the demosaicing, and the shadows are noisy; 240×160 |
 | `filters_test.ray` | | Filters (written by `tools/make_filter_scenes.py`, like the two below): a farm under a deep blue sky with white clouds (a red barn, green trees, yellow flowers, a blue truck) on Kodak Panatomic-X black-and-white `film` through a Wratten 25 red filter, opened up by its filter factor: the sky goes dark and the clouds stand out, the barn pale and the trees dark; the sun a `"d65"` spectrum; 240×160, a 4×4 stratified sampler |
 | `lamps_test.ray` | | Light spectra: a street at night lit by six `sphereLight`s of different `spectrum` (low- and high-pressure sodium, mercury, fluorescent, LED and tungsten), each over a colored box and a white ball, with `glow` bulbs of the same spectra and two `neon` sign tubes glowing `"neon"` and `"argon-mercury"`, through a six-point `star` filter; 240×160 |
 | `spectral_test.ray` | | The camera's `"spectrum": "spectral"`: a single plano-convex N-BK7 element, uncorrected for color, at about f/8 on a frame 9 mm wide, focused on a checkered chart at 1.2 m, through a Wratten 47 blue gelatin behind the lens (a `rear` filter, traced as a plate): every camera ray goes as four single wavelengths, and only the blue ones reach the film, focused short of the yellow light the lens was focused in; 240×160 |
@@ -275,11 +278,11 @@ light, so `depth` can keep it to the camera's rays (`1`) and those a mirror or g
 | `horizontalAngle`, `aspectRatio` | `40`, `1.333…` | Kept from 1997; not used for rendering |
 | `sampler` | `"none"` | How each pixel is sampled: `"none"` (one ray through its center), `"corners"` (five rays, at its corners and center, about two per pixel), `"box"` (four rays, halfway from the center to each corner), or `"random"` (a center ray worth half the pixel and N random rays sharing the other half), `"stratified"` (an n×n grid of equally weighted rays, each at a random point in its cell), or `"adaptive"` (more rays only where a pixel's rays disagree) |
 | `lens` | none | A real lens, below; without one the camera is a pinhole |
-| `body` | none | A camera body: `"hasselblad-hec"` (the Electric Camera: 80 mm Planar, 55 mm format), `"hasselblad-hdc"` (the Data Camera: 60 mm Biogon with its Réseau plate, 53 mm format, and the crosses) `"hasselblad-lswc"` (the Super-Wide-Angle Camera: 38 mm Biogon), or a historic body (2026-alpha-0.29.4): `"mitchell-bnc"` (35 mm Academy, 22 mm wide, the Speed Panchro 50 mm; its shutter needs 10 mm behind the lens, an estimate), `"mitchell-bnc-lyndon"` (the BNC cut back for *Barry Lyndon*, the Planar 50 mm f/0.7, 2.5 mm), `"leica-m3"` (24 × 36 mm, the 1958 Summicron 35 mm), `"view-4x5"` (120 mm across, the Protar 200 mm), `"view-8x10"` (245 mm, the Cooke Series XV at 312 mm), `"giroux-daguerreotype"` (a whole plate, 216 mm, the Chevalier landscape lens, a mirror image) or `"image-orthicon"` (a 1950s studio television camera's 32 mm raster, the Speed Panchro 50 mm). It fills in what the camera doesn't give: the lens (a `lens` without a `prescription` or `surfaces` keeps the body's and sets the rest), its `sensorWidth`, a `film` color model (Ektachrome MS, 1/250 s at f/11, or f/8 for the HEC), the Réseau plate, the `clearance` and `mirror`. A saved scene holds the camera the body made, not the body's name |
+| `body` | none | A camera body: `"hasselblad-hec"` (the Electric Camera: 80 mm Planar, 55 mm format), `"hasselblad-hdc"` (the Data Camera: 60 mm Biogon with its Réseau plate, 53 mm format, and the crosses) `"hasselblad-lswc"` (the Super-Wide-Angle Camera: 38 mm Biogon), or a historic body (2026-alpha-0.29.4): `"mitchell-bnc"` (35 mm Academy, 22 mm wide, the Speed Panchro 50 mm; its shutter needs 10 mm behind the lens, an estimate), `"mitchell-bnc-lyndon"` (the BNC cut back for *Barry Lyndon*, the Planar 50 mm f/0.7, 2.5 mm), `"leica-m3"` (24 × 36 mm, the 1958 Summicron 35 mm), `"view-4x5"` (120 mm across, the Protar 200 mm), `"view-8x10"` (245 mm, the Cooke Series XV at 312 mm), `"giroux-daguerreotype"` (a whole plate, 216 mm, the Chevalier landscape lens, a mirror image) or `"image-orthicon"` (a 1950s studio television camera's 32 mm raster, the Speed Panchro 50 mm). It fills in what the camera doesn't give: the lens (a `lens` without a `prescription` or `surfaces` keeps the body's and sets the rest), its `sensorWidth`, its medium as the color model (a `film` of Ektachrome MS at 1/250 s and f/11, or f/8 for the HEC; since 0.29.6 a `"daguerreotype"` plate exposed 15 minutes at f/16 for the Giroux camera, and an image orthicon `tube` at f/5.6 for the studio camera), the Réseau plate, the `clearance` and `mirror`. A saved scene holds the camera the body made, not the body's name |
 | `mirror` | `false` | A direct positive (a daguerreotype, a tintype): the picture seen from the side the light fell on, mirrored left to right |
 | `clearance` | `0` | The least room, in mm, the body's shutter or mirror leaves from the lens's rear element to the film: a lens that comes closer is refused (`0`: any) |
 | `reseau` | none | A Réseau plate's crosses, printed by the plate on every frame: `count` (default `5` on a side), `spacing` (`10` mm), `size` (`1.2` mm across each cross) and `lineWidth` (`0.05` mm). No light reaches the film under a cross, so the crosses come out black, but the film's spread of light (see `film`) fills them in where the picture is overexposed, as it did on the Apollo frames. Needs a lens (the crosses are placed in mm on the film). The plate's glass is part of the `biogon-60mm-reseau` prescription |
-| `colorModel` | `"clip"` | How pixel colors become bytes: `"clip"` (clip at 1, as in 1997), `"gamma"`, `"srgb"`, `"reinhard"`, `"hdr"`, or `"film"` (a Kodak film stock, below) |
+| `colorModel` | `"clip"` | How pixel colors become bytes: `"clip"` (clip at 1, as in 1997), `"gamma"`, `"srgb"`, `"reinhard"`, `"hdr"`, `"film"` (a film stock or plate, below), `"tube"` (a television camera tube) or `"sensor"` (a digital camera's sensor) |
 | `dispersion` | `"rgb"` | How white light splits where it disperses (glass with an `abbe` number, a chromatic lens): `"rgb"`, into red, green and blue rays, or `"spectral"`, into four single wavelengths weighed by the CIE color matching functions, which smear into a continuous rainbow over a pixel's samples (see Dispersion, below). Scenes without dispersion render the same either way |
 | `bloom` | none (off) | The brightest light spread into a soft glow round it, as in a lens or the eye: `{ "strength": 0.1, "radius": 0.02, "threshold": 1 }`. What any channel has above `threshold` (default `1`, the brightest the screen shows) is spread by `strength` (required, 0 to 1; 0 is off) of it over two Gaussians, a narrow one `radius` (default `0.02`, more than 0 and at most 0.1) of the image's width across and a wide one four times that; the rest stays where it was, so no light is lost. Applied to the whole image once it is traced, before the color model |
 | `denoise` | none (off) | Ray's own denoiser, run on the whole image once it is traced, before `bloom`: `{ "strength": 1, "levels": 4, "color": 0.25 }`. An edge-avoiding wavelet filter, guided by each pixel's albedo, normal and depth (the scene's `passes`, which it turns on), smooths the grain of few rays a pixel: `levels` (1 to 8, default 4) rounds of a 5×5 blur, its taps twice as far apart each round, so it reaches about 2^(levels+1) pixels; neighbors whose normal, depth or albedo differ count for less, so edges and outlines stay sharp, and so do ones whose color differs by more than about `color` (0.01 to 10, default 0.25, on colors compressed to 0..1; smaller keeps more detail and more grain), the allowance halving each round. The light falling on a surface is smoothed, not its texture (colors are divided by their albedo first). `strength` (required, 0 to 1; 0 is off) mixes the result with the traced image |
@@ -310,7 +313,8 @@ sRGB-encoded).
 
 **Film.** `{ "type": "film", "stock": "ektachrome-ms", "shutter": 0.004, "fStop": 11 }` develops the
 image as a real film stock: each layer (one for black and white, three for color) is exposed by a
-mix of the red, green and blue reaching it, its density follows the stock's characteristic curve (a
+mix of the red, green and blue reaching it (for the stocks added in 0.29.6, worked out from the
+emulsion's spectral sensitivity: see below), its density follows the stock's characteristic curve (a
 positive: a slide, or a print of a negative), and the slide is shown, sRGB-encoded, with the clear
 base as white. A linear value v gets exposure v × 256 × `shutter` × ISO / `fStop`², so by the
 "sunny 16" rule (f/16 at 1/ISO seconds) a value of 0.18 develops to the stock's mid gray. A lens
@@ -326,17 +330,85 @@ and networked engines alike), so they need the whole image; HDR files get the li
 
 | Field | Default | |
 |-------|---------|-|
-| `stock` | `"ektachrome-ms"` | `"ektachrome-ms"` (Kodak Ektachrome MS, SO-368, ISO 64 color reversal: Apollo's workhorse), `"ektachrome-ef"` (SO-168, ISO 160 color reversal), `"panatomic-x"` (3400, ISO 80 fine-grain black and white) or `"high-speed-2485"` (2485, ISO 6000 black and white) |
+| `stock` | `"ektachrome-ms"` | A stock from the table below |
 | `iso` | the stock's | The speed it is exposed (or pushed) at |
 | `shutter` | `0.004` (1/250 s) | Seconds |
 | `fStop` | `11` | The exposure's f-stop, or `"lens"`: the camera lens's working stop, its f-number over the root of its coatings' transmission (the T-stop) times its bellows factor |
 | `width` | `55` | The image's width on the film, in mm (the grain and spread are in mm on the film) |
 | `grain`, `spread` | `1`, `1` | Scales on the stock's grain and on its irradiation and halation; `0` turns them off |
 | `seed` | `0` | Picks the grain |
+| `tone` | the stock's | How a black-and-white image is shown, each a color for the black and one for the clear base mixed by the light the image passes: `"neutral"`, `"warm"` (warm-tone paper), `"sepia"`, `"selenium"` (purple-brown blacks), `"platinum"`, `"cyanotype"` (Prussian blue), `"albumen"` (purple-brown on yellowed paper), or a direct positive's look: `"daguerreotype"` (silver-mercury highlights on a dark mirror), `"ambrotype"` (cream silver on a black backing) or `"tintype"` (cream and brown on black-japanned iron). A color stock can't be toned |
+| `development` | `1` | A scale on the stock's contrast, from 0.5 to 2: developing longer (pushing) steepens the curve, shorter (pulling) flattens it |
+| `reciprocity` | `true` | Reciprocity failure: an exposure longer than the stock's time t0 acts as one of t0 (t / t0)^p, Schwarzschild's law, so a long exposure needs more time than the meter says; `false` turns it off |
 
-The stocks are approximations: their speeds and kinds are Kodak's, but their curves, color
-response, grain and spread are representative values, not measured data, and their spectral
-sensitivity is a mix of the renderer's red, green and blue.
+| Stock | | Spectral sensitivity | Reciprocity (t0, p) |
+|-------|-|----------------------|---------------------|
+| `ektachrome-ms` | Kodak Ektachrome MS (SO-368), ISO 64 color reversal: Apollo's workhorse | its own red, green, blue mix | 0.1 s, 0.88 |
+| `ektachrome-ef` | Kodak Ektachrome EF (SO-168), ISO 160 color reversal | its own mix | 0.1 s, 0.88 |
+| `panatomic-x` | Kodak Panatomic-X (3400), ISO 80 fine-grain black and white | its own mix | 1 s, 0.82 |
+| `high-speed-2485` | Kodak 2485, ISO 6000 black and white | its own mix | 1 s, 0.82 |
+| `daguerreotype` | The daguerreotype (1839): silvered copper fumed with iodine, ISO about 0.002 (minutes in sunlight), a direct positive; tone `daguerreotype` | silver iodide: violet and blue, gone by about 480 nm | 60 s, 0.90 |
+| `ambrotype` | Ambrotype (1854): wet collodion on glass backed in black, ISO about 1; tone `ambrotype` | wet collodion: blue, to about 510 nm | 10 s, 0.85 |
+| `tintype` | Tintype (1856): wet collodion on black-japanned iron, ISO about 1; tone `tintype` | wet collodion | 10 s, 0.85 |
+| `collodion` | A wet collodion glass negative (1851), ISO about 1, printed on albumen paper; tone `albumen` | wet collodion | 10 s, 0.85 |
+| `dry-plate` | A gelatin dry plate (1880), ISO about 10, "ordinary" (blue-sensitive), on warm-tone paper; tone `warm` | silver bromide: blue, to about 520 nm | 1 s, 0.80 |
+| `verichrome` | Kodak Verichrome (1931), ISO 50 roll film | orthochromatic: blue and green, blind past about 590 nm | 1 s, 0.80 |
+| `super-xx` | Kodak Super-XX (1940), ISO 100, the stock of *Citizen Kane*'s deep focus | panchromatic: to about 660 nm, with a dip near 500 | 1 s, 0.80 |
+| `tri-x` | Kodak Tri-X (1954), ISO 400, coarse-grained | panchromatic | 1 s, 0.80 |
+| `kodachrome-25` | Kodak Kodachrome 25 (1974), ISO 25 color reversal | three layers peaking at 445, 545 and 645 nm | 1 s, 0.88 |
+
+A stock's spectral sensitivity is turned into its weights on red, green and blue from the spectrum
+each color stands for (see **Light spectra**): a sensitivity S takes in color c as the sum over the
+range of S × D65 × the color's band, scaled so the three add up to 1 (white daylight exposes every
+stock fully). So a daguerreotype takes in 92% of its exposure through blue, 6% through green and 2%
+through red: red things come out nearly black and a blue sky white, as they did. Under a tungsten
+light (a `spectrum`), which has little blue, a blue-sensitive plate needs far longer. The shapes
+are smoothed from published curves (Mees's *Theory of the Photographic Process*); the stocks' curves,
+grain and spread are representative values, not measured data.
+
+**Camera tubes.** `{ "type": "tube", "tube": "image-orthicon", "lines": 405, "fStop": 22 }` shows the
+image as a 1950s or 60s television camera did on a monochrome picture tube. The tube takes in light
+through its photosurface's spectral sensitivity, exposed like a film (a value v gives a signal v ×
+256 × `shutter` × ISO / `fStop`², peak white at 1), and turns it into a signal by its own curve.
+The picture is then scanned in the standard's active lines, each the average of the image across
+it, each line passed through the video bandwidth (a low pass, down 3 dB at the bandwidth times the
+line's active time in cycles across the picture), sharpened by aperture correction (a line less a
+wider blur of itself and less its neighbors), and drawn by a Gaussian spot: lines two pixels or
+more apart show, closer ones only join. The screen is a P4 phosphor's faintly blue white, with the
+overall gamma of about 1.3 a studio chain left. Like film, this needs the whole image. The two
+interlaced fields of a frame differ only for things that move between them, and the vidicon's lag
+and the Plumbicon's comet tails only for things that move, so none of these is drawn.
+
+| Field | Default | |
+|-------|---------|-|
+| `tube` | `"image-orthicon"` | `"image-orthicon"` (RCA 5820, 1946, the 3-inch studio tube: equivalent to about ISO 200, straight to a knee at 0.65 past which highlights are squeezed toward white, a dark halo round them where electrons knocked off the target fall back, noise greatest in the blacks; blue-rich, to about 650 nm), `"vidicon"` (RCA 6198, 1950: ISO 40, gamma 0.65, broad and rich in red) or `"plumbicon"` (Philips, 1963: ISO 100, gamma 0.95, low noise, strongest near 500 nm and weak past 620) |
+| `lines` | `525` | The standard: `405` (the BBC's from 1936: 377 active lines, 3 MHz), `525` (the United States' from 1941: 483 lines, 4.2 MHz), `625` (Europe's from 1952: 575 lines, 5 MHz) or `819` (France's from 1949: 737 lines, 10.4 MHz) |
+| `bandwidth` | the standard's | The video bandwidth in MHz |
+| `apertureCorrection` | `0.5` | How strongly edges are sharpened, from 0 to 2 |
+| `iso`, `shutter`, `fStop` | the tube's, a field's time (1/50 or 1/60 s), `16` | The exposure, as a film's (`fStop` can be `"lens"`) |
+| `noise`, `halo` | `1`, `1` | Scales on the tube's noise and on the image orthicon's halo |
+| `seed` | `0` | Picks the noise |
+
+**Sensors.** `{ "type": "sensor", "sensor": "ccd", "iso": 400, "shutter": 0.008, "fStop": 8 }` shows
+the image as a digital camera's sensor makes it. Each pixel is one photosite behind a Bayer filter,
+seeing only red, green or blue (the dyes overlap, so each takes in some of the others); it collects
+electrons (a value of 1 fills the full well at the sensor's base speed, and above it the same
+picture is made from fewer electrons, so it is noisier) with photon noise and read noise, and holds
+no more than its full well. On a CCD the charge that overflows runs up and down its column
+(blooming, the vertical streaks from bright lights), and light falling while the charge is shifted
+out smears faintly along the whole column; a CMOS sensor drains its overflow and reads each site in
+place. The mosaic is demosaiced (each missing color the average of the neighboring sites that see
+it, so fine detail picks up false color), the dyes' overlap undone by a color matrix, and the result
+sRGB encoded.
+
+| Field | Default | |
+|-------|---------|-|
+| `sensor` | `"ccd"` | `"ccd"` (an interline-transfer CCD as in a compact camera of the early 2000s: base ISO 100, 20,000 electrons, 12 of read noise, blooming and smear) or `"cmos"` (a back-side illuminated CMOS sensor of the 2010s: base ISO 100, 30,000 electrons, 3 of read noise, no blooming or smear) |
+| `pattern` | `"rggb"` | The Bayer filter's top-left 2 × 2: `"rggb"`, `"bggr"`, `"grbg"` or `"gbrg"` |
+| `iso`, `shutter`, `fStop` | the base, `0.008`, `11` | The exposure, as a film's (`fStop` can be `"lens"`) |
+| `fullWell`, `readNoise` | the sensor's | Electrons |
+| `blooming` | the sensor's | Whether overflow runs along the columns |
+| `seed` | `0` | Picks the noise |
 
 **`lens`.** With a lens the camera is a real camera: rays start on the sensor and are traced back
 through each glass surface out into the scene, and rays that hit the barrel or the aperture stop go

@@ -57,7 +57,29 @@ class CFilmColorModel : public CColorModel
             FLT             nHalation;          // the share reflected back from the base
             FLT             nHalationRadius;    // in mm
             FLT             anHalationTint[ 3 ];// halation's strength in each layer (red, green, blue)
+                // Later stocks are exposed through spectral curves instead of
+                // anSensitivity (RaySpectrum::ESensitivity; a color stock's
+                // layers then take the three color-layer curves).
+            int             nSensitivity;
+            int             nTone;              // how a black and white image is shown (ETone)
+            FLT             nReciprocityTime;   // exposures longer than this (s) lose speed...
+            FLT             nSchwarzschild;     // ...as time to this power (Schwarzschild's p)
+            const char     *strYear;            // when it came out, for the documentation
         };
+
+            // How a black and white image is shown: a print's toning, or a
+            // direct positive's own look (each a color for black and for
+            // the clear base, mixed by how much light the image passes).
+        enum ETone { TONE_NEUTRAL = 0, TONE_WARM, TONE_SEPIA, TONE_SELENIUM, TONE_PLATINUM, TONE_CYANOTYPE,
+                     TONE_ALBUMEN, TONE_DAGUERREOTYPE, TONE_AMBROTYPE, TONE_TINTYPE, TONE_COUNT };
+        struct STone
+        {
+            const char     *strName;
+            const char     *strDescription;
+            FLT             anDark[ 3 ];        // linear red, green and blue
+            FLT             anLight[ 3 ];
+        };
+        static const STone     *GetTones( int &nCount );
 
     protected:
         std::string         m_strStock;
@@ -71,6 +93,10 @@ class CFilmColorModel : public CColorModel
         FLT                 m_nGrain;           // scale on the stock's grain
         FLT                 m_nSpread;          // scale on the stock's irradiation and halation
         int                 m_nSeed;
+        int                 m_nTone;            // -1: the stock's
+        FLT                 m_nDevelopment;     // scale on the stock's contrast (push or pull)
+        BOOL                m_bReciprocity;     // long exposures lose speed
+        FLT                 m_aanSensitivity[ 3 ][ 3 ];// each layer's weights on red, green and blue
 
             /// The exposure factor: 256 * shutter * ISO / fStop^2.
         FLT                 ExposureFactor( void ) const;
@@ -95,14 +121,23 @@ class CFilmColorModel : public CColorModel
 
             /// Uses a stock by name; FALSE if there is none.
         BOOL                    SetStock( const char *strName );
+        void                    SetTone( int nTone ) { m_nTone = nTone; }
+            /// The tone used: the scene's, or the stock's.
+        int                     GetTone( void ) const { return ( m_nTone >= 0 ) ? m_nTone : m_pStock->nTone; }
+            /// What reciprocity failure leaves of an exposure (1 if none).
+        FLT                     ReciprocityFactor( void ) const;
+        const FLT              *GetSensitivity( int nLayer ) const { return m_aanSensitivity[ nLayer ]; }
         const SStock           &GetStock( void ) const { return *m_pStock; }
         void                    SetExposure( FLT nShutter, FLT nFStop ) { m_nShutter = nShutter; m_nFStop = nFStop; }
         void                    SetWidth( FLT nMillimeters ) { m_nWidth = nMillimeters; }
             /// Exposed at the lens's working stop (the T-stop times the
             /// bellows factor), which the camera sets, not a stop of its own.
-        BOOL                    UsesLensStop( void ) const { return m_bLensStop; }
+        virtual BOOL            UsesLensStop( void ) const { return m_bLensStop; }
         void                    SetLensStop( BOOL bLensStop ) { m_bLensStop = bLensStop; }
-        void                    SetWorkingStop( FLT nStop ) { m_nWorkingStop = nStop; }
+        virtual void            SetWorkingStop( FLT nStop ) { m_nWorkingStop = nStop; }
+            /// A normal deviate for a pixel and layer from a hash: the same
+            /// on every run, on every machine.
+        static double           Deviate( int nSeed, int nX, int nY, int nLayer );
 
             /// A layer's density at exposure nExposure (its characteristic curve).
         FLT                     Density( int nLayer, FLT nExposure ) const;

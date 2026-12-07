@@ -192,6 +192,24 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.6", date: "2026-12-07",
+    summary: "Emulsions, camera tubes and digital sensors. Film stocks are exposed through their emulsions' spectral sensitivities, from the daguerreotype's iodized silver (violet and blue only) through wet collodion, the dry plate, orthochromatic and panchromatic film to Kodachrome; prints can be toned, development pushes or pulls the contrast, and long exposures lose speed. New color models show the picture as a 1950s television camera tube did, scanned in lines, and as a CCD or CMOS sensor behind a Bayer filter. The Giroux camera now takes a daguerreotype plate, so its picture is monochrome. No torture render: sample scenes and the sensitivity curves.",
+    shots: [
+      { src: "../images/historic/emulsions.jpg", wide: true, title: "Six emulsions",
+        cap: "A still life in sunlight in color, on a daguerreotype (red black, blue white, in silver on a dark mirror), a tintype, orthochromatic Verichrome, panchromatic Super-XX and Kodachrome 25." },
+      { src: "../images/historic/daguerreotype-plate.jpg", wide: true, title: "The daguerreotype, at last",
+        cap: "The Giroux camera's still life as 0.29.4 showed it, in full color, and on the plate: the red checks go dark, the blue checks of the box all but vanish." },
+      { src: "../images/historic/emulsions-toning.jpg", wide: true, title: "Toned prints",
+        cap: "Super-XX printed neutral and toned in sepia, selenium and cyanotype." },
+      { src: "../images/historic/tubes.jpg", wide: true, title: "Three camera tubes",
+        cap: "A 1950s studio on 525 lines: the image orthicon's knee and dark halo round the lamp, the vidicon's flat gamma, the Plumbicon's clean, red-shy picture." },
+      { src: "../images/historic/tube-405.jpg", wide: true, title: "405 lines",
+        cap: "The image orthicon on the BBC's 405-line standard, its 377 active lines showing, softened by the 3 MHz bandwidth and edged by aperture correction." },
+      { src: "../images/historic/sensors.jpg", wide: true, title: "CCD and CMOS",
+        cap: "A night street at ISO 800: the CCD blooms its lamps into vertical streaks and smears its columns; both sensors give the fine grille false color from demosaicing." },
+      { src: "../images/historic/sensitivity.jpg", wide: true, title: "Spectral sensitivities",
+        cap: "The emulsions' and tubes' sensitivity curves as Ray models them." },
+    ] },
   { v: "2026-alpha-0.29.5", date: "2026-12-07",
     summary: "The spectral path and filters. Lights, glowing surfaces and neon tubes take a spectrum (daylight, tungsten, sodium, mercury, fluorescent, LED, neon and more), and the camera a white balance. Every color stands for a spectrum, so the camera's filters act as real ones: 63 Wratten and Schott filters modeled from their published edges, neutral density, color conversion and curves of your own, each with its filter factor, which the camera opens up for. A filter can go behind the lens, traced as a plate that moves the focus; star and diffusion filters spread the light. In the spectral mode every camera ray goes as four single wavelengths. No existing image changed. No torture render: sample scenes and a cross-section.",
     shots: [
@@ -666,7 +684,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.6–0.29.8", what: "More historic optics: emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes, and the polarizer; then a spring-grid cloth object (0.29.8)", state: "Planned" },
+  { v: "0.29.7–0.29.8", what: "The polarizer and historic showcase scenes; then a spring-grid cloth object (0.29.8)", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

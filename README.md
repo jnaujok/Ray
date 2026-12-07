@@ -397,6 +397,19 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   as a plate that moves the focus; star and diffusion filters spread the light. In the
   `spectral` mode every camera ray goes as four single wavelengths, so a filter also picks out
   its own wavelengths' focus through a chromatic lens.
+- **Emulsions, camera tubes and sensors:** film stocks from the daguerreotype on, each exposed
+  through its emulsion's spectral sensitivity: the daguerreotype's iodized silver (violet and blue
+  only, a direct positive of silver-mercury highlights on a dark mirror), wet collodion (ambrotype,
+  tintype and albumen prints), the gelatin dry plate, orthochromatic and panchromatic film (Kodak
+  Verichrome, Super-XX, Tri-X) and Kodachrome. Black-and-white prints can be toned (sepia,
+  selenium, platinum, cyanotype, albumen), development pushes or pulls the contrast, and long
+  exposures lose speed by Schwarzschild's law. The `tube` color model shows the picture as a
+  1950s or 60s television camera did (the image orthicon's knee and dark halo, the vidicon's flat
+  gamma, the Plumbicon), scanned in 405, 525, 625 or 819 lines through the video bandwidth; the
+  `sensor` model as a CCD or CMOS chip behind a Bayer filter, with photon and read noise,
+  blooming, smear and demosaicing.
+
+  <img src="docs/images/historic/emulsions.jpg" alt="A still life of fruit, a green bottle and a blue vase in sunlight: in color, on a daguerreotype (the red apple black, the blue vase white, in silver on a dark mirror), a tintype, orthochromatic Verichrome, panchromatic Super-XX and Kodachrome" width="720">
 
   <img src="docs/images/historic/filters-bw.jpg" alt="A farm under a blue sky on black-and-white film through no filter and yellow, red and blue filters: the red darkens the sky and lightens the red barn, the blue lightens the sky and blackens the barn" width="720">
 
@@ -853,7 +866,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype on its blue-sensitive silver plate, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, a still life on orthochromatic film printed in sepia, a 1950s studio through a 405-line image orthicon, a night street through a blooming CCD, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -935,7 +948,8 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/bokeh_test.png" alt="render_bokeh" width="240"><br><code>render_bokeh</code></td><td align="center"><img src="docs/images/tests/swirl_test.png" alt="render_swirl" width="240"><br><code>render_swirl</code></td><td align="center"><img src="docs/images/tests/flare_test.png" alt="render_flare" width="240"><br><code>render_flare</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/anamorphic_test.png" alt="render_anamorphic" width="240"><br><code>render_anamorphic</code></td><td align="center"><img src="docs/images/tests/kollmorgen_test.png" alt="render_kollmorgen" width="240"><br><code>render_kollmorgen</code></td><td align="center"><img src="docs/images/tests/tilt_test.png" alt="render_tilt" width="200"><br><code>render_tilt</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1065,8 +1079,10 @@ Noctilux f/0.95, Canon K35s) and lens coatings with traced ghosts, and 0.29.3 cy
 and afocal attachments (a 2× anamorphic and the Kollmorgen wide-angle adapter), and 0.29.4 camera
 bodies and view-camera movements (tilt, swing, rise, shift, bellows, curved film, mirror-image
 daguerreotypes), and 0.29.5 light spectra and photographic filters (Wratten, Schott, ND,
-conversion, star and diffusion; a white balance; a spectral camera mode). Next, emulsions and
-sensors (0.29.6) and the polarizer (0.29.7) to finish the historic optics, and cloth in 0.29.8, then 0.30 to 0.34, two items a release; see the
+conversion, star and diffusion; a white balance; a spectral camera mode), and 0.29.6 emulsions by
+their spectral sensitivity from the daguerreotype to Kodachrome, toned prints and reciprocity
+failure, 1950s television camera tubes and CCD and CMOS sensors. Next, the polarizer and showcase
+scenes (0.29.7) to finish the historic optics, and cloth in 0.29.8, then 0.30 to 0.34, two items a release; see the
 [roadmap](docs/roadmap.md).
 
 ## Changelog
