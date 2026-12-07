@@ -357,7 +357,7 @@ void CFilters::Star( const SFilter &oFilter, std::vector<FLT> &anColors, int nWi
         return;
     for ( int nPoint = 0; nPoint < oFilter.nPoints; nPoint++ )
     {
-        double dAngle = ( (double)oFilter.nAngle * M_PI / 180.0 ) + ( 2.0 * M_PI * nPoint / oFilter.nPoints );
+        double dAngle = ( (double)oFilter.nAngle * 3.14159265358979323846 / 180.0 ) + ( 2.0 * 3.14159265358979323846 * nPoint / oFilter.nPoints );
 
         anDx[ (size_t)nPoint ] = (FLT)cos( dAngle );
         anDy[ (size_t)nPoint ] = (FLT)-sin( dAngle );
