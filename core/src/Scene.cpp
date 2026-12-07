@@ -21,6 +21,7 @@
 #include "Globals.h"
 #include "SceneJson.h"
 #include "Include.h"
+#include "Instance.h"
 
 #include "Exceptions/Exception.h"
 #include "Files/File.h"
@@ -30,6 +31,7 @@
 #include "Resources/ResourceFile.h"
 
 #include <filesystem>
+#include <map>
 
 #include <stdio.h>
 #include <memory>
@@ -69,6 +71,7 @@ CScene::CScene( void ) :
 CScene::~CScene( void )
 {
     m_oObjects.RemoveAll();
+    m_oPrototypes.RemoveAll();
     m_oLights.RemoveAll();
 }
 
@@ -81,6 +84,69 @@ void CScene::AddLight( CLight *pLight )
 void CScene::AddObject( CObjects *pObject )
 {
     m_oObjects.Add( pObject );
+    ForgetTree();
+    if ( dynamic_cast<CMesh *>( pObject ) )
+        ResolveInstances();
+}
+
+void CScene::AddPrototype( CObjects *pObject )
+{
+    m_oPrototypes.Add( pObject );
+    ResolveInstances();
+}
+
+BOOL CScene::ResolveInstances( const std::vector<CObjects *> &apObjects, const std::vector<CObjects *> &apPrototypes, BOOL bStrict )
+{
+    std::map<std::string, CMesh *> oMeshes;
+
+        // By name, the first of each: prototypes, then objects.
+    for ( int nList = 0; nList < 2; nList++ )
+    {
+        for ( CObjects *pObject : ( nList == 0 ) ? apPrototypes : apObjects )
+        {
+            CMesh *pMesh = dynamic_cast<CMesh *>( pObject );
+
+            if ( pMesh && ! pObject->GetName().empty() && dynamic_cast<CInstance *>( pObject ) == NULL &&
+                 oMeshes.find( pObject->GetName() ) == oMeshes.end() )
+                oMeshes[ pObject->GetName() ] = pMesh;
+        }
+    }
+    for ( size_t nIndex = 0; nIndex < apObjects.size(); nIndex++ )
+    {
+        CInstance *pInstance = dynamic_cast<CInstance *>( apObjects[ nIndex ] );
+
+        if ( pInstance == NULL )
+            continue;
+
+        auto itFound = oMeshes.find( pInstance->GetOf() );
+
+        if ( itFound == oMeshes.end() )
+        {
+            pInstance->Resolve( NULL );
+            if ( bStrict )
+            {
+                RayJson::CWhere oWhere( "objects", (int)nIndex );
+
+                return RayJson::Fail( "an instance's \"of\" names \"" + pInstance->GetOf() +
+                                      "\", which is no mesh in the scene's objects or prototypes" );
+            }
+            continue;
+        }
+        pInstance->Resolve( itFound->second );
+    }
+    return TRUE;
+}
+
+void CScene::ResolveInstances( void )
+{
+    std::vector<CObjects *> apObjects;
+    std::vector<CObjects *> apPrototypes;
+
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+        apObjects.push_back( m_oObjects[ nIndex ] );
+    for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
+        apPrototypes.push_back( m_oPrototypes[ nIndex ] );
+    ResolveInstances( apObjects, apPrototypes, FALSE );
     ForgetTree();
 }
 
@@ -1040,6 +1106,20 @@ IASLib::CObjectNode *CScene::ToJsonTree( void )
         m_pHaze->ToJson( *oRoot.putObject( "haze" ) );
     m_oCamera.ToJson( *oRoot.putObject( "camera" ) );
 
+        // Prototypes, if any, first, so the instances that copy them come
+        // after them in the file. What an include brought in is saved as
+        // the include.
+    if ( m_oPrototypes.GetSize() > 0 && m_nOnlyObject < 0 )
+    {
+        IASLib::CArrayNode *pPrototypes = oRoot.putArray( "prototypes" );
+
+        for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
+        {
+            if ( ! m_oPrototypes[ nIndex ]->IncludedBy() )
+                ObjectToJson( m_oPrototypes[ nIndex ], *pPrototypes->addObject() );
+        }
+    }
+
     IASLib::CArrayNode *apArrays[ 2 ] = { oRoot.putArray( "objects" ), oRoot.putArray( "lights" ) };
 
     for ( int nList = 0; nList < 2; nList++ )
@@ -1239,7 +1319,7 @@ DWORD CScene::EditPart( const std::string &strPart, const std::string &strText, 
                 RemoveIncluded( pOld );
                 m_oObjects.Delete( nIndex );
                 delete pOld;
-                ForgetTree();
+                ResolveInstances();
             }
             return 0;
         }
@@ -1350,7 +1430,7 @@ DWORD CScene::EditPart( const std::string &strPart, const std::string &strText, 
                         m_oObjects.Insert( apRead[ nRead ], nIndex + (int)nRead );
                     delete pOld;
                 }
-                ForgetTree();
+                ResolveInstances();
             }
             apRead.clear();
             bRead = TRUE;
@@ -1385,8 +1465,10 @@ DWORD CScene::FromJson( const std::string &strText )
 
 DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
 {
-    static const char *const astrFields[] = { "format", "version", "settings", "background", "environment", "haze", "camera", "objects", "lights", NULL };
+    static const char *const astrFields[] = { "format", "version", "settings", "background", "environment", "haze", "camera", "prototypes",
+                                              "objects", "lights", NULL };
     const IASLib::CJsonNode            *pRoot = &oRoot;
+    std::vector<CObjects *>             apPrototypes;
     std::vector<CObjects *>             apObjects;
     std::vector<CObjects *>             apLights;
     CSettings                           oSettings;
@@ -1457,13 +1539,26 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
 
             bRead = bSettings && bCamera && bEnvironment && bHaze &&
                     RayJson::GetColor( *pRoot, "background", oBackground, FALSE ) &&
+                    ReadObjects( *pRoot, "prototypes", FALSE, apPrototypes ) &&
                     ReadObjects( *pRoot, "objects", FALSE, apObjects ) &&
                     ReadObjects( *pRoot, "lights", TRUE, apLights );
+            for ( size_t nIndex = 0; bRead && nIndex < apPrototypes.size(); nIndex++ )
+            {
+                if ( dynamic_cast<CInstance *>( apPrototypes[ nIndex ] ) )
+                {
+                    RayJson::CWhere oWhere( "prototypes", (int)nIndex );
+
+                    bRead = RayJson::Fail( "a prototype can't be an instance: name the mesh it copies instead" );
+                }
+            }
+            bRead = bRead && ResolveInstances( apObjects, apPrototypes, TRUE );
         }
     }
 
     if ( ! bRead )
     {
+        for ( size_t nIndex = 0; nIndex < apPrototypes.size(); nIndex++ )
+            delete apPrototypes[ nIndex ];
         for ( size_t nIndex = 0; nIndex < apObjects.size(); nIndex++ )
             delete apObjects[ nIndex ];
         for ( size_t nIndex = 0; nIndex < apLights.size(); nIndex++ )
@@ -1474,6 +1569,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     }
 
     m_oObjects.RemoveAll();
+    m_oPrototypes.RemoveAll();
     m_oLights.RemoveAll();
     ForgetTree();
     m_oSettings = oSettings;
@@ -1481,8 +1577,11 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     m_oBackgroundColor = oBackground;
     m_pEnvironment = pEnvironment;
     m_pHaze = pHaze;
+    for ( size_t nIndex = 0; nIndex < apPrototypes.size(); nIndex++ )
+        m_oPrototypes.Add( apPrototypes[ nIndex ] );
     for ( size_t nIndex = 0; nIndex < apObjects.size(); nIndex++ )
-        AddObject( apObjects[ nIndex ] );
+        m_oObjects.Add( apObjects[ nIndex ] );
+    ForgetTree();
     for ( size_t nIndex = 0; nIndex < apLights.size(); nIndex++ )
         AddLight( (CLight *)apLights[ nIndex ] );
     m_strLoadError.clear();

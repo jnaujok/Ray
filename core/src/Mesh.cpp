@@ -513,12 +513,19 @@ namespace
             int             m_nFace;
             const CMesh::SGeometry *m_pGeometry;
 
+                // Corner nCorner of face nFace, where it is in the scene.
+            static CVector  Corner( const CMesh::SGeometry &oGeometry, int nFace, int nCorner, const CMesh::SPlace *pPlace )
+                            {
+                                const CVector &oCorner = oGeometry.aoVertices[ (size_t)oGeometry.anKept[ ( (size_t)nFace * 3 ) + (size_t)nCorner ] ];
+
+                                return pPlace ? pPlace->Point( oCorner ) : oCorner;
+                            }
+
         public:
-                            CMeshFace( const CObjects *pMesh, int nFace, const CMesh::SGeometry &oGeometry, CMaterialList *pMaterials ) :
-                                CTriangle( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 ] ],
-                                           oGeometry.aoVertices[ (size_t)oGeometry.anKept[ ( (size_t)nFace * 3 ) + 1 ] ],
-                                           oGeometry.aoVertices[ (size_t)oGeometry.anKept[ ( (size_t)nFace * 3 ) + 2 ] ],
-                                           oGeometry.bDoubleSided, oGeometry.bSmooth, pMaterials ),
+                            CMeshFace( const CObjects *pMesh, int nFace, const CMesh::SGeometry &oGeometry, CMaterialList *pMaterials,
+                                       const CMesh::SPlace *pPlace = NULL ) :
+                                CTriangle( Corner( oGeometry, nFace, 0, pPlace ), Corner( oGeometry, nFace, 1, pPlace ),
+                                           Corner( oGeometry, nFace, 2, pPlace ), oGeometry.bDoubleSided, oGeometry.bSmooth, pMaterials ),
                                 m_pMesh( pMesh ),
                                 m_nFace( nFace ),
                                 m_pGeometry( &oGeometry )
@@ -529,7 +536,11 @@ namespace
                                     SetFaceColor( oGeometry.aoFaceColors[ (size_t)nFace ] );
                                 if ( ! oGeometry.anCornerUVs.empty() )
                                     SetCornerUVs( &oGeometry.anCornerUVs[ (size_t)nFace * 6 ] );
-                                if ( oGeometry.bSmooth )
+                                if ( oGeometry.bSmooth && pPlace )
+                                    SetCornerNormals( pPlace->Direction( oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt ] ] ),
+                                                      pPlace->Direction( oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 1 ] ] ),
+                                                      pPlace->Direction( oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 2 ] ] ) );
+                                else if ( oGeometry.bSmooth )
                                     SetCornerNormals( oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt ] ],
                                                       oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 1 ] ],
                                                       oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 2 ] ] );
@@ -816,6 +827,8 @@ CMesh::CMesh( void ) :
     m_oTranslation( 0.0, 0.0, 0.0 ),
     m_bDoubleSided( FALSE ),
     m_bSmooth( FALSE ),
+    m_pFaceSource( NULL ),
+    m_bOwnMaterials( TRUE ),
     m_nHitFace( -1 )
 {
     m_oUVMap.nType = UVMAP_NONE;
@@ -852,7 +865,7 @@ CTriangle *CMesh::MakeFace( int nFace )
 {
     std::shared_ptr<const CBumpMap> pBump;
     CMaterialList                  *pMaterials = FaceMaterials( nFace, pBump );
-    CMeshFace                      *pFace = new CMeshFace( this, nFace, *m_pGeometry, pMaterials );
+    CMeshFace                      *pFace = new CMeshFace( this, nFace, *m_pGeometry, pMaterials, m_pPlace.get() );
 
     pFace->SetBump( pBump );
     if ( m_pTextureFrame )
@@ -1523,19 +1536,17 @@ BOOL CMesh::NodeEntry( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT an
 
     // The slab test: whether the ray passes through the box before its
     // current closest hit.
-BOOL CMesh::HitsBox( CRay &oRay )
+BOOL CMesh::HitsBox( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit )
 {
     if ( ! m_pGeometry || m_pGeometry->FaceCount() == 0 )
         return FALSE;
 
     CVector oMinimum( m_pGeometry->oMinimum );
     CVector oMaximum( m_pGeometry->oMaximum );
-    FLT anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
-    FLT anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
     FLT anMin[ 3 ] = { oMinimum.GetX(), oMinimum.GetY(), oMinimum.GetZ() };
     FLT anMax[ 3 ] = { oMaximum.GetX(), oMaximum.GetY(), oMaximum.GetZ() };
     FLT nNear = 0.0;
-    FLT nFar = oRay.GetT();
+    FLT nFar = nLimit;
 
     for ( int nAxis = 0; nAxis < 3; nAxis++ )
     {
@@ -1586,15 +1597,19 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     CVector oHit;
     BOOL    bHit = FALSE;
 
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() || ! HitsBox( oRay ) )
+    FLT     anOrigin[ 3 ];
+    FLT     anDirection[ 3 ];
+    FLT     nLimit = oRay.GetT();
+
+    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() )
+        return FALSE;
+    LocalRay( oRay, anOrigin, anDirection );
+    if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
         return FALSE;
 
     const SGeometry &oGeometry = *m_pGeometry;
         // A ray leaving one of this mesh's faces skips only that face.
     int     nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
-    FLT     anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
-    FLT     anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
-    FLT     nLimit = oRay.GetT();
     FLT     nBest = nLimit;
     int     nBestFace = -1;
     CVector oBestHit;
@@ -1670,7 +1685,7 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     {
         bHit = TRUE;
         oRay.SetT( nBest );
-        oIntersect = oBestHit;
+        oIntersect = m_pPlace ? m_pPlace->Point( oBestHit ) : oBestHit;
         m_nHitFace = nBestFace;
     }
     return bHit;
@@ -1678,14 +1693,18 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
 
 BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
 {
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() || ! HitsBox( oRay ) )
+    FLT     anOrigin[ 3 ];
+    FLT     anDirection[ 3 ];
+    FLT     nLimit = oRay.GetT();
+
+    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() )
+        return FALSE;
+    LocalRay( oRay, anOrigin, anDirection );
+    if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
         return FALSE;
 
     const SGeometry &oGeometry = *m_pGeometry;
     int     nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
-    FLT     anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
-    FLT     anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
-    FLT     nLimit = oRay.GetT();
     int     anStack[ TREE_STACK ];
     int     nStack = 0;
     CVector oHit;
@@ -1721,6 +1740,34 @@ BOOL CMesh::GetBounds( CVector &oMinimum, CVector &oMaximum )
         return FALSE;
     oMinimum = m_pGeometry->oMinimum;
     oMaximum = m_pGeometry->oMaximum;
+    if ( m_pPlace )
+    {
+            // The box round the placed box's corners.
+        CVector oLow( oMinimum );
+        CVector oHigh( oMaximum );
+        FLT     anMin[ 3 ] = { 1e300, 1e300, 1e300 };
+        FLT     anMax[ 3 ] = { -1e300, -1e300, -1e300 };
+
+        for ( int nCorner = 0; nCorner < 8; nCorner++ )
+        {
+            CVector oCorner( ( nCorner & 1 ) ? oHigh.GetX() : oLow.GetX(), ( nCorner & 2 ) ? oHigh.GetY() : oLow.GetY(),
+                             ( nCorner & 4 ) ? oHigh.GetZ() : oLow.GetZ() );
+            CVector oAt( m_pPlace->Point( oCorner ) );
+            FLT     anAt[ 3 ] = { oAt.GetX(), oAt.GetY(), oAt.GetZ() };
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                anMin[ nAxis ] = (std::min)( anMin[ nAxis ], anAt[ nAxis ] );
+                anMax[ nAxis ] = (std::max)( anMax[ nAxis ], anAt[ nAxis ] );
+            }
+        }
+            // A hair larger, for the rounding of the turn.
+        FLT nPad = 1e-9 * ( 1.0 + (std::max)( fabs( anMax[ 0 ] - anMin[ 0 ] ), (std::max)( fabs( anMax[ 1 ] - anMin[ 1 ] ),
+                                                                                           fabs( anMax[ 2 ] - anMin[ 2 ] ) ) ) );
+
+        oMinimum.Set( anMin[ 0 ] - nPad, anMin[ 1 ] - nPad, anMin[ 2 ] - nPad );
+        oMaximum.Set( anMax[ 0 ] + nPad, anMax[ 1 ] + nPad, anMax[ 2 ] + nPad );
+    }
     return TRUE;
 }
 
@@ -1733,9 +1780,10 @@ BOOL CMesh::IntersectEachFace( CRay &oRay, CVector &oIntersect )
     if ( ! m_pGeometry )
         return FALSE;
 
-    FLT     anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
-    FLT     anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
+    FLT     anOrigin[ 3 ];
+    FLT     anDirection[ 3 ];
 
+    LocalRay( oRay, anOrigin, anDirection );
         // Each face only reports a hit closer than the ray's closest so far,
         // so the last face that reports one is the closest.
     for ( int nFace = 0; nFace < m_pGeometry->FaceCount(); nFace++ )
@@ -1744,7 +1792,7 @@ BOOL CMesh::IntersectEachFace( CRay &oRay, CVector &oIntersect )
         {
             oRay.SetT( nT );
             bHit = TRUE;
-            oIntersect = oHit;
+            oIntersect = m_pPlace ? m_pPlace->Point( oHit ) : oHit;
         }
     }
     return bHit;
@@ -1761,7 +1809,7 @@ CColor CMesh::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 
     std::shared_ptr<const CBumpMap> pBump;
     CMaterialList                  *pMaterials = FaceMaterials( m_nHitFace, pBump );
-    CMeshFace                       oFace( this, m_nHitFace, *m_pGeometry, pMaterials );
+    CMeshFace                       oFace( this, m_nHitFace, *m_pGeometry, pMaterials, m_pPlace.get() );
 
     oFace.SetBump( pBump );
     if ( m_pTextureFrame )
@@ -1809,6 +1857,9 @@ CMesh::SPart::~SPart( void )
 
 CMaterialList *CMesh::FaceMaterials( int nFace, std::shared_ptr<const CBumpMap> &pBump )
 {
+        // An instance's faces wear its mesh's materials, unless it has its own.
+    if ( m_pFaceSource && ! m_bOwnMaterials )
+        return m_pFaceSource->FaceMaterials( nFace, pBump );
     pBump = m_pBump;
     if ( m_anPartEntry.empty() || ! m_pGeometry || m_pGeometry->anFacePart.empty() || nFace < 0 ||
          (size_t)nFace >= m_pGeometry->anFacePart.size() )
@@ -2118,9 +2169,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
         oNode.put( "file", RayJson::SceneFileName( m_strFile, m_strFilePath, m_pFileData ) );
         if ( m_pFileData && RayJson::EmbeddingData() )
         {
-            std::vector<unsigned char> anData( m_pFileData->begin(), m_pFileData->end() );
-
-            oNode.putBinary( "data", anData );
+            RayJson::PutBinary( oNode, "data", m_pFileData );
         }
         if ( ! m_strNode.empty() )
             oNode.put( "node", m_strNode.c_str() );
@@ -2144,11 +2193,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
                 RayJson::SceneFileName( strFolder + ModelFile::UnescapeUri( oFile.first ),
                                         ( nFile < m_astrGltfPaths.size() ) ? m_astrGltfPaths[ nFile ] : std::string(), oFile.second );
                 if ( pFiles && oFile.second )
-                {
-                    std::vector<unsigned char> anData( oFile.second->begin(), oFile.second->end() );
-
-                    pFiles->putBinary( oFile.first, anData );
-                }
+                    RayJson::PutBinary( *pFiles, oFile.first.c_str(), oFile.second );
             }
         }
         if ( m_nFitSize > 0.0 )
@@ -2621,9 +2666,9 @@ BOOL CMesh::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FL
         // Evenly over the triangle (the square root folds the unit square
         // onto it).
     FLT     nRoot = SQRT( nS );
-    CVector oA( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 ] ] );
-    CVector oB( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 1 ] ] );
-    CVector oC( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 2 ] ] );
+    CVector oA( PlacePoint( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 ] ] ) );
+    CVector oB( PlacePoint( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 1 ] ] ) );
+    CVector oC( PlacePoint( aoVertices[ (size_t)oGeometry.anKept[ nFace * 3 + 2 ] ] ) );
     CVector oPartA( oA * ( 1.0 - nRoot ) );
     CVector oPartB( oB * ( nRoot * ( 1.0 - nV ) ) );
     CVector oPartC( oC * ( nRoot * nV ) );
@@ -2684,16 +2729,175 @@ FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVe
 
         // The chance the faces picked it: by the face's area seen from
         // there, d^2 / ( area cos ).
-    CVector oFaceNormal( m_pGeometry->aoFaceNormals[ (size_t)m_nHitFace ] );
+    CVector oFaceNormal( PlaceDirection( m_pGeometry->aoFaceNormals[ (size_t)m_nHitFace ] ) );
     FLT     nCosAt = ABS( oFaceNormal.Dot( oAlong ) );
     FLT     nArea = 0.0;
+        // The faces' area where they are (an instance's grows with its scale).
+    FLT     nTotal = m_pPlace ? m_anAreaSum.back() * m_pPlace->nScale * m_pPlace->nScale : m_anAreaSum.back();
 
     if ( nCosAt > 1e-12 )
-        nArea = ( nDistance * nDistance ) / ( m_anAreaSum.back() * nCosAt );
+        nArea = ( nDistance * nDistance ) / ( nTotal * nCosAt );
     else
         return ( nCone > 0.0 ) ? 2.0 / nCone : 0.0;
 
     FLT nChance = ( 0.5 * nCone ) + ( 0.5 * nArea );
 
     return ( nChance > 0.0 ) ? 1.0 / nChance : 0.0;
+}
+
+CMesh::SPlace CMesh::SPlace::Make( FLT nScale, const CVector &oRotation, const CVector &oMove )
+{
+    SPlace  oPlace;
+    CVector oTurn( oRotation );
+    FLT     nX = oTurn.GetX() * PI / 180.0;
+    FLT     nY = oTurn.GetY() * PI / 180.0;
+    FLT     nZ = oTurn.GetZ() * PI / 180.0;
+
+        // Each column is where an axis goes.
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        FLT anAxis[ 3 ] = { 0.0, 0.0, 0.0 };
+
+        anAxis[ nAxis ] = 1.0;
+        if ( nX != 0.0 || nY != 0.0 || nZ != 0.0 )
+            RotateXYZ( anAxis, nX, nY, nZ );
+        for ( int nRow = 0; nRow < 3; nRow++ )
+            oPlace.anTurn[ nRow ][ nAxis ] = anAxis[ nRow ];
+    }
+    oPlace.nScale = nScale;
+    oPlace.oMove = oMove;
+    return oPlace;
+}
+
+CVector CMesh::SPlace::Point( const CVector &oPoint ) const
+{
+    CVector oIn( oPoint );
+    CVector oBy( oMove );
+    FLT     anIn[ 3 ] = { oIn.GetX() * nScale, oIn.GetY() * nScale, oIn.GetZ() * nScale };
+
+    return CVector( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 0 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 0 ][ 2 ] * anIn[ 2 ] ) + oBy.GetX(),
+                    ( anTurn[ 1 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 2 ] ) + oBy.GetY(),
+                    ( anTurn[ 2 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) + oBy.GetZ() );
+}
+
+CVector CMesh::SPlace::Direction( const CVector &oDirection ) const
+{
+    CVector oIn( oDirection );
+    FLT     anIn[ 3 ] = { oIn.GetX(), oIn.GetY(), oIn.GetZ() };
+
+    return CVector( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 0 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 0 ][ 2 ] * anIn[ 2 ] ),
+                    ( anTurn[ 1 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 2 ] ),
+                    ( anTurn[ 2 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) );
+}
+
+CVector CMesh::SPlace::Unpoint( const CVector &oPoint ) const
+{
+    CVector oIn( oPoint );
+    CVector oBy( oMove );
+    FLT     anIn[ 3 ] = { oIn.GetX() - oBy.GetX(), oIn.GetY() - oBy.GetY(), oIn.GetZ() - oBy.GetZ() };
+
+        // The turn's inverse is its transpose.
+    return CVector( ( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 0 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 0 ] * anIn[ 2 ] ) ) / nScale,
+                    ( ( anTurn[ 0 ][ 1 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 2 ] ) ) / nScale,
+                    ( ( anTurn[ 0 ][ 2 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) ) / nScale );
+}
+
+void CMesh::SPlace::Unray( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anLocalOrigin[ 3 ], FLT anLocalDirection[ 3 ] ) const
+{
+    CVector oBy( oMove );
+    FLT     anIn[ 3 ] = { anOrigin[ 0 ] - oBy.GetX(), anOrigin[ 1 ] - oBy.GetY(), anOrigin[ 2 ] - oBy.GetZ() };
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        anLocalOrigin[ nAxis ] = ( ( anTurn[ 0 ][ nAxis ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ nAxis ] * anIn[ 1 ] ) +
+                                   ( anTurn[ 2 ][ nAxis ] * anIn[ 2 ] ) ) / nScale;
+        anLocalDirection[ nAxis ] = ( ( anTurn[ 0 ][ nAxis ] * anDirection[ 0 ] ) + ( anTurn[ 1 ][ nAxis ] * anDirection[ 1 ] ) +
+                                      ( anTurn[ 2 ][ nAxis ] * anDirection[ 2 ] ) ) / nScale;
+    }
+}
+
+void CMesh::LocalRay( CRay &oRay, FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const
+{
+    FLT anSceneOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
+    FLT anSceneDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
+
+    if ( m_pPlace )
+        m_pPlace->Unray( anSceneOrigin, anSceneDirection, anOrigin, anDirection );
+    else
+    {
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anOrigin[ nAxis ] = anSceneOrigin[ nAxis ];
+            anDirection[ nAxis ] = anSceneDirection[ nAxis ];
+        }
+    }
+}
+
+void CMesh::CopyOf( CMesh *pSource, const SPlace &oPlace )
+{
+    m_pGeometry = pSource->m_pGeometry;
+    m_pPlace.reset( new SPlace( oPlace ) );
+    m_pFaceSource = pSource;
+    m_bSmooth = pSource->m_bSmooth;
+    m_bDoubleSided = pSource->m_bDoubleSided;
+    m_nHitFace = -1;
+    m_apLeafFaces.clear();
+    m_anLeafFace.clear();
+    m_anAreaSum.clear();
+
+        // Textures are looked up where they were on the mesh, so they move,
+        // turn and grow with the copy: the mesh's texture frame (or the
+        // scene's space) after the placement's inverse.
+    STextureFrame   oFrame;
+    FLT             anInverse[ 12 ];
+
+    for ( int nRow = 0; nRow < 3; nRow++ )
+    {
+        CVector oBy( oPlace.oMove );
+        FLT     anMove[ 3 ] = { oBy.GetX(), oBy.GetY(), oBy.GetZ() };
+
+        for ( int nColumn = 0; nColumn < 3; nColumn++ )
+            anInverse[ nRow * 4 + nColumn ] = oPlace.anTurn[ nColumn ][ nRow ] / oPlace.nScale;
+        anInverse[ nRow * 4 + 3 ] = - ( ( anInverse[ nRow * 4 ] * anMove[ 0 ] ) + ( anInverse[ nRow * 4 + 1 ] * anMove[ 1 ] ) +
+                                        ( anInverse[ nRow * 4 + 2 ] * anMove[ 2 ] ) );
+    }
+    if ( pSource->m_pTextureFrame )
+    {
+        const FLT *anOuter = pSource->m_pTextureFrame->anMatrix;
+
+        for ( int nRow = 0; nRow < 3; nRow++ )
+        {
+            for ( int nColumn = 0; nColumn < 4; nColumn++ )
+            {
+                FLT nSum = ( nColumn == 3 ) ? anOuter[ nRow * 4 + 3 ] : 0.0;
+
+                for ( int nK = 0; nK < 3; nK++ )
+                    nSum += anOuter[ nRow * 4 + nK ] * anInverse[ nK * 4 + nColumn ];
+                oFrame.anMatrix[ nRow * 4 + nColumn ] = nSum;
+            }
+        }
+    }
+    else
+    {
+        for ( int nAt = 0; nAt < 12; nAt++ )
+            oFrame.anMatrix[ nAt ] = anInverse[ nAt ];
+    }
+    m_pTextureFrame = std::make_shared<const STextureFrame>( oFrame );
+}
+
+void CMesh::ForgetGeometry( void )
+{
+    m_pGeometry.reset();
+    m_pFaceSource = NULL;
+    m_nHitFace = -1;
+    m_apLeafFaces.clear();
+    m_anLeafFace.clear();
+    m_anAreaSum.clear();
+}
+
+int CMesh::GlowSamples( void )
+{
+    if ( m_pFaceSource && ! m_bOwnMaterials )
+        return GlowSamplesOf( m_pFaceSource->GetMaterials() );
+    return CObjects::GlowSamples();
 }

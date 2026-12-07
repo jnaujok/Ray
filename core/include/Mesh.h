@@ -180,6 +180,38 @@ class CMesh : public CObjects
             int                         FaceCount( void ) const { return (int)aoFaceNormals.size(); }
         };
 
+            /// Where an instance (Instance.h) draws a mesh's geometry:
+            /// scaled by nScale about the geometry's origin, turned by
+            /// anTurn (a rotation matrix, row by row, from the geometry's
+            /// frame to the scene's), then moved by oMove. A turn and an
+            /// even scale keep angles, so normals only turn and a glowing
+            /// copy's solid angles stay as they are.
+        struct SPlace
+        {
+            FLT                 anTurn[ 3 ][ 3 ];
+            FLT                 nScale;
+            CVector             oMove;
+
+                /// Turned by the angles (degrees about x, then y, then z, as a
+                /// mesh's rotation), scaled by nScale (above 0) and moved.
+            static SPlace       Make( FLT nScale, const CVector &oRotation, const CVector &oMove );
+            CVector             Point( const CVector &oPoint ) const;
+                /// A direction or normal, turned only.
+            CVector             Direction( const CVector &oDirection ) const;
+            CVector             Unpoint( const CVector &oPoint ) const;
+                /// A scene ray in the geometry's frame. The direction isn't
+                /// made unit length again, so distances along the ray (its
+                /// t) are the same in both frames.
+            void                Unray( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anLocalOrigin[ 3 ],
+                                       FLT anLocalDirection[ 3 ] ) const;
+        };
+            /// A point or direction of the geometry, where it is in the scene
+            /// (itself, unless the mesh is an instance).
+        CVector                 PlacePoint( const CVector &oPoint ) const { return m_pPlace ? m_pPlace->Point( oPoint ) : oPoint; }
+        CVector                 PlaceDirection( const CVector &oDirection ) const
+                                { return m_pPlace ? m_pPlace->Direction( oDirection ) : oDirection; }
+        const SPlace           *GetPlace( void ) const { return m_pPlace.get(); }
+
             /// How many geometries are alive and shared (for tests).
         static int              SharedGeometries( void );
             /// The geometry this mesh uses, which every mesh given the same
@@ -188,6 +220,18 @@ class CMesh : public CObjects
 
     protected:
         std::shared_ptr<const SGeometry> m_pGeometry;
+            // An instance's placement of the geometry (NULL: where it is),
+            // the mesh it copies, whose materials its faces wear unless it
+            // has its own, and whether it has them.
+        std::unique_ptr<SPlace> m_pPlace;
+        CMesh                  *m_pFaceSource;
+        BOOL                    m_bOwnMaterials;
+            // Draws pSource's geometry, placed by oPlace (an instance).
+        void                    CopyOf( CMesh *pSource, const SPlace &oPlace );
+            // Draws nothing (an instance whose mesh is gone).
+        void                    ForgetGeometry( void );
+            // A ray's origin and direction in the geometry's frame.
+        void                    LocalRay( CRay &oRay, FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const;
         int                     m_nHitFace;         // the face Intersect hit last, or -1
             // Stand-ins for faces a csg asked for with HitPart, which it
             // keeps pointers to while it works out its own hit.
@@ -201,7 +245,7 @@ class CMesh : public CObjects
             // A stand-in triangle for face nFace (for shading and the like).
         CTriangle              *MakeFace( int nFace );
 
-        BOOL                    HitsBox( CRay &oRay );
+        BOOL                    HitsBox( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit );
             // Builds a geometry's faces, normals, coordinates and tree.
         static void             Build( SGeometry &oGeometry );
         static void             MapUVs( SGeometry &oGeometry );
@@ -284,6 +328,8 @@ class CMesh : public CObjects
             /// counts for nothing.
         virtual BOOL            AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
         virtual FLT             AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight );
+            /// An instance without materials of its own glows as its mesh does.
+        virtual int             GlowSamples( void );
             // The face its last Intersect hit. A mesh is taken to be closed
             // (a csg needs it to be; a mesh with holes gives wrong results).
         virtual CObjects       *HitPart( BOOL &bFlip );

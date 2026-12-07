@@ -1136,9 +1136,7 @@ void CBezier::ShapeToJson( IASLib::CObjectNode &oNode )
         oNode.put( "file", RayJson::SceneFileName( m_strFile, m_strFilePath, m_pFileData ) );
         if ( m_pFileData && RayJson::EmbeddingData() )
         {
-            std::vector<unsigned char> anData( m_pFileData->begin(), m_pFileData->end() );
-
-            oNode.putBinary( "data", anData );
+            RayJson::PutBinary( oNode, "data", m_pFileData );
         }
     }
     else

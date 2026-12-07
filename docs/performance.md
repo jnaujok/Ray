@@ -78,7 +78,7 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
   most of the bounce-light change's cost. It changes images, so it's left for a release that may.
   *(Done in 2026-alpha-0.24; see below.)*
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
-  embedded files could travel outside SJSON.
+  embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
 ## Skipping shadow rays a light can't use (2026-alpha-0.23)
 
@@ -276,6 +276,30 @@ The full-size image took 15,023 CPU-seconds (22 minutes 42 seconds, load 10 to 3
 billion rays, against 15,301 and 1.86 billion for 0.24. The lookups' cost doesn't show at this
 size; the 1% fewer rays likely come from the adaptive sampler stopping a little sooner on the
 smoother distant floor (the CPU time also varies with the shared machine's load).
+
+## Large files beside the scene (2026-alpha-0.29)
+
+A task's copy of the scene carried every file it uses (models, images, fonts, lens tables) inside
+its JSON: base64 text for threads, and for engines that text again through IASLib's SJSON bit
+writer, which is what made Benchy's 11 MB STL cost the master about 2.4 s before any engine
+started. Now any file of 4 KB or more goes beside the copy (`RayJson::SDataSet`), named in the
+JSON by a key made from a hash of its bytes and its size (`ray-data:…`). Threads share the bytes
+straight from memory; the socket master sends each file as a raw `MESSAGE_DATA` frame ahead of the
+scene, once per engine for the connection's life (an engine works out the key itself and keeps the
+file), so a second trace on the same engines sends no files at all. Wire version 10.
+
+Benchy at 160×120 (3 tasks), on pico-dev at a load of 3 to 8, best of two runs:
+
+| Case | Time to trace before | after | Wall before | after | Master CPU before | after |
+|---|---|---|---|---|---|---|
+| 3 networked engines | 4.97 s | 2.10 s | 6.4 s | 3.5 s | 7.2 s | 3.7 s |
+| 3 threads | 1.00 s | 0.55 s | | | | |
+
+Every image is byte for byte the same, over engines and threads alike (the reference renders and
+all the `network_*` tests). What an engine still spends before its first tile is reading the STL
+and building its tree, which each engine process does for itself. A checkpoint's scene key is
+worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
+resume.
 
 ## Ray counts (2026-alpha-0.21.1)
 

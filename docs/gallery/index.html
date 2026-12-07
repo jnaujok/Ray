@@ -188,9 +188,20 @@ const TORTURE = [
   { v: "0.26",  src: "images/a0.26-torture.jpg",  note: "Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers." },
   { v: "0.27",  src: "images/a0.27-torture.jpg",  note: "Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26." },
   { v: "0.28",  src: "images/a0.28-torture.jpg",  note: "Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame." },
+  { v: "0.29",  src: "images/a0.29-torture.jpg",  note: "Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces." },
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29", date: "2026-12-06",
+    summary: "Instancing, and lighter scenes for engines. An instance draws a mesh again with its own position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree, so a field of rocks costs one rock; meshes kept only to be copied go in the scene's new prototypes. A task's copy of the scene no longer carries its large files inside its JSON: they travel beside it, raw, once per engine, so Benchy over three engines traces in 2.1 s instead of 5.0 s. Scenes without instances render byte for byte as before. The full-size torture test took 14,986 CPU seconds and 1.82 billion rays, against 15,357 and 1.85 billion at 0.28.",
+    shots: [
+      { src: "../images/changelog/instances-test.png", wide: true, title: "The instances test",
+        cap: "Thirty boulders, every one an instance of one rock mesh with its own position, turn and scale (the granite's texture moves with each), a few in moss or sandstone of their own, and three gold rings from one ring mesh." },
+      { src: "images/a0.29-torture-instances-full.png", wide: true, title: "The full-size torture test, 0.28.1 and 0.29",
+        cap: "Part of the full-size image at full size: three small rings below the goblet, instances of one ring mesh in silver, its own rainbow and copper. 14,986 CPU seconds." },
+      { src: "images/a0.29-torture-instances.png", wide: true, title: "The torture test's reference render",
+        cap: "The reference render (160\u00d7120, 25 rays a pixel) at 0.28.1 and 0.29." },
+    ] },
   { v: "2026-alpha-0.28.1", date: "2026-12-06",
     summary: "Four showcase scenes built round public-domain (CC0) models from the Khronos Group's glTF Sample Assets, each arriving in its own glTF materials, rendered at 3840\u00d72160: Microsoft's Lantern at night, the Toy Car in a studio through a wide-open lens, Wayfair's Sheen Chair in a sunbeam with Microsoft's BoomBox, and the SciFi Helmet under neon. Nothing in the renderer changed; every reference render and the torture test are byte for byte as in 0.28.",
     shots: [
@@ -599,7 +610,6 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29", what: "Instancing, and large embedded files sent to engines outside SJSON", state: "Planned" },
   { v: "0.29.1–0.29.7", what: "Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },

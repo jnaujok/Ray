@@ -27,6 +27,7 @@
 #define __SOCKETTASKMASTER_H__
 
 #include "TaskMaster.h"
+#include "SceneJson.h"
 #include "WireProtocol.h"
 #include "Threading/Mutex.h"
 
@@ -61,6 +62,7 @@ class CSocketTaskMaster : public CTaskMaster
             // fresh stream (sequence 0, so a receiver starts afresh too) and
             // sent to every engine alike.
         std::string                 m_strScenePacket;
+        RayJson::SDataSet           m_oSceneData;       // the large files it names, sent beside it
         uint32_t                    m_nScenePacketTrace = 0;
 
             /// Reads a new engine's hello and adds it. Returns its task

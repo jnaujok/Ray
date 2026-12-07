@@ -39,6 +39,9 @@ class CScene
 {
     protected:
         CObjectsArray       m_oObjects;
+            // Objects that are never drawn themselves, only copied by
+            // instances (Instance.h): the scene's "prototypes".
+        CObjectsArray       m_oPrototypes;
         CLightArray         m_oLights;
         CSettings           m_oSettings;
         CCamera             m_oCamera;
@@ -73,6 +76,13 @@ class CScene
         CRayCounts              m_oRayCounts;       // the rays this copy of the scene has cast
 
         void                ForgetTree( void );
+            // Points each instance among apObjects at the mesh it names (in
+            // apPrototypes or apObjects). With bStrict, FALSE (with RayJson::
+            // Fail) if one names no mesh; else such an instance draws nothing.
+        static BOOL         ResolveInstances( const std::vector<CObjects *> &apObjects, const std::vector<CObjects *> &apPrototypes,
+                                              BOOL bStrict );
+            // The same for the scene's own lists, leniently (after an edit).
+        void                ResolveInstances( void );
         void                BuildTree( void );
         int                 BuildTreeNode( int nFirst, int nCount );
         static BOOL         RayHitsBox( const FLT anMin[ 3 ], const FLT anMax[ 3 ], const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ],
@@ -85,6 +95,10 @@ class CScene
 
         virtual void        AddLight( CLight *pLight );
         virtual void        AddObject( CObjects *pObject );
+            /// Adds a prototype: a mesh instances can copy, never drawn itself.
+        void                AddPrototype( CObjects *pObject );
+        int                 GetPrototypeCount( void ) { return m_oPrototypes.GetSize(); }
+        CObjects           *GetPrototypeAt( int nIndex ) { return m_oPrototypes[ nIndex ]; }
 
             // TO DO: Replace TraceScene calls with multiple calls to TraceRay
             /// nKind is what the ray is, for the ray counts (CRayCounts):

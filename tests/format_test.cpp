@@ -10,6 +10,7 @@
 #include "ModelFile.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
+#include "Instance.h"
 #include "Cone.h"
 #include "Box.h"
 #include "Sphere.h"
@@ -8472,6 +8473,213 @@ static void PbrChecks( void )
     ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"ior\": 0.5 } ]" ), BAD_FILE, "ior must be between 1 and 5" );
 }
 
+    // Instances (Instance.h): copies of a mesh that share its geometry.
+static void InstanceChecks( void )
+{
+    const char *strTet = "\"doubleSided\": true, \"vertices\": [[-1, 0, -1], [1, 0, -1], [0, 0, 1], [0, 1.5, 0]], "
+                         "\"faces\": [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]";
+    std::string strScene = Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+        ( std::string( "\"prototypes\": [ { \"type\": \"mesh\", \"name\": \"tet\", " ) + strTet + " } ], "
+          "\"objects\": [ { \"type\": \"instance\", \"of\": \"tet\", \"position\": [0, 0, 0] }, "
+          "{ \"type\": \"instance\", \"of\": \"tet\", \"scale\": 2, \"rotation\": [10, 90, -20], \"position\": [5, 1, 3] }, "
+          "{ \"type\": \"instance\", \"of\": \"tet\", \"position\": [-4, 0, 0], "
+          "\"materials\": [ { \"type\": \"glow\", \"color\": [1, 1, 1], \"samples\": 2 } ] } ]" ).c_str() );
+    CScene      oScene;
+
+    Check( oScene.FromJson( strScene ) == 0, "a scene with prototypes and instances loads" );
+    if ( oScene.GetObjectCount() != 3 || oScene.GetPrototypeCount() != 1 )
+    {
+        Check( false, "the instances are objects and the mesh a prototype" );
+        return;
+    }
+
+    CMesh      *pTet = dynamic_cast<CMesh *>( oScene.GetPrototypeAt( 0 ) );
+    CInstance  *pSame = dynamic_cast<CInstance *>( oScene.GetObjectAt( 0 ) );
+    CInstance  *pPlaced = dynamic_cast<CInstance *>( oScene.GetObjectAt( 1 ) );
+    CInstance  *pGlowing = dynamic_cast<CInstance *>( oScene.GetObjectAt( 2 ) );
+
+    Check( pTet && pSame && pPlaced && pGlowing && pSame->GetGeometry() == pTet->GetGeometry() &&
+           pPlaced->GetGeometry() == pTet->GetGeometry(), "every instance draws the prototype's own geometry" );
+    if ( ! pTet || ! pSame || ! pPlaced || ! pGlowing )
+        return;
+
+        // A mesh built where the placed copy is: its vertices placed by hand.
+    CMesh::SPlace            oPlace = CMesh::SPlace::Make( 2.0, CVector( 10, 90, -20 ), CVector( 5, 1, 3 ) );
+    std::vector<CVector>     aoPlaced;
+    std::vector<int>         anFaces = { 0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3 };
+    CMesh                    oByHand;
+
+    for ( const CVector &oVertex : pTet->GetVertices() )
+        aoPlaced.push_back( oPlace.Point( oVertex ) );
+    Check( oByHand.SetGeometry( aoPlaced, anFaces, FALSE, TRUE ) == TRUE, "a mesh at the copy's place builds" );
+
+    CVector oMin, oMax, oHandMin, oHandMax;
+
+    Check( pPlaced->GetBounds( oMin, oMax ) && oByHand.GetBounds( oHandMin, oHandMax ) &&
+           oMin.GetX() <= oHandMin.GetX() + 1e-6 && oMax.GetY() >= oHandMax.GetY() - 1e-6 &&
+           oMin.GetZ() <= oHandMin.GetZ() + 1e-6 && oMax.GetX() >= oHandMax.GetX() - 1e-6, "a placed copy's bounds hold it" );
+
+        // Rays from all round hit the copy where they hit the mesh built
+        // there, and the tree finds what testing every face does.
+    int  nHits = 0;
+    bool bSame = true;
+    bool bEach = true;
+
+    for ( int nRay = 0; nRay < 400; nRay++ )
+    {
+        double  dA = nRay * 0.7, dB = nRay * 1.3;
+        CVector oFrom( 5 + 9 * cos( dA ) * cos( dB ), 1 + 9 * sin( dB ), 3 + 9 * sin( dA ) * cos( dB ) );
+        CVector oAim( 5 + 0.8 * sin( nRay * 2.1 ), 2 + 0.8 * cos( nRay * 1.7 ), 3 + 0.8 * sin( nRay * 0.9 ) );
+        CVector oDirection( oAim - oFrom );
+        CVector oUnit( oDirection * ( 1.0 / oDirection.Magnitude() ) );
+        CRay    oCopyRay = RayFrom( oFrom.GetX(), oFrom.GetY(), oFrom.GetZ(), oUnit.GetX(), oUnit.GetY(), oUnit.GetZ() );
+        CRay    oHandRay = oCopyRay, oEachRay = oCopyRay;
+        CVector oCopyHit, oHandHit, oEachHit;
+        BOOL    bCopy = pPlaced->Intersect( oCopyRay, oCopyHit );
+        BOOL    bHand = oByHand.Intersect( oHandRay, oHandHit );
+        BOOL    bEachHit = pPlaced->IntersectEachFace( oEachRay, oEachHit );
+
+        if ( bCopy )
+            nHits++;
+        if ( bCopy != bHand || ( bCopy && ( ABS( oCopyRay.GetT() - oHandRay.GetT() ) > 1e-9 ||
+                                            ( oCopyHit - oHandHit ).Magnitude() > 1e-9 ) ) )
+        {
+            if ( bSame )
+                fprintf( stderr, "ray %d: copy %d t %.17g, by hand %d t %.17g\n", nRay, (int)bCopy, oCopyRay.GetT(), (int)bHand, oHandRay.GetT() );
+            bSame = false;
+        }
+        if ( bCopy != bEachHit || ( bCopy && oCopyRay.GetT() != oEachRay.GetT() ) )
+            bEach = false;
+    }
+    Check( nHits > 100 && bSame, "a placed copy is hit where a mesh built there is" );
+    Check( bEach, "a copy's tree finds what testing every face finds" );
+
+        // A ray leaving one of the copy's faces skips only that face; the
+        // copy's stand-ins are its own, not the prototype's.
+    CRay    oIn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
+    CVector oHit;
+    BOOL    bFlip;
+
+    if ( pPlaced->Intersect( oIn, oHit ) )
+    {
+        CObjects *pFace = pPlaced->HitPart( bFlip );
+        CRay      oOn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
+
+        Check( pFace->MeshFaceOf( pPlaced ) >= 0 && pFace->MeshFaceOf( pTet ) == -1, "a copy's face stands for a face of the copy" );
+        Check( pPlaced->Intersect( oOn, oHit, pFace ) == TRUE && oOn.GetT() > oIn.GetT(), "a ray leaving a copy's face goes on to its far side" );
+    }
+    else
+        Check( false, "a ray through the placed copy hits it" );
+
+        // An identity copy shades exactly as its mesh.
+    CRay    oA = RayFrom( 0.1, 0.4, -10.0, 0.0, 0.0, 1.0 ), oB = oA;
+    CVector oHitA, oHitB;
+
+    Check( pSame->Intersect( oA, oHitA ) && pTet->Intersect( oB, oHitB ) && oA.GetT() == oB.GetT() &&
+           oHitA.GetX() == oHitB.GetX() && oHitA.GetY() == oHitB.GetY() && oHitA.GetZ() == oHitB.GetZ(),
+           "a copy that isn't moved is hit exactly where its mesh is" );
+
+        // Materials: the prototype's unless the copy has its own.
+    Check( pSame->GlowSamples() == 0 && pGlowing->GlowSamples() == 2 && pGlowing->HasOwnMaterials() && ! pSame->HasOwnMaterials(),
+           "a copy wears its own materials when it has them" );
+    Check( oScene.GetGlowing().size() == 1, "only the glowing copy lights the scene" );
+
+        // It saves and reads back the same.
+    std::string strSaved = oScene.ToJson();
+    CScene      oAgain;
+
+    Check( strSaved.find( "\"prototypes\"" ) != std::string::npos && oAgain.FromJson( strSaved ) == 0 && oAgain.ToJson() == strSaved,
+           "prototypes and instances save and read back the same" );
+
+        // Removing the mesh leaves its copies drawing nothing.
+    CScene oEdit;
+
+    Check( oEdit.FromJson( Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                                    ( std::string( "\"objects\": [ { \"type\": \"mesh\", \"name\": \"tet\", " ) + strTet + " }, "
+                                      "{ \"type\": \"instance\", \"of\": \"tet\", \"position\": [3, 0, 0] } ]" ).c_str() ) ) == 0,
+           "an instance can copy a mesh among the objects" );
+    Check( oEdit.EditPart( "objects/0", "", "", "" ) == 0 && oEdit.GetObjectCount() == 1 &&
+           dynamic_cast<CMesh *>( oEdit.GetObjectAt( 0 ) )->GetGeometry() == NULL, "a copy whose mesh is removed draws nothing" );
+
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"rock\"" ),
+                 BAD_FILE, "objects[0]: an instance's \"of\" names \"rock\", which is no mesh in the scene's objects or prototypes" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"a\", \"scale\": 0" ),
+                 BAD_FILE, "\"scale\" must be more than 0" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          "\"type\": \"instance\", \"of\": \"a\", \"bump\": { \"mode\": \"height\", \"texture\": \"checker\" }" ),
+                 BAD_FILE, "an instance's \"bump\" goes with \"materials\" of its own" );
+    ExpectError( Minimal( "\"objects\": [", "\"prototypes\": [ { \"type\": \"instance\", \"of\": \"x\" } ], \"objects\": [" ),
+                 BAD_FILE, "prototypes[0]: a prototype can't be an instance" );
+}
+
+    // Large files carried beside a copy of a scene (RayJson::SDataSet).
+static void SideDataChecks( const char *strScenes )
+{
+    std::vector<unsigned char>  anSmall( 100, 7 ), anLarge( 50000 );
+    RayJson::SDataSet           oData;
+    IASLib::CObjectNode         oNode;
+
+    for ( size_t nIndex = 0; nIndex < anLarge.size(); nIndex++ )
+        anLarge[ nIndex ] = (unsigned char)( ( nIndex * 31 ) ^ ( nIndex >> 7 ) );
+    {
+        RayJson::CEmbedData     oEmbed;
+        RayJson::CDataCollector oCollect( oData );
+
+        RayJson::PutBinary( oNode, "small", anSmall );
+        RayJson::PutBinary( oNode, "large", anLarge );
+    }
+
+    std::vector<unsigned char> anRead;
+
+    Check( oData.size() == 1 && oNode.get( "large" )->textString().compare( 0, 9, "ray-data:" ) == 0,
+           "a large file goes beside the JSON, named by its key; a small one stays in it" );
+    Check( RayJson::BinaryValue( *oNode.get( "small" ), anRead ) && anRead == anSmall, "the small file reads back from the JSON" );
+    Check( ! RayJson::BinaryValue( *oNode.get( "large" ), anRead ), "a key with no data source can't be read" );
+    {
+        RayJson::CDataSource oSource( oData );
+
+        Check( RayJson::BinaryValue( *oNode.get( "large" ), anRead ) && anRead == anLarge, "the large file reads back from the data set" );
+    }
+
+        // A whole scene: Benchy's model goes beside it, and the copy reads
+        // back the same.
+    RayJson::CBaseDirectory oBase( strScenes );
+    CScene                  oBenchy;
+
+    Check( oBenchy.Load( ( std::string( strScenes ) + "/benchy_test.ray" ).c_str() ) == 0, "Benchy loads" );
+
+    std::string strInline = oBenchy.ToJson( TRUE );
+    std::string strText;
+    RayJson::SDataSet oScene;
+
+    {
+        RayJson::CDataCollector oCollect( oScene );
+
+        strText = oBenchy.ToJson( TRUE );
+    }
+    Check( oScene.size() == 1 && oScene.begin()->second->size() > 10000000 && strText.size() < 100000 && strInline.size() > 10000000,
+           "the model travels beside a task's copy, not in its JSON" );
+
+    CScene oCopy;
+    {
+        RayJson::CDataSource oSource( oScene );
+
+        Check( oCopy.FromJson( strText ) == 0 && oCopy.ToJson( TRUE ) == strInline, "the copy read with its data is the scene" );
+    }
+
+        // Over the wire the model goes as a data message ahead of the scene.
+    RayWire::CEncoder   oEncoder( RAY_WIRE_MASTER_ID );
+    RayWire::CDecoder   oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID );
+    RayJson::SDataSet   oSent, oReceived;
+    std::string         strPacket = oEncoder.Scene( oBenchy, oSent );
+    CScene              oEngine;
+
+    for ( const auto &oFile : oSent )
+        oReceived[ RayJson::DataKey( *oFile.second ) ] = oFile.second;
+    Check( oSent.size() == 1 && strPacket.size() < 100000 && oDecoder.Scene( strPacket, oEngine, oReceived ) &&
+           oEngine.ToJson( TRUE ) == strInline, "an engine reads the scene with the files sent beside it" );
+}
+
 static void GltfMaterialChecks( const char *strScenes )
 {
     std::string             strModels = std::string( strScenes ) + "/models/";
@@ -8599,6 +8807,7 @@ int main( int argc, char **argv )
         PatchFileChecks( argv[ 2 ] );
         ImageFormatChecks( argv[ 2 ] );
         GltfMaterialChecks( argv[ 2 ] );
+        SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
@@ -8621,6 +8830,7 @@ int main( int argc, char **argv )
         DispersionChecks();
         SpectralChecks();
         LeanMeshChecks();
+        InstanceChecks();
         ClampChecks();
         IndirectChecks();
         LightSamplingChecks();

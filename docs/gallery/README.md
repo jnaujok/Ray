@@ -39,8 +39,27 @@ Pages).
 | alpha 0.26 | <img src="images/a0.26-torture.jpg" width="320" alt="Torture test at 0.26"> | Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers. |
 | alpha 0.27 | <img src="images/a0.27-torture.jpg" width="320" alt="Torture test at 0.27"> | Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26. |
 | alpha 0.28 | <img src="images/a0.28-torture.jpg" width="320" alt="Torture test at 0.28"> | Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame. |
+| alpha 0.29 | <img src="images/a0.29-torture.jpg" width="320" alt="Torture test at 0.29"> | Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces. |
 
 ## Releases, newest first
+
+### alpha 0.29 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29/CHANGELOG.md)
+
+Instancing, and lighter scenes for engines. An instance draws a mesh again with its own position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree, so a field of rocks costs one rock; meshes kept only to be copied go in the scene's new prototypes. A task's copy of the scene no longer carries its large files inside its JSON: they travel beside it, raw, once per engine, so Benchy over three engines traces in 2.1 s instead of 5.0 s. Scenes without instances render byte for byte as before. The full-size torture test took 14,986 CPU seconds and 1.82 billion rays, against 15,357 and 1.85 billion at 0.28.
+
+<img src="../images/changelog/instances-test.png" width="720" alt="The instances test">
+
+**The instances test.** Thirty boulders, every one an instance of one rock mesh with its own position, turn and scale (the granite's texture moves with each), a few in moss or sandstone of their own, and three gold rings from one ring mesh.
+
+<img src="images/a0.29-torture-instances-full.png" width="720" alt="The full-size torture test, 0.28.1 and 0.29">
+
+**The full-size torture test, 0.28.1 and 0.29.** Part of the full-size image at full size: three small rings below the goblet, instances of one ring mesh in silver, its own rainbow and copper. 14,986 CPU seconds.
+
+<img src="images/a0.29-torture-instances.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.28.1 and 0.29.
 
 ### alpha 0.28.1 (2026-12-06)
 
@@ -784,7 +803,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
 | alpha 0.29.1–0.29.7 | Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |

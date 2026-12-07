@@ -13,6 +13,7 @@ namespace
     {
         CTaskSlave::EMessage                nKind = CTaskSlave::FROM_MASTER_STOP;
         std::shared_ptr<const std::string>  pScene;     // FROM_MASTER_SCENE: its JSON
+        std::shared_ptr<const RayJson::SDataSet> pData; // and the large files it names
         STile                               oTile;      // FROM_MASTER_TILE
         uint32_t                            nTrace = 0;
     };
@@ -61,6 +62,9 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
 
             if ( oItem.nKind == FROM_MASTER_SCENE )
             {
+                static const RayJson::SDataSet  oNoData;
+                RayJson::CDataSource            oSource( oItem.pData ? *oItem.pData : oNoData );
+
                 pScene.reset( new CScene );
                 if ( ! oItem.pScene || pScene->FromJson( *oItem.pScene ) != 0 )
                 {
@@ -139,6 +143,7 @@ BOOL CThreadTaskMaster::EndTasks( void )
     }
     m_apWorkers.clear();
     m_pSceneText.reset();
+    m_pSceneData.reset();
     m_nSceneTextTrace = 0;
     ForgetTasks();
     return TRUE;
@@ -153,7 +158,11 @@ BOOL CThreadTaskMaster::SceneToTask( int nTask, CScene &oScene )
         // made once a trace.
     if ( ! m_pSceneText || m_nSceneTextTrace != m_nTrace )
     {
+        std::shared_ptr<RayJson::SDataSet>  pData = std::make_shared<RayJson::SDataSet>();
+        RayJson::CDataCollector             oCollect( *pData );
+
         m_pSceneText.reset( new std::string( oScene.ToJson( TRUE ) ) );
+        m_pSceneData = pData;
         m_nSceneTextTrace = m_nTrace;
     }
 
@@ -161,6 +170,7 @@ BOOL CThreadTaskMaster::SceneToTask( int nTask, CScene &oScene )
 
     oItem.nKind = CTaskSlave::FROM_MASTER_SCENE;
     oItem.pScene = m_pSceneText;
+    oItem.pData = m_pSceneData;
     m_apWorkers[ (size_t)nTask ]->Send( oItem );
     return TRUE;
 }
