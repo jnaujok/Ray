@@ -132,6 +132,44 @@ lantern's flame is four small lights round its head).*
 2. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
    for Benchy before any engine starts. *M.*
 
+## 2026-alpha-0.29.1 to 0.29.7: historic optics
+
+Asked for on 2026-12-06: historic cinema and still lenses, the large-format lenses of Ansel Adams
+and John Fielder, camera bodies where the film's place behind the lens changes the picture, lens
+filters with real spectral responses, and emulsions from digital sensors back to the
+daguerreotype. The research, sources and open questions are in
+[issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
+items each, every one opt-in: no existing scene or reference render changes.
+
+- **0.29.1: historic lenses I and aperture blades.** Bladed stops (polygonal bokeh), and the
+  spherical historic prescriptions written by a new `tools/historic_lenses.py` with a real glass
+  catalog: Petzval 1840, Chevalier 1839, Cooke Speed Panchro, Sonnar 50/1.5, Biotar 58/2 (the
+  Helios 44-2), Helios 40 85/1.5, both Nikkor 105/2.5 designs, Summicron 35/2 (1958), Super Baltar,
+  Planar 50/0.7, Cooke Series XV, Goerz Artar, Zeiss Protar. *M.*
+- **0.29.2: aspherics, and coatings and flare.** Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
+  the Canon K35 set); per-surface coatings as T-stop loss, veiling glare and optional ghosts
+  (uncoated against coated, as on *Citizen Kane*). *M to L.*
+- **0.29.3: anamorphic.** Cylindrical surfaces and exit-pupil tables over the whole sensor
+  instead of rings; the Kowa 2× and front afocal attachments (the Planar 0.7's Kollmorgen
+  adapter), desqueezed on output. *M to L.*
+- **0.29.4: camera bodies and movements.** Shift, rise and fall, tilt and swing at either standard
+  (Scheimpflug), bellows extension, image-circle coverage, curved film; bodies with their formats
+  and flange distances (the Mitchell BNC, modified for the Planar 0.7's rear element 4 mm from the
+  film, Leica M3, view cameras, the Giroux daguerreotype camera), mirror-image direct positives,
+  and the large-format lenses. *M to L.*
+- **0.29.5: the spectral path and filters.** Light spectra, RGB-to-spectrum upsampling, and a
+  matrix mode (free) and a spectral mode for the camera; Wratten, Schott, ND and color-balancing
+  filters with filter factors, a filter behind the lens traced as a plate, diffusion and star
+  filters. *L.*
+- **0.29.6: emulsions, sensors and physical exposure.** Spectral sensitivities and curves for the
+  daguerreotype, wet collodion (ambrotype, tintype), dry plates, orthochromatic, panchromatic and
+  color stocks; development, printing and reciprocity failure; CCD and CMOS with Bayer filters and
+  blooming; exposure from the real T-stop, bellows and filter factors. *L.*
+- **0.29.7: a polarizer, and showcases.** A polarizing filter (s and p Fresnel, a Rayleigh sky),
+  and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
+  moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
+  swirl and an anamorphic night street. *M.*
+
 ## 2026-alpha-0.30: animation, and engine status
 
 1. **Animation.** A keyframed camera and objects, and a frame range to render. The engine farm

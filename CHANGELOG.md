@@ -10,6 +10,12 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Roadmap:** historic optics planned as 2026-alpha-0.29.1 to 0.29.7 (period lenses, camera
+  bodies and movements, spectral filters, and emulsions from the daguerreotype to CCDs), with the
+  research in issue #20; added to `docs/roadmap.md` and the gallery's coming releases. Docs only.
+
 ## [2026-alpha-0.28.1] - 2026-12-06
 
 Four showcase scenes built round public-domain models from the Khronos Group's glTF Sample
