@@ -19,7 +19,9 @@ scene's new `prototypes`. And a task's copy of the scene no longer carries its l
 its JSON: they travel beside it, raw, once per engine, which more than halves Benchy's start-up
 over three engines. Scenes without instances render byte for byte as before; of the reference
 renders only the torture test's changes (three small rings), and a test scene is added.
-TORTURE_TIMING
+The full-size torture test took 14,986 CPU-seconds (17 minutes 27 seconds on 16 tasks, at a load of
+8 to 20) and cast 1.82 billion rays, against 15,357 CPU-seconds and 1.85 billion rays for 0.28
+(0.28.1 left it unchanged).
 
 ![The full-size torture test at 0.28.1 and 0.29](docs/images/changelog/torture-instances-full.png)
 
