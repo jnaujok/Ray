@@ -992,8 +992,8 @@ hung engine can't stall a render. 2026-alpha-0.28 adds layered materials (clear 
 thin-film iridescence) and glTF models in their own materials (metallic-roughness, normal maps and
 emission), and 0.28.1 four showcase scenes of public-domain glTF models at 4K (see
 [Showcase](#showcase)). Next, 0.29 to 0.34 take up the rest of the plan, two items a release,
-with historic lenses, camera bodies, filters and emulsions as point releases 0.29.1 to 0.29.7;
-see the [roadmap](docs/roadmap.md).
+with historic lenses, camera bodies, filters and emulsions as point releases 0.29.1 to 0.29.7
+and cloth in 0.29.8; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

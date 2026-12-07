@@ -785,7 +785,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 | Version | Plan | State |
 |---|---|---|
 | alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
-| alpha 0.29.1–0.29.7 | Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
+| alpha 0.29.1–0.29.8 | Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

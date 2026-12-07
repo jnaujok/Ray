@@ -132,14 +132,15 @@ lantern's flame is four small lights round its head).*
 2. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
    for Benchy before any engine starts. *M.*
 
-## 2026-alpha-0.29.1 to 0.29.7: historic optics
+## 2026-alpha-0.29.1 to 0.29.8: historic optics, and cloth
 
 Asked for on 2026-12-06: historic cinema and still lenses, the large-format lenses of Ansel Adams
 and John Fielder, camera bodies where the film's place behind the lens changes the picture, lens
 filters with real spectral responses, and emulsions from digital sensors back to the
-daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
-[issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
-items each, every one opt-in: no existing scene or reference render changes.
+daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The
+research, sources and open questions are in [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
+items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
+adds cloth (asked for on 2026-12-07).
 
 - **0.29.1: historic lenses I and aperture blades.** Bladed stops (polygonal bokeh), and the
   spherical historic prescriptions written by a new `tools/historic_lenses.py` with a real glass
@@ -173,6 +174,16 @@ items each, every one opt-in: no existing scene or reference render changes.
   and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
   moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
   swirl, an anamorphic night street, and a 1950s live studio set through an image orthicon. *M.*
+- **0.29.8: cloth.** A `cloth` object: a grid of masses joined by structural, shear and bend
+  springs with a strain limit, integrated at a fixed step under gravity, wind (gusting from a
+  noise texture), drag and pins, colliding with the scene's objects and itself, and baked once
+  (when the scene loads or with `raythrower --bake`) into a smooth mesh that any material dresses.
+  The baked vertices go with the scene to engines, so they never simulate; intermediate frames
+  serve motion blur and 0.30's animation. *M to L.*
+
+**No torture render in 0.29.x** (Jeffrey, 2026-12-07): each of these releases renders a sample
+scene of what it adds, with a cross-section of the lens, camera and film, instead of the
+full-size torture test; 0.29.8 renders a sample cloth scene.
 
 ## 2026-alpha-0.30: animation, and engine status
 

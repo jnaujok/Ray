@@ -12,6 +12,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
+- **Roadmap:** 2026-alpha-0.29.8 added: a spring-grid `cloth` object that drapes over the scene
+  and is baked under gravity, wind and other forces (issue #20); 0.29.x releases skip the torture
+  render and show a sample scene with a lens, camera and film cross-section instead. Docs only.
 - **Roadmap:** 1950s and 60s tube television cameras (image orthicon, vidicon, Plumbicon, with
   interlaced scan) added to the historic optics plan in 0.29.6 (issue #20); physical exposure moves
   to 0.29.4. Docs only.
