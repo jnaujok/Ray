@@ -110,6 +110,182 @@ SPEED_PANCHRO = [
     S(1.4, 0.081, (1.6234, 56.3)), S(-1.01, 0.0),
 ]
 
+
+# --- Aspheric surfaces (2026-alpha-0.29.2) ----------------------------------
+# A surface may carry a fifth item, (conic, [A4, A6, A8, A10, A12]): its sag
+# is c r^2 / (1 + sqrt(1 - (1 + k) c^2 r^2)) + A4 r^4 + ..., as Ray traces it.
+# apollo_lenses' tracer and scaling know only spheres, so they are wrapped.
+
+import numpy as _np
+
+
+def asph(surf):
+    return surf[4] if len(surf) > 4 and surf[4] is not None else None
+
+
+def sag(surf, r2):
+    """(sag, d sag / d r^2) of a surface at r^2, or None past its conic."""
+    c = 0.0 if surf[0] == 0.0 else 1.0 / surf[0]
+    k, terms = asph(surf) or (0.0, [])
+    under = 1.0 - (1.0 + k) * c * c * r2
+    if under < 0.0:
+        return None
+    root = math.sqrt(under)
+    z = c * r2 / (1.0 + root)
+    slope = c / (2.0 * root) if root > 0 else 1e300
+    power = r2
+    for m, a in enumerate(terms):
+        slope += (m + 2) * a * power
+        power *= r2
+        z += a * power
+    return z, slope
+
+
+_sphere_trace = al.trace
+
+
+def trace(surfs, origin, direction, um, until=None):
+    if not any(asph(x) for x in surfs[:until]):
+        return _sphere_trace(surfs, origin, direction, um, until)
+    o = _np.array(origin, float)
+    d = _np.array(direction, float)
+    d /= _np.linalg.norm(d)
+    zs = vertices(surfs)
+    n0 = 1.0
+    pts = []
+    count = len(surfs) if until is None else until
+    for i in range(count):
+        surf = surfs[i]
+        r, glass = surf[0], surf[2]
+        z0 = zs[i]
+        if asph(surf):
+            if d[2] == 0:
+                return None
+            t = (z0 - o[2]) / d[2]
+            for _ in range(40):
+                p = o + t * d
+                sv = sag(surf, p[0] ** 2 + p[1] ** 2)
+                if sv is None:
+                    return None
+                miss = (p[2] - z0) - sv[0]
+                rate = d[2] - sv[1] * 2.0 * (p[0] * d[0] + p[1] * d[1])
+                if rate == 0:
+                    return None
+                dt = miss / rate
+                t -= dt
+                if abs(dt) < 1e-12 * (1.0 + abs(t)):
+                    break
+            else:
+                return None
+            if t <= 1e-12:
+                return None
+            p = o + t * d
+            sv = sag(surf, p[0] ** 2 + p[1] ** 2)
+            nrm = _np.array([2.0 * p[0] * sv[1], 2.0 * p[1] * sv[1], -1.0])
+            nrm /= _np.linalg.norm(nrm)
+        elif r == 0.0:
+            if d[2] == 0:
+                return None
+            t = (z0 - o[2]) / d[2]
+            p = o + t * d
+            nrm = _np.array([0.0, 0.0, -1.0])
+        else:
+            c = _np.array([0.0, 0.0, z0 + r])
+            oc = o - c
+            b = _np.dot(oc, d)
+            cc = _np.dot(oc, oc) - r * r
+            disc = b * b - cc
+            if disc < 0:
+                return None
+            sq = math.sqrt(disc)
+            t = (-b - sq) if r > 0 else (-b + sq)
+            if t <= 1e-12:
+                return None
+            p = o + t * d
+            nrm = (p - c) / r
+            if nrm[2] > 0:
+                nrm = -nrm
+        n1 = al.index(glass, um)
+        eta = n0 / n1
+        cosi = -_np.dot(nrm, d)
+        if cosi < 0:
+            nrm = -nrm
+            cosi = -cosi
+        kk = 1 - eta * eta * (1 - cosi * cosi)
+        if kk < 0:
+            return None
+        d = eta * d + (eta * cosi - math.sqrt(kk)) * nrm
+        o = p
+        pts.append(p.copy())
+        n0 = n1
+    return pts, o, d
+
+
+def scaled(surfs, focal):
+    efl, _ = paraxial(surfs)
+    k = focal / efl
+    out = []
+    for x in surfs:
+        y = [x[0] * k, x[1] * k, x[2], x[3]]
+        a = asph(x)
+        if a:
+            # A_(2m+4) r^(2m+4) keeps its sag in proportion: A scales as k^-(2m+3).
+            y.append((a[0], [t * k ** (-(2 * m + 3)) for m, t in enumerate(a[1])]))
+        out.append(y)
+    return out
+
+
+al.trace = trace
+al.scaled = scaled
+
+
+def leitz_asphere(coeffs, radius, aperture, samples=200):
+    """Ray's (conic, [A4..A12]) for a surface given as Leitz wrote them in US
+    3,459,468: the sag z as a power series in b = (y^2 + z^2) / 2, z =
+    c1 b + c2 b^2 + ... (c1 the vertex curvature). The sag is solved for
+    over the semi-aperture and fitted with k = 0 and A4 to A12."""
+    c = 1.0 / radius
+    ys = _np.linspace(0.0, aperture, samples)
+    zs = []
+    for y in ys:
+        z = 0.0
+        for _ in range(100):
+            b = 0.5 * (y * y + z * z)
+            f = z - sum(ci * b ** (i + 1) for i, ci in enumerate(coeffs))
+            df = 1.0 - sum((i + 1) * ci * b ** i * z for i, ci in enumerate(coeffs))
+            z -= f / df
+        zs.append(z)
+    r2 = ys * ys
+    conic = c * r2 / (1.0 + _np.sqrt(1.0 - c * c * r2))
+    rest = _np.array(zs) - conic
+    basis = _np.stack([r2 ** (m + 2) for m in range(5)], axis=1)
+    terms, *_ = _np.linalg.lstsq(basis, rest, rcond=None)
+    return (0.0, [float(t) for t in terms])
+
+
+# US 3,459,468 (H. Marx and P. Sindel, Ernst Leitz, filed in Germany 1964):
+# the Noctilux 50 mm f/1.2, the first Leitz lens with aspheric surfaces: a
+# Gauss of 6 elements in 4 groups, its first and last surfaces aspheric. The
+# example: f = 1, 1:1.2, 45 degrees. Its indices are at the e line (546 nm);
+# the d line's are taken as ne - 0.46 (ne - 1) / ve, with ve for vd. The two
+# aspheres are Leitz's power series in b = (y^2 + z^2) / 2, fitted to Ray's
+# form over the semi-aperture. The stop lies in the 0.270 central space.
+
+
+def _nd(ne, ve):
+    return (round(ne - 0.46 * (ne - 1.0) / ve, 5), ve)
+
+
+NOCTILUX12 = [
+    S(1.151, 0.130, _nd(1.821, 45.2)) + [leitz_asphere([0.869, -0.188, 0.2, 0.0, -16.0, 100.0], 1.151, 0.48)],
+    S(4.571, 0.004),
+    S(0.575, 0.226, _nd(1.900, 40.5)), S(2.434, 0.042, _nd(1.792, 25.9)), S(0.349, 0.135),
+    stop(0.135),
+    S(-0.450, 0.031, _nd(1.844, 30.0)), S(1.385, 0.181, _nd(1.900, 40.5)), S(-0.665, 0.001),
+    S(1.180, 0.117, _nd(1.694, 54.6)),
+    S(-1.073, 0.0) + [leitz_asphere([-0.932, 1.889, -12.0, 0.0, 233.0, 1670.0], -1.073, 0.45)],
+]
+
 # Period glasses as (nd, Vd): Chance and Schott types of their day.
 HARD_CROWN = (1.5175, 60.5)         # Chance HC 517/605, the 19th-century crown
 LIGHT_FLINT = (1.5760, 41.0)        # an early dense-ish flint 576/410
@@ -264,6 +440,109 @@ def convertible_extra(s):
     return np.array(out)
 
 
+def levenberg_asph(surfs, fnum, half_field, extra=None, iters=40, gaps=True):
+    """apollo_lenses.levenberg, with each aspheric surface's A4 and A6 free
+    too (the conic stays as given)."""
+    import numpy as np
+    free_c = [i for i, x in enumerate(surfs) if x[0] != 0.0]
+    free_d = [i for i, x in enumerate(surfs) if gaps and x[2] is None and i < len(surfs) - 1]
+    free_a = [i for i, x in enumerate(surfs) if asph(x)]
+
+    def build(v):
+        trial = [list(x) for x in surfs]
+        for k, i in enumerate(free_c):
+            trial[i][0] = 1.0 / v[k] if abs(v[k]) > 1e-9 else 1e9
+        for k, i in enumerate(free_d):
+            trial[i][1] = max(0.05, v[len(free_c) + k])
+        base = len(free_c) + len(free_d)
+        for k, i in enumerate(free_a):
+            conic, terms = asph(trial[i])
+            terms = list(terms) + [0.0] * (5 - len(terms))
+            terms[0] = v[base + 2 * k] * 1e-6
+            terms[1] = v[base + 2 * k + 1] * 1e-9
+            trial[i] = trial[i][:4] + [(conic, terms)]
+        return scaled(trial, 100.0)
+
+    def resid(v):
+        try:
+            t = build(v)
+            r = al.residuals(t, fnum, half_field)
+            if r is None:
+                return None
+            if extra:
+                r = np.concatenate([r, extra(t)])
+            return r
+        except Exception:
+            return None
+    v = [1.0 / surfs[i][0] for i in free_c] + [surfs[i][1] for i in free_d]
+    for i in free_a:
+        terms = list(asph(surfs[i])[1]) + [0.0, 0.0]
+        v += [terms[0] * 1e6, terms[1] * 1e9]
+    v = np.array(v)
+    r = resid(v)
+    lam = 1e-3
+    for it in range(iters):
+        J = np.zeros((len(r), len(v)))
+        for k in range(len(v)):
+            h = 1e-7 if k < len(free_c) else 1e-6 * max(1.0, abs(v[k]))
+            vp = v.copy()
+            vp[k] += h
+            rp = resid(vp)
+            if rp is None or len(rp) != len(r):
+                continue
+            J[:, k] = (rp - r) / h
+        g = J.T @ r
+        A = J.T @ J
+        for _ in range(10):
+            step = np.linalg.solve(A + lam * np.diag(np.diag(A) + 1e-12), -g)
+            rn = resid(v + step)
+            if rn is not None and len(rn) == len(r) and rn @ rn < r @ r:
+                v, r = v + step, rn
+                lam = max(lam / 3.0, 1e-9)
+                break
+            lam *= 4.0
+        print(f"  LM {it}: rms {math.sqrt(r @ r / len(r)) * 100:.5f} mm at f=100", file=sys.stderr)
+    return build(v)
+
+
+# The Noctilux at f = 100, the start for the other fast aspheric Gausses.
+NOCTILUX12_100 = scaled(NOCTILUX12, 100.0)
+
+# Leica Noctilux 50 mm f/0.95 (2008): 8 elements in 5 groups, two aspheric
+# surfaces, high-index lanthanum glasses and anomalous dispersion: built here
+# from the f/1.2's layout with a second front lens and the rear lens split
+# into a cemented pair whose last surface is aspheric.
+NOCTI095_START = [
+    list(NOCTILUX12_100[0]), list(NOCTILUX12_100[1]),
+    S(200.0, 6.0, (1.8830, 40.8)), S(500.0, 0.4),
+    list(NOCTILUX12_100[2]), list(NOCTILUX12_100[3]), list(NOCTILUX12_100[4]),
+    list(NOCTILUX12_100[5]),
+    list(NOCTILUX12_100[6]), list(NOCTILUX12_100[7]), list(NOCTILUX12_100[8]),
+    S(140.0, 13.0, (1.8830, 40.8)), S(-250.0, 3.0, "n-kzfs4"),
+    S(-107.2, 0.0, None, False) + [NOCTILUX12_100[10][4]],
+]
+
+# Canon K35 55 mm T1.3 (1970s): from Canon's aspheric FD 55 mm f/1.2 line, a
+# Gauss with one aspheric surface (the front of the first lens): built from
+# the Noctilux layout with its rear aspheric made spherical and a second rear
+# lens, 7 elements in 5 groups.
+K35_55_START = [list(_x) for _x in NOCTILUX12_100[:10]] + [
+    S(NOCTILUX12_100[10][0] * 1.6, 0.4),
+    S(300.0, 5.0, (1.6935, 53.3)), S(-900.0, 0.0),
+]
+
+# Canon K35 85 mm T1.3: a long Gauss, 6 elements in 5 groups, one aspheric
+# surface (the front of the first lens).
+K35_85_START = [
+    list(NOCTILUX12_100[0]), list(NOCTILUX12_100[1]),
+    list(NOCTILUX12_100[2]), list(NOCTILUX12_100[3]), list(NOCTILUX12_100[4]),
+    list(NOCTILUX12_100[5]),
+    S(-44.96, 3.1, (1.7174, 29.5)), S(-200.0, 0.4),
+    S(-500.0, 14.0, (1.8830, 40.8)), S(-66.44, 0.1),
+    S(117.9, 11.7, (1.7880, 47.4)), S(-260.0, 0.0),
+]
+
+
 def reconstruction(start, fnum, half_fields, track=None, bfd_min=None, bfd_max=None, iters=40, gaps=True, more=None):
     """Optimizes at each half field (radians) in turn, so a wide lens is
     opened out from a start that only covers a narrower field."""
@@ -280,7 +559,10 @@ def reconstruction(start, fnum, half_fields, track=None, bfd_min=None, bfd_max=N
             if more is not None:
                 out = np.concatenate([out, more(s)])
             return out
-        surfs = al.levenberg(surfs, fnum, half_field, extra, iters, gaps)
+        if any(asph(x) for x in surfs):
+            surfs = levenberg_asph(surfs, fnum, half_field, extra, iters, gaps)
+        else:
+            surfs = al.levenberg(surfs, fnum, half_field, extra, iters, gaps)
     return surfs
 
 
@@ -304,20 +586,29 @@ RECON = {
     "zeiss-protar": (PROTAR_START, 7.2, (28.0,), None, 70.0, None),
 }
 
+# 2026-alpha-0.29.2: the aspheric reconstructions (their A4 and A6 free too).
+RECON_ASPHERIC = {
+    "noctilux-50mm-f0.95": (NOCTI095_START, 0.95, (12.0, 18.0), None, 36.0, None),
+    "k35-55mm": (K35_55_START, 1.2, (12.0, 16.0), None, 60.0, None),
+    "k35-85mm": (K35_85_START, 1.3, (10.0, 14.0), None, 55.0, None),
+}
+
 
 def main():
     if "--lm" in sys.argv:
         names = sys.argv[sys.argv.index("--lm") + 1:]
         for name in names:
-            start, fnum, hfs, track, bfd_min, bfd_max = RECON[name]
+            start, fnum, hfs, track, bfd_min, bfd_max = RECON[name] if name in RECON else RECON_ASPHERIC[name]
             print(f"{name}:", file=sys.stderr)
             # A convertible's cells keep their spacing, so each works alone.
             out = reconstruction(start, fnum, [math.radians(h) for h in hfs], track, bfd_min, bfd_max,
                                  gaps=(name != "cooke-xv"), more=convertible_extra if name == "cooke-xv" else None)
             print(f"# {name}")
             print("[")
-            for r, d, g, st in out:
-                print(f"    S({r:.4f}, {d:.4f}, {g!r}, {st}),")
+            for x in out:
+                r, d, g, st = x[:4]
+                tail = f" + [{asph(x)!r}]" if asph(x) else ""
+                print(f"    S({r:.4f}, {d:.4f}, {g!r}, {st}){tail},")
             print("]")
         return
 
@@ -330,6 +621,51 @@ if __name__ == "__main__" and "--lm" in sys.argv:
 # What --lm NAME prints, pasted here so the tables come out the same every
 # time (each at f = 100; the script scales it).
 RESULTS = {
+    "noctilux-50mm-f0.95": [
+        S(405.3802, 16.8537, (1.81264, 45.2), False) + [(0.0, [-7.784696932163153e-08, -4.287898917468184e-12, 1.3723515584733043e-15, -3.8854324468215004e-19, 4.092267654198733e-23])],
+        S(291.8176, 0.0522, None, False),
+        S(277.2633, 7.7857, (1.883, 40.8), False),
+        S(-1479.3850, 0.0522, None, False),
+        S(66.7068, 29.2994, (1.88978, 40.5), False),
+        S(492.4826, 5.4450, (1.77793, 25.9), False),
+        S(45.0578, 15.3499, None, False),
+        S(0.0000, 8.3150, None, True),
+        S(-72.5534, 4.0189, (1.83106, 30.0), False),
+        S(56.1918, 23.4655, (1.88978, 40.5), False),
+        S(-94.2091, 0.0522, None, False),
+        S(87.0991, 16.8689, (1.883, 40.8), False),
+        S(-226.6897, 3.8928, 'n-kzfs4', False),
+        S(498.5002, 0.0000, None, False) + [(0.0, [3.683107891643553e-07, 1.7946002802273654e-11, -2.581912764319888e-15, 5.242322926177597e-19, 3.138395892487087e-22])],
+    ],
+    "k35-55mm": [
+        S(172.5523, 14.5345, (1.81264, 45.2), False) + [(0.0, [-6.617811663893901e-08, -4.255727000155036e-12, 3.868259506173874e-15, -1.4725680106669922e-18, 2.0853828988554444e-22])],
+        S(660.7879, 0.0571, None, False),
+        S(59.7433, 25.2677, (1.88978, 40.5), False),
+        S(105.0260, 4.6958, (1.77793, 25.9), False),
+        S(37.9172, 15.5601, None, False),
+        S(0.0000, 8.3914, None, True),
+        S(-49.0790, 3.4659, (1.83106, 30.0), False),
+        S(59.9643, 20.2365, (1.88978, 40.5), False),
+        S(-68.8497, 0.0571, None, False),
+        S(148.5023, 13.0811, (1.68815, 54.6), False),
+        S(-215.8192, 0.0571, None, False),
+        S(95.3699, 5.5953, (1.6935, 53.3), False),
+        S(181.6092, 0.0000, None, False),
+    ],
+    "k35-85mm": [
+        S(85.5958, 13.2590, (1.81264, 45.2), False) + [(0.0, [-1.0421143754753082e-07, -3.243602630825865e-11, 7.357670073272565e-15, -3.3657244532135407e-18, 5.727531574877303e-22])],
+        S(183.3709, 0.0585, None, False),
+        S(59.5328, 23.0503, (1.88978, 40.5), False),
+        S(807.5330, 4.2837, (1.77793, 25.9), False),
+        S(33.6181, 12.0435, None, False),
+        S(0.0000, 6.3997, None, True),
+        S(-49.1841, 3.1646, (1.7174, 29.5), False),
+        S(125.3146, 0.0585, None, False),
+        S(116.8832, 14.2919, (1.883, 40.8), False),
+        S(-69.5946, 0.0585, None, False),
+        S(132.3088, 11.9439, (1.788, 47.4), False),
+        S(-232.6080, 0.0000, None, False),
+    ],
     "cooke-xv": [
         S(50.0628, 4.3727, (1.611, 58.8), False),
         S(119.1707, 2.1863, (1.576, 41.0), False),
@@ -500,7 +836,20 @@ def lenses():
          RESULTS["goerz-artar"], 300.0, 9.0, 23.0, "reconstruction"),
         ("zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups",
          RESULTS["zeiss-protar"], 200.0, 7.2, 28.0, "reconstruction"),
-    ]
+        # 2026-alpha-0.29.2: aspheric lenses.
+        ("noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric",
+         NOCTILUX12, 50.0, 1.2, 22.5, "patent example"),
+    ] + [entry for entry in ASPHERIC_LENSES if entry[2] is not None]
+
+
+ASPHERIC_LENSES = [
+    ("noctilux-50mm-f0.95", "Leica Noctilux 50 mm f/0.95 (2008): 8 elements, 5 groups, 2 aspheric",
+     RESULTS.get("noctilux-50mm-f0.95"), 50.0, 0.95, 22.5, "reconstruction"),
+    ("k35-55mm", "Canon K35 55 mm T1.3: a Gauss with one aspheric surface, from Canon's FD 55 mm f/1.2 AL line",
+     RESULTS.get("k35-55mm"), 55.0, 1.2, 21.0, "reconstruction"),
+    ("k35-85mm", "Canon K35 85 mm T1.3: a long Gauss with one aspheric surface",
+     RESULTS.get("k35-85mm"), 85.0, 1.3, 14.0, "reconstruction"),
+]
 
 
 def cooke_cell(which):
@@ -570,14 +919,19 @@ def table(ident, s, ap):
     print(f"    const CLens::SSurface s_ao{ident}[] =")
     print("    {")
     for surf, a in zip(s, ap):
-        r, d, glass, isstop = surf
+        r, d, glass, isstop = surf[:4]
         if glass is None:
             n, v, g = 1.0, 0.0, "CLens::GLASS_NONE"
         elif isinstance(glass, str):
             n, v, g = al.sellmeier(glass, al.WL_D), 0.0, f"{GLASS_NUMBER[glass]:2d} /* {glass} */"
         else:
             n, v, g = glass[0], glass[1], "CLens::GLASS_NONE"
-        print(f"        {{ {r:10.4f}, {d:8.4f}, {n:.5f}, {a:7.3f}, {'TRUE ' if isstop else 'FALSE'}, {v:5.2f}, {g} }},")
+        tail = ""
+        if asph(surf):
+            k, terms = asph(surf)
+            terms = list(terms) + [0.0] * (5 - len(terms))
+            tail = f", {k:.6g}, {{ " + ", ".join(f"{t:.10g}" for t in terms) + " }"
+        print(f"        {{ {r:10.4f}, {d:8.4f}, {n:.5f}, {a:7.3f}, {'TRUE ' if isstop else 'FALSE'}, {v:5.2f}, {g}{tail} }},")
     print("    };")
 
 

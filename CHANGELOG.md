@@ -10,6 +10,65 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.2] - 2026-12-07
+
+Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux
+50 mm f/1.2 straight from its 1965 patent, and reconstructions of the Noctilux f/0.95 and two
+Canon K35 cine lenses. A lens can be coated, uncoated or multicoated, and with `ghosts` a share of
+its rays are traced off two of its surfaces, so a bright light throws flare and ghost images
+across the frame: the uncoated lenses of the 1930s against the coated ones that followed. No
+existing scene or reference render changes. As for every 0.29.x release, there is no full-size
+torture render: the release shows sample scenes and cross-sections of the new lenses.
+
+![Flare: the Speed Panchro uncoated and with a single coating](docs/images/historic/flare.jpg)
+
+A bright lamp over a gray bar through the Speed Panchro at f/2.8, uncoated as it was made in the
+1930s (left) and with a single MgF2 layer (right), a third of the rays traced as ghosts. Uncoated,
+light bounced between the surfaces veils the whole frame and gathers into a bright ghost opposite
+the lamp; coated, the frame stays dark (960×640, 400 rays a pixel).
+
+![The Noctilux f/0.95](docs/images/historic/noctilux.jpg)
+
+The Noctilux 50 mm f/0.95 wide open, focused on the ball at 0.6 m: its edges already soften, and
+the lamps 10 m behind blur into discs so large they overlap into a soft glow.
+
+![The aspheric lenses in cross-section](docs/images/historic/cutaways-aspheric.jpg)
+
+The Noctilux f/1.2 and f/0.95 and the K35 55 and 85 mm in cross-section with their film (the
+aspheric surfaces drawn as their vertex spheres).
+
+### Added
+
+- **Aspheric surfaces** (a surface's `conic` and `aspheric`: A4 to A12): the sag of a conic plus
+  even polynomial terms, met by Newton's method from the vertex plane, with the normal from its
+  gradient. Spherical surfaces trace exactly as before. The exit-pupil table key includes them.
+- **The Leica Noctilux 50 mm f/1.2** (`noctilux-50mm-f1.2`) from US patent 3,459,468 (Marx and
+  Sindel, Leitz): its example, 6 elements in 4 groups with aspheric first and last surfaces, read
+  from the patent scan; Leitz gave the aspheres as power series in (y² + z²)/2, fitted to Ray's
+  form by `tools/historic_lenses.py`. It comes out at 50.0 mm and f/1.2.
+- **Three aspheric reconstructions**, optimized with their aspheric terms free: the Noctilux 50 mm
+  f/0.95 (8 elements in 5 groups, two aspheres), and the Canon K35 55 mm and 85 mm T1.3 (Gausses
+  with one asphere each).
+- **Coatings** (a lens's `coating`: `none`, `uncoated`, `single`, `multi`): what each surface
+  reflects at the normal, by Fresnel's law for bare glass and cemented surfaces, by the thin-film
+  sum for a quarter-wave of MgF2 (so it reflects violet and red more than green), or 0.3% for a
+  multicoat. `raythrower` reports the lens's T-stop. `none`, the default, keeps every lens as it
+  was.
+- **Ghosts** (a lens's `ghosts`: the share of camera rays traced as ghosts, up to 0.5): such a ray
+  leaves the film, reflects off one surface back toward the film and off a later one out again,
+  for a pair of surfaces picked by a hash of the ray, weighed by what the pair reflects. The rest
+  of the rays count for the share left, so the image is as bright as before. Ghost rays match
+  between threads and networked engines.
+- **The flare test** (`flare_test.ray`, written by `tools/make_historic_scenes.py`): the Speed
+  Panchro uncoated with its ghosts, with `render_flare`, `network_flare` and
+  `roundtrip_flare_test`, its reference render and README preview; unit tests of aspheric sags
+  and tracing, the Noctilux, the coatings' reflectances, the T-stop and ghosts.
+
+### Changed
+
+- `CLens::Trace` is built on a per-surface `CLens::Step`, which can also reflect; every image is
+  byte for byte as before.
+
 ## [2026-alpha-0.29.1] - 2026-12-07
 
 Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in

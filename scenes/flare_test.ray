@@ -1,0 +1,111 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 240,
+        "imageHeight": 160,
+        "imageFile": "flare_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 4,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.01,
+        0.012,
+        0.02
+    ],
+    "camera": {
+        "position": [
+            0.0,
+            0.0,
+            0.0
+        ],
+        "lookAt": [
+            0.0,
+            0.0,
+            1.0
+        ],
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
+        "verticalAngle": 26.9915,
+        "horizontalAngle": 39.5978,
+        "aspectRatio": 1.5,
+        "sampler": {
+            "type": "stratified",
+            "grid": 10,
+            "seed": 0
+        },
+        "colorModel": "srgb",
+        "lens": {
+            "prescription": "speed-panchro-50mm",
+            "fNumber": 2.8,
+            "coating": "uncoated",
+            "ghosts": 0.3,
+            "sensorWidth": 36.0,
+            "millimetersPerUnit": 1000.0,
+            "focusDistance": 6.0
+        }
+    },
+    "objects": [
+        {
+            "type": "sphere",
+            "center": [
+                1.0,
+                0.5,
+                6.0
+            ],
+            "radius": 0.35,
+            "materials": [
+                {
+                    "type": "glow",
+                    "color": [
+                        25.0,
+                        23.0,
+                        20.0
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.0,
+                -0.6,
+                6.0
+            ],
+            "size": [
+                3.0,
+                0.2,
+                1.0
+            ],
+            "materials": [
+                {
+                    "type": "diffuse",
+                    "color": [
+                        0.5,
+                        0.5,
+                        0.5
+                    ]
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [
+                1.0,
+                2.0,
+                3.0
+            ],
+            "color": [
+                0.6,
+                0.6,
+                0.6
+            ]
+        }
+    ]
+}

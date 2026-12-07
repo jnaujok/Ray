@@ -283,7 +283,7 @@ tools/make_gltf_materials.py
 
 ## `historic_lenses.py`
 
-Works out the historic lens prescriptions (2026-alpha-0.29.1) and writes them into
+Works out the historic lens prescriptions (2026-alpha-0.29.1, aspheric ones from 0.29.2) and writes them into
 `core/src/Lens.cpp` between their markers (`--write core/src/Lens.cpp`): the patents' own examples
 (Speed Panchro, Sonnar f/1.5, the Biotar as the Helios 40) and reconstructions of the rest,
 optimized from a starting layout that follows each lens's construction (`--lm NAME` reruns one;
@@ -297,9 +297,10 @@ tools/historic_lenses.py --write core/src/Lens.cpp
 
 ## `make_historic_scenes.py`
 
-Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris) and
-`scenes/swirl_test.ray` (the Petzval on a quarter plate) at 240×160; `--size W H` writes them
-larger, as the release renders were. It needs only Python 3:
+Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),
+`scenes/swirl_test.ray` (the Petzval on a quarter plate) and `scenes/flare_test.ray` (the Speed
+Panchro uncoated, its ghosts traced) at 240×160; `--size W H` writes them larger, as the release
+renders were, and `--coated` also writes `flare_coated.ray`, the same lens with a single coating. It needs only Python 3:
 
 ```sh
 tools/make_historic_scenes.py

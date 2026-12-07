@@ -28,6 +28,7 @@ when the binary format was dropped; they are in the repository's history.
 | `instances_test.ray` | | Instancing (`instance` and `prototypes`, written by `tools/make_instances_scene.py`): thirty boulders scattered over sandy ground, every one an instance of the one rock mesh (`models/rock.obj`, kept in `prototypes`) with its own position, turn and scale, most in the rock's noise-textured granite (the texture moves with each copy), a few in moss or sandstone of their own; three gold rings, instances of `models/ring.obj`, lie in front; 240×120 with a 2×2 stratified sampler |
 | `bokeh_test.ray` | | A six-bladed iris (`blades`): a red-and-white ball in focus at 0.6 m before a wall of small lamps 10 m behind it, through the Helios 44-2 at f/2.8, so each lamp blurs into a hexagon; 240×160, a 5×5 stratified sampler. Written by `tools/make_historic_scenes.py`, like the next |
 | `swirl_test.ray` | | The Petzval portrait lens wide open at f/3.6 on a quarter plate (108 mm wide): the lamps behind the ball blur into ellipses that turn round the middle, the Petzval's swirl, as the barrel cuts off the light toward the corners; 240×160 |
+| `flare_test.ray` | | Ghosts and flare (a lens's `coating` and `ghosts`): a bright lamp up to the right over a gray bar through the Speed Panchro uncoated, as it was made in the 1930s, a third of its rays traced as ghosts; the flare lies across the frame, strongest opposite the lamp; 240×160, a 10×10 stratified sampler |
 | `showcase_lantern.ray` | | Model showcase (written by `tools/make_model_showcases.py`, like the three below, at 1280×720; tested at 128×72 with a 2×2 stratified sampler): Microsoft's Lantern (CC0, `models/khronos/`) in its own glTF materials (`modelMaterials`), its glass glowing from the model's emissive image, at night by a brick wall (`textures/bricks.png` with its normal map) on wet cobbles whose puddles (a `noise` map on a mirror's `influence`, and the same noise taking out the stones' bumps) reflect a neon sign (the word "RAY" in Lato Bold wearing a pink `glow` in a cyan `neon` frame); the lamp's light comes from four small `sphereLight`s fading by the inverse square round its head (the model's glass is solid), and a black `haze` scatters it into halos (3 steps, `depth` 1); a walnut barrel with iron hoops; the adaptive sampler, `srgb`, `bloom` and `denoise` |
 | `showcase_toycar.ray` | | Model showcase: the Toy Car (CC0) on its draped cloth in its own materials, its paint under the model's clear coat, its windows (`KHR_materials_transmission`, which Ray doesn't read) dressed by the `materialMap` as thin green glass, in a gray studio under a softbox (a `rectangleLight` with a glowing panel above it for the paint to mirror) and a blue rim light, through the double Gauss at f/2.8 with 30 mm a unit, so the 4 cm toy has a macro lens's shallow depth of field |
 | `showcase_chair.ray` | | Model showcase: Wayfair's Sheen Chair (CC0) in its orange velvet (`KHR_materials_sheen`, a `layered` material's `sheen`) and Microsoft's BoomBox (CC0) glowing on the floor, in a room whose window lets in a low sun (a `directional` light with an angle) and the daylight of a `rectangleLight` across its opening, with one bounce of indirect light, an oak floor under a satin coat, a faint scattering haze that shows the sunbeam (3 steps), and `reinhard` |
@@ -351,6 +352,8 @@ tracing.
 | `blades` | `0` | The iris: how many straight blades close the stop (3 to 64; `0` a round opening). They shape the opening only when the lens is stopped down below its widest f-number (wide open it is round, as a real iris retracts): a regular polygon with the round opening's area, so the exposure and depth of field stay as they were and only the blur's shape changes, out-of-focus highlights turning into polygons |
 | `bladeRounding` | `0` | How far the blades' edges bow out toward a circle, from `0` (straight) to `1` (round) |
 | `bladeRotation` | `0` | How far the polygon is turned, in degrees |
+| `coating` | `"none"` | What the glass surfaces reflect: `"none"` (an ideal lens, nothing reflects: as before), `"uncoated"` (each surface between glass and air reflects by Fresnel's law at the normal, 4 to 6%), `"single"` (a quarter-wave of magnesium fluoride, n 1.38, tuned to 550 nm: about 1.4% at 550 nm and more toward violet and red, the purple and amber ghosts of 1950s lenses) or `"multi"` (a modern multicoat, 0.3%). Cemented surfaces reflect by their own small step in index. With a coating, `raythrower` gives the lens's T-stop: the f-number over the root of the light all the surfaces pass. The exposure is still set as before (a pinhole's brightness), so the coating changes the picture only through its ghosts |
+| `ghosts` | `0` | The share of camera rays (0 to 0.5) traced as ghosts: each one reflects off a surface back toward the scene and off an earlier one toward the film again (a pair picked at random and weighed by what the two reflect), so bright lights throw flare and ghost images across the frame. Needs a `coating`. Ghosts are faint and found by chance, so they need many rays a pixel (or a bright, large light) to come out smooth |
 | `chromatic` | `true` | Trace red, green and blue apart where the glasses have Abbe numbers; `false` traces every channel at the d line, a third of the work |
 | `exitPupil` | | Written by Ray: the lens's exit pupil tables (base64) and a `key`, a fingerprint of the setup they are for. Tasks and later loads use them instead of working them out; if the lens, focus, aperture or sensor changes, the key no longer matches and they are worked out again, so it can be left alone or deleted |
 
@@ -358,7 +361,12 @@ Each surface: `radius` of curvature in mm (positive when its center of curvature
 sensor; `0` for flat), `thickness` to the next surface in mm (the last one's is ignored: focusing
 places the sensor), `ior` of what follows it (default `1`, air), `aperture`, its semi-aperture
 (radius) in mm, `stop: true` for the aperture stop, which must be flat, and `abbe`, the Abbe number
-of the glass that follows (leave it out for no dispersion). Instead of `ior` and `abbe`, `glass`
+of the glass that follows (leave it out for no dispersion), and for an aspheric surface `conic`
+(its conic constant k; 0 a sphere, -1 a paraboloid) and `aspheric`: one to five numbers, A4, A6,
+A8, A10 and A12, so its sag (depth behind the vertex plane) at r from the axis is
+c r² / (1 + √(1 − (1 + k) c² r²)) + A4 r⁴ + A6 r⁶ + … with c = 1 / `radius`; Ray meets it by
+Newton's method from the vertex plane. A `lensElements` cross-section draws an aspheric surface as
+its vertex sphere. Instead of `ior` and `abbe`, `glass`
 names a glass traced with its own Sellmeier formula: the crystals `"fused-silica"` and
 `"calcium-fluoride"` (Malitson, 1965 and 1963), which disperse too little, and too unevenly, for a
 Cauchy fit, or a Schott glass, which keeps its real partial dispersion (what an apochromat is
@@ -408,6 +416,10 @@ aberrations of the right sort and size; it is not the maker's own prescription.
 | `cooke-xv-front` | its front cell alone, about 680 mm, f/12.5 | The same cell with the stop behind it |
 | `cooke-xv-rear` | its rear cell alone, about 435 mm, f/12.5 | The same cell with the stop in front of it |
 | `goerz-artar-300mm` | Goerz Artar 300 mm f/9 | A reconstruction: an apochromatic dialyte of four air-spaced elements, in the modern anomalous-dispersion glasses N-FK51A and N-KZFS4 |
+| `noctilux-50mm-f1.2` | Leica Noctilux 50 mm f/1.2 (1966) | US patent 3,459,468 (H. Marx and P. Sindel, Leitz): its example, a Gauss of 6 elements in 4 groups whose first and last surfaces are aspheric (Leitz's power series, fitted to Ray's form), indices taken from the e line to the d line (2026-alpha-0.29.2) |
+| `noctilux-50mm-f0.95` | Leica Noctilux 50 mm f/0.95 (2008) | A reconstruction: 8 elements in 5 groups with two aspheric surfaces and lanthanum and anomalous-dispersion glasses, from the f/1.2's layout (2026-alpha-0.29.2) |
+| `k35-55mm` | Canon K35 55 mm T1.3 | A reconstruction: a Gauss of 7 elements in 5 groups with one aspheric surface, after Canon's aspheric FD 55 mm f/1.2 line (2026-alpha-0.29.2) |
+| `k35-85mm` | Canon K35 85 mm T1.3 | A reconstruction: a long Gauss of 6 elements in 5 groups with one aspheric surface (2026-alpha-0.29.2) |
 | `zeiss-protar-200mm` | Zeiss Protar 200 mm f/7.2 (1890) | A reconstruction: Rudolph's first anastigmat, an "old" achromat before the stop and a "new" (barium crown) one behind |
 
 **Chromatic aberration.** Glass bends short wavelengths more than long ones. Each glass's index is
@@ -1134,7 +1146,8 @@ same image, and networked engines give exactly the same as threads.
   `modelMaterials` and the `faceColors` texture's `map` (2026-alpha-0.28), and the scene's
   `prototypes` and the `instance` object (2026-alpha-0.29), and a lens's `blades`, `bladeRounding`
   and `bladeRotation`, the Schott `glass` names and `lensElements`' iris and `film`
-  (2026-alpha-0.29.1).
+  (2026-alpha-0.29.1), and a surface's `conic` and `aspheric` and a lens's `coating` and `ghosts`
+  (2026-alpha-0.29.2).
 
 `renders/` holds output files from 1997. `scan_test.raw` there is a partial trace from that time
 (a few scan lines over black), not a reference image.

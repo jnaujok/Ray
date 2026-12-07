@@ -443,6 +443,76 @@ namespace
         {   -96.8924,   0.0000, 1.00000,  26.135, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
+        // Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example).
+    const CLens::SSurface s_aoNoctilux50mmF12[] =
+    {
+        {    57.4979,   6.4941, 1.81264,  26.222, FALSE, 45.20, CLens::GLASS_NONE, 0, { -3.355305363e-07, -3.445563262e-10, 1.088137558e-12, -2.074941724e-15, 1.471901312e-18 } },
+        {   228.3431,   0.1998, 1.00000,  25.285, FALSE,  0.00, CLens::GLASS_NONE },
+        {    28.7240,  11.2898, 1.88978,  19.979, FALSE, 40.50, CLens::GLASS_NONE },
+        {   121.5898,   2.0981, 1.77793,  16.646, FALSE, 25.90, CLens::GLASS_NONE },
+        {    17.4342,   6.7439, 1.00000,  13.085, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   6.7439, 1.00000,  12.376, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -22.4796,   1.5486, 1.83106,  12.124, FALSE, 30.00, CLens::GLASS_NONE },
+        {    69.1873,   9.0418, 1.88978,  13.732, FALSE, 40.50, CLens::GLASS_NONE },
+        {   -33.2199,   0.0500, 1.00000,  15.434, FALSE,  0.00, CLens::GLASS_NONE },
+        {    58.9466,   5.8447, 1.68815,  18.946, FALSE, 54.60, CLens::GLASS_NONE },
+        {   -53.6014,   0.0000, 1.00000,  18.948, FALSE,  0.00, CLens::GLASS_NONE, 0, { 3.781582801e-06, -3.486395397e-09, -2.047198645e-12, 2.799563425e-15, 1.128814003e-17 } },
+    };
+
+        // Leica Noctilux 50 mm f/0.95 (2008): 8 elements, 5 groups, 2 aspheric (reconstruction).
+    const CLens::SSurface s_aoNoctilux50mmF095[] =
+    {
+        {   202.6900,   8.4268, 1.81264,  31.166, FALSE, 45.20, CLens::GLASS_NONE, 0, { -6.227765588e-07, -1.372130607e-10, 1.756615287e-13, -1.989349119e-16, 8.381003837e-20 } },
+        {   145.9087,   0.0261, 1.00000,  28.727, FALSE,  0.00, CLens::GLASS_NONE },
+        {   138.6316,   3.8928, 1.88300,  28.677, FALSE, 40.80, CLens::GLASS_NONE },
+        {  -739.6922,   0.0261, 1.00000,  28.527, FALSE,  0.00, CLens::GLASS_NONE },
+        {    33.3534,  14.6497, 1.88978,  24.375, FALSE, 40.50, CLens::GLASS_NONE },
+        {   246.2412,   2.7225, 1.77793,  21.489, FALSE, 25.90, CLens::GLASS_NONE },
+        {    22.5289,   7.6749, 1.00000,  16.846, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   4.1575, 1.00000,  16.134, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -36.2767,   2.0094, 1.83106,  16.618, FALSE, 30.00, CLens::GLASS_NONE },
+        {    28.0959,  11.7327, 1.88978,  18.126, FALSE, 40.50, CLens::GLASS_NONE },
+        {   -47.1045,   0.0261, 1.00000,  18.433, FALSE,  0.00, CLens::GLASS_NONE },
+        {    43.5495,   8.4344, 1.88300,  21.737, FALSE, 40.80, CLens::GLASS_NONE },
+        {  -113.3448,   1.9464, 1.61336,  21.671, FALSE,  0.00, 13 /* n-kzfs4 */ },
+        {   249.2500,   0.0000, 1.00000,  21.114, FALSE,  0.00, CLens::GLASS_NONE, 0, { 2.946490118e-06, 5.742733256e-10, -3.304858296e-13, 2.684079736e-16, 6.42746522e-19 } },
+    };
+
+        // Canon K35 55 mm T1.3: a Gauss with one aspheric surface, from Canon's FD 55 mm f/1.2 AL line (reconstruction).
+    const CLens::SSurface s_aoK3555mm[] =
+    {
+        {    94.9038,   7.9940, 1.81264,  44.514, FALSE, 45.20, CLens::GLASS_NONE, 0, { -3.977641105e-07, -8.455885235e-11, 2.540826724e-13, -3.197488098e-16, 1.496902488e-19 } },
+        {   363.4336,   0.0314, 1.00000,  44.513, FALSE,  0.00, CLens::GLASS_NONE },
+        {    32.8588,  13.8972, 1.88978,  27.825, FALSE, 40.50, CLens::GLASS_NONE },
+        {    57.7643,   2.5827, 1.77793,  22.084, FALSE, 25.90, CLens::GLASS_NONE },
+        {    20.8545,   8.5581, 1.00000,  15.174, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   4.6153, 1.00000,  14.412, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -26.9935,   1.9062, 1.83106,  14.853, FALSE, 30.00, CLens::GLASS_NONE },
+        {    32.9804,  11.1301, 1.88978,  17.251, FALSE, 40.50, CLens::GLASS_NONE },
+        {   -37.8674,   0.0314, 1.00000,  17.836, FALSE,  0.00, CLens::GLASS_NONE },
+        {    81.6763,   7.1946, 1.68815,  19.312, FALSE, 54.60, CLens::GLASS_NONE },
+        {  -118.7006,   0.0314, 1.00000,  19.847, FALSE,  0.00, CLens::GLASS_NONE },
+        {    52.4535,   3.0774, 1.69350,  22.953, FALSE, 53.30, CLens::GLASS_NONE },
+        {    99.8851,   0.0000, 1.00000,  22.985, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Canon K35 85 mm T1.3: a long Gauss with one aspheric surface (reconstruction).
+    const CLens::SSurface s_aoK3585mm[] =
+    {
+        {    72.7564,  11.2701, 1.81264,  33.586, FALSE, 45.20, CLens::GLASS_NONE, 0, { -1.696912139e-07, -7.310284182e-11, 2.295142063e-14, -1.45315007e-17, 3.42264651e-21 } },
+        {   155.8652,   0.0497, 1.00000,  31.898, FALSE,  0.00, CLens::GLASS_NONE },
+        {    50.6029,  19.5927, 1.88978,  30.373, FALSE, 40.50, CLens::GLASS_NONE },
+        {   686.4027,   3.6411, 1.77793,  25.734, FALSE, 25.90, CLens::GLASS_NONE },
+        {    28.5754,  10.2370, 1.00000,  20.522, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   5.4397, 1.00000,  19.578, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -41.8065,   2.6899, 1.71740,  20.141, FALSE, 29.50, CLens::GLASS_NONE },
+        {   106.5173,   0.0497, 1.00000,  21.558, FALSE,  0.00, CLens::GLASS_NONE },
+        {    99.3507,  12.1481, 1.88300,  21.658, FALSE, 40.80, CLens::GLASS_NONE },
+        {   -59.1554,   0.0497, 1.00000,  22.286, FALSE,  0.00, CLens::GLASS_NONE },
+        {   112.4624,  10.1523, 1.78800,  21.460, FALSE, 47.40, CLens::GLASS_NONE },
+        {  -197.7167,   0.0000, 1.00000,  20.578, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
     // END HISTORIC LENSES
 
     const CLens::SPrescription s_aoPrescriptions[] =
@@ -500,6 +570,14 @@ namespace
           s_aoGoerzArtar300mm, (int)( sizeof( s_aoGoerzArtar300mm ) / sizeof( s_aoGoerzArtar300mm[ 0 ] ) ) },
         { "zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups (reconstruction)",
           s_aoZeissProtar200mm, (int)( sizeof( s_aoZeissProtar200mm ) / sizeof( s_aoZeissProtar200mm[ 0 ] ) ) },
+        { "noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example)",
+          s_aoNoctilux50mmF12, (int)( sizeof( s_aoNoctilux50mmF12 ) / sizeof( s_aoNoctilux50mmF12[ 0 ] ) ) },
+        { "noctilux-50mm-f0.95", "Leica Noctilux 50 mm f/0.95 (2008): 8 elements, 5 groups, 2 aspheric (reconstruction)",
+          s_aoNoctilux50mmF095, (int)( sizeof( s_aoNoctilux50mmF095 ) / sizeof( s_aoNoctilux50mmF095[ 0 ] ) ) },
+        { "k35-55mm", "Canon K35 55 mm T1.3: a Gauss with one aspheric surface, from Canon's FD 55 mm f/1.2 AL line (reconstruction)",
+          s_aoK3555mm, (int)( sizeof( s_aoK3555mm ) / sizeof( s_aoK3555mm[ 0 ] ) ) },
+        { "k35-85mm", "Canon K35 85 mm T1.3: a long Gauss with one aspheric surface (reconstruction)",
+          s_aoK3585mm, (int)( sizeof( s_aoK3585mm ) / sizeof( s_aoK3585mm[ 0 ] ) ) },
         // END HISTORIC ENTRIES
     };
 
@@ -586,6 +664,9 @@ CLens::CLens( void ) :
     m_nBladeRounding( 0.0 ),
     m_nBladeRotation( 0.0 ),
     m_bBladed( FALSE ),
+    m_nCoating( COATING_NONE ),
+    m_nGhosts( 0.0 ),
+    m_nTransmission( 1.0 ),
     m_nFocalLength( 0.0 ),
     m_nWideOpen( 0.0 ),
     m_nStopRadius( 0.0 ),
@@ -802,6 +883,222 @@ FLT CLens::FocalLengthIn( int nChannel ) const
     return -PARAXIAL_HEIGHT / ( anDirection[ 1 ] / anDirection[ 2 ] );
 }
 
+BOOL CLens::IsAspheric( const SSurface &oSurface )
+{
+    if ( oSurface.nConic != 0.0 )
+        return TRUE;
+    for ( int nTerm = 0; nTerm < 5; nTerm++ )
+    {
+        if ( oSurface.anAspheric[ nTerm ] != 0.0 )
+            return TRUE;
+    }
+    return FALSE;
+}
+
+BOOL CLens::AsphereSag( const SSurface &oSurface, FLT nR2, FLT &nSag, FLT *pnSlope )
+{
+    FLT nC = ( oSurface.nRadius != 0.0 ) ? 1.0 / oSurface.nRadius : 0.0;
+    FLT nK = 1.0 + oSurface.nConic;
+    FLT nUnder = 1.0 - ( nK * nC * nC * nR2 );
+
+    if ( nUnder < 0.0 )
+        return FALSE;
+
+    FLT nRoot = SQRT( nUnder );
+    FLT nPower = nR2;                       // r^4 for A4, then r^6, ...
+    FLT nSlope = 0.0;
+
+        // The conic: c r^2 / ( 1 + root ), whose slope in r^2 is
+        // c / ( 2 root ) (the same for every k, as the derivative shows).
+    nSag = ( nC * nR2 ) / ( 1.0 + nRoot );
+    if ( pnSlope )
+        nSlope = ( nRoot > 0.0 ) ? nC / ( 2.0 * nRoot ) : 1e300;
+    for ( int nTerm = 0; nTerm < 5; nTerm++ )
+    {
+            // A_(2m+4) r^(2m+4) = A (r^2)^(m+2); slope (m+2) A (r^2)^(m+1).
+        nSlope += (FLT)( nTerm + 2 ) * oSurface.anAspheric[ nTerm ] * nPower;
+        nPower *= nR2;
+        nSag += oSurface.anAspheric[ nTerm ] * nPower;
+    }
+    if ( pnSlope )
+        *pnSlope = nSlope;
+    return TRUE;
+}
+
+BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect, FLT nStopRadius, int nChannel,
+                  std::vector<FLT> *panPath ) const
+{
+    const SSurface &oSurface = m_aoSurfaces[ (size_t)nIndex ];
+    FLT             nBefore = IorAt( nIndex - 1, nChannel );
+    FLT             nAfter = IorAt( nIndex, nChannel );
+    FLT             nVertex = m_anVertexZ[ (size_t)nIndex ];
+    FLT             anHit[ 3 ];
+    FLT             anNormal[ 3 ];
+
+    if ( IsAspheric( oSurface ) )
+    {
+            // An asphere: Newton's method on where the ray's depth
+            // behind the vertex plane equals the surface's sag, from
+            // where it meets the vertex plane.
+        if ( anDirection[ 2 ] == 0.0 )
+            return FALSE;
+
+        FLT  nT = ( nVertex - anOrigin[ 2 ] ) / anDirection[ 2 ];
+        BOOL bFound = FALSE;
+
+        for ( int nStep = 0; nStep < 40; nStep++ )
+        {
+            FLT nX = anOrigin[ 0 ] + ( nT * anDirection[ 0 ] );
+            FLT nY = anOrigin[ 1 ] + ( nT * anDirection[ 1 ] );
+            FLT nZ = anOrigin[ 2 ] + ( nT * anDirection[ 2 ] ) - nVertex;
+            FLT nSag, nSlope;
+
+            if ( ! AsphereSag( oSurface, ( nX * nX ) + ( nY * nY ), nSag, &nSlope ) )
+                return FALSE;
+
+            FLT nMiss = nZ - nSag;
+            FLT nRate = anDirection[ 2 ] - ( nSlope * 2.0 * ( ( nX * anDirection[ 0 ] ) + ( nY * anDirection[ 1 ] ) ) );
+
+            if ( nRate == 0.0 )
+                return FALSE;
+
+            FLT nStepT = nMiss / nRate;
+
+            nT -= nStepT;
+            if ( ABS( nStepT ) < 1e-12 * ( 1.0 + ABS( nT ) ) )
+            {
+                bFound = TRUE;
+                break;
+            }
+        }
+        if ( ! bFound || nT <= LENS_EPSILON )
+            return FALSE;
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
+
+        FLT nSag, nSlope;
+
+        if ( ! AsphereSag( oSurface, ( anHit[ 0 ] * anHit[ 0 ] ) + ( anHit[ 1 ] * anHit[ 1 ] ), nSag, &nSlope ) )
+            return FALSE;
+            // The surface is z = vertex + sag( x^2 + y^2 ); its normal,
+            // toward the scene at the vertex, is ( 2 x s', 2 y s', -1 ).
+        anNormal[ 0 ] = 2.0 * anHit[ 0 ] * nSlope;
+        anNormal[ 1 ] = 2.0 * anHit[ 1 ] * nSlope;
+        anNormal[ 2 ] = -1.0;
+        Normalize( anNormal );
+    }
+    else if ( oSurface.nRadius == 0.0 )
+    {
+            // A flat surface.
+        if ( anDirection[ 2 ] == 0.0 )
+            return FALSE;
+
+        FLT nT = ( nVertex - anOrigin[ 2 ] ) / anDirection[ 2 ];
+
+        if ( nT <= LENS_EPSILON )
+            return FALSE;
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
+        anNormal[ 0 ] = 0.0;
+        anNormal[ 1 ] = 0.0;
+        anNormal[ 2 ] = -1.0;
+    }
+    else
+    {
+            // A sphere centered on the axis. Of the two places the ray
+            // meets it, the surface is the one on the vertex's side of
+            // the center.
+        FLT anCenter[ 3 ] = { 0.0, 0.0, nVertex + oSurface.nRadius };
+        FLT anFromCenter[ 3 ] = { anOrigin[ 0 ] - anCenter[ 0 ], anOrigin[ 1 ] - anCenter[ 1 ], anOrigin[ 2 ] - anCenter[ 2 ] };
+        FLT nB = ( anFromCenter[ 0 ] * anDirection[ 0 ] ) + ( anFromCenter[ 1 ] * anDirection[ 1 ] ) + ( anFromCenter[ 2 ] * anDirection[ 2 ] );
+        FLT nC = ( anFromCenter[ 0 ] * anFromCenter[ 0 ] ) + ( anFromCenter[ 1 ] * anFromCenter[ 1 ] ) +
+                 ( anFromCenter[ 2 ] * anFromCenter[ 2 ] ) - ( oSurface.nRadius * oSurface.nRadius );
+        FLT nDiscriminant = ( nB * nB ) - nC;
+        BOOL bFound = FALSE;
+
+        if ( nDiscriminant < 0.0 )
+            return FALSE;
+
+        FLT anRoots[ 2 ] = { -nB - SQRT( nDiscriminant ), -nB + SQRT( nDiscriminant ) };
+
+        for ( int nRoot = 0; nRoot < 2 && ! bFound; nRoot++ )
+        {
+            FLT nT = anRoots[ nRoot ];
+
+            if ( nT <= LENS_EPSILON )
+                continue;
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
+            if ( ( anHit[ 2 ] - anCenter[ 2 ] ) * oSurface.nRadius < 0.0 )
+                bFound = TRUE;
+        }
+        if ( ! bFound )
+            return FALSE;
+
+            // Points toward the scene at the vertex, whatever the sign
+            // of the radius.
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anNormal[ nAxis ] = ( anHit[ nAxis ] - anCenter[ nAxis ] ) / oSurface.nRadius;
+    }
+
+        // Past the surface's edge (or the stop's opening) is the barrel.
+    if ( oSurface.bStop && m_bBladed )
+    {
+        if ( ! InsideStop( anHit[ 0 ], anHit[ 1 ], nStopRadius ) )
+            return FALSE;
+    }
+    else
+    {
+        FLT nLimit = oSurface.bStop ? nStopRadius : oSurface.nAperture;
+
+        if ( ( ( anHit[ 0 ] * anHit[ 0 ] ) + ( anHit[ 1 ] * anHit[ 1 ] ) ) > ( nLimit * nLimit ) )
+            return FALSE;
+    }
+
+        // Snell's law, with the normal turned against the ray.
+    FLT nCosIn = -( ( anNormal[ 0 ] * anDirection[ 0 ] ) + ( anNormal[ 1 ] * anDirection[ 1 ] ) + ( anNormal[ 2 ] * anDirection[ 2 ] ) );
+
+    if ( nCosIn < 0.0 )
+    {
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anNormal[ nAxis ] = -anNormal[ nAxis ];
+        nCosIn = -nCosIn;
+    }
+
+        // A ghost's reflection off the surface (its coating's share of
+        // the light, which the caller weighs it by).
+    if ( bReflect )
+    {
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anDirection[ nAxis ] += 2.0 * nCosIn * anNormal[ nAxis ];
+            anOrigin[ nAxis ] = anHit[ nAxis ];
+        }
+        Normalize( anDirection );
+        if ( panPath )
+            panPath->insert( panPath->end(), anHit, anHit + 3 );
+        return TRUE;
+    }
+
+    FLT nEta = bForward ? ( nBefore / nAfter ) : ( nAfter / nBefore );
+    FLT nSin2Out = nEta * nEta * ( 1.0 - ( nCosIn * nCosIn ) );
+
+    if ( nSin2Out > 1.0 )
+        return FALSE;       // totally reflected inside the glass
+
+    FLT nCosOut = SQRT( 1.0 - nSin2Out );
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        anDirection[ nAxis ] = ( nEta * anDirection[ nAxis ] ) + ( ( ( nEta * nCosIn ) - nCosOut ) * anNormal[ nAxis ] );
+        anOrigin[ nAxis ] = anHit[ nAxis ];
+    }
+    Normalize( anDirection );
+    if ( panPath )
+        panPath->insert( panPath->end(), anHit, anHit + 3 );
+    return TRUE;
+}
+
 BOOL CLens::Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT nStopRadius, int nChannel,
                    std::vector<FLT> *panPath ) const
 {
@@ -809,108 +1106,79 @@ BOOL CLens::Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT n
 
     for ( int nStep = 0; nStep < nCount; nStep++ )
     {
-        int             nIndex = bForward ? nStep : ( nCount - 1 - nStep );
-        const SSurface &oSurface = m_aoSurfaces[ (size_t)nIndex ];
-        FLT             nBefore = IorAt( nIndex - 1, nChannel );
-        FLT             nAfter = IorAt( nIndex, nChannel );
-        FLT             nVertex = m_anVertexZ[ (size_t)nIndex ];
-        FLT             anHit[ 3 ];
-        FLT             anNormal[ 3 ];
+        if ( ! Step( bForward ? nStep : ( nCount - 1 - nStep ), anOrigin, anDirection, bForward, FALSE, nStopRadius, nChannel, panPath ) )
+            return FALSE;
+    }
+    return TRUE;
+}
 
-        if ( oSurface.nRadius == 0.0 )
-        {
-                // A flat surface.
-            if ( anDirection[ 2 ] == 0.0 )
-                return FALSE;
+const char *CLens::CoatingName( int nCoating )
+{
+    static const char *const astrNames[] = { "none", "uncoated", "single", "multi" };
 
-            FLT nT = ( nVertex - anOrigin[ 2 ] ) / anDirection[ 2 ];
+    return ( nCoating >= 0 && nCoating <= COATING_MULTI ) ? astrNames[ nCoating ] : NULL;
+}
 
-            if ( nT <= LENS_EPSILON )
-                return FALSE;
-            for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-            anNormal[ 0 ] = 0.0;
-            anNormal[ 1 ] = 0.0;
-            anNormal[ 2 ] = -1.0;
-        }
-        else
-        {
-                // A sphere centered on the axis. Of the two places the ray
-                // meets it, the surface is the one on the vertex's side of
-                // the center.
-            FLT anCenter[ 3 ] = { 0.0, 0.0, nVertex + oSurface.nRadius };
-            FLT anFromCenter[ 3 ] = { anOrigin[ 0 ] - anCenter[ 0 ], anOrigin[ 1 ] - anCenter[ 1 ], anOrigin[ 2 ] - anCenter[ 2 ] };
-            FLT nB = ( anFromCenter[ 0 ] * anDirection[ 0 ] ) + ( anFromCenter[ 1 ] * anDirection[ 1 ] ) + ( anFromCenter[ 2 ] * anDirection[ 2 ] );
-            FLT nC = ( anFromCenter[ 0 ] * anFromCenter[ 0 ] ) + ( anFromCenter[ 1 ] * anFromCenter[ 1 ] ) +
-                     ( anFromCenter[ 2 ] * anFromCenter[ 2 ] ) - ( oSurface.nRadius * oSurface.nRadius );
-            FLT nDiscriminant = ( nB * nB ) - nC;
-            BOOL bFound = FALSE;
+FLT CLens::Reflectance( int nIndex, int nChannel ) const
+{
+    if ( m_nCoating == COATING_NONE || nIndex < 0 || nIndex >= (int)m_aoSurfaces.size() )
+        return 0.0;
 
-            if ( nDiscriminant < 0.0 )
-                return FALSE;
+    FLT nBefore = IorAt( nIndex - 1, nChannel );
+    FLT nAfter = IorAt( nIndex, nChannel );
 
-            FLT anRoots[ 2 ] = { -nB - SQRT( nDiscriminant ), -nB + SQRT( nDiscriminant ) };
+    if ( ABS( nBefore - nAfter ) < 1e-9 )
+        return 0.0;
 
-            for ( int nRoot = 0; nRoot < 2 && ! bFound; nRoot++ )
-            {
-                FLT nT = anRoots[ nRoot ];
+    FLT  nStep = ( nBefore - nAfter ) / ( nBefore + nAfter );
+    FLT  nBare = nStep * nStep;
+    BOOL bAir = ( nBefore == 1.0 || nAfter == 1.0 ) ? TRUE : FALSE;
 
-                if ( nT <= LENS_EPSILON )
-                    continue;
-                for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                    anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-                if ( ( anHit[ 2 ] - anCenter[ 2 ] ) * oSurface.nRadius < 0.0 )
-                    bFound = TRUE;
-            }
-            if ( ! bFound )
-                return FALSE;
+        // A cemented surface reflects by its own small step in index.
+    if ( m_nCoating == COATING_UNCOATED || ! bAir )
+        return nBare;
+    if ( m_nCoating == COATING_MULTI )
+        return 0.003;
 
-                // Points toward the scene at the vertex, whatever the sign
-                // of the radius.
-            for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                anNormal[ nAxis ] = ( anHit[ nAxis ] - anCenter[ nAxis ] ) / oSurface.nRadius;
-        }
+        // A quarter-wave of MgF2 (n 1.38) at 550 nm: the thin-film sum of the
+        // light reflected off its top and off the glass beneath.
+    FLT nGlass = ( nBefore == 1.0 ) ? nAfter : nBefore;
+    FLT nFilm = 1.38;
+    FLT nTop = ( 1.0 - nFilm ) / ( 1.0 + nFilm );
+    FLT nBottom = ( nFilm - nGlass ) / ( nFilm + nGlass );
+    FLT nNanometers = IsSpectral( nChannel ) ? ChannelWavelength( nChannel ) :
+                      ( nChannel == CHANNEL_RED ) ? WAVELENGTH_C * 1000.0 :
+                      ( nChannel == CHANNEL_BLUE ) ? WAVELENGTH_F * 1000.0 : WAVELENGTH_D * 1000.0;
+    FLT nCos = COS( PI * 550.0 / nNanometers );     // cos 2 delta, delta = 2 pi n t / lambda, n t = 550 / 4
 
-            // Past the surface's edge (or the stop's opening) is the barrel.
-        if ( oSurface.bStop && m_bBladed )
-        {
-            if ( ! InsideStop( anHit[ 0 ], anHit[ 1 ], nStopRadius ) )
-                return FALSE;
-        }
-        else
-        {
-            FLT nLimit = oSurface.bStop ? nStopRadius : oSurface.nAperture;
+    return ( ( nTop * nTop ) + ( nBottom * nBottom ) + ( 2.0 * nTop * nBottom * nCos ) ) /
+           ( 1.0 + ( nTop * nTop * nBottom * nBottom ) + ( 2.0 * nTop * nBottom * nCos ) );
+}
 
-            if ( ( ( anHit[ 0 ] * anHit[ 0 ] ) + ( anHit[ 1 ] * anHit[ 1 ] ) ) > ( nLimit * nLimit ) )
-                return FALSE;
-        }
+BOOL CLens::TraceGhost( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], int nFirst, int nSecond, int nChannel ) const
+{
+    int nCount = (int)m_aoSurfaces.size();
 
-            // Snell's law, with the normal turned against the ray.
-        FLT nCosIn = -( ( anNormal[ 0 ] * anDirection[ 0 ] ) + ( anNormal[ 1 ] * anDirection[ 1 ] ) + ( anNormal[ 2 ] * anDirection[ 2 ] ) );
-
-        if ( nCosIn < 0.0 )
-        {
-            for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                anNormal[ nAxis ] = -anNormal[ nAxis ];
-            nCosIn = -nCosIn;
-        }
-
-        FLT nEta = bForward ? ( nBefore / nAfter ) : ( nAfter / nBefore );
-        FLT nSin2Out = nEta * nEta * ( 1.0 - ( nCosIn * nCosIn ) );
-
-        if ( nSin2Out > 1.0 )
-            return FALSE;       // totally reflected inside the glass
-
-        FLT nCosOut = SQRT( 1.0 - nSin2Out );
-
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-        {
-            anDirection[ nAxis ] = ( nEta * anDirection[ nAxis ] ) + ( ( ( nEta * nCosIn ) - nCosOut ) * anNormal[ nAxis ] );
-            anOrigin[ nAxis ] = anHit[ nAxis ];
-        }
-        Normalize( anDirection );
-        if ( panPath )
-            panPath->insert( panPath->end(), anHit, anHit + 3 );
+        // Out from the sensor to the first surface, which reflects it.
+    for ( int nIndex = nCount - 1; nIndex > nFirst; nIndex-- )
+    {
+        if ( ! Step( nIndex, anOrigin, anDirection, FALSE, FALSE, m_nStopRadius, nChannel ) )
+            return FALSE;
+    }
+    if ( ! Step( nFirst, anOrigin, anDirection, FALSE, TRUE, m_nStopRadius, nChannel ) )
+        return FALSE;
+        // Back toward the sensor to the second, which reflects it out again.
+    for ( int nIndex = nFirst + 1; nIndex < nSecond; nIndex++ )
+    {
+        if ( ! Step( nIndex, anOrigin, anDirection, TRUE, FALSE, m_nStopRadius, nChannel ) )
+            return FALSE;
+    }
+    if ( ! Step( nSecond, anOrigin, anDirection, TRUE, TRUE, m_nStopRadius, nChannel ) )
+        return FALSE;
+    for ( int nIndex = nSecond - 1; nIndex >= 0; nIndex-- )
+    {
+        if ( ! Step( nIndex, anOrigin, anDirection, FALSE, FALSE, m_nStopRadius, nChannel ) )
+            return FALSE;
     }
     return TRUE;
 }
@@ -1201,6 +1469,19 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         m_strTablesKey = strKey;
     }
     m_pLoadedTables.reset();
+        // The reflecting surfaces, for ghosts, and the T-stop's transmission.
+    m_anReflecting.clear();
+    m_nTransmission = 1.0;
+    for ( int nIndex = 0; nIndex < (int)m_aoSurfaces.size(); nIndex++ )
+    {
+        FLT nReflect = Reflectance( nIndex, CHANNEL_ALL );
+
+        if ( nReflect > 0.0 )
+        {
+            m_anReflecting.push_back( nIndex );
+            m_nTransmission *= 1.0 - nReflect;
+        }
+    }
     m_bPrepared = TRUE;
     return TRUE;
 }
@@ -1459,6 +1740,12 @@ std::string CLens::TablesKey( void ) const
         PutBigEndian( anBytes, (double)m_aoSurfaces[ nIndex ].nAbbe );
         if ( m_aoSurfaces[ nIndex ].nGlass != GLASS_NONE )
             PutBigEndian( anBytes, 100.0 + (double)m_aoSurfaces[ nIndex ].nGlass );
+        if ( IsAspheric( m_aoSurfaces[ nIndex ] ) )
+        {
+            PutBigEndian( anBytes, 300.0 + (double)m_aoSurfaces[ nIndex ].nConic );
+            for ( int nTerm = 0; nTerm < 5; nTerm++ )
+                PutBigEndian( anBytes, (double)m_aoSurfaces[ nIndex ].anAspheric[ nTerm ] );
+        }
     }
     PutBigEndian( anBytes, (double)m_nStopRadius );
     if ( m_bBladed )
@@ -1571,6 +1858,55 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
     FLT nHalfWidth = m_nSensorWidth / 2.0;
     FLT nHalfHeight = nHalfWidth / nAspect;
     FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
+    FLT nShare = 1.0;           // what an ordinary ray counts for: all, unless some are ghosts
+
+    if ( m_nGhosts > 0.0 && m_anReflecting.size() >= 2 )
+    {
+            // A share of the rays are ghosts, picked by a hash of the ray's
+            // lens point (so every task picks the same): each a pair of
+            // reflecting surfaces, aimed anywhere on the rear element, and
+            // weighed by the light the pair reflects over the chance of
+            // picking it. The rest count for the share left.
+        FLT nPick, nPair, nAimU, nAimV;
+
+        RetryPoint( nLensU, nLensV, 101, nPick, nPair );
+        if ( nPick < m_nGhosts )
+        {
+            int nSurfaces = (int)m_anReflecting.size();
+            int nPairs = nSurfaces * ( nSurfaces - 1 ) / 2;
+            int nWhich = (int)( nPair * nPairs );
+            int nFirst = 0;
+
+            if ( nWhich >= nPairs )
+                nWhich = nPairs - 1;
+            while ( nWhich >= nSurfaces - 1 - nFirst )
+            {
+                nWhich -= nSurfaces - 1 - nFirst;
+                nFirst++;
+            }
+
+            int nSecond = nFirst + 1 + nWhich;
+
+            FLT nX, nY;
+
+            RetryPoint( nLensU, nLensV, 102, nAimU, nAimV );
+            ConcentricDisc( nAimU, nAimV, nX, nY );
+            anOrigin[ 0 ] = -nScreenX * nHalfWidth;
+            anOrigin[ 1 ] = -nScreenY * nHalfHeight;
+            anOrigin[ 2 ] = m_nSensorZ;
+            anDirection[ 0 ] = ( nX * nRear ) - anOrigin[ 0 ];
+            anDirection[ 1 ] = ( nY * nRear ) - anOrigin[ 1 ];
+            anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
+            Normalize( anDirection );
+            if ( ! TraceGhost( anOrigin, anDirection, m_anReflecting[ (size_t)nFirst ], m_anReflecting[ (size_t)nSecond ], nChannel ) )
+                return FALSE;
+            if ( pnWeight )
+                *pnWeight = Reflectance( m_anReflecting[ (size_t)nFirst ], nChannel ) *
+                            Reflectance( m_anReflecting[ (size_t)nSecond ], nChannel ) * (FLT)nPairs / m_nGhosts;
+            return TRUE;
+        }
+        nShare = 1.0 / ( 1.0 - m_nGhosts );
+    }
     FLT nX = 0.0;
     FLT nY = 0.0;
 
@@ -1657,6 +1993,8 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
                         // all-channel ray) has no share: it is only aimed.
                     *pnWeight = anPass.empty() ? 1.0 :
                                 ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
+                    if ( nShare != 1.0 )
+                        *pnWeight *= nShare;
                 }
                 return TRUE;
             }
@@ -1668,6 +2006,8 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
     anDirection[ 1 ] = nY - anOrigin[ 1 ];
     anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
     Normalize( anDirection );
+    if ( pnWeight && nShare != 1.0 )
+        *pnWeight = nShare;
 
     return Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel );
 }
@@ -1686,6 +2026,12 @@ std::string CLens::Describe( void ) const
     if ( m_bBladed )
     {
         snprintf( achBuffer, sizeof( achBuffer ), "; a %d-bladed iris", m_nBlades );
+        strDescription += achBuffer;
+    }
+    if ( m_nCoating != COATING_NONE )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; %s, T/%.2f%s", CoatingName( m_nCoating ),
+                  (double)( GetFNumber() / SQRT( m_nTransmission ) ), ( m_nGhosts > 0.0 ) ? ", with ghosts" : "" );
         strDescription += achBuffer;
     }
     if ( IsChromatic() )
@@ -1721,12 +2067,28 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
                 pSurface->put( "glass", GlassName( oSurface.nGlass ) );
             else if ( oSurface.nAbbe > 0.0 )
                 RayJson::PutNumber( *pSurface, "abbe", oSurface.nAbbe );
+            if ( oSurface.nConic != 0.0 )
+                RayJson::PutNumber( *pSurface, "conic", oSurface.nConic );
+            if ( IsAspheric( oSurface ) )
+            {
+                IASLib::CArrayNode *pTerms = pSurface->putArray( "aspheric" );
+                int                 nLast = 4;
+
+                while ( nLast > 0 && oSurface.anAspheric[ nLast ] == 0.0 )
+                    nLast--;
+                for ( int nTerm = 0; nTerm <= nLast; nTerm++ )
+                    pTerms->add( (double)oSurface.anAspheric[ nTerm ] );
+            }
         }
     }
     if ( m_nFNumber > 0.0 )
         RayJson::PutNumber( oNode, "fNumber", m_nFNumber );
     if ( m_nFocusDistance > 0.0 )
         RayJson::PutNumber( oNode, "focusDistance", m_nFocusDistance );
+    if ( m_nCoating != COATING_NONE )
+        oNode.put( "coating", CoatingName( m_nCoating ) );
+    if ( m_nGhosts > 0.0 )
+        RayJson::PutNumber( oNode, "ghosts", m_nGhosts );
     if ( m_nBlades > 0 )
     {
         oNode.put( "blades", m_nBlades );
@@ -1756,8 +2118,9 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
 {
     static const char *const astrFields[] = { "prescription", "surfaces", "fNumber", "focusDistance", "sensorWidth",
                                               "millimetersPerUnit", "seed", "chromatic", "exitPupil", "blades", "bladeRounding",
-                                              "bladeRotation", NULL };
-    static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", NULL };
+                                              "bladeRotation", "coating", "ghosts", NULL };
+    static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", "conic", "aspheric",
+                                               NULL };
     std::string             strPrescription;
 
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
@@ -1770,8 +2133,31 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
          ! RayJson::GetBool( oNode, "chromatic", m_bChromatic, FALSE ) ||
          ! RayJson::GetInt( oNode, "blades", m_nBlades, 0, 64, FALSE ) ||
          ! RayJson::GetNumber( oNode, "bladeRounding", m_nBladeRounding, FALSE ) ||
-         ! RayJson::GetNumber( oNode, "bladeRotation", m_nBladeRotation, FALSE ) )
+         ! RayJson::GetNumber( oNode, "bladeRotation", m_nBladeRotation, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "ghosts", m_nGhosts, FALSE ) )
         return FALSE;
+
+    std::string strCoating;
+
+    if ( oNode.get( "coating" ) )
+    {
+        RayJson::CWhere oCoating( "coating" );
+
+        if ( ! RayJson::GetString( oNode, "coating", strCoating, TRUE ) )
+            return FALSE;
+        m_nCoating = -1;
+        for ( int nCoating = COATING_NONE; nCoating <= COATING_MULTI; nCoating++ )
+        {
+            if ( strCoating == CoatingName( nCoating ) )
+                m_nCoating = nCoating;
+        }
+        if ( m_nCoating < 0 )
+            return RayJson::Fail( "unknown coating \"" + strCoating + "\" (none, uncoated, single or multi)" );
+    }
+    if ( m_nGhosts < 0.0 || m_nGhosts > 0.5 )
+        return RayJson::Fail( "ghosts (the share of rays traced as ghosts) must be from 0 to 0.5" );
+    if ( m_nGhosts > 0.0 && m_nCoating == COATING_NONE )
+        return RayJson::Fail( "ghosts need a coating (uncoated, single or multi): with none nothing reflects" );
     if ( m_nBlades == 1 || m_nBlades == 2 )
         return RayJson::Fail( "blades must be 0 (a round opening) or from 3 to 64" );
     if ( m_nBladeRounding < 0.0 || m_nBladeRounding > 1.0 )
@@ -1841,8 +2227,27 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
              ! RayJson::GetNumber( oSurfaceNode, "aperture", oSurface.nAperture, TRUE ) ||
              ! RayJson::GetBool( oSurfaceNode, "stop", oSurface.bStop, FALSE ) ||
              ! RayJson::GetNumber( oSurfaceNode, "abbe", oSurface.nAbbe, FALSE ) ||
-             ! RayJson::GetString( oSurfaceNode, "glass", strGlass, FALSE ) )
+             ! RayJson::GetString( oSurfaceNode, "glass", strGlass, FALSE ) ||
+             ! RayJson::GetNumber( oSurfaceNode, "conic", oSurface.nConic, FALSE ) )
             return FALSE;
+
+        const IASLib::CJsonNode *pTerms = oSurfaceNode.get( "aspheric" );
+
+        if ( pTerms )
+        {
+            RayJson::CWhere oTerms( "aspheric" );
+
+            if ( ! pTerms->isArray() || pTerms->size() < 1 || pTerms->size() > 5 )
+                return RayJson::Fail( "must be 1 to 5 numbers: A4, A6, A8, A10 and A12" );
+            for ( int nTerm = 0; nTerm < pTerms->size(); nTerm++ )
+            {
+                const IASLib::CJsonNode *pTerm = pTerms->get( nTerm );
+
+                if ( ! pTerm || ! pTerm->isNumber() )
+                    return RayJson::Fail( "must be numbers" );
+                oSurface.anAspheric[ nTerm ] = (FLT)pTerm->doubleValue();
+            }
+        }
         if ( oSurfaceNode.get( "glass" ) != NULL )
         {
             RayJson::CWhere oGlass( "glass" );
@@ -1864,7 +2269,9 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
             return RayJson::Fail( "aperture (the surface's radius in mm) must be positive" );
         if ( oSurface.bStop && oSurface.nRadius != 0.0 )
             return RayJson::Fail( "the aperture stop must be flat (radius 0)" );
-        if ( oSurface.nRadius != 0.0 && ABS( oSurface.nRadius ) < oSurface.nAperture )
+        if ( oSurface.bStop && IsAspheric( oSurface ) )
+            return RayJson::Fail( "the aperture stop can't be aspheric" );
+        if ( oSurface.nRadius != 0.0 && ! IsAspheric( oSurface ) && ABS( oSurface.nRadius ) < oSurface.nAperture )
             return RayJson::Fail( "the surface is wider than its sphere (|radius| must be at least the aperture)" );
         if ( oSurface.bStop && ++nStops > 1 )
             return RayJson::Fail( "a lens has only one aperture stop" );

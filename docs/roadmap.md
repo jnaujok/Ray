@@ -156,7 +156,7 @@ items each, every one opt-in: no existing scene or reference render changes.
   catalog: Petzval 1840, Chevalier 1839, Cooke Speed Panchro, Sonnar 50/1.5, Biotar 58/2 (the
   Helios 44-2), Helios 40 85/1.5, both Nikkor 105/2.5 designs, Summicron 35/2 (1958), Super Baltar,
   Planar 50/0.7, Cooke Series XV, Goerz Artar, Zeiss Protar. *M.*
-- **0.29.2: aspherics, and coatings and flare.** Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
+- **0.29.2: aspherics, and coatings and flare** *(released 2026-12-07: aspheric surfaces, the Noctilux f/1.2 from its patent and three aspheric reconstructions, coatings, T-stops and traced ghosts; see `CHANGELOG.md`)*. Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
   the Canon K35 set); per-surface coatings as T-stop loss, veiling glare and optional ghosts
   (uncoated against coated, as on *Citizen Kane*). *M to L.*
 - **0.29.3: anamorphic.** Cylindrical surfaces and exit-pupil tables over the whole sensor

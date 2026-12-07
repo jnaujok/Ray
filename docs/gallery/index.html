@@ -192,6 +192,16 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.2", date: "2026-12-07",
+    summary: "Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux 50 mm f/1.2 straight from its 1965 patent, and reconstructions of the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be uncoated, single-coated with magnesium fluoride or multicoated, and a share of its rays can be traced as ghosts off two of its surfaces, so a bright light throws flare across the frame. No existing image changed. No torture render: sample scenes and cross-sections of the new lenses.",
+    shots: [
+      { src: "../images/historic/flare.jpg", wide: true, title: "Uncoated against coated",
+        cap: "A bright lamp through the Speed Panchro at f/2.8, uncoated as it was made in the 1930s and with a single MgF2 layer, a third of the rays traced as ghosts: uncoated, bounced light veils the frame and gathers into a ghost opposite the lamp." },
+      { src: "../images/historic/noctilux.jpg", wide: true, title: "Noctilux f/0.95",
+        cap: "Wide open, focused on the ball at 0.6 m: its edges already soften, and the lamps 10 m behind blur into discs so large they overlap into a soft glow." },
+      { src: "../images/historic/cutaways-aspheric.jpg", wide: true, title: "The aspheric lenses",
+        cap: "The Noctilux f/1.2 (from its patent) and f/0.95, and the K35 55 and 85 mm, in cross-section with their film." },
+    ] },
   { v: "2026-alpha-0.29.1", date: "2026-12-07",
     summary: "Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in prescriptions: the Chevalier landscape lens and the Petzval portrait lens, the Zeiss Protar, Cooke Speed Panchro, Zeiss Sonnar 50 mm f/1.5, Helios 40 and 44-2, Super Baltar, both Nikkor 105 mm f/2.5 designs, the 1958 Summicron 35 mm, the Planar 50 mm f/0.7 of Barry Lyndon, the Goerz Artar and the Cooke Series XV triple convertible. Three are their patents' own worked examples, read from the patent scans; the rest are reconstructions of each lens's published construction. A lens's iris can close to a polygon, so out-of-focus highlights take its shape, and lenses can name Schott glasses traced by their Sellmeier formulas. No existing image changed. No torture render this time: a sample scene through two of the new lenses, and every new lens in cross-section.",
     shots: [
@@ -620,7 +630,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.2–0.29.7", what: "More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes", state: "Planned" },
+  { v: "0.29.3–0.29.7", what: "More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

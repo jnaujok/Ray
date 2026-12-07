@@ -43,6 +43,24 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.2 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.2/CHANGELOG.md)
+
+Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux 50 mm f/1.2 straight from its 1965 patent, and reconstructions of the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be uncoated, single-coated with magnesium fluoride or multicoated, and a share of its rays can be traced as ghosts off two of its surfaces, so a bright light throws flare across the frame. No existing image changed. No torture render: sample scenes and cross-sections of the new lenses.
+
+<img src="../images/historic/flare.jpg" width="720" alt="Uncoated against coated">
+
+**Uncoated against coated.** A bright lamp through the Speed Panchro at f/2.8, uncoated as it was made in the 1930s and with a single MgF2 layer, a third of the rays traced as ghosts: uncoated, bounced light veils the frame and gathers into a ghost opposite the lamp.
+
+<img src="../images/historic/noctilux.jpg" width="720" alt="Noctilux f/0.95">
+
+**Noctilux f/0.95.** Wide open, focused on the ball at 0.6 m: its edges already soften, and the lamps 10 m behind blur into discs so large they overlap into a soft glow.
+
+<img src="../images/historic/cutaways-aspheric.jpg" width="720" alt="The aspheric lenses">
+
+**The aspheric lenses.** The Noctilux f/1.2 (from its patent) and f/0.95, and the K35 55 and 85 mm, in cross-section with their film.
+
 ### alpha 0.29.1 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.1/CHANGELOG.md)
@@ -821,7 +839,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.2–0.29.7 | More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
+| alpha 0.29.3–0.29.7 | More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

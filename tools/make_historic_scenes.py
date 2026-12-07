@@ -11,7 +11,13 @@
     curved field turn the blurred lamps into ellipses round the middle:
     the Petzval's swirl.
 
-Both are 240 x 160 with a 5 x 5 stratified sampler for the test suite;
+  - flare_test.ray (2026-alpha-0.29.2): a bright lamp over a gray bar
+    through the Speed Panchro uncoated, as it was made, its ghosts traced:
+    the flare lies across the frame opposite the lamp (--coated also
+    writes flare_coated.ray, the same with a single MgF2 coating).
+
+The first two are 240 x 160 with a 5 x 5 stratified sampler for the test
+suite, the flare test with 10 x 10;
 --size W H writes them larger (the gallery's renders). Only the Python
 standard library is needed, and the scenes come out the same every time.
 """
@@ -61,6 +67,35 @@ def scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sens
     }
 
 
+def flare_scene(name, lens, size, grid):
+    """A bright lamp off to the upper right over a gray bar, through a lens
+    whose ghosts are traced (2026-alpha-0.29.2)."""
+    width, height = size
+    focal = 50.0
+    sensor = 36.0
+    hfov = 2.0 * math.degrees(math.atan(sensor / 2.0 / focal))
+    vfov = 2.0 * math.degrees(math.atan(sensor * height / width / 2.0 / focal))
+    return {
+        "format": "Ray scene",
+        "version": 3,
+        "settings": {"imageWidth": width, "imageHeight": height, "imageFile": name + ".out", "colorDepth": 8,
+                     "maximumDepth": 4, "depthThreshold": 0.01},
+        "background": [0.01, 0.012, 0.02],
+        "camera": {"position": [0.0, 0.0, 0.0], "lookAt": [0.0, 0.0, 1.0], "up": [0.0, 1.0, 0.0],
+                   "verticalAngle": round(vfov, 4), "horizontalAngle": round(hfov, 4),
+                   "aspectRatio": round(width / height, 6),
+                   "sampler": {"type": "stratified", "grid": grid, "seed": 0}, "colorModel": "srgb",
+                   "lens": dict(lens, sensorWidth=sensor, millimetersPerUnit=1000.0, focusDistance=6.0)},
+        "objects": [
+            {"type": "sphere", "center": [1.0, 0.5, 6.0], "radius": 0.35,
+             "materials": [{"type": "glow", "color": [25.0, 23.0, 20.0]}]},
+            {"type": "box", "center": [0.0, -0.6, 6.0], "size": [3.0, 0.2, 1.0],
+             "materials": [{"type": "diffuse", "color": [0.5, 0.5, 0.5]}]},
+        ],
+        "lights": [{"type": "point", "position": [1.0, 2.0, 3.0], "color": [0.6, 0.6, 0.6]}],
+    }
+
+
 def main():
     args = [a for a in sys.argv[1:]]
     size = (240, 160)
@@ -83,6 +118,16 @@ def main():
         path = os.path.join(scenes, name + ".ray")
         with open(path, "w", newline="\n") as f:
             json.dump(scene(name, lens, focal, size, grid, near, ball_r, far, lamp_r, counts, sensor), f, indent=4)
+            f.write("\n")
+        print(path)
+    # The Speed Panchro uncoated, as the 1930s lens was, its ghosts traced.
+    flares = [("flare_test", {"prescription": "speed-panchro-50mm", "fNumber": 2.8, "coating": "uncoated", "ghosts": 0.3})]
+    if "--coated" in sys.argv:
+        flares.append(("flare_coated", {"prescription": "speed-panchro-50mm", "fNumber": 2.8, "coating": "single", "ghosts": 0.3}))
+    for name, lens in flares:
+        path = os.path.join(scenes, name + ".ray")
+        with open(path, "w", newline="\n") as f:
+            json.dump(flare_scene(name, lens, size, grid * 2), f, indent=4)
             f.write("\n")
         print(path)
 
