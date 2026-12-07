@@ -19,24 +19,49 @@ import sys
 ROW = re.compile(r"\{\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(-?[\d.]+),\s*(TRUE|FALSE)\s*,")
 
 
-def prescriptions(lens_cpp):
-    """The tables, by prescription name, as lists of (radius, thickness, index, aperture)."""
-    text = open(lens_cpp, encoding="latin-1").read()
+def tables_in(text):
+    """Every surface table, by its C name, as lists of (radius, thickness,
+    index, aperture, cylinder): cylinder is "x", "y" or None."""
     tables = {}
     for match in re.finditer(r"const CLens::SSurface (s_ao\w+)\[\] =\s*\{(.*?)\n\s*\};", text, re.S):
-        tables[match.group(1)] = [(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
-                                  for r in ROW.findall(match.group(2))]
-    names = {}
-    for match in re.finditer(r'\{\s*"([a-z0-9.-]+)",\s*"[^"]*",\s*(s_ao\w+)', text):
-        names[match.group(1)] = tables[match.group(2)]
-    return names
+        rows = []
+        for line in match.group(2).splitlines():
+            r = ROW.search(line)
+            if r:
+                cylinder = "x" if "CYLINDER_X" in line else "y" if "CYLINDER_Y" in line else None
+                rows.append((float(r.group(1)), float(r.group(2)), float(r.group(3)), float(r.group(4)), cylinder))
+        tables[match.group(1)] = rows
+    return tables
 
 
-def paraxial(surfaces):
-    """Effective focal length and back focal distance (mm), from a ray from infinity."""
+def entries(text, array):
+    """The names and tables of the entries of a C array of lenses."""
+    start = text.find(array + "[] =")
+    end = text.find("};", start)
+    return re.findall(r'\{\s*"([a-z0-9.-]+)",\s*"[^"]*",\s*(s_ao\w+)', text[start:end])
+
+
+def prescriptions(lens_cpp):
+    """The prescriptions, by name, as lists of (radius, thickness, index, aperture, cylinder)."""
+    text = open(lens_cpp, encoding="latin-1").read()
+    tables = tables_in(text)
+    return {name: tables[table] for name, table in entries(text, "s_aoPrescriptions")}
+
+
+def attachments(lens_cpp):
+    """The afocal attachments, by name, as prescriptions() gives them."""
+    text = open(lens_cpp, encoding="latin-1").read()
+    tables = tables_in(text)
+    return {name: tables[table] for name, table in entries(text, "s_aoAttachments")}
+
+
+def paraxial(surfaces, section="y"):
+    """Effective focal length and back focal distance (mm), from a ray from
+    infinity, in the y-z section (or x-z: cylinders bend only across their own)."""
     y, u, n = 1.0, 0.0, 1.0
-    for index, (radius, thickness, after, _) in enumerate(surfaces):
-        power = 0.0 if radius == 0.0 else (after - n) / radius
+    for index, (radius, thickness, after, _, cylinder) in enumerate(surfaces):
+        flat = radius == 0.0 or (cylinder is not None and cylinder != section)
+        power = 0.0 if flat else (after - n) / radius
         u = (n * u - y * power) / after
         n = after
         if index + 1 < len(surfaces):
@@ -65,10 +90,10 @@ def historic(lens_cpp):
     return set(re.findall(r'\{\s*"([a-z0-9.-]+)"', text[start:end])) if start >= 0 else set()
 
 
-def scene(name, surfaces, size, sampler, fields, film=None):
+def scene(name, surfaces, size, sampler, fields, film=None, attachment=None, section="y"):
     length = sum(s[1] for s in surfaces[:-1])
     widest = max(s[3] for s in surfaces)
-    _, back = paraxial(surfaces)
+    _, back = paraxial(surfaces, section)
     if film:
         widest = max(widest, film / 3.0)
     lead = max(0.5 * length, 0.4 * widest)
@@ -93,7 +118,9 @@ def scene(name, surfaces, size, sampler, fields, film=None):
             {"type": "lensElements", "prescription": name, "scale": scale, "position": [0.0, 0.0, 0.0],
              "rotation": [180.0, -90.0, 0.0], "cutaway": True, "barrel": False, "fans": True, "rays": 7,
              "fields": fields, "tubeRadius": round(0.028 / scale, 6), "fanOpacity": 0.5,
-             **({"film": True, "sensorWidth": film} if film else {})},
+             **({"film": True, "sensorWidth": film} if film else {}),
+             **({"attachment": attachment, "attachmentGap": 10.0} if attachment else {}),
+             **({"section": section} if section != "y" else {})},
             {"type": "plane", "position": [0.0, 0.0, widest * scale + 8.0], "normal": [0.0, 0.0, -1.0],
              "color": [0.5, 0.5, 0.5],
              # Lit by nothing (ambient only), so the lens casts no shadow on it.
@@ -120,6 +147,19 @@ def main():
         with open(path, "w") as f:
             film = FILM.get(name, 36.0) if name in newer else None
             json.dump(scene(name, surfaces, (960, 540), stratified, [0.0, 0.7], film), f, indent=4)
+            f.write("\n")
+        print(path)
+    # Lenses behind afocal attachments (2026-alpha-0.29.3), on 35 mm film's
+    # 4-perf width: the anamorphic cut across x, where its cylinders curve.
+    extras = attachments(os.path.join(root, "core", "src", "Lens.cpp"))
+    for attachment, name, section in (("kowa-anamorphic-2x", "speed-panchro-50mm", "x"),
+                                      ("kollmorgen-0.73x", "planar-50mm-f0.7", "y")):
+        front = list(extras[attachment])
+        front[-1] = front[-1][:1] + (10.0,) + front[-1][2:]
+        path = os.path.join(out, name + "-" + attachment + ".ray")
+        with open(path, "w") as f:
+            json.dump(scene(name, front + tables[name], (960, 540), stratified, [0.0, 0.7], 22.0, attachment, section),
+                      f, indent=4)
             f.write("\n")
         print(path)
     path = os.path.join(root, "scenes", "lens_cutaway_test.ray")

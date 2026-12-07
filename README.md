@@ -375,7 +375,12 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   its patent, the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be coated (uncoated
   glass, a single MgF₂ layer with its purple-and-amber reflections, or a modern multicoat), and
   with `ghosts` a share of its rays are traced as reflections off two of its surfaces, so a bright
-  light throws flare across the frame, as uncoated lenses did.
+  light throws flare across the frame, as uncoated lenses did. Surfaces can be cylinders, and an
+  afocal attachment can go in front of a lens: the Kowa-style 2× anamorphic, whose picture comes
+  out unsqueezed (its out-of-focus lights tall ovals), and the Kollmorgen 0.73× adapter that made
+  the Planar f/0.7 about 36.5 mm for *Barry Lyndon*.
+
+  <img src="docs/images/historic/anamorphic.jpg" alt="Through the Speed Panchro behind a 2x anamorphic attachment, 2.39 to 1: a red-and-white ball in focus at 1 m before rows of lamps, each blurred into a tall oval" width="720">
 
   <img src="docs/images/historic/flare.jpg" alt="A bright lamp through the Speed Panchro, uncoated and with a single coating: the uncoated lens throws a wide flare across the frame opposite the lamp, the coated one far less" width="720">
 
@@ -906,6 +911,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td><td align="center"><img src="docs/images/tests/showcase_lantern.png" alt="render_showcase_lantern (128x72)" width="256"><br><code>render_showcase_lantern (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_toycar.png" alt="render_showcase_toycar (128x72)" width="256"><br><code>render_showcase_toycar (128x72)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/showcase_chair.png" alt="render_showcase_chair (128x72)" width="256"><br><code>render_showcase_chair (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_helmet.png" alt="render_showcase_helmet (128x72)" width="256"><br><code>render_showcase_helmet (128x72)</code></td><td align="center"><img src="docs/images/tests/instances_test.png" alt="render_instances" width="240"><br><code>render_instances</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/bokeh_test.png" alt="render_bokeh" width="240"><br><code>render_bokeh</code></td><td align="center"><img src="docs/images/tests/swirl_test.png" alt="render_swirl" width="240"><br><code>render_swirl</code></td><td align="center"><img src="docs/images/tests/flare_test.png" alt="render_flare" width="240"><br><code>render_flare</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/anamorphic_test.png" alt="render_anamorphic" width="240"><br><code>render_anamorphic</code></td><td align="center"><img src="docs/images/tests/kollmorgen_test.png" alt="render_kollmorgen" width="240"><br><code>render_kollmorgen</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1031,9 +1037,11 @@ and dressed on its own) and sends large files to engines and threads beside the 
 inside it, which more than halves Benchy's start-up over three engines. 2026-alpha-0.29.1 adds
 sixteen historic lenses (patent examples and reconstructions, from the 1839 Chevalier to the 1971
 Nikkor) and bladed irises, and 0.29.2 aspheric surfaces (the Noctilux f/1.2 from its patent, the
-Noctilux f/0.95, Canon K35s) and lens coatings with traced ghosts. Next, the rest of the historic optics (aspherics, anamorphics,
-camera bodies, filters and emulsions) as point releases after 0.29.1, then 0.30 to 0.34, two
-items a release; see the [roadmap](docs/roadmap.md).
+Noctilux f/0.95, Canon K35s) and lens coatings with traced ghosts, and 0.29.3 cylindrical surfaces
+and afocal attachments (a 2× anamorphic and the Kollmorgen wide-angle adapter). Next, the rest of
+the historic optics (camera bodies and movements, filters and emulsions) as point releases to
+0.29.7 and cloth in 0.29.8, then 0.30 to 0.34, two items a release; see the
+[roadmap](docs/roadmap.md).
 
 ## Changelog
 

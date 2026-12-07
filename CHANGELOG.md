@@ -10,6 +10,74 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.3] - 2026-12-07
+
+Anamorphic. Lens surfaces can be cylinders, and a built-in afocal attachment can go in front of
+any lens: a 2× anamorphic in the manner of Kowa's 1960s attachments, whose picture Ray unsqueezes
+on output, and the Kollmorgen 0.73× adapter that turned the Planar 50 mm f/0.7 into a 36.5 mm for
+*Barry Lyndon*. Through the anamorphic, out-of-focus lights blur into tall ovals. No existing scene or reference render changes. As for every 0.29.x
+release, there is no full-size torture render: the release shows sample scenes and cross-sections
+of the new optics. The release gallery is now also published at https://naujok.com/jeff/ray/.
+
+![Through the 2x anamorphic](docs/images/historic/anamorphic.jpg)
+
+The Speed Panchro 50 mm at f/2 behind the 2× anamorphic on 35 mm film's 4-perf width, unsqueezed
+to 2.39:1, focused on the ball at 1 m: the lamps 12 m behind blur into tall ovals, the look of
+anamorphic cinema, and the frame darkens toward its sides, where the attachment's front element
+cuts the wide field off (960×402, 64 rays a pixel).
+
+![The Kollmorgen adapter](docs/images/historic/kollmorgen.jpg)
+
+The Planar 50 mm f/0.7 behind the Kollmorgen adapter, wide open: 36.7 mm at f/0.72, the ball at
+1.5 m sharp only across its middle, the lamps behind large discs that the adapter cuts into cat's
+eyes toward the corners (960×640, 64 rays a pixel).
+
+![The attachments in cross-section](docs/images/historic/cutaways-attachments.jpg)
+
+The Speed Panchro behind the anamorphic, cut through its x-z section, where the cylinders curve
+(the axial beam is half as wide at the front as at the lens: the attachment squeezes), and the
+Planar f/0.7 behind the Kollmorgen adapter, both with their film.
+
+### Added
+
+- **Cylindrical surfaces** (a surface's `cylinder`: `"x"` or `"y"`): curved in one plane and
+  straight along the other, met exactly as a circle in their plane. A lens with one is anamorphic:
+  `raythrower` reports its squeeze (the ratio of its two planes' focal lengths at the focus
+  distance), and the picture comes out unsqueezed, each pixel covering a patch of the sensor that
+  much taller than wide.
+- **A pupil grid for anamorphic lenses**: their exit pupil, and the share of light that gets
+  through, is found for a 24 × 24 grid over a quarter of the sensor (mirrored to the other three)
+  instead of rings round the center, which assume a round lens.
+- **Afocal attachments** (a lens's `attachment` and `attachmentGap`, from a new table in
+  `core/src/Lens.cpp`): `kowa-anamorphic-2x`, two cylindrical achromats in a reversed Galilean,
+  whose focus ring (the gap after its front doublet) Ray sets so its x-z plane is as sharp as its
+  y-z plane at the focus distance; it squeezes 2.00× at infinity and less up close (1.77× at 1 m:
+  the anamorphic's "mumps"), as front anamorphics do; and `kollmorgen-0.73x`, a spherical
+  wide-angle adapter. Both are reconstructions, made afocal and bent to cut their spherical
+  aberration by a small optimizer.
+- **`lensElements`' `attachment`, `attachmentGap` and `section`**: an attachment drawn in front of
+  the lens, and the x-z section shown on the cut face, with fans traced across x.
+- **The anamorphic and Kollmorgen tests** (`anamorphic_test.ray` and `kollmorgen_test.ray`,
+  written by `tools/make_historic_scenes.py`), with
+  `render_*`, `network_*` and `roundtrip_*` tests, reference renders and README previews; their
+  cross-sections in `scenes/cutaways/`; unit tests of cylinders, the squeeze, the pupil grid, the
+  adapters and the new fields.
+- Ghosts trace through attachments like any other surfaces. The anamorphic's well-known
+  horizontal streak doesn't come out clearly yet: the ghost light of the flare test spreads about
+  as evenly round the lamp as without the attachment, and the uncoated render is too noisy to
+  show a finer streak.
+- **`tools/publish_gallery_web.sh`**: copies the release gallery to https://naujok.com/jeff/ray/,
+  on the web volume of the site's deployment on the Kubernetes cluster, as each release now does.
+
+### Changed
+
+- `CLens` keeps the lens's own surfaces apart from the attachment's and puts them together, and
+  works out each surface's place with the attachment's focus; every image is byte for byte as
+  before.
+- **Roadmap:** 2026-alpha-0.29.8 added: a spring-grid `cloth` object baked under gravity, wind and
+  other forces (issue #20), and the rule that 0.29.x releases show a sample scene and a lens,
+  camera and film cross-section instead of a torture render. Docs only.
+
 ## [2026-alpha-0.29.2] - 2026-12-07
 
 Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux

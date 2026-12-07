@@ -11,6 +11,18 @@
 *   on top of its radius (sag = c r^2 / (1 + sqrt(1 - (1 + k) c^2 r^2))  *
 *   + A4 r^4 + ... + A12 r^12), met by Newton's method from the sphere.  *
 *                                                                        *
+*   Or cylindrical: curved across x only (or y only) and straight along *
+*   the other, as anamorphic lenses are. A lens with a cylinder squeezes *
+*   the picture one way; the image is stretched back on output (its      *
+*   pixels are as tall as the squeeze), and the exit pupil is found for  *
+*   a grid of the sensor rather than rings round its center.             *
+*                                                                        *
+*   An afocal attachment (a built-in one: an anamorphic, or a wide-angle *
+*   adapter) can go in front of the lens, a gap in front of its first    *
+*   surface. An anamorphic attachment focuses with the lens: the gap in  *
+*   it that its focus ring moves is set so both its planes are sharp at  *
+*   the focus distance.                                                  *
+*                                                                        *
 *   A lens prescription lists the surfaces from the front (the scene     *
 *   side) to the back, as lens patents do. Each surface has:             *
 *                                                                        *
@@ -86,6 +98,10 @@ class CLens
             // 1950s lenses), and a modern multicoat (0.3%).
         enum ECoating { COATING_NONE = 0, COATING_UNCOATED = 1, COATING_SINGLE = 2, COATING_MULTI = 3 };
         static const char      *CoatingName( int nCoating );
+            // A surface's shape: turned about the axis (the default), or a
+            // cylinder curved in the x-z plane only (straight along y) or in
+            // the y-z plane only.
+        enum ECylinder { CYLINDER_NONE = 0, CYLINDER_X = 1, CYLINDER_Y = 2 };
 
         struct SSurface
         {
@@ -101,6 +117,7 @@ class CLens
                 // All 0: the sphere of nRadius.
             FLT                 nConic;
             FLT                 anAspheric[ 5 ];
+            int                 nCylinder;      // ECylinder
         };
             /// Whether a surface is aspheric (has a conic or polynomial term).
         static BOOL             IsAspheric( const SSurface &oSurface );
@@ -162,10 +179,29 @@ class CLens
             const SSurface     *aoSurfaces;
             int                 nSurfaces;
         };
+            // One entry of the table of afocal attachments: the surfaces
+            // (the last one's thickness is the gap the lens gives), and the
+            // surface whose thickness its focus ring changes (-1: none).
+        struct SAttachment
+        {
+            const char         *strName;
+            const char         *strDescription;
+            const SSurface     *aoSurfaces;
+            int                 nSurfaces;
+            int                 nFocusSurface;
+        };
 
     protected:
         std::string             m_strPrescription;  // the built-in lens's name, or empty
-        std::vector<SSurface>   m_aoSurfaces;
+        std::vector<SSurface>   m_aoPrime;          // the lens's own surfaces
+        std::string             m_strAttachment;    // the attachment in front, or empty
+        FLT                     m_nAttachmentGap;   // mm from it to the lens's front surface
+        int                     m_nAttachmentSurfaces;
+        int                     m_nFocusSurface;    // the surface whose thickness focuses an anamorphic (-1: none)
+        FLT                     m_nFocusShift;      // what Prepare adds to that thickness, mm
+        std::vector<SSurface>   m_aoSurfaces;       // the attachment's, then the lens's
+        BOOL                    m_bAnamorphic;      // some surface is a cylinder
+        FLT                     m_nSqueeze;         // the y focal length over the x one (after Prepare)
         FLT                     m_nFNumber;         // 0: wide open
         FLT                     m_nFocusDistance;   // in scene units from the front surface; 0: the look-at point
         FLT                     m_nSensorWidth;     // mm
@@ -214,6 +250,10 @@ class CLens
             // setup; they go into the scene, so tasks never work them out.
         struct STables
         {
+                // Rings out from the center, or for an anamorphic lens a grid
+                // of cells over a quarter of the sensor (x and y from 0),
+                // PUPIL_CELLS a side, row by row; the shares are then at the
+                // cells' corners.
             std::vector<SPupil> aoRings;
             std::vector<FLT>    anPass[ 4 ];        // by channel; empty if not traced
         };
@@ -228,11 +268,16 @@ class CLens
         std::string             TablesKey( void ) const;
             /// Works out the tables on every core.
         void                    BuildTables( void );
-            /// Works out one ring's exit pupil.
+            /// Works out one ring's exit pupil (or one cell's, by its number).
         void                    FindPupil( int nRing, SPupil &oPupil ) const;
             /// The share of rays aimed anywhere on the rear element from a
-            /// point nKnot rings out on the sensor that get through.
+            /// point nKnot rings out on the sensor (or at grid corner nKnot)
+            /// that get through.
         FLT                     FindPass( int nKnot, int nChannel ) const;
+            /// Puts the attachment's surfaces in front of the lens's.
+        void                    Combine( void );
+            /// Where each surface's vertex is, with the focus shift.
+        void                    PlaceVertices( void );
 
             // The surface rays from the sensor are aimed at: the last
             // curved one or the stop, so a flat plate in front of the film
@@ -271,7 +316,12 @@ class CLens
         FLT                     WorkOutIor( int nIndex, int nChannel ) const;
             // Where a paraxial ray from an on-axis point nObjectZ (or from
             // infinity, if bInfinity) crosses the axis behind the lens.
-        BOOL                    ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel = CHANNEL_ALL ) const;
+            // In the y-z plane, or with nAxis 0 the x-z plane (they differ
+            // through cylinders).
+        BOOL                    ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel = CHANNEL_ALL, int nAxis = 1 ) const;
+            // The focal length in the y-z plane, or with nAxis 0 the x-z
+            // plane; 0 if the lens doesn't converge there.
+        FLT                     PlaneFocalLength( int nAxis, int nChannel = CHANNEL_ALL ) const;
 
     public:
                                 CLens( void );
@@ -281,6 +331,21 @@ class CLens
             /// Uses a built-in prescription; FALSE if there is none by that name.
         BOOL                    SetPrescription( const char *strName );
         void                    SetSurfaces( const std::vector<SSurface> &aoSurfaces );
+            /// Puts a built-in afocal attachment in front of the lens, nGap mm
+            /// in front of its first surface (empty: none). FALSE if there
+            /// is none by that name.
+        BOOL                    SetAttachment( const char *strName, FLT nGap = 10.0 );
+        const std::string      &GetAttachment( void ) const { return m_strAttachment; }
+            /// How many of the surfaces are the attachment's (the first ones).
+        int                     GetAttachmentSurfaces( void ) const { return m_nAttachmentSurfaces; }
+            /// The built-in attachments.
+        static const SAttachment *GetAttachments( int &nCount );
+            /// Whether a surface is a cylinder, and the anamorphic squeeze:
+            /// the y focal length over the x one (1 for a round lens; after
+            /// Prepare). The picture's pixels are that much taller than wide
+            /// on the sensor, so it comes out unsqueezed.
+        BOOL                    IsAnamorphic( void ) const { return m_bAnamorphic; }
+        FLT                     GetSqueeze( void ) const { return m_nSqueeze; }
         void                    SetFNumber( FLT nFNumber ) { m_nFNumber = nFNumber; m_bPrepared = FALSE; }
         void                    SetFocusDistance( FLT nDistance ) { m_nFocusDistance = nDistance; m_bPrepared = FALSE; }
         void                    SetSensorWidth( FLT nMillimeters ) { m_nSensorWidth = nMillimeters; m_bPrepared = FALSE; }

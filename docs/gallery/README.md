@@ -43,6 +43,24 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.3 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.3) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.3/CHANGELOG.md)
+
+Anamorphic. Lens surfaces can be cylinders, and an afocal attachment can go in front of any lens: a 2x anamorphic in the manner of Kowa's 1960s attachments, whose picture comes out unsqueezed, its out-of-focus lights tall ovals, and the Kollmorgen 0.73x adapter that made the Planar 50 mm f/0.7 a 36.5 mm for Barry Lyndon. The anamorphic focuses both its planes, and squeezes less up close, as front anamorphics do. No existing image changed. No torture render: sample scenes and cross-sections of the new optics.
+
+<img src="../images/historic/anamorphic.jpg" width="720" alt="Tall ovals">
+
+**Tall ovals.** The Speed Panchro at f/2 behind the 2x anamorphic on 35 mm film, unsqueezed to 2.39:1 and focused on the ball at 1 m: the lamps 12 m behind blur into tall ovals.
+
+<img src="../images/historic/kollmorgen.jpg" width="720" alt="Barry Lyndon's lens">
+
+**Barry Lyndon's lens.** The Planar 50 mm f/0.7 behind the Kollmorgen adapter, wide open: 36.7 mm at f/0.72, the ball at 1.5 m sharp only across its middle, the lamps behind cut into cat's eyes toward the corners.
+
+<img src="../images/historic/cutaways-attachments.jpg" width="720" alt="Attachments in cross-section">
+
+**Attachments in cross-section.** The Speed Panchro behind the anamorphic, cut through the plane where its cylinders curve (the beam is half as wide at the front), and the Planar f/0.7 behind the Kollmorgen adapter.
+
 ### alpha 0.29.2 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.2/CHANGELOG.md)
@@ -839,7 +857,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.3–0.29.7 | More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
+| alpha 0.29.4–0.29.8 | More historic optics: camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

@@ -33,6 +33,12 @@
     // A ray the lens blocks is cast again, at another point in the exit
     // pupil, up to this many times in all.
 #define PUPIL_TRIES         64
+    // An anamorphic lens's exit pupil is found for a grid of PUPIL_CELLS by
+    // PUPIL_CELLS cells over a quarter of the sensor, out to
+    // PUPIL_CELL_REACH times its half width each way, from 3 by 3 points
+    // across each cell.
+#define PUPIL_CELLS         24
+#define PUPIL_CELL_REACH    1.5
 
     // The Fraunhofer lines, in micrometers: the channels' wavelengths.
 #define WAVELENGTH_C        0.65627     // red
@@ -581,6 +587,50 @@ namespace
         // END HISTORIC ENTRIES
     };
 
+        // Afocal attachments, front to back; the last surface's thickness is
+        // the gap the lens gives. Both are reconstructions: achromatic
+        // doublets of BK7 and SF2 in a reversed Galilean telescope, made
+        // afocal paraxially and bent to cut their spherical aberration (the
+        // Kollmorgen's under 0.01 degree at full aperture, the Kowa's 0.11).
+        //
+        // A 2x anamorphic in the manner of Kowa's 1960s attachments for
+        // Bell & Howell and others: a negative cylindrical doublet, then a
+        // positive one twice its focal length, both curved across x only,
+        // so the lens sees twice as wide a field across and the same up and
+        // down. Its focus ring moves the front doublet (the gap after
+        // surface 3).
+    const CLens::SSurface s_aoKowaAnamorphic2x[] =
+    {
+        {   -95.0000,   4.0000, 1.51680,  27.000, FALSE, 64.17, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        {    32.9000,   5.0000, 1.64770,  27.000, FALSE, 33.85, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        {    75.9000,  98.6755, 1.00000,  27.000, FALSE,  0.00, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        {    80.0000,   6.0000, 1.51680,  24.000, FALSE, 64.17, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        {  -125.5000,   3.0000, 1.64770,  24.000, FALSE, 33.85, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        {  1562.0000,  10.0000, 1.00000,  24.000, FALSE,  0.00, CLens::GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+    };
+
+        // A 0.73x wide-angle adapter after the Kollmorgen projection
+        // attachment Ed DiGiulio fitted to the Planar 50 mm f/0.7 for Barry
+        // Lyndon, making it about 36.5 mm: spherical, so the picture stays
+        // round.
+    const CLens::SSurface s_aoKollmorgenAdapter[] =
+    {
+        {  -514.4220,   5.0000, 1.51680,  40.000, FALSE, 64.17, CLens::GLASS_NONE },
+        {    48.5080,   7.0000, 1.64770,  40.000, FALSE, 33.85, CLens::GLASS_NONE },
+        {    73.9910,  47.9110, 1.00000,  40.000, FALSE,  0.00, CLens::GLASS_NONE },
+        {   159.0720,  12.0000, 1.51680,  48.000, FALSE, 64.17, CLens::GLASS_NONE },
+        {  -188.2630,   5.0000, 1.64770,  48.000, FALSE, 33.85, CLens::GLASS_NONE },
+        {  -242.6780,   5.0000, 1.00000,  48.000, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+    const CLens::SAttachment s_aoAttachments[] =
+    {
+        { "kowa-anamorphic-2x", "2x anamorphic attachment, after Kowa's for Bell & Howell (1960s): cylindrical doublets, the front one focusing (reconstruction)",
+          s_aoKowaAnamorphic2x, (int)( sizeof( s_aoKowaAnamorphic2x ) / sizeof( s_aoKowaAnamorphic2x[ 0 ] ) ), 2 },
+        { "kollmorgen-0.73x", "Kollmorgen 0.73x wide-angle adapter, as fitted to the Planar 50 mm f/0.7 for Barry Lyndon (reconstruction)",
+          s_aoKollmorgenAdapter, (int)( sizeof( s_aoKollmorgenAdapter ) / sizeof( s_aoKollmorgenAdapter[ 0 ] ) ), -1 },
+    };
+
         // Another point in the unit square for a ray's nTry-th cast, from
         // its first point: a hash of the two, so it is the same on every run
         // and in every task.
@@ -653,7 +703,86 @@ const CLens::SPrescription *CLens::GetPrescriptions( int &nCount )
     return s_aoPrescriptions;
 }
 
+const CLens::SAttachment *CLens::GetAttachments( int &nCount )
+{
+    nCount = (int)( sizeof( s_aoAttachments ) / sizeof( s_aoAttachments[ 0 ] ) );
+    return s_aoAttachments;
+}
+
+BOOL CLens::SetAttachment( const char *strName, FLT nGap )
+{
+    if ( strName == NULL || strName[ 0 ] == '\0' )
+    {
+        m_strAttachment.clear();
+        m_nAttachmentGap = nGap;
+        Combine();
+        return TRUE;
+    }
+
+    int                 nCount;
+    const SAttachment  *aoAttachments = GetAttachments( nCount );
+
+    for ( int nIndex = 0; nIndex < nCount; nIndex++ )
+    {
+        if ( strcmp( aoAttachments[ nIndex ].strName, strName ) == 0 )
+        {
+            m_strAttachment = strName;
+            m_nAttachmentGap = nGap;
+            Combine();
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+void CLens::Combine( void )
+{
+    int                 nCount;
+    const SAttachment  *aoAttachments = GetAttachments( nCount );
+
+    m_aoSurfaces.clear();
+    m_nAttachmentSurfaces = 0;
+    m_nFocusSurface = -1;
+    for ( int nIndex = 0; nIndex < nCount && ! m_strAttachment.empty(); nIndex++ )
+    {
+        if ( m_strAttachment == aoAttachments[ nIndex ].strName )
+        {
+            m_aoSurfaces.assign( aoAttachments[ nIndex ].aoSurfaces, aoAttachments[ nIndex ].aoSurfaces + aoAttachments[ nIndex ].nSurfaces );
+            m_aoSurfaces.back().nThickness = m_nAttachmentGap;
+            m_nAttachmentSurfaces = aoAttachments[ nIndex ].nSurfaces;
+            m_nFocusSurface = aoAttachments[ nIndex ].nFocusSurface;
+        }
+    }
+    m_aoSurfaces.insert( m_aoSurfaces.end(), m_aoPrime.begin(), m_aoPrime.end() );
+    m_bAnamorphic = FALSE;
+    for ( size_t nSurface = 0; nSurface < m_aoSurfaces.size(); nSurface++ )
+    {
+        if ( m_aoSurfaces[ nSurface ].nCylinder != CYLINDER_NONE )
+            m_bAnamorphic = TRUE;
+    }
+    m_bPrepared = FALSE;
+    for ( int nChannel = 0; nChannel < 4; nChannel++ )
+        m_anIorTable[ nChannel ].clear();
+}
+
+void CLens::PlaceVertices( void )
+{
+    m_anVertexZ.assign( m_aoSurfaces.size(), 0.0 );
+    for ( size_t nIndex = 1; nIndex < m_aoSurfaces.size(); nIndex++ )
+    {
+        m_anVertexZ[ nIndex ] = m_anVertexZ[ nIndex - 1 ] + m_aoSurfaces[ nIndex - 1 ].nThickness;
+        if ( (int)nIndex - 1 == m_nFocusSurface )
+            m_anVertexZ[ nIndex ] += m_nFocusShift;
+    }
+}
+
 CLens::CLens( void ) :
+    m_nAttachmentGap( 10.0 ),
+    m_nAttachmentSurfaces( 0 ),
+    m_nFocusSurface( -1 ),
+    m_nFocusShift( 0.0 ),
+    m_bAnamorphic( FALSE ),
+    m_nSqueeze( 1.0 ),
     m_nFNumber( 0.0 ),
     m_nFocusDistance( 0.0 ),
     m_nSensorWidth( 36.0 ),
@@ -687,18 +816,16 @@ BOOL CLens::SetPrescription( const char *strName )
     {
         if ( strcmp( aoPrescriptions[ nIndex ].strName, strName ) == 0 )
         {
-            m_aoSurfaces.assign( aoPrescriptions[ nIndex ].aoSurfaces,
-                                 aoPrescriptions[ nIndex ].aoSurfaces + aoPrescriptions[ nIndex ].nSurfaces );
+            m_aoPrime.assign( aoPrescriptions[ nIndex ].aoSurfaces,
+                              aoPrescriptions[ nIndex ].aoSurfaces + aoPrescriptions[ nIndex ].nSurfaces );
             m_strPrescription = strName;
-            m_bPrepared = FALSE;
                 // A Sellmeier glass's d-line index, exactly as traced.
-            for ( size_t nSurface = 0; nSurface < m_aoSurfaces.size(); nSurface++ )
+            for ( size_t nSurface = 0; nSurface < m_aoPrime.size(); nSurface++ )
             {
-                if ( m_aoSurfaces[ nSurface ].nGlass != GLASS_NONE )
-                    m_aoSurfaces[ nSurface ].nIor = SellmeierIndex( m_aoSurfaces[ nSurface ].nGlass, WAVELENGTH_D );
+                if ( m_aoPrime[ nSurface ].nGlass != GLASS_NONE )
+                    m_aoPrime[ nSurface ].nIor = SellmeierIndex( m_aoPrime[ nSurface ].nGlass, WAVELENGTH_D );
             }
-            for ( int nChannel = 0; nChannel < 4; nChannel++ )
-                m_anIorTable[ nChannel ].clear();
+            Combine();
             return TRUE;
         }
     }
@@ -707,11 +834,9 @@ BOOL CLens::SetPrescription( const char *strName )
 
 void CLens::SetSurfaces( const std::vector<SSurface> &aoSurfaces )
 {
-    m_aoSurfaces = aoSurfaces;
+    m_aoPrime = aoSurfaces;
     m_strPrescription.clear();
-    m_bPrepared = FALSE;
-    for ( int nChannel = 0; nChannel < 4; nChannel++ )
-        m_anIorTable[ nChannel ].clear();
+    Combine();
 }
 
 FLT CLens::IorAt( int nIndex, int nChannel ) const
@@ -1003,6 +1128,43 @@ BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bFor
         anNormal[ 1 ] = 0.0;
         anNormal[ 2 ] = -1.0;
     }
+    else if ( oSurface.nCylinder != CYLINDER_NONE )
+    {
+            // A cylinder whose axis runs across the lens (along y for one
+            // curved in x-z, along x for one curved in y-z): the circle of
+            // its section, met in that plane.
+        int nAcross = ( oSurface.nCylinder == CYLINDER_X ) ? 0 : 1;
+        FLT nCenterZ = nVertex + oSurface.nRadius;
+        FLT nFromU = anOrigin[ nAcross ];
+        FLT nFromZ = anOrigin[ 2 ] - nCenterZ;
+        FLT nA = ( anDirection[ nAcross ] * anDirection[ nAcross ] ) + ( anDirection[ 2 ] * anDirection[ 2 ] );
+        FLT nB = ( nFromU * anDirection[ nAcross ] ) + ( nFromZ * anDirection[ 2 ] );
+        FLT nC = ( nFromU * nFromU ) + ( nFromZ * nFromZ ) - ( oSurface.nRadius * oSurface.nRadius );
+        FLT nDiscriminant = ( nB * nB ) - ( nA * nC );
+        BOOL bFound = FALSE;
+
+        if ( nA <= 0.0 || nDiscriminant < 0.0 )
+            return FALSE;
+
+        FLT anRoots[ 2 ] = { ( -nB - SQRT( nDiscriminant ) ) / nA, ( -nB + SQRT( nDiscriminant ) ) / nA };
+
+        for ( int nRoot = 0; nRoot < 2 && ! bFound; nRoot++ )
+        {
+            FLT nT = anRoots[ nRoot ];
+
+            if ( nT <= LENS_EPSILON )
+                continue;
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
+            if ( ( anHit[ 2 ] - nCenterZ ) * oSurface.nRadius < 0.0 )
+                bFound = TRUE;
+        }
+        if ( ! bFound )
+            return FALSE;
+        anNormal[ 0 ] = anNormal[ 1 ] = 0.0;
+        anNormal[ nAcross ] = anHit[ nAcross ] / oSurface.nRadius;
+        anNormal[ 2 ] = ( anHit[ 2 ] - nCenterZ ) / oSurface.nRadius;
+    }
     else
     {
             // A sphere centered on the axis. Of the two places the ray
@@ -1255,7 +1417,7 @@ BOOL CLens::TracePath( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], int 
     return TRUE;
 }
 
-BOOL CLens::ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel ) const
+BOOL CLens::ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel, int nAxis ) const
 {
     FLT anOrigin[ 3 ];
     FLT anDirection[ 3 ];
@@ -1269,8 +1431,8 @@ BOOL CLens::ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel ) c
 
     if ( bInfinity )
     {
-        anOrigin[ 0 ] = 0.0;
-        anOrigin[ 1 ] = PARAXIAL_HEIGHT;
+        anOrigin[ 1 - nAxis ] = 0.0;
+        anOrigin[ nAxis ] = PARAXIAL_HEIGHT;
         anOrigin[ 2 ] = -1.0;
         anDirection[ 0 ] = 0.0;
         anDirection[ 1 ] = 0.0;
@@ -1283,29 +1445,49 @@ BOOL CLens::ImageZ( FLT nObjectZ, BOOL bInfinity, FLT &nImageZ, int nChannel ) c
             // a distant object, where the sphere tests would lose precision.
         FLT nDistance = -nObjectZ;
 
-        anOrigin[ 0 ] = 0.0;
+        anOrigin[ 1 - nAxis ] = 0.0;
         if ( nDistance > 1.0 )
         {
-            anOrigin[ 1 ] = PARAXIAL_HEIGHT * ( nDistance - 1.0 ) / nDistance;
+            anOrigin[ nAxis ] = PARAXIAL_HEIGHT * ( nDistance - 1.0 ) / nDistance;
             anOrigin[ 2 ] = -1.0;
         }
         else
         {
-            anOrigin[ 1 ] = 0.0;
+            anOrigin[ nAxis ] = 0.0;
             anOrigin[ 2 ] = nObjectZ;
         }
-        anDirection[ 0 ] = 0.0;
-        anDirection[ 1 ] = PARAXIAL_HEIGHT;
+        anDirection[ 1 - nAxis ] = 0.0;
+        anDirection[ nAxis ] = PARAXIAL_HEIGHT;
         anDirection[ 2 ] = nDistance;
         Normalize( anDirection );
     }
 
-    if ( ! Trace( anOrigin, anDirection, TRUE, nFullStop, nChannel ) || anDirection[ 1 ] == 0.0 )
+    if ( ! Trace( anOrigin, anDirection, TRUE, nFullStop, nChannel ) || anDirection[ nAxis ] == 0.0 )
         return FALSE;
 
-    nImageZ = anOrigin[ 2 ] + ( ( -anOrigin[ 1 ] / anDirection[ 1 ] ) * anDirection[ 2 ] );
+    nImageZ = anOrigin[ 2 ] + ( ( -anOrigin[ nAxis ] / anDirection[ nAxis ] ) * anDirection[ 2 ] );
     return TRUE;
 }
+
+FLT CLens::PlaneFocalLength( int nAxis, int nChannel ) const
+{
+    FLT nFullStop = 0.0;
+
+    for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
+    {
+        if ( m_aoSurfaces[ nIndex ].bStop )
+            nFullStop = m_aoSurfaces[ nIndex ].nAperture;
+    }
+
+    FLT anOrigin[ 3 ] = { 0.0, 0.0, -1.0 };
+    FLT anDirection[ 3 ] = { 0.0, 0.0, 1.0 };
+
+    anOrigin[ nAxis ] = PARAXIAL_HEIGHT;
+    if ( ! Trace( anOrigin, anDirection, TRUE, nFullStop, nChannel ) || anDirection[ nAxis ] >= 0.0 )
+        return 0.0;
+    return -PARAXIAL_HEIGHT / ( anDirection[ nAxis ] / anDirection[ 2 ] );
+}
+
 
 FLT CLens::GetFilmDistance( void ) const
 {
@@ -1338,9 +1520,9 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         m_anIorTable[ nChannel ].swap( anTable );
     }
 
-    m_anVertexZ.assign( m_aoSurfaces.size(), 0.0 );
-    for ( size_t nIndex = 1; nIndex < m_aoSurfaces.size(); nIndex++ )
-        m_anVertexZ[ nIndex ] = m_anVertexZ[ nIndex - 1 ] + m_aoSurfaces[ nIndex - 1 ].nThickness;
+    m_nFocusShift = 0.0;
+    m_nSqueeze = 1.0;
+    PlaceVertices();
     for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
     {
         if ( m_aoSurfaces[ nIndex ].bStop )
@@ -1419,6 +1601,69 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         return FALSE;
     }
 
+        // An anamorphic lens: its attachment's focus ring brings the x-z
+        // plane to the same focus as the y-z plane, and the squeeze is the
+        // ratio of the two planes' focal lengths.
+    if ( m_bAnamorphic )
+    {
+        if ( m_nFocusSurface >= 0 )
+        {
+            FLT nObjectZ = -m_nFocusedAt * m_nMillimetersPerUnit;
+            FLT nRoom = m_aoSurfaces[ (size_t)m_nFocusSurface ].nThickness;
+
+                // How far the x-z plane's image is from the y-z plane's (the
+                // focus ring moves the lens behind it, and the film with it).
+            auto Miss = [ & ]( FLT nShift, FLT &nMiss ) -> BOOL
+            {
+                FLT nAcross, nUp;
+
+                m_nFocusShift = nShift;
+                PlaceVertices();
+                if ( ! ImageZ( nObjectZ, FALSE, nAcross, CHANNEL_ALL, 0 ) || ! ImageZ( nObjectZ, FALSE, nUp, CHANNEL_ALL, 1 ) )
+                    return FALSE;
+                nMiss = nAcross - nUp;
+                return TRUE;
+            };
+            FLT  nLow = -0.9 * nRoom, nHigh = 0.9 * nRoom, nLowMiss, nHighMiss;
+
+            if ( ! Miss( nLow, nLowMiss ) || ! Miss( nHigh, nHighMiss ) || ( nLowMiss * nHighMiss > 0.0 ) )
+            {
+                strError = "the anamorphic attachment can't focus at that distance";
+                return FALSE;
+            }
+            for ( int nStep = 0; nStep < 100; nStep++ )
+            {
+                FLT nMiddle = ( nLow + nHigh ) / 2.0, nMiss;
+
+                if ( ! Miss( nMiddle, nMiss ) )
+                    break;
+                if ( ( nMiss < 0.0 ) == ( nLowMiss < 0.0 ) )
+                {
+                    nLow = nMiddle;
+                    nLowMiss = nMiss;
+                }
+                else
+                    nHigh = nMiddle;
+            }
+            m_nFocusShift = ( nLow + nHigh ) / 2.0;
+            PlaceVertices();
+            if ( ! ImageZ( nObjectZ, FALSE, m_nSensorZ ) || ! ( m_nSensorZ > m_anVertexZ.back() ) )
+            {
+                strError = "the anamorphic lens can't focus at that distance";
+                return FALSE;
+            }
+        }
+
+        FLT nAcross = PlaneFocalLength( 0 );
+
+        if ( ! ( nAcross > 0.0 ) )
+        {
+            strError = "the lens doesn't bring light to a focus across (in x)";
+            return FALSE;
+        }
+        m_nSqueeze = PlaneFocalLength( 1 ) / nAcross;
+    }
+
         // Exposure: the share of rays from the sensor's center to the rear
         // element that get through.
     {
@@ -1456,7 +1701,7 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         // The exit pupil tables: kept if they are already for this setup,
         // taken from the scene file if it brought ones for it, else worked
         // out.
-    m_nPupilReach = ( m_nSensorWidth / 2.0 ) * PUPIL_REACH;
+    m_nPupilReach = ( m_nSensorWidth / 2.0 ) * ( m_bAnamorphic ? PUPIL_CELL_REACH : PUPIL_REACH );
 
     std::string strKey = TablesKey();
 
@@ -1493,6 +1738,32 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
     int                 anChannels[ 3 ] = { CHANNEL_ALL, CHANNEL_ALL, CHANNEL_ALL };
     int                 nChannels = 1;
     std::vector<FLT>    anPassed;       // x, y of each grid point that got through
+    std::vector<FLT>    anFrom;         // x, y of each sensor point traced from
+
+        // Points across the ring (on the +x axis), or across the cell.
+    if ( m_bAnamorphic )
+    {
+        FLT nSide = m_nPupilReach / PUPIL_CELLS;
+        int nColumn = nRing % PUPIL_CELLS;
+        int nRow = nRing / PUPIL_CELLS;
+
+        for ( int nUp = 0; nUp < 3; nUp++ )
+        {
+            for ( int nAcross = 0; nAcross < 3; nAcross++ )
+            {
+                anFrom.push_back( ( nColumn + ( nAcross / 2.0 ) ) * nSide );
+                anFrom.push_back( ( nRow + ( nUp / 2.0 ) ) * nSide );
+            }
+        }
+    }
+    else
+    {
+        for ( int nRadius = 0; nRadius < PUPIL_RADII; nRadius++ )
+        {
+            anFrom.push_back( ( ( nRing + ( (FLT)nRadius / ( PUPIL_RADII - 1 ) ) ) / PUPIL_RINGS ) * m_nPupilReach );
+            anFrom.push_back( 0.0 );
+        }
+    }
 
         // A chromatic lens's pupil is where any of its colors gets through.
     if ( IsChromatic() )
@@ -1519,14 +1790,15 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
                     continue;
 
                     // From points across the ring, in any channel.
-                for ( int nRadius = 0; ! bPassed && nRadius < PUPIL_RADII; nRadius++ )
+                for ( size_t nFrom = 0; ! bPassed && nFrom < anFrom.size(); nFrom += 2 )
                 {
-                    FLT nSensorX = ( ( nRing + ( (FLT)nRadius / ( PUPIL_RADII - 1 ) ) ) / PUPIL_RINGS ) * m_nPupilReach;
+                    FLT nSensorX = anFrom[ nFrom ];
+                    FLT nSensorY = anFrom[ nFrom + 1 ];
 
                     for ( int nChannel = 0; ! bPassed && nChannel < nChannels; nChannel++ )
                     {
-                        FLT anOrigin[ 3 ] = { nSensorX, 0.0, m_nSensorZ };
-                        FLT anDirection[ 3 ] = { nX - nSensorX, nY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
+                        FLT anOrigin[ 3 ] = { nSensorX, nSensorY, m_nSensorZ };
+                        FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
 
                         Normalize( anDirection );
                         bPassed = Trace( anOrigin, anDirection, FALSE, m_nStopRadius, anChannels[ nChannel ] );
@@ -1654,10 +1926,14 @@ namespace
 
         double dCount;
 
-        if ( ! Next( dCount ) || dCount != PUPIL_RINGS )
+        if ( ! Next( dCount ) || ( dCount != PUPIL_RINGS && dCount != PUPIL_CELLS * PUPIL_CELLS ) )
             return false;
-        aoRings.assign( PUPIL_RINGS, CLens::SPupil() );
-        for ( int nRing = 0; nRing < PUPIL_RINGS; nRing++ )
+
+        int nPupils = (int)dCount;
+        int nKnots = ( nPupils == PUPIL_RINGS ) ? ( PUPIL_RINGS + 1 ) : ( ( PUPIL_CELLS + 1 ) * ( PUPIL_CELLS + 1 ) );
+
+        aoRings.assign( (size_t)nPupils, CLens::SPupil() );
+        for ( int nRing = 0; nRing < nPupils; nRing++ )
         {
             double adValue[ 5 ];
 
@@ -1674,7 +1950,7 @@ namespace
         }
         for ( int nChannel = 0; nChannel < 4; nChannel++ )
         {
-            if ( ! Next( dCount ) || ( dCount != 0.0 && dCount != PUPIL_RINGS + 1 ) )
+            if ( ! Next( dCount ) || ( dCount != 0.0 && dCount != nKnots ) )
                 return false;
             aanPass[ nChannel ].assign( (size_t)dCount, 0.0 );
             for ( size_t nKnot = 0; nKnot < aanPass[ nChannel ].size(); nKnot++ )
@@ -1729,6 +2005,11 @@ std::string CLens::TablesKey( void ) const
     PutBigEndian( anBytes, (double)PUPIL_GRID );
     PutBigEndian( anBytes, (double)PUPIL_RADII );
     PutBigEndian( anBytes, (double)PUPIL_REACH );
+    if ( m_bAnamorphic )
+    {
+        PutBigEndian( anBytes, 600.0 + (double)PUPIL_CELLS );
+        PutBigEndian( anBytes, (double)PUPIL_CELL_REACH );
+    }
     PutBigEndian( anBytes, (double)EXPOSURE_GRID );
     for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
     {
@@ -1740,6 +2021,10 @@ std::string CLens::TablesKey( void ) const
         PutBigEndian( anBytes, (double)m_aoSurfaces[ nIndex ].nAbbe );
         if ( m_aoSurfaces[ nIndex ].nGlass != GLASS_NONE )
             PutBigEndian( anBytes, 100.0 + (double)m_aoSurfaces[ nIndex ].nGlass );
+        if ( m_aoSurfaces[ nIndex ].nCylinder != CYLINDER_NONE )
+            PutBigEndian( anBytes, 400.0 + (double)m_aoSurfaces[ nIndex ].nCylinder );
+        if ( (int)nIndex == m_nFocusSurface && m_nFocusShift != 0.0 )
+            PutBigEndian( anBytes, 500.0 + (double)m_nFocusShift );
         if ( IsAspheric( m_aoSurfaces[ nIndex ] ) )
         {
             PutBigEndian( anBytes, 300.0 + (double)m_aoSurfaces[ nIndex ].nConic );
@@ -1780,21 +2065,25 @@ void CLens::BuildTables( void )
     else
         anChannels = { CHANNEL_ALL };
 
-    pTables->aoRings.assign( PUPIL_RINGS, SPupil() );
-    for ( size_t nIndex = 0; nIndex < anChannels.size(); nIndex++ )
-        pTables->anPass[ anChannels[ nIndex ] ].assign( PUPIL_RINGS + 1, 0.0 );
+    int nPupils = m_bAnamorphic ? ( PUPIL_CELLS * PUPIL_CELLS ) : PUPIL_RINGS;
+    int nKnots = m_bAnamorphic ? ( ( PUPIL_CELLS + 1 ) * ( PUPIL_CELLS + 1 ) ) : ( PUPIL_RINGS + 1 );
 
-        // Jobs: every ring, then every channel's share at every ring edge.
-    int  nJobs = PUPIL_RINGS + ( (int)anChannels.size() * ( PUPIL_RINGS + 1 ) );
+    pTables->aoRings.assign( (size_t)nPupils, SPupil() );
+    for ( size_t nIndex = 0; nIndex < anChannels.size(); nIndex++ )
+        pTables->anPass[ anChannels[ nIndex ] ].assign( (size_t)nKnots, 0.0 );
+
+        // Jobs: every ring (or cell), then every channel's share at every
+        // ring edge (or cell corner).
+    int  nJobs = nPupils + ( (int)anChannels.size() * nKnots );
     auto Job = [ & ]( int nJob )
     {
-        if ( nJob < PUPIL_RINGS )
+        if ( nJob < nPupils )
             FindPupil( nJob, pTables->aoRings[ (size_t)nJob ] );
         else
         {
-            int nShare = nJob - PUPIL_RINGS;
-            int nChannel = anChannels[ (size_t)( nShare / ( PUPIL_RINGS + 1 ) ) ];
-            int nKnot = nShare % ( PUPIL_RINGS + 1 );
+            int nShare = nJob - nPupils;
+            int nChannel = anChannels[ (size_t)( nShare / nKnots ) ];
+            int nKnot = nShare % nKnots;
 
             pTables->anPass[ nChannel ][ (size_t)nKnot ] = FindPass( nKnot, nChannel );
         }
@@ -1820,7 +2109,14 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
 {
     FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
     FLT nSensorX = ( (FLT)nKnot / PUPIL_RINGS ) * m_nPupilReach;
+    FLT nSensorY = 0.0;
     int nTried = 0;
+
+    if ( m_bAnamorphic )
+    {
+        nSensorX = ( (FLT)( nKnot % ( PUPIL_CELLS + 1 ) ) / PUPIL_CELLS ) * m_nPupilReach;
+        nSensorY = ( (FLT)( nKnot / ( PUPIL_CELLS + 1 ) ) / PUPIL_CELLS ) * m_nPupilReach;
+    }
     int nPassed = 0;
 
         // The same grid the exposure is measured on, so at the center this
@@ -1835,8 +2131,8 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
             if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
                 continue;
 
-            FLT anOrigin[ 3 ] = { nSensorX, 0.0, m_nSensorZ };
-            FLT anDirection[ 3 ] = { nX - nSensorX, nY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
+            FLT anOrigin[ 3 ] = { nSensorX, nSensorY, m_nSensorZ };
+            FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
 
             Normalize( anDirection );
             nTried++;
@@ -1856,7 +2152,9 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
         return FALSE;
 
     FLT nHalfWidth = m_nSensorWidth / 2.0;
-    FLT nHalfHeight = nHalfWidth / nAspect;
+        // An anamorphic lens squeezes the picture across: each pixel is as
+        // much taller than wide on the sensor, so it comes out unsqueezed.
+    FLT nHalfHeight = nHalfWidth * m_nSqueeze / nAspect;
     FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
     FLT nShare = 1.0;           // what an ordinary ray counts for: all, unless some are ghosts
 
@@ -1917,8 +2215,28 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
 
     FLT nFromCenter = SQRT( ( anOrigin[ 0 ] * anOrigin[ 0 ] ) + ( anOrigin[ 1 ] * anOrigin[ 1 ] ) );
     int nRing = ( m_nPupilReach > 0.0 ) ? (int)( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) : PUPIL_RINGS;
+    FLT nAcrossX = 0.0;     // an anamorphic lens's place in its cell, 0 to 1 each way
+    FLT nAcrossY = 0.0;
+    int nColumn = 0;
+    int nRow = 0;
 
-    if ( nRing < 0 || nRing >= PUPIL_RINGS || ! m_pTables )
+    if ( m_bAnamorphic )
+    {
+        FLT nCellX = ( m_nPupilReach > 0.0 ) ? ( ABS( anOrigin[ 0 ] ) / m_nPupilReach ) * PUPIL_CELLS : PUPIL_CELLS;
+        FLT nCellY = ( m_nPupilReach > 0.0 ) ? ( ABS( anOrigin[ 1 ] ) / m_nPupilReach ) * PUPIL_CELLS : PUPIL_CELLS;
+
+        nColumn = (int)nCellX;
+        nRow = (int)nCellY;
+        nAcrossX = nCellX - nColumn;
+        nAcrossY = nCellY - nRow;
+        nRing = ( nColumn >= PUPIL_CELLS || nRow >= PUPIL_CELLS ) ? -1 : ( nRow * PUPIL_CELLS ) + nColumn;
+        if ( m_pTables && m_pTables->aoRings.size() != (size_t)( PUPIL_CELLS * PUPIL_CELLS ) )
+            nRing = -1;
+    }
+    else if ( m_pTables && m_pTables->aoRings.size() != (size_t)PUPIL_RINGS )
+        nRing = -1;
+
+    if ( nRing < 0 || nRing >= (int)( m_pTables ? m_pTables->aoRings.size() : 0 ) )
     {
             // Beyond the rings: anywhere on the rear element, by Shirley and
             // Chiu's concentric map from the unit square to the disc, which
@@ -1942,6 +2260,8 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
 
         FLT     nCos = ( nFromCenter > 0.0 ) ? anOrigin[ 0 ] / nFromCenter : 1.0;
         FLT     nSin = ( nFromCenter > 0.0 ) ? anOrigin[ 1 ] / nFromCenter : 0.0;
+        FLT     nMirrorX = ( anOrigin[ 0 ] < 0.0 ) ? -1.0 : 1.0;    // an anamorphic's quarter, mirrored
+        FLT     nMirrorY = ( anOrigin[ 1 ] < 0.0 ) ? -1.0 : 1.0;
         FLT     nU = nLensU;
         FLT     nV = nLensV;
         FLT     anStart[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
@@ -1957,8 +2277,16 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
             FLT nPupilX = oPupil.nCenterX + ( nDiscX * oPupil.nHalfX );
             FLT nPupilY = oPupil.nCenterY + ( nDiscY * oPupil.nHalfY );
 
-            nX = ( nPupilX * nCos ) - ( nPupilY * nSin );
-            nY = ( nPupilX * nSin ) + ( nPupilY * nCos );
+            if ( m_bAnamorphic )
+            {
+                nX = nPupilX * nMirrorX;
+                nY = nPupilY * nMirrorY;
+            }
+            else
+            {
+                nX = ( nPupilX * nCos ) - ( nPupilY * nSin );
+                nY = ( nPupilX * nSin ) + ( nPupilY * nCos );
+            }
             if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
                 continue;       // off the rear element
 
@@ -1991,8 +2319,19 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
 
                         // A channel that isn't traced (a chromatic lens's
                         // all-channel ray) has no share: it is only aimed.
-                    *pnWeight = anPass.empty() ? 1.0 :
-                                ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
+                    if ( anPass.empty() )
+                        *pnWeight = 1.0;
+                    else if ( m_bAnamorphic )
+                    {
+                            // Between the cell's four corners.
+                        size_t nCorner = (size_t)( ( nRow * ( PUPIL_CELLS + 1 ) ) + nColumn );
+                        size_t nAbove = nCorner + PUPIL_CELLS + 1;
+
+                        *pnWeight = ( ( ( anPass[ nCorner ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nCorner + 1 ] * nAcrossX ) ) * ( 1.0 - nAcrossY ) ) +
+                                    ( ( ( anPass[ nAbove ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nAbove + 1 ] * nAcrossX ) ) * nAcrossY );
+                    }
+                    else
+                        *pnWeight = ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
                     if ( nShare != 1.0 )
                         *pnWeight *= nShare;
                 }
@@ -2023,6 +2362,17 @@ std::string CLens::Describe( void ) const
 
     std::string strDescription = achBuffer;
 
+    if ( ! m_strAttachment.empty() )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; behind a %s attachment", m_strAttachment.c_str() );
+        strDescription += achBuffer;
+    }
+    if ( m_bAnamorphic )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; anamorphic, squeezing %.3fx (%.1f mm across)", (double)m_nSqueeze,
+                  (double)( m_nFocalLength / m_nSqueeze ) );
+        strDescription += achBuffer;
+    }
     if ( m_bBladed )
     {
         snprintf( achBuffer, sizeof( achBuffer ), "; a %d-bladed iris", m_nBlades );
@@ -2051,9 +2401,9 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
     {
         IASLib::CArrayNode *pSurfaces = oNode.putArray( "surfaces" );
 
-        for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
+        for ( size_t nIndex = 0; nIndex < m_aoPrime.size(); nIndex++ )
         {
-            const SSurface         &oSurface = m_aoSurfaces[ nIndex ];
+            const SSurface         &oSurface = m_aoPrime[ nIndex ];
             IASLib::CObjectNode    *pSurface = pSurfaces->addObject();
 
             RayJson::PutNumber( *pSurface, "radius", oSurface.nRadius );
@@ -2067,6 +2417,8 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
                 pSurface->put( "glass", GlassName( oSurface.nGlass ) );
             else if ( oSurface.nAbbe > 0.0 )
                 RayJson::PutNumber( *pSurface, "abbe", oSurface.nAbbe );
+            if ( oSurface.nCylinder != CYLINDER_NONE )
+                pSurface->put( "cylinder", ( oSurface.nCylinder == CYLINDER_X ) ? "x" : "y" );
             if ( oSurface.nConic != 0.0 )
                 RayJson::PutNumber( *pSurface, "conic", oSurface.nConic );
             if ( IsAspheric( oSurface ) )
@@ -2080,6 +2432,11 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
                     pTerms->add( (double)oSurface.anAspheric[ nTerm ] );
             }
         }
+    }
+    if ( ! m_strAttachment.empty() )
+    {
+        oNode.put( "attachment", m_strAttachment );
+        RayJson::PutNumber( oNode, "attachmentGap", m_nAttachmentGap );
     }
     if ( m_nFNumber > 0.0 )
         RayJson::PutNumber( oNode, "fNumber", m_nFNumber );
@@ -2118,9 +2475,9 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
 {
     static const char *const astrFields[] = { "prescription", "surfaces", "fNumber", "focusDistance", "sensorWidth",
                                               "millimetersPerUnit", "seed", "chromatic", "exitPupil", "blades", "bladeRounding",
-                                              "bladeRotation", "coating", "ghosts", NULL };
+                                              "bladeRotation", "coating", "ghosts", "attachment", "attachmentGap", NULL };
     static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", "conic", "aspheric",
-                                               NULL };
+                                               "cylinder", NULL };
     std::string             strPrescription;
 
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
@@ -2163,6 +2520,34 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     if ( m_nBladeRounding < 0.0 || m_nBladeRounding > 1.0 )
         return RayJson::Fail( "bladeRounding must be from 0 (straight blades) to 1 (round)" );
 
+    std::string strAttachment;
+    FLT         nGap = 10.0;
+
+    if ( ! RayJson::GetString( oNode, "attachment", strAttachment, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "attachmentGap", nGap, FALSE ) )
+        return FALSE;
+    if ( ! strAttachment.empty() )
+    {
+        int                 nCount;
+        const SAttachment  *aoAttachments = GetAttachments( nCount );
+        BOOL                bKnown = FALSE;
+        std::string         strNames;
+
+        for ( int nIndex = 0; nIndex < nCount; nIndex++ )
+        {
+            bKnown = bKnown || ( strAttachment == aoAttachments[ nIndex ].strName );
+            strNames += std::string( nIndex ? ", " : "" ) + aoAttachments[ nIndex ].strName;
+        }
+        if ( ! bKnown )
+            return RayJson::Fail( "unknown attachment \"" + strAttachment + "\" (there are " + strNames + ")" );
+    }
+    if ( oNode.get( "attachmentGap" ) != NULL && strAttachment.empty() )
+        return RayJson::Fail( "attachmentGap needs an attachment" );
+    if ( nGap < 0.0 )
+        return RayJson::Fail( "attachmentGap can't be negative" );
+    m_strAttachment = strAttachment;
+    m_nAttachmentGap = nGap;
+
     const IASLib::CJsonNode *pTables = oNode.get( "exitPupil" );
 
     m_pLoadedTables.reset();
@@ -2195,8 +2580,11 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
 
     const IASLib::CJsonNode *pSurfaces = oNode.get( "surfaces" );
 
-    if ( bHasLens && pSurfaces == NULL && strPrescription.empty() && ! m_aoSurfaces.empty() )
+    if ( bHasLens && pSurfaces == NULL && strPrescription.empty() && ! m_aoPrime.empty() )
+    {
+        Combine();
         return TRUE;
+    }
     if ( ( pSurfaces != NULL ) == ! strPrescription.empty() )
         return RayJson::Fail( "a lens needs a \"prescription\" (a built-in lens's name) or its \"surfaces\", but not both" );
 
@@ -2217,8 +2605,9 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     {
         RayJson::CWhere             oElement( "", nIndex );
         const IASLib::CJsonNode    &oSurfaceNode = *pSurfaces->get( nIndex );
-        SSurface                    oSurface = { 0.0, 0.0, 1.0, 0.0, FALSE, 0.0, GLASS_NONE };
+        SSurface                    oSurface = { 0.0, 0.0, 1.0, 0.0, FALSE, 0.0, GLASS_NONE, 0.0, { 0, 0, 0, 0, 0 }, CYLINDER_NONE };
         std::string                 strGlass;
+        std::string                 strCylinder;
 
         if ( ! RayJson::OnlyFields( oSurfaceNode, astrSurface ) ||
              ! RayJson::GetNumber( oSurfaceNode, "radius", oSurface.nRadius, TRUE ) ||
@@ -2228,8 +2617,20 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
              ! RayJson::GetBool( oSurfaceNode, "stop", oSurface.bStop, FALSE ) ||
              ! RayJson::GetNumber( oSurfaceNode, "abbe", oSurface.nAbbe, FALSE ) ||
              ! RayJson::GetString( oSurfaceNode, "glass", strGlass, FALSE ) ||
-             ! RayJson::GetNumber( oSurfaceNode, "conic", oSurface.nConic, FALSE ) )
+             ! RayJson::GetNumber( oSurfaceNode, "conic", oSurface.nConic, FALSE ) ||
+             ! RayJson::GetString( oSurfaceNode, "cylinder", strCylinder, FALSE ) )
             return FALSE;
+        if ( oSurfaceNode.get( "cylinder" ) != NULL )
+        {
+            RayJson::CWhere oCylinder( "cylinder" );
+
+            if ( strCylinder == "x" )
+                oSurface.nCylinder = CYLINDER_X;
+            else if ( strCylinder == "y" )
+                oSurface.nCylinder = CYLINDER_Y;
+            else
+                return RayJson::Fail( "must be \"x\" (curved across x, straight along y) or \"y\"" );
+        }
 
         const IASLib::CJsonNode *pTerms = oSurfaceNode.get( "aspheric" );
 
@@ -2271,6 +2672,8 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
             return RayJson::Fail( "the aperture stop must be flat (radius 0)" );
         if ( oSurface.bStop && IsAspheric( oSurface ) )
             return RayJson::Fail( "the aperture stop can't be aspheric" );
+        if ( oSurface.nCylinder != CYLINDER_NONE && ( oSurface.bStop || oSurface.nRadius == 0.0 || IsAspheric( oSurface ) ) )
+            return RayJson::Fail( "a cylinder must be curved (a radius), and can't be the stop or aspheric" );
         if ( oSurface.nRadius != 0.0 && ! IsAspheric( oSurface ) && ABS( oSurface.nRadius ) < oSurface.nAperture )
             return RayJson::Fail( "the surface is wider than its sphere (|radius| must be at least the aperture)" );
         if ( oSurface.bStop && ++nStops > 1 )

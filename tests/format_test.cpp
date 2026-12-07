@@ -6437,6 +6437,81 @@ static void IrisChecks( void )
 }
 
     // Aspheric surfaces, coatings and ghosts (2026-alpha-0.29.2).
+static void AnamorphicChecks( void )
+{
+    std::string strError;
+
+        // A cylinder curved across x bends a ray in x-z and leaves one in
+        // y-z alone: a single plano-convex cylinder has a focal length in x
+        // and none in y.
+    std::vector<CLens::SSurface> aoCylinder = {
+        { 50.0, 5.0, 1.5, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 }, CLens::CYLINDER_X },
+        { 0.0, 0.0, 1.0, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } } };
+    CLens oCylinder;
+
+    oCylinder.SetSurfaces( aoCylinder );
+    Check( oCylinder.IsAnamorphic() && ! oCylinder.Prepare( 5.0, strError ), "a lone cylinder doesn't focus in y" );
+
+        // The Speed Panchro behind the 2x Kowa: focused at infinity it
+        // squeezes 2x; up close it squeezes less (the anamorphic's mumps).
+    CLens oKowa;
+
+    Check( oKowa.SetPrescription( "speed-panchro-50mm" ) && oKowa.SetAttachment( "kowa-anamorphic-2x" ) && oKowa.IsAnamorphic() &&
+           oKowa.GetAttachmentSurfaces() == 6, "the Kowa goes in front of the Speed Panchro" );
+    oKowa.SetFocusDistance( 1e6 );
+    Check( oKowa.Prepare( 5.0, strError ) && ABS( oKowa.GetSqueeze() - 2.0 ) < 0.01 && ABS( oKowa.GetFocalLength() - 50.0 ) < 0.05,
+           "the Kowa squeezes 2x at infinity" );
+
+    FLT nFar = oKowa.GetSqueeze();
+
+    oKowa.SetFocusDistance( 1.0 );
+    Check( oKowa.Prepare( 5.0, strError ) && oKowa.GetSqueeze() < nFar - 0.1, "the Kowa squeezes less up close" );
+
+        // Its rays: through the pupil grid, the center of the frame bright
+        // as the pinhole's, and the sensor taller by the squeeze.
+    int  nOut = 0;
+    FLT  anOrigin[ 3 ], anDirection[ 3 ];
+
+    for ( int nRay = 0; nRay < 400; nRay++ )
+    {
+        FLT nWeight = 0.0;
+
+        if ( oKowa.RayFor( 0.2, 0.3, 2.39, ( nRay % 20 + 0.5 ) / 20.0, ( nRay / 20 + 0.5 ) / 20.0, anOrigin, anDirection,
+                           CLens::CHANNEL_ALL, &nWeight ) && nWeight > 0.0 )
+            nOut++;
+    }
+    Check( oKowa.HasTables() && nOut > 300, "rays aimed through the anamorphic's pupil grid get through" );
+
+        // A spherical adapter: the Planar f/0.7 behind the Kollmorgen 0.73x
+        // is about 36.5 mm, and round.
+    CLens oKollmorgen;
+
+    Check( oKollmorgen.SetPrescription( "planar-50mm-f0.7" ) && oKollmorgen.SetAttachment( "kollmorgen-0.73x" ) &&
+           oKollmorgen.Prepare( 5.0, strError ) && ! oKollmorgen.IsAnamorphic() && oKollmorgen.GetSqueeze() == 1.0 &&
+           ABS( oKollmorgen.GetFocalLength() - 36.6 ) < 0.3, "the Kollmorgen makes the Planar 50 about 36.5 mm" );
+
+        // Saved and read back; mistakes.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"prescription\": \"speed-panchro-50mm\", \"attachment\": \"kowa-anamorphic-2x\", \"attachmentGap\": 12, "
+                          "\"sensorWidth\": 22 }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 3], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"attachment\": \"kowa-anamorphic-2x\"" ) != std::string::npos &&
+           oScene.ToJson().find( "\"attachmentGap\": 12.0" ) != std::string::npos, "an attachment saves and reads back" );
+
+    CScene      oSurfaces;
+    std::string strCylinder = "\"lens\": { \"surfaces\": [ { \"radius\": 40, \"thickness\": 4, \"ior\": 1.5, \"aperture\": 10, \"cylinder\": \"y\" }, "
+                              "{ \"radius\": -200, \"thickness\": 0, \"aperture\": 10 } ] }";
+
+    Check( oSurfaces.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strCylinder ).c_str() ) ) == 0 &&
+           oSurfaces.ToJson().find( "\"cylinder\": \"y\"" ) != std::string::npos, "a cylindrical surface saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"attachment\": \"fisheye\" }" ),
+                 BAD_FILE, "unknown attachment \"fisheye\"" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"surfaces\": [ { \"radius\": 0, \"thickness\": 4, "
+                          "\"aperture\": 10, \"stop\": true, \"cylinder\": \"x\" } ] }" ),
+                 BAD_FILE, "a cylinder must be curved" );
+}
+
 static void AsphereChecks( void )
 {
         // A conic of k = 0 and no terms is the sphere; k = -1 the parabola.
@@ -9034,6 +9109,7 @@ int main( int argc, char **argv )
         LensElementsChecks();
         IrisChecks();
         AsphereChecks();
+        AnamorphicChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

@@ -106,7 +106,10 @@ AS11-40-5903 recreation) and the indirect-light study scenes in `scenes/studies/
 Writes `scenes/cutaways/<prescription>.ray`, every built-in lens built as glass (`lensElements`) and
 cut away with its ray fans, and `scenes/lens_cutaway_test.ray`, the double Gauss small for the test
 suite. It reads the prescription tables from `core/src/Lens.cpp` and frames each scene from the
-lens's length and its paraxial back focal distance. Only the Python standard library is needed.
+lens's length and its paraxial back focal distance. It also writes two lenses behind their afocal
+attachments (from the attachment table): the Speed Panchro behind the 2× anamorphic, shown in its
+x-z section (`section: "x"`), and the Planar f/0.7 behind the Kollmorgen adapter. Only the Python
+standard library is needed.
 
 ## `make_lm5_eagle.py`
 
@@ -299,11 +302,25 @@ tools/historic_lenses.py --write core/src/Lens.cpp
 
 Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),
 `scenes/swirl_test.ray` (the Petzval on a quarter plate) and `scenes/flare_test.ray` (the Speed
-Panchro uncoated, its ghosts traced) at 240×160; `--size W H` writes them larger, as the release
-renders were, and `--coated` also writes `flare_coated.ray`, the same lens with a single coating. It needs only Python 3:
+Panchro uncoated, its ghosts traced) at 240×160, and `scenes/anamorphic_test.ray` (the Speed
+Panchro behind the 2× anamorphic, 2.39:1) and `scenes/kollmorgen_test.ray` (the Planar f/0.7 behind the Kollmorgen adapter); `--size W H`
+writes them larger, as the release renders were, and `--coated` also writes `flare_coated.ray`, the
+same lens with a single coating. It needs only Python 3:
 
 ```sh
 tools/make_historic_scenes.py
+```
+
+## `publish_gallery_web.sh`
+
+Publishes the release gallery to https://naujok.com/jeff/ray/: copies `docs/gallery/index.html`
+and every image it uses (its `../images/` links rewritten to `docs-images/`) onto the content
+volume of the site's `naujok-web` deployment on the Kubernetes cluster, through `kubectl` on a
+cluster node over SSH (Eratosthenes by default; pass another host), and swaps the new copy in
+whole. Run it after each release:
+
+```sh
+tools/publish_gallery_web.sh
 ```
 
 ## `make_instances_scene.py`
