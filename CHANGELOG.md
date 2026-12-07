@@ -12,6 +12,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
+- **Roadmap:** 1950s and 60s tube television cameras (image orthicon, vidicon, Plumbicon, with
+  interlaced scan) added to the historic optics plan in 0.29.6 (issue #20); physical exposure moves
+  to 0.29.4. Docs only.
 - **Roadmap:** historic optics planned as 2026-alpha-0.29.1 to 0.29.7 (period lenses, camera
   bodies and movements, spectral filters, and emulsions from the daguerreotype to CCDs), with the
   research in issue #20; added to `docs/roadmap.md` and the gallery's coming releases. Docs only.

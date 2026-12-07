@@ -137,7 +137,7 @@ lantern's flame is four small lights round its head).*
 Asked for on 2026-12-06: historic cinema and still lenses, the large-format lenses of Ansel Adams
 and John Fielder, camera bodies where the film's place behind the lens changes the picture, lens
 filters with real spectral responses, and emulsions from digital sensors back to the
-daguerreotype. The research, sources and open questions are in
+daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
 items each, every one opt-in: no existing scene or reference render changes.
 
@@ -155,20 +155,24 @@ items each, every one opt-in: no existing scene or reference render changes.
 - **0.29.4: camera bodies and movements.** Shift, rise and fall, tilt and swing at either standard
   (Scheimpflug), bellows extension, image-circle coverage, curved film; bodies with their formats
   and flange distances (the Mitchell BNC, modified for the Planar 0.7's rear element 4 mm from the
-  film, Leica M3, view cameras, the Giroux daguerreotype camera), mirror-image direct positives,
-  and the large-format lenses. *M to L.*
+  film, Leica M3, view cameras, the Giroux daguerreotype camera, an image orthicon studio
+  camera), mirror-image direct positives, the large-format lenses, and exposure from the real
+  T-stop and bellows factor. *M to L.*
 - **0.29.5: the spectral path and filters.** Light spectra, RGB-to-spectrum upsampling, and a
   matrix mode (free) and a spectral mode for the camera; Wratten, Schott, ND and color-balancing
   filters with filter factors, a filter behind the lens traced as a plate, diffusion and star
   filters. *L.*
-- **0.29.6: emulsions, sensors and physical exposure.** Spectral sensitivities and curves for the
-  daguerreotype, wet collodion (ambrotype, tintype), dry plates, orthochromatic, panchromatic and
-  color stocks; development, printing and reciprocity failure; CCD and CMOS with Bayer filters and
-  blooming; exposure from the real T-stop, bellows and filter factors. *L.*
+- **0.29.6: emulsions, tube cameras and digital sensors.** Spectral sensitivities and curves for
+  the daguerreotype, wet collodion (ambrotype, tintype), dry plates, orthochromatic, panchromatic
+  and color stocks; development, printing and reciprocity failure. Electronic pickups: 1950s and
+  60s television tubes (the image orthicon's knee, dark halo round highlights and noisy shadows,
+  the vidicon's 0.65 gamma and lag, the Plumbicon's comet tails) with interlaced 405, 525 or
+  625-line scan, bandwidth blur and aperture correction; CCD and CMOS with Bayer filters and
+  blooming. *L.*
 - **0.29.7: a polarizer, and showcases.** A polarizing filter (s and p Fresnel, a Rayleigh sky),
   and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
   moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
-  swirl and an anamorphic night street. *M.*
+  swirl, an anamorphic night street, and a 1950s live studio set through an image orthicon. *M.*
 
 ## 2026-alpha-0.30: animation, and engine status
 
