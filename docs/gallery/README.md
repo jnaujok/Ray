@@ -43,6 +43,24 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.1 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.1/CHANGELOG.md)
+
+Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in prescriptions: the Chevalier landscape lens and the Petzval portrait lens, the Zeiss Protar, Cooke Speed Panchro, Zeiss Sonnar 50 mm f/1.5, Helios 40 and 44-2, Super Baltar, both Nikkor 105 mm f/2.5 designs, the 1958 Summicron 35 mm, the Planar 50 mm f/0.7 of Barry Lyndon, the Goerz Artar and the Cooke Series XV triple convertible. Three are their patents' own worked examples, read from the patent scans; the rest are reconstructions of each lens's published construction. A lens's iris can close to a polygon, so out-of-focus highlights take its shape, and lenses can name Schott glasses traced by their Sellmeier formulas. No existing image changed. No torture render this time: a sample scene through two of the new lenses, and every new lens in cross-section.
+
+<img src="../images/historic/bokeh.jpg" width="720" alt="Six blades">
+
+**Six blades.** The Helios 44-2 at f/2.8 with a six-bladed iris, focused on the ball at 0.6 m: every lamp 10 m behind it blurs into a hexagon.
+
+<img src="../images/historic/swirl.jpg" width="720" alt="The Petzval's swirl">
+
+**The Petzval's swirl.** The Petzval portrait lens wide open on a quarter plate: the blurred lamps stretch into ellipses that turn round the middle as the barrel cuts off the light toward the corners.
+
+<img src="../images/historic/cutaways.jpg" width="720" alt="Sixteen lenses in cross-section">
+
+**Sixteen lenses in cross-section.** Each new lens cut away in glass with its ray fans and its film, as wide as its format: quarter plate for the Petzval, whole plate for the Chevalier, 8 x 10 for the Cooke XV and the Artar.
+
 ### alpha 0.29 (2026-12-06)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29/CHANGELOG.md)
@@ -803,7 +821,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.1–0.29.7 | Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
+| alpha 0.29.2–0.29.7 | More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

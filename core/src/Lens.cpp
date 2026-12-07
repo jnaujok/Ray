@@ -214,196 +214,196 @@ namespace
         // Petzval portrait lens, 150 mm f/3.6 (1840): cemented achromat, stop, air-spaced pair (reconstruction).
     const CLens::SSurface s_aoPetzvalPortrait[] =
     {
-        {   121.8712,  11.0229, 1.51750,  23.698, FALSE, 60.50, CLens::GLASS_NONE },
-        {   -54.7011,   3.4644, 1.57600,  22.319, FALSE, 41.00, CLens::GLASS_NONE },
-        { -1622.2606,  17.8010, 1.00000,  20.714, FALSE,  0.00, CLens::GLASS_NONE },
+        {   121.8712,  11.0229, 1.51750,  23.369, FALSE, 60.50, CLens::GLASS_NONE },
+        {   -54.7011,   3.4644, 1.57600,  22.167, FALSE, 41.00, CLens::GLASS_NONE },
+        { -1622.2606,  17.8010, 1.00000,  21.225, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  40.7901, 1.00000,  18.727, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   139.2370,   3.4644, 1.57600,  17.976, FALSE, 41.00, CLens::GLASS_NONE },
-        {    61.7415,  11.0454, 1.00000,  19.027, FALSE,  0.00, CLens::GLASS_NONE },
-        {    80.1014,   8.6609, 1.51750,  26.942, FALSE, 60.50, CLens::GLASS_NONE },
-        {  -176.3308,   0.0000, 1.00000,  27.423, FALSE,  0.00, CLens::GLASS_NONE },
+        {   139.2370,   3.4644, 1.57600,  24.466, FALSE, 41.00, CLens::GLASS_NONE },
+        {    61.7415,  11.0454, 1.00000,  25.015, FALSE,  0.00, CLens::GLASS_NONE },
+        {    80.1014,   8.6609, 1.51750,  31.310, FALSE, 60.50, CLens::GLASS_NONE },
+        {  -176.3308,   0.0000, 1.00000,  31.326, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Chevalier landscape lens, 380 mm f/15 (1839): the Giroux daguerreotype camera's achromat (reconstruction).
     const CLens::SSurface s_aoChevalierLandscape[] =
     {
         {     0.0000,  79.9334, 1.00000,  12.667, TRUE ,  0.00, CLens::GLASS_NONE },
-        {  -760.5087,   6.8632, 1.57600,  37.568, FALSE, 41.00, CLens::GLASS_NONE },
-        {   197.4503,  13.7264, 1.51750,  40.472, FALSE, 60.50, CLens::GLASS_NONE },
-        {  -142.1900,   0.0000, 1.00000,  41.544, FALSE,  0.00, CLens::GLASS_NONE },
+        {  -760.5087,   6.8632, 1.57600,  37.406, FALSE, 41.00, CLens::GLASS_NONE },
+        {   197.4503,  13.7264, 1.51750,  40.299, FALSE, 60.50, CLens::GLASS_NONE },
+        {  -142.1900,   0.0000, 1.00000,  41.390, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Cooke Speed Panchro 50 mm f/2 (US 1,955,591 example, Lee): 6 elements, 4 groups (patent example).
     const CLens::SSurface s_aoSpeedPanchro50mm[] =
     {
-        {    38.3224,   4.0023, 1.61000,  15.040, FALSE, 53.30, CLens::GLASS_NONE },
-        {   197.5152,   0.2501, 1.00000,  14.448, FALSE,  0.00, CLens::GLASS_NONE },
-        {    20.0617,   7.5044, 1.61500,  12.348, FALSE, 56.10, CLens::GLASS_NONE },
-        {    51.7802,   2.2013, 1.61340,  10.425, FALSE, 36.90, CLens::GLASS_NONE },
-        {    12.8575,   5.5032, 1.00000,   8.781, FALSE,  0.00, CLens::GLASS_NONE },
+        {    38.3224,   4.0023, 1.61000,  14.988, FALSE, 53.30, CLens::GLASS_NONE },
+        {   197.5152,   0.2501, 1.00000,  14.391, FALSE,  0.00, CLens::GLASS_NONE },
+        {    20.0617,   7.5044, 1.61500,  12.502, FALSE, 56.10, CLens::GLASS_NONE },
+        {    51.7802,   2.2013, 1.61340,  10.504, FALSE, 36.90, CLens::GLASS_NONE },
+        {    12.8575,   5.5032, 1.00000,   8.758, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   5.5032, 1.00000,   8.187, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -15.5090,   2.2513, 1.64690,   8.176, FALSE, 33.70, CLens::GLASS_NONE },
-        {    25.0146,   7.8546, 1.64370,   9.712, FALSE, 48.30, CLens::GLASS_NONE },
-        {   -20.7621,   0.2501, 1.00000,  11.182, FALSE,  0.00, CLens::GLASS_NONE },
-        {    70.0409,   4.0524, 1.62340,  12.925, FALSE, 56.30, CLens::GLASS_NONE },
-        {   -50.5295,   0.0000, 1.00000,  13.129, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -15.5090,   2.2513, 1.64690,   8.152, FALSE, 33.70, CLens::GLASS_NONE },
+        {    25.0146,   7.8546, 1.64370,   9.705, FALSE, 48.30, CLens::GLASS_NONE },
+        {   -20.7621,   0.2501, 1.00000,  11.177, FALSE,  0.00, CLens::GLASS_NONE },
+        {    70.0409,   4.0524, 1.62340,  12.918, FALSE, 56.30, CLens::GLASS_NONE },
+        {   -50.5295,   0.0000, 1.00000,  13.123, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Zeiss Sonnar 50 mm f/1.5 (US 1,975,678, Bertele, 1932): 7 elements, 3 groups (patent example).
     const CLens::SSurface s_aoSonnar50mmF15[] =
     {
-        {    33.5190,   5.4146, 1.63750,  17.333, FALSE, 56.10, CLens::GLASS_NONE },
-        {   214.9185,   0.2578, 1.00000,  16.984, FALSE,  0.00, CLens::GLASS_NONE },
-        {    19.2141,   6.0334, 1.67270,  15.001, FALSE, 47.30, CLens::GLASS_NONE },
-        {    53.8057,   3.9191, 1.46750,  14.242, FALSE, 65.70, CLens::GLASS_NONE },
-        {  -127.3721,   0.9798, 1.68900,  13.246, FALSE, 31.00, CLens::GLASS_NONE },
-        {    11.4171,   5.3630, 1.00000,   9.787, FALSE,  0.00, CLens::GLASS_NONE },
+        {    33.5190,   5.4146, 1.63750,  20.193, FALSE, 56.10, CLens::GLASS_NONE },
+        {   214.9185,   0.2578, 1.00000,  20.173, FALSE,  0.00, CLens::GLASS_NONE },
+        {    19.2141,   6.0334, 1.67270,  15.052, FALSE, 47.30, CLens::GLASS_NONE },
+        {    53.8057,   3.9191, 1.46750,  14.230, FALSE, 65.70, CLens::GLASS_NONE },
+        {  -127.3721,   0.9798, 1.68900,  13.124, FALSE, 31.00, CLens::GLASS_NONE },
+        {    11.4171,   5.3630, 1.00000,   9.736, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   1.8049, 1.00000,   9.389, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   981.8479,   1.7533, 1.54810,   9.701, FALSE, 45.90, CLens::GLASS_NONE },
-        {    30.8632,  11.5512, 1.65780,   9.615, FALSE, 51.20, CLens::GLASS_NONE },
-        {   -11.3758,   4.3317, 1.54880,  10.322, FALSE, 63.00, CLens::GLASS_NONE },
-        {   -45.9261,   0.0000, 1.00000,  12.885, FALSE,  0.00, CLens::GLASS_NONE },
+        {   981.8479,   1.7533, 1.54810,   9.641, FALSE, 45.90, CLens::GLASS_NONE },
+        {    30.8632,  11.5512, 1.65780,   9.760, FALSE, 51.20, CLens::GLASS_NONE },
+        {   -11.3758,   4.3317, 1.54880,  10.290, FALSE, 63.00, CLens::GLASS_NONE },
+        {   -45.9261,   0.0000, 1.00000,  12.849, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Helios 40 85 mm f/1.5: the Biotar f/1.4 of US 1,786,916 Ex. 2 (Merte) at 85 mm and f/1.5 (patent example).
     const CLens::SSurface s_aoHelios4085mm[] =
     {
-        {    71.1215,   9.1454, 1.64238,  29.857, FALSE, 48.00, CLens::GLASS_NONE },
-        {   273.0862,   1.4037, 1.00000,  29.075, FALSE,  0.00, CLens::GLASS_NONE },
-        {    38.1130,  13.2289, 1.62306,  26.840, FALSE, 56.90, CLens::GLASS_NONE },
-        {  -978.3464,   4.2962, 1.57566,  25.569, FALSE, 41.20, CLens::GLASS_NONE },
-        {    24.0758,   8.0395, 1.00000,  19.115, FALSE,  0.00, CLens::GLASS_NONE },
+        {    71.1215,   9.1454, 1.64238,  30.134, FALSE, 48.00, CLens::GLASS_NONE },
+        {   273.0862,   1.4037, 1.00000,  29.195, FALSE,  0.00, CLens::GLASS_NONE },
+        {    38.1130,  13.2289, 1.62306,  26.672, FALSE, 56.90, CLens::GLASS_NONE },
+        {  -978.3464,   4.2962, 1.57566,  25.341, FALSE, 41.20, CLens::GLASS_NONE },
+        {    24.0758,   8.0395, 1.00000,  19.010, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   8.0395, 1.00000,  18.552, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -32.7533,   4.2962, 1.67270,  18.801, FALSE, 32.20, CLens::GLASS_NONE },
-        {    42.9622,  18.0526, 1.64238,  21.508, FALSE, 48.00, CLens::GLASS_NONE },
-        {   -45.2592,   0.8252, 1.00000,  22.857, FALSE,  0.00, CLens::GLASS_NONE },
-        {    90.1780,  11.8252, 1.64238,  23.890, FALSE, 48.00, CLens::GLASS_NONE },
-        {  -102.0883,   0.0000, 1.00000,  24.330, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -32.7533,   4.2962, 1.67270,  18.664, FALSE, 32.20, CLens::GLASS_NONE },
+        {    42.9622,  18.0526, 1.64238,  21.452, FALSE, 48.00, CLens::GLASS_NONE },
+        {   -45.2592,   0.8252, 1.00000,  23.118, FALSE,  0.00, CLens::GLASS_NONE },
+        {    90.1780,  11.8252, 1.64238,  23.754, FALSE, 48.00, CLens::GLASS_NONE },
+        {  -102.0883,   0.0000, 1.00000,  24.203, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Helios 44-2 58 mm f/2 (the Biotar 58/2): Merte's Biotar reoptimized for f/2 on 35 mm (reconstruction).
     const CLens::SSurface s_aoHelios44258mm[] =
     {
-        {    40.8910,   5.4363, 1.64238,  20.838, FALSE, 48.00, CLens::GLASS_NONE },
-        {   105.9543,   0.0253, 1.00000,  19.963, FALSE,  0.00, CLens::GLASS_NONE },
-        {    22.6474,   7.8638, 1.62306,  16.645, FALSE, 56.90, CLens::GLASS_NONE },
-        {  -205.2037,   2.5538, 1.57566,  16.177, FALSE, 41.20, CLens::GLASS_NONE },
-        {    14.6186,  10.2911, 1.00000,  10.310, FALSE,  0.00, CLens::GLASS_NONE },
+        {    40.8910,   5.4363, 1.64238,  21.537, FALSE, 48.00, CLens::GLASS_NONE },
+        {   105.9543,   0.0253, 1.00000,  20.759, FALSE,  0.00, CLens::GLASS_NONE },
+        {    22.6474,   7.8638, 1.62306,  17.143, FALSE, 56.90, CLens::GLASS_NONE },
+        {  -205.2037,   2.5538, 1.57566,  17.133, FALSE, 41.20, CLens::GLASS_NONE },
+        {    14.6186,  10.2911, 1.00000,  10.681, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   5.2215, 1.00000,   9.154, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -19.2230,   2.5538, 1.67270,   9.152, FALSE, 32.20, CLens::GLASS_NONE },
-        {    28.5389,  10.7311, 1.64238,  11.292, FALSE, 48.00, CLens::GLASS_NONE },
-        {   -26.6540,   0.0253, 1.00000,  14.044, FALSE,  0.00, CLens::GLASS_NONE },
-        {    63.5616,   7.0293, 1.64238,  17.222, FALSE, 48.00, CLens::GLASS_NONE },
-        {   -62.4964,   0.0000, 1.00000,  17.631, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -19.2230,   2.5538, 1.67270,   9.129, FALSE, 32.20, CLens::GLASS_NONE },
+        {    28.5389,  10.7311, 1.64238,  11.248, FALSE, 48.00, CLens::GLASS_NONE },
+        {   -26.6540,   0.0253, 1.00000,  14.016, FALSE,  0.00, CLens::GLASS_NONE },
+        {    63.5616,   7.0293, 1.64238,  17.179, FALSE, 48.00, CLens::GLASS_NONE },
+        {   -62.4964,   0.0000, 1.00000,  17.593, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Bausch & Lomb Super Baltar 50 mm f/2.3: a double Gauss, 6 elements, 4 groups (reconstruction).
     const CLens::SSurface s_aoSuperBaltar50mm[] =
     {
-        {    26.5648,   3.4556, 1.67000,  11.665, FALSE, 47.10, CLens::GLASS_NONE },
-        {    58.5731,   4.5806, 1.00000,  10.981, FALSE,  0.00, CLens::GLASS_NONE },
-        {    17.0693,   3.6991, 1.67000,   9.829, FALSE, 47.10, CLens::GLASS_NONE },
-        {    84.3658,   3.0098, 1.69900,   9.342, FALSE, 30.10, CLens::GLASS_NONE },
-        {    11.8826,   2.8069, 1.00000,   7.539, FALSE,  0.00, CLens::GLASS_NONE },
+        {    26.5648,   3.4556, 1.67000,  11.789, FALSE, 47.10, CLens::GLASS_NONE },
+        {    58.5731,   4.5806, 1.00000,  11.297, FALSE,  0.00, CLens::GLASS_NONE },
+        {    17.0693,   3.6991, 1.67000,   9.785, FALSE, 47.10, CLens::GLASS_NONE },
+        {    84.3658,   3.0098, 1.69900,   9.292, FALSE, 30.10, CLens::GLASS_NONE },
+        {    11.8826,   2.8069, 1.00000,   7.507, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  11.0663, 1.00000,   7.187, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -12.6092,   1.0845, 1.60300,   7.883, FALSE, 38.00, CLens::GLASS_NONE },
-        {    55.5709,   5.5739, 1.65800,  10.221, FALSE, 57.30, CLens::GLASS_NONE },
-        {   -19.1618,   0.0230, 1.00000,  10.971, FALSE,  0.00, CLens::GLASS_NONE },
-        {   124.8891,   2.9593, 1.71700,  12.395, FALSE, 48.00, CLens::GLASS_NONE },
-        {   -36.8738,   0.0000, 1.00000,  12.458, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -12.6092,   1.0845, 1.60300,   7.869, FALSE, 38.00, CLens::GLASS_NONE },
+        {    55.5709,   5.5739, 1.65800,  10.196, FALSE, 57.30, CLens::GLASS_NONE },
+        {   -19.1618,   0.0230, 1.00000,  10.953, FALSE,  0.00, CLens::GLASS_NONE },
+        {   124.8891,   2.9593, 1.71700,  12.372, FALSE, 48.00, CLens::GLASS_NONE },
+        {   -36.8738,   0.0000, 1.00000,  12.436, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Nikkor-P 105 mm f/2.5 (Wakimoto, 1954): a Sonnar, 5 elements, 3 groups (reconstruction).
     const CLens::SSurface s_aoNikkorP105mm[] =
     {
-        {    87.4127,  14.8244, 1.62040,  24.564, FALSE, 60.30, CLens::GLASS_NONE },
-        {   377.8638,   0.0566, 1.00000,  21.638, FALSE,  0.00, CLens::GLASS_NONE },
-        {    45.7373,  16.9422, 1.69100,  20.225, FALSE, 54.70, CLens::GLASS_NONE },
-        {    79.5992,  10.5889, 1.62040,  16.036, FALSE, 60.30, CLens::GLASS_NONE },
-        {   -35.4276,   5.2944, 1.64770,  14.397, FALSE, 33.80, CLens::GLASS_NONE },
-        {    27.9137,   2.9099, 1.00000,  11.775, FALSE,  0.00, CLens::GLASS_NONE },
+        {    87.4127,  14.8244, 1.62040,  24.341, FALSE, 60.30, CLens::GLASS_NONE },
+        {   377.8638,   0.0566, 1.00000,  21.505, FALSE,  0.00, CLens::GLASS_NONE },
+        {    45.7373,  16.9422, 1.69100,  20.529, FALSE, 54.70, CLens::GLASS_NONE },
+        {    79.5992,  10.5889, 1.62040,  16.238, FALSE, 60.30, CLens::GLASS_NONE },
+        {   -35.4276,   5.2944, 1.64770,  14.297, FALSE, 33.80, CLens::GLASS_NONE },
+        {    27.9137,   2.9099, 1.00000,  11.642, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  20.9938, 1.00000,  11.275, TRUE ,  0.00, CLens::GLASS_NONE },
-        {    80.8327,  12.7066, 1.69100,  14.676, FALSE, 54.70, CLens::GLASS_NONE },
-        {  -975.9636,   0.0000, 1.00000,  15.962, FALSE,  0.00, CLens::GLASS_NONE },
+        {    80.8327,  12.7066, 1.69100,  14.667, FALSE, 54.70, CLens::GLASS_NONE },
+        {  -975.9636,   0.0000, 1.00000,  15.954, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Nikkor 105 mm f/2.5 (Shimizu, 1971): a Xenotar type, 5 elements, 4 groups (reconstruction).
     const CLens::SSurface s_aoNikkor105mm[] =
     {
-        {    60.9252,  10.1780, 1.69100,  21.734, FALSE, 54.70, CLens::GLASS_NONE },
-        {   118.1423,   3.1221, 1.00000,  20.499, FALSE,  0.00, CLens::GLASS_NONE },
+        {    60.9252,  10.1780, 1.69100,  22.354, FALSE, 54.70, CLens::GLASS_NONE },
+        {   118.1423,   3.1221, 1.00000,  20.863, FALSE,  0.00, CLens::GLASS_NONE },
         {    37.8456,  13.0860, 1.69100,  19.609, FALSE, 54.70, CLens::GLASS_NONE },
-        {   134.1674,   3.6350, 1.64770,  16.787, FALSE, 33.80, CLens::GLASS_NONE },
-        {    25.4812,   7.8809, 1.00000,  14.588, FALSE,  0.00, CLens::GLASS_NONE },
+        {   134.1674,   3.6350, 1.64770,  16.783, FALSE, 33.80, CLens::GLASS_NONE },
+        {    25.4812,   7.8809, 1.00000,  14.585, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  24.7780, 1.00000,  13.683, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -25.9766,   3.6350, 1.64770,  14.263, FALSE, 33.80, CLens::GLASS_NONE },
-        {  -386.1392,  10.1780, 1.69100,  17.220, FALSE, 54.70, CLens::GLASS_NONE },
-        {   -36.9955,   2.7473, 1.00000,  19.394, FALSE,  0.00, CLens::GLASS_NONE },
-        {   150.1946,   7.2700, 1.69100,  21.914, FALSE, 54.70, CLens::GLASS_NONE },
-        {   -97.1572,   0.0000, 1.00000,  22.225, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -25.9766,   3.6350, 1.64770,  14.142, FALSE, 33.80, CLens::GLASS_NONE },
+        {  -386.1392,  10.1780, 1.69100,  17.059, FALSE, 54.70, CLens::GLASS_NONE },
+        {   -36.9955,   2.7473, 1.00000,  19.252, FALSE,  0.00, CLens::GLASS_NONE },
+        {   150.1946,   7.2700, 1.69100,  21.749, FALSE, 54.70, CLens::GLASS_NONE },
+        {   -97.1572,   0.0000, 1.00000,  22.068, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Leica Summicron 35 mm f/2 (1958, eight elements): 8 elements, 6 groups (reconstruction).
     const CLens::SSurface s_aoSummicron35mm[] =
     {
-        {    63.7603,   4.3238, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {   273.8336,   2.4359, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
-        {    37.8251,   5.1886, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {    83.6269,   1.0010, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
-        {    27.4865,   7.7829, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {    54.1848,   2.1619, 1.64770,   0.100, FALSE, 33.80, CLens::GLASS_NONE },
-        {    12.6728,   7.6523, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
-        {     0.0000,   0.9252, 1.00000,   4.879, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -12.5872,   2.1619, 1.62000,   0.100, FALSE, 36.40, CLens::GLASS_NONE },
-        {  5778.4445,   7.7829, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {   -20.2169,   0.0432, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
-        {  4065.7950,   4.3238, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {   -39.6524,   0.0432, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
-        {    51.1806,   3.4591, 1.69100,   0.100, FALSE, 54.70, CLens::GLASS_NONE },
-        {   -88.9387,   0.0000, 1.00000,   0.100, FALSE,  0.00, CLens::GLASS_NONE },
+        {    67.4783,   4.5309, 1.69100,  28.491, FALSE, 54.70, CLens::GLASS_NONE },
+        {   278.7889,   2.0183, 1.00000,  28.486, FALSE,  0.00, CLens::GLASS_NONE },
+        {    39.9668,   5.4370, 1.69100,  22.739, FALSE, 54.70, CLens::GLASS_NONE },
+        {    86.3552,   0.9195, 1.00000,  21.674, FALSE,  0.00, CLens::GLASS_NONE },
+        {    28.8266,   8.1556, 1.69100,  16.964, FALSE, 54.70, CLens::GLASS_NONE },
+        {    42.8920,   2.2654, 1.64770,  12.094, FALSE, 33.80, CLens::GLASS_NONE },
+        {    13.3054,   7.8991, 1.00000,   8.437, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   1.0296, 1.00000,   5.025, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -13.2766,   2.2654, 1.62000,   5.231, FALSE, 36.40, CLens::GLASS_NONE },
+        {  -651.3486,   8.1556, 1.69100,   6.242, FALSE, 54.70, CLens::GLASS_NONE },
+        {   -21.1963,   0.0956, 1.00000,  10.090, FALSE,  0.00, CLens::GLASS_NONE },
+        {   842.2648,   4.5309, 1.69100,  12.006, FALSE, 54.70, CLens::GLASS_NONE },
+        {   -41.3183,   0.1968, 1.00000,  12.959, FALSE,  0.00, CLens::GLASS_NONE },
+        {    51.0269,   3.6247, 1.69100,  14.670, FALSE, 54.70, CLens::GLASS_NONE },
+        {   -92.0715,   0.0000, 1.00000,  14.720, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Zeiss Planar 50 mm f/0.7 (1966): the Barry Lyndon lens, its rear element 4 mm from the film (reconstruction).
     const CLens::SSurface s_aoPlanar50mmF07[] =
     {
-        {    85.0016,  11.1556, 1.64238,  36.504, FALSE, 48.00, CLens::GLASS_NONE },
-        {   563.9923,   0.0519, 1.00000,  34.939, FALSE,  0.00, CLens::GLASS_NONE },
-        {    49.4678,  16.1367, 1.62306,  30.059, FALSE, 56.90, CLens::GLASS_NONE },
-        {  -107.9343,   5.2405, 1.57566,  27.998, FALSE, 41.20, CLens::GLASS_NONE },
-        {    29.0512,  11.5854, 1.00000,  18.057, FALSE,  0.00, CLens::GLASS_NONE },
+        {    85.0016,  11.1556, 1.64238,  37.912, FALSE, 48.00, CLens::GLASS_NONE },
+        {   563.9923,   0.0519, 1.00000,  36.846, FALSE,  0.00, CLens::GLASS_NONE },
+        {    49.4678,  16.1367, 1.62306,  32.599, FALSE, 56.90, CLens::GLASS_NONE },
+        {  -107.9343,   5.2405, 1.57566,  32.568, FALSE, 41.20, CLens::GLASS_NONE },
+        {    29.0512,  11.5854, 1.00000,  22.689, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  15.5174, 1.00000,  23.101, TRUE ,  0.00, CLens::GLASS_NONE },
-        {   -37.2262,   5.2405, 1.67270,   6.909, FALSE, 32.20, CLens::GLASS_NONE },
-        {    32.3245,  22.0206, 1.64238,   9.333, FALSE, 48.00, CLens::GLASS_NONE },
-        {   -61.6152,   0.0519, 1.00000,  16.022, FALSE,  0.00, CLens::GLASS_NONE },
-        {    60.7980,  14.4244, 1.64238,  17.909, FALSE, 48.00, CLens::GLASS_NONE },
-        {  -310.5600,  25.8713, 1.00000,  19.091, FALSE,  0.00, CLens::GLASS_NONE },
-        {    32.0499,  14.5282, 1.74400,  23.860, FALSE, 44.90, CLens::GLASS_NONE },
-        {   216.8893,   0.0519, 1.00000,  21.857, FALSE,  0.00, CLens::GLASS_NONE },
-        {    30.2701,  12.4527, 1.74400,  18.930, FALSE, 44.90, CLens::GLASS_NONE },
-        {    19.2537,   0.0000, 1.00000,  12.816, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -37.2262,   5.2405, 1.67270,  21.936, FALSE, 32.20, CLens::GLASS_NONE },
+        {    32.3245,  22.0206, 1.64238,  28.510, FALSE, 48.00, CLens::GLASS_NONE },
+        {   -61.6152,   0.0519, 1.00000,  28.519, FALSE,  0.00, CLens::GLASS_NONE },
+        {    60.7980,  14.4244, 1.64238,  37.333, FALSE, 48.00, CLens::GLASS_NONE },
+        {  -310.5600,  25.8713, 1.00000,  37.303, FALSE,  0.00, CLens::GLASS_NONE },
+        {    32.0499,  14.5282, 1.74400,  28.809, FALSE, 44.90, CLens::GLASS_NONE },
+        {   216.8893,   0.0519, 1.00000,  28.747, FALSE,  0.00, CLens::GLASS_NONE },
+        {    30.2701,  12.4527, 1.74400,  19.882, FALSE, 44.90, CLens::GLASS_NONE },
+        {    19.2537,   0.0000, 1.00000,  12.813, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Cooke Series XV triple convertible, both cells: 312 mm f/6.8 on 8 x 10 (reconstruction).
     const CLens::SSurface s_aoCookeXv312mm[] =
     {
-        {   156.1958,  13.6428, 1.61100,  41.436, FALSE, 58.80, CLens::GLASS_NONE },
-        {   371.8122,   6.8212, 1.57600,  37.136, FALSE, 41.00, CLens::GLASS_NONE },
-        {    81.9470,  18.1902, 1.61100,  32.269, FALSE, 58.80, CLens::GLASS_NONE },
-        {   200.4196,  22.7379, 1.00000,  26.380, FALSE,  0.00, CLens::GLASS_NONE },
+        {   156.1958,  13.6428, 1.61100,  41.146, FALSE, 58.80, CLens::GLASS_NONE },
+        {   371.8122,   6.8212, 1.57600,  36.836, FALSE, 41.00, CLens::GLASS_NONE },
+        {    81.9470,  18.1902, 1.61100,  32.011, FALSE, 58.80, CLens::GLASS_NONE },
+        {   200.4196,  22.7379, 1.00000,  26.105, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  22.7379, 1.00000,  19.938, TRUE ,  0.00, CLens::GLASS_NONE },
-        {  -161.2327,  18.1902, 1.61100,  25.178, FALSE, 58.80, CLens::GLASS_NONE },
-        {   -86.5581,   6.8212, 1.57600,  31.279, FALSE, 41.00, CLens::GLASS_NONE },
-        {  1765.6772,  13.6428, 1.61100,  36.582, FALSE, 58.80, CLens::GLASS_NONE },
-        {  -117.4748,   0.0000, 1.00000,  39.405, FALSE,  0.00, CLens::GLASS_NONE },
+        {  -161.2327,  18.1902, 1.61100,  24.810, FALSE, 58.80, CLens::GLASS_NONE },
+        {   -86.5581,   6.8212, 1.57600,  30.932, FALSE, 41.00, CLens::GLASS_NONE },
+        {  1765.6772,  13.6428, 1.61100,  36.172, FALSE, 58.80, CLens::GLASS_NONE },
+        {  -117.4748,   0.0000, 1.00000,  39.044, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Cooke Series XV, front cell alone (the stop behind it), f/12.5 (reconstruction).
     const CLens::SSurface s_aoCookeXvFront[] =
     {
-        {   156.1958,  13.6428, 1.61100,  36.435, FALSE, 58.80, CLens::GLASS_NONE },
-        {   371.8122,   6.8212, 1.57600,  32.902, FALSE, 41.00, CLens::GLASS_NONE },
-        {    81.9470,  18.1902, 1.61100,  29.442, FALSE, 58.80, CLens::GLASS_NONE },
-        {   200.4196,  22.7379, 1.00000,  25.272, FALSE,  0.00, CLens::GLASS_NONE },
+        {   156.1958,  13.6428, 1.61100,  35.103, FALSE, 58.80, CLens::GLASS_NONE },
+        {   371.8122,   6.8212, 1.57600,  31.552, FALSE, 41.00, CLens::GLASS_NONE },
+        {    81.9470,  18.1902, 1.61100,  28.343, FALSE, 58.80, CLens::GLASS_NONE },
+        {   200.4196,  22.7379, 1.00000,  25.393, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   0.0000, 1.00000,  23.569, TRUE ,  0.00, CLens::GLASS_NONE },
     };
 
@@ -411,36 +411,36 @@ namespace
     const CLens::SSurface s_aoCookeXvRear[] =
     {
         {     0.0000,  22.7379, 1.00000,  17.392, TRUE ,  0.00, CLens::GLASS_NONE },
-        {  -161.2327,  18.1902, 1.61100,  18.980, FALSE, 58.80, CLens::GLASS_NONE },
-        {   -86.5581,   6.8212, 1.57600,  23.409, FALSE, 41.00, CLens::GLASS_NONE },
-        {  1765.6772,  13.6428, 1.61100,  26.141, FALSE, 58.80, CLens::GLASS_NONE },
-        {  -117.4748,   0.0000, 1.00000,  28.829, FALSE,  0.00, CLens::GLASS_NONE },
+        {  -161.2327,  18.1902, 1.61100,  18.925, FALSE, 58.80, CLens::GLASS_NONE },
+        {   -86.5581,   6.8212, 1.57600,  23.138, FALSE, 41.00, CLens::GLASS_NONE },
+        {  1765.6772,  13.6428, 1.61100,  25.843, FALSE, 58.80, CLens::GLASS_NONE },
+        {  -117.4748,   0.0000, 1.00000,  28.545, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Goerz Artar 300 mm f/9: an apochromatic dialyte, 4 air-spaced elements (modern glass) (reconstruction).
     const CLens::SSurface s_aoGoerzArtar300mm[] =
     {
-        {    93.2173,   7.8171, 1.48656,  34.167, FALSE,  0.00,  9 /* n-fk51a */ },
-        { -1606.3404,  29.7702, 1.00000,  33.567, FALSE,  0.00, CLens::GLASS_NONE },
-        {  -119.3285,   3.1269, 1.61336,  14.038, FALSE,  0.00, 13 /* n-kzfs4 */ },
-        {   108.4919,   4.8801, 1.00000,  13.971, FALSE,  0.00, CLens::GLASS_NONE },
+        {    93.2173,   7.8171, 1.48656,  34.039, FALSE,  0.00,  9 /* n-fk51a */ },
+        { -1606.3404,  29.7702, 1.00000,  33.419, FALSE,  0.00, CLens::GLASS_NONE },
+        {  -119.3285,   3.1269, 1.61336,  13.950, FALSE,  0.00, 13 /* n-kzfs4 */ },
+        {   108.4919,   4.8801, 1.00000,  13.884, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,   0.0816, 1.00000,  13.689, TRUE ,  0.00, CLens::GLASS_NONE },
-        {    43.5901,   3.1269, 1.61336,  14.332, FALSE,  0.00, 13 /* n-kzfs4 */ },
-        {    42.3313,  18.9489, 1.00000,  14.037, FALSE,  0.00, CLens::GLASS_NONE },
-        {   199.8132,   7.8171, 1.48656,  22.832, FALSE,  0.00,  9 /* n-fk51a */ },
-        {   -94.0147,   0.0000, 1.00000,  24.127, FALSE,  0.00, CLens::GLASS_NONE },
+        {    43.5901,   3.1269, 1.61336,  14.240, FALSE,  0.00, 13 /* n-kzfs4 */ },
+        {    42.3313,  18.9489, 1.00000,  13.948, FALSE,  0.00, CLens::GLASS_NONE },
+        {   199.8132,   7.8171, 1.48656,  22.514, FALSE,  0.00,  9 /* n-fk51a */ },
+        {   -94.0147,   0.0000, 1.00000,  23.845, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
         // Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups (reconstruction).
     const CLens::SSurface s_aoZeissProtar200mm[] =
     {
-        {    90.6514,   8.9978, 1.51600,  28.434, FALSE, 60.00, CLens::GLASS_NONE },
-        {  -107.1728,   5.3986, 1.54800,  27.832, FALSE, 45.80, CLens::GLASS_NONE },
-        {   135.8011,  25.8310, 1.00000,  23.049, FALSE,  0.00, CLens::GLASS_NONE },
+        {    90.6514,   8.9978, 1.51600,  28.347, FALSE, 60.00, CLens::GLASS_NONE },
+        {  -107.1728,   5.3986, 1.54800,  27.719, FALSE, 45.80, CLens::GLASS_NONE },
+        {   135.8011,  25.8310, 1.00000,  22.959, FALSE,  0.00, CLens::GLASS_NONE },
         {     0.0000,  20.8960, 1.00000,  12.591, TRUE ,  0.00, CLens::GLASS_NONE },
-        {  -202.3143,   5.3986, 1.54800,  20.044, FALSE, 45.80, CLens::GLASS_NONE },
-        {   239.5617,  13.4966, 1.61100,  23.016, FALSE, 58.80, CLens::GLASS_NONE },
-        {   -96.8924,   0.0000, 1.00000,  26.450, FALSE,  0.00, CLens::GLASS_NONE },
+        {  -202.3143,   5.3986, 1.54800,  19.715, FALSE, 45.80, CLens::GLASS_NONE },
+        {   239.5617,  13.4966, 1.61100,  22.660, FALSE, 58.80, CLens::GLASS_NONE },
+        {   -96.8924,   0.0000, 1.00000,  26.135, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
     // END HISTORIC LENSES

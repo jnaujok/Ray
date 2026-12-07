@@ -194,7 +194,9 @@ ctest --preset full             # every test
 - **New film stocks** go in the table in `core/src/FilmColorModel.cpp`, **new camera bodies** in
   `CCamera`'s table in `core/src/Camera.cpp`, and **new Apollo lens prescriptions** in
   `tools/apollo_lenses.py`, which writes them into `core/src/Lens.cpp` (`--write core/src/Lens.cpp`)
-  between its markers; edit the script, not the generated tables. A color model that needs the whole
+  between its markers, and **historic lenses** in `tools/historic_lenses.py`, which does the same
+  between its own; edit the scripts, not the generated tables. New glasses go in the Sellmeier table
+  in `core/src/Lens.cpp` (and the script's copy of it), checked against the catalogue's nd and vd. A color model that needs the whole
   image (grain, the spread of light) says so with `NeedsWholeImage` and does it in `Finish`, which
   `CTaskMaster::TraceScene` calls once the image is traced.
 - **New material presets** go in the table in `core/src/Presets.cpp`: a texture as JSON and,

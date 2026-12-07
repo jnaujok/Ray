@@ -297,7 +297,7 @@ RECON = {
     "super-baltar-50mm": (DG_START, 2.3, (12.0,), None, 50.0, None),
     "nikkor-p-105mm": (SONNAR105_START, 2.5, (8.0, 12.0), 115.0, 35.0, None),
     "nikkor-105mm": (XENOTAR105_START, 2.5, (12.0,), None, 35.0, None),
-    "summicron-35mm": (SUMMICRON35_START, 2.0, (20.0,), None, 60.0, None),
+    "summicron-35mm": (SUMMICRON35_START, 2.0, (20.0, 24.0), None, 60.0, None),
     "planar-50mm-f0.7": (PLANAR07_START, 0.7, (6.0,), None, 6.0, 12.0),
     "cooke-xv": (COOKE_XV_START, 6.8, (20.0,), None, 70.0, None),
     "goerz-artar": (ARTAR_START, 9.0, (16.0, 23.0), None, 70.0, None),
@@ -385,21 +385,21 @@ RESULTS = {
         S(-73.7475, 0.0000, None, False),
     ],
     "summicron-35mm": [
-        S(182.1724, 12.3538, (1.691, 54.7), False),
-        S(782.3819, 6.9597, None, False),
-        S(108.0717, 14.8246, (1.691, 54.7), False),
-        S(238.9340, 2.8601, None, False),
-        S(78.5329, 22.2369, (1.691, 54.7), False),
-        S(154.8139, 6.1769, (1.6477, 33.8), False),
-        S(36.2080, 21.8638, None, False),
-        S(0.0000, 2.6435, None, True),
-        S(-35.9635, 6.1769, (1.62, 36.4), False),
-        S(16509.8467, 22.2369, (1.691, 54.7), False),
-        S(-57.7626, 0.1235, None, False),
-        S(11616.5609, 12.3538, (1.691, 54.7), False),
-        S(-113.2925, 0.1235, None, False),
-        S(146.2303, 9.8831, (1.691, 54.7), False),
-        S(-254.1106, 0.0000, None, False),
+        S(192.7951, 12.9453, (1.691, 54.7), False),
+        S(796.5392, 5.7665, None, False),
+        S(114.1909, 15.5344, (1.691, 54.7), False),
+        S(246.7289, 2.6270, None, False),
+        S(82.3618, 23.3016, (1.691, 54.7), False),
+        S(122.5485, 6.4726, (1.6477, 33.8), False),
+        S(38.0154, 22.5687, None, False),
+        S(0.0000, 2.9416, None, True),
+        S(-37.9330, 6.4726, (1.62, 36.4), False),
+        S(-1860.9949, 23.3016, (1.691, 54.7), False),
+        S(-60.5607, 0.2731, None, False),
+        S(2406.4692, 12.9453, (1.691, 54.7), False),
+        S(-118.0523, 0.5623, None, False),
+        S(145.7910, 10.3563, (1.691, 54.7), False),
+        S(-263.0612, 0.0000, None, False),
     ],
     "petzval-portrait": [
         S(81.2474, 7.3486, (1.5175, 60.5), False),
@@ -487,7 +487,7 @@ def lenses():
         ("nikkor-105mm", "Nikkor 105 mm f/2.5 (Shimizu, 1971): a Xenotar type, 5 elements, 4 groups",
          RESULTS["nikkor-105mm"], 105.0, 2.5, 11.6, "reconstruction"),
         ("summicron-35mm", "Leica Summicron 35 mm f/2 (1958, eight elements): 8 elements, 6 groups",
-         RESULTS["summicron-35mm"], 35.0, 2.0, 28.0, "reconstruction"),
+         RESULTS["summicron-35mm"], 35.0, 2.0, 31.7, "reconstruction"),
         ("planar-50mm-f0.7", "Zeiss Planar 50 mm f/0.7 (1966): the Barry Lyndon lens, its rear element 4 mm from the film",
          RESULTS["planar-50mm-f0.7"], 50.0, 0.7, 15.0, "reconstruction"),
         ("cooke-xv-312mm", "Cooke Series XV triple convertible, both cells: 312 mm f/6.8 on 8 x 10",
@@ -510,6 +510,41 @@ def cooke_cell(which):
     return front if which == "front" else rear
 
 
+def apertures(surfs, fnum, half_field):
+    """Each surface's semi-aperture, as apollo_lenses.apertures works it out
+    (the furthest the axial pencil, and pencils across the field vignetted
+    down to 60% at its edge, reach, plus 3%), but found by scanning entry
+    heights rather than
+    aiming at the stop, so a lens whose rays the aiming loses (a wide-angle
+    double Gauss) still gets its apertures, and every field the lens
+    reaches is let through."""
+    sr = al.stop_radius(surfs, fnum)
+    si = al.stop_index(surfs)
+    zs = vertices(surfs)
+    efl, _ = paraxial(surfs)
+    reach = [0.0] * len(surfs)
+    span = max(abs(efl), 1.0) * 1.5
+    for frac_field, rim in ((0.0, 1.0), (0.25, 0.95), (0.5, 0.85), (0.75, 0.72), (1.0, 0.6)):
+        ang = half_field * frac_field
+        d = [0.0, math.sin(ang), math.cos(ang)]
+        for k in range(1201):
+            y = -span + 2.0 * span * k / 1200.0
+            res = al.trace(surfs, [0.0, y, zs[0] - 10.0], d, al.WL_D)
+            if res is None or abs(res[0][si][1]) > sr * rim:
+                continue
+            for i, p in enumerate(res[0]):
+                reach[i] = max(reach[i], abs(p[1]))
+    out = []
+    for i, srf in enumerate(surfs):
+        a = reach[i] * 1.03 + 0.1
+        if srf[3]:
+            a = sr * 1.0
+        if srf[0] != 0.0:
+            a = min(a, abs(srf[0]) * 0.98)
+        out.append(a)
+    return out, sr
+
+
 def report(name, surfs, focal, fnum, half_field):
     if focal is None:
         s = cooke_cell(surfs[1])
@@ -518,7 +553,7 @@ def report(name, surfs, focal, fnum, half_field):
         s = al.scaled(surfs, focal)
     efl, bfd = paraxial(s)
     hf = math.radians(half_field)
-    ap, sr = al.apertures(s, fnum, hf)
+    ap, sr = apertures(s, fnum, hf)
     zimg = vertices(s)[-1] + bfd
     dist = []
     for fr in (0.5, 1.0):

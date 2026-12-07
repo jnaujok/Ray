@@ -1023,9 +1023,9 @@ emission), and 0.28.1 four showcase scenes of public-domain glTF models at 4K (s
 and dressed on its own) and sends large files to engines and threads beside the scene rather than
 inside it, which more than halves Benchy's start-up over three engines. 2026-alpha-0.29.1 adds
 sixteen historic lenses (patent examples and reconstructions, from the 1839 Chevalier to the 1971
-Nikkor) and bladed irises. Next, 0.30 to 0.34 take up
-the rest of the plan, two items a release, with historic lenses, camera bodies, filters and
-emulsions as point releases 0.29.1 to 0.29.7; see the [roadmap](docs/roadmap.md).
+Nikkor) and bladed irises. Next, the rest of the historic optics (aspherics, anamorphics,
+camera bodies, filters and emulsions) as point releases after 0.29.1, then 0.30 to 0.34, two
+items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

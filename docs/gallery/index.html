@@ -192,6 +192,16 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.1", date: "2026-12-07",
+    summary: "Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in prescriptions: the Chevalier landscape lens and the Petzval portrait lens, the Zeiss Protar, Cooke Speed Panchro, Zeiss Sonnar 50 mm f/1.5, Helios 40 and 44-2, Super Baltar, both Nikkor 105 mm f/2.5 designs, the 1958 Summicron 35 mm, the Planar 50 mm f/0.7 of Barry Lyndon, the Goerz Artar and the Cooke Series XV triple convertible. Three are their patents' own worked examples, read from the patent scans; the rest are reconstructions of each lens's published construction. A lens's iris can close to a polygon, so out-of-focus highlights take its shape, and lenses can name Schott glasses traced by their Sellmeier formulas. No existing image changed. No torture render this time: a sample scene through two of the new lenses, and every new lens in cross-section.",
+    shots: [
+      { src: "../images/historic/bokeh.jpg", wide: true, title: "Six blades",
+        cap: "The Helios 44-2 at f/2.8 with a six-bladed iris, focused on the ball at 0.6 m: every lamp 10 m behind it blurs into a hexagon." },
+      { src: "../images/historic/swirl.jpg", wide: true, title: "The Petzval's swirl",
+        cap: "The Petzval portrait lens wide open on a quarter plate: the blurred lamps stretch into ellipses that turn round the middle as the barrel cuts off the light toward the corners." },
+      { src: "../images/historic/cutaways.jpg", wide: true, title: "Sixteen lenses in cross-section",
+        cap: "Each new lens cut away in glass with its ray fans and its film, as wide as its format: quarter plate for the Petzval, whole plate for the Chevalier, 8 x 10 for the Cooke XV and the Artar." },
+    ] },
   { v: "2026-alpha-0.29", date: "2026-12-06",
     summary: "Instancing, and lighter scenes for engines. An instance draws a mesh again with its own position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree, so a field of rocks costs one rock; meshes kept only to be copied go in the scene's new prototypes. A task's copy of the scene no longer carries its large files inside its JSON: they travel beside it, raw, once per engine, so Benchy over three engines traces in 2.1 s instead of 5.0 s. Scenes without instances render byte for byte as before. The full-size torture test took 14,986 CPU seconds and 1.82 billion rays, against 15,357 and 1.85 billion at 0.28.",
     shots: [
@@ -610,7 +620,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.1–0.29.7", what: "Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes", state: "Planned" },
+  { v: "0.29.2–0.29.7", what: "More historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

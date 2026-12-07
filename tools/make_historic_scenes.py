@@ -5,8 +5,7 @@
 
   - bokeh_test.ray: a red-and-white ball in focus at 0.6 m before a wall
     of small lamps 10 m behind it, through the Helios 44-2 58 mm at f/2.8 with a
-    six-bladed iris, so each lamp blurs into a hexagon (and, toward the
-    corners, into the cat's-eye shapes the barrel cuts them to).
+    six-bladed iris, so each lamp blurs into a hexagon.
   - swirl_test.ray: a ball at 1.2 m and lamps at 3 m through the Petzval
     portrait lens wide open at f/3.6, where the barrel's vignetting and the
     curved field turn the blurred lamps into ellipses round the middle:
