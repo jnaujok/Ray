@@ -57,9 +57,9 @@ Camera bodies and movements. A lens can move as on a view camera: its front rais
 
 **Rising front.** An 8 m tower 13 m off: aimed up at it, its sides lean in; held level with the front raised 38 mm, the whole tower is in frame and upright.
 
-<img src="../images/historic/daguerreotype.jpg" width="360" alt="A mirror image">
+<img src="../images/historic/daguerreotype.jpg" width="360" alt="A mirror image (camera and lens only)">
 
-**A mirror image.** The Giroux daguerreotype camera of 1839, the Chevalier lens on a whole plate: a daguerreotype is seen from the side the light fell on, so the sign reads backward.
+**A mirror image (camera and lens only).** The Giroux daguerreotype camera of 1839, the Chevalier lens on a whole plate: a daguerreotype is seen from the side the light fell on, so the sign reads backward. Camera and lens only: the monochrome, blue-sensitive plate comes with the emulsions in 0.29.6.
 
 <img src="../images/historic/cutaways-view-camera.jpg" width="720" alt="The tilt in cross-section">
 

@@ -40,7 +40,9 @@ upright (512×640 each).
 
 The Giroux camera's Chevalier landscape lens at f/15 on a whole plate: a daguerreotype is seen
 from the side the light fell on, so it is a mirror image and the sign behind the still life reads
-backward (836×640). Its emulsion's own colors come with 0.29.6.
+backward (836×640). This shows the camera and lens only: it is rendered in full color, and a
+real daguerreotype is a monochrome image in silver on a mirrored plate, sensitive only to blue and
+ultraviolet light. That plate response comes with the emulsions in 0.29.6.
 
 ![The view camera in cross-section](docs/images/historic/cutaways-view-camera.jpg)
 
