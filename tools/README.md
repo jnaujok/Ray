@@ -281,6 +281,42 @@ Python 3, and writes the same file every time:
 tools/make_gltf_materials.py
 ```
 
+## `historic_lenses.py`
+
+Works out the historic lens prescriptions (2026-alpha-0.29.1, aspheric ones from 0.29.2) and writes them into
+`core/src/Lens.cpp` between their markers (`--write core/src/Lens.cpp`): the patents' own examples
+(Speed Panchro, Sonnar f/1.5, the Biotar as the Helios 40) and reconstructions of the rest,
+optimized from a starting layout that follows each lens's construction (`--lm NAME` reruns one;
+the results are written in the script, so the tables come out the same every time). It reports
+each lens's focal length, back focus, distortion and spot. It shares its tracer and optimizer with
+`apollo_lenses.py`, and needs Python 3 and NumPy:
+
+```sh
+tools/historic_lenses.py --write core/src/Lens.cpp
+```
+
+## `make_historic_scenes.py`
+
+Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),
+`scenes/swirl_test.ray` (the Petzval on a quarter plate) and `scenes/flare_test.ray` (the Speed
+Panchro uncoated, its ghosts traced) at 240×160; `--size W H` writes them larger, as the release
+renders were, and `--coated` also writes `flare_coated.ray`, the same lens with a single coating. It needs only Python 3:
+
+```sh
+tools/make_historic_scenes.py
+```
+
+## `make_instances_scene.py`
+
+Writes `scenes/models/rock.obj`, a lumpy boulder, and `scenes/instances_test.ray`, which keeps it
+and `ring.obj` in its `prototypes` and draws thirty rocks and three rings with `instance` objects,
+each placed by a seeded random number generator, a few in materials of their own. It needs only
+Python 3, and writes the same files every time:
+
+```sh
+tools/make_instances_scene.py
+```
+
 ## `make_shape_scenes.py`
 
 Writes `scenes/lathe_test.ray` and `scenes/extrusion_test.ray` from `shapes_test.ray`'s settings

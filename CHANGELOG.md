@@ -15,12 +15,193 @@ Every change that alters rendered output shows its before and after images here.
 - **Roadmap:** 2026-alpha-0.29.8 added: a spring-grid `cloth` object that drapes over the scene
   and is baked under gravity, wind and other forces (issue #20); 0.29.x releases skip the torture
   render and show a sample scene with a lens, camera and film cross-section instead. Docs only.
+
+## [2026-alpha-0.29.2] - 2026-12-07
+
+Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux
+50 mm f/1.2 straight from its 1965 patent, and reconstructions of the Noctilux f/0.95 and two
+Canon K35 cine lenses. A lens can be coated, uncoated or multicoated, and with `ghosts` a share of
+its rays are traced off two of its surfaces, so a bright light throws flare and ghost images
+across the frame: the uncoated lenses of the 1930s against the coated ones that followed. No
+existing scene or reference render changes. As for every 0.29.x release, there is no full-size
+torture render: the release shows sample scenes and cross-sections of the new lenses.
+
+![Flare: the Speed Panchro uncoated and with a single coating](docs/images/historic/flare.jpg)
+
+A bright lamp over a gray bar through the Speed Panchro at f/2.8, uncoated as it was made in the
+1930s (left) and with a single MgF2 layer (right), a third of the rays traced as ghosts. Uncoated,
+light bounced between the surfaces veils the whole frame and gathers into a bright ghost opposite
+the lamp; coated, the frame stays dark (960×640, 400 rays a pixel).
+
+![The Noctilux f/0.95](docs/images/historic/noctilux.jpg)
+
+The Noctilux 50 mm f/0.95 wide open, focused on the ball at 0.6 m: its edges already soften, and
+the lamps 10 m behind blur into discs so large they overlap into a soft glow.
+
+![The aspheric lenses in cross-section](docs/images/historic/cutaways-aspheric.jpg)
+
+The Noctilux f/1.2 and f/0.95 and the K35 55 and 85 mm in cross-section with their film (the
+aspheric surfaces drawn as their vertex spheres).
+
+### Added
+
+- **Aspheric surfaces** (a surface's `conic` and `aspheric`: A4 to A12): the sag of a conic plus
+  even polynomial terms, met by Newton's method from the vertex plane, with the normal from its
+  gradient. Spherical surfaces trace exactly as before. The exit-pupil table key includes them.
+- **The Leica Noctilux 50 mm f/1.2** (`noctilux-50mm-f1.2`) from US patent 3,459,468 (Marx and
+  Sindel, Leitz): its example, 6 elements in 4 groups with aspheric first and last surfaces, read
+  from the patent scan; Leitz gave the aspheres as power series in (y² + z²)/2, fitted to Ray's
+  form by `tools/historic_lenses.py`. It comes out at 50.0 mm and f/1.2.
+- **Three aspheric reconstructions**, optimized with their aspheric terms free: the Noctilux 50 mm
+  f/0.95 (8 elements in 5 groups, two aspheres), and the Canon K35 55 mm and 85 mm T1.3 (Gausses
+  with one asphere each).
+- **Coatings** (a lens's `coating`: `none`, `uncoated`, `single`, `multi`): what each surface
+  reflects at the normal, by Fresnel's law for bare glass and cemented surfaces, by the thin-film
+  sum for a quarter-wave of MgF2 (so it reflects violet and red more than green), or 0.3% for a
+  multicoat. `raythrower` reports the lens's T-stop. `none`, the default, keeps every lens as it
+  was.
+- **Ghosts** (a lens's `ghosts`: the share of camera rays traced as ghosts, up to 0.5): such a ray
+  leaves the film, reflects off one surface back toward the film and off a later one out again,
+  for a pair of surfaces picked by a hash of the ray, weighed by what the pair reflects. The rest
+  of the rays count for the share left, so the image is as bright as before. Ghost rays match
+  between threads and networked engines.
+- **The flare test** (`flare_test.ray`, written by `tools/make_historic_scenes.py`): the Speed
+  Panchro uncoated with its ghosts, with `render_flare`, `network_flare` and
+  `roundtrip_flare_test`, its reference render and README preview; unit tests of aspheric sags
+  and tracing, the Noctilux, the coatings' reflectances, the T-stop and ghosts.
+
+### Changed
+
+- `CLens::Trace` is built on a per-surface `CLens::Step`, which can also reflect; every image is
+  byte for byte as before.
+
+## [2026-alpha-0.29.1] - 2026-12-07
+
+Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in
+prescriptions, for cinema, 35 mm, view cameras and daguerreotypes, and a lens's iris can close to
+a polygon, so out-of-focus highlights take its shape. Three lenses are their patents' own worked
+examples, read from the patent scans; the rest are reconstructions of each lens's published
+construction, optimized by a new script. No existing scene or reference render changes. As
+Jeffrey asked for the 0.29.x releases, there is no full-size torture render: the release shows a
+sample scene through two of the new lenses, and the new lenses in cross-section with their film.
+
+![Hexagonal bokeh through the Helios 44-2](docs/images/historic/bokeh.jpg)
+
+The Helios 44-2 at f/2.8 with a six-bladed iris, focused on the ball at 0.6 m: every lamp 10 m
+behind it blurs into a hexagon (1200×800, the adaptive sampler).
+
+![The Petzval's swirl](docs/images/historic/swirl.jpg)
+
+The Petzval portrait lens wide open on a quarter plate: the lamps blur into ellipses that turn
+round the middle as the barrel cuts off the light toward the corners, the swirl Petzval portraits
+are known for (1200×800).
+
+![The sixteen historic lenses in cross-section](docs/images/historic/cutaways.jpg)
+
+Each new lens cut away in glass with its ray fans and its film (`scenes/cutaways/`).
+
+### Added
+
+- **Sixteen historic lenses** (`prescription`), written by
+  [`tools/historic_lenses.py`](tools/historic_lenses.py) between their own markers in
+  `core/src/Lens.cpp`: from patent examples, the Cooke Speed Panchro 50 mm f/2 (US 1,955,591, Lee),
+  the Zeiss Sonnar 50 mm f/1.5 (US 1,975,678, Bertele, 1932) and the Helios 40 85 mm f/1.5 (the
+  Biotar f/1.4 of US 1,786,916, Merté); as reconstructions, the Petzval portrait lens (1840), the
+  Chevalier landscape lens (1839), the Helios 44-2 (the Biotar 58/2), the Super Baltar 50 mm, the
+  Nikkor-P 105 mm f/2.5 (a Sonnar) and the 1971 Nikkor 105 mm f/2.5 (a Xenotar), the Summicron
+  35 mm f/2 of 1958, the Planar 50 mm f/0.7 (its last surface under 3 mm from the film), the
+  Cooke Series XV triple convertible (combined, and each cell alone, optimized so each also works
+  by itself), the Goerz Artar (an apochromatic dialyte) and the Zeiss Protar of 1890. The script
+  shares its tracer and Levenberg-Marquardt optimizer with `tools/apollo_lenses.py`, says where
+  each lens comes from, and reports its focal length, back focus, distortion and spot size.
+- **The iris** (a lens's `blades`, `bladeRounding` and `bladeRotation`): stopped down, the stop
+  opens to a regular polygon of the round opening's area, its edges optionally bowed toward the
+  circle and the polygon turned; wide open it stays round. Exposure and depth of field are as
+  before; only the blur's shape changes. The exit pupil tables account for it (their key includes
+  it).
+- **A glass catalogue**: beside fused silica and calcium fluoride, sixteen Schott glasses traced by
+  their Sellmeier formulas (`glass: "n-bk7"`, `"n-fk51a"`, `"f2"`, ...), each one's nd and vd
+  checked against the catalogue, so a lens keeps its glasses' real partial dispersions.
+- **Cross-sections with the iris and the film** (`lensElements`' `blades` and `film`): the stop
+  drawn as the iris's polygon, and the film as a plate where the lens focuses. The cutaway scenes
+  of the historic lenses show their film, as wide as their format (`tools/make_lens_cutaways.py`);
+  the other cutaways are unchanged.
+- **Test scenes** `bokeh_test.ray` and `swirl_test.ray` (written by
+  [`tools/make_historic_scenes.py`](tools/make_historic_scenes.py)), with `render_bokeh`,
+  `render_swirl`, their networked and round-trip tests, reference renders and README previews, and
+  unit tests of the iris (the polygon's area and shape, rounding, rotation, exposure, saving) and
+  the glass catalogue.
+
+## [2026-alpha-0.29] - 2026-12-06
+
+Instancing, and lighter scenes for engines. An `instance` draws a mesh again, with its own
+position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree rather
+than copying them, so a field of rocks costs one rock; meshes kept only to be copied go in the
+scene's new `prototypes`. And a task's copy of the scene no longer carries its large files inside
+its JSON: they travel beside it, raw, once per engine, which more than halves Benchy's start-up
+over three engines. Scenes without instances render byte for byte as before; of the reference
+renders only the torture test's changes (three small rings), and a test scene is added.
+The full-size torture test took 14,986 CPU-seconds (17 minutes 27 seconds on 16 tasks, at a load of
+8 to 20) and cast 1.82 billion rays, against 15,357 CPU-seconds and 1.85 billion rays for 0.28
+(0.28.1 left it unchanged).
+
+![The full-size torture test at 0.28.1 and 0.29](docs/images/changelog/torture-instances-full.png)
+
+A part of the full-size image at full size. Look at the front left, below the goblet: three small
+rings, silver, rainbow and copper, all instances of one ring mesh in the scene's `prototypes`.
+
+![The torture test's reference render at 0.28.1 and 0.29](docs/images/changelog/torture-instances.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same rings, small.
+
+![The instances test](docs/images/changelog/instances-test.png)
+
+The new instances test at three times its size: thirty boulders, every one an instance of the one
+rock mesh with its own position, turn and scale (the granite's noise texture moves with each), a
+few in moss or sandstone of their own, and three gold rings from one ring mesh.
+
+### Added
+
+- **Instancing** (`instance`, `CInstance`): `of` names a mesh (by its `name`) and the instance
+  draws that mesh's geometry again, placed by its own `scale` (one number), `rotation` and
+  `position`, without a copy of its faces or tree. A ray is turned into the mesh's frame and tested
+  against the shared tree there (`CMesh::SPlace`; distances along the ray stay the same in both
+  frames); a face it hits shades through a stand-in placed where the copy is, so a copy shades,
+  shadows and glows exactly as a mesh standing there would, and an instance at the origin renders
+  byte for byte as its mesh. Its faces wear the mesh's materials (its `materialMap` too) unless it
+  gives `materials` (and a `bump`) of its own; the mesh's textures move, turn and grow with each
+  copy. The editor draws instances.
+- **The scene's `prototypes`**: objects (meshes, or includes that bring meshes) that are never
+  drawn themselves, only copied by instances. Instances can copy a named mesh among the objects
+  too.
+- **`scenes/instances_test.ray`** and `scenes/models/rock.obj`, written by
+  [`tools/make_instances_scene.py`](tools/make_instances_scene.py), with `render_instances`,
+  `network_instances` and `roundtrip_instances_test`, and unit tests of instances (hits against a
+  mesh built where the copy is, the tree against every face, bounds, stand-ins, materials and glow,
+  saving, a removed mesh, errors) and of files carried beside the scene.
+
+### Changed
+
 - **Roadmap:** 1950s and 60s tube television cameras (image orthicon, vidicon, Plumbicon, with
   interlaced scan) added to the historic optics plan in 0.29.6 (issue #20); physical exposure moves
   to 0.29.4. Docs only.
 - **Roadmap:** historic optics planned as 2026-alpha-0.29.1 to 0.29.7 (period lenses, camera
   bodies and movements, spectral filters, and emulsions from the daguerreotype to CCDs), with the
   research in issue #20; added to `docs/roadmap.md` and the gallery's coming releases. Docs only.
+- **Large files travel beside a task's copy of the scene** (`RayJson::SDataSet`, written with
+  `RayJson::PutBinary` and read back by `RayJson::BinaryValue`): any file of 4 KB or more that a
+  copy for threads or engines carried in its JSON, as base64 and then SJSON, now goes beside it,
+  named in the JSON by a hash of its bytes (`ray-data:…`). Threads share the bytes in memory; the
+  socket master sends each file as a raw `MESSAGE_DATA` frame before the scene, once per engine for
+  the connection's life. Benchy at 160×120 over three engines traces in 2.10 s instead of 4.97 s
+  (the master's CPU halves), and on three threads in 0.55 s instead of 1.00 s; images are byte for
+  byte the same. See [`docs/performance.md`](docs/performance.md). **Wire version 10**: engines and
+  masters must come from the same release.
+- **The torture test** gains three small rings at the front left, instances (silver, copper and
+  the ring's own rainbow) of a ring mesh in its `prototypes`. Its reference render, README preview
+  and full-size image are regenerated. Its 160×120 render casts 0.96% fewer rays than 0.28.1's
+  (refraction rays fall most, 4.7%: the rings cover floor whose reflections showed glass).
+- `CObjects::GlowSamples` is virtual, so an instance glows as its mesh does.
 
 ## [2026-alpha-0.28.1] - 2026-12-06
 

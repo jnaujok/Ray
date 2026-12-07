@@ -39,8 +39,63 @@ Pages).
 | alpha 0.26 | <img src="images/a0.26-torture.jpg" width="320" alt="Torture test at 0.26"> | Motion blur: a red-and-white ball rolls in front of the gold torus while the shutter is open, streaking as it turns. The render also wrote an OpenEXR file with albedo, normal and depth layers. |
 | alpha 0.27 | <img src="images/a0.27-torture.jpg" width="320" alt="Torture test at 0.27"> | Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26. |
 | alpha 0.28 | <img src="images/a0.28-torture.jpg" width="320" alt="Torture test at 0.28"> | Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame. |
+| alpha 0.29 | <img src="images/a0.29-torture.jpg" width="320" alt="Torture test at 0.29"> | Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces. |
 
 ## Releases, newest first
+
+### alpha 0.29.2 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.2/CHANGELOG.md)
+
+Aspherics, and coatings and flare. Lens surfaces can be aspheric, which brings the Leica Noctilux 50 mm f/1.2 straight from its 1965 patent, and reconstructions of the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be uncoated, single-coated with magnesium fluoride or multicoated, and a share of its rays can be traced as ghosts off two of its surfaces, so a bright light throws flare across the frame. No existing image changed. No torture render: sample scenes and cross-sections of the new lenses.
+
+<img src="../images/historic/flare.jpg" width="720" alt="Uncoated against coated">
+
+**Uncoated against coated.** A bright lamp through the Speed Panchro at f/2.8, uncoated as it was made in the 1930s and with a single MgF2 layer, a third of the rays traced as ghosts: uncoated, bounced light veils the frame and gathers into a ghost opposite the lamp.
+
+<img src="../images/historic/noctilux.jpg" width="720" alt="Noctilux f/0.95">
+
+**Noctilux f/0.95.** Wide open, focused on the ball at 0.6 m: its edges already soften, and the lamps 10 m behind blur into discs so large they overlap into a soft glow.
+
+<img src="../images/historic/cutaways-aspheric.jpg" width="720" alt="The aspheric lenses">
+
+**The aspheric lenses.** The Noctilux f/1.2 (from its patent) and f/0.95, and the K35 55 and 85 mm, in cross-section with their film.
+
+### alpha 0.29.1 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.1/CHANGELOG.md)
+
+Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in prescriptions: the Chevalier landscape lens and the Petzval portrait lens, the Zeiss Protar, Cooke Speed Panchro, Zeiss Sonnar 50 mm f/1.5, Helios 40 and 44-2, Super Baltar, both Nikkor 105 mm f/2.5 designs, the 1958 Summicron 35 mm, the Planar 50 mm f/0.7 of Barry Lyndon, the Goerz Artar and the Cooke Series XV triple convertible. Three are their patents' own worked examples, read from the patent scans; the rest are reconstructions of each lens's published construction. A lens's iris can close to a polygon, so out-of-focus highlights take its shape, and lenses can name Schott glasses traced by their Sellmeier formulas. No existing image changed. No torture render this time: a sample scene through two of the new lenses, and every new lens in cross-section.
+
+<img src="../images/historic/bokeh.jpg" width="720" alt="Six blades">
+
+**Six blades.** The Helios 44-2 at f/2.8 with a six-bladed iris, focused on the ball at 0.6 m: every lamp 10 m behind it blurs into a hexagon.
+
+<img src="../images/historic/swirl.jpg" width="720" alt="The Petzval's swirl">
+
+**The Petzval's swirl.** The Petzval portrait lens wide open on a quarter plate: the blurred lamps stretch into ellipses that turn round the middle as the barrel cuts off the light toward the corners.
+
+<img src="../images/historic/cutaways.jpg" width="720" alt="Sixteen lenses in cross-section">
+
+**Sixteen lenses in cross-section.** Each new lens cut away in glass with its ray fans and its film, as wide as its format: quarter plate for the Petzval, whole plate for the Chevalier, 8 x 10 for the Cooke XV and the Artar.
+
+### alpha 0.29 (2026-12-06)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29/CHANGELOG.md)
+
+Instancing, and lighter scenes for engines. An instance draws a mesh again with its own position, turn, scale and (if it gives them) materials, sharing the mesh's faces and tree, so a field of rocks costs one rock; meshes kept only to be copied go in the scene's new prototypes. A task's copy of the scene no longer carries its large files inside its JSON: they travel beside it, raw, once per engine, so Benchy over three engines traces in 2.1 s instead of 5.0 s. Scenes without instances render byte for byte as before. The full-size torture test took 14,986 CPU seconds and 1.82 billion rays, against 15,357 and 1.85 billion at 0.28.
+
+<img src="../images/changelog/instances-test.png" width="720" alt="The instances test">
+
+**The instances test.** Thirty boulders, every one an instance of one rock mesh with its own position, turn and scale (the granite's texture moves with each), a few in moss or sandstone of their own, and three gold rings from one ring mesh.
+
+<img src="images/a0.29-torture-instances-full.png" width="720" alt="The full-size torture test, 0.28.1 and 0.29">
+
+**The full-size torture test, 0.28.1 and 0.29.** Part of the full-size image at full size: three small rings below the goblet, instances of one ring mesh in silver, its own rainbow and copper. 14,986 CPU seconds.
+
+<img src="images/a0.29-torture-instances.png" width="720" alt="The torture test's reference render">
+
+**The torture test's reference render.** The reference render (160×120, 25 rays a pixel) at 0.28.1 and 0.29.
 
 ### alpha 0.28.1 (2026-12-06)
 
@@ -784,8 +839,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29 | Instancing, and large embedded files sent to engines outside SJSON | Planned |
-| alpha 0.29.1–0.29.8 | Historic optics: period lenses (aspheric and anamorphic too), camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
+| alpha 0.29.3–0.29.8 | More historic optics: anamorphic lenses, camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

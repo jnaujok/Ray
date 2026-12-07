@@ -183,9 +183,7 @@ void CText::ToJson( IASLib::CObjectNode &oNode )
     oNode.put( "font", RayJson::SceneFileName( m_strFont, m_strFontPath, m_pFontData ) );
     if ( m_pFontData && RayJson::EmbeddingData() )
     {
-        std::vector<unsigned char> anData( m_pFontData->begin(), m_pFontData->end() );
-
-        oNode.putBinary( "data", anData );
+        RayJson::PutBinary( oNode, "data", m_pFontData );
     }
     RayJson::PutNumber( oNode, "size", m_nSize );
     RayJson::PutNumber( oNode, "depth", m_nDepth );

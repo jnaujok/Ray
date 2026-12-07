@@ -352,8 +352,8 @@ namespace RayEditor
             for ( int k = 0; k < 3; k++ )
             {
                 int      nVertex = oGeometry.anKept[ nFace * 3 + (size_t)k ];
-                CVector  oV( aoVertices[ (size_t)nVertex ] );
-                CVector  oN( bSmooth ? oGeometry.aoVertexNormals[ (size_t)nVertex ] : oGeometry.aoFaceNormals[ nFace ] );
+                CVector  oV( oSource.PlacePoint( aoVertices[ (size_t)nVertex ] ) );
+                CVector  oN( oSource.PlaceDirection( bSmooth ? oGeometry.aoVertexNormals[ (size_t)nVertex ] : oGeometry.aoFaceNormals[ nFace ] ) );
 
                 p[ k ] = SVec3( oV.GetX(), oV.GetY(), oV.GetZ() );
                 n[ k ] = SVec3( oN.GetX(), oN.GetY(), oN.GetZ() );
@@ -467,7 +467,8 @@ namespace RayEditor
                 Triangle( oMesh, p[ 0 ], p[ 1 ], p[ 2 ], q[ 0 ], q[ 1 ], q[ 2 ] );
             }
         }
-        else if ( strType == "mesh" || strType == "text" || strType == "extrusion" || strType == "sweep" || strType == "neon" )
+        else if ( strType == "mesh" || strType == "instance" || strType == "text" || strType == "extrusion" || strType == "sweep" ||
+                  strType == "neon" )
         {
             CMesh *pMesh = dynamic_cast<CMesh *>( pObject );
 
@@ -487,8 +488,8 @@ namespace RayEditor
                 for ( int k = 0; k < 3; k++ )
                 {
                     int      nVertex = oGeometry.anKept[ nFace * 3 + (size_t)k ];
-                    CVector  oV( aoVertices[ (size_t)nVertex ] );
-                    CVector  oN( bSmooth ? oGeometry.aoVertexNormals[ (size_t)nVertex ] : oGeometry.aoFaceNormals[ nFace ] );
+                    CVector  oV( pMesh->PlacePoint( aoVertices[ (size_t)nVertex ] ) );
+                    CVector  oN( pMesh->PlaceDirection( bSmooth ? oGeometry.aoVertexNormals[ (size_t)nVertex ] : oGeometry.aoFaceNormals[ nFace ] ) );
 
                     p[ k ] = SVec3( oV.GetX(), oV.GetY(), oV.GetZ() );
                     n[ k ] = SVec3( oN.GetX(), oN.GetY(), oN.GetZ() );

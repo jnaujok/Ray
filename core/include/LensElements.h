@@ -10,7 +10,14 @@
 *   capped cylinder at the element's clear aperture, made of a           *
 *   transparent glass with the element's index and Abbe number. The      *
 *   aperture stop is a thin dark ring opened to the f-number, and an     *
-*   optional barrel surrounds the glass. With "cutaway" the half of      *
+*   optional barrel surrounds the glass. With "blades" (and              *
+*   "bladeRounding", "bladeRotation", as a camera lens takes them) the   *
+*   stop's opening is the iris's polygon. With "film" the film (or       *
+*   sensor) is drawn where the lens focuses at infinity: a thin cream    *
+*   plate "sensorWidth" wide (36 mm unless given) and as tall as the     *
+*   diagonal of a 3:2 frame that wide (the fans are traced along it),    *
+*   so a cross-section shows lens and film together. With                *
+*   "cutaway" the half of                                                *
 *   everything on the lens's -x side is cut off, so from that side the   *
 *   cut faces show each element's cross-section.                         *
 *                                                                        *
@@ -67,6 +74,11 @@ class CLensElements : public CObjects
         FLT                     m_nFanOpacity;      // how much of a ray tube glows (the rest lets light through)
         FLT                     m_nLead;            // mm of ray in front of the lens; 0: half the lens's length
         FLT                     m_nSensorWidth;     // mm, for the field's size; 0: 36 x 24 mm
+            // The iris (as CLens::SetBlades), and whether to show the film.
+        int                     m_nBlades;
+        FLT                     m_nBladeRounding;
+        FLT                     m_nBladeRotation;
+        BOOL                    m_bFilm;
 
             // The generated parts, in order: elements, stop, barrel, rays.
         std::vector<CObjects *> m_apParts;

@@ -125,7 +125,15 @@ transmission (the toy car's glass is dressed by hand), alpha and `KHR_texture_tr
 chair's velvet tiles at the wrong scale), and a light can't shine out of a model's solid glass (the
 lantern's flame is four small lights round its head).*
 
-## 2026-alpha-0.29: instancing and lighter scene transfer
+## 2026-alpha-0.29: instancing and lighter scene transfer (released 2026-12-06)
+
+*Done: both items shipped in 2026-alpha-0.29 (see `CHANGELOG.md`). Instancing is the `instance`
+object, which copies a named mesh (kept in the scene's new `prototypes`, or among its objects) with
+its own placement and, if it gives them, materials; the copy turns rays into the mesh's frame, so
+it costs no faces or tree of its own. Large files now travel beside a task's copy of the scene, to
+threads and engines alike, as raw data an engine keeps by hash: Benchy over three engines traces
+in 2.1 s instead of 5.0 s. An instance's scale is the same along every axis, an instance can't move
+in a `moving` object yet, and the editor doesn't list the prototypes.*
 
 1. **Instancing.** One mesh drawn many times, each copy with its own transform and materials,
    costing its memory once: rock fields and crowds. An `include` copies its contents today. *M.*
@@ -142,12 +150,14 @@ research, sources and open questions are in [issue #20](https://github.com/jnauj
 items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
 adds cloth (asked for on 2026-12-07).
 
-- **0.29.1: historic lenses I and aperture blades.** Bladed stops (polygonal bokeh), and the
+- **0.29.1: historic lenses I and aperture blades** *(released 2026-12-07: sixteen lenses, three
+  of them their patents' own examples and the rest reconstructions, a Schott glass catalogue and
+  bladed irises; see `CHANGELOG.md`)*. Bladed stops (polygonal bokeh), and the
   spherical historic prescriptions written by a new `tools/historic_lenses.py` with a real glass
   catalog: Petzval 1840, Chevalier 1839, Cooke Speed Panchro, Sonnar 50/1.5, Biotar 58/2 (the
   Helios 44-2), Helios 40 85/1.5, both Nikkor 105/2.5 designs, Summicron 35/2 (1958), Super Baltar,
   Planar 50/0.7, Cooke Series XV, Goerz Artar, Zeiss Protar. *M.*
-- **0.29.2: aspherics, and coatings and flare.** Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
+- **0.29.2: aspherics, and coatings and flare** *(released 2026-12-07: aspheric surfaces, the Noctilux f/1.2 from its patent and three aspheric reconstructions, coatings, T-stops and traced ghosts; see `CHANGELOG.md`)*. Aspheric surfaces (the Noctilux 50/1.2 and 0.95,
   the Canon K35 set); per-surface coatings as T-stop loss, veiling glare and optional ghosts
   (uncoated against coated, as on *Citizen Kane*). *M to L.*
 - **0.29.3: anamorphic.** Cylindrical surfaces and exit-pupil tables over the whole sensor

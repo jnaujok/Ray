@@ -795,13 +795,18 @@ void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, 
 
 int CObjects::GlowSamples( void )
 {
+    return GlowSamplesOf( m_oMaterials );
+}
+
+int CObjects::GlowSamplesOf( CMaterialList &oMaterials )
+{
     int     nSamples = 0;
     CVector oMinimum;
     CVector oMaximum;
 
-    for ( int nMaterial = 0; nMaterial < m_oMaterials.GetSize(); nMaterial++ )
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
     {
-        int nAsked = m_oMaterials[ nMaterial ]->LightSamples();
+        int nAsked = oMaterials[ nMaterial ]->LightSamples();
 
         if ( nAsked > nSamples )
             nSamples = nAsked;

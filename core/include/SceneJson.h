@@ -24,6 +24,7 @@
 #include "JSON/ObjectNode.h"
 #include "JSON/ArrayNode.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -68,13 +69,58 @@ namespace RayJson
     BOOL            EmbeddingData( void );
 
         /// The bytes a text node holds in base64 (a file carried in a copy
-        /// of the scene), as CJsonNode::binaryValue gives them. Every thread
+        /// of the scene), as CJsonNode::binaryValue gives them, or the file
+        /// it names by its key (DataKey) in the current CDataSource. Every thread
         /// reading the same copy of a scene decodes the same files, so the
         /// last few decoded are kept and shared: the rest only check that
         /// the text is the same.
     bool            BinaryValue( const IASLib::CJsonNode &oNode, std::vector<unsigned char> &anData );
         /// Two 64-bit hashes of some bytes, for caches keyed by contents.
     void            HashBytes( const char *pBytes, size_t nSize, uint64_t anHash[ 2 ] );
+
+        /// Files carried beside a copy of a scene rather than inside its
+        /// JSON, by their keys (DataKey). A copy sent to a task (an engine,
+        /// or another thread) puts large files' bytes in one, sent apart from
+        /// the JSON, which names each by its key: no base64 or SJSON
+        /// encoding of them, and a file an engine already has isn't sent
+        /// again.
+    typedef std::map< std::string, std::shared_ptr<const std::string> > SDataSet;
+        /// The key a file is named by in a copy of a scene: "ray-data:", two
+        /// 64-bit hashes of its bytes in hex, ':' and its size. Base64 has
+        /// no ':', so it can't be taken for a file's bytes.
+    std::string     DataKey( const std::string &strData );
+        /// Files at least this large go beside the JSON; smaller ones stay in it.
+    const size_t    SIDE_DATA_MIN = 4096;
+        /// While one exists (on this thread, with a CEmbedData), the large
+        /// files a scene's JSON would carry go into oData instead, and the
+        /// JSON names them by their keys.
+    class CDataCollector
+    {
+        public:
+            explicit    CDataCollector( SDataSet &oData );
+                       ~CDataCollector( void );
+        private:
+            SDataSet   *m_pPrevious;
+                        CDataCollector( const CDataCollector & );
+            CDataCollector &operator =( const CDataCollector & );
+    };
+        /// While one exists (on this thread), a file a scene's JSON names by
+        /// its key is read from oData.
+    class CDataSource
+    {
+        public:
+            explicit    CDataSource( const SDataSet &oData );
+                       ~CDataSource( void );
+        private:
+            const SDataSet *m_pPrevious;
+                        CDataSource( const CDataSource & );
+            CDataSource &operator =( const CDataSource & );
+    };
+        /// Puts a file's bytes in a copy of a scene: into the data collector,
+        /// named by its key, if one is collecting and the file is large;
+        /// else in the JSON itself (base64). Read back with BinaryValue.
+    void            PutBinary( IASLib::CObjectNode &oNode, const char *strKey, const std::shared_ptr<const std::string> &pData );
+    void            PutBinary( IASLib::CObjectNode &oNode, const char *strKey, const std::vector<unsigned char> &anData );
 
         /// While one exists, relative file names in a scene being read are
         /// taken from this directory (the scene file's).

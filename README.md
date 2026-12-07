@@ -296,6 +296,13 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   (blankets, foils, anodized skins, paint, the engine bell, the stainless RCS quads and their plume
   deflectors) by `tools/make_lm5_eagle.py`, its anodized panels bellied out, riveted and each a
   slightly different color through a texture atlas, each part dressed by a `materialMap`.
+- **Instancing:** an `instance` draws a named mesh again with its own `position`, `rotation` and
+  `scale`, and its own `materials` if it gives them, without copying its faces or its tree: a field
+  of a thousand rocks costs one rock. Meshes kept only to be copied go in the scene's `prototypes`,
+  which are never drawn themselves. Each copy's textures move with it, and it shades, shadows and
+  glows as a mesh standing there would.
+
+  <img src="docs/images/tests/instances_test.png" alt="A field of thirty boulders from one shared rock mesh, gray granite with a few in green moss and striped sandstone, and three gold rings from one ring mesh" width="320">
 
   <img src="docs/images/changelog/lm5-eagle.png" alt="The LM-5 Eagle prefab from the front, far and near: anodized ascent stage, copper and gold Kapton blankets on the descent stage, silver and gold struts, the ladder" width="640">
 
@@ -352,6 +359,31 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   `scenes/cutaways/` (`tools/make_lens_cutaways.py`):
 
   <img src="docs/images/lens_cutaways.png" alt="The nine built-in lenses cut away in glass with their ray fans: the double Gauss, the Biogons 38 and 60 mm (and the 60 with its Réseau plate), the Planars 80 and 100 mm, the UV-Sonnar 105, the Sonnar 250 and the Tele-Tessar 500" width="720">
+- **Historic lenses and the iris:** sixteen more built-in lenses from 1839 to 1971, for cinema,
+  35 mm, view cameras and daguerreotypes: the Chevalier landscape lens and the Petzval portrait
+  lens, the Zeiss Protar, Cooke Speed Panchro, Zeiss Sonnar 50 mm f/1.5, Helios 40 and 44-2 (the
+  Biotar), Super Baltar, both Nikkor 105 mm f/2.5 designs, the 1958 Summicron 35 mm, the Planar
+  50 mm f/0.7 of *Barry Lyndon*, the Goerz Artar, and the Cooke Series XV triple convertible with
+  each cell alone. Three are their patents' own worked examples; the rest are reconstructions of
+  each lens's published construction, optimized by
+  [`tools/historic_lenses.py`](tools/historic_lenses.py) (see `scenes/README.md` for which is
+  which). Glasses can be named from a table of Schott glasses traced by their Sellmeier formulas,
+  keeping the partial dispersions an apochromat needs. A lens's `blades` close the stop to a
+  polygon when it is stopped down, so out-of-focus highlights take the iris's shape; wide open
+  they stay round. The cross-sections show the iris and the film. Surfaces can be aspheric (a conic
+  and polynomial terms, met by Newton's method), which brings the Leica Noctilux 50 mm f/1.2 from
+  its patent, the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be coated (uncoated
+  glass, a single MgF₂ layer with its purple-and-amber reflections, or a modern multicoat), and
+  with `ghosts` a share of its rays are traced as reflections off two of its surfaces, so a bright
+  light throws flare across the frame, as uncoated lenses did.
+
+  <img src="docs/images/historic/flare.jpg" alt="A bright lamp through the Speed Panchro, uncoated and with a single coating: the uncoated lens throws a wide flare across the frame opposite the lamp, the coated one far less" width="720">
+
+  <img src="docs/images/historic/bokeh.jpg" alt="A red-and-white ball in focus before rows of out-of-focus lamps, each blurred into a hexagon by the Helios 44-2's six-bladed iris at f/2.8" width="720">
+
+  <img src="docs/images/historic/swirl.jpg" alt="The same scene through the Petzval portrait lens wide open on a quarter plate: the blurred lamps stretch into ellipses that turn round the middle, the Petzval's swirl" width="720">
+
+  <img src="docs/images/historic/cutaways.jpg" alt="The sixteen historic lenses cut away in glass with their ray fans and their film" width="720">
 - **Color models:** the last step from pixel color to bytes is pluggable too: `clip` (the 1997
   look, and the default), `gamma`, `srgb`, `reinhard` tone mapping, `hdr`, and `film`.
 - **The Apollo cameras:** the Hasselblads flown to the Moon, as camera `body` presets: the Electric
@@ -469,11 +501,13 @@ linear color into bytes. Both are set in the scene's camera, or with `--aa` and 
 sampler runs in the tasks, one tile at a time; the color model runs on the master.
 
 Over TCP every message is framed as a tag, a length, and a payload. The scene is sent as an SJSON
-packet (IASLib's compact binary JSON) of the scene file's JSON. Requests, tiles and pixels are
+packet (IASLib's compact binary JSON) of the scene file's JSON; the large files it uses (models,
+images, fonts) go beside it as raw data messages, named in the scene by a hash of their bytes and
+sent once to each engine, so they are never base64- or SJSON-encoded. Requests, tiles and pixels are
 small fixed-layout binary messages, the pixels as IEEE-754 doubles, so they cross exactly and
 networked engines make the same image as threads; `RayWire::ToReadable` turns a tile or its pixels
 into JSON for reading. See [`core/include/WireProtocol.h`](core/include/WireProtocol.h). An engine
-opens the connection with a hello carrying the protocol version (4).
+opens the connection with a hello carrying the protocol version (10).
 
 ## Platforms
 
@@ -792,7 +826,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -870,7 +904,8 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/panorama_test.png" alt="render_panorama" width="256"><br><code>render_panorama</code></td><td align="center"><img src="docs/images/tests/glow_test.png" alt="render_glow (160x120)" width="160"><br><code>render_glow (160x120)</code></td><td align="center"><img src="docs/images/tests/filtering_test.png" alt="render_filtering" width="260"><br><code>render_filtering</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/motion_test.png" alt="render_motion" width="260"><br><code>render_motion</code></td><td align="center"><img src="docs/images/tests/denoise_test.png" alt="render_denoise" width="240"><br><code>render_denoise</code></td><td align="center"><img src="docs/images/tests/layers_test.png" alt="render_layers" width="240"><br><code>render_layers</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td><td align="center"><img src="docs/images/tests/showcase_lantern.png" alt="render_showcase_lantern (128x72)" width="256"><br><code>render_showcase_lantern (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_toycar.png" alt="render_showcase_toycar (128x72)" width="256"><br><code>render_showcase_toycar (128x72)</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/showcase_chair.png" alt="render_showcase_chair (128x72)" width="256"><br><code>render_showcase_chair (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_helmet.png" alt="render_showcase_helmet (128x72)" width="256"><br><code>render_showcase_helmet (128x72)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/showcase_chair.png" alt="render_showcase_chair (128x72)" width="256"><br><code>render_showcase_chair (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_helmet.png" alt="render_showcase_helmet (128x72)" width="256"><br><code>render_showcase_helmet (128x72)</code></td><td align="center"><img src="docs/images/tests/instances_test.png" alt="render_instances" width="240"><br><code>render_instances</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/bokeh_test.png" alt="render_bokeh" width="240"><br><code>render_bokeh</code></td><td align="center"><img src="docs/images/tests/swirl_test.png" alt="render_swirl" width="240"><br><code>render_swirl</code></td><td align="center"><img src="docs/images/tests/flare_test.png" alt="render_flare" width="240"><br><code>render_flare</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -991,9 +1026,14 @@ checkpoints that let a long render survive a crash, and 0.27.1 heartbeats and ti
 hung engine can't stall a render. 2026-alpha-0.28 adds layered materials (clear coat, sheen and
 thin-film iridescence) and glTF models in their own materials (metallic-roughness, normal maps and
 emission), and 0.28.1 four showcase scenes of public-domain glTF models at 4K (see
-[Showcase](#showcase)). Next, 0.29 to 0.34 take up the rest of the plan, two items a release,
-with historic lenses, camera bodies, filters and emulsions as point releases 0.29.1 to 0.29.7
-and cloth in 0.29.8; see the [roadmap](docs/roadmap.md).
+[Showcase](#showcase)). 2026-alpha-0.29 adds instancing (one mesh drawn many times, each copy placed
+and dressed on its own) and sends large files to engines and threads beside the scene rather than
+inside it, which more than halves Benchy's start-up over three engines. 2026-alpha-0.29.1 adds
+sixteen historic lenses (patent examples and reconstructions, from the 1839 Chevalier to the 1971
+Nikkor) and bladed irises, and 0.29.2 aspheric surfaces (the Noctilux f/1.2 from its patent, the
+Noctilux f/0.95, Canon K35s) and lens coatings with traced ghosts. Next, the rest of the historic optics (anamorphics,
+camera bodies, filters and emulsions) as point releases 0.29.3 to 0.29.7, a spring-grid cloth
+object in 0.29.8, then 0.30 to 0.34, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

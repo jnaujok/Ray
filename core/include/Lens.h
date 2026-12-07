@@ -7,6 +7,10 @@
 *   vignetting and depth of field, and the spherical surfaces give the   *
 *   lens's own aberrations and distortion.                               *
 *                                                                        *
+*   A surface can also be aspheric: a conic and even polynomial terms    *
+*   on top of its radius (sag = c r^2 / (1 + sqrt(1 - (1 + k) c^2 r^2))  *
+*   + A4 r^4 + ... + A12 r^12), met by Newton's method from the sphere.  *
+*                                                                        *
 *   A lens prescription lists the surfaces from the front (the scene     *
 *   side) to the back, as lens patents do. Each surface has:             *
 *                                                                        *
@@ -25,8 +29,9 @@
 *       abbe        the Abbe number of the glass that follows (0: no     *
 *                   dispersion)                                          *
 *       glass       or a crystal or glass by name, traced with its own   *
-*                   Sellmeier formula: fused silica or calcium fluoride  *
-*                   (they disperse too little for a Cauchy fit to hold)  *
+*                   Sellmeier formula: fused silica, calcium fluoride or *
+*                   one of a set of Schott glasses (which keep their     *
+*                   real partial dispersions, as apochromats need)       *
 *                                                                        *
 *   Chromatic aberration: glass bends short wavelengths more than long   *
 *   ones. With Abbe numbers, each glass's index is fitted to a Cauchy    *
@@ -74,6 +79,14 @@ namespace IASLib
 class CLens
 {
     public:
+            // Coatings: none (the lens is ideal: nothing reflects, the
+            // default, as before), uncoated glass (Fresnel's 4 to 6%), a
+            // single quarter-wave layer of magnesium fluoride (tuned to 550
+            // nm, so it reflects violet and red more: the purple ghosts of
+            // 1950s lenses), and a modern multicoat (0.3%).
+        enum ECoating { COATING_NONE = 0, COATING_UNCOATED = 1, COATING_SINGLE = 2, COATING_MULTI = 3 };
+        static const char      *CoatingName( int nCoating );
+
         struct SSurface
         {
             FLT                 nRadius;
@@ -83,10 +96,27 @@ class CLens
             BOOL                bStop;
             FLT                 nAbbe;          // 0: the glass doesn't disperse
             int                 nGlass;         // a Sellmeier glass (GLASS_*), or 0 for nIor and nAbbe
+                // An aspheric surface: its conic constant and the even
+                // polynomial terms A4, A6, A8, A10, A12 on top of the conic.
+                // All 0: the sphere of nRadius.
+            FLT                 nConic;
+            FLT                 anAspheric[ 5 ];
         };
+            /// Whether a surface is aspheric (has a conic or polynomial term).
+        static BOOL             IsAspheric( const SSurface &oSurface );
+            /// An aspheric surface's sag (its depth behind the vertex plane)
+            /// at r^2 from the axis, and its slope d(sag)/d(r^2) in pnSlope;
+            /// FALSE past where its conic exists.
+        static BOOL             AsphereSag( const SSurface &oSurface, FLT nR2, FLT &nSag, FLT *pnSlope = NULL );
 
             // Glasses traced with their Sellmeier formulas.
+            // The crystals, then the Schott glasses of the table in Lens.cpp
+            // (GlassByName finds them by name: "n-bk7", "f2", ...).
         enum EGlass { GLASS_NONE = 0, GLASS_FUSED_SILICA = 1, GLASS_CALCIUM_FLUORIDE = 2 };
+            /// How many named glasses there are (numbered from 1).
+        static int              GlassCount( void );
+            /// What a glass is ("borosilicate crown 517/642"), or NULL.
+        static const char      *GlassNote( int nGlass );
 
             /// A Sellmeier glass's index at a wavelength in micrometers.
         static FLT              SellmeierIndex( int nGlass, FLT nMicrometers );
@@ -142,6 +172,22 @@ class CLens
         FLT                     m_nMillimetersPerUnit;
         int                     m_nSeed;
         BOOL                    m_bChromatic;       // trace the channels apart, if any glass disperses
+            // The iris: how many blades close the stop (0: a round opening),
+            // how far their edges bow out toward a circle (0 straight, 1
+            // round) and how far the polygon is turned (degrees).
+        int                     m_nBlades;
+        FLT                     m_nBladeRounding;
+        FLT                     m_nBladeRotation;
+        BOOL                    m_bBladed;          // the blades shape the opening (stopped down; set by Prepare)
+            // The coating on every glass surface (ECoating), and the share
+            // of rays traced as ghosts (0: none).
+        int                     m_nCoating;
+        FLT                     m_nGhosts;
+            // The surfaces that reflect, each pair of which makes a ghost
+            // (worked out by Prepare), and the transmission of every surface
+            // together at the d line (the T-stop is f / sqrt of it).
+        std::vector<int>        m_anReflecting;
+        FLT                     m_nTransmission;
 
             // Worked out by Prepare().
         std::vector<FLT>        m_anVertexZ;        // each surface's place on the axis
@@ -201,11 +247,25 @@ class CLens
             return m_aoSurfaces.empty() ? 0 : m_aoSurfaces.size() - 1;
         }
 
+            // Takes a ray across surface nIndex, travelling toward the sensor
+            // (bForward) or away from it: refracted, or with bReflect
+            // reflected (a ghost). FALSE if it misses, is blocked or is
+            // totally reflected inside the glass.
+        BOOL                    Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect,
+                                      FLT nStopRadius, int nChannel, std::vector<FLT> *panPath = NULL ) const;
+            // Traces a ghost from the sensor: out to surface nFirst, back off
+            // it toward the sensor, off surface nSecond (behind it) toward
+            // the scene again, and out. FALSE if it doesn't get out.
+        BOOL                    TraceGhost( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], int nFirst, int nSecond, int nChannel ) const;
             // Traces a ray through the surfaces, forward (toward the
             // sensor) or backward. The ray is changed in place; FALSE if it
             // is blocked or totally internally reflected.
         BOOL                    Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT nStopRadius,
                                        int nChannel = CHANNEL_ALL, std::vector<FLT> *panPath = NULL ) const;
+            // Whether a point on the stop's plane (mm from the axis) is inside
+            // its opening of radius nStopRadius: a circle, or the blades'
+            // polygon of the same area when the lens is stopped down.
+        BOOL                    InsideStop( FLT nX, FLT nY, FLT nStopRadius ) const;
             // The index of what follows surface nIndex (or air, for -1) in a channel.
         FLT                     IorAt( int nIndex, int nChannel ) const;
         FLT                     WorkOutIor( int nIndex, int nChannel ) const;
@@ -225,6 +285,37 @@ class CLens
         void                    SetFocusDistance( FLT nDistance ) { m_nFocusDistance = nDistance; m_bPrepared = FALSE; }
         void                    SetSensorWidth( FLT nMillimeters ) { m_nSensorWidth = nMillimeters; m_bPrepared = FALSE; }
         FLT                     GetSensorWidth( void ) const { return m_nSensorWidth; }
+            /// The iris: nBlades straight-edged blades (0 or fewer than 3: a
+            /// round opening), their edges bowed by nRounding (0 to 1, 1 a
+            /// circle) and the polygon turned by nRotation degrees. The
+            /// blades shape the opening only when the lens is stopped down
+            /// below its widest f-number; wide open it is round.
+            /// The coating on every surface between glass and air (cemented
+            /// surfaces reflect by their own small index step), and the
+            /// share of camera rays (0 to 0.5) traced as ghosts: light that
+            /// reflects off one surface back toward the scene and off an
+            /// earlier one toward the film again, as flare round bright
+            /// lights. 0 traces none.
+        void                    SetCoating( int nCoating, FLT nGhosts = 0.0 )
+                                { m_nCoating = nCoating; m_nGhosts = nGhosts; m_bPrepared = FALSE; }
+        int                     GetCoating( void ) const { return m_nCoating; }
+        FLT                     GetGhosts( void ) const { return m_nGhosts; }
+            /// What share of the light surface nIndex reflects, at the
+            /// normal, in a channel (by its coating; 0 with none).
+        FLT                     Reflectance( int nIndex, int nChannel ) const;
+            /// The light the surfaces let through together, at the d line
+            /// (after Prepare): the T-stop is the f-number over its root.
+        FLT                     GetTransmission( void ) const { return m_nTransmission; }
+        void                    SetBlades( int nBlades, FLT nRounding = 0.0, FLT nRotation = 0.0 )
+                                { m_nBlades = nBlades; m_nBladeRounding = nRounding; m_nBladeRotation = nRotation; m_bPrepared = FALSE; }
+        int                     GetBlades( void ) const { return m_nBlades; }
+        FLT                     GetBladeRounding( void ) const { return m_nBladeRounding; }
+        FLT                     GetBladeRotation( void ) const { return m_nBladeRotation; }
+            /// Whether the blades shape the opening at the f-number (after Prepare).
+        BOOL                    IsBladed( void ) const { return m_bBladed; }
+            /// The distance from the axis to the stop's edge along the angle
+            /// (radians) at a nominal opening nStopRadius, for drawing it.
+        FLT                     StopEdge( FLT nAngle, FLT nStopRadius ) const;
 
             /// Works out the lens's focal length, widest f-number, where the
             /// sensor goes to focus at the focus distance (nDefaultFocus, in

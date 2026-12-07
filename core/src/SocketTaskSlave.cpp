@@ -202,6 +202,16 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
             return FROM_MASTER_ERROR;
         }
         m_nLastHeardMs = NowMs();
+        if ( nTag == MESSAGE_DATA )
+        {
+                // A file a scene to come names; kept by its key, worked out
+                // here from its bytes.
+            std::string strKey = RayJson::DataKey( strPayload );
+
+            m_oData[ strKey ] = std::make_shared<const std::string>( std::move( strPayload ) );
+            strPayload.clear();
+            continue;
+        }
         if ( nTag != MESSAGE_HEARTBEAT )
             break;
         if ( RayWire::DecodeHeartbeat( strPayload, nInterval ) )
@@ -213,7 +223,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
     {
         case MESSAGE_SCENE:
             pScene.reset( new CScene );
-            if ( ! m_oDecoder.Scene( strPayload, *pScene ) )
+            if ( ! m_oDecoder.Scene( strPayload, *pScene, m_oData ) )
             {
                 m_strLastError.Format( "The scene from the master could not be read: %s", m_oDecoder.GetError().c_str() );
                 pScene.reset();

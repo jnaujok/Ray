@@ -10,6 +10,7 @@
 #include "ModelFile.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
+#include "Instance.h"
 #include "Cone.h"
 #include "Box.h"
 #include "Sphere.h"
@@ -6345,6 +6346,189 @@ static std::string ToBase64( const std::string &strData )
     // glTF 2.0 models, CMetalMaterial, the adaptive sampler's confidence and
     // channels, and CRayCountMap (2026-alpha-0.20.1).
     // The lens built as glass, with its ray fans (2026-alpha-0.21.2).
+    // The iris (CLens::SetBlades), the glass catalogue, and the
+    // cross-section's iris and film (2026-alpha-0.29.1).
+static void IrisChecks( void )
+{
+    CLens       oRound, oSix, oWide;
+    std::string strError;
+
+    oRound.SetPrescription( "double-gauss-50mm" );
+    oRound.SetFNumber( 4.0 );
+    oSix.SetPrescription( "double-gauss-50mm" );
+    oSix.SetFNumber( 4.0 );
+    oSix.SetBlades( 6, 0.0, 0.0 );
+    oWide.SetPrescription( "double-gauss-50mm" );
+    oWide.SetBlades( 6, 0.0, 0.0 );
+    Check( oRound.Prepare( 10.0, strError ) && oSix.Prepare( 10.0, strError ) && oWide.Prepare( 10.0, strError ),
+           "lenses with and without an iris prepare" );
+    Check( ! oRound.IsBladed() && oSix.IsBladed() && ! oWide.IsBladed(), "the blades shape the opening only when stopped down" );
+
+        // The polygon has the circle's area, its corners outside the circle
+        // and its edges' middles inside.
+    FLT nRadius = oSix.GetStopRadius();
+    FLT nCorner = oSix.StopEdge( 0.0, nRadius );
+    FLT nMiddle = oSix.StopEdge( PI / 6.0, nRadius );
+    FLT nArea = 0.0;
+
+    for ( int nStep = 0; nStep < 3600; nStep++ )
+    {
+        FLT nEdge = oSix.StopEdge( 2.0 * PI * ( nStep + 0.5 ) / 3600.0, nRadius );
+
+        nArea += 0.5 * nEdge * nEdge * ( 2.0 * PI / 3600.0 );
+    }
+    Check( nCorner > nRadius && nMiddle < nRadius && ABS( nMiddle - nCorner * COS( PI / 6.0 ) ) < 1e-9,
+           "a six-bladed iris is a hexagon round the opening" );
+    Check( ABS( nArea / ( PI * nRadius * nRadius ) - 1.0 ) < 1e-4, "the hexagon has the round opening's area" );
+
+    CLens oRounded;
+
+    oRounded.SetBlades( 6, 1.0, 0.0 );
+    Check( ABS( oRounded.StopEdge( 0.3, 2.0 ) - 2.0 ) < 1e-12, "fully rounded blades make a circle" );
+
+    CLens oTurned, oStraight;
+
+    oTurned.SetBlades( 5, 0.0, 20.0 );
+    oStraight.SetBlades( 5, 0.0, 0.0 );
+    Check( ABS( oTurned.StopEdge( 20.0 * PI / 180.0, 1.0 ) - oStraight.StopEdge( 0.0, 1.0 ) ) < 1e-12 &&
+           ABS( oTurned.StopEdge( 0.0, 1.0 ) - oStraight.StopEdge( 0.0, 1.0 ) ) > 1e-3, "the rotation turns the polygon" );
+
+        // The exposure still matches a pinhole, so an iris costs no light,
+        // and the image is a different one only through the blur's shape.
+    Check( ABS( oSix.GetExposure() / oRound.GetExposure() - 1.0 ) < 0.02, "an iris of the same area keeps the exposure" );
+
+        // Saved and read back; mistakes reported.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"prescription\": \"double-gauss-50mm\", \"fNumber\": 4, \"blades\": 7, \"bladeRounding\": 0.25, "
+                          "\"bladeRotation\": 10 }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"blades\": 7" ) != std::string::npos && oScene.ToJson().find( "\"bladeRounding\": 0.25" ) != std::string::npos,
+           "a lens's iris saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"blades\": 2 }" ),
+                 BAD_FILE, "blades must be 0 (a round opening) or from 3 to 64" );
+
+        // The glass catalogue: every named glass reads back by name, and
+        // the Schott glasses give their catalogue nd and vd.
+    bool bNames = true;
+
+    for ( int nGlass = 1; nGlass <= CLens::GlassCount(); nGlass++ )
+        bNames = bNames && CLens::GlassByName( CLens::GlassName( nGlass ) ) == nGlass && CLens::GlassNote( nGlass ) != NULL;
+    Check( bNames && CLens::GlassCount() >= 18, "the glasses are found by name" );
+
+    int    nBk7 = CLens::GlassByName( "n-bk7" );
+    int    nFk51 = CLens::GlassByName( "n-fk51a" );
+    double dBk7 = CLens::SellmeierIndex( nBk7, 0.5875618 );
+    double dVBk7 = ( dBk7 - 1.0 ) / ( CLens::SellmeierIndex( nBk7, 0.4861327 ) - CLens::SellmeierIndex( nBk7, 0.6562725 ) );
+    double dFk51 = CLens::SellmeierIndex( nFk51, 0.5875618 );
+
+    Check( ABS( dBk7 - 1.5168 ) < 1e-4 && ABS( dVBk7 - 64.17 ) < 0.05 && ABS( dFk51 - 1.48656 ) < 1e-4, "N-BK7 and N-FK51A give their catalogue indices" );
+
+        // The cross-section: an iris that is a polygon, and the film.
+    CScene oCut;
+
+    Check( oCut.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                   "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"fNumber\": 5.6, \"blades\": 6, "
+                                   "\"film\": true, \"fans\": false }" ) ) == 0, "a cross-section with an iris and film loads" );
+
+    CLensElements *pCut = dynamic_cast<CLensElements *>( oCut.GetObjectAt( 0 ) );
+
+    Check( pCut && (int)pCut->GetParts().size() == 6 + 1 + 1, "it is the glass, the iris and the film" );
+}
+
+    // Aspheric surfaces, coatings and ghosts (2026-alpha-0.29.2).
+static void AsphereChecks( void )
+{
+        // A conic of k = 0 and no terms is the sphere; k = -1 the parabola.
+    CLens::SSurface oSphere = { 50.0, 1.0, 1.5, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } };
+    CLens::SSurface oParabola = oSphere;
+    FLT             nSag, nSlope;
+
+    oParabola.nConic = -1.0;
+    Check( ! CLens::IsAspheric( oSphere ) && CLens::IsAspheric( oParabola ), "a surface with a conic is aspheric" );
+    Check( CLens::AsphereSag( oParabola, 64.0, nSag, &nSlope ) && ABS( nSag - 64.0 / 100.0 ) < 1e-12 && ABS( nSlope - 0.01 ) < 1e-12,
+           "a parabola's sag is r^2 / 2R" );
+
+    CLens::SSurface oNearly = oSphere;
+
+    oNearly.anAspheric[ 0 ] = 1e-15;     // aspheric, yet the sphere within rounding
+    Check( CLens::AsphereSag( oNearly, 49.0, nSag ) && ABS( nSag - ( 50.0 - SQRT( 2500.0 - 49.0 ) ) ) < 1e-9,
+           "the asphere's conic part is the sphere" );
+
+        // A lens traced through an aspheric copy of its sphere matches it.
+    CLens       oPlain, oAspheric;
+    std::string strError;
+
+    oPlain.SetPrescription( "double-gauss-50mm" );
+    std::vector<CLens::SSurface> aoSurfaces = oPlain.GetSurfaces();
+
+    aoSurfaces[ 0 ].anAspheric[ 4 ] = 1e-40;
+    oAspheric.SetSurfaces( aoSurfaces );
+    Check( oPlain.Prepare( 5.0, strError ) && oAspheric.Prepare( 5.0, strError ) &&
+           ABS( oPlain.GetFocalLength() - oAspheric.GetFocalLength() ) < 1e-9, "Newton's method meets a near-sphere where the sphere is" );
+
+        // The Noctilux, its first and last surfaces aspheric.
+    CLens oNoctilux;
+
+    Check( oNoctilux.SetPrescription( "noctilux-50mm-f1.2" ) && oNoctilux.Prepare( 5.0, strError ) &&
+           ABS( oNoctilux.GetFocalLength() - 50.0 ) < 0.05 && oNoctilux.GetWideOpen() < 1.25 &&
+           CLens::IsAspheric( oNoctilux.GetSurfaces().front() ) && CLens::IsAspheric( oNoctilux.GetSurfaces().back() ),
+           "the Noctilux is 50 mm, f/1.2, with two aspheric surfaces" );
+
+        // Saved and read back.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"surfaces\": [ { \"radius\": 40, \"thickness\": 4, \"ior\": 1.5, \"aperture\": 10, \"conic\": -0.5, "
+                          "\"aspheric\": [ 1e-6, -2e-9 ] }, { \"radius\": -200, \"thickness\": 0, \"aperture\": 10 } ] }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"conic\": -0.5" ) != std::string::npos && oScene.ToJson().find( "\"aspheric\"" ) != std::string::npos,
+           "an aspheric surface saves and reads back" );
+
+        // Coatings: an uncoated face of n 1.5 reflects 4%, a quarter-wave
+        // of MgF2 1.4% at 550 nm (more toward the violet and red), a
+        // multicoat 0.3%; none, nothing.
+    std::vector<CLens::SSurface> aoSingle = { { 0.0, 2.0, 1.5, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } },
+                                              { 0.0, 0.0, 1.0, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } } };
+    CLens oCoat;
+
+    oCoat.SetSurfaces( aoSingle );
+    Check( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) == 0.0, "an ideal lens reflects nothing" );
+    oCoat.SetCoating( CLens::COATING_UNCOATED );
+    Check( ABS( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) - 0.04 ) < 1e-12, "uncoated glass of n 1.5 reflects 4%" );
+    oCoat.SetCoating( CLens::COATING_SINGLE );
+    Check( ABS( oCoat.Reflectance( 0, CLens::WavelengthChannel( 550.0 ) ) - 0.01412 ) < 1e-4 &&
+           oCoat.Reflectance( 0, CLens::WavelengthChannel( 420.0 ) ) > oCoat.Reflectance( 0, CLens::WavelengthChannel( 550.0 ) ),
+           "a quarter-wave of MgF2 reflects 1.4% at 550 nm, more in the violet" );
+    oCoat.SetCoating( CLens::COATING_MULTI );
+    Check( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) == 0.003, "a multicoat reflects 0.3%" );
+
+        // Ghosts: an uncoated double Gauss's T-stop is slower than its
+        // f-number, and a ghost traced from the sensor gets back out.
+    CLens oGhosts;
+
+    oGhosts.SetPrescription( "double-gauss-50mm" );
+    oGhosts.SetCoating( CLens::COATING_UNCOATED, 0.3 );
+    Check( oGhosts.Prepare( 5.0, strError ) && oGhosts.GetTransmission() < 0.75 && oGhosts.GetTransmission() > 0.5,
+           "an uncoated double Gauss passes about 60% of the light" );
+
+    int  nOut = 0;
+    FLT  anOrigin[ 3 ], anDirection[ 3 ];
+
+    for ( int nRay = 0; nRay < 400; nRay++ )
+    {
+        FLT nWeight = 0.0;
+
+        if ( oGhosts.RayFor( 0.3, 0.2, 1.5, ( nRay % 20 + 0.5 ) / 20.0, ( nRay / 20 + 0.5 ) / 20.0, anOrigin, anDirection,
+                             CLens::CHANNEL_ALL, &nWeight ) && nWeight > 0.0 )
+            nOut++;
+    }
+    Check( nOut > 100, "most camera rays still get out with ghosts traced" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"ghosts\": 0.2 }" ),
+                 BAD_FILE, "ghosts need a coating" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"coating\": \"gold\" }" ),
+                 BAD_FILE, "unknown coating \"gold\"" );
+}
+
 static void LensElementsChecks( void )
 {
     const char *strObject = "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"scale\": 1, \"rays\": 5 }";
@@ -8472,6 +8656,213 @@ static void PbrChecks( void )
     ExpectError( BallIn( "[0, 0, 0]", "[ { \"type\": \"pbr\", \"ior\": 0.5 } ]" ), BAD_FILE, "ior must be between 1 and 5" );
 }
 
+    // Instances (Instance.h): copies of a mesh that share its geometry.
+static void InstanceChecks( void )
+{
+    const char *strTet = "\"doubleSided\": true, \"vertices\": [[-1, 0, -1], [1, 0, -1], [0, 0, 1], [0, 1.5, 0]], "
+                         "\"faces\": [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]]";
+    std::string strScene = Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+        ( std::string( "\"prototypes\": [ { \"type\": \"mesh\", \"name\": \"tet\", " ) + strTet + " } ], "
+          "\"objects\": [ { \"type\": \"instance\", \"of\": \"tet\", \"position\": [0, 0, 0] }, "
+          "{ \"type\": \"instance\", \"of\": \"tet\", \"scale\": 2, \"rotation\": [10, 90, -20], \"position\": [5, 1, 3] }, "
+          "{ \"type\": \"instance\", \"of\": \"tet\", \"position\": [-4, 0, 0], "
+          "\"materials\": [ { \"type\": \"glow\", \"color\": [1, 1, 1], \"samples\": 2 } ] } ]" ).c_str() );
+    CScene      oScene;
+
+    Check( oScene.FromJson( strScene ) == 0, "a scene with prototypes and instances loads" );
+    if ( oScene.GetObjectCount() != 3 || oScene.GetPrototypeCount() != 1 )
+    {
+        Check( false, "the instances are objects and the mesh a prototype" );
+        return;
+    }
+
+    CMesh      *pTet = dynamic_cast<CMesh *>( oScene.GetPrototypeAt( 0 ) );
+    CInstance  *pSame = dynamic_cast<CInstance *>( oScene.GetObjectAt( 0 ) );
+    CInstance  *pPlaced = dynamic_cast<CInstance *>( oScene.GetObjectAt( 1 ) );
+    CInstance  *pGlowing = dynamic_cast<CInstance *>( oScene.GetObjectAt( 2 ) );
+
+    Check( pTet && pSame && pPlaced && pGlowing && pSame->GetGeometry() == pTet->GetGeometry() &&
+           pPlaced->GetGeometry() == pTet->GetGeometry(), "every instance draws the prototype's own geometry" );
+    if ( ! pTet || ! pSame || ! pPlaced || ! pGlowing )
+        return;
+
+        // A mesh built where the placed copy is: its vertices placed by hand.
+    CMesh::SPlace            oPlace = CMesh::SPlace::Make( 2.0, CVector( 10, 90, -20 ), CVector( 5, 1, 3 ) );
+    std::vector<CVector>     aoPlaced;
+    std::vector<int>         anFaces = { 0, 2, 1, 0, 1, 3, 1, 2, 3, 2, 0, 3 };
+    CMesh                    oByHand;
+
+    for ( const CVector &oVertex : pTet->GetVertices() )
+        aoPlaced.push_back( oPlace.Point( oVertex ) );
+    Check( oByHand.SetGeometry( aoPlaced, anFaces, FALSE, TRUE ) == TRUE, "a mesh at the copy's place builds" );
+
+    CVector oMin, oMax, oHandMin, oHandMax;
+
+    Check( pPlaced->GetBounds( oMin, oMax ) && oByHand.GetBounds( oHandMin, oHandMax ) &&
+           oMin.GetX() <= oHandMin.GetX() + 1e-6 && oMax.GetY() >= oHandMax.GetY() - 1e-6 &&
+           oMin.GetZ() <= oHandMin.GetZ() + 1e-6 && oMax.GetX() >= oHandMax.GetX() - 1e-6, "a placed copy's bounds hold it" );
+
+        // Rays from all round hit the copy where they hit the mesh built
+        // there, and the tree finds what testing every face does.
+    int  nHits = 0;
+    bool bSame = true;
+    bool bEach = true;
+
+    for ( int nRay = 0; nRay < 400; nRay++ )
+    {
+        double  dA = nRay * 0.7, dB = nRay * 1.3;
+        CVector oFrom( 5 + 9 * cos( dA ) * cos( dB ), 1 + 9 * sin( dB ), 3 + 9 * sin( dA ) * cos( dB ) );
+        CVector oAim( 5 + 0.8 * sin( nRay * 2.1 ), 2 + 0.8 * cos( nRay * 1.7 ), 3 + 0.8 * sin( nRay * 0.9 ) );
+        CVector oDirection( oAim - oFrom );
+        CVector oUnit( oDirection * ( 1.0 / oDirection.Magnitude() ) );
+        CRay    oCopyRay = RayFrom( oFrom.GetX(), oFrom.GetY(), oFrom.GetZ(), oUnit.GetX(), oUnit.GetY(), oUnit.GetZ() );
+        CRay    oHandRay = oCopyRay, oEachRay = oCopyRay;
+        CVector oCopyHit, oHandHit, oEachHit;
+        BOOL    bCopy = pPlaced->Intersect( oCopyRay, oCopyHit );
+        BOOL    bHand = oByHand.Intersect( oHandRay, oHandHit );
+        BOOL    bEachHit = pPlaced->IntersectEachFace( oEachRay, oEachHit );
+
+        if ( bCopy )
+            nHits++;
+        if ( bCopy != bHand || ( bCopy && ( ABS( oCopyRay.GetT() - oHandRay.GetT() ) > 1e-9 ||
+                                            ( oCopyHit - oHandHit ).Magnitude() > 1e-9 ) ) )
+        {
+            if ( bSame )
+                fprintf( stderr, "ray %d: copy %d t %.17g, by hand %d t %.17g\n", nRay, (int)bCopy, oCopyRay.GetT(), (int)bHand, oHandRay.GetT() );
+            bSame = false;
+        }
+        if ( bCopy != bEachHit || ( bCopy && oCopyRay.GetT() != oEachRay.GetT() ) )
+            bEach = false;
+    }
+    Check( nHits > 100 && bSame, "a placed copy is hit where a mesh built there is" );
+    Check( bEach, "a copy's tree finds what testing every face finds" );
+
+        // A ray leaving one of the copy's faces skips only that face; the
+        // copy's stand-ins are its own, not the prototype's.
+    CRay    oIn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
+    CVector oHit;
+    BOOL    bFlip;
+
+    if ( pPlaced->Intersect( oIn, oHit ) )
+    {
+        CObjects *pFace = pPlaced->HitPart( bFlip );
+        CRay      oOn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
+
+        Check( pFace->MeshFaceOf( pPlaced ) >= 0 && pFace->MeshFaceOf( pTet ) == -1, "a copy's face stands for a face of the copy" );
+        Check( pPlaced->Intersect( oOn, oHit, pFace ) == TRUE && oOn.GetT() > oIn.GetT(), "a ray leaving a copy's face goes on to its far side" );
+    }
+    else
+        Check( false, "a ray through the placed copy hits it" );
+
+        // An identity copy shades exactly as its mesh.
+    CRay    oA = RayFrom( 0.1, 0.4, -10.0, 0.0, 0.0, 1.0 ), oB = oA;
+    CVector oHitA, oHitB;
+
+    Check( pSame->Intersect( oA, oHitA ) && pTet->Intersect( oB, oHitB ) && oA.GetT() == oB.GetT() &&
+           oHitA.GetX() == oHitB.GetX() && oHitA.GetY() == oHitB.GetY() && oHitA.GetZ() == oHitB.GetZ(),
+           "a copy that isn't moved is hit exactly where its mesh is" );
+
+        // Materials: the prototype's unless the copy has its own.
+    Check( pSame->GlowSamples() == 0 && pGlowing->GlowSamples() == 2 && pGlowing->HasOwnMaterials() && ! pSame->HasOwnMaterials(),
+           "a copy wears its own materials when it has them" );
+    Check( oScene.GetGlowing().size() == 1, "only the glowing copy lights the scene" );
+
+        // It saves and reads back the same.
+    std::string strSaved = oScene.ToJson();
+    CScene      oAgain;
+
+    Check( strSaved.find( "\"prototypes\"" ) != std::string::npos && oAgain.FromJson( strSaved ) == 0 && oAgain.ToJson() == strSaved,
+           "prototypes and instances save and read back the same" );
+
+        // Removing the mesh leaves its copies drawing nothing.
+    CScene oEdit;
+
+    Check( oEdit.FromJson( Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                                    ( std::string( "\"objects\": [ { \"type\": \"mesh\", \"name\": \"tet\", " ) + strTet + " }, "
+                                      "{ \"type\": \"instance\", \"of\": \"tet\", \"position\": [3, 0, 0] } ]" ).c_str() ) ) == 0,
+           "an instance can copy a mesh among the objects" );
+    Check( oEdit.EditPart( "objects/0", "", "", "" ) == 0 && oEdit.GetObjectCount() == 1 &&
+           dynamic_cast<CMesh *>( oEdit.GetObjectAt( 0 ) )->GetGeometry() == NULL, "a copy whose mesh is removed draws nothing" );
+
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"rock\"" ),
+                 BAD_FILE, "objects[0]: an instance's \"of\" names \"rock\", which is no mesh in the scene's objects or prototypes" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"a\", \"scale\": 0" ),
+                 BAD_FILE, "\"scale\" must be more than 0" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          "\"type\": \"instance\", \"of\": \"a\", \"bump\": { \"mode\": \"height\", \"texture\": \"checker\" }" ),
+                 BAD_FILE, "an instance's \"bump\" goes with \"materials\" of its own" );
+    ExpectError( Minimal( "\"objects\": [", "\"prototypes\": [ { \"type\": \"instance\", \"of\": \"x\" } ], \"objects\": [" ),
+                 BAD_FILE, "prototypes[0]: a prototype can't be an instance" );
+}
+
+    // Large files carried beside a copy of a scene (RayJson::SDataSet).
+static void SideDataChecks( const char *strScenes )
+{
+    std::vector<unsigned char>  anSmall( 100, 7 ), anLarge( 50000 );
+    RayJson::SDataSet           oData;
+    IASLib::CObjectNode         oNode;
+
+    for ( size_t nIndex = 0; nIndex < anLarge.size(); nIndex++ )
+        anLarge[ nIndex ] = (unsigned char)( ( nIndex * 31 ) ^ ( nIndex >> 7 ) );
+    {
+        RayJson::CEmbedData     oEmbed;
+        RayJson::CDataCollector oCollect( oData );
+
+        RayJson::PutBinary( oNode, "small", anSmall );
+        RayJson::PutBinary( oNode, "large", anLarge );
+    }
+
+    std::vector<unsigned char> anRead;
+
+    Check( oData.size() == 1 && oNode.get( "large" )->textString().compare( 0, 9, "ray-data:" ) == 0,
+           "a large file goes beside the JSON, named by its key; a small one stays in it" );
+    Check( RayJson::BinaryValue( *oNode.get( "small" ), anRead ) && anRead == anSmall, "the small file reads back from the JSON" );
+    Check( ! RayJson::BinaryValue( *oNode.get( "large" ), anRead ), "a key with no data source can't be read" );
+    {
+        RayJson::CDataSource oSource( oData );
+
+        Check( RayJson::BinaryValue( *oNode.get( "large" ), anRead ) && anRead == anLarge, "the large file reads back from the data set" );
+    }
+
+        // A whole scene: Benchy's model goes beside it, and the copy reads
+        // back the same.
+    RayJson::CBaseDirectory oBase( strScenes );
+    CScene                  oBenchy;
+
+    Check( oBenchy.Load( ( std::string( strScenes ) + "/benchy_test.ray" ).c_str() ) == 0, "Benchy loads" );
+
+    std::string strInline = oBenchy.ToJson( TRUE );
+    std::string strText;
+    RayJson::SDataSet oScene;
+
+    {
+        RayJson::CDataCollector oCollect( oScene );
+
+        strText = oBenchy.ToJson( TRUE );
+    }
+    Check( oScene.size() == 1 && oScene.begin()->second->size() > 10000000 && strText.size() < 100000 && strInline.size() > 10000000,
+           "the model travels beside a task's copy, not in its JSON" );
+
+    CScene oCopy;
+    {
+        RayJson::CDataSource oSource( oScene );
+
+        Check( oCopy.FromJson( strText ) == 0 && oCopy.ToJson( TRUE ) == strInline, "the copy read with its data is the scene" );
+    }
+
+        // Over the wire the model goes as a data message ahead of the scene.
+    RayWire::CEncoder   oEncoder( RAY_WIRE_MASTER_ID );
+    RayWire::CDecoder   oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID );
+    RayJson::SDataSet   oSent, oReceived;
+    std::string         strPacket = oEncoder.Scene( oBenchy, oSent );
+    CScene              oEngine;
+
+    for ( const auto &oFile : oSent )
+        oReceived[ RayJson::DataKey( *oFile.second ) ] = oFile.second;
+    Check( oSent.size() == 1 && strPacket.size() < 100000 && oDecoder.Scene( strPacket, oEngine, oReceived ) &&
+           oEngine.ToJson( TRUE ) == strInline, "an engine reads the scene with the files sent beside it" );
+}
+
 static void GltfMaterialChecks( const char *strScenes )
 {
     std::string             strModels = std::string( strScenes ) + "/models/";
@@ -8599,6 +8990,7 @@ int main( int argc, char **argv )
         PatchFileChecks( argv[ 2 ] );
         ImageFormatChecks( argv[ 2 ] );
         GltfMaterialChecks( argv[ 2 ] );
+        SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
@@ -8621,6 +9013,7 @@ int main( int argc, char **argv )
         DispersionChecks();
         SpectralChecks();
         LeanMeshChecks();
+        InstanceChecks();
         ClampChecks();
         IndirectChecks();
         LightSamplingChecks();
@@ -8639,6 +9032,8 @@ int main( int argc, char **argv )
         ApolloChecks();
         ShowcaseChecks();
         LensElementsChecks();
+        IrisChecks();
+        AsphereChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();
