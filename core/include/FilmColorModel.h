@@ -65,6 +65,8 @@ class CFilmColorModel : public CColorModel
         FLT                 m_nIso;             // 0: the stock's
         FLT                 m_nShutter;         // seconds
         FLT                 m_nFStop;
+        BOOL                m_bLensStop;        // expose at the camera lens's working stop ("fStop": "lens")
+        FLT                 m_nWorkingStop;     // that stop, set by the camera
         FLT                 m_nWidth;           // the image's width on the film, in mm
         FLT                 m_nGrain;           // scale on the stock's grain
         FLT                 m_nSpread;          // scale on the stock's irradiation and halation
@@ -96,6 +98,11 @@ class CFilmColorModel : public CColorModel
         const SStock           &GetStock( void ) const { return *m_pStock; }
         void                    SetExposure( FLT nShutter, FLT nFStop ) { m_nShutter = nShutter; m_nFStop = nFStop; }
         void                    SetWidth( FLT nMillimeters ) { m_nWidth = nMillimeters; }
+            /// Exposed at the lens's working stop (the T-stop times the
+            /// bellows factor), which the camera sets, not a stop of its own.
+        BOOL                    UsesLensStop( void ) const { return m_bLensStop; }
+        void                    SetLensStop( BOOL bLensStop ) { m_bLensStop = bLensStop; }
+        void                    SetWorkingStop( FLT nStop ) { m_nWorkingStop = nStop; }
 
             /// A layer's density at exposure nExposure (its characteristic curve).
         FLT                     Density( int nLayer, FLT nExposure ) const;

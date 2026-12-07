@@ -43,6 +43,28 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.4 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.4) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.4/CHANGELOG.md)
+
+Camera bodies and movements. A lens can move as on a view camera: its front raised, shifted, tilted and swung, its back tilted and swung, its bellows drawn out past infinity focus, onto film that can be curved. Seven historic bodies join the Hasselblads, among them the Mitchell BNC cut back for Barry Lyndon's Planar f/0.7 and the Giroux daguerreotype camera, whose pictures are mirror images. Film can be exposed at the lens's working stop, its T-stop times the bellows factor. No existing image changed. No torture render: sample scenes and a cross-section of the view camera.
+
+<img src="../images/historic/movements-tilt.jpg" width="720" alt="Scheimpflug">
+
+**Scheimpflug.** A 4 x 5 view camera over a tabletop of balls, the Protar 200 mm at f/7.5: square to the film only the middle balls are sharp; with the front tilted 18.5 degrees forward the plane of focus lies along the table and every ball is sharp.
+
+<img src="../images/historic/movements-rise.jpg" width="720" alt="Rising front">
+
+**Rising front.** An 8 m tower 13 m off: aimed up at it, its sides lean in; held level with the front raised 38 mm, the whole tower is in frame and upright.
+
+<img src="../images/historic/daguerreotype.jpg" width="360" alt="A mirror image (camera and lens only)">
+
+**A mirror image (camera and lens only).** The Giroux daguerreotype camera of 1839, the Chevalier lens on a whole plate: a daguerreotype is seen from the side the light fell on, so the sign reads backward. Camera and lens only: the monochrome, blue-sensitive plate comes with the emulsions in 0.29.6.
+
+<img src="../images/historic/cutaways-view-camera.jpg" width="720" alt="The tilt in cross-section">
+
+**The tilt in cross-section.** The Protar focused at 1.9 m with fans from the table 1.1, 1.85 and 4 m off: square to the film only the middle fan meets the film in a point; tilted forward, all three do.
+
 ### alpha 0.29.3 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.3) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.3/CHANGELOG.md)
@@ -857,7 +879,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.4–0.29.8 | More historic optics: camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
+| alpha 0.29.5–0.29.8 | More historic optics: spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8) | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

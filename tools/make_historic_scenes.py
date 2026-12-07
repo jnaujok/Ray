@@ -101,8 +101,106 @@ def flare_scene(name, lens, size, grid, sensor=36.0, squeeze=1.0):
     }
 
 
+def checker_material(colors, size, ambient=0.03):
+    return [{"type": "ambient", "influence": 1.0, "color": [ambient, ambient, ambient]},
+            {"type": "diffuse", "influence": 0.8, "color": [1.0, 1.0, 1.0],
+             "texture": {"type": "checker", "colors": colors, "size": size, "solid": True}}]
+
+
+def ball_material(size):
+    return [{"type": "ambient", "influence": 1.0, "color": [0.04, 0.03, 0.03]},
+            {"type": "diffuse", "influence": 0.85, "color": [1.0, 1.0, 1.0],
+             "texture": {"type": "checker", "colors": [[0.8, 0.12, 0.1], [0.92, 0.9, 0.85]], "size": size, "solid": True}},
+            {"type": "specular", "influence": 0.2, "color": [1.0, 1.0, 1.0], "power": 40.0}]
+
+
+def body_scene(name, size, grid, camera, objects, lights, background):
+    width, height = size
+    camera = dict({"up": [0.0, 1.0, 0.0], "verticalAngle": 30.0, "horizontalAngle": 36.0,
+                   "aspectRatio": round(width / height, 6),
+                   "sampler": {"type": "stratified", "grid": grid, "seed": 0}, "colorModel": "srgb"}, **camera)
+    return {
+        "format": "Ray scene",
+        "version": 3,
+        "settings": {"imageWidth": width, "imageHeight": height, "imageFile": name + ".out", "colorDepth": 8,
+                     "maximumDepth": 4, "depthThreshold": 0.01},
+        "background": background,
+        "camera": camera,
+        "objects": objects,
+        "lights": lights,
+    }
+
+
+def tilt_scene(name, size, grid, tilt):
+    """A 4 x 5 view camera 0.6 m over a checkered table, looking down 18
+    degrees at balls from 0.75 to 6 m, the Protar 200 mm all but wide open;
+    a forward tilt of the front standard lays the plane of focus along the
+    table (Scheimpflug), so near and far balls are sharp at once
+    (2026-alpha-0.29.4)."""
+    balls = []
+    for i, z in enumerate([0.75, 1.0, 1.35, 1.8, 2.4, 3.2, 4.3, 6.0]):
+        x = 0.1575 if i % 2 else -0.1575
+        balls.append({"type": "sphere", "center": [x, 0.06, z], "radius": 0.06, "materials": ball_material(0.025)})
+    ground = {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
+              "materials": checker_material([[0.15, 0.15, 0.17], [0.85, 0.83, 0.78]], 0.1)}
+    lens = {"fNumber": 7.5}
+    if tilt:
+        lens["movements"] = {"tilt": tilt}
+    camera = {"position": [0.0, 0.6, 0.0], "lookAt": [0.0, 0.0, 1.8466], "body": "view-4x5", "lens": lens}
+    return body_scene(name, size, grid, camera, [ground] + balls,
+                      [{"type": "point", "position": [-3.0, 8.0, 2.0], "color": [0.9, 0.88, 0.82]},
+                       {"type": "point", "position": [3.0, 4.0, -2.0], "color": [0.25, 0.27, 0.32]}],
+                      [0.55, 0.65, 0.8])
+
+
+def rise_scene(name, size, grid, rise, aim_up=False):
+    """A tower 8 m tall and 13 m off, from a 4 x 5 view camera held level at
+    1.5 m with its front standard raised 38 mm: the whole tower in frame and
+    its sides upright. Aimed up at it instead (aim_up), with no rise, its
+    sides lean in (2026-alpha-0.29.4)."""
+    ground = {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
+              "materials": checker_material([[0.25, 0.3, 0.22], [0.4, 0.45, 0.33]], 1.0)}
+    walls = [[0.82, 0.78, 0.7], [0.3, 0.32, 0.38]]
+    objects = [ground,
+               {"type": "box", "center": [0.0, 4.0, 13.0], "size": [2.4, 8.0, 2.4], "color": [0.5, 0.5, 0.5],
+                "materials": checker_material(walls, 0.4, 0.05)},
+               {"type": "box", "center": [-3.2, 1.6, 15.0], "size": [2.6, 3.2, 3.0], "color": [0.5, 0.5, 0.5],
+                "materials": checker_material([[0.7, 0.55, 0.45], [0.35, 0.25, 0.22]], 0.4, 0.05)},
+               {"type": "box", "center": [3.4, 2.4, 16.0], "size": [2.8, 4.8, 3.0], "color": [0.5, 0.5, 0.5],
+                "materials": checker_material([[0.75, 0.75, 0.78], [0.3, 0.3, 0.34]], 0.4, 0.05)}]
+    lens = {"fNumber": 22.0, "focusDistance": 13.0}
+    if rise:
+        lens["movements"] = {"rise": rise}
+    camera = {"position": [0.0, 1.5, 0.0], "lookAt": [0.0, 4.0 if aim_up else 1.5, 13.0], "body": "view-4x5", "lens": lens}
+    return body_scene(name, size, grid, camera, objects,
+                      [{"type": "point", "position": [-20.0, 30.0, -10.0], "color": [0.95, 0.92, 0.85]},
+                       {"type": "point", "position": [15.0, 10.0, -5.0], "color": [0.25, 0.28, 0.35]}],
+                      [0.5, 0.65, 0.85])
+
+
+def daguerreotype_scene(name, size, grid):
+    """The Giroux daguerreotype camera of 1839, its Chevalier landscape lens
+    on a whole plate: a direct positive, so the picture is seen mirrored, the
+    sign behind the still life reading backward (2026-alpha-0.29.4)."""
+    ground = {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
+              "materials": checker_material([[0.3, 0.25, 0.2], [0.45, 0.38, 0.3]], 0.25)}
+    sign = {"type": "text", "string": "Giroux 1839", "font": "fonts/Lato-Bold.ttf", "size": 0.32, "depth": 0.06,
+            "align": "center", "position": [0.0, 0.75, 4.2], "color": [0.5, 0.5, 0.5],
+            "materials": [{"type": "ambient", "influence": 1.0, "color": [0.08, 0.06, 0.03]},
+                          {"type": "diffuse", "influence": 0.85, "color": [0.9, 0.75, 0.4]}]}
+    objects = [ground, sign,
+               {"type": "sphere", "center": [-0.35, 0.2, 3.0], "radius": 0.2, "materials": ball_material(0.08)},
+               {"type": "box", "center": [0.4, 0.25, 3.3], "size": [0.4, 0.5, 0.4], "color": [0.5, 0.5, 0.5],
+                "materials": checker_material([[0.2, 0.3, 0.6], [0.85, 0.85, 0.8]], 0.1, 0.05)}]
+    camera = {"position": [0.0, 1.0, 0.0], "lookAt": [0.0, 0.55, 3.6], "body": "giroux-daguerreotype", "lens": {}}
+    return body_scene(name, size, grid, camera, objects,
+                      [{"type": "point", "position": [-2.0, 4.0, 0.5], "color": [0.95, 0.92, 0.85]},
+                       {"type": "point", "position": [3.0, 2.0, 0.0], "color": [0.2, 0.22, 0.28]}],
+                      [0.35, 0.33, 0.3])
+
+
 def main():
-    args = [a for a in sys.argv[1:]]
+    args = [a for a in sys.argv[1:] if a not in ("--coated", "--compare")]
     size = (240, 160)
     grid = 5
     if "--size" in args:
@@ -152,6 +250,22 @@ def main():
         path = os.path.join(scenes, name + ".ray")
         with open(path, "w", newline="\n") as f:
             json.dump(flare_scene(name, lens, size, grid * 2), f, indent=4)
+            f.write("\n")
+        print(path)
+    # Camera bodies and movements (2026-alpha-0.29.4): a 4 x 5 view camera's
+    # front tilt and rise, and the Giroux daguerreotype camera. --compare also
+    # writes the same shots without the movements, for the gallery.
+    height = size[1]
+    bodies = [("tilt_test", tilt_scene("tilt_test", (height * 5 // 4, height), grid, 18.5)),
+              ("rise_test", rise_scene("rise_test", (height * 4 // 5, height), grid, 38.0)),
+              ("daguerreotype_test", daguerreotype_scene("daguerreotype_test", (height * 17 // 13, height), grid))]
+    if "--compare" in sys.argv:
+        bodies += [("tilt_none", tilt_scene("tilt_none", (height * 5 // 4, height), grid, 0.0)),
+                   ("rise_aimed", rise_scene("rise_aimed", (height * 4 // 5, height), grid, 0.0, True))]
+    for name, data in bodies:
+        path = os.path.join(scenes, name + ".ray")
+        with open(path, "w", newline="\n") as f:
+            json.dump(data, f, indent=4)
             f.write("\n")
         print(path)
 

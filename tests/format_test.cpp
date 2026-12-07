@@ -6512,6 +6512,160 @@ static void AnamorphicChecks( void )
                  BAD_FILE, "a cylinder must be curved" );
 }
 
+    // Where two rays from one film point, through the top and bottom of the
+    // pupil, cross in the y-z plane (in front of the lens): the object point
+    // that film point is focused on.
+static BOOL FocusedPoint( const CLens &oLens, FLT nScreenY, FLT &nY, FLT &nZ )
+{
+    FLT anOriginA[ 3 ], anDirectionA[ 3 ], anOriginB[ 3 ], anDirectionB[ 3 ];
+
+    if ( ! oLens.RayFor( 0.0, nScreenY, 1.25, 0.5, 0.3, anOriginA, anDirectionA ) ||
+         ! oLens.RayFor( 0.0, nScreenY, 1.25, 0.5, 0.7, anOriginB, anDirectionB ) )
+        return FALSE;
+
+        // a + s da = b + t db, in y and z.
+    FLT nDet = ( anDirectionA[ 1 ] * -anDirectionB[ 2 ] ) - ( anDirectionA[ 2 ] * -anDirectionB[ 1 ] );
+
+    if ( ABS( nDet ) < 1e-15 )
+        return FALSE;
+
+    FLT nDY = anOriginB[ 1 ] - anOriginA[ 1 ];
+    FLT nDZ = anOriginB[ 2 ] - anOriginA[ 2 ];
+    FLT nS = ( ( nDY * -anDirectionB[ 2 ] ) - ( nDZ * -anDirectionB[ 1 ] ) ) / nDet;
+
+    nY = anOriginA[ 1 ] + ( nS * anDirectionA[ 1 ] );
+    nZ = anOriginA[ 2 ] + ( nS * anDirectionA[ 2 ] );
+    return TRUE;
+}
+
+static void MovementChecks( void )
+{
+    std::string strError;
+    FLT         anOrigin[ 3 ], anDirection[ 3 ];
+
+        // Rise: the lens raised over the film looks up, by the rise over
+        // the image distance, without turning (the frame's middle ray from
+        // the pupil's middle).
+    CLens       oRise;
+    CLens::SMovements oUp;
+
+    oUp.nRise = 20.0;
+    Check( oRise.SetPrescription( "zeiss-protar-200mm" ), "the Protar is built in" );
+    oRise.SetSensorWidth( 120.0 );
+    oRise.SetFocusDistance( 1e6 );
+    oRise.SetMovements( oUp );
+    Check( oRise.Prepare( 5.0, strError ) && oRise.RayFor( 0.0, 0.0, 1.25, 0.5, 0.5, anOrigin, anDirection ) &&
+           anDirection[ 2 ] < 0.0 && ABS( ( anDirection[ 1 ] / -anDirection[ 2 ] ) - ( 20.0 / 200.0 ) ) < 0.01 &&
+           ABS( anDirection[ 0 ] ) < 1e-9, "a raised lens looks up by the rise over the focal length" );
+
+        // Front tilt (Scheimpflug): square to the film, the top and bottom
+        // of the frame are focused as far off as its middle; tilted forward,
+        // the plane of focus leans away, farther at the top of the frame.
+    CLens       oTilt;
+    CLens::SMovements oForward;
+    FLT         nTopY, nTopZ, nMiddleY, nMiddleZ, nBottomY, nBottomZ;
+
+    oTilt.SetPrescription( "zeiss-protar-200mm" );
+    oTilt.SetSensorWidth( 120.0 );
+    oTilt.SetFocusDistance( 2.0 );
+    Check( oTilt.Prepare( 5.0, strError ) && FocusedPoint( oTilt, 0.6, nTopY, nTopZ ) && FocusedPoint( oTilt, 0.0, nMiddleY, nMiddleZ ) &&
+           FocusedPoint( oTilt, -0.6, nBottomY, nBottomZ ) && ABS( nTopZ - nBottomZ ) < 0.02 * ABS( nMiddleZ ),
+           "square to the film, the plane of focus is square to the axis" );
+    oForward.nTilt = 10.0;
+    oTilt.SetMovements( oForward );
+    Check( oTilt.Prepare( 5.0, strError ) && FocusedPoint( oTilt, 0.6, nTopY, nTopZ ) && FocusedPoint( oTilt, 0.0, nMiddleY, nMiddleZ ) &&
+           FocusedPoint( oTilt, -0.6, nBottomY, nBottomZ ) && nTopZ < nMiddleZ && nMiddleZ < nBottomZ && nTopY > nBottomY,
+           "a forward tilt leans the plane of focus away toward the top of the frame" );
+    for ( int nRay = 0; nRay < 100; nRay++ )
+    {
+        FLT nWeight = 0.0;
+
+        if ( ! oTilt.RayFor( 0.9, 0.7, 1.25, ( nRay % 10 + 0.5 ) / 10.0, ( nRay / 10 + 0.5 ) / 10.0, anOrigin, anDirection,
+                             CLens::CHANNEL_ALL, &nWeight ) || ! ( nWeight > 0.0 ) )
+        {
+            Check( FALSE, "rays from a tilted lens's corner get through its pupil" );
+            break;
+        }
+    }
+
+        // Bellows: extension past infinity focus, and its factor (1:1 at an
+        // extension of the focal length, so twice the f-number to expose by).
+    CLens oBellows;
+
+    oBellows.SetPrescription( "zeiss-protar-200mm" );
+    oBellows.SetSensorWidth( 120.0 );
+    oBellows.SetFNumber( 11.0 );
+    oBellows.SetExtension( 200.0 );
+    Check( oBellows.Prepare( 5.0, strError ) && ABS( oBellows.GetBellowsFactor() - 2.0 ) < 0.01 &&
+           ABS( oBellows.GetWorkingStop() - 22.0 ) < 0.2 && oBellows.GetFocusedAt() == 0.0,
+           "a bellows drawn out a focal length doubles the working stop" );
+
+        // Curved film: needs a radius wider than the film.
+    CLens oCurved;
+
+    oCurved.SetPrescription( "petzval-portrait" );
+    oCurved.SetSensorWidth( 108.0 );
+    oCurved.SetFilmRadius( 50.0 );
+    Check( ! oCurved.Prepare( 5.0, strError ) && strError.find( "radius" ) != std::string::npos, "curved film tighter than the film is refused" );
+    oCurved.SetFilmRadius( 400.0 );
+    Check( oCurved.Prepare( 5.0, strError ) && oCurved.RayFor( 0.8, 0.5, 1.33, 0.5, 0.5, anOrigin, anDirection ), "curved film traces" );
+
+        // Saved and read back.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"prescription\": \"zeiss-protar-200mm\", \"sensorWidth\": 120, \"extension\": 30, "
+                          "\"filmRadius\": 900, \"movements\": { \"rise\": 12, \"tilt\": 6, \"backSwing\": -4 } }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"rise\": 12.0" ) != std::string::npos && oScene.ToJson().find( "\"backSwing\": -4.0" ) != std::string::npos &&
+           oScene.ToJson().find( "\"extension\": 30.0" ) != std::string::npos && oScene.ToJson().find( "\"filmRadius\": 900.0" ) != std::string::npos,
+           "movements, extension and curved film save and read back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"zeiss-protar-200mm\", "
+                          "\"movements\": { \"tilt\": 50 } }" ),
+                 BAD_FILE, "from -45 to 45 degrees" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"zeiss-protar-200mm\", "
+                          "\"extension\": 10, \"focusDistance\": 3 }" ),
+                 BAD_FILE, "not both" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"zeiss-protar-200mm\", "
+                          "\"movements\": { \"lift\": 3 } }" ),
+                 BAD_FILE, "lift" );
+
+        // Bodies: the Planar f/0.7 doesn't clear a stock BNC's shutter, but
+        // does the one cut back for Barry Lyndon.
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"mitchell-bnc\", "
+                          "\"lens\": { \"prescription\": \"planar-50mm-f0.7\" }" ),
+                 BAD_FILE, "the body needs 10.0 mm behind the lens" );
+
+    CScene oLyndon;
+
+    Check( oLyndon.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"mitchell-bnc-lyndon\"" ) ) == 0 &&
+           oLyndon.ToJson().find( "\"clearance\": 2.5" ) != std::string::npos, "the Planar f/0.7 fits the Barry Lyndon BNC" );
+
+        // A daguerreotype is a mirror image: the Giroux camera flips the
+        // picture left to right.
+    CScene  oPlain, oMirror;
+    CVector oOrigin, oLeft, oRight;
+
+    Check( oMirror.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"giroux-daguerreotype\"" ) ) == 0 &&
+           oMirror.GetCamera().IsMirrored() && oMirror.ToJson().find( "\"mirror\": true" ) != std::string::npos,
+           "the Giroux camera makes a mirror image" );
+    Check( oPlain.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"mirror\": false" ) ) == 0 &&
+           oMirror.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"mirror\": true" ) ) == 0, "mirror reads" );
+    oPlain.GetCamera().PrimaryRay( -0.5, 0.2, 1.5, 0.25, 0.4, oOrigin, oLeft );
+    oMirror.GetCamera().PrimaryRay( 0.5, 0.2, 1.5, 0.75, 0.4, oOrigin, oRight );
+    Check( ( oLeft - oRight ).Magnitude() < 1e-12, "a mirrored camera sees the right of the frame on the left" );
+
+        // Film exposed at the lens's working stop.
+    CScene oFilm;
+
+    Check( oFilm.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"fStop\": \"lens\" }, "
+                                    "\"lens\": { \"prescription\": \"zeiss-protar-200mm\", \"fNumber\": 16 }" ) ) == 0 &&
+           oFilm.ToJson().find( "\"fStop\": \"lens\"" ) != std::string::npos, "film exposed at the lens's stop saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"fStop\": \"lens\" }" ),
+                 BAD_FILE, "needs a lens" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"fStop\": \"wide\" }" ),
+                 BAD_FILE, "fStop must be a number or \"lens\"" );
+}
+
 static void AsphereChecks( void )
 {
         // A conic of k = 0 and no terms is the sphere; k = -1 the parabola.
@@ -9110,6 +9264,7 @@ int main( int argc, char **argv )
         IrisChecks();
         AsphereChecks();
         AnamorphicChecks();
+        MovementChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

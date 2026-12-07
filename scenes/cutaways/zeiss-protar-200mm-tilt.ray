@@ -1,0 +1,162 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 960,
+        "imageHeight": 540,
+        "imageFile": "zeiss-protar-200mm.out",
+        "colorDepth": 8,
+        "maximumDepth": 12,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.035,
+        0.04,
+        0.055
+    ],
+    "camera": {
+        "position": [
+            2.172226931767813,
+            0.4,
+            -20.606080645909667
+        ],
+        "lookAt": [
+            2.172226931767813,
+            0.0,
+            0.0
+        ],
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
+        "verticalAngle": 22.5,
+        "horizontalAngle": 40.0,
+        "aspectRatio": 1.777778,
+        "sampler": {
+            "type": "stratified",
+            "grid": 3,
+            "seed": 0
+        },
+        "colorModel": "srgb"
+    },
+    "objects": [
+        {
+            "type": "lensElements",
+            "prescription": "zeiss-protar-200mm",
+            "scale": 0.03189810890193489,
+            "position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "rotation": [
+                180.0,
+                -90.0,
+                0.0
+            ],
+            "cutaway": true,
+            "barrel": false,
+            "fans": true,
+            "rays": 7,
+            "fields": [
+                0.0
+            ],
+            "tubeRadius": 0.877795,
+            "fanOpacity": 0.5,
+            "film": true,
+            "sensorWidth": 120.0,
+            "focusDistance": 1941.6,
+            "objectPoints": [
+                [
+                    230.713,
+                    -1231.573
+                ],
+                [
+                    0.0,
+                    -1941.631
+                ],
+                [
+                    -665.44,
+                    -3989.635
+                ]
+            ],
+            "lead": 120.0,
+            "tilt": -18.5
+        },
+        {
+            "type": "plane",
+            "position": [
+                0.0,
+                0.0,
+                9.739896849196448
+            ],
+            "normal": [
+                0.0,
+                0.0,
+                -1.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.05,
+                                0.055,
+                                0.07
+                            ],
+                            [
+                                0.1,
+                                0.11,
+                                0.14
+                            ]
+                        ],
+                        "size": 1.0,
+                        "solid": false
+                    }
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [
+                -3.827773068232187,
+                9.0,
+                -14.0
+            ],
+            "color": [
+                0.85,
+                0.85,
+                0.9
+            ]
+        },
+        {
+            "type": "point",
+            "position": [
+                11.172226931767813,
+                -4.0,
+                -10.0
+            ],
+            "color": [
+                0.4,
+                0.4,
+                0.48
+            ]
+        }
+    ]
+}

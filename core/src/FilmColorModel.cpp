@@ -72,6 +72,8 @@ CFilmColorModel::CFilmColorModel( void ) :
     m_nIso( 0.0 ),
     m_nShutter( 1.0 / 250.0 ),
     m_nFStop( 11.0 ),
+    m_bLensStop( FALSE ),
+    m_nWorkingStop( 11.0 ),
     m_nWidth( 55.0 ),
     m_nGrain( 1.0 ),
     m_nSpread( 1.0 ),
@@ -100,7 +102,9 @@ FLT CFilmColorModel::ExposureFactor( void ) const
 {
     FLT nIso = ( m_nIso > 0.0 ) ? m_nIso : m_pStock->nIso;
 
-    return 256.0 * m_nShutter * nIso / ( m_nFStop * m_nFStop );
+    FLT nStop = m_bLensStop ? m_nWorkingStop : m_nFStop;
+
+    return 256.0 * m_nShutter * nIso / ( nStop * nStop );
 }
 
 void CFilmColorModel::LayerExposures( const CColor &oColor, FLT anExposure[ 3 ] ) const
@@ -349,7 +353,10 @@ void CFilmColorModel::ToJson( IASLib::CObjectNode &oNode ) const
     if ( m_nIso > 0.0 )
         RayJson::PutNumber( oNode, "iso", m_nIso );
     RayJson::PutNumber( oNode, "shutter", m_nShutter );
-    RayJson::PutNumber( oNode, "fStop", m_nFStop );
+    if ( m_bLensStop )
+        oNode.put( "fStop", "lens" );
+    else
+        RayJson::PutNumber( oNode, "fStop", m_nFStop );
     RayJson::PutNumber( oNode, "width", m_nWidth );
     if ( m_nGrain != 1.0 )
         RayJson::PutNumber( oNode, "grain", m_nGrain );
@@ -370,14 +377,35 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     FLT         nGrain = m_nGrain;
     FLT         nSpread = m_nSpread;
     int         nSeed = m_nSeed;
+    BOOL        bLensStop = m_bLensStop;
 
     if ( ! oNode.isObject() )
         return TRUE;
+
+        // "fStop": "lens" exposes at the camera lens's working stop.
+    const IASLib::CJsonNode *pStop = oNode.get( "fStop" );
+
+    if ( pStop && pStop->isTextual() )
+    {
+        std::string strStop;
+
+        if ( ! RayJson::GetString( oNode, "fStop", strStop, TRUE ) )
+            return FALSE;
+        if ( strStop != "lens" )
+        {
+            RayJson::CWhere oWhere( "fStop" );
+
+            return RayJson::Fail( "fStop must be a number or \"lens\" (the camera lens's working stop)" );
+        }
+        bLensStop = TRUE;
+    }
+    else if ( pStop )
+        bLensStop = FALSE;
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
          ! RayJson::GetString( oNode, "stock", strStock, FALSE ) ||
          ! RayJson::GetNumber( oNode, "iso", nIso, FALSE ) ||
          ! RayJson::GetNumber( oNode, "shutter", nShutter, FALSE ) ||
-         ! RayJson::GetNumber( oNode, "fStop", nFStop, FALSE ) ||
+         ( ! bLensStop && ! RayJson::GetNumber( oNode, "fStop", nFStop, FALSE ) ) ||
          ! RayJson::GetNumber( oNode, "width", nWidth, FALSE ) ||
          ! RayJson::GetNumber( oNode, "grain", nGrain, FALSE ) ||
          ! RayJson::GetNumber( oNode, "spread", nSpread, FALSE ) ||
@@ -404,6 +432,7 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     m_nIso = nIso;
     m_nShutter = nShutter;
     m_nFStop = nFStop;
+    m_bLensStop = bLensStop;
     m_nWidth = nWidth;
     m_nGrain = nGrain;
     m_nSpread = nSpread;

@@ -796,6 +796,14 @@ CLens::CLens( void ) :
     m_nCoating( COATING_NONE ),
     m_nGhosts( 0.0 ),
     m_nTransmission( 1.0 ),
+    m_bExtension( FALSE ),
+    m_nExtension( 0.0 ),
+    m_nFilmRadius( 0.0 ),
+    m_bMoved( FALSE ),
+    m_nPivotZ( 0.0 ),
+    m_nFilmSpread( 0.0 ),
+    m_nBellows( 1.0 ),
+    m_nImageCircle( 0.0 ),
     m_nFocalLength( 0.0 ),
     m_nWideOpen( 0.0 ),
     m_nStopRadius( 0.0 ),
@@ -805,6 +813,8 @@ CLens::CLens( void ) :
     m_bPrepared( FALSE ),
     m_nPupilReach( 0.0 )
 {
+    for ( int nIndex = 0; nIndex < 9; nIndex++ )
+        m_anFrontTurn[ nIndex ] = m_anBackTurn[ nIndex ] = ( nIndex % 4 == 0 ) ? 1.0 : 0.0;
 }
 
 BOOL CLens::SetPrescription( const char *strName )
@@ -1590,15 +1600,37 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
     else
         m_nStopRadius = nFullStop;
 
-        // Focus: put the sensor where the focus distance is imaged.
-    m_nFocusedAt = ( m_nFocusDistance > 0.0 ) ? m_nFocusDistance : nDefaultFocus;
-    if ( ! ( m_nFocusedAt > 0.0 ) || ! ImageZ( -m_nFocusedAt * m_nMillimetersPerUnit, FALSE, m_nSensorZ ) ||
-         ! ( m_nSensorZ > m_anVertexZ.back() ) )
+        // Focus: put the sensor where the focus distance is imaged, or the
+        // bellows' extension past where infinity is.
+    if ( m_bExtension )
     {
-        snprintf( achBuffer, sizeof( achBuffer ), "the lens can't focus at %g scene units (%g mm)",
-                  (double)m_nFocusedAt, (double)( m_nFocusedAt * m_nMillimetersPerUnit ) );
-        strError = achBuffer;
-        return FALSE;
+        FLT nInfinityZ;
+
+        if ( m_bAnamorphic )
+        {
+            strError = "an anamorphic lens focuses with its attachment, not by bellows extension";
+            return FALSE;
+        }
+        if ( ! ImageZ( 0.0, TRUE, nInfinityZ ) || ! ( nInfinityZ + m_nExtension > m_anVertexZ.back() ) )
+        {
+            snprintf( achBuffer, sizeof( achBuffer ), "the lens can't put the film %g mm past infinity focus", (double)m_nExtension );
+            strError = achBuffer;
+            return FALSE;
+        }
+        m_nSensorZ = nInfinityZ + m_nExtension;
+        m_nFocusedAt = 0.0;
+    }
+    else
+    {
+        m_nFocusedAt = ( m_nFocusDistance > 0.0 ) ? m_nFocusDistance : nDefaultFocus;
+        if ( ! ( m_nFocusedAt > 0.0 ) || ! ImageZ( -m_nFocusedAt * m_nMillimetersPerUnit, FALSE, m_nSensorZ ) ||
+             ! ( m_nSensorZ > m_anVertexZ.back() ) )
+        {
+            snprintf( achBuffer, sizeof( achBuffer ), "the lens can't focus at %g scene units (%g mm)",
+                      (double)m_nFocusedAt, (double)( m_nFocusedAt * m_nMillimetersPerUnit ) );
+            strError = achBuffer;
+            return FALSE;
+        }
     }
 
         // An anamorphic lens: its attachment's focus ring brings the x-z
@@ -1664,6 +1696,49 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         m_nSqueeze = PlaneFocalLength( 1 ) / nAcross;
     }
 
+        // The bellows factor: how much farther the film is from the rear
+        // principal plane than the focal length.
+    m_nBellows = 1.0;
+    {
+        FLT nInfinityZ;
+
+        if ( m_nFocalLength > 0.0 && ImageZ( 0.0, TRUE, nInfinityZ ) )
+            m_nBellows = ( m_nSensorZ - ( nInfinityZ - m_nFocalLength ) ) / m_nFocalLength;
+    }
+
+        // Movements: each standard's turn, the lens turning round its stop.
+    m_bMoved = m_oMovements.Any();
+    m_nFilmSpread = 0.0;
+    m_nPivotZ = m_anVertexZ[ AimIndex() ];
+    for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
+    {
+        if ( m_aoSurfaces[ nIndex ].bStop )
+        {
+            m_nPivotZ = m_anVertexZ[ nIndex ];
+            break;
+        }
+    }
+    {
+        auto Turn = [ ]( FLT nAboutX, FLT nAboutY, FLT anTurn[ 9 ] )
+        {
+                // Turned round y (by nAboutY) after round x (by nAboutX), in
+                // radians.
+            FLT nCosX = COS( nAboutX ), nSinX = SIN( nAboutX );
+            FLT nCosY = COS( nAboutY ), nSinY = SIN( nAboutY );
+
+            anTurn[ 0 ] = nCosY;  anTurn[ 1 ] = nSinY * nSinX; anTurn[ 2 ] = nSinY * nCosX;
+            anTurn[ 3 ] = 0.0;    anTurn[ 4 ] = nCosX;         anTurn[ 5 ] = -nSinX;
+            anTurn[ 6 ] = -nSinY; anTurn[ 7 ] = nCosY * nSinX; anTurn[ 8 ] = nCosY * nCosX;
+        };
+        FLT nDegree = PI / 180.0;
+
+            // A forward tilt turns the lens's axis down, a swing turns it
+            // right; a back tilt takes the film's top away from the lens, a
+            // back swing its right side.
+        Turn( -m_oMovements.nTilt * nDegree, -m_oMovements.nSwing * nDegree, m_anFrontTurn );
+        Turn( m_oMovements.nBackTilt * nDegree, -m_oMovements.nBackSwing * nDegree, m_anBackTurn );
+    }
+
         // Exposure: the share of rays from the sensor's center to the rear
         // element that get through.
     {
@@ -1702,6 +1777,29 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         // taken from the scene file if it brought ones for it, else worked
         // out.
     m_nPupilReach = ( m_nSensorWidth / 2.0 ) * ( m_bAnamorphic ? PUPIL_CELL_REACH : PUPIL_REACH );
+    if ( m_bMoved )
+    {
+            // A moved lens sees the film off its axis: far enough out to
+            // cover it, and points of tilted film off the film plane.
+        FLT nDegree = PI / 180.0;
+        FLT nFront = ( ABS( m_oMovements.nTilt ) + ABS( m_oMovements.nSwing ) ) * nDegree;
+        FLT nAll = nFront + ( ( ABS( m_oMovements.nBackTilt ) + ABS( m_oMovements.nBackSwing ) ) * nDegree );
+
+        if ( nFront > 1.2 || nAll > 1.2 )
+        {
+            strError = "the movements turn the lens or the film too far (tilts and swings together under about 70 degrees)";
+            return FALSE;
+        }
+        m_nPupilReach += SQRT( ( m_oMovements.nRise * m_oMovements.nRise ) + ( m_oMovements.nShift * m_oMovements.nShift ) ) +
+                         ( ABS( m_nSensorZ - m_nPivotZ ) * SIN( nFront ) );
+        m_nFilmSpread = m_nPupilReach * SIN( nAll ) + ( ABS( m_nSensorZ - m_nPivotZ ) * ( 1.0 - COS( nFront ) ) );
+    }
+    if ( m_nFilmRadius != 0.0 && ABS( m_nFilmRadius ) <= m_nPupilReach )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "curved film needs a radius over %.1f mm (wider than the film)", (double)m_nPupilReach );
+        strError = achBuffer;
+        return FALSE;
+    }
 
     std::string strKey = TablesKey();
 
@@ -1714,6 +1812,22 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         m_strTablesKey = strKey;
     }
     m_pLoadedTables.reset();
+        // The image circle: where the share of light reaching the film
+        // falls to nothing.
+    m_nImageCircle = 0.0;
+    if ( ! m_bAnamorphic && m_pTables )
+    {
+        const std::vector<FLT> &anPass = m_pTables->anPass[ IsChromatic() ? CHANNEL_GREEN : CHANNEL_ALL ];
+
+        for ( size_t nKnot = 1; nKnot < anPass.size(); nKnot++ )
+        {
+            if ( anPass[ nKnot ] <= 0.0 )
+            {
+                m_nImageCircle = 2.0 * ( (FLT)nKnot / PUPIL_RINGS ) * m_nPupilReach;
+                break;
+            }
+        }
+    }
         // The reflecting surfaces, for ghosts, and the T-stop's transmission.
     m_anReflecting.clear();
     m_nTransmission = 1.0;
@@ -1738,7 +1852,7 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
     int                 anChannels[ 3 ] = { CHANNEL_ALL, CHANNEL_ALL, CHANNEL_ALL };
     int                 nChannels = 1;
     std::vector<FLT>    anPassed;       // x, y of each grid point that got through
-    std::vector<FLT>    anFrom;         // x, y of each sensor point traced from
+    std::vector<FLT>    anFrom;         // x, y, z of each film point traced from
 
         // Points across the ring (on the +x axis), or across the cell.
     if ( m_bAnamorphic )
@@ -1751,8 +1865,12 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
         {
             for ( int nAcross = 0; nAcross < 3; nAcross++ )
             {
-                anFrom.push_back( ( nColumn + ( nAcross / 2.0 ) ) * nSide );
-                anFrom.push_back( ( nRow + ( nUp / 2.0 ) ) * nSide );
+                FLT nAtX = ( nColumn + ( nAcross / 2.0 ) ) * nSide;
+                FLT nAtY = ( nRow + ( nUp / 2.0 ) ) * nSide;
+
+                anFrom.push_back( nAtX );
+                anFrom.push_back( nAtY );
+                anFrom.push_back( m_nSensorZ - FilmSag( SQRT( ( nAtX * nAtX ) + ( nAtY * nAtY ) ) ) );
             }
         }
     }
@@ -1760,8 +1878,28 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
     {
         for ( int nRadius = 0; nRadius < PUPIL_RADII; nRadius++ )
         {
-            anFrom.push_back( ( ( nRing + ( (FLT)nRadius / ( PUPIL_RADII - 1 ) ) ) / PUPIL_RINGS ) * m_nPupilReach );
+            FLT nAt = ( ( nRing + ( (FLT)nRadius / ( PUPIL_RADII - 1 ) ) ) / PUPIL_RINGS ) * m_nPupilReach;
+
+            anFrom.push_back( nAt );
             anFrom.push_back( 0.0 );
+            anFrom.push_back( m_nSensorZ - FilmSag( nAt ) );
+        }
+    }
+
+        // Tilted film, or film the moved lens sees aslant, strays off the
+        // film plane: from points as far before and behind it too.
+    if ( m_nFilmSpread > 0.0 )
+    {
+        size_t nPoints = anFrom.size();
+
+        for ( size_t nAt = 0; nAt < nPoints; nAt += 3 )
+        {
+            for ( int nSide = -1; nSide <= 1; nSide += 2 )
+            {
+                anFrom.push_back( anFrom[ nAt ] );
+                anFrom.push_back( anFrom[ nAt + 1 ] );
+                anFrom.push_back( anFrom[ nAt + 2 ] + ( nSide * m_nFilmSpread ) );
+            }
         }
     }
 
@@ -1790,15 +1928,16 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
                     continue;
 
                     // From points across the ring, in any channel.
-                for ( size_t nFrom = 0; ! bPassed && nFrom < anFrom.size(); nFrom += 2 )
+                for ( size_t nFrom = 0; ! bPassed && nFrom < anFrom.size(); nFrom += 3 )
                 {
                     FLT nSensorX = anFrom[ nFrom ];
                     FLT nSensorY = anFrom[ nFrom + 1 ];
+                    FLT nSensorZ = anFrom[ nFrom + 2 ];
 
                     for ( int nChannel = 0; ! bPassed && nChannel < nChannels; nChannel++ )
                     {
-                        FLT anOrigin[ 3 ] = { nSensorX, nSensorY, m_nSensorZ };
-                        FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
+                        FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
+                        FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
 
                         Normalize( anDirection );
                         bPassed = Trace( anOrigin, anDirection, FALSE, m_nStopRadius, anChannels[ nChannel ] );
@@ -2042,6 +2181,14 @@ std::string CLens::TablesKey( void ) const
     PutBigEndian( anBytes, (double)m_nSensorZ );
     PutBigEndian( anBytes, (double)m_nSensorWidth );
     PutBigEndian( anBytes, IsChromatic() ? 1.0 : 0.0 );
+    if ( m_bMoved )
+    {
+        PutBigEndian( anBytes, 700.0 );
+        PutBigEndian( anBytes, (double)m_nPupilReach );
+        PutBigEndian( anBytes, (double)m_nFilmSpread );
+    }
+    if ( m_nFilmRadius != 0.0 )
+        PutBigEndian( anBytes, 800.0 + (double)m_nFilmRadius );
 
     for ( size_t nIndex = 0; nIndex < anBytes.size(); nIndex++ )
     {
@@ -2118,6 +2265,9 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
         nSensorY = ( (FLT)( nKnot / ( PUPIL_CELLS + 1 ) ) / PUPIL_CELLS ) * m_nPupilReach;
     }
     int nPassed = 0;
+        // Curved film's place there (tilted film strays a little either
+        // side, and takes the flat film's share).
+    FLT nSensorZ = ( m_nFilmRadius != 0.0 ) ? m_nSensorZ - FilmSag( SQRT( ( nSensorX * nSensorX ) + ( nSensorY * nSensorY ) ) ) : m_nSensorZ;
 
         // The same grid the exposure is measured on, so at the center this
         // is exactly the share the exposure makes up for.
@@ -2131,8 +2281,8 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
             if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
                 continue;
 
-            FLT anOrigin[ 3 ] = { nSensorX, nSensorY, m_nSensorZ };
-            FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
+            FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
+            FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
 
             Normalize( anDirection );
             nTried++;
@@ -2141,6 +2291,48 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
         }
     }
     return nTried ? (FLT)nPassed / (FLT)nTried : 0.0;
+}
+
+FLT CLens::FilmSag( FLT nRadius ) const
+{
+    if ( m_nFilmRadius == 0.0 )
+        return 0.0;
+
+    FLT nR = ABS( m_nFilmRadius );
+    FLT nSag = nR - SQRT( ( nR * nR ) - ( nRadius * nRadius ) );
+
+    return ( m_nFilmRadius > 0.0 ) ? nSag : -nSag;
+}
+
+void CLens::FilmPoint( FLT nX, FLT nY, FLT anPoint[ 3 ] ) const
+{
+    FLT nZ = ( m_nFilmRadius != 0.0 ) ? -FilmSag( SQRT( ( nX * nX ) + ( nY * nY ) ) ) : 0.0;
+
+    if ( ! m_bMoved )
+    {
+        anPoint[ 0 ] = nX;
+        anPoint[ 1 ] = nY;
+        anPoint[ 2 ] = ( m_nFilmRadius != 0.0 ) ? m_nSensorZ + nZ : m_nSensorZ;
+        return;
+    }
+
+        // On the back, turned round the film's center; then seen from the
+        // lens, which is raised, shifted and turned round its stop.
+    FLT anBody[ 3 ];
+
+    for ( int nRow = 0; nRow < 3; nRow++ )
+        anBody[ nRow ] = ( m_anBackTurn[ nRow * 3 ] * nX ) + ( m_anBackTurn[ ( nRow * 3 ) + 1 ] * nY ) + ( m_anBackTurn[ ( nRow * 3 ) + 2 ] * nZ );
+    anBody[ 0 ] -= m_oMovements.nShift;
+    anBody[ 1 ] -= m_oMovements.nRise;
+    anBody[ 2 ] += m_nSensorZ - m_nPivotZ;
+    for ( int nRow = 0; nRow < 3; nRow++ )
+        anPoint[ nRow ] = ( m_anFrontTurn[ nRow ] * anBody[ 0 ] ) + ( m_anFrontTurn[ 3 + nRow ] * anBody[ 1 ] ) + ( m_anFrontTurn[ 6 + nRow ] * anBody[ 2 ] );
+    anPoint[ 2 ] += m_nPivotZ;
+}
+
+FLT CLens::GetWorkingStop( void ) const
+{
+    return ( GetFNumber() / SQRT( m_nTransmission ) ) * m_nBellows;
 }
 
 BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
@@ -2155,6 +2347,35 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
         // An anamorphic lens squeezes the picture across: each pixel is as
         // much taller than wide on the sensor, so it comes out unsqueezed.
     FLT nHalfHeight = nHalfWidth * m_nSqueeze / nAspect;
+    FLT anFilm[ 3 ];
+
+        // The image lands upside down and mirrored on the film.
+    FilmPoint( -nScreenX * nHalfWidth, -nScreenY * nHalfHeight, anFilm );
+    if ( ! RayFrom( anFilm, nLensU, nLensV, anOrigin, anDirection, nChannel, pnWeight ) )
+        return FALSE;
+    if ( m_bMoved )
+    {
+            // From the lens's frame back to the camera's.
+        FLT anAt[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] - m_nPivotZ };
+        FLT anWay[ 3 ] = { anDirection[ 0 ], anDirection[ 1 ], anDirection[ 2 ] };
+
+        for ( int nRow = 0; nRow < 3; nRow++ )
+        {
+            anOrigin[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anAt[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anAt[ 1 ] ) +
+                               ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anAt[ 2 ] );
+            anDirection[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anWay[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anWay[ 1 ] ) +
+                                  ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anWay[ 2 ] );
+        }
+        anOrigin[ 0 ] += m_oMovements.nShift;
+        anOrigin[ 1 ] += m_oMovements.nRise;
+        anOrigin[ 2 ] += m_nPivotZ;
+    }
+    return TRUE;
+}
+
+BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
+                     int nChannel, FLT *pnWeight ) const
+{
     FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
     FLT nShare = 1.0;           // what an ordinary ray counts for: all, unless some are ghosts
 
@@ -2189,9 +2410,9 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
 
             RetryPoint( nLensU, nLensV, 102, nAimU, nAimV );
             ConcentricDisc( nAimU, nAimV, nX, nY );
-            anOrigin[ 0 ] = -nScreenX * nHalfWidth;
-            anOrigin[ 1 ] = -nScreenY * nHalfHeight;
-            anOrigin[ 2 ] = m_nSensorZ;
+            anOrigin[ 0 ] = anFilm[ 0 ];
+            anOrigin[ 1 ] = anFilm[ 1 ];
+            anOrigin[ 2 ] = anFilm[ 2 ];
             anDirection[ 0 ] = ( nX * nRear ) - anOrigin[ 0 ];
             anDirection[ 1 ] = ( nY * nRear ) - anOrigin[ 1 ];
             anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
@@ -2208,10 +2429,9 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
     FLT nX = 0.0;
     FLT nY = 0.0;
 
-        // The image lands upside down and mirrored on the sensor.
-    anOrigin[ 0 ] = -nScreenX * nHalfWidth;
-    anOrigin[ 1 ] = -nScreenY * nHalfHeight;
-    anOrigin[ 2 ] = m_nSensorZ;
+    anOrigin[ 0 ] = anFilm[ 0 ];
+    anOrigin[ 1 ] = anFilm[ 1 ];
+    anOrigin[ 2 ] = anFilm[ 2 ];
 
     FLT nFromCenter = SQRT( ( anOrigin[ 0 ] * anOrigin[ 0 ] ) + ( anOrigin[ 1 ] * anOrigin[ 1 ] ) );
     int nRing = ( m_nPupilReach > 0.0 ) ? (int)( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) : PUPIL_RINGS;
@@ -2362,6 +2582,34 @@ std::string CLens::Describe( void ) const
 
     std::string strDescription = achBuffer;
 
+    if ( m_bExtension )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; bellows %g mm past infinity focus", (double)m_nExtension );
+        strDescription += achBuffer;
+    }
+    if ( m_nBellows > 1.0005 )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; bellows factor %.2f (%.1f stops)", (double)m_nBellows,
+                  (double)( 2.0 * log2( (double)m_nBellows ) ) );
+        strDescription += achBuffer;
+    }
+    if ( m_oMovements.Any() )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; movements: rise %g mm, shift %g mm, tilt %g, swing %g, back tilt %g, back swing %g",
+                  (double)m_oMovements.nRise, (double)m_oMovements.nShift, (double)m_oMovements.nTilt, (double)m_oMovements.nSwing,
+                  (double)m_oMovements.nBackTilt, (double)m_oMovements.nBackSwing );
+        strDescription += achBuffer;
+    }
+    if ( m_nFilmRadius != 0.0 )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; film curved to a %g mm radius", (double)m_nFilmRadius );
+        strDescription += achBuffer;
+    }
+    if ( m_nImageCircle > 0.0 )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; image circle %.0f mm", (double)m_nImageCircle );
+        strDescription += achBuffer;
+    }
     if ( ! m_strAttachment.empty() )
     {
         snprintf( achBuffer, sizeof( achBuffer ), "; behind a %s attachment", m_strAttachment.c_str() );
@@ -2442,6 +2690,27 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
         RayJson::PutNumber( oNode, "fNumber", m_nFNumber );
     if ( m_nFocusDistance > 0.0 )
         RayJson::PutNumber( oNode, "focusDistance", m_nFocusDistance );
+    if ( m_bExtension )
+        RayJson::PutNumber( oNode, "extension", m_nExtension );
+    if ( m_oMovements.Any() )
+    {
+        IASLib::CObjectNode *pMovements = oNode.putObject( "movements" );
+
+        if ( m_oMovements.nRise != 0.0 )
+            RayJson::PutNumber( *pMovements, "rise", m_oMovements.nRise );
+        if ( m_oMovements.nShift != 0.0 )
+            RayJson::PutNumber( *pMovements, "shift", m_oMovements.nShift );
+        if ( m_oMovements.nTilt != 0.0 )
+            RayJson::PutNumber( *pMovements, "tilt", m_oMovements.nTilt );
+        if ( m_oMovements.nSwing != 0.0 )
+            RayJson::PutNumber( *pMovements, "swing", m_oMovements.nSwing );
+        if ( m_oMovements.nBackTilt != 0.0 )
+            RayJson::PutNumber( *pMovements, "backTilt", m_oMovements.nBackTilt );
+        if ( m_oMovements.nBackSwing != 0.0 )
+            RayJson::PutNumber( *pMovements, "backSwing", m_oMovements.nBackSwing );
+    }
+    if ( m_nFilmRadius != 0.0 )
+        RayJson::PutNumber( oNode, "filmRadius", m_nFilmRadius );
     if ( m_nCoating != COATING_NONE )
         oNode.put( "coating", CoatingName( m_nCoating ) );
     if ( m_nGhosts > 0.0 )
@@ -2475,7 +2744,8 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
 {
     static const char *const astrFields[] = { "prescription", "surfaces", "fNumber", "focusDistance", "sensorWidth",
                                               "millimetersPerUnit", "seed", "chromatic", "exitPupil", "blades", "bladeRounding",
-                                              "bladeRotation", "coating", "ghosts", "attachment", "attachmentGap", NULL };
+                                              "bladeRotation", "coating", "ghosts", "attachment", "attachmentGap", "movements",
+                                              "extension", "filmRadius", NULL };
     static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", "conic", "aspheric",
                                                "cylinder", NULL };
     std::string             strPrescription;
@@ -2577,6 +2847,51 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
         return RayJson::Fail( "sensorWidth must be positive" );
     if ( ! ( m_nMillimetersPerUnit > 0.0 ) )
         return RayJson::Fail( "millimetersPerUnit must be positive" );
+
+        // Movements, bellows extension and curved film.
+    {
+        const IASLib::CJsonNode *pMovements = oNode.get( "movements" );
+
+        m_oMovements = SMovements();
+        if ( pMovements )
+        {
+            static const char *const astrMovements[] = { "rise", "shift", "tilt", "swing", "backTilt", "backSwing", NULL };
+            RayJson::CWhere oWhere( "movements" );
+
+            if ( ! pMovements->isObject() )
+                return RayJson::Fail( "must be an object of rise, shift, tilt, swing, backTilt and backSwing" );
+            if ( ! RayJson::OnlyFields( *pMovements, astrMovements ) ||
+                 ! RayJson::GetNumber( *pMovements, "rise", m_oMovements.nRise, FALSE ) ||
+                 ! RayJson::GetNumber( *pMovements, "shift", m_oMovements.nShift, FALSE ) ||
+                 ! RayJson::GetNumber( *pMovements, "tilt", m_oMovements.nTilt, FALSE ) ||
+                 ! RayJson::GetNumber( *pMovements, "swing", m_oMovements.nSwing, FALSE ) ||
+                 ! RayJson::GetNumber( *pMovements, "backTilt", m_oMovements.nBackTilt, FALSE ) ||
+                 ! RayJson::GetNumber( *pMovements, "backSwing", m_oMovements.nBackSwing, FALSE ) )
+                return FALSE;
+
+            const FLT anAngles[] = { m_oMovements.nTilt, m_oMovements.nSwing, m_oMovements.nBackTilt, m_oMovements.nBackSwing };
+
+            for ( FLT nAngle : anAngles )
+            {
+                if ( ! ( ABS( nAngle ) <= 45.0 ) )
+                    return RayJson::Fail( "tilts and swings must be from -45 to 45 degrees" );
+            }
+            if ( ! isfinite( (double)m_oMovements.nRise ) || ! isfinite( (double)m_oMovements.nShift ) )
+                return RayJson::Fail( "rise and shift must be numbers of mm" );
+        }
+        m_bExtension = ( oNode.get( "extension" ) != NULL ) ? TRUE : FALSE;
+        m_nExtension = 0.0;
+        m_nFilmRadius = 0.0;
+        if ( ! RayJson::GetNumber( oNode, "extension", m_nExtension, FALSE ) ||
+             ! RayJson::GetNumber( oNode, "filmRadius", m_nFilmRadius, FALSE ) )
+            return FALSE;
+        if ( m_bExtension && m_nFocusDistance > 0.0 )
+            return RayJson::Fail( "give a lens either a focusDistance or a bellows extension, not both" );
+        if ( m_bExtension && ! ( m_nExtension >= 0.0 ) )
+            return RayJson::Fail( "extension (mm of bellows past infinity focus) can't be negative" );
+        if ( ! isfinite( (double)m_nFilmRadius ) )
+            return RayJson::Fail( "filmRadius must be a number of mm (0: flat)" );
+    }
 
     const IASLib::CJsonNode *pSurfaces = oNode.get( "surfaces" );
 

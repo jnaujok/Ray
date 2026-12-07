@@ -191,6 +191,22 @@ class CLens
             int                 nFocusSurface;
         };
 
+            // A view camera's movements (see m_oMovements).
+        struct SMovements
+        {
+            FLT                 nRise = 0.0;
+            FLT                 nShift = 0.0;
+            FLT                 nTilt = 0.0;
+            FLT                 nSwing = 0.0;
+            FLT                 nBackTilt = 0.0;
+            FLT                 nBackSwing = 0.0;
+            BOOL                Any( void ) const
+            {
+                return ( nRise != 0.0 || nShift != 0.0 || nTilt != 0.0 || nSwing != 0.0 ||
+                         nBackTilt != 0.0 || nBackSwing != 0.0 ) ? TRUE : FALSE;
+            }
+        };
+
     protected:
         std::string             m_strPrescription;  // the built-in lens's name, or empty
         std::vector<SSurface>   m_aoPrime;          // the lens's own surfaces
@@ -224,6 +240,27 @@ class CLens
             // together at the d line (the T-stop is f / sqrt of it).
         std::vector<int>        m_anReflecting;
         FLT                     m_nTransmission;
+            // Movements, as on a view camera: the front standard (the lens)
+            // raised and shifted (mm), tilted forward and swung right
+            // (degrees), and the back (the film) tilted and swung (degrees);
+            // the bellows drawn out a set distance past infinity focus (mm,
+            // with m_bExtension), and film curved toward the lens (its
+            // radius, mm; 0 flat).
+        SMovements              m_oMovements;
+        BOOL                    m_bExtension;
+        FLT                     m_nExtension;
+        FLT                     m_nFilmRadius;
+            // Worked out by Prepare from them: whether the film or lens is
+            // moved off the plain layout, each standard's turn (row by row),
+            // the point the lens turns round, how far film points stray
+            // from the film plane along the axis, and the bellows factor.
+        BOOL                    m_bMoved;
+        FLT                     m_anFrontTurn[ 9 ];
+        FLT                     m_anBackTurn[ 9 ];
+        FLT                     m_nPivotZ;
+        FLT                     m_nFilmSpread;
+        FLT                     m_nBellows;
+        FLT                     m_nImageCircle;     // mm across where light stops reaching the film (0: past the tables' reach)
 
             // Worked out by Prepare().
         std::vector<FLT>        m_anVertexZ;        // each surface's place on the axis
@@ -296,6 +333,15 @@ class CLens
             // (bForward) or away from it: refracted, or with bReflect
             // reflected (a ghost). FALSE if it misses, is blocked or is
             // totally reflected inside the glass.
+            /// The film's point for a place on it (x, y in mm on the film,
+            /// before any movement) in the lens frame: curved, turned with
+            /// the back and placed against the moved lens.
+        void                    FilmPoint( FLT nX, FLT nY, FLT anPoint[ 3 ] ) const;
+            /// How far toward the lens curved film is at nRadius mm from its center.
+        FLT                     FilmSag( FLT nRadius ) const;
+            /// RayFor, from a point in the lens frame.
+        BOOL                    RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
+                                         int nChannel, FLT *pnWeight ) const;
         BOOL                    Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect,
                                       FLT nStopRadius, int nChannel, std::vector<FLT> *panPath = NULL ) const;
             // Traces a ghost from the sensor: out to surface nFirst, back off
@@ -350,6 +396,22 @@ class CLens
         void                    SetFocusDistance( FLT nDistance ) { m_nFocusDistance = nDistance; m_bPrepared = FALSE; }
         void                    SetSensorWidth( FLT nMillimeters ) { m_nSensorWidth = nMillimeters; m_bPrepared = FALSE; }
         FLT                     GetSensorWidth( void ) const { return m_nSensorWidth; }
+            /// Movements, bellows extension past infinity focus (mm; it takes
+            /// the place of the focus distance) and curved film (radius, mm).
+        void                    SetMovements( const SMovements &oMovements ) { m_oMovements = oMovements; m_bPrepared = FALSE; }
+        const SMovements       &GetMovements( void ) const { return m_oMovements; }
+        void                    SetExtension( FLT nMillimeters ) { m_bExtension = TRUE; m_nExtension = nMillimeters; m_bPrepared = FALSE; }
+        void                    SetFilmRadius( FLT nMillimeters ) { m_nFilmRadius = nMillimeters; m_bPrepared = FALSE; }
+        FLT                     GetFilmRadius( void ) const { return m_nFilmRadius; }
+            /// The bellows factor (image distance over focal length; after
+            /// Prepare), and the working stop exposure goes by: the T-stop
+            /// (the f-number over the root of the coatings' transmission)
+            /// times the bellows factor.
+        FLT                     GetBellowsFactor( void ) const { return m_nBellows; }
+        FLT                     GetWorkingStop( void ) const;
+            /// The image circle's diameter in mm, where light stops reaching
+            /// the film (0: wider than the tables reach; after Prepare).
+        FLT                     GetImageCircle( void ) const { return m_nImageCircle; }
             /// The iris: nBlades straight-edged blades (0 or fewer than 3: a
             /// round opening), their edges bowed by nRounding (0 to 1, 1 a
             /// circle) and the polygon turned by nRotation degrees. The

@@ -165,7 +165,12 @@ adds cloth (asked for on 2026-12-07).
   adapter, and the picture unsqueezed on output; see `CHANGELOG.md`)*. Cylindrical surfaces and exit-pupil tables over the whole sensor
   instead of rings; the Kowa 2× and front afocal attachments (the Planar 0.7's Kollmorgen
   adapter), desqueezed on output. *M to L.*
-- **0.29.4: camera bodies and movements.** Shift, rise and fall, tilt and swing at either standard
+- **0.29.4: camera bodies and movements** *(released 2026-12-07: front rise, shift, tilt and swing
+  and back tilt and swing, bellows extension and factor, curved film, the image circle, seven
+  historic bodies with the room their shutters need, mirror-image positives and lens-stop
+  exposure; the view-camera bodies use the large-format lenses already built in, with no new
+  prescriptions, and back rise and shift are left out as the same as the front's; see
+  `CHANGELOG.md`)*. Shift, rise and fall, tilt and swing at either standard
   (Scheimpflug), bellows extension, image-circle coverage, curved film; bodies with their formats
   and flange distances (the Mitchell BNC, modified for the Planar 0.7's rear element 4 mm from the
   film, Leica M3, view cameras, the Giroux daguerreotype camera, an image orthicon studio

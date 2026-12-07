@@ -88,6 +88,15 @@ class CLensElements : public CObjects
         std::string             m_strAttachment;    // an afocal attachment in front, or empty
         FLT                     m_nAttachmentGap;   // mm
         BOOL                    m_bSectionX;        // show the x-z section (lens x and y swapped)
+            // A view camera's front tilt (degrees forward, the lens turned
+            // round its stop; the film stays put), where the lens focuses
+            // (mm in front of it; 0: infinity), and points in front of the
+            // camera (y and z, mm, in the film's frame) fans are traced from
+            // instead of the fields.
+        FLT                     m_nTilt;
+        FLT                     m_nFocusDistance;
+        std::vector<FLT>        m_anObjectPoints;   // y, z of each
+        FLT                     m_nPivotZ;          // the stop, where the lens turns (set by Build)
 
             // The generated parts, in order: elements, stop, barrel, rays.
         std::vector<CObjects *> m_apParts;
@@ -104,6 +113,9 @@ class CLensElements : public CObjects
 
         void                    Clear( void );
         CVector                 ToScene( FLT nX, FLT nY, FLT nZ ) const;
+            /// The same for a point in the camera's frame, which the tilted
+            /// lens is turned in.
+        CVector                 BodyToScene( FLT nX, FLT nY, FLT nZ ) const;
             // Builds the parts' JSON from the settings, then the parts.
         BOOL                    Build( std::string &strError );
 
