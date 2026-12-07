@@ -2,6 +2,7 @@
 
 #include "Camera.h"
 #include "FilmColorModel.h"
+#include "TubeColorModel.h"
 #include "CenterSampler.h"
 #include "ClipColorModel.h"
 #include "SceneJson.h"
@@ -291,10 +292,10 @@ namespace
           "cooke-xv-312mm", 245.0, 32.0, FALSE, 0.0, FALSE },
         { "giroux-daguerreotype", "Giroux daguerreotype camera (1839): the Chevalier landscape lens on a whole plate, 216 mm "
           "across, a direct positive seen mirrored",
-          "chevalier-landscape", 216.0, 16.0, FALSE, 0.0, TRUE },
+          "chevalier-landscape", 216.0, 16.0, FALSE, 0.0, TRUE, "daguerreotype", 900.0 },
         { "image-orthicon", "Studio television camera with a 3-inch image orthicon (1950s): the 32 mm wide raster on its "
           "photocathode, with the Cooke Speed Panchro 50 mm",
-          "speed-panchro-50mm", 32.0, 5.6, FALSE, 0.0, FALSE },
+          "speed-panchro-50mm", 32.0, 5.6, FALSE, 0.0, FALSE, "image-orthicon", 0.0 },
     };
 }
 
@@ -368,10 +369,8 @@ void CCamera::CalcRotate( void )
             }
 
                 // Film exposed at the lens's working stop.
-            CFilmColorModel *pFilm = dynamic_cast<CFilmColorModel *>( m_pColorModel.get() );
-
-            if ( pFilm && pFilm->UsesLensStop() )
-                pFilm->SetWorkingStop( m_pLens->GetWorkingStop() );
+            if ( m_pColorModel && m_pColorModel->UsesLensStop() )
+                m_pColorModel->SetWorkingStop( m_pLens->GetWorkingStop() );
         }
     }
 }
@@ -582,11 +581,26 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
         SetColorModel( pColorModel );
     else if ( pBody )
     {
-        CFilmColorModel *pFilm = new CFilmColorModel;
+            // The body's own medium: a film stock or plate, or a camera tube.
+        CTubeColorModel oTube;
 
-        pFilm->SetWidth( pBody->nFormat );
-        pFilm->SetExposure( 1.0 / 250.0, pBody->nFStop );
-        SetColorModel( pFilm );
+        if ( pBody->strMedium && oTube.SetTube( pBody->strMedium ) )
+        {
+            CTubeColorModel *pTube = new CTubeColorModel( oTube );
+
+            pTube->SetExposure( pBody->nShutter, pBody->nFStop );
+            SetColorModel( pTube );
+        }
+        else
+        {
+            CFilmColorModel *pFilm = new CFilmColorModel;
+
+            if ( pBody->strMedium )
+                pFilm->SetStock( pBody->strMedium );
+            pFilm->SetWidth( pBody->nFormat );
+            pFilm->SetExposure( ( pBody->nShutter > 0.0 ) ? pBody->nShutter : 1.0 / 250.0, pBody->nFStop );
+            SetColorModel( pFilm );
+        }
     }
 
     const IASLib::CJsonNode *pLens = oNode.get( "lens" );
@@ -642,9 +656,7 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
             return RayJson::Fail( "a cross's lineWidth must be less than its size" );
     }
     {
-        CFilmColorModel *pFilm = dynamic_cast<CFilmColorModel *>( m_pColorModel.get() );
-
-        if ( pFilm && pFilm->UsesLensStop() && ! m_pLens )
+        if ( m_pColorModel && m_pColorModel->UsesLensStop() && ! m_pLens )
         {
             RayJson::CWhere oWhere( "colorModel" );
 

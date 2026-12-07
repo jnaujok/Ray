@@ -309,11 +309,12 @@ Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),
 Panchro uncoated, its ghosts traced) at 240×160, and `scenes/anamorphic_test.ray` (the Speed
 Panchro behind the 2× anamorphic, 2.39:1) and `scenes/kollmorgen_test.ray` (the Planar f/0.7 behind the Kollmorgen adapter); `scenes/tilt_test.ray`, `scenes/rise_test.ray` and
 `scenes/daguerreotype_test.ray` (a 4 × 5 view camera's front tilt and rise, and the Giroux
-daguerreotype camera's mirror image); `--size W H`
+daguerreotype camera's mirror image, on its blue-sensitive plate since 0.29.6); `--size W H`
 writes them larger, as the release renders were (the movement scenes take H as their height and
 keep their own shapes), `--coated` also writes `flare_coated.ray`, the
 same lens with a single coating, and `--compare` writes `tilt_none.ray` and `rise_aimed.ray`, the
-same shots without the movements (the second aimed up at the tower instead), for the gallery. It needs only Python 3:
+same shots without the movements (the second aimed up at the tower instead), and
+`daguerreotype_color.ray`, the daguerreotype in 0.29.4's full color, for the gallery. It needs only Python 3:
 
 ```sh
 tools/make_historic_scenes.py
@@ -333,6 +334,22 @@ lens through no filter and a green one (`spectral_*`). It needs only Python 3:
 
 ```sh
 tools/make_filter_scenes.py
+```
+
+## `make_emulsion_scenes.py`
+
+Writes the emulsion, camera-tube and sensor tests (2026-alpha-0.29.6): `scenes/emulsions_test.ray`
+(a still life in sunlight on orthochromatic Verichrome, printed in sepia), `scenes/tube_test.ray`
+(a 1950s studio through a 405-line image orthicon, 320×240) and `scenes/sensor_test.ray` (a night
+street through a CCD at ISO 800), at 240×160. `--size W H` writes them larger, and `--gallery`
+also writes the gallery's comparisons beside them: the still life in color and on the
+daguerreotype, a tintype, Verichrome, Super-XX and Kodachrome 25 (`emulsion_*`), Super-XX printed
+neutral and toned in sepia, selenium and cyanotype (`tone_*`), the studio through each tube on 525
+lines and the image orthicon on 405 (`tube_*`), and the street through a CCD and a CMOS sensor
+(`sensor_*`). It needs only Python 3:
+
+```sh
+tools/make_emulsion_scenes.py
 ```
 
 ## `publish_gallery_web.sh`

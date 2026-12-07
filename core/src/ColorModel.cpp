@@ -7,6 +7,8 @@
 #include "ReinhardColorModel.h"
 #include "HdrColorModel.h"
 #include "FilmColorModel.h"
+#include "TubeColorModel.h"
+#include "SensorColorModel.h"
 #include "Color.h"
 
 #include "SceneJson.h"
@@ -21,6 +23,8 @@ namespace
     CColorModel *CreateReinhard( void ) { return new CReinhardColorModel; }
     CColorModel *CreateHdr( void )      { return new CHdrColorModel; }
     CColorModel *CreateFilm( void )     { return new CFilmColorModel; }
+    CColorModel *CreateTube( void )     { return new CTubeColorModel; }
+    CColorModel *CreateSensor( void )   { return new CSensorColorModel; }
 
         // Every color model that can be chosen by name. The first is the default.
     const CColorModel::SType s_aoTypes[] =
@@ -32,8 +36,15 @@ namespace
                       "(settings: exposure, default 1; white, default none)",        CreateReinhard },
         { "hdr",      "high dynamic range: scale by exposure (default 1) and keep "
                       "every brightness for --hdr files; 8-bit files clip, then sRGB", CreateHdr },
-        { "film",     "photographic film: a Kodak stock's curve, grain and spread of light "
-                      "(settings: stock, iso, shutter, fStop, width, grain, spread, seed)", CreateFilm },
+        { "film",     "photographic film or plate: a stock's spectral sensitivity, curve, grain and spread of light "
+                      "(settings: stock, iso, shutter, fStop, width, grain, spread, seed, tone, development, "
+                      "reciprocity)", CreateFilm },
+        { "tube",     "a 1950s or 60s television camera tube on a monochrome screen: its sensitivity, curve, "
+                      "scan lines and bandwidth (settings: tube, lines, bandwidth, apertureCorrection, iso, shutter, "
+                      "fStop, noise, halo, seed)", CreateTube },
+        { "sensor",   "a digital camera's CCD or CMOS sensor behind a Bayer filter: noise, full well, blooming and "
+                      "demosaicing (settings: sensor, pattern, iso, shutter, fStop, fullWell, readNoise, blooming, "
+                      "seed)", CreateSensor },
     };
 }
 

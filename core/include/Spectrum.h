@@ -98,6 +98,29 @@ namespace RaySpectrum
         /// middle of one.
     const int   STEPS = 680;
     inline FLT  StepWavelength( int nStep ) { return SHORTEST + ( ( ( (FLT)nStep + 0.5 ) / (FLT)STEPS ) * ( LONGEST - SHORTEST ) ); }
+        // Spectral sensitivities of photographic emulsions and electronic
+        // pickups, relative (their peak about 1). A film layer or a tube is
+        // exposed by the scene's colors through SensitivityWeights: how much
+        // of each of red, green and blue it takes in, from the spectrum
+        // each color stands for (Basis, under D65), scaled to add up to 1
+        // (so white daylight exposes it as fully as any other).
+    enum ESensitivity { SENSITIVITY_NONE = 0,   // a stock's own red, green and blue mix
+                        SENSITIVITY_IODIDE,     // silver iodide: the daguerreotype, violet and blue to about 480 nm
+                        SENSITIVITY_COLLODION,  // wet collodion (iodide and bromide), to about 510 nm
+                        SENSITIVITY_BLUE,       // a gelatin dry plate (bromide), blue to about 520 nm
+                        SENSITIVITY_ORTHO,      // orthochromatic: blue and green, blind past about 590 nm
+                        SENSITIVITY_PAN,        // panchromatic: to about 660 nm, with a dip near 500
+                        SENSITIVITY_COLOR_BLUE, // a color film's three layers
+                        SENSITIVITY_COLOR_GREEN,
+                        SENSITIVITY_COLOR_RED,
+                        SENSITIVITY_IMAGE_ORTHICON,// an image orthicon's S-10 photocathode: blue-rich, to about 650 nm
+                        SENSITIVITY_VIDICON,    // antimony trisulfide: broad, near the eye's, rich in red
+                        SENSITIVITY_PLUMBICON,  // lead oxide: strongest about 500 nm, weak in red past 620
+                        SENSITIVITY_COUNT };
+        /// A sensitivity's relative response at a wavelength.
+    FLT         Sensitivity( int nSensitivity, FLT nNanometers );
+        /// Its weights on red, green and blue, adding up to 1.
+    void        SensitivityWeights( int nSensitivity, FLT anRGB[ 3 ] );
 }
 
 #endif // __SPECTRUM_H__

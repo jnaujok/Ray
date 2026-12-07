@@ -90,6 +90,8 @@ set(RAY_CORE_SOURCES
     core/src/ImageWriter.cpp
     core/src/ImageTexture.cpp
     core/src/FilmColorModel.cpp
+    core/src/TubeColorModel.cpp
+    core/src/SensorColorModel.cpp
     core/src/LayersTexture.cpp
     core/src/Lens.cpp
     core/src/Light.cpp

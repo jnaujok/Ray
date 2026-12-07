@@ -10,6 +10,107 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.6] - 2026-12-07
+
+Emulsions, camera tubes and digital sensors. Film stocks are now exposed through their emulsions'
+spectral sensitivities, from the daguerreotype's iodized silver, which sees only violet and blue,
+through wet collodion, the gelatin dry plate, orthochromatic and panchromatic film to Kodachrome;
+black-and-white prints can be toned and direct positives show as their plates did, development
+pushes or pulls the contrast, and long exposures lose speed. Two new color models show the
+picture as a 1950s or 60s television camera tube did, scanned in lines, and as a digital camera's
+CCD or CMOS sensor behind a Bayer filter. The Giroux daguerreotype camera now takes a daguerreotype
+plate, so `daguerreotype_test` is monochrome at last: the one reference render that changes. As for
+every 0.29.x release, there is no full-size torture render: the release shows sample scenes and
+the emulsions' and tubes' sensitivity curves.
+
+![A still life on six emulsions](docs/images/historic/emulsions.jpg)
+
+A still life in sunlight (a red apple, an orange, a lemon, a plum, a green bottle, a blue vase and
+a gray scale), each exposed for 1/ISO s at f/16: in color; on a daguerreotype, where the apple, the
+orange and the bottle go black and the vase and sky white, in silver on the plate's dark mirror; a
+tintype, as blind to red, in cream and brown; Kodak Verichrome, orthochromatic, where green shows
+but red is still dark; Super-XX, panchromatic, close to the eye's grays; and Kodachrome 25 (960×640
+each, 64 rays a pixel, about 155 CPU-seconds each).
+
+![Super-XX printed and toned four ways](docs/images/historic/emulsions-toning.jpg)
+
+The Super-XX frame printed neutral and toned in sepia, selenium and cyanotype.
+
+![Three camera tubes](docs/images/historic/tubes.jpg)
+
+A 1950s studio under tungsten lamps through each tube on the 525-line standard, at the same
+exposure: the image orthicon squeezes the lamp into its knee and leaves a dark halo round it,
+with noise in the blacks; the vidicon's gamma of 0.65 flattens the picture; the Plumbicon is
+nearly straight and clean, and dark in the red desk and vase (960×640 each, 64 rays a pixel, about 430 CPU-seconds each).
+
+![An image orthicon on 405 lines](docs/images/historic/tube-405.jpg)
+
+The image orthicon on the BBC's 405-line standard at 1620×1080, so its 377 active lines stand
+nearly three pixels apart and show, softened along each line by the 3 MHz bandwidth and edged by
+aperture correction (64 rays a pixel, about 1,220 CPU-seconds).
+
+![A CCD and a CMOS sensor at night](docs/images/historic/sensors.jpg)
+
+A street at night under sodium and LED lamps at ISO 800: the CCD blooms each lamp into a vertical
+streak and smears a faint column through the frame, and is noisier; the CMOS sensor holds its
+overflow. Both pick up false color in the fine grille, from demosaicing the Bayer mosaic (960×640
+each, 64 rays a pixel, about 640 CPU-seconds each).
+
+![The daguerreotype, then and now](docs/images/historic/daguerreotype-plate.jpg)
+
+The Giroux camera's still life as 0.29.4 showed it, in full color through the Chevalier lens, and
+on the plate: the red checks of the ball go dark, the blue checks of the box all but vanish into
+the white, and the gold sign dims (960×734 each, 64 rays a pixel, about 495 CPU-seconds each).
+
+![Spectral sensitivities](docs/images/historic/sensitivity.jpg)
+
+The emulsions' and tubes' spectral sensitivities as Ray models them, each scaled to its peak.
+
+![Before and after: daguerreotype_test](docs/images/changelog/daguerreotype-plate.png)
+
+`render_daguerreotype` before (0.29.4's full color) and after (the plate). Look at the box: its
+blue and white checks are nearly one gray.
+
+### Added
+
+- **Spectral sensitivities** (`RaySpectrum::Sensitivity` and `SensitivityWeights`): silver iodide,
+  wet collodion, the bromide dry plate, orthochromatic, panchromatic, a color film's three layers,
+  and the image orthicon's, vidicon's and Plumbicon's photosurfaces, shapes smoothed from published
+  curves. A sensitivity becomes weights on red, green and blue from the spectrum each color stands
+  for, adding up to 1.
+- **Film stocks**: `daguerreotype` (1839, ISO about 0.002), `ambrotype`, `tintype`, `collodion`
+  (printed on albumen), `dry-plate`, `verichrome` (orthochromatic), `super-xx`, `tri-x` and
+  `kodachrome-25`, exposed through their sensitivities; the four Apollo stocks keep their own mix.
+- **The film's `tone`**: `neutral`, `warm`, `sepia`, `selenium`, `platinum`, `cyanotype`,
+  `albumen`, and the direct positives' `daguerreotype`, `ambrotype` and `tintype`; **`development`**
+  (a scale on the contrast, 0.5 to 2); and **reciprocity failure** by Schwarzschild's law for
+  every stock, past its own time (`reciprocity`: `false` turns it off). No existing scene's
+  exposure is long enough to change.
+- **The `tube` color model** (`core/src/TubeColorModel.cpp`): the `image-orthicon` (its knee, dark
+  halo and noisy blacks), `vidicon` (gamma 0.65) and `plumbicon`, on 405, 525, 625 or 819 lines:
+  each line the average of the image across it, low-passed by the video bandwidth, sharpened by
+  aperture correction, and drawn by a spot that shows the lines when they are two pixels or more
+  apart, in a P4 phosphor's white. The vidicon's lag, the Plumbicon's comet tails and the two
+  interlaced fields' difference need moving pictures, so they wait for 0.30's animation.
+- **The `sensor` color model** (`core/src/SensorColorModel.cpp`): a `ccd` or `cmos` sensor behind
+  a Bayer filter (`pattern`), with photon and read noise, a full well, a CCD's blooming along its
+  columns and smear, bilinear demosaicing and a color matrix that undoes the dyes' overlap.
+- **Bodies bring their medium**: the Giroux camera a daguerreotype plate (15 minutes at f/16),
+  the image-orthicon studio camera an image orthicon tube.
+- **The emulsion tests** (`emulsions_test.ray`, `tube_test.ray` and `sensor_test.ray`, written by
+  `tools/make_emulsion_scenes.py`, which writes the gallery's comparisons with `--gallery`), with
+  `render_*`, `network_*` and `roundtrip_*` tests, reference renders and README previews, and unit
+  tests of the sensitivities, the stocks, toning, development, reciprocity, the tubes' curves and
+  scan, the sensor's color matrix and blooming, the bodies' media and the new fields' errors.
+
+### Changed
+
+- `daguerreotype_test` is rendered on the daguerreotype plate (`tools/make_historic_scenes.py`;
+  `--compare` writes the old full-color scene as `daguerreotype_color`), and its reference render
+  and README preview are regenerated.
+- A color model can be exposed at the lens's working stop (`UsesLensStop`, `SetWorkingStop` on
+  `CColorModel`), so tubes and sensors take `"fStop": "lens"` as film does.
+
 ## [2026-alpha-0.29.5] - 2026-12-07
 
 The spectral path and filters. Lights, glowing surfaces and neon tubes can take a spectrum, and

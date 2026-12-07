@@ -635,8 +635,10 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # behind the Kollmorgen 0.73x adapter; and camera movements and bodies; and
 # filters (a red filter on black-and-white film, a star filter over lamps of
 # many spectra, a blue gelatin behind a color-uncorrected lens traced
-# wavelength by wavelength).
-foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral)
+# wavelength by wavelength); and emulsions, camera tubes and sensors (a still
+# life on orthochromatic film printed in sepia, a studio through a 405-line
+# image orthicon, a night street through a blooming CCD).
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -674,7 +676,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 

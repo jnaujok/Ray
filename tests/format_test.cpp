@@ -19,6 +19,8 @@
 #include "Lens.h"
 #include "Filters.h"
 #include "FilmColorModel.h"
+#include "TubeColorModel.h"
+#include "SensorColorModel.h"
 #include "RegolithMaterial.h"
 #include "CombineTexture.h"
 #include "SrgbColorModel.h"
@@ -6667,6 +6669,169 @@ static void MovementChecks( void )
                  BAD_FILE, "fStop must be a number or \"lens\"" );
 }
 
+    // Emulsions, camera tubes and digital sensors (2026-alpha-0.29.6).
+static void EmulsionChecks( void )
+{
+        // Spectral sensitivities: each adds up to 1; silver iodide sees
+        // blue, orthochromatic film is blind to red, panchromatic film isn't.
+    FLT  anIodide[ 3 ], anOrtho[ 3 ], anPan[ 3 ];
+    BOOL bSums = TRUE;
+
+    for ( int nCurve = 1; nCurve < RaySpectrum::SENSITIVITY_COUNT; nCurve++ )
+    {
+        FLT anWeights[ 3 ];
+
+        RaySpectrum::SensitivityWeights( nCurve, anWeights );
+        bSums = bSums && ABS( anWeights[ 0 ] + anWeights[ 1 ] + anWeights[ 2 ] - 1.0 ) < 1e-9;
+    }
+    RaySpectrum::SensitivityWeights( RaySpectrum::SENSITIVITY_IODIDE, anIodide );
+    RaySpectrum::SensitivityWeights( RaySpectrum::SENSITIVITY_ORTHO, anOrtho );
+    RaySpectrum::SensitivityWeights( RaySpectrum::SENSITIVITY_PAN, anPan );
+    Check( bSums, "every spectral sensitivity's weights add up to 1" );
+    Check( anIodide[ 2 ] > 0.85 && anIodide[ 0 ] < 0.05, "a daguerreotype sees blue, not red" );
+    Check( anOrtho[ 0 ] < 0.05 && anOrtho[ 1 ] > 0.3, "orthochromatic film sees green but not red" );
+    Check( anPan[ 0 ] > 0.15, "panchromatic film sees red" );
+
+        // The Apollo stocks keep their own mix; later stocks take curves.
+    CFilmColorModel oFilm;
+
+    Check( oFilm.SetStock( "panatomic-x" ) && oFilm.GetSensitivity( 0 )[ 0 ] == (FLT)0.22 &&
+           oFilm.GetSensitivity( 0 )[ 1 ] == (FLT)0.60 && oFilm.GetSensitivity( 0 )[ 2 ] == (FLT)0.18,
+           "Panatomic-X keeps its own red, green and blue mix" );
+
+        // A daguerreotype: a red apple goes dark, a blue vase pale, in the
+        // plate's silver tones.
+    BYTE anRed[ 3 ], anBlue[ 3 ], anBlack[ 3 ];
+
+    Check( oFilm.SetStock( "daguerreotype" ), "the daguerreotype is a stock" );
+    oFilm.SetExposure( 500.0, 16.0 );
+    oFilm.ToRGB( CColor( 0.8, 0.05, 0.05 ), anRed[ 0 ], anRed[ 1 ], anRed[ 2 ] );
+    oFilm.ToRGB( CColor( 0.05, 0.2, 0.8 ), anBlue[ 0 ], anBlue[ 1 ], anBlue[ 2 ] );
+    oFilm.ToRGB( CColor( 0.0, 0.0, 0.0 ), anBlack[ 0 ], anBlack[ 1 ], anBlack[ 2 ] );
+    Check( anRed[ 1 ] + 40 < anBlue[ 1 ], "on a daguerreotype red comes out dark and blue pale" );
+    Check( anBlack[ 2 ] > anBlack[ 0 ] && anBlack[ 0 ] > 20 && anBlack[ 0 ] < 60,
+           "a daguerreotype's black is the plate's dark mirror" );
+
+        // Reciprocity failure: past the stock's time an exposure loses speed
+        // as t^p; turned off, it doesn't.
+    std::unique_ptr<IASLib::CJsonNode> pLong( RayJson::Parse( "{ \"stock\": \"panatomic-x\", \"shutter\": 4 }" ) );
+    std::unique_ptr<IASLib::CJsonNode> pOff( RayJson::Parse( "{ \"reciprocity\": false }" ) );
+
+    Check( oFilm.FromJson( *pLong ) && ABS( oFilm.ReciprocityFactor() - pow( 4.0, 0.82 - 1.0 ) ) < 1e-6,
+           "a 4 s exposure on Panatomic-X acts as 4^0.82 s" );
+    Check( oFilm.FromJson( *pOff ) && oFilm.ReciprocityFactor() == 1.0, "reciprocity failure can be turned off" );
+
+        // Development scales the contrast.
+    std::unique_ptr<IASLib::CJsonNode> pPush( RayJson::Parse( "{ \"stock\": \"tri-x\", \"development\": 1.5 }" ) );
+    CFilmColorModel oNormal;
+
+    oNormal.SetStock( "tri-x" );
+    Check( oFilm.FromJson( *pPush ), "development reads" );
+
+    double dNormal = ( oNormal.Density( 0, 0.18 * 1.001 ) - oNormal.Density( 0, 0.18 / 1.001 ) );
+    double dPushed = ( oFilm.Density( 0, 0.18 * 1.001 ) - oFilm.Density( 0, 0.18 / 1.001 ) );
+
+    Check( ABS( dPushed / dNormal - 1.5 ) < 0.02, "developing 1.5 times as long makes the curve 1.5 times as steep" );
+
+        // Toning, and the film fields' errors.
+    CScene oToned;
+
+    Check( oToned.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", "
+                                     "\"stock\": \"super-xx\", \"tone\": \"sepia\", \"development\": 1.2, \"reciprocity\": false }" ) ) == 0 &&
+           oToned.ToJson().find( "\"tone\": \"sepia\"" ) != std::string::npos &&
+           oToned.ToJson().find( "\"reciprocity\": false" ) != std::string::npos, "a toned print saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"tone\": \"gold\" }" ),
+                 BAD_FILE, "unknown tone" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"stock\": \"kodachrome-25\", "
+                          "\"tone\": \"sepia\" }" ), BAD_FILE, "a color stock can't be toned" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"development\": 3 }" ),
+                 BAD_FILE, "development" );
+
+        // Camera tubes: the image orthicon's knee, the vidicon's gamma.
+    CTubeColorModel oTube;
+
+    Check( ABS( oTube.Signal( 0.5 ) - 0.5 ) < 1e-12 && oTube.Signal( 10.0 ) < 1.0 && oTube.Signal( 10.0 ) > 0.99,
+           "the image orthicon is straight below its knee and squeezes highlights toward white" );
+    Check( oTube.SetTube( "vidicon" ) && ABS( oTube.Signal( 0.5 ) - pow( 0.5, 0.65 ) ) < 1e-6, "the vidicon's gamma is 0.65" );
+
+        // Scanning keeps a flat field's brightness on average, and draws
+        // its lines when they are two pixels or more apart.
+    {
+        std::vector<FLT> anFine( 40 * 60, 0.5 );
+        std::vector<FLT> anCoarse( 40 * 60, 0.5 );
+        double           dMean = 0.0, dLow = 1.0, dHigh = 0.0;
+        BOOL             bFlat = TRUE;
+
+        CTubeColorModel::Scan( anFine, 40, 60, 20, 0.5, 0.0 );
+        for ( size_t nIndex = 0; nIndex < anFine.size(); nIndex++ )
+        {
+            dMean += anFine[ nIndex ] / (double)anFine.size();
+            dLow = ( anFine[ nIndex ] < dLow ) ? anFine[ nIndex ] : dLow;
+            dHigh = ( anFine[ nIndex ] > dHigh ) ? anFine[ nIndex ] : dHigh;
+        }
+        Check( ABS( dMean - 0.5 ) < 0.01 && dHigh - dLow > 0.05, "three-pixel scan lines show, their average kept" );
+        CTubeColorModel::Scan( anCoarse, 40, 60, 50, 0.5, 0.5 );
+        for ( size_t nIndex = 0; nIndex < anCoarse.size(); nIndex++ )
+            bFlat = bFlat && ABS( anCoarse[ nIndex ] - 0.5 ) < 1e-5;
+        Check( bFlat, "lines closer than two pixels leave a flat field flat" );
+    }
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"tube\", \"lines\": 500 }" ),
+                 BAD_FILE, "lines must be 405, 525, 625 or 819" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"tube\", \"tube\": \"iconoscope\" }" ),
+                 BAD_FILE, "unknown camera tube" );
+
+        // Sensors: the color matrix undoes the dyes, and blooming keeps the
+        // charge, capped at the full well.
+    {
+        FLT  aanMatrix[ 3 ][ 3 ];
+        BOOL bIdentity = TRUE;
+
+        CSensorColorModel::ColorMatrix( aanMatrix );
+        for ( int nRow = 0; nRow < 3; nRow++ )
+        {
+            for ( int nColumn = 0; nColumn < 3; nColumn++ )
+            {
+                double dSum = 0.0;
+
+                for ( int nK = 0; nK < 3; nK++ )
+                    dSum += (double)aanMatrix[ nRow ][ nK ] * CSensorColorModel::s_aanDyes[ nK ][ nColumn ];
+                bIdentity = bIdentity && ABS( dSum - ( ( nRow == nColumn ) ? 1.0 : 0.0 ) ) < 1e-6;
+            }
+        }
+        Check( bIdentity, "the sensor's color matrix undoes its dyes' overlap" );
+
+        std::vector<FLT>    anCharge( 5 * 40, 100.0 );
+        double              dBefore = 0.0, dAfter = 0.0;
+        FLT                 nMost = 0.0;
+        int                 nFull = 0;
+
+        anCharge[ 20 * 5 + 2 ] = 5000.0;
+        for ( size_t nIndex = 0; nIndex < anCharge.size(); nIndex++ )
+            dBefore += anCharge[ nIndex ];
+        CSensorColorModel::Bloom( anCharge, 5, 40, 1000.0 );
+        for ( size_t nIndex = 0; nIndex < anCharge.size(); nIndex++ )
+        {
+            dAfter += anCharge[ nIndex ];
+            nMost = ( anCharge[ nIndex ] > nMost ) ? anCharge[ nIndex ] : nMost;
+            nFull += ( anCharge[ nIndex ] == 1000.0 ) ? 1 : 0;
+        }
+        Check( ABS( dAfter - dBefore ) < 1e-6 && nMost <= 1000.0 && nFull == 5 && anCharge[ 20 * 5 + 1 ] == 100.0,
+               "a CCD's overflow runs along its column, keeping the charge" );
+    }
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"sensor\", \"pattern\": \"rgbg\" }" ),
+                 BAD_FILE, "pattern must be a Bayer filter" );
+
+        // The historic bodies bring their own medium.
+    CScene oGiroux, oStudio;
+
+    Check( oGiroux.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"giroux-daguerreotype\"" ) ) == 0 &&
+           oGiroux.ToJson().find( "\"stock\": \"daguerreotype\"" ) != std::string::npos,
+           "the Giroux camera takes a daguerreotype plate" );
+    Check( oStudio.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"image-orthicon\"" ) ) == 0 &&
+           oStudio.ToJson().find( "\"tube\": \"image-orthicon\"" ) != std::string::npos,
+           "the studio camera takes an image orthicon" );
+}
+
 static void FilterChecks( void )
 {
         // The step from a color to its spectrum and back is the identity:
@@ -9454,6 +9619,7 @@ int main( int argc, char **argv )
         AnamorphicChecks();
         MovementChecks();
         FilterChecks();
+        EmulsionChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

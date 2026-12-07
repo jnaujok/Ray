@@ -178,10 +178,15 @@ def rise_scene(name, size, grid, rise, aim_up=False):
                       [0.5, 0.65, 0.85])
 
 
-def daguerreotype_scene(name, size, grid):
+def daguerreotype_scene(name, size, grid, plate=True):
     """The Giroux daguerreotype camera of 1839, its Chevalier landscape lens
     on a whole plate: a direct positive, so the picture is seen mirrored, the
-    sign behind the still life reading backward (2026-alpha-0.29.4)."""
+    sign behind the still life reading backward (2026-alpha-0.29.4). Since
+    2026-alpha-0.29.6 the picture is the plate's own: iodized silver, which
+    sees only violet and blue (the red checks go dark, the blue ones pale,
+    the gold sign dark), exposed 15 minutes at the lens's f/15 and shown as
+    silver-mercury highlights on the dark mirror of the plate. plate=False
+    keeps 0.29.4's full color, for the gallery's comparison."""
     ground = {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
               "materials": checker_material([[0.3, 0.25, 0.2], [0.45, 0.38, 0.3]], 0.25)}
     sign = {"type": "text", "string": "Giroux 1839", "font": "fonts/Lato-Bold.ttf", "size": 0.32, "depth": 0.06,
@@ -193,6 +198,8 @@ def daguerreotype_scene(name, size, grid):
                {"type": "box", "center": [0.4, 0.25, 3.3], "size": [0.4, 0.5, 0.4], "color": [0.5, 0.5, 0.5],
                 "materials": checker_material([[0.2, 0.3, 0.6], [0.85, 0.85, 0.8]], 0.1, 0.05)}]
     camera = {"position": [0.0, 1.0, 0.0], "lookAt": [0.0, 0.55, 3.6], "body": "giroux-daguerreotype", "lens": {}}
+    if plate:
+        camera["colorModel"] = {"type": "film", "stock": "daguerreotype", "shutter": 900.0, "fStop": "lens", "width": 216.0}
     return body_scene(name, size, grid, camera, objects,
                       [{"type": "point", "position": [-2.0, 4.0, 0.5], "color": [0.95, 0.92, 0.85]},
                        {"type": "point", "position": [3.0, 2.0, 0.0], "color": [0.2, 0.22, 0.28]}],
@@ -261,7 +268,9 @@ def main():
               ("daguerreotype_test", daguerreotype_scene("daguerreotype_test", (height * 17 // 13, height), grid))]
     if "--compare" in sys.argv:
         bodies += [("tilt_none", tilt_scene("tilt_none", (height * 5 // 4, height), grid, 0.0)),
-                   ("rise_aimed", rise_scene("rise_aimed", (height * 4 // 5, height), grid, 0.0, True))]
+                   ("rise_aimed", rise_scene("rise_aimed", (height * 4 // 5, height), grid, 0.0, True)),
+                   ("daguerreotype_color", daguerreotype_scene("daguerreotype_color", (height * 17 // 13, height), grid,
+                                                               False))]
     for name, data in bodies:
         path = os.path.join(scenes, name + ".ray")
         with open(path, "w", newline="\n") as f:

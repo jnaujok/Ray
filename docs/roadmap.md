@@ -185,7 +185,13 @@ adds cloth (asked for on 2026-12-07).
   matrix mode (free) and a spectral mode for the camera; Wratten, Schott, ND and color-balancing
   filters with filter factors, a filter behind the lens traced as a plate, diffusion and star
   filters. *L.*
-- **0.29.6: emulsions, tube cameras and digital sensors.** Spectral sensitivities and curves for
+- **0.29.6: emulsions, tube cameras and digital sensors** *(released 2026-12-07: spectral
+  sensitivities for nine new stocks from the daguerreotype to Kodachrome 25, plate and print
+  tones, development and reciprocity failure; the image orthicon, vidicon and Plumbicon on 405,
+  525, 625 and 819 lines with bandwidth and aperture correction; CCD and CMOS sensors with Bayer
+  demosaicing, noise, blooming and smear. The vidicon's lag, the Plumbicon's comet tails and the
+  difference between interlaced fields need moving pictures, so they wait for 0.30's animation;
+  see `CHANGELOG.md`)*. Spectral sensitivities and curves for
   the daguerreotype, wet collodion (ambrotype, tintype), dry plates, orthochromatic, panchromatic
   and color stocks; development, printing and reciprocity failure. Electronic pickups: 1950s and
   60s television tubes (the image orthicon's knee, dark halo round highlights and noisy shadows,

@@ -57,6 +57,10 @@ class CColorModel
             /// gives), and Finish rewrites its bytes from them.
         virtual BOOL            NeedsWholeImage( void ) const { return FALSE; }
         virtual void            Finish( CImageFile &oImage ) const { (void)oImage; }
+            /// Whether it is exposed at the camera lens's working stop
+            /// ("fStop": "lens"), which the camera then gives it.
+        virtual BOOL            UsesLensStop( void ) const { return FALSE; }
+        virtual void            SetWorkingStop( FLT nStop ) { (void)nStop; }
 
             /// Writes the model's settings, if it has any, into a scene file's
             /// JSON object for it (which already holds its "type").
