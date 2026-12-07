@@ -69,6 +69,8 @@ class CCamera : public CObjects
             // wavelengths (see Spectrum.h).
         BOOL                            m_bSpectral = FALSE;
         BOOL                            m_bPanorama = FALSE;    // equirectangular 360 x 180 projection
+        BOOL                            m_bMirror = FALSE;      // a direct positive: the picture mirrored left to right
+        FLT                             m_nClearance = 0.0;     // the least room the body leaves behind the lens, mm (0: any)
         std::string                     m_strLensError;     // why the lens couldn't be prepared
     public:
             // A Reseau plate: a glass plate pressed against the film,
@@ -95,6 +97,8 @@ class CCamera : public CObjects
             FLT         nFormat;            // the image's width on the film, mm
             FLT         nFStop;             // the film's default exposure stop
             BOOL        bReseau;
+            FLT         nClearance;         // the least room from the rear element to the film, mm (0: any)
+            BOOL        bMirror;            // a direct positive, seen mirrored
         };
         static const SBody *GetBodies( int &nCount );
 
@@ -203,6 +207,14 @@ class CCamera : public CObjects
             /// back as one.
         BOOL        IsPanorama( void ) const { return m_bPanorama; }
         void        SetPanorama( BOOL bPanorama ) { m_bPanorama = bPanorama; }
+            /// A direct positive (a daguerreotype, a tintype): the picture is
+            /// seen from the side the light fell on, mirrored left to right.
+        BOOL        IsMirrored( void ) const { return m_bMirror; }
+        void        SetMirrored( BOOL bMirror ) { m_bMirror = bMirror; }
+            /// The least room the body leaves from the lens's rear element
+            /// to the film (its shutter or mirror), in mm; 0 for any.
+        FLT         GetClearance( void ) const { return m_nClearance; }
+        void        SetClearance( FLT nMillimeters ) { m_nClearance = nMillimeters; }
             // A sample's color with each channel clamped (unchanged if the
             // camera doesn't clamp).
         CColor      ClampSample( const CColor &oColor ) const;

@@ -1,0 +1,583 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 200,
+        "imageHeight": 160,
+        "imageFile": "tilt_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 4,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.55,
+        0.65,
+        0.8
+    ],
+    "camera": {
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
+        "verticalAngle": 30.0,
+        "horizontalAngle": 36.0,
+        "aspectRatio": 1.25,
+        "sampler": {
+            "type": "stratified",
+            "grid": 5,
+            "seed": 0
+        },
+        "colorModel": "srgb",
+        "position": [
+            0.0,
+            0.6,
+            0.0
+        ],
+        "lookAt": [
+            0.0,
+            0.0,
+            1.8466
+        ],
+        "body": "view-4x5",
+        "lens": {
+            "fNumber": 7.5,
+            "movements": {
+                "tilt": 18.5
+            }
+        }
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "normal": [
+                0.0,
+                1.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.03,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.15,
+                                0.15,
+                                0.17
+                            ],
+                            [
+                                0.85,
+                                0.83,
+                                0.78
+                            ]
+                        ],
+                        "size": 0.1,
+                        "solid": true
+                    }
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.1575,
+                0.06,
+                0.75
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.1575,
+                0.06,
+                1.0
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.1575,
+                0.06,
+                1.35
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.1575,
+                0.06,
+                1.8
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.1575,
+                0.06,
+                2.4
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.1575,
+                0.06,
+                3.2
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.1575,
+                0.06,
+                4.3
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.1575,
+                0.06,
+                6.0
+            ],
+            "radius": 0.06,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.03,
+                        0.03
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.8,
+                                0.12,
+                                0.1
+                            ],
+                            [
+                                0.92,
+                                0.9,
+                                0.85
+                            ]
+                        ],
+                        "size": 0.025,
+                        "solid": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.2,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 40.0
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "point",
+            "position": [
+                -3.0,
+                8.0,
+                2.0
+            ],
+            "color": [
+                0.9,
+                0.88,
+                0.82
+            ]
+        },
+        {
+            "type": "point",
+            "position": [
+                3.0,
+                4.0,
+                -2.0
+            ],
+            "color": [
+                0.25,
+                0.27,
+                0.32
+            ]
+        }
+    ]
+}

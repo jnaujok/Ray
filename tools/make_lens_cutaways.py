@@ -90,18 +90,18 @@ def historic(lens_cpp):
     return set(re.findall(r'\{\s*"([a-z0-9.-]+)"', text[start:end])) if start >= 0 else set()
 
 
-def scene(name, surfaces, size, sampler, fields, film=None, attachment=None, section="y"):
+def scene(name, surfaces, size, sampler, fields, film=None, attachment=None, section="y", extra=None):
     length = sum(s[1] for s in surfaces[:-1])
     widest = max(s[3] for s in surfaces)
     _, back = paraxial(surfaces, section)
     if film:
-        widest = max(widest, film / 3.0)
-    lead = max(0.5 * length, 0.4 * widest)
+        widest = max(widest, film / (2.2 if extra else 3.0))
+    lead = (extra or {}).get("lead", max(0.5 * length, 0.4 * widest))
     span = lead + length + back                  # mm, from the rays' start to the film
     scale = 12.0 / span                          # scene units per mm: every lens 12 units long
     middle = (-lead + length + back) / 2.0 * scale
     height = 2.6 * widest * scale
-    width = max(12.0, height * size[0] / size[1]) * 1.12
+    width = max(12.0, height * size[0] / size[1]) * (1.25 if extra else 1.12)
     distance = width / 2.0 / math.tan(math.radians(20.0))
     return {
         "format": "Ray scene",
@@ -120,7 +120,8 @@ def scene(name, surfaces, size, sampler, fields, film=None, attachment=None, sec
              "fields": fields, "tubeRadius": round(0.028 / scale, 6), "fanOpacity": 0.5,
              **({"film": True, "sensorWidth": film} if film else {}),
              **({"attachment": attachment, "attachmentGap": 10.0} if attachment else {}),
-             **({"section": section} if section != "y" else {})},
+             **({"section": section} if section != "y" else {}),
+             **(extra or {})},
             {"type": "plane", "position": [0.0, 0.0, widest * scale + 8.0], "normal": [0.0, 0.0, -1.0],
              "color": [0.5, 0.5, 0.5],
              # Lit by nothing (ambient only), so the lens casts no shadow on it.
@@ -160,6 +161,27 @@ def main():
         with open(path, "w") as f:
             json.dump(scene(name, front + tables[name], (960, 540), stratified, [0.0, 0.7], 22.0, attachment, section),
                       f, indent=4)
+            f.write("\n")
+        print(path)
+    # A 4 x 5 view camera's Protar 200 mm (2026-alpha-0.29.4), focused at
+    # 1.94 m, 0.6 m over a table it looks down on at 18 degrees, with fans from
+    # the table 1.1, 1.85 and 4 m off: square to the film they focus before
+    # and behind it; tilted 18.5 degrees forward (Scheimpflug) all three meet
+    # it.
+    # The cutaways are drawn with the lens's y down the picture, so the
+    # setup goes in mirrored top to bottom (y and the tilt turned over) to
+    # come out with the table below the lens.
+    pitch = math.atan2(600.0, 1846.6)
+    points = [[round(600.0 * math.cos(pitch) - d * math.sin(pitch), 3),
+               round(-(600.0 * math.sin(pitch) + d * math.cos(pitch)), 3)] for d in (1100.0, 1846.6, 4000.0)]
+    for suffix, tilt in (("view", 0.0), ("tilt", -18.5)):
+        extra = {"focusDistance": 1941.6, "objectPoints": points, "lead": 120.0}
+        if tilt:
+            extra["tilt"] = tilt
+        path = os.path.join(out, "zeiss-protar-200mm-" + suffix + ".ray")
+        with open(path, "w") as f:
+            json.dump(scene("zeiss-protar-200mm", tables["zeiss-protar-200mm"], (960, 540), stratified, [0.0],
+                            120.0, extra=extra), f, indent=4)
             f.write("\n")
         print(path)
     path = os.path.join(root, "scenes", "lens_cutaway_test.ray")

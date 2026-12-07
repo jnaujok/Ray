@@ -82,6 +82,9 @@ CLensElements::CLensElements( void ) :
     m_bFilm( FALSE ),
     m_nAttachmentGap( 10.0 ),
     m_bSectionX( FALSE ),
+    m_nTilt( 0.0 ),
+    m_nFocusDistance( 0.0 ),
+    m_nPivotZ( 0.0 ),
     m_nElements( 0 ),
     m_nRayCount( 0 ),
     m_bHasBounds( FALSE ),
@@ -111,6 +114,20 @@ void CLensElements::Clear( void )
 }
 
 CVector CLensElements::ToScene( FLT nX, FLT nY, FLT nZ ) const
+{
+    if ( m_nTilt != 0.0 )
+    {
+            // Tilted forward, round the stop (as CLens turns it).
+        FLT nAngle = -m_nTilt * PI / 180.0;
+        FLT nY0 = nY, nZ0 = nZ - m_nPivotZ;
+
+        nY = ( COS( nAngle ) * nY0 ) - ( SIN( nAngle ) * nZ0 );
+        nZ = ( SIN( nAngle ) * nY0 ) + ( COS( nAngle ) * nZ0 ) + m_nPivotZ;
+    }
+    return BodyToScene( nX, nY, nZ );
+}
+
+CVector CLensElements::BodyToScene( FLT nX, FLT nY, FLT nZ ) const
 {
     CVector oRotation( m_oRotation );
     CVector oPosition( m_oPosition );
@@ -148,7 +165,14 @@ BOOL CLensElements::Build( std::string &strError )
     if ( m_nSensorWidth > 0.0 )
         oLens.SetSensorWidth( m_nSensorWidth );
     oLens.SetBlades( m_nBlades, m_nBladeRounding, m_nBladeRotation );
-    oLens.SetFocusDistance( 1e9 );
+    oLens.SetFocusDistance( ( m_nFocusDistance > 0.0 ) ? m_nFocusDistance / oLens.GetMillimetersPerUnit() : 1e9 );
+    if ( m_nTilt != 0.0 )
+    {
+        CLens::SMovements oMovements;
+
+        oMovements.nTilt = m_nTilt;
+        oLens.SetMovements( oMovements );
+    }
 
     std::string strLens;
 
@@ -156,6 +180,15 @@ BOOL CLensElements::Build( std::string &strError )
     {
         strError = "lens can't be prepared: " + strLens;
         return FALSE;
+    }
+    m_nPivotZ = oLens.GetVertexZ( oLens.GetSurfaceCount() - 1 );
+    for ( int nIndex = 0; nIndex < oLens.GetSurfaceCount(); nIndex++ )
+    {
+        if ( oLens.GetSurfaces()[ (size_t)nIndex ].bStop )
+        {
+            m_nPivotZ = oLens.GetVertexZ( nIndex );
+            break;
+        }
     }
 
     const std::vector<CLens::SSurface> &aoSurfaces = oLens.GetSurfaces();
@@ -331,7 +364,7 @@ BOOL CLensElements::Build( std::string &strError )
             // along, so the cut face shows where every fan lands.
         FLT     nDiagonal = m_bSectionX ? nWidth : nWidth * SQRT( 1.0 + ( 4.0 / 9.0 ) );
         CVector oRotation( m_oRotation );
-        std::string strPlate = "{\"type\": \"box\", \"center\": " + Point( ToScene( 0.0, 0.0, nFilmZ + 0.15 ) ) +
+        std::string strPlate = "{\"type\": \"box\", \"center\": " + Point( BodyToScene( 0.0, 0.0, nFilmZ + 0.15 ) ) +
                                ", \"size\": [" + Number( nWidth * m_nScale ) + ", " + Number( nDiagonal * m_nScale ) + ", " +
                                Number( 0.3 * m_nScale ) + "], \"rotation\": " + Point( oRotation ) + "}";
 
@@ -340,8 +373,113 @@ BOOL CLensElements::Build( std::string &strError )
                                   " {\"type\": \"diffuse\", \"influence\": 0.7, \"color\": [0.85, 0.78, 0.6], \"diffuseCast\": false}]" ) );
     }
 
+        // Fans from points in front of the camera, to the film (upright
+        // in the camera, so aslant to a tilted lens).
+    if ( m_bFans && ! m_anObjectPoints.empty() )
+    {
+        FLT nAngle = -m_nTilt * PI / 180.0;
+        FLT nCos = COS( nAngle ), nSin = SIN( nAngle );
+        FLT nLength = oLens.GetVertexZ( nSurfaces - 1 );
+        FLT nLead = ( m_nLead > 0.0 ) ? m_nLead : (std::max)( 0.5 * nLength, 0.4 * nWidest );
+        FLT nFront = aoSurfaces[ 0 ].nAperture;
+        FLT nOffsetX = m_bCutaway ? -2.0 * m_nTubeRadius : 0.0;
+        FLT nFilmZ = oLens.GetSensorZ();
+
+        for ( size_t nPoint = 0; nPoint + 1 < m_anObjectPoints.size(); nPoint += 2 )
+        {
+                // The point in the lens's frame.
+            FLT nBodyY = m_anObjectPoints[ nPoint ];
+            FLT nBodyZ = m_anObjectPoints[ nPoint + 1 ] - m_nPivotZ;
+            FLT anFrom[ 3 ] = { 0.0, ( nCos * nBodyY ) + ( nSin * nBodyZ ), ( -nSin * nBodyY ) + ( nCos * nBodyZ ) + m_nPivotZ };
+
+            auto Passes = [ & ]( FLT nHeight, std::vector<FLT> &anPath, FLT anDirection[ 3 ] )
+            {
+                anDirection[ 0 ] = 0.0;
+                anDirection[ 1 ] = nHeight - anFrom[ 1 ];
+                anDirection[ 2 ] = -anFrom[ 2 ];
+
+                FLT nNorm = SQRT( ( anDirection[ 1 ] * anDirection[ 1 ] ) + ( anDirection[ 2 ] * anDirection[ 2 ] ) );
+
+                anDirection[ 1 ] /= nNorm;
+                anDirection[ 2 ] /= nNorm;
+                return oLens.TracePath( anFrom, anDirection, CLens::CHANNEL_ALL, anPath );
+            };
+
+            std::vector<FLT>    anPath;
+            FLT                 anDirection[ 3 ];
+            FLT                 nLowest = 1e30;
+            FLT                 nHighest = -1e30;
+            const int           nScan = 801;
+
+            for ( int nStep = 0; nStep < nScan; nStep++ )
+            {
+                FLT nHeight = -1.2 * nFront + ( 2.4 * nFront * nStep / ( nScan - 1 ) );
+
+                if ( Passes( nHeight, anPath, anDirection ) )
+                {
+                    nLowest = (std::min)( nLowest, nHeight );
+                    nHighest = (std::max)( nHighest, nHeight );
+                }
+            }
+            if ( ! ( nHighest > nLowest ) )
+                continue;
+
+            size_t      nColors = sizeof( s_aanFanColors ) / sizeof( s_aanFanColors[ 0 ] );
+            const FLT  *anColor = s_aanFanColors[ ( nPoint / 2 ) % nColors ];
+            std::string strColor = Rgb( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] );
+
+            for ( int nRay = 0; nRay < m_nRays; nRay++ )
+            {
+                FLT nShare = ( m_nRays > 1 ) ? ( 0.02 + ( 0.96 * nRay / ( m_nRays - 1 ) ) ) : 0.5;
+
+                if ( ! Passes( nLowest + ( nShare * ( nHighest - nLowest ) ), anPath, anDirection ) || anPath.size() < 6 )
+                    continue;
+
+                    // The last leg goes on to the film, upright in the
+                    // camera: n . (p - pivot) = film - pivot, n the camera's
+                    // z in the lens frame.
+                size_t  nLast = anPath.size() - 3;
+                FLT     anA[ 2 ] = { anPath[ nLast - 2 ], anPath[ nLast - 1 ] - m_nPivotZ };
+                FLT     anD[ 2 ] = { anPath[ nLast + 1 ] - anPath[ nLast - 2 ], anPath[ nLast + 2 ] - anPath[ nLast - 1 ] };
+                FLT     nAcross = ( nSin * anD[ 0 ] ) + ( nCos * anD[ 1 ] );
+
+                if ( ABS( nAcross ) < 1e-12 )
+                    continue;
+
+                FLT     nT = ( ( nFilmZ - m_nPivotZ ) - ( ( nSin * anA[ 0 ] ) + ( nCos * anA[ 1 ] ) ) ) / nAcross;
+
+                anPath[ nLast + 1 ] = anPath[ nLast - 2 ] + ( nT * anD[ 0 ] );
+                anPath[ nLast + 2 ] = anPath[ nLast - 1 ] + ( nT * anD[ 1 ] );
+
+                std::vector<CVector> aoPath;
+                std::string          strPath;
+                FLT                  nToLead = ( -nLead - anFrom[ 2 ] ) / anDirection[ 2 ];
+
+                aoPath.push_back( ToScene( nOffsetX, anFrom[ 1 ] + ( nToLead * anDirection[ 1 ] ), -nLead ) );
+                for ( size_t nAt = 0; nAt + 2 < anPath.size(); nAt += 3 )
+                    aoPath.push_back( ToScene( nOffsetX, anPath[ nAt + 1 ], anPath[ nAt + 2 ] ) );
+                for ( size_t nAt = 0; nAt < aoPath.size(); nAt++ )
+                    strPath += ( nAt ? ", " : "" ) + Point( aoPath[ nAt ] );
+
+                std::string strMaterials = "[{\"type\": \"ambient\", \"influence\": " + Number( m_nFanOpacity ) +
+                                           ", \"color\": " + strColor + "}";
+
+                if ( m_nFanOpacity < 1.0 )
+                    strMaterials += ", {\"type\": \"transparent\", \"influence\": " + Number( 1.0 - m_nFanOpacity ) +
+                                    ", \"color\": [1, 1, 1], \"indexOfRefraction\": 1}";
+                strMaterials += "]";
+                astrParts.push_back( "{\"type\": \"sweep\", \"path\": [" + strPath + "], \"radius\": " +
+                                     Number( m_nTubeRadius * m_nScale ) +
+                                     ", \"segments\": 8, \"smooth\": false, \"capped\": true, \"color\": " + strColor +
+                                     ", \"materials\": " + strMaterials + "}" );
+                m_aaoRayPaths.push_back( aoPath );
+                m_nRayCount++;
+            }
+        }
+    }
+
         // The ray fans.
-    if ( m_bFans )
+    if ( m_bFans && m_anObjectPoints.empty() )
     {
         FLT nFocal = oLens.GetFocalLength();
         FLT nWidth = ( m_nSensorWidth > 0.0 ) ? m_nSensorWidth : 36.0;
@@ -653,6 +791,22 @@ void CLensElements::ToJson( IASLib::CObjectNode &oNode )
     }
     if ( m_bSectionX )
         oNode.put( "section", "x" );
+    if ( m_nTilt != 0.0 )
+        RayJson::PutNumber( oNode, "tilt", m_nTilt );
+    if ( m_nFocusDistance > 0.0 )
+        RayJson::PutNumber( oNode, "focusDistance", m_nFocusDistance );
+    if ( ! m_anObjectPoints.empty() )
+    {
+        IASLib::CArrayNode *pPoints = oNode.putArray( "objectPoints" );
+
+        for ( size_t nIndex = 0; nIndex + 1 < m_anObjectPoints.size(); nIndex += 2 )
+        {
+            IASLib::CArrayNode *pPoint = pPoints->addArray();
+
+            pPoint->add( (double)m_anObjectPoints[ nIndex ] );
+            pPoint->add( (double)m_anObjectPoints[ nIndex + 1 ] );
+        }
+    }
 }
 
 BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
@@ -660,7 +814,7 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "prescription", "fNumber", "scale", "position", "rotation", "cutaway", "barrel",
                                               "fans", "rays", "fields", "tubeRadius", "fanOpacity", "lead", "sensorWidth", "blades",
                                               "bladeRounding", "bladeRotation", "film", "attachment", "attachmentGap", "section",
-                                              NULL };
+                                              "tilt", "focusDistance", "objectPoints", NULL };
     std::string              strSection = "y";
 
     Clear();
@@ -688,6 +842,39 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "attachmentGap", m_nAttachmentGap, FALSE ) ||
          ! RayJson::GetString( oNode, "section", strSection, FALSE ) )
         return FALSE;
+    m_nTilt = 0.0;
+    m_nFocusDistance = 0.0;
+    m_anObjectPoints.clear();
+    if ( ! RayJson::GetNumber( oNode, "tilt", m_nTilt, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "focusDistance", m_nFocusDistance, FALSE ) )
+        return FALSE;
+    if ( ! ( ABS( m_nTilt ) <= 45.0 ) )
+        return RayJson::Fail( "tilt must be from -45 to 45 degrees" );
+    if ( m_nFocusDistance < 0.0 )
+        return RayJson::Fail( "focusDistance (mm; 0 for infinity) can't be less than 0" );
+    if ( m_nTilt != 0.0 && m_bSectionX )
+        return RayJson::Fail( "a tilted lens is shown in its y-z section" );
+
+    const IASLib::CJsonNode *pPoints = oNode.get( "objectPoints" );
+
+    if ( pPoints )
+    {
+        RayJson::CWhere oWhere( "objectPoints" );
+
+        if ( ! pPoints->isArray() || pPoints->size() < 1 || pPoints->size() > 6 )
+            return RayJson::Fail( "must be a list of 1 to 6 points, each [y, z] in mm (z less than 0, in front)" );
+        for ( int nIndex = 0; nIndex < pPoints->size(); nIndex++ )
+        {
+            RayJson::CWhere          oElement( "", nIndex );
+            const IASLib::CJsonNode *pPoint = pPoints->get( nIndex );
+
+            if ( ! pPoint || ! pPoint->isArray() || pPoint->size() != 2 || ! pPoint->get( 0 )->isNumber() ||
+                 ! pPoint->get( 1 )->isNumber() || ! ( pPoint->get( 1 )->doubleValue() < 0.0 ) )
+                return RayJson::Fail( "must be [y, z] in mm, z less than 0 (in front of the lens)" );
+            m_anObjectPoints.push_back( (FLT)pPoint->get( 0 )->doubleValue() );
+            m_anObjectPoints.push_back( (FLT)pPoint->get( 1 )->doubleValue() );
+        }
+    }
     if ( strSection != "x" && strSection != "y" )
         return RayJson::Fail( "section must be \"y\" (the y-z section, the default) or \"x\"" );
     m_bSectionX = ( strSection == "x" ) ? TRUE : FALSE;

@@ -55,6 +55,8 @@ CCamera::CCamera( const CCamera &oSource )
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
+    m_bMirror = oSource.m_bMirror;
+    m_nClearance = oSource.m_nClearance;
     m_pSampler.reset( oSource.m_pSampler ? oSource.m_pSampler->Clone() : NULL );
     m_pColorModel.reset( oSource.m_pColorModel ? oSource.m_pColorModel->Clone() : NULL );
     m_pLens.reset( oSource.m_pLens ? oSource.m_pLens->Clone() : NULL );
@@ -76,6 +78,8 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_bSpectral = oSource.m_bSpectral;
     m_bPanorama = oSource.m_bPanorama;
     m_oReseau = oSource.m_oReseau;
+    m_bMirror = oSource.m_bMirror;
+    m_nClearance = oSource.m_nClearance;
     if ( this != &oSource )
     {
         m_pSampler.reset( oSource.m_pSampler ? oSource.m_pSampler->Clone() : NULL );
@@ -141,6 +145,9 @@ BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, 
 {
     if ( pnWeight )
         *pnWeight = 1.0;
+        // A direct positive is seen from the side the light fell on.
+    if ( m_bMirror )
+        nScreenX = -nScreenX;
     if ( m_bPanorama )
     {
             // Longitude across the image (the look-at direction in the
@@ -259,7 +266,7 @@ BOOL CCamera::OnReseau( FLT nX, FLT nY ) const
 
 namespace
 {
-        // The Apollo Hasselblads.
+        // The Apollo Hasselblads, and historic bodies.
     const CCamera::SBody s_aoBodies[] =
     {
         { "hasselblad-hec", "Hasselblad Electric Camera (500EL): 80 mm Planar, 6x6 on 70 mm film",
@@ -268,6 +275,24 @@ namespace
           "biogon-60mm-reseau", 53.0, 11.0, TRUE },
         { "hasselblad-lswc", "Hasselblad Lunar Surface Super-Wide-Angle Camera (SWC): fixed 38 mm Biogon",
           "biogon-38mm", 55.0, 11.0, FALSE },
+        { "mitchell-bnc", "Mitchell BNC (1934): 35 mm, the Academy frame 22 mm wide, with the Cooke Speed Panchro 50 mm; "
+          "its shutter needs about 10 mm behind the lens (estimated)",
+          "speed-panchro-50mm", 22.0, 4.0, FALSE, 10.0, FALSE },
+        { "mitchell-bnc-lyndon", "Mitchell BNC as Ed DiGiulio cut it back for Barry Lyndon (1974): the Zeiss Planar 50 mm f/0.7's "
+          "rear element 4 mm from the film",
+          "planar-50mm-f0.7", 22.0, 1.4, FALSE, 2.5, FALSE },
+        { "leica-m3", "Leica M3 (1954): 24 x 36 mm on 35 mm film, a rangefinder (no mirror), with the 1958 Summicron 35 mm",
+          "summicron-35mm", 36.0, 8.0, FALSE, 0.0, FALSE },
+        { "view-4x5", "4 x 5 inch view camera, 120 mm across the sheet, on a bellows with the Zeiss Protar 200 mm",
+          "zeiss-protar-200mm", 120.0, 22.0, FALSE, 0.0, FALSE },
+        { "view-8x10", "8 x 10 inch view camera, 245 mm across the sheet, with the Cooke Series XV at 312 mm",
+          "cooke-xv-312mm", 245.0, 32.0, FALSE, 0.0, FALSE },
+        { "giroux-daguerreotype", "Giroux daguerreotype camera (1839): the Chevalier landscape lens on a whole plate, 216 mm "
+          "across, a direct positive seen mirrored",
+          "chevalier-landscape", 216.0, 16.0, FALSE, 0.0, TRUE },
+        { "image-orthicon", "Studio television camera with a 3-inch image orthicon (1950s): the 32 mm wide raster on its "
+          "photocathode, with the Cooke Speed Panchro 50 mm",
+          "speed-panchro-50mm", 32.0, 5.6, FALSE, 0.0, FALSE },
     };
 }
 
@@ -320,7 +345,25 @@ void CCamera::CalcRotate( void )
     {
         CVector oToLookAt( m_oPointAt - m_oPosition );
 
-        m_pLens->Prepare( oToLookAt.Magnitude(), m_strLensError );
+        if ( m_pLens->Prepare( oToLookAt.Magnitude(), m_strLensError ) )
+        {
+                // The body's shutter or mirror needs room behind the lens.
+            if ( m_nClearance > 0.0 && m_pLens->GetFilmDistance() < m_nClearance )
+            {
+                char achBuffer[ 256 ];
+
+                snprintf( achBuffer, sizeof( achBuffer ),
+                          "the lens's rear element would be %.1f mm from the film, but the body needs %.1f mm behind the lens",
+                          (double)m_pLens->GetFilmDistance(), (double)m_nClearance );
+                m_strLensError = achBuffer;
+            }
+
+                // Film exposed at the lens's working stop.
+            CFilmColorModel *pFilm = dynamic_cast<CFilmColorModel *>( m_pColorModel.get() );
+
+            if ( pFilm && pFilm->UsesLensStop() )
+                pFilm->SetWorkingStop( m_pLens->GetWorkingStop() );
+        }
     }
 }
 
@@ -404,6 +447,10 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
         oNode.put( "dispersion", "spectral" );
     if ( m_bPanorama )
         oNode.put( "projection", "equirectangular" );
+    if ( m_bMirror )
+        RayJson::PutBool( oNode, "mirror", TRUE );
+    if ( m_nClearance > 0.0 )
+        RayJson::PutNumber( oNode, "clearance", m_nClearance );
     if ( m_pLens )
         m_pLens->ToJson( *oNode.putObject( "lens" ) );
     if ( m_oReseau.bOn )
@@ -422,7 +469,8 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "position", "lookAt", "up", "verticalAngle",
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
-                                              "body", "reseau", "projection", "bloom", "denoise", "move", NULL };
+                                              "body", "reseau", "projection", "bloom", "denoise", "move", "mirror",
+                                              "clearance", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -553,6 +601,17 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
     m_oReseau = SReseau();
     if ( pBody && pBody->bReseau )
         m_oReseau.bOn = TRUE;
+    m_bMirror = ( pBody && pBody->bMirror ) ? TRUE : FALSE;
+    m_nClearance = pBody ? pBody->nClearance : 0.0;
+    if ( ! RayJson::GetBool( oNode, "mirror", m_bMirror, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "clearance", m_nClearance, FALSE ) )
+        return FALSE;
+    if ( ! ( m_nClearance >= 0.0 ) || ! isfinite( (double)m_nClearance ) )
+    {
+        RayJson::CWhere oWhere( "clearance" );
+
+        return RayJson::Fail( "clearance (mm the body leaves behind the lens) can't be negative" );
+    }
     if ( pReseau )
     {
         static const char *const astrReseau[] = { "count", "spacing", "size", "lineWidth", NULL };
@@ -569,6 +628,16 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
             return RayJson::Fail( "spacing, size and lineWidth (in mm on the film) must be positive" );
         if ( m_oReseau.nLineWidth >= m_oReseau.nSize )
             return RayJson::Fail( "a cross's lineWidth must be less than its size" );
+    }
+    {
+        CFilmColorModel *pFilm = dynamic_cast<CFilmColorModel *>( m_pColorModel.get() );
+
+        if ( pFilm && pFilm->UsesLensStop() && ! m_pLens )
+        {
+            RayJson::CWhere oWhere( "colorModel" );
+
+            return RayJson::Fail( "film exposed at the lens's stop (\"fStop\": \"lens\") needs a lens" );
+        }
     }
     if ( m_oReseau.bOn && ! m_pLens )
     {

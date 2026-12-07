@@ -192,6 +192,18 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.4", date: "2026-12-07",
+    summary: "Camera bodies and movements. A lens can move as on a view camera: its front raised, shifted, tilted and swung, its back tilted and swung, its bellows drawn out past infinity focus, onto film that can be curved. Seven historic bodies join the Hasselblads, among them the Mitchell BNC cut back for Barry Lyndon's Planar f/0.7 and the Giroux daguerreotype camera, whose pictures are mirror images. Film can be exposed at the lens's working stop, its T-stop times the bellows factor. No existing image changed. No torture render: sample scenes and a cross-section of the view camera.",
+    shots: [
+      { src: "../images/historic/movements-tilt.jpg", wide: true, title: "Scheimpflug",
+        cap: "A 4 x 5 view camera over a tabletop of balls, the Protar 200 mm at f/7.5: square to the film only the middle balls are sharp; with the front tilted 18.5 degrees forward the plane of focus lies along the table and every ball is sharp." },
+      { src: "../images/historic/movements-rise.jpg", wide: true, title: "Rising front",
+        cap: "An 8 m tower 13 m off: aimed up at it, its sides lean in; held level with the front raised 38 mm, the whole tower is in frame and upright." },
+      { src: "../images/historic/daguerreotype.jpg", title: "A mirror image",
+        cap: "The Giroux daguerreotype camera of 1839, the Chevalier lens on a whole plate: a daguerreotype is seen from the side the light fell on, so the sign reads backward." },
+      { src: "../images/historic/cutaways-view-camera.jpg", wide: true, title: "The tilt in cross-section",
+        cap: "The Protar focused at 1.9 m with fans from the table 1.1, 1.85 and 4 m off: square to the film only the middle fan meets the film in a point; tilted forward, all three do." },
+    ] },
   { v: "2026-alpha-0.29.3", date: "2026-12-07",
     summary: "Anamorphic. Lens surfaces can be cylinders, and an afocal attachment can go in front of any lens: a 2x anamorphic in the manner of Kowa's 1960s attachments, whose picture comes out unsqueezed, its out-of-focus lights tall ovals, and the Kollmorgen 0.73x adapter that made the Planar 50 mm f/0.7 a 36.5 mm for Barry Lyndon. The anamorphic focuses both its planes, and squeezes less up close, as front anamorphics do. No existing image changed. No torture render: sample scenes and cross-sections of the new optics.",
     shots: [
@@ -640,7 +652,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.4–0.29.8", what: "More historic optics: camera bodies and view-camera movements, spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8)", state: "Planned" },
+  { v: "0.29.5–0.29.8", what: "More historic optics: spectral filters, and emulsions from daguerreotype to CCD, with 1950s–60s TV camera tubes; then a spring-grid cloth object (0.29.8)", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

@@ -108,7 +108,10 @@ cut away with its ray fans, and `scenes/lens_cutaway_test.ray`, the double Gauss
 suite. It reads the prescription tables from `core/src/Lens.cpp` and frames each scene from the
 lens's length and its paraxial back focal distance. It also writes two lenses behind their afocal
 attachments (from the attachment table): the Speed Panchro behind the 2× anamorphic, shown in its
-x-z section (`section: "x"`), and the Planar f/0.7 behind the Kollmorgen adapter. Only the Python
+x-z section (`section: "x"`), and the Planar f/0.7 behind the Kollmorgen adapter, and the 4 × 5
+view camera's Protar 200 mm focused at 1.9 m with fans from a table below it
+(`zeiss-protar-200mm-view.ray` square to the film, `zeiss-protar-200mm-tilt.ray` tilted 18.5°
+forward; drawn mirrored top to bottom so the table comes out below the lens). Only the Python
 standard library is needed.
 
 ## `make_lm5_eagle.py`
@@ -303,9 +306,13 @@ tools/historic_lenses.py --write core/src/Lens.cpp
 Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),
 `scenes/swirl_test.ray` (the Petzval on a quarter plate) and `scenes/flare_test.ray` (the Speed
 Panchro uncoated, its ghosts traced) at 240×160, and `scenes/anamorphic_test.ray` (the Speed
-Panchro behind the 2× anamorphic, 2.39:1) and `scenes/kollmorgen_test.ray` (the Planar f/0.7 behind the Kollmorgen adapter); `--size W H`
-writes them larger, as the release renders were, and `--coated` also writes `flare_coated.ray`, the
-same lens with a single coating. It needs only Python 3:
+Panchro behind the 2× anamorphic, 2.39:1) and `scenes/kollmorgen_test.ray` (the Planar f/0.7 behind the Kollmorgen adapter); `scenes/tilt_test.ray`, `scenes/rise_test.ray` and
+`scenes/daguerreotype_test.ray` (a 4 × 5 view camera's front tilt and rise, and the Giroux
+daguerreotype camera's mirror image); `--size W H`
+writes them larger, as the release renders were (the movement scenes take H as their height and
+keep their own shapes), `--coated` also writes `flare_coated.ray`, the
+same lens with a single coating, and `--compare` writes `tilt_none.ray` and `rise_aimed.ray`, the
+same shots without the movements (the second aimed up at the tower instead), for the gallery. It needs only Python 3:
 
 ```sh
 tools/make_historic_scenes.py

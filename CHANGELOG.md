@@ -10,6 +10,90 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.4] - 2026-12-07
+
+Camera bodies and movements. A lens can move as on a view camera: its front standard raised,
+shifted, tilted and swung, its back tilted and swung, its bellows drawn out a set distance past
+infinity focus, onto film that can be curved. Seven historic bodies join the Apollo Hasselblads,
+among them the Mitchell BNC as cut back for *Barry Lyndon*'s Planar f/0.7 and the Giroux
+daguerreotype camera of 1839, whose direct positives are mirror images. Film can be exposed at the
+lens's working stop (its T-stop times the bellows factor), and `raythrower` reports the bellows
+factor and the lens's image circle. No existing scene or reference render changes. As for every
+0.29.x release, there is no full-size torture render: the release shows sample scenes and a
+cross-section of the view camera.
+
+![A forward tilt](docs/images/historic/movements-tilt.jpg)
+
+A 4 × 5 view camera 0.6 m over a checkered table, looking down 18° at balls from 0.75 to 6 m
+through the Zeiss Protar 200 mm at f/7.5. Square to the film (left), only the balls near the
+focus at 1.9 m are sharp. With the front tilted forward 18.5° (right), the plane of focus lies
+along the table (the Scheimpflug rule), and every ball is sharp at once; the tilt also turns the
+view a little down (800×640 each, 64 rays a pixel).
+
+![Front rise](docs/images/historic/movements-rise.jpg)
+
+A tower 8 m tall and 13 m off, from the same camera 1.5 m up at f/22: aimed up at it (left), its
+sides lean in; held level with the front raised 38 mm (right), the whole tower is in frame and
+upright (512×640 each).
+
+![A daguerreotype's mirror image](docs/images/historic/daguerreotype.jpg)
+
+The Giroux camera's Chevalier landscape lens at f/15 on a whole plate: a daguerreotype is seen
+from the side the light fell on, so it is a mirror image and the sign behind the still life reads
+backward (836×640). Its emulsion's own colors come with 0.29.6.
+
+![The view camera in cross-section](docs/images/historic/cutaways-view-camera.jpg)
+
+The Protar 200 mm in cross-section, focused at 1.9 m, with fans from the table 1.1, 1.85 and 4 m
+off and the film 120 mm across. Square to the film (top), only the middle fan meets the film in a
+point; tilted 18.5° forward (bottom), all three do.
+
+### Added
+
+- **Movements** (a lens's `movements`): `rise` and `shift` (mm) move the lens over the film, up
+  and to the right; `tilt` (forward) and `swing` (to the right) turn it round its stop (degrees);
+  `backTilt` and `backSwing` turn the film round its center. Rays leave from the film's moved
+  point and are turned back into the camera's frame. The exit pupil tables reach as far off the
+  axis as the moved lens sees the film, and are found from points before and behind the film
+  plane as far as tilted film strays, so a moved lens aims its rays as well as a square one; the
+  share of light reaching tilted film is taken from the flat film's (the difference is small).
+- **Bellows extension** (a lens's `extension`): the film a set distance in mm past where the
+  lens focuses infinity, instead of a `focusDistance`. Every lens now works out its **bellows
+  factor** (the film's distance from the rear principal plane over the focal length), which
+  `raythrower` reports with the stops it costs.
+- **Curved film** (a lens's `filmRadius`, mm; positive bows toward the lens), traced exactly, its
+  exit pupil tables found on the curve.
+- **The image circle**: the diameter where light stops reaching the film, from the pupil tables,
+  reported by `raythrower` when it falls inside them.
+- **Camera bodies** (`body`): `mitchell-bnc` (35 mm Academy, the Speed Panchro 50 mm),
+  `mitchell-bnc-lyndon` (cut back so the Planar 50 mm f/0.7's rear element clears the film),
+  `leica-m3` (the 1958 Summicron 35 mm), `view-4x5` (the Protar 200 mm) and `view-8x10` (the
+  Cooke Series XV at 312 mm), `giroux-daguerreotype` (the Chevalier lens on a whole plate, a
+  mirror image) and `image-orthicon` (a 1950s studio television camera's 32 mm raster, the Speed
+  Panchro 50 mm; the tube's own response comes with 0.29.6). A body can name the **room its
+  shutter or mirror needs behind the lens** (the camera's `clearance`, mm): a lens whose rear
+  element would come closer to the film is refused, so the Planar f/0.7 fits only the cut-back
+  BNC. The stock BNC's 10 mm is an estimate; the cut-back one's 2.5 mm lets in this reconstruction
+  of the Planar, whose rear element is 3 mm from the film at infinity (the real lens's, 4 mm).
+- **Mirror-image direct positives** (the camera's `mirror`): the picture flipped left to right, as
+  a daguerreotype or tintype is seen.
+- **Film exposed at the lens's working stop** (the film's `"fStop": "lens"`): the lens's
+  f-number over the root of its coatings' transmission (the T-stop), times the bellows factor.
+- **`lensElements`' `tilt`, `focusDistance` and `objectPoints`**: the lens tilted forward round
+  its stop with the film left square to the camera, focused at a distance, and fans traced from
+  points in front of the camera to the film.
+- **The movement tests** (`tilt_test.ray`, `rise_test.ray` and `daguerreotype_test.ray`, written
+  by `tools/make_historic_scenes.py`, which writes the same shots without the movements with
+  `--compare`), with `render_*`, `network_*` and `roundtrip_*` tests, reference renders and
+  README previews; the view camera's cross-sections in `scenes/cutaways/`; unit tests of rise,
+  the plane of focus under a tilt, the bellows factor, curved film, the bodies' clearance, the
+  mirror, lens-stop film and the new fields.
+
+### Changed
+
+- `CLens::RayFor` places the film point (moved, turned or curved) before tracing from it; with no
+  movements and flat film every ray, and so every image, is byte for byte as before.
+
 ## [2026-alpha-0.29.3] - 2026-12-07
 
 Anamorphic. Lens surfaces can be cylinders, and a built-in afocal attachment can go in front of
