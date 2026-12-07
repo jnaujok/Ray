@@ -6346,6 +6346,96 @@ static std::string ToBase64( const std::string &strData )
     // glTF 2.0 models, CMetalMaterial, the adaptive sampler's confidence and
     // channels, and CRayCountMap (2026-alpha-0.20.1).
     // The lens built as glass, with its ray fans (2026-alpha-0.21.2).
+    // The iris (CLens::SetBlades), the glass catalogue, and the
+    // cross-section's iris and film (2026-alpha-0.29.1).
+static void IrisChecks( void )
+{
+    CLens       oRound, oSix, oWide;
+    std::string strError;
+
+    oRound.SetPrescription( "double-gauss-50mm" );
+    oRound.SetFNumber( 4.0 );
+    oSix.SetPrescription( "double-gauss-50mm" );
+    oSix.SetFNumber( 4.0 );
+    oSix.SetBlades( 6, 0.0, 0.0 );
+    oWide.SetPrescription( "double-gauss-50mm" );
+    oWide.SetBlades( 6, 0.0, 0.0 );
+    Check( oRound.Prepare( 10.0, strError ) && oSix.Prepare( 10.0, strError ) && oWide.Prepare( 10.0, strError ),
+           "lenses with and without an iris prepare" );
+    Check( ! oRound.IsBladed() && oSix.IsBladed() && ! oWide.IsBladed(), "the blades shape the opening only when stopped down" );
+
+        // The polygon has the circle's area, its corners outside the circle
+        // and its edges' middles inside.
+    FLT nRadius = oSix.GetStopRadius();
+    FLT nCorner = oSix.StopEdge( 0.0, nRadius );
+    FLT nMiddle = oSix.StopEdge( PI / 6.0, nRadius );
+    FLT nArea = 0.0;
+
+    for ( int nStep = 0; nStep < 3600; nStep++ )
+    {
+        FLT nEdge = oSix.StopEdge( 2.0 * PI * ( nStep + 0.5 ) / 3600.0, nRadius );
+
+        nArea += 0.5 * nEdge * nEdge * ( 2.0 * PI / 3600.0 );
+    }
+    Check( nCorner > nRadius && nMiddle < nRadius && ABS( nMiddle - nCorner * COS( PI / 6.0 ) ) < 1e-9,
+           "a six-bladed iris is a hexagon round the opening" );
+    Check( ABS( nArea / ( PI * nRadius * nRadius ) - 1.0 ) < 1e-4, "the hexagon has the round opening's area" );
+
+    CLens oRounded;
+
+    oRounded.SetBlades( 6, 1.0, 0.0 );
+    Check( ABS( oRounded.StopEdge( 0.3, 2.0 ) - 2.0 ) < 1e-12, "fully rounded blades make a circle" );
+
+    CLens oTurned, oStraight;
+
+    oTurned.SetBlades( 5, 0.0, 20.0 );
+    oStraight.SetBlades( 5, 0.0, 0.0 );
+    Check( ABS( oTurned.StopEdge( 20.0 * PI / 180.0, 1.0 ) - oStraight.StopEdge( 0.0, 1.0 ) ) < 1e-12 &&
+           ABS( oTurned.StopEdge( 0.0, 1.0 ) - oStraight.StopEdge( 0.0, 1.0 ) ) > 1e-3, "the rotation turns the polygon" );
+
+        // The exposure still matches a pinhole, so an iris costs no light,
+        // and the image is a different one only through the blur's shape.
+    Check( ABS( oSix.GetExposure() / oRound.GetExposure() - 1.0 ) < 0.02, "an iris of the same area keeps the exposure" );
+
+        // Saved and read back; mistakes reported.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"prescription\": \"double-gauss-50mm\", \"fNumber\": 4, \"blades\": 7, \"bladeRounding\": 0.25, "
+                          "\"bladeRotation\": 10 }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"blades\": 7" ) != std::string::npos && oScene.ToJson().find( "\"bladeRounding\": 0.25" ) != std::string::npos,
+           "a lens's iris saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"blades\": 2 }" ),
+                 BAD_FILE, "blades must be 0 (a round opening) or from 3 to 64" );
+
+        // The glass catalogue: every named glass reads back by name, and
+        // the Schott glasses give their catalogue nd and vd.
+    bool bNames = true;
+
+    for ( int nGlass = 1; nGlass <= CLens::GlassCount(); nGlass++ )
+        bNames = bNames && CLens::GlassByName( CLens::GlassName( nGlass ) ) == nGlass && CLens::GlassNote( nGlass ) != NULL;
+    Check( bNames && CLens::GlassCount() >= 18, "the glasses are found by name" );
+
+    int    nBk7 = CLens::GlassByName( "n-bk7" );
+    int    nFk51 = CLens::GlassByName( "n-fk51a" );
+    double dBk7 = CLens::SellmeierIndex( nBk7, 0.5875618 );
+    double dVBk7 = ( dBk7 - 1.0 ) / ( CLens::SellmeierIndex( nBk7, 0.4861327 ) - CLens::SellmeierIndex( nBk7, 0.6562725 ) );
+    double dFk51 = CLens::SellmeierIndex( nFk51, 0.5875618 );
+
+    Check( ABS( dBk7 - 1.5168 ) < 1e-4 && ABS( dVBk7 - 64.17 ) < 0.05 && ABS( dFk51 - 1.48656 ) < 1e-4, "N-BK7 and N-FK51A give their catalogue indices" );
+
+        // The cross-section: an iris that is a polygon, and the film.
+    CScene oCut;
+
+    Check( oCut.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                   "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"fNumber\": 5.6, \"blades\": 6, "
+                                   "\"film\": true, \"fans\": false }" ) ) == 0, "a cross-section with an iris and film loads" );
+
+    CLensElements *pCut = dynamic_cast<CLensElements *>( oCut.GetObjectAt( 0 ) );
+
+    Check( pCut && (int)pCut->GetParts().size() == 6 + 1 + 1, "it is the glass, the iris and the film" );
+}
+
 static void LensElementsChecks( void )
 {
     const char *strObject = "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"scale\": 1, \"rays\": 5 }";
@@ -8849,6 +8939,7 @@ int main( int argc, char **argv )
         ApolloChecks();
         ShowcaseChecks();
         LensElementsChecks();
+        IrisChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

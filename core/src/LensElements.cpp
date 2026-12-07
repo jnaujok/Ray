@@ -76,6 +76,10 @@ CLensElements::CLensElements( void ) :
     m_nFanOpacity( 0.5 ),
     m_nLead( 0.0 ),
     m_nSensorWidth( 0.0 ),
+    m_nBlades( 0 ),
+    m_nBladeRounding( 0.0 ),
+    m_nBladeRotation( 0.0 ),
+    m_bFilm( FALSE ),
     m_nElements( 0 ),
     m_nRayCount( 0 ),
     m_bHasBounds( FALSE ),
@@ -135,6 +139,7 @@ BOOL CLensElements::Build( std::string &strError )
         oLens.SetFNumber( m_nFNumber );
     if ( m_nSensorWidth > 0.0 )
         oLens.SetSensorWidth( m_nSensorWidth );
+    oLens.SetBlades( m_nBlades, m_nBladeRounding, m_nBladeRotation );
     oLens.SetFocusDistance( 1e9 );
 
     std::string strLens;
@@ -244,7 +249,38 @@ BOOL CLensElements::Build( std::string &strError )
         FLT         nZ = oLens.GetVertexZ( nIndex );
         FLT         nOpen = oLens.GetStopRadius();
         FLT         nOuter = (std::max)( nOpen * 1.6, aoSurfaces[ (size_t)nIndex ].nAperture * 1.3 );
-        std::string strRing = Csg( "difference", Cylinder( nZ - 0.3, nZ + 0.3, nOuter ), Cylinder( nZ - 1.0, nZ + 1.0, nOpen ), "" );
+        std::string strHole = Cylinder( nZ - 1.0, nZ + 1.0, nOpen );
+
+        if ( oLens.IsBladed() )
+        {
+                // The iris's opening: a prism round its edge.
+            const int   nSides = 96;
+            std::string strVertices;
+            std::string strFaces;
+
+            for ( int nSide = 0; nSide < nSides; nSide++ )
+            {
+                FLT nAngle = 2.0 * PI * nSide / nSides;
+                FLT nEdge = oLens.StopEdge( nAngle, nOpen );
+
+                strVertices += ( nSide ? ", " : "" ) + Point( ToScene( nEdge * COS( nAngle ), nEdge * SIN( nAngle ), nZ - 1.0 ) ) +
+                               ", " + Point( ToScene( nEdge * COS( nAngle ), nEdge * SIN( nAngle ), nZ + 1.0 ) );
+            }
+            strVertices += ", " + Point( ToScene( 0.0, 0.0, nZ - 1.0 ) ) + ", " + Point( ToScene( 0.0, 0.0, nZ + 1.0 ) );
+            for ( int nSide = 0; nSide < nSides; nSide++ )
+            {
+                int nA = 2 * nSide, nB = 2 * ( ( nSide + 1 ) % nSides );
+
+                strFaces += ( nSide ? ", " : "" ) + std::string( "[" ) + std::to_string( nA ) + ", " + std::to_string( nB ) + ", " +
+                            std::to_string( nB + 1 ) + "], [" + std::to_string( nA ) + ", " + std::to_string( nB + 1 ) + ", " +
+                            std::to_string( nA + 1 ) + "], [" + std::to_string( 2 * nSides ) + ", " + std::to_string( nB ) + ", " +
+                            std::to_string( nA ) + "], [" + std::to_string( 2 * nSides + 1 ) + ", " + std::to_string( nA + 1 ) +
+                            ", " + std::to_string( nB + 1 ) + "]";
+            }
+            strHole = "{\"type\": \"mesh\", \"doubleSided\": true, \"vertices\": [" + strVertices + "], \"faces\": [" + strFaces + "]}";
+        }
+
+        std::string strRing = Csg( "difference", Cylinder( nZ - 0.3, nZ + 0.3, nOuter ), strHole, "" );
 
         astrParts.push_back( Cut( strRing, std::string( ", \"color\": [1, 1, 1], \"materials\": " ) + s_strMetal ) );
     }
@@ -258,6 +294,24 @@ BOOL CLensElements::Build( std::string &strError )
                                    Cylinder( nFront - 1.0, nBack + 1.0, nWidest * 1.08 ), "" );
 
         astrParts.push_back( Cut( strTube, std::string( ", \"color\": [1, 1, 1], \"materials\": " ) + s_strMetal ) );
+    }
+
+        // The film, where the lens focuses at infinity: a thin plate.
+    if ( m_bFilm )
+    {
+        FLT     nWidth = ( m_nSensorWidth > 0.0 ) ? m_nSensorWidth : 36.0;
+        FLT     nFilmZ = oLens.GetSensorZ();
+            // As tall as the frame's diagonal, which the fans are traced
+            // along, so the cut face shows where every fan lands.
+        FLT     nDiagonal = nWidth * SQRT( 1.0 + ( 4.0 / 9.0 ) );
+        CVector oRotation( m_oRotation );
+        std::string strPlate = "{\"type\": \"box\", \"center\": " + Point( ToScene( 0.0, 0.0, nFilmZ + 0.15 ) ) +
+                               ", \"size\": [" + Number( nWidth * m_nScale ) + ", " + Number( nDiagonal * m_nScale ) + ", " +
+                               Number( 0.3 * m_nScale ) + "], \"rotation\": " + Point( oRotation ) + "}";
+
+        astrParts.push_back( Cut( strPlate, ", \"color\": [1, 1, 1], \"materials\": ["
+                                  "{\"type\": \"ambient\", \"influence\": 1, \"color\": [0.12, 0.1, 0.07]},"
+                                  " {\"type\": \"diffuse\", \"influence\": 0.7, \"color\": [0.85, 0.78, 0.6], \"diffuseCast\": false}]" ) );
     }
 
         // The ray fans.
@@ -538,12 +592,23 @@ void CLensElements::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( oNode, "lead", m_nLead );
     if ( m_nSensorWidth > 0.0 )
         RayJson::PutNumber( oNode, "sensorWidth", m_nSensorWidth );
+    if ( m_nBlades > 0 )
+    {
+        oNode.put( "blades", m_nBlades );
+        if ( m_nBladeRounding != 0.0 )
+            RayJson::PutNumber( oNode, "bladeRounding", m_nBladeRounding );
+        if ( m_nBladeRotation != 0.0 )
+            RayJson::PutNumber( oNode, "bladeRotation", m_nBladeRotation );
+    }
+    if ( m_bFilm )
+        RayJson::PutBool( oNode, "film", TRUE );
 }
 
 BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "prescription", "fNumber", "scale", "position", "rotation", "cutaway", "barrel",
-                                              "fans", "rays", "fields", "tubeRadius", "fanOpacity", "lead", "sensorWidth", NULL };
+                                              "fans", "rays", "fields", "tubeRadius", "fanOpacity", "lead", "sensorWidth", "blades",
+                                              "bladeRounding", "bladeRotation", "film", NULL };
 
     Clear();
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
@@ -559,8 +624,16 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "tubeRadius", m_nTubeRadius, FALSE ) ||
          ! RayJson::GetNumber( oNode, "fanOpacity", m_nFanOpacity, FALSE ) ||
          ! RayJson::GetNumber( oNode, "lead", m_nLead, FALSE ) ||
-         ! RayJson::GetNumber( oNode, "sensorWidth", m_nSensorWidth, FALSE ) )
+         ! RayJson::GetNumber( oNode, "sensorWidth", m_nSensorWidth, FALSE ) ||
+         ! RayJson::GetInt( oNode, "blades", m_nBlades, 0, 64, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "bladeRounding", m_nBladeRounding, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "bladeRotation", m_nBladeRotation, FALSE ) ||
+         ! RayJson::GetBool( oNode, "film", m_bFilm, FALSE ) )
         return FALSE;
+    if ( m_nBlades == 1 || m_nBlades == 2 )
+        return RayJson::Fail( "blades must be 0 (a round opening) or from 3 to 64" );
+    if ( m_nBladeRounding < 0.0 || m_nBladeRounding > 1.0 )
+        return RayJson::Fail( "bladeRounding must be from 0 to 1" );
     if ( m_nFNumber < 0.0 )
         return RayJson::Fail( "fNumber can't be less than 0" );
     if ( ! ( m_nScale > 0.0 ) )
