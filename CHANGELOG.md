@@ -10,6 +10,63 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.1] - 2026-12-07
+
+Historic lenses I, and the iris. Sixteen lenses from 1839 to 1971 join the built-in
+prescriptions, for cinema, 35 mm, view cameras and daguerreotypes, and a lens's iris can close to
+a polygon, so out-of-focus highlights take its shape. Three lenses are their patents' own worked
+examples, read from the patent scans; the rest are reconstructions of each lens's published
+construction, optimized by a new script. No existing scene or reference render changes. As
+Jeffrey asked for the 0.29.x releases, there is no full-size torture render: the release shows a
+sample scene through two of the new lenses, and the new lenses in cross-section with their film.
+
+![Hexagonal bokeh through the Helios 44-2](docs/images/historic/bokeh.jpg)
+
+The Helios 44-2 at f/2.8 with a six-bladed iris, focused on the ball at 0.6 m: every lamp 10 m
+behind it blurs into a hexagon (1200×800, the adaptive sampler).
+
+![The Petzval's swirl](docs/images/historic/swirl.jpg)
+
+The Petzval portrait lens wide open on a quarter plate: the lamps blur into ellipses that turn
+round the middle as the barrel cuts off the light toward the corners, the swirl Petzval portraits
+are known for (1200×800).
+
+![The sixteen historic lenses in cross-section](docs/images/historic/cutaways.jpg)
+
+Each new lens cut away in glass with its ray fans and its film (`scenes/cutaways/`).
+
+### Added
+
+- **Sixteen historic lenses** (`prescription`), written by
+  [`tools/historic_lenses.py`](tools/historic_lenses.py) between their own markers in
+  `core/src/Lens.cpp`: from patent examples, the Cooke Speed Panchro 50 mm f/2 (US 1,955,591, Lee),
+  the Zeiss Sonnar 50 mm f/1.5 (US 1,975,678, Bertele, 1932) and the Helios 40 85 mm f/1.5 (the
+  Biotar f/1.4 of US 1,786,916, Merté); as reconstructions, the Petzval portrait lens (1840), the
+  Chevalier landscape lens (1839), the Helios 44-2 (the Biotar 58/2), the Super Baltar 50 mm, the
+  Nikkor-P 105 mm f/2.5 (a Sonnar) and the 1971 Nikkor 105 mm f/2.5 (a Xenotar), the Summicron
+  35 mm f/2 of 1958, the Planar 50 mm f/0.7 (its last surface under 3 mm from the film), the
+  Cooke Series XV triple convertible (combined, and each cell alone, optimized so each also works
+  by itself), the Goerz Artar (an apochromatic dialyte) and the Zeiss Protar of 1890. The script
+  shares its tracer and Levenberg-Marquardt optimizer with `tools/apollo_lenses.py`, says where
+  each lens comes from, and reports its focal length, back focus, distortion and spot size.
+- **The iris** (a lens's `blades`, `bladeRounding` and `bladeRotation`): stopped down, the stop
+  opens to a regular polygon of the round opening's area, its edges optionally bowed toward the
+  circle and the polygon turned; wide open it stays round. Exposure and depth of field are as
+  before; only the blur's shape changes. The exit pupil tables account for it (their key includes
+  it).
+- **A glass catalogue**: beside fused silica and calcium fluoride, sixteen Schott glasses traced by
+  their Sellmeier formulas (`glass: "n-bk7"`, `"n-fk51a"`, `"f2"`, ...), each one's nd and vd
+  checked against the catalogue, so a lens keeps its glasses' real partial dispersions.
+- **Cross-sections with the iris and the film** (`lensElements`' `blades` and `film`): the stop
+  drawn as the iris's polygon, and the film as a plate where the lens focuses. The cutaway scenes
+  of the historic lenses show their film, as wide as their format (`tools/make_lens_cutaways.py`);
+  the other cutaways are unchanged.
+- **Test scenes** `bokeh_test.ray` and `swirl_test.ray` (written by
+  [`tools/make_historic_scenes.py`](tools/make_historic_scenes.py)), with `render_bokeh`,
+  `render_swirl`, their networked and round-trip tests, reference renders and README previews, and
+  unit tests of the iris (the polygon's area and shape, rounding, rotation, exposure, saving) and
+  the glass catalogue.
+
 ## [2026-alpha-0.29] - 2026-12-06
 
 Instancing, and lighter scenes for engines. An `instance` draws a mesh again, with its own

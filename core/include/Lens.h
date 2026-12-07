@@ -25,8 +25,9 @@
 *       abbe        the Abbe number of the glass that follows (0: no     *
 *                   dispersion)                                          *
 *       glass       or a crystal or glass by name, traced with its own   *
-*                   Sellmeier formula: fused silica or calcium fluoride  *
-*                   (they disperse too little for a Cauchy fit to hold)  *
+*                   Sellmeier formula: fused silica, calcium fluoride or *
+*                   one of a set of Schott glasses (which keep their     *
+*                   real partial dispersions, as apochromats need)       *
 *                                                                        *
 *   Chromatic aberration: glass bends short wavelengths more than long   *
 *   ones. With Abbe numbers, each glass's index is fitted to a Cauchy    *
@@ -86,7 +87,13 @@ class CLens
         };
 
             // Glasses traced with their Sellmeier formulas.
+            // The crystals, then the Schott glasses of the table in Lens.cpp
+            // (GlassByName finds them by name: "n-bk7", "f2", ...).
         enum EGlass { GLASS_NONE = 0, GLASS_FUSED_SILICA = 1, GLASS_CALCIUM_FLUORIDE = 2 };
+            /// How many named glasses there are (numbered from 1).
+        static int              GlassCount( void );
+            /// What a glass is ("borosilicate crown 517/642"), or NULL.
+        static const char      *GlassNote( int nGlass );
 
             /// A Sellmeier glass's index at a wavelength in micrometers.
         static FLT              SellmeierIndex( int nGlass, FLT nMicrometers );
@@ -142,6 +149,13 @@ class CLens
         FLT                     m_nMillimetersPerUnit;
         int                     m_nSeed;
         BOOL                    m_bChromatic;       // trace the channels apart, if any glass disperses
+            // The iris: how many blades close the stop (0: a round opening),
+            // how far their edges bow out toward a circle (0 straight, 1
+            // round) and how far the polygon is turned (degrees).
+        int                     m_nBlades;
+        FLT                     m_nBladeRounding;
+        FLT                     m_nBladeRotation;
+        BOOL                    m_bBladed;          // the blades shape the opening (stopped down; set by Prepare)
 
             // Worked out by Prepare().
         std::vector<FLT>        m_anVertexZ;        // each surface's place on the axis
@@ -206,6 +220,10 @@ class CLens
             // is blocked or totally internally reflected.
         BOOL                    Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT nStopRadius,
                                        int nChannel = CHANNEL_ALL, std::vector<FLT> *panPath = NULL ) const;
+            // Whether a point on the stop's plane (mm from the axis) is inside
+            // its opening of radius nStopRadius: a circle, or the blades'
+            // polygon of the same area when the lens is stopped down.
+        BOOL                    InsideStop( FLT nX, FLT nY, FLT nStopRadius ) const;
             // The index of what follows surface nIndex (or air, for -1) in a channel.
         FLT                     IorAt( int nIndex, int nChannel ) const;
         FLT                     WorkOutIor( int nIndex, int nChannel ) const;
@@ -225,6 +243,21 @@ class CLens
         void                    SetFocusDistance( FLT nDistance ) { m_nFocusDistance = nDistance; m_bPrepared = FALSE; }
         void                    SetSensorWidth( FLT nMillimeters ) { m_nSensorWidth = nMillimeters; m_bPrepared = FALSE; }
         FLT                     GetSensorWidth( void ) const { return m_nSensorWidth; }
+            /// The iris: nBlades straight-edged blades (0 or fewer than 3: a
+            /// round opening), their edges bowed by nRounding (0 to 1, 1 a
+            /// circle) and the polygon turned by nRotation degrees. The
+            /// blades shape the opening only when the lens is stopped down
+            /// below its widest f-number; wide open it is round.
+        void                    SetBlades( int nBlades, FLT nRounding = 0.0, FLT nRotation = 0.0 )
+                                { m_nBlades = nBlades; m_nBladeRounding = nRounding; m_nBladeRotation = nRotation; m_bPrepared = FALSE; }
+        int                     GetBlades( void ) const { return m_nBlades; }
+        FLT                     GetBladeRounding( void ) const { return m_nBladeRounding; }
+        FLT                     GetBladeRotation( void ) const { return m_nBladeRotation; }
+            /// Whether the blades shape the opening at the f-number (after Prepare).
+        BOOL                    IsBladed( void ) const { return m_bBladed; }
+            /// The distance from the axis to the stop's edge along the angle
+            /// (radians) at a nominal opening nStopRadius, for drawing it.
+        FLT                     StopEdge( FLT nAngle, FLT nStopRadius ) const;
 
             /// Works out the lens's focal length, widest f-number, where the
             /// sensor goes to focus at the focus distance (nDefaultFocus, in

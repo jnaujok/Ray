@@ -149,7 +149,9 @@ daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s a
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
 items each, every one opt-in: no existing scene or reference render changes.
 
-- **0.29.1: historic lenses I and aperture blades.** Bladed stops (polygonal bokeh), and the
+- **0.29.1: historic lenses I and aperture blades** *(released 2026-12-07: sixteen lenses, three
+  of them their patents' own examples and the rest reconstructions, a Schott glass catalogue and
+  bladed irises; see `CHANGELOG.md`)*. Bladed stops (polygonal bokeh), and the
   spherical historic prescriptions written by a new `tools/historic_lenses.py` with a real glass
   catalog: Petzval 1840, Chevalier 1839, Cooke Speed Panchro, Sonnar 50/1.5, Biotar 58/2 (the
   Helios 44-2), Helios 40 85/1.5, both Nikkor 105/2.5 designs, Summicron 35/2 (1958), Super Baltar,
