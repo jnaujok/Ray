@@ -6436,6 +6436,99 @@ static void IrisChecks( void )
     Check( pCut && (int)pCut->GetParts().size() == 6 + 1 + 1, "it is the glass, the iris and the film" );
 }
 
+    // Aspheric surfaces, coatings and ghosts (2026-alpha-0.29.2).
+static void AsphereChecks( void )
+{
+        // A conic of k = 0 and no terms is the sphere; k = -1 the parabola.
+    CLens::SSurface oSphere = { 50.0, 1.0, 1.5, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } };
+    CLens::SSurface oParabola = oSphere;
+    FLT             nSag, nSlope;
+
+    oParabola.nConic = -1.0;
+    Check( ! CLens::IsAspheric( oSphere ) && CLens::IsAspheric( oParabola ), "a surface with a conic is aspheric" );
+    Check( CLens::AsphereSag( oParabola, 64.0, nSag, &nSlope ) && ABS( nSag - 64.0 / 100.0 ) < 1e-12 && ABS( nSlope - 0.01 ) < 1e-12,
+           "a parabola's sag is r^2 / 2R" );
+
+    CLens::SSurface oNearly = oSphere;
+
+    oNearly.anAspheric[ 0 ] = 1e-15;     // aspheric, yet the sphere within rounding
+    Check( CLens::AsphereSag( oNearly, 49.0, nSag ) && ABS( nSag - ( 50.0 - SQRT( 2500.0 - 49.0 ) ) ) < 1e-9,
+           "the asphere's conic part is the sphere" );
+
+        // A lens traced through an aspheric copy of its sphere matches it.
+    CLens       oPlain, oAspheric;
+    std::string strError;
+
+    oPlain.SetPrescription( "double-gauss-50mm" );
+    std::vector<CLens::SSurface> aoSurfaces = oPlain.GetSurfaces();
+
+    aoSurfaces[ 0 ].anAspheric[ 4 ] = 1e-40;
+    oAspheric.SetSurfaces( aoSurfaces );
+    Check( oPlain.Prepare( 5.0, strError ) && oAspheric.Prepare( 5.0, strError ) &&
+           ABS( oPlain.GetFocalLength() - oAspheric.GetFocalLength() ) < 1e-9, "Newton's method meets a near-sphere where the sphere is" );
+
+        // The Noctilux, its first and last surfaces aspheric.
+    CLens oNoctilux;
+
+    Check( oNoctilux.SetPrescription( "noctilux-50mm-f1.2" ) && oNoctilux.Prepare( 5.0, strError ) &&
+           ABS( oNoctilux.GetFocalLength() - 50.0 ) < 0.05 && oNoctilux.GetWideOpen() < 1.25 &&
+           CLens::IsAspheric( oNoctilux.GetSurfaces().front() ) && CLens::IsAspheric( oNoctilux.GetSurfaces().back() ),
+           "the Noctilux is 50 mm, f/1.2, with two aspheric surfaces" );
+
+        // Saved and read back.
+    CScene      oScene;
+    std::string strLens = "\"lens\": { \"surfaces\": [ { \"radius\": 40, \"thickness\": 4, \"ior\": 1.5, \"aperture\": 10, \"conic\": -0.5, "
+                          "\"aspheric\": [ 1e-6, -2e-9 ] }, { \"radius\": -200, \"thickness\": 0, \"aperture\": 10 } ] }";
+
+    Check( oScene.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", ( "\"lookAt\": [0, 0, 0], " + strLens ).c_str() ) ) == 0 &&
+           oScene.ToJson().find( "\"conic\": -0.5" ) != std::string::npos && oScene.ToJson().find( "\"aspheric\"" ) != std::string::npos,
+           "an aspheric surface saves and reads back" );
+
+        // Coatings: an uncoated face of n 1.5 reflects 4%, a quarter-wave
+        // of MgF2 1.4% at 550 nm (more toward the violet and red), a
+        // multicoat 0.3%; none, nothing.
+    std::vector<CLens::SSurface> aoSingle = { { 0.0, 2.0, 1.5, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } },
+                                              { 0.0, 0.0, 1.0, 10.0, FALSE, 0.0, 0, 0.0, { 0, 0, 0, 0, 0 } } };
+    CLens oCoat;
+
+    oCoat.SetSurfaces( aoSingle );
+    Check( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) == 0.0, "an ideal lens reflects nothing" );
+    oCoat.SetCoating( CLens::COATING_UNCOATED );
+    Check( ABS( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) - 0.04 ) < 1e-12, "uncoated glass of n 1.5 reflects 4%" );
+    oCoat.SetCoating( CLens::COATING_SINGLE );
+    Check( ABS( oCoat.Reflectance( 0, CLens::WavelengthChannel( 550.0 ) ) - 0.01412 ) < 1e-4 &&
+           oCoat.Reflectance( 0, CLens::WavelengthChannel( 420.0 ) ) > oCoat.Reflectance( 0, CLens::WavelengthChannel( 550.0 ) ),
+           "a quarter-wave of MgF2 reflects 1.4% at 550 nm, more in the violet" );
+    oCoat.SetCoating( CLens::COATING_MULTI );
+    Check( oCoat.Reflectance( 0, CLens::CHANNEL_ALL ) == 0.003, "a multicoat reflects 0.3%" );
+
+        // Ghosts: an uncoated double Gauss's T-stop is slower than its
+        // f-number, and a ghost traced from the sensor gets back out.
+    CLens oGhosts;
+
+    oGhosts.SetPrescription( "double-gauss-50mm" );
+    oGhosts.SetCoating( CLens::COATING_UNCOATED, 0.3 );
+    Check( oGhosts.Prepare( 5.0, strError ) && oGhosts.GetTransmission() < 0.75 && oGhosts.GetTransmission() > 0.5,
+           "an uncoated double Gauss passes about 60% of the light" );
+
+    int  nOut = 0;
+    FLT  anOrigin[ 3 ], anDirection[ 3 ];
+
+    for ( int nRay = 0; nRay < 400; nRay++ )
+    {
+        FLT nWeight = 0.0;
+
+        if ( oGhosts.RayFor( 0.3, 0.2, 1.5, ( nRay % 20 + 0.5 ) / 20.0, ( nRay / 20 + 0.5 ) / 20.0, anOrigin, anDirection,
+                             CLens::CHANNEL_ALL, &nWeight ) && nWeight > 0.0 )
+            nOut++;
+    }
+    Check( nOut > 100, "most camera rays still get out with ghosts traced" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"ghosts\": 0.2 }" ),
+                 BAD_FILE, "ghosts need a coating" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"lens\": { \"prescription\": \"double-gauss-50mm\", \"coating\": \"gold\" }" ),
+                 BAD_FILE, "unknown coating \"gold\"" );
+}
+
 static void LensElementsChecks( void )
 {
     const char *strObject = "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"scale\": 1, \"rays\": 5 }";
@@ -8940,6 +9033,7 @@ int main( int argc, char **argv )
         ShowcaseChecks();
         LensElementsChecks();
         IrisChecks();
+        AsphereChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

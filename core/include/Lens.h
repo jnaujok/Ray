@@ -7,6 +7,10 @@
 *   vignetting and depth of field, and the spherical surfaces give the   *
 *   lens's own aberrations and distortion.                               *
 *                                                                        *
+*   A surface can also be aspheric: a conic and even polynomial terms    *
+*   on top of its radius (sag = c r^2 / (1 + sqrt(1 - (1 + k) c^2 r^2))  *
+*   + A4 r^4 + ... + A12 r^12), met by Newton's method from the sphere.  *
+*                                                                        *
 *   A lens prescription lists the surfaces from the front (the scene     *
 *   side) to the back, as lens patents do. Each surface has:             *
 *                                                                        *
@@ -75,6 +79,14 @@ namespace IASLib
 class CLens
 {
     public:
+            // Coatings: none (the lens is ideal: nothing reflects, the
+            // default, as before), uncoated glass (Fresnel's 4 to 6%), a
+            // single quarter-wave layer of magnesium fluoride (tuned to 550
+            // nm, so it reflects violet and red more: the purple ghosts of
+            // 1950s lenses), and a modern multicoat (0.3%).
+        enum ECoating { COATING_NONE = 0, COATING_UNCOATED = 1, COATING_SINGLE = 2, COATING_MULTI = 3 };
+        static const char      *CoatingName( int nCoating );
+
         struct SSurface
         {
             FLT                 nRadius;
@@ -84,7 +96,18 @@ class CLens
             BOOL                bStop;
             FLT                 nAbbe;          // 0: the glass doesn't disperse
             int                 nGlass;         // a Sellmeier glass (GLASS_*), or 0 for nIor and nAbbe
+                // An aspheric surface: its conic constant and the even
+                // polynomial terms A4, A6, A8, A10, A12 on top of the conic.
+                // All 0: the sphere of nRadius.
+            FLT                 nConic;
+            FLT                 anAspheric[ 5 ];
         };
+            /// Whether a surface is aspheric (has a conic or polynomial term).
+        static BOOL             IsAspheric( const SSurface &oSurface );
+            /// An aspheric surface's sag (its depth behind the vertex plane)
+            /// at r^2 from the axis, and its slope d(sag)/d(r^2) in pnSlope;
+            /// FALSE past where its conic exists.
+        static BOOL             AsphereSag( const SSurface &oSurface, FLT nR2, FLT &nSag, FLT *pnSlope = NULL );
 
             // Glasses traced with their Sellmeier formulas.
             // The crystals, then the Schott glasses of the table in Lens.cpp
@@ -156,6 +179,15 @@ class CLens
         FLT                     m_nBladeRounding;
         FLT                     m_nBladeRotation;
         BOOL                    m_bBladed;          // the blades shape the opening (stopped down; set by Prepare)
+            // The coating on every glass surface (ECoating), and the share
+            // of rays traced as ghosts (0: none).
+        int                     m_nCoating;
+        FLT                     m_nGhosts;
+            // The surfaces that reflect, each pair of which makes a ghost
+            // (worked out by Prepare), and the transmission of every surface
+            // together at the d line (the T-stop is f / sqrt of it).
+        std::vector<int>        m_anReflecting;
+        FLT                     m_nTransmission;
 
             // Worked out by Prepare().
         std::vector<FLT>        m_anVertexZ;        // each surface's place on the axis
@@ -215,6 +247,16 @@ class CLens
             return m_aoSurfaces.empty() ? 0 : m_aoSurfaces.size() - 1;
         }
 
+            // Takes a ray across surface nIndex, travelling toward the sensor
+            // (bForward) or away from it: refracted, or with bReflect
+            // reflected (a ghost). FALSE if it misses, is blocked or is
+            // totally reflected inside the glass.
+        BOOL                    Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect,
+                                      FLT nStopRadius, int nChannel, std::vector<FLT> *panPath = NULL ) const;
+            // Traces a ghost from the sensor: out to surface nFirst, back off
+            // it toward the sensor, off surface nSecond (behind it) toward
+            // the scene again, and out. FALSE if it doesn't get out.
+        BOOL                    TraceGhost( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], int nFirst, int nSecond, int nChannel ) const;
             // Traces a ray through the surfaces, forward (toward the
             // sensor) or backward. The ray is changed in place; FALSE if it
             // is blocked or totally internally reflected.
@@ -248,6 +290,22 @@ class CLens
             /// circle) and the polygon turned by nRotation degrees. The
             /// blades shape the opening only when the lens is stopped down
             /// below its widest f-number; wide open it is round.
+            /// The coating on every surface between glass and air (cemented
+            /// surfaces reflect by their own small index step), and the
+            /// share of camera rays (0 to 0.5) traced as ghosts: light that
+            /// reflects off one surface back toward the scene and off an
+            /// earlier one toward the film again, as flare round bright
+            /// lights. 0 traces none.
+        void                    SetCoating( int nCoating, FLT nGhosts = 0.0 )
+                                { m_nCoating = nCoating; m_nGhosts = nGhosts; m_bPrepared = FALSE; }
+        int                     GetCoating( void ) const { return m_nCoating; }
+        FLT                     GetGhosts( void ) const { return m_nGhosts; }
+            /// What share of the light surface nIndex reflects, at the
+            /// normal, in a channel (by its coating; 0 with none).
+        FLT                     Reflectance( int nIndex, int nChannel ) const;
+            /// The light the surfaces let through together, at the d line
+            /// (after Prepare): the T-stop is the f-number over its root.
+        FLT                     GetTransmission( void ) const { return m_nTransmission; }
         void                    SetBlades( int nBlades, FLT nRounding = 0.0, FLT nRotation = 0.0 )
                                 { m_nBlades = nBlades; m_nBladeRounding = nRounding; m_nBladeRotation = nRotation; m_bPrepared = FALSE; }
         int                     GetBlades( void ) const { return m_nBlades; }
