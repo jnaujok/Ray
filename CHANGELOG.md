@@ -16,7 +16,9 @@ Every change that alters rendered output shows its before and after images here.
   armadillo and Lucy, the Utah teapot, Suzanne, the cow, the Nefertiti bust and the Revit house)
   shaded like the objects that were scanned, the Cornell box tests with the caustic test, and the
   Naujok box (a Cornell box whose blue fourth wall, behind the camera, shows only in indirect light
-  and reflections), and a 0.34.1, an XPBD cloth solver with dihedral bending
+  and reflections), a 0.33.2, scenes from Morgan McGuire's Computer Graphics Archive rendered at 2K
+  for the gallery (the renders only, never the scenes, and only those whose licenses allow it), and
+  a 0.34.1, an XPBD cloth solver with dihedral bending
   ([issue #34](https://github.com/jnaujok/Ray/issues/34)), meant to let cloth bunch into folds.
 
 ## [2026-alpha-0.29.8] - 2026-12-08

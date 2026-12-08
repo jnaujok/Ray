@@ -1022,6 +1022,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
 | alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |
+| alpha 0.33.2 | Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
 | alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |

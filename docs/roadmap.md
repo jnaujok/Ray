@@ -290,6 +290,29 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
    appears directly: it shows only in the indirect light it throws and its reflections in the
    objects. *S.*
 
+## 2026-alpha-0.33.2: scenes from McGuire's Computer Graphics Archive
+
+1. **Reference scenes rendered by Ray** (added 2026-12-08), from Morgan McGuire's
+   [Computer Graphics Archive](https://casual-effects.com/data) (OBJ and PNG). The scenes are not
+   added to the repository: only Ray's renders, at 2K, go into the gallery as showcase images, each
+   credited as its license asks and the archive cited. Licenses as the archive gives them
+   (checked 2026-12-08):
+   - **Free to render and show (CC0, public domain or CC BY):** BMW, the clouds, the cube, the
+     geodesics, the sphere, the teapot and the scrub pine (CC0 or public domain); Amazon
+     Lumberyard Bistro, Erato, the road bike and the sports car (CC BY 4.0); the breakfast room,
+     the Cornell box, Crytek Sponza, the fireplace room, the hairball, the holodeck, the living
+     room, Lost Empire, the LPS head, the Mori knob, Rungholt, the Salle de Bain, San Miguel 2.0
+     and Vokselia Spawn (CC BY 3.0); the Serapis bust (CC BY 2.0).
+   - **Share-alike (the render shares the license):** the bedroom and the Hallwyl Museum gallery
+     (CC BY-SA 4.0), the Indonesian statue (CC BY-SA 2.5).
+   - **Credit required:** the conference room (Anat Grynberg and Greg Ward).
+   - **Left out:** Dabrovic Sponza and Sibenik Cathedral (CC BY-NC), the white oak (CC BY-NC-SA),
+     the Mitsuba knob (restricted), the power plant (a custom UNC license) and the horse chestnut
+     (Xfrog's royalty-free terms), unless their terms turn out to allow it; the Stanford scans
+     belong to 0.33.1.
+   Each scene's materials are translated to Ray's (the OBJ's MTL files, with Ray's own glass,
+   metals and lights where the scene calls for them). *M.*
+
 ## 2026-alpha-0.34: a path tracer and SIMD
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
