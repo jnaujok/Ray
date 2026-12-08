@@ -43,6 +43,24 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.9 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.9) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.9/CHANGELOG.md)
+
+The Maroon Bells from Maroon Lake, built from real data in John Fielder's large-format manner (Fielder himself passed this classic view over for harder-to-reach places), and seen through two photographers' cameras: a 4x5 kit like Fielder's on a new Fujichrome Velvia 50, and Ansel Adams's 8x10 with his Cooke Series XV on Super-XX. New tools read USGS 3DEP elevation models and NAIP aerial imagery tile by tile, mesh the ground (1 m lidar near, 10 m far, curving with the Earth), texture it with the photograph's shadows lifted, grow trees, shrubs and grass by recursive branching for some 77,000 instances, and write a physically based HDR sky. No torture render: a sample scene.
+
+<img src="../images/maroon/maroon_bells.jpg" width="720" alt="The Maroon Bells">
+
+**The Maroon Bells.** An early-October morning, the sun just clear of the east ridge: the snow-dusted Bells and the valley floor in sunlight, the aspens turned bright yellow and gold, a golden meadow in front, all mirrored in the lake. 1800 x 1200 at 16 rays a pixel, about 3,600 CPU-seconds.
+
+<img src="../images/maroon/cameras.jpg" width="720" alt="Through Fielder's and Adams's cameras">
+
+**Through Fielder's and Adams's cameras.** Left, a 4x5 landscape kit like John Fielder's (his Linhof Technika's lenses are not recorded): the new Plasmat 150 mm at f/32 on Fujichrome Velvia 50. Right, Ansel Adams's 8x10 with his Cooke Series XV 312 mm at f/64 and the Wratten 15 (G) of Moonrise, Hernandez, on Kodak Super-XX at ASA 64, printed selenium-toned. Everything from the nearest grass to the peaks is sharp at those stops.
+
+<img src="../images/maroon/trees.jpg" width="720" alt="Grown trees">
+
+**Grown trees.** tools/make_tree.py's species, one seed each: oak, birch, aspen (a straight central leader, bare below, leaves at the tips), weeping willow, pine, Engelmann spruce, Colorado blue spruce (strict whorls, silvery-blue tips) and a shrub.
+
 ### alpha 0.29.8 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.8) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.8/CHANGELOG.md)
@@ -1015,12 +1033,14 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.9 | A John Fielder Colorado landscape (the Maroon Bells) recreated from USGS elevation data and NAIP imagery | Planned |
 | alpha 0.29.10 | Polaroid instant film and cameras of the 1960s and 70s | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
+| alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |
+| alpha 0.33.2 | Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
+| alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
 | alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |

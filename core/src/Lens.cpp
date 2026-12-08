@@ -451,6 +451,22 @@ namespace
         {   -96.8924,   0.0000, 1.00000,  26.135, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
+        // Plasmat 150 mm f/5.6 (the type of the Symmar-S, Sironar-N and Nikkor-W): 6 elements, 4 groups, on 4 x 5 (reconstruction).
+    const CLens::SSurface s_aoPlasmat150mm[] =
+    {
+        {    59.0348,   9.7272, 1.62040,  39.609, FALSE, 60.30, CLens::GLASS_NONE },
+        {   132.3460,   1.0941, 1.00000,  38.900, FALSE,  0.00, CLens::GLASS_NONE },
+        {    46.3707,  12.1590, 1.62040,  31.622, FALSE, 60.30, CLens::GLASS_NONE },
+        {    78.1209,   3.6477, 1.60340,  26.731, FALSE, 38.00, CLens::GLASS_NONE },
+        {    28.1540,  21.9800, 1.00000,  19.965, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,  24.5201, 1.00000,   9.345, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -38.4039,   3.6477, 1.60340,  22.467, FALSE, 38.00, CLens::GLASS_NONE },
+        {  -421.5771,  12.1590, 1.62040,  30.359, FALSE, 60.30, CLens::GLASS_NONE },
+        {   -45.1018,   0.0895, 1.00000,  31.475, FALSE,  0.00, CLens::GLASS_NONE },
+        { -2562.0534,   9.7272, 1.62040,  40.399, FALSE, 60.30, CLens::GLASS_NONE },
+        {   -92.1766,   0.0000, 1.00000,  40.858, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
         // Taylor Hobson Cooke Ortal 50 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in).
     const CLens::SSurface s_aoCookeOrtal50mm[] =
     {
@@ -642,6 +658,8 @@ namespace
           s_aoGoerzArtar300mm, (int)( sizeof( s_aoGoerzArtar300mm ) / sizeof( s_aoGoerzArtar300mm[ 0 ] ) ) },
         { "zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups (reconstruction)",
           s_aoZeissProtar200mm, (int)( sizeof( s_aoZeissProtar200mm ) / sizeof( s_aoZeissProtar200mm[ 0 ] ) ) },
+        { "plasmat-150mm", "Plasmat 150 mm f/5.6 (the type of the Symmar-S, Sironar-N and Nikkor-W): 6 elements, 4 groups, on 4 x 5 (reconstruction)",
+          s_aoPlasmat150mm, (int)( sizeof( s_aoPlasmat150mm ) / sizeof( s_aoPlasmat150mm[ 0 ] ) ) },
         { "cooke-ortal-50mm", "Taylor Hobson Cooke Ortal 50 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
           s_aoCookeOrtal50mm, (int)( sizeof( s_aoCookeOrtal50mm ) / sizeof( s_aoCookeOrtal50mm[ 0 ] ) ) },
         { "cooke-ortal-75mm", "Taylor Hobson Cooke Ortal 75 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",

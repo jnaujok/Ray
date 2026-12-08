@@ -413,6 +413,20 @@ PROTAR_START = [
 ]
 
 
+# A Plasmat (Rudolph's Plasmat of 1918, the layout of the Schneider Symmar-S,
+# Rodenstock Sironar-N and Nikkor-W of the 1970s on), the usual normal lens
+# for a 4 x 5 field camera: 6 elements in 4 groups, symmetric about the
+# stop, an air-spaced positive meniscus outside a cemented doublet (a dense
+# barium crown and a flint, its negative face toward the stop) in each
+# half; f/5.6, covering a 4 x 5 sheet at 150 mm (2026-alpha-0.29.9).
+PLASMAT_START = [
+    S(28.0, 4.0, (1.6204, 60.3)), S(70.0, 0.8),
+    S(22.0, 5.0, (1.6204, 60.3)), S(-120.0, 1.5, (1.6034, 38.0)), S(16.0, 4.0),
+    stop(4.0),
+    S(-16.0, 1.5, (1.6034, 38.0)), S(120.0, 5.0, (1.6204, 60.3)), S(-22.0, 0.8),
+    S(-70.0, 4.0, (1.6204, 60.3)), S(-28.0, 0.0),
+]
+
 def cells_of(s):
     """A convertible's front and rear cells alone (at the lens's scale), each
     with the stop beside it."""
@@ -584,6 +598,7 @@ RECON = {
     "cooke-xv": (COOKE_XV_START, 6.8, (20.0,), None, 70.0, None),
     "goerz-artar": (ARTAR_START, 9.0, (16.0, 23.0), None, 70.0, None),
     "zeiss-protar": (PROTAR_START, 7.2, (28.0,), None, 70.0, None),
+    "plasmat-150mm": (PLASMAT_START, 5.6, (20.0, 29.0), None, 70.0, None),
 }
 
 # 2026-alpha-0.29.2: the aspheric reconstructions (their A4 and A6 free too).
@@ -796,6 +811,18 @@ RESULTS = {
         S(-101.1571, 2.6993, (1.548, 45.8), False),
         S(119.7808, 6.7483, (1.611, 58.8), False),
         S(-48.4462, 0.0000, None, False),
+    ],    "plasmat-150mm": [
+        S(39.3567, 6.4848, (1.6204, 60.3), False),
+        S(88.2310, 0.7294, None, False),
+        S(30.9139, 8.1060, (1.6204, 60.3), False),
+        S(52.0808, 2.4318, (1.6034, 38.0), False),
+        S(18.7694, 14.6534, None, False),
+        S(0.0000, 16.3468, None, True),
+        S(-25.6027, 2.4318, (1.6034, 38.0), False),
+        S(-281.0524, 8.1060, (1.6204, 60.3), False),
+        S(-30.0680, 0.0597, None, False),
+        S(-1708.0418, 6.4848, (1.6204, 60.3), False),
+        S(-61.4513, 0.0000, None, False),
     ],
 }
 
@@ -836,6 +863,10 @@ def lenses():
          RESULTS["goerz-artar"], 300.0, 9.0, 23.0, "reconstruction"),
         ("zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups",
          RESULTS["zeiss-protar"], 200.0, 7.2, 28.0, "reconstruction"),
+        # 2026-alpha-0.29.9: the normal lens of a 4 x 5 landscape kit (the Apo-Sironar and Symmar
+        # are Plasmats), for the Maroon Bells in John Fielder's manner.
+        ("plasmat-150mm", "Plasmat 150 mm f/5.6 (the type of the Symmar-S, Sironar-N and Nikkor-W): 6 elements, 4 groups, on 4 x 5",
+         RESULTS["plasmat-150mm"], 150.0, 5.6, 29.0, "reconstruction"),
         # 2026-alpha-0.29.7: the Taylor Hobson Cooke Ortals on the BBC's Pye Mk III turrets. No Ortal
         # prescription is published; Taylor Hobson's Speed Panchro design stands in, scaled to each
         # focal length and stopped to each Ortal's maximum aperture, its field the 3-inch image

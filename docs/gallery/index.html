@@ -192,6 +192,16 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.9", date: "2026-12-08",
+    summary: "The Maroon Bells from Maroon Lake, built from real data in John Fielder's large-format manner (Fielder himself passed this classic view over for harder-to-reach places), and seen through two photographers' cameras: a 4x5 kit like Fielder's on a new Fujichrome Velvia 50, and Ansel Adams's 8x10 with his Cooke Series XV on Super-XX. New tools read USGS 3DEP elevation models and NAIP aerial imagery tile by tile, mesh the ground (1 m lidar near, 10 m far, curving with the Earth), texture it with the photograph's shadows lifted, grow trees, shrubs and grass by recursive branching for some 77,000 instances, and write a physically based HDR sky. No torture render: a sample scene.",
+    shots: [
+      { src: "../images/maroon/maroon_bells.jpg", wide: true, title: "The Maroon Bells",
+        cap: "An early-October morning, the sun just clear of the east ridge: the snow-dusted Bells and the valley floor in sunlight, the aspens turned bright yellow and gold, a golden meadow in front, all mirrored in the lake. 1800 x 1200 at 16 rays a pixel, about 3,600 CPU-seconds." },
+      { src: "../images/maroon/cameras.jpg", wide: true, title: "Through Fielder's and Adams's cameras",
+        cap: "Left, a 4x5 landscape kit like John Fielder's (his Linhof Technika's lenses are not recorded): the new Plasmat 150 mm at f/32 on Fujichrome Velvia 50. Right, Ansel Adams's 8x10 with his Cooke Series XV 312 mm at f/64 and the Wratten 15 (G) of Moonrise, Hernandez, on Kodak Super-XX at ASA 64, printed selenium-toned. Everything from the nearest grass to the peaks is sharp at those stops." },
+      { src: "../images/maroon/trees.jpg", wide: true, title: "Grown trees",
+        cap: "tools/make_tree.py's species, one seed each: oak, birch, aspen (a straight central leader, bare below, leaves at the tips), weeping willow, pine, Engelmann spruce, Colorado blue spruce (strict whorls, silvery-blue tips) and a shrub." },
+    ] },
   { v: "2026-alpha-0.29.8", date: "2026-12-08",
     summary: "Cloth. A cloth object is a sheet of masses joined by structural, shear and bend springs, worked out as the scene loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over the scene's other objects and folds onto itself, and its last shape becomes a smooth mesh any material dresses. It bakes the same on every machine and goes to engines already baked. No torture render: a sample scene.",
     shots: [
@@ -725,13 +735,15 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.9", what: "A John Fielder Colorado landscape (the Maroon Bells) recreated from USGS elevation data and NAIP imagery", state: "Planned" },
   { v: "0.29.10", what: "Polaroid instant film and cameras of the 1960s and 70s", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
   { v: "0.33", what: "Real caustics by photon mapping, and subsurface scattering", state: "Planned" },
+  { v: "0.33.1", what: "The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box", state: "Planned" },
+  { v: "0.33.2", what: "Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery", state: "Planned" },
   { v: "0.34", what: "An optional path-tracing integrator and SIMD traversal of the scene's hierarchy", state: "Planned" },
+  { v: "0.34.1", what: "An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds", state: "Planned" },
   { v: "0.35", what: "The 1963 console's panels and the control room revamp, from Tony Farrell's research", state: "Planned" },
   { v: "0.36.1–0.36.5", what: "Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps", state: "Planned" },
 ];

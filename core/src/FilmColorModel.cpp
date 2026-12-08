@@ -98,6 +98,15 @@ namespace
           { 1.90, 1.95, 1.95 }, 0.15, 3.60, 0.85, 0.007,
           0.08, 0.012, 0.025, 0.250, { 1.00, 0.45, 0.15 },
           RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 1.0, 0.88, "1974" },
+            // 2026-alpha-0.29.9: the slide film of large-format landscape work from 1990 on,
+            // steeper and more saturated than Kodachrome, with poor reciprocity past a second
+            // (approximate, from Fujifilm's data sheet: RMS granularity 9, Dmax about 3.8).
+        { "velvia-50", "Fujichrome Velvia 50 (RVP), ISO 50 color reversal, high contrast and saturation",
+          TRUE, 50.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 2.15, 2.20, 2.20 }, 0.15, 3.80, 0.90, 0.007,
+          0.07, 0.010, 0.020, 0.200, { 1.00, 0.45, 0.15 },
+          RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 1.0, 0.85, "1990" },
     };
 
         // How black and white images are shown.

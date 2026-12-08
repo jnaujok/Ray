@@ -148,8 +148,8 @@ filters with real spectral responses, and emulsions from digital sensors back to
 daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
 items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
-adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, recreates a John Fielder photograph of
-Colorado from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
+adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, makes the classic Maroon Bells view in John
+Fielder's manner from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
 cameras (both asked for on 2026-12-08). The 1963 console's panels, asked for the same day, have
 a release of their own, 0.35, until the forum's pictures can be fetched.
 
@@ -222,15 +222,16 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
   (when the scene loads or with `raythrower --bake`) into a smooth mesh that any material dresses.
   The baked vertices go with the scene to engines, so they never simulate; intermediate frames
   serve motion blur and 0.30's animation. *M to L.*
-- **0.29.9: a Fielder landscape from real data.** One of John Fielder's photographs of a Colorado
-  place recreated as the Apollo scenes were: the ground a height field from a USGS 3DEP
-  elevation model (1 m lidar where it covers, else 1/3 arc-second; public domain), read and
-  cut to the view by `tools/geotiff_terrain.py`, and colored from USDA NAIP aerial imagery (60 cm,
-  public domain) by `tools/geotiff_albedo.py`, with the sun placed for the photograph's season and
-  hour and the view solved from its peaks as `tools/solve_5927_view.py` did; through a 4 × 5 view
-  camera and a large-format lens on a color transparency stock, as Fielder works. Trees, water
-  and snow beyond what the imagery's colors give are the open questions. The view is the
-  Maroon Bells from Maroon Lake (Jeffrey's choice), its sharp skyline peaks to fit against; Fielder's photographs are his and are only compared with, not copied. *M to L.*
+- **0.29.9: a Colorado landscape from real data** *(released 2026-12-08: the Maroon Bells from
+  Maroon Lake, also through a 4×5 kit like Fielder's on a new Velvia 50 and Adams's 8×10 with his
+  Cooke Series XV on Super-XX; see `CHANGELOG.md`)*. The classic view of the Maroon Bells across Maroon Lake (Jeffrey's
+  choice; John Fielder himself passed it over for harder-to-reach places, so it is made in his
+  manner rather than copied from a photograph of his), built from public data: the ground from USGS
+  3DEP elevation models (1 m lidar near the lake, 1/3 arc-second for the mountains) read by a new
+  windowed GeoTIFF reader, `tools/cog.py`, and meshed by `tools/earth_terrain.py`; colored from
+  2013 NAIP aerial imagery with its shadows lifted (`tools/earth_ortho.py`); and planted with about
+  77,000 instances of spruce, aspens, shrubs and grass grown by a recursive branching tree
+  generator, `tools/make_tree.py`, where the imagery shows them. *M to L.*
 - **0.29.10: Polaroid instant pictures.** The instant films and cameras of the 1960s and 70s, so
   their pictures can be recreated, faults and all: peel-apart pack film (Polacolor's muted,
   cyan-leaning color and black-and-white Type 107 and 87) and SX-70 integral film, with their
@@ -274,12 +275,63 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
 2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes
    images (only in scenes that use it).*
 
+## 2026-alpha-0.33.1: the classic test models and the Cornell box
+
+1. **The famous sample models** (added 2026-12-08, from
+   [e-verse's list](https://e-verse.com/learn/famous-3d-sample-models/)): the Stanford bunny,
+   dragon, Happy Buddha, armadillo and Lucy, the Utah teapot, Blender's Suzanne, the cow, the
+   Nefertiti bust (from the Neues Museum's 2008 scan) and the Revit sample house. Each scanned one
+   is shaded to look like the object that was scanned, matched to photographs of it, and each gets
+   a small reference render. *M.*
+2. **The Cornell box tests** ([Wikipedia](https://en.wikipedia.org/wiki/Cornell_box)): the
+   standard box with its red and green walls and ceiling light, with the two blocks, with the
+   mirror and glass spheres, and the caustic test (the glass sphere focusing the light on the
+   floor), against the measured Cornell data where it exists. *M.*
+3. **The Naujok box:** the Cornell box with a blue fourth wall behind the camera, which never
+   appears directly: it shows only in the indirect light it throws and its reflections in the
+   objects. *S.*
+
+## 2026-alpha-0.33.2: scenes from McGuire's Computer Graphics Archive
+
+1. **Reference scenes rendered by Ray** (added 2026-12-08), from Morgan McGuire's
+   [Computer Graphics Archive](https://casual-effects.com/data) (OBJ and PNG). The scenes are not
+   added to the repository: only Ray's renders, at 2K, go into the gallery as showcase images, each
+   credited as its license asks and the archive cited. Licenses as the archive gives them
+   (checked 2026-12-08):
+   - **Free to render and show (CC0, public domain or CC BY):** BMW, the clouds, the cube, the
+     geodesics, the sphere, the teapot and the scrub pine (CC0 or public domain); Amazon
+     Lumberyard Bistro, Erato, the road bike and the sports car (CC BY 4.0); the breakfast room,
+     the Cornell box, Crytek Sponza, the fireplace room, the hairball, the holodeck, the living
+     room, Lost Empire, the LPS head, the Mori knob, Rungholt, the Salle de Bain, San Miguel 2.0
+     and Vokselia Spawn (CC BY 3.0); the Serapis bust (CC BY 2.0).
+   - **Share-alike (the render shares the license):** the bedroom and the Hallwyl Museum gallery
+     (CC BY-SA 4.0), the Indonesian statue (CC BY-SA 2.5).
+   - **Credit required:** the conference room (Anat Grynberg and Greg Ward).
+   - **Non-commercial or restricted, put back in at Jeffrey's request (2026-12-08; the gallery is
+     non-commercial):** Dabrovic Sponza and Sibenik Cathedral (CC BY-NC), the white oak
+     (CC BY-NC-SA), the Mitsuba knob (restricted), the power plant (a custom UNC license) and the
+     horse chestnut (Xfrog's royalty-free terms). Each render's license and credit are shown with
+     it in the gallery; the Stanford scans belong to 0.33.1.
+   Each scene's materials are translated to Ray's (the OBJ's MTL files, with Ray's own glass,
+   metals and lights where the scene calls for them). *M.*
+
 ## 2026-alpha-0.34: a path tracer and SIMD
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
    the present integrator against. *L.*
 2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
    visible change. *L.*
+## 2026-alpha-0.34.1: an XPBD cloth solver
+
+1. **Extended position-based dynamics for cloth** (added 2026-12-08; the plan is
+   [issue #34](https://github.com/jnaujok/Ray/issues/34)), a second solver beside 0.29.8's:
+   each constraint has a compliance (its stiffness in physical units) and a Lagrange multiplier,
+   so stiffness no longer depends on the iterations or the step; distance constraints for the
+   threads and dihedral-angle bending across each edge, which doesn't resist a squeeze in the
+   plane as 0.29.8's distance springs do. It should let a tablecloth's hem bunch into folds
+   instead of hanging in arches. Isometric bending and graph-colored batches (in a fixed order,
+   so a bake stays deterministic) are options. *M.*
+
 ## 2026-alpha-0.35: the 1963 console's panels and the control room
 
 1. **The 1963 console's panels and the control room revamp** (moved from 0.29.9 on 2026-12-08,
