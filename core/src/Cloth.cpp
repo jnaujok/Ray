@@ -156,6 +156,7 @@ CCloth::CCloth( void ) :
     m_nShear( 0.01 ),
     m_nBend( 0.001 ),
     m_nStrainLimit( 0.1 ),
+    m_nCompress( 0.1 ),
     m_oGravity( 0.0, -9.81, 0.0 ),
     m_oWind( 0.0, 0.0, 0.0 ),
     m_nGust( 0.0 ),
@@ -420,7 +421,9 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
                 if ( ! ( nLength > 0.0 ) )
                     continue;
 
-                SV3 oFix = oSpan * ( anPull[ oLink.nKind ] * ( nLength - oLink.nRest ) / ( nLength * ( nWA + nWB ) ) );
+                    // Cloth gives way to a squeeze, buckling into folds rather than pushing back.
+                double nPullNow = anPull[ oLink.nKind ] * ( ( nLength < oLink.nRest && oLink.nKind != 2 ) ? m_nCompress : 1.0 );
+                SV3 oFix = oSpan * ( nPullNow * ( nLength - oLink.nRest ) / ( nLength * ( nWA + nWB ) ) );
 
                 aoAt[ (size_t)oLink.nA ] += oFix * nWA;
                 aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
@@ -594,6 +597,8 @@ void CCloth::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( oNode, "bend", m_nBend );
     if ( m_nStrainLimit != 0.1 )
         RayJson::PutNumber( oNode, "strainLimit", m_nStrainLimit );
+    if ( m_nCompress != 0.1 )
+        RayJson::PutNumber( oNode, "compress", m_nCompress );
     if ( m_oGravity.GetX() != 0.0 || m_oGravity.GetY() != -9.81 || m_oGravity.GetZ() != 0.0 )
         RayJson::PutVector( oNode, "gravity", m_oGravity );
     if ( m_oWind.GetX() != 0.0 || m_oWind.GetY() != 0.0 || m_oWind.GetZ() != 0.0 )
@@ -635,7 +640,7 @@ void CCloth::ToJson( IASLib::CObjectNode &oNode )
 BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "size", "grid", "position", "rotation", "pins", "pinEdge", "density", "stretch", "shear", "bend",
-                                              "strainLimit", "gravity", "wind", "gust", "gustScale", "drag", "damping", "time", "step",
+                                              "strainLimit", "compress", "gravity", "wind", "gust", "gustScale", "drag", "damping", "time", "step",
                                               "iterations", "thickness", "friction", "selfCollision", "smooth", "color", "materials", "bump",
                                               "baked", NULL };
     double anSize[ 2 ] = { m_anSize[ 0 ], m_anSize[ 1 ] };
@@ -652,6 +657,7 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "shear", m_nShear, FALSE ) ||
          ! RayJson::GetNumber( oNode, "bend", m_nBend, FALSE ) ||
          ! RayJson::GetNumber( oNode, "strainLimit", m_nStrainLimit, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "compress", m_nCompress, FALSE ) ||
          ! RayJson::GetVector( oNode, "gravity", m_oGravity, FALSE ) ||
          ! RayJson::GetVector( oNode, "wind", m_oWind, FALSE ) ||
          ! RayJson::GetNumber( oNode, "gust", m_nGust, FALSE ) ||
@@ -683,6 +689,8 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( "density must be more than 0" );
     if ( m_nStretch < 0.0 || m_nStretch > 1.0 || m_nShear < 0.0 || m_nShear > 1.0 || m_nBend < 0.0 || m_nBend > 1.0 )
         return RayJson::Fail( "stretch, shear and bend must be from 0 to 1" );
+    if ( m_nCompress < 0.0 || m_nCompress > 1.0 )
+        return RayJson::Fail( "compress must be from 0 to 1" );
     if ( m_nStrainLimit < 0.0 )
         return RayJson::Fail( "strainLimit must be at least 0" );
     if ( m_nGust < 0.0 || m_nDrag < 0.0 || m_nDamping < 0.0 )

@@ -7068,6 +7068,7 @@ static void ClothChecks( void )
     ExpectError( ClothScene( "\"size\": [1, 0]" ), BAD_FILE, "size must be more than 0" );
     ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [4, 4], \"pins\": [[4, 0]]" ), BAD_FILE, "whole numbers on the grid" );
     ExpectError( ClothScene( "\"size\": [1, 1], \"pinEdge\": \"top\"" ), BAD_FILE, "pinEdge must be" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"compress\": 1.5" ), BAD_FILE, "compress must be from 0 to 1" );
     ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [2, 2], \"baked\": [[0, 0, 0]]" ), BAD_FILE, "a list of 4 points" );
     ExpectError( Minimal( "\"objects\": [", "\"prototypes\": [ { \"type\": \"cloth\", \"size\": [1, 1] } ], \"objects\": [" ),
                  BAD_FILE, "a cloth must be one of the scene's objects" );

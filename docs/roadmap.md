@@ -150,8 +150,8 @@ daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s a
 items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
 adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, recreates a John Fielder photograph of
 Colorado from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
-cameras (both asked for on 2026-12-08). The 1963 console's panels, asked for the same day, wait
-for 0.34, until the forum's pictures can be fetched.
+cameras (both asked for on 2026-12-08). The 1963 console's panels, asked for the same day, have
+a release of their own, 0.35, until the forum's pictures can be fetched.
 
 - **0.29.1: historic lenses I and aperture blades** *(released 2026-12-07: sixteen lenses, three
   of them their patents' own examples and the rest reconstructions, a Schott glass catalogue and
@@ -274,14 +274,16 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
 2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes
    images (only in scenes that use it).*
 
-## 2026-alpha-0.34: a path tracer, SIMD, and the 1963 console's panels
+## 2026-alpha-0.34: a path tracer and SIMD
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
    the present integrator against. *L.*
 2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
    visible change. *L.*
-3. **The 1963 console's panels** (moved here from 0.29.9 on 2026-12-08, while the forum's pictures
-   can't be fetched). Proper colors and textures for the six control panels of
+## 2026-alpha-0.35: the 1963 console's panels and the control room
+
+1. **The 1963 console's panels and the control room revamp** (moved from 0.29.9 on 2026-12-08,
+   while the forum's pictures can't be fetched). Proper colors and textures for the six control panels of
    the control room showcase's console, from Tony Farrell's research on the
    [tardisbuilders forum](https://tardisbuilders.com/index.php?threads/the-original-tardis-interior-blue-prints.4825/)
    (posts 3 and 4): the panels and fins in the BBC's TX23 pale moss green (Mylands' Silvan Green
@@ -292,3 +294,16 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
    grilles, and the Perspex column's bevelled top. The forum's pictures need a sign-in, so they
    come from Jeffrey once his forum account is approved; the full floor plan, when it comes, refines the room's layout. Like the
    console model, the panel pictures stay out of the repository. *M.*
+
+## 2026-alpha-0.36: Ray in Unreal Engine's Movie Render Queue
+
+1. **Ray-UE, an offline Movie Render Queue render pass for Unreal Engine 5** (added 2026-12-08;
+   the plan is [issue #22](https://github.com/jnaujok/Ray/issues/22)). No live viewport: as MRQ
+   steps through a Sequencer shot, the pass takes each evaluated frame's meshes (skeletal and
+   deformed ones included), instances, lights and camera, turns Unreal's z-up centimeters into
+   Ray's meters, renders the frame synchronously and deterministically (motion blur from MRQ's
+   sub-frames, AOVs for albedo, normal and depth, optional Open Image Denoise), and hands the
+   pixels to MRQ's own writers (EXR, PNG, video). It needs the core split into a library with a
+   blocking `RenderFrame` call, per-frame seeds, a plugin under `integrations/unreal/RayRenderer/`,
+   and translations of Unreal's lights, sky and materials. Done when Ray appears as a pass in the
+   MRQ settings and renders a Sequencer shot into an image sequence. *XL.*

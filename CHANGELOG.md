@@ -32,9 +32,9 @@ a 6 m/s wind, ripple it and lift its fly end.
 
 ![Dark blue satin over a ball](docs/images/cloth/satin.jpg)
 
-Dark blue satin dropped tilted through turbulent air over a ball, 100 masses across, matched to a
+Dark blue satin dropped tilted through turbulent air over a ball, 100 masses across (`compress` 0.4, so it slides into long folds), matched to a
 photograph of satin: a `layered` material, a navy `pbr` base (metallic 0.75, roughness 0.28) under
-a blue sheen, lit by a large soft light and a cool fill (900×1200, 36 rays a pixel, about 2,440
+a blue sheen, lit by a large soft light and a cool fill (900×1200, 36 rays a pixel, about 2,270
 CPU-seconds).
 
 ### Added
@@ -42,7 +42,9 @@ CPU-seconds).
 - **The `cloth` object** (`core/src/Cloth.cpp`): a grid of masses (`grid`) spread flat over `size`
   in its own x–z plane, turned by `rotation` and moved to `position`, joined by structural, shear
   and bend springs (`stretch`, `shear` and `bend`, each the share of its stretch a spring takes back
-  every 1/300 s, so the look doesn't depend on the step) with a `strainLimit` on the threads. Verlet
+  every 1/300 s, so the look doesn't depend on the step) with a `strainLimit` on the threads. Squeezed structural and shear springs pull with only
+  `compress` (default 0.1) of their stiffness, as cloth gives way to a squeeze, so a hanging edge
+  buckles into vertical folds rather than flaring out. Verlet
   steps of `step` for `time` seconds move it by `gravity`, by drag against the `wind` on each
   triangle (gusting by `gust` in gradient noise `gustScale` across that blows along with the wind)
   and by its springs, solved `iterations` times a step as distances, as position-based dynamics
@@ -68,7 +70,8 @@ CPU-seconds).
 - The roadmap gains a 0.29.9, a John Fielder photograph of Colorado (the Maroon Bells from Maroon
   Lake) recreated from USGS elevation data and NAIP aerial imagery, and a 0.29.10, Polaroid instant
   film and cameras of the 1960s and 70s. Proper colors and textures for the 1963 console's six
-  panels, from Tony Farrell's research on the tardisbuilders forum, are planned for 0.34.
+  panels, from Tony Farrell's research on the tardisbuilders forum, and the control room's revamp are planned for 0.35, and Ray-UE, an offline Movie Render
+  Queue render pass for Unreal Engine 5 (issue #22), for 0.36.
 
 ## [2026-alpha-0.29.7] - 2026-12-07
 

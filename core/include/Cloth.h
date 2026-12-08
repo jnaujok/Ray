@@ -63,6 +63,7 @@ class CCloth : public CMesh
         FLT                     m_nShear;
         FLT                     m_nBend;
         FLT                     m_nStrainLimit;
+        FLT                     m_nCompress;        // the share of a spring's pull left when it is squeezed
         CVector                 m_oGravity;         // m/s^2
         CVector                 m_oWind;            // m/s
         FLT                     m_nGust;            // a share of the wind's speed

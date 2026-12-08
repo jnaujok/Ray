@@ -84,7 +84,7 @@ def scene(width, height, grid):
 
 def satin_scene(width, height):
     sheet = {"type": "cloth", "name": "satin", "size": [2.8, 2.8], "grid": [100, 100], "position": [0.0, 1.7, 0.0],
-             "rotation": [25, 20, 0], "density": 0.12, "bend": 0.0002, "shear": 0.03, "friction": 0.8, "time": 4.0,
+             "rotation": [25, 20, 0], "density": 0.12, "bend": 0.0002, "shear": 0.03, "compress": 0.4, "friction": 0.8, "time": 4.0,
              "thickness": 0.004, "drag": 0.6, "wind": [0.2, -1.0, 0.1], "gust": 1.5, "gustScale": 0.3,
              "color": [0.5, 0.5, 0.5],
              "materials": [{"type": "layered",
