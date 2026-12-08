@@ -140,7 +140,7 @@ in a `moving` object yet, and the editor doesn't list the prototypes.*
 2. **Send large embedded files to engines outside SJSON.** Encoding the scene takes about 2.4 s
    for Benchy before any engine starts. *M.*
 
-## 2026-alpha-0.29.1 to 0.29.8: historic optics, and cloth
+## 2026-alpha-0.29.1 to 0.29.10: historic optics, cloth, Colorado, and Polaroids
 
 Asked for on 2026-12-06: historic cinema and still lenses, the large-format lenses of Ansel Adams
 and John Fielder, camera bodies where the film's place behind the lens changes the picture, lens
@@ -148,7 +148,10 @@ filters with real spectral responses, and emulsions from digital sensors back to
 daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
 items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
-adds cloth (asked for on 2026-12-07).
+adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, recreates a John Fielder photograph of
+Colorado from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
+cameras (both asked for on 2026-12-08). The 1963 console's panels, asked for the same day, wait
+for 0.34, until the forum's pictures can be fetched.
 
 - **0.29.1: historic lenses I and aperture blades** *(released 2026-12-07: sixteen lenses, three
   of them their patents' own examples and the rest reconstructions, a Schott glass catalogue and
@@ -209,16 +212,38 @@ adds cloth (asked for on 2026-12-07).
   and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
   moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
   swirl, an anamorphic night street, and a 1950s live studio set through an image orthicon. *M.*
-- **0.29.8: cloth.** A `cloth` object: a grid of masses joined by structural, shear and bend
+- **0.29.8: cloth** *(released 2026-12-08: a `cloth` object of masses joined by structural,
+  shear and bend springs with a strain limit, moved by gravity, drag against a gusting wind and
+  pins, colliding with the scene's objects and itself, baked when the scene loads and sent baked
+  to tasks and engines, saved baked with `raythrower --bake`; intermediate frames for motion blur
+  wait for 0.30's animation; see `CHANGELOG.md`)*. A `cloth` object: a grid of masses joined by structural, shear and bend
   springs with a strain limit, integrated at a fixed step under gravity, wind (gusting from a
   noise texture), drag and pins, colliding with the scene's objects and itself, and baked once
   (when the scene loads or with `raythrower --bake`) into a smooth mesh that any material dresses.
   The baked vertices go with the scene to engines, so they never simulate; intermediate frames
   serve motion blur and 0.30's animation. *M to L.*
+- **0.29.9: a Fielder landscape from real data.** One of John Fielder's photographs of a Colorado
+  place recreated as the Apollo scenes were: the ground a height field from a USGS 3DEP
+  elevation model (1 m lidar where it covers, else 1/3 arc-second; public domain), read and
+  cut to the view by `tools/geotiff_terrain.py`, and colored from USDA NAIP aerial imagery (60 cm,
+  public domain) by `tools/geotiff_albedo.py`, with the sun placed for the photograph's season and
+  hour and the view solved from its peaks as `tools/solve_5927_view.py` did; through a 4 × 5 view
+  camera and a large-format lens on a color transparency stock, as Fielder works. Trees, water
+  and snow beyond what the imagery's colors give are the open questions. The view is the
+  Maroon Bells from Maroon Lake (Jeffrey's choice), its sharp skyline peaks to fit against; Fielder's photographs are his and are only compared with, not copied. *M to L.*
+- **0.29.10: Polaroid instant pictures.** The instant films and cameras of the 1960s and 70s, so
+  their pictures can be recreated, faults and all: peel-apart pack film (Polacolor's muted,
+  cyan-leaning color and black-and-white Type 107 and 87) and SX-70 integral film, with their
+  narrow latitude, soft blacks, warm highlights, uneven development and reagent marks toward the
+  edges, the white frame round the picture, and how the dyes fade and shift with age; and bodies
+  and lenses for them: the Swinger's single plastic lens, the Colorpack's simple triplet, the
+  Big Shot's fixed-focus portrait lens and the folding SX-70's glass lens with its mirror. The
+  films' published curves and the lenses' designs are to be researched; where none is published,
+  the release says what is a reconstruction. *M.*
 
 **No torture render in 0.29.x** (Jeffrey, 2026-12-07): each of these releases renders a sample
 scene of what it adds, with a cross-section of the lens, camera and film, instead of the
-full-size torture test; 0.29.8 renders a sample cloth scene.
+full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado landscape, and 0.29.10 Polaroids.
 
 ## 2026-alpha-0.30: animation, and engine status
 
@@ -249,9 +274,21 @@ full-size torture test; 0.29.8 renders a sample cloth scene.
 2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes
    images (only in scenes that use it).*
 
-## 2026-alpha-0.34: a path tracer, and SIMD
+## 2026-alpha-0.34: a path tracer, SIMD, and the 1963 console's panels
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
    the present integrator against. *L.*
 2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
    visible change. *L.*
+3. **The 1963 console's panels** (moved here from 0.29.9 on 2026-12-08, while the forum's pictures
+   can't be fetched). Proper colors and textures for the six control panels of
+   the control room showcase's console, from Tony Farrell's research on the
+   [tardisbuilders forum](https://tardisbuilders.com/index.php?threads/the-original-tardis-interior-blue-prints.4825/)
+   (posts 3 and 4): the panels and fins in the BBC's TX23 pale moss green (Mylands' Silvan Green
+   the likely paint), black styrene strips and domed black screws, bakelite knobs, 1.5-inch
+   ping-pong lamps in their surrounds, red Wipac 267 lamps in ring surrounds, the large grey
+   lever, the bank of five small levers, slide switches on finger plates (dummies on panel 2), the
+   fast return and stasis switches, the main meters with Barry Ward's graphics, the ventilation
+   grilles, and the Perspex column's bevelled top. The forum's pictures need a sign-in, so they
+   come from Jeffrey once his forum account is approved; the full floor plan, when it comes, refines the room's layout. Like the
+   console model, the panel pictures stay out of the repository. *M.*

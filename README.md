@@ -119,6 +119,13 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   text is (text now shares the extrusion code).
 
   <img src="docs/images/tests/lathe_test.png" alt="A black pawn, a white rook and a black queen turned on a lathe, a glass goblet, a terracotta vase and an orange with a quarter cut away" width="320"> <img src="docs/images/tests/extrusion_test.png" alt="A gold star tapered to a point, a blue column twisted a third of a turn, a red beveled frame with a round hole, a steel spring, a green closed loop of tube and a brown zigzag rail" width="320">
+- **Cloth:** a `cloth` is a sheet of masses joined by structural, shear and bend springs, worked out
+  as the scene loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over
+  the scene's other objects and folds onto itself, and its last shape becomes a smooth mesh any
+  material dresses. It bakes the same on every machine and goes to engines already baked;
+  `raythrower --bake` saves it baked (2026-alpha-0.29.8).
+
+  <img src="docs/images/tests/cloth_test.png" alt="A checked tablecloth draped over a round table, gold silk over a blue ball and a flag flying from a pole" width="320">
 - **Implicit surfaces, blobs and fractals:** an `implicit` surface is where a formula in x, y and z
   is zero (`"x^2 + y^2 + z^2 - 1"`, a gyroid, a heart), written in a small built-in language with
   parameters, functions and exact gradients for its normals; a ray finds it by stepping and
@@ -830,6 +837,7 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--size <w>x<h>` | Image size, instead of the scene's |
 | `--save <file>` | Save the scene (with any `--aa`/`--color`/`--size`) as a scene archive, textures inside, and exit |
 | `--save-json <file>` | Save it as plain JSON, with the files it uses beside it, and exit |
+| `--bake` | With `--save` or `--save-json`, write each cloth's worked-out shape into the scene, so it loads without being worked out again |
 | `--save-object <object> <file>` | Save one object (by its `name`, or its number from 1) as a scene archive of its own, for an `include`, and exit |
 | `--save-object-json <object> <file>` | The same, as plain JSON with its files beside it |
 
@@ -881,7 +889,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype on its blue-sensitive silver plate, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, a still life on orthochromatic film printed in sepia, a 1950s studio through a 405-line image orthicon, a night street through a blooming CCD, a mountain lake through a polarizer, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype on its blue-sensitive silver plate, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, a still life on orthochromatic film printed in sepia, a 1950s studio through a 405-line image orthicon, a night street through a blooming CCD, a mountain lake through a polarizer, a tablecloth, silk and a flag worked out as cloth, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -965,6 +973,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1098,7 +1107,9 @@ conversion, star and diffusion; a white balance; a spectral camera mode), and 0.
 their spectral sensitivity from the daguerreotype to Kodachrome, toned prints and reciprocity
 failure, 1950s television camera tubes and CCD and CMOS sensors, and 0.29.7 a polarizer (Fresnel
 reflections and the Rayleigh sky), the BBC's 1963 Pye Mk III camera with its Cooke Ortals, eleven
-historic showcase scenes, and the end of the rings stopped-down lenses drew. Next, cloth in 0.29.8, then
+historic showcase scenes, and the end of the rings stopped-down lenses drew, and 0.29.8 cloth (springs,
+wind, pins and collisions, baked as the scene loads). Next, a John Fielder Colorado landscape (the Maroon Bells)
+from real elevation data and imagery in 0.29.9, Polaroid instant film and cameras in 0.29.10, then
 0.30 to 0.34, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

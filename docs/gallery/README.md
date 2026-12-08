@@ -43,6 +43,20 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.8 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.8) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.8/CHANGELOG.md)
+
+Cloth. A cloth object is a sheet of masses joined by structural, shear and bend springs, worked out as the scene loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over the scene's other objects and folds onto itself, and its last shape becomes a smooth mesh any material dresses. It bakes the same on every machine and goes to engines already baked. No torture render: a sample scene.
+
+<img src="../images/cloth/cloth.jpg" width="720" alt="Cloth">
+
+**Cloth.** A checked tablecloth dropped over a round table, gold silk settled over a ball and a flag flying in a gusting wind, each 72 masses across.
+
+<img src="../images/cloth/flag.jpg" width="720" alt="The flag over three seconds">
+
+**The flag over three seconds.** The flag worked out for 0.25 to 3 seconds: gusts carried along by a 6 m/s wind ripple it and lift its fly end.
+
 ### alpha 0.29.7 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.7) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.7/CHANGELOG.md)
@@ -997,9 +1011,10 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.8 | A spring-grid cloth object | Planned |
+| alpha 0.29.9 | A John Fielder Colorado landscape (the Maroon Bells) recreated from USGS elevation data and NAIP imagery | Planned |
+| alpha 0.29.10 | Polaroid instant film and cameras of the 1960s and 70s | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
-| alpha 0.34 | An optional path-tracing integrator, and SIMD traversal of the scene's hierarchy | Planned |
+| alpha 0.34 | An optional path-tracing integrator, SIMD traversal of the scene's hierarchy, and the 1963 console's panels | Planned |

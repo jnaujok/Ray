@@ -49,6 +49,7 @@
 #include "Sampling.h"
 #include "SceneJson.h"
 #include "Scene.h"
+#include "Cloth.h"
 #include "ReinhardColorModel.h"
 #include "ImageTexture.h"
 #include "PngImage.h"
@@ -6933,6 +6934,145 @@ static void EmulsionChecks( void )
     }
 }
 
+    // Cloth: worked out as the scene loads, among its other objects.
+static std::string ClothScene( const char *strCloth )
+{
+    return Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                    ( std::string( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }, { \"type\": \"cloth\", " ) +
+                      strCloth + " } ]" ).c_str() );
+}
+
+static CCloth *FirstCloth( CScene &oScene )
+{
+    for ( int nIndex = 0; nIndex < oScene.GetObjectCount(); nIndex++ )
+        if ( CCloth *pCloth = dynamic_cast<CCloth *>( oScene.GetObjectAt( nIndex ) ) )
+            return pCloth;
+    return NULL;
+}
+
+static void ClothChecks( void )
+{
+        // Dropped on a ball: it drapes below the ball's middle and never
+        // comes inside it.
+    const char *strDrop = "\"size\": [3, 3], \"grid\": [24, 24], \"position\": [0, 1.2, 0], \"time\": 1.5";
+    CScene      oDrop;
+
+    Check( oDrop.FromJson( ClothScene( strDrop ) ) == 0, "a cloth dropped on a ball loads" );
+
+    CCloth *pDrop = FirstCloth( oDrop );
+
+    Check( pDrop != NULL && pDrop->IsBaked() && pDrop->GetFaceCount() == 23 * 23 * 2, "the cloth is baked into a mesh of its grid" );
+    if ( pDrop && pDrop->IsBaked() )
+    {
+        double nClosest = 1e9, nLowest = 1e9;
+
+        for ( const CVector &oAt : pDrop->GetBaked() )
+        {
+            CVector o( oAt );
+
+            nClosest = ( (double)o.Magnitude() < nClosest ) ? (double)o.Magnitude() : nClosest;
+            nLowest = ( (double)o.GetY() < nLowest ) ? (double)o.GetY() : nLowest;
+        }
+        Check( nClosest > 1.0 - 1e-3, "a cloth never comes inside what it falls on" );
+        Check( nLowest < 0.0, "a cloth drapes over a ball, below its middle" );
+
+            // The same scene bakes the same cloth.
+        CScene oAgain;
+
+        Check( oAgain.FromJson( ClothScene( strDrop ) ) == 0 && FirstCloth( oAgain ) &&
+               FirstCloth( oAgain )->GetBaked().size() == pDrop->GetBaked().size(), "the cloth loads again" );
+        if ( FirstCloth( oAgain ) )
+        {
+            BOOL bSame = TRUE;
+
+            for ( size_t n = 0; n < pDrop->GetBaked().size(); n++ )
+            {
+                CVector a( pDrop->GetBaked()[ n ] ), b( FirstCloth( oAgain )->GetBaked()[ n ] );
+
+                bSame = bSame && a.GetX() == b.GetX() && a.GetY() == b.GetY() && a.GetZ() == b.GetZ();
+            }
+            Check( bSame, "a cloth bakes the same every time" );
+        }
+
+            // Saved, it leaves its baked shape out unless asked; tasks and
+            // engines get it exactly, and load it without working it out.
+        std::string strSaved = oDrop.ToJson();
+        std::string strCompact = oDrop.ToJson( TRUE );
+
+        Check( strSaved.find( "\"baked\"" ) == std::string::npos, "a saved cloth leaves out its baked shape" );
+        Check( strCompact.find( "\"baked\"" ) != std::string::npos, "tasks and engines get a cloth's baked shape" );
+        CCloth::SetSaveBaked( TRUE );
+        Check( oDrop.ToJson().find( "\"baked\"" ) != std::string::npos, "raythrower --bake saves a cloth's baked shape" );
+        CCloth::SetSaveBaked( FALSE );
+
+        CScene oTask;
+
+        Check( oTask.FromJson( strCompact ) == 0 && FirstCloth( oTask ), "a scene with a baked cloth loads" );
+        if ( FirstCloth( oTask ) )
+        {
+            BOOL bSame = TRUE;
+
+            for ( size_t n = 0; n < pDrop->GetBaked().size(); n++ )
+            {
+                CVector a( pDrop->GetBaked()[ n ] ), b( FirstCloth( oTask )->GetBaked()[ n ] );
+
+                bSame = bSame && a.GetX() == b.GetX() && a.GetY() == b.GetY() && a.GetZ() == b.GetZ();
+            }
+            Check( bSame, "a task's cloth is exactly the master's" );
+        }
+    }
+
+        // Hung by its top edge: the pins stay put and no thread stretches
+        // past the strain limit.
+    CScene oHang;
+
+    Check( oHang.FromJson( ClothScene( "\"size\": [1, 1], \"grid\": [11, 11], \"position\": [3, 2, 0], \"rotation\": [90, 0, 0], "
+                                       "\"pinEdge\": \"back\", \"pins\": [[10, 10]], \"density\": 2, \"strainLimit\": 0.05, \"time\": 1" ) ) == 0,
+           "a hanging cloth loads" );
+
+    CCloth *pHang = FirstCloth( oHang );
+
+    if ( pHang && pHang->IsBaked() )
+    {
+        const std::vector<CVector> &aoAt = pHang->GetBaked();
+        BOOL                        bPinned = TRUE;
+        double                      nWorst = 0.0;
+
+        for ( int i = 0; i < 11; i++ )
+        {
+            CVector o( aoAt[ (size_t)i ] );
+
+                // Row j = 0 starts at local z = -0.5, which 90 degrees about
+                // x turns to y = +0.5.
+            bPinned = bPinned && ABS( o.GetX() - ( 2.5 + 0.1 * i ) ) < 1e-9 && ABS( o.GetY() - 2.5 ) < 1e-9 && ABS( o.GetZ() ) < 1e-9;
+        }
+        CVector oCorner( aoAt[ 120 ] );
+
+        bPinned = bPinned && ABS( oCorner.GetX() - 3.5 ) < 1e-9 && ABS( oCorner.GetY() - 1.5 ) < 1e-9;
+        for ( int j = 0; j < 11; j++ )
+            for ( int i = 0; i + 1 < 11; i++ )
+            {
+                CVector a( aoAt[ (size_t)( j * 11 + i ) ] ), b( aoAt[ (size_t)( j * 11 + i + 1 ) ] ), d = a - b;
+                CVector c( aoAt[ (size_t)( i * 11 + j ) ] ), e( aoAt[ (size_t)( ( i + 1 ) * 11 + j ) ] ), f = c - e;
+                double  nStretch = ( (double)d.Magnitude() > (double)f.Magnitude() ? (double)d.Magnitude() : (double)f.Magnitude() ) / 0.1 - 1.0;
+
+                nWorst = ( nStretch > nWorst ) ? nStretch : nWorst;
+            }
+        Check( bPinned, "a cloth's pinned masses stay put" );
+        Check( nWorst <= 0.05 + 1e-9, "no thread of a cloth stretches past its strain limit" );
+    }
+    else
+        Check( FALSE, "a hanging cloth bakes" );
+
+    ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [1, 5]" ), BAD_FILE, "grid must be from 2 to 1000" );
+    ExpectError( ClothScene( "\"size\": [1, 0]" ), BAD_FILE, "size must be more than 0" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [4, 4], \"pins\": [[4, 0]]" ), BAD_FILE, "whole numbers on the grid" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"pinEdge\": \"top\"" ), BAD_FILE, "pinEdge must be" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [2, 2], \"baked\": [[0, 0, 0]]" ), BAD_FILE, "a list of 4 points" );
+    ExpectError( Minimal( "\"objects\": [", "\"prototypes\": [ { \"type\": \"cloth\", \"size\": [1, 1] } ], \"objects\": [" ),
+                 BAD_FILE, "a cloth must be one of the scene's objects" );
+}
+
 static void FilterChecks( void )
 {
         // The step from a color to its spectrum and back is the identity:
@@ -9697,6 +9837,7 @@ int main( int argc, char **argv )
         SpectralChecks();
         LeanMeshChecks();
         InstanceChecks();
+        ClothChecks();
         ClampChecks();
         IndirectChecks();
         LightSamplingChecks();

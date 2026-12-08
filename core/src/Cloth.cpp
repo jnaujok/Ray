@@ -1,0 +1,764 @@
+/*************************************************************************
+*   CCloth                                                               *
+*                                                                        *
+*   A sheet of cloth worked out before it is drawn. See Cloth.h.         *
+*                                                                        *
+*   The masses move by Verlet steps; the springs are kept as distances   *
+*   between them, each pulled toward its rest length by its stiffness    *
+*   (as position-based dynamics does), so a stiff cloth stays stable at  *
+*   any step. Everything runs in a fixed order with no randomness, so    *
+*   the same scene bakes the same cloth on every machine.                *
+*                                                                        *
+* Copyright (c) 2026, Jeffrey R. Naujok                                  *
+*************************************************************************/
+
+    #include "Globals.h"
+
+#include "Cloth.h"
+#include "LocalShape.h"
+#include "Rays.h"
+#include "Scene.h"
+#include "SceneJson.h"
+
+#include <cmath>
+#include <cstdint>
+#include <unordered_map>
+
+
+DYNAMIC_IMPLEMENTS( CCloth, "cloth" );
+
+namespace
+{
+    thread_local std::vector<CCloth *>  t_apUnbaked;
+    BOOL                                g_bSaveBaked = FALSE;
+
+    struct SV3
+    {
+        double x, y, z;
+
+        SV3( void ) : x( 0.0 ), y( 0.0 ), z( 0.0 ) {}
+        SV3( double nX, double nY, double nZ ) : x( nX ), y( nY ), z( nZ ) {}
+        SV3 operator +( const SV3 &o ) const { return SV3( x + o.x, y + o.y, z + o.z ); }
+        SV3 operator -( const SV3 &o ) const { return SV3( x - o.x, y - o.y, z - o.z ); }
+        SV3 operator *( double n ) const { return SV3( x * n, y * n, z * n ); }
+        SV3 &operator +=( const SV3 &o ) { x += o.x; y += o.y; z += o.z; return *this; }
+        SV3 &operator -=( const SV3 &o ) { x -= o.x; y -= o.y; z -= o.z; return *this; }
+    };
+
+    double Dot( const SV3 &a, const SV3 &b ) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+    SV3 Cross( const SV3 &a, const SV3 &b ) { return SV3( a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x ); }
+    double Length( const SV3 &a ) { return std::sqrt( Dot( a, a ) ); }
+    SV3 FromVector( const CVector &o ) { CVector c( o ); return SV3( (double)c.GetX(), (double)c.GetY(), (double)c.GetZ() ); }
+    CVector ToVector( const SV3 &a ) { return CVector( (FLT)a.x, (FLT)a.y, (FLT)a.z ); }
+
+        // Smooth noise from -1 to 1 (gradient noise on a lattice of hashed
+        // directions), the same on every machine.
+    uint32_t Hash( int32_t nX, int32_t nY, int32_t nZ, uint32_t nSeed )
+    {
+        uint32_t n = (uint32_t)nX * 0x8da6b343u ^ (uint32_t)nY * 0xd8163841u ^ (uint32_t)nZ * 0xcb1ab31fu ^ nSeed * 0x9e3779b9u;
+
+        n ^= n >> 15;
+        n *= 0x2c1b3c6du;
+        n ^= n >> 12;
+        n *= 0x297a2d39u;
+        n ^= n >> 15;
+        return n;
+    }
+
+    double Gradient( uint32_t nHash, double nX, double nY, double nZ )
+    {
+            // One of the twelve edge directions of a cube.
+        switch ( nHash % 12u )
+        {
+            case 0:  return  nX + nY;
+            case 1:  return -nX + nY;
+            case 2:  return  nX - nY;
+            case 3:  return -nX - nY;
+            case 4:  return  nX + nZ;
+            case 5:  return -nX + nZ;
+            case 6:  return  nX - nZ;
+            case 7:  return -nX - nZ;
+            case 8:  return  nY + nZ;
+            case 9:  return -nY + nZ;
+            case 10: return  nY - nZ;
+            default: return -nY - nZ;
+        }
+    }
+
+    double Fade( double t ) { return t * t * t * ( t * ( t * 6.0 - 15.0 ) + 10.0 ); }
+
+    double Noise( double nX, double nY, double nZ, uint32_t nSeed )
+    {
+        double  nFloorX = std::floor( nX ), nFloorY = std::floor( nY ), nFloorZ = std::floor( nZ );
+        int32_t nCellX = (int32_t)nFloorX, nCellY = (int32_t)nFloorY, nCellZ = (int32_t)nFloorZ;
+        double  fx = nX - nFloorX, fy = nY - nFloorY, fz = nZ - nFloorZ;
+        double  u = Fade( fx ), v = Fade( fy ), w = Fade( fz );
+        double  anCorner[ 8 ];
+
+        for ( int n = 0; n < 8; n++ )
+        {
+            int dx = n & 1, dy = ( n >> 1 ) & 1, dz = ( n >> 2 ) & 1;
+
+            anCorner[ n ] = Gradient( Hash( nCellX + dx, nCellY + dy, nCellZ + dz, nSeed ), fx - dx, fy - dy, fz - dz );
+        }
+
+        double x00 = anCorner[ 0 ] + u * ( anCorner[ 1 ] - anCorner[ 0 ] );
+        double x10 = anCorner[ 2 ] + u * ( anCorner[ 3 ] - anCorner[ 2 ] );
+        double x01 = anCorner[ 4 ] + u * ( anCorner[ 5 ] - anCorner[ 4 ] );
+        double x11 = anCorner[ 6 ] + u * ( anCorner[ 7 ] - anCorner[ 6 ] );
+        double y0 = x00 + v * ( x10 - x00 );
+        double y1 = x01 + v * ( x11 - x01 );
+
+        return y0 + w * ( y1 - y0 );
+    }
+
+    struct SLink
+    {
+        int     nA;
+        int     nB;
+        double  nRest;
+        int     nKind;          // 0 structural, 1 shear, 2 bend
+    };
+
+    const double AIR_DENSITY = 1.2;     // kg/m^3
+
+    BOOL ReadPair( const IASLib::CJsonNode &oNode, const char *strKey, double anValue[ 2 ], BOOL bInteger, BOOL bRequired )
+    {
+        const IASLib::CJsonNode *pField = RayJson::Field( oNode, strKey, bRequired );
+
+        if ( pField == NULL )
+            return RayJson::GetError().empty() ? TRUE : FALSE;
+
+        RayJson::CWhere oWhere( strKey );
+
+        if ( ! pField->isArray() || pField->size() != 2 )
+            return RayJson::Fail( "must be an array of two numbers" );
+        for ( int n = 0; n < 2; n++ )
+        {
+            const IASLib::CJsonNode *pValue = pField->get( n );
+
+            if ( pValue == NULL || ! pValue->isNumber() || ! std::isfinite( pValue->doubleValue() ) )
+                return RayJson::Fail( "must be an array of two numbers" );
+            anValue[ n ] = pValue->doubleValue();
+            if ( bInteger && anValue[ n ] != std::floor( anValue[ n ] ) )
+                return RayJson::Fail( "must be whole numbers" );
+        }
+        return TRUE;
+    }
+}
+
+
+CCloth::CCloth( void ) :
+    m_oPosition( 0.0, 0.0, 0.0 ),
+    m_oShapeRotation( 0.0, 0.0, 0.0 ),
+    m_nDensity( 0.15 ),
+    m_nStretch( 1.0 ),
+    m_nShear( 0.2 ),
+    m_nBend( 0.001 ),
+    m_nStrainLimit( 0.1 ),
+    m_oGravity( 0.0, -9.81, 0.0 ),
+    m_oWind( 0.0, 0.0, 0.0 ),
+    m_nGust( 0.0 ),
+    m_nGustScale( 1.0 ),
+    m_nDrag( 1.0 ),
+    m_nDamping( 0.1 ),
+    m_nTime( 2.0 ),
+    m_nStep( 1.0 / 300.0 ),
+    m_nIterations( 8 ),
+    m_nThickness( 0.005 ),
+    m_nFriction( 0.5 ),
+    m_bSelfCollision( TRUE ),
+    m_bSmooth( TRUE ),
+    m_bBakedGiven( FALSE )
+{
+    m_anSize[ 0 ] = m_anSize[ 1 ] = 1.0;
+    m_anGrid[ 0 ] = m_anGrid[ 1 ] = 32;
+}
+
+CCloth::~CCloth( void )
+{
+}
+
+
+std::vector<CCloth *> CCloth::TakeUnbaked( void )
+{
+    std::vector<CCloth *> apCloths;
+
+    apCloths.swap( t_apUnbaked );
+    return apCloths;
+}
+
+void CCloth::RestoreUnbaked( const std::vector<CCloth *> &apCloths )
+{
+    t_apUnbaked = apCloths;
+}
+
+void CCloth::SetSaveBaked( BOOL bSave )
+{
+    g_bSaveBaked = bSave;
+}
+
+
+BOOL CCloth::BuildMesh( void )
+{
+    int                  nX = m_anGrid[ 0 ];
+    int                  nZ = m_anGrid[ 1 ];
+    std::vector<int>     anFaces;
+    std::vector<FLT>     anUVs;
+
+    anFaces.reserve( (size_t)( nX - 1 ) * ( nZ - 1 ) * 6 );
+    for ( int j = 0; j + 1 < nZ; j++ )
+    {
+        for ( int i = 0; i + 1 < nX; i++ )
+        {
+            int a = j * nX + i, b = a + 1, c = a + nX, d = c + 1;
+
+                // Each square split along alternate diagonals, so the
+                // folds don't all lean one way.
+            if ( ( i + j ) & 1 )
+            {
+                anFaces.push_back( a ); anFaces.push_back( c ); anFaces.push_back( b );
+                anFaces.push_back( b ); anFaces.push_back( c ); anFaces.push_back( d );
+            }
+            else
+            {
+                anFaces.push_back( a ); anFaces.push_back( c ); anFaces.push_back( d );
+                anFaces.push_back( a ); anFaces.push_back( d ); anFaces.push_back( b );
+            }
+        }
+    }
+    anUVs.reserve( (size_t)nX * nZ * 2 );
+    for ( int j = 0; j < nZ; j++ )
+    {
+        for ( int i = 0; i < nX; i++ )
+        {
+            anUVs.push_back( (FLT)i / (FLT)( nX - 1 ) );
+            anUVs.push_back( (FLT)j / (FLT)( nZ - 1 ) );
+        }
+    }
+    return SetGeometry( m_aoBaked, anFaces, m_bSmooth, TRUE, std::vector<CVector>(), anUVs );
+}
+
+
+BOOL CCloth::Bake( CScene *pScene, std::string &strError )
+{
+    const int    nX = m_anGrid[ 0 ];
+    const int    nZ = m_anGrid[ 1 ];
+    const int    nCount = nX * nZ;
+    const double nDX = m_anSize[ 0 ] / ( nX - 1 );
+    const double nDZ = m_anSize[ 1 ] / ( nZ - 1 );
+    const double nToRadians = PI / 180.0;
+    const SV3    oMove = FromVector( m_oPosition );
+    CVector      oTurn( m_oShapeRotation );
+
+        // The masses, flat, turned and placed.
+    std::vector<SV3>  aoAt( (size_t)nCount );
+    std::vector<char> abPinned( (size_t)nCount, 0 );
+
+    for ( int j = 0; j < nZ; j++ )
+    {
+        for ( int i = 0; i < nX; i++ )
+        {
+            FLT anPoint[ 3 ] = { (FLT)( -0.5 * m_anSize[ 0 ] + i * nDX ), 0.0, (FLT)( -0.5 * m_anSize[ 1 ] + j * nDZ ) };
+
+            CLocalShape::RotateXYZ( anPoint, oTurn.GetX() * nToRadians, oTurn.GetY() * nToRadians, oTurn.GetZ() * nToRadians );
+            aoAt[ (size_t)( j * nX + i ) ] = SV3( (double)anPoint[ 0 ], (double)anPoint[ 1 ], (double)anPoint[ 2 ] ) + oMove;
+        }
+    }
+    for ( const SPin &oPin : m_aoPins )
+        abPinned[ (size_t)( oPin.nJ * nX + oPin.nI ) ] = 1;
+    for ( int n = 0; n < ( m_strPinEdge.empty() ? 0 : ( m_strPinEdge == "back" || m_strPinEdge == "front" ? nX : nZ ) ); n++ )
+    {
+        int i = ( m_strPinEdge == "left" ) ? 0 : ( m_strPinEdge == "right" ) ? nX - 1 : n;
+        int j = ( m_strPinEdge == "back" ) ? 0 : ( m_strPinEdge == "front" ) ? nZ - 1 : n;
+
+        abPinned[ (size_t)( j * nX + i ) ] = 1;
+    }
+
+        // The springs, in a fixed order.
+    std::vector<SLink> aoLinks;
+    auto Link = [ & ]( int i0, int j0, int i1, int j1, int nKind )
+    {
+        if ( i1 < 0 || i1 >= nX || j1 < 0 || j1 >= nZ )
+            return;
+
+        SLink oLink;
+
+        oLink.nA = j0 * nX + i0;
+        oLink.nB = j1 * nX + i1;
+        oLink.nRest = Length( aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ] );
+        oLink.nKind = nKind;
+        aoLinks.push_back( oLink );
+    };
+
+    for ( int j = 0; j < nZ; j++ )
+        for ( int i = 0; i < nX; i++ )
+        {
+            Link( i, j, i + 1, j, 0 );
+            Link( i, j, i, j + 1, 0 );
+        }
+    for ( int j = 0; j < nZ; j++ )
+        for ( int i = 0; i < nX; i++ )
+        {
+            Link( i, j, i + 1, j + 1, 1 );
+            Link( i + 1, j, i, j + 1, 1 );
+        }
+    for ( int j = 0; j < nZ; j++ )
+        for ( int i = 0; i < nX; i++ )
+        {
+            Link( i, j, i + 2, j, 2 );
+            Link( i, j, i, j + 2, 2 );
+        }
+
+    const double nMass = m_nDensity * m_anSize[ 0 ] * m_anSize[ 1 ] / nCount;
+    const double nStep = m_nStep;
+    const int    nSteps = (int)std::ceil( m_nTime / nStep - 1e-9 );
+        // A stiffness is the share of its stretch a spring takes back in
+        // each 1/300 s; each pass of a step pulls it part of the way, so
+        // the passes together do that whatever their number or the step.
+    double anPull[ 3 ];
+    double anStiffness[ 3 ] = { m_nStretch, m_nShear, m_nBend };
+
+    for ( int k = 0; k < 3; k++ )
+        anPull[ k ] = ( anStiffness[ k ] >= 1.0 ) ? 1.0 : 1.0 - std::pow( 1.0 - anStiffness[ k ], nStep * 300.0 / m_nIterations );
+
+    const SV3    oGravity = FromVector( m_oGravity );
+    const SV3    oWind = FromVector( m_oWind );
+    const double nWindSpeed = Length( oWind );
+    const double nKeep = ( m_nDamping * nStep < 1.0 ) ? 1.0 - m_nDamping * nStep : 0.0;
+    const double nSelf = 0.6 * ( ( nDX < nDZ ) ? nDX : nDZ );
+    const double nSelfDistance = ( nSelf > 2.0 * m_nThickness ) ? nSelf : 2.0 * m_nThickness;
+
+    std::vector<SV3>  aoLast( aoAt );
+    std::vector<SV3>  aoForce( (size_t)nCount );
+    std::vector<SV3>  aoStart( (size_t)nCount );
+    std::unordered_map< uint64_t, std::vector<int> > oCells;
+
+    auto CellKey = [ & ]( int64_t nCX, int64_t nCY, int64_t nCZ ) -> uint64_t
+    {
+        return ( (uint64_t)( nCX & 0x1fffff ) << 42 ) | ( (uint64_t)( nCY & 0x1fffff ) << 21 ) | (uint64_t)( nCZ & 0x1fffff );
+    };
+
+    for ( int nTick = 0; nTick < nSteps; nTick++ )
+    {
+        const double nNow = nTick * nStep;
+
+            // The air on each triangle: drag against the wind there.
+        for ( SV3 &oForce : aoForce )
+            oForce = SV3();
+        for ( int j = 0; j + 1 < nZ; j++ )
+        {
+            for ( int i = 0; i + 1 < nX; i++ )
+            {
+                int anTri[ 2 ][ 3 ] = { { j * nX + i, ( j + 1 ) * nX + i, ( j + 1 ) * nX + i + 1 },
+                                        { j * nX + i, ( j + 1 ) * nX + i + 1, j * nX + i + 1 } };
+
+                for ( int t = 0; t < 2; t++ )
+                {
+                    const SV3 &p0 = aoAt[ (size_t)anTri[ t ][ 0 ] ];
+                    const SV3 &p1 = aoAt[ (size_t)anTri[ t ][ 1 ] ];
+                    const SV3 &p2 = aoAt[ (size_t)anTri[ t ][ 2 ] ];
+                    SV3        oArea = Cross( p1 - p0, p2 - p0 ) * 0.5;
+                    double     nArea = Length( oArea );
+
+                    if ( ! ( nArea > 0.0 ) )
+                        continue;
+
+                    SV3 oNormal = oArea * ( 1.0 / nArea );
+                    SV3 oVelocity = ( ( p0 - aoLast[ (size_t)anTri[ t ][ 0 ] ] ) + ( p1 - aoLast[ (size_t)anTri[ t ][ 1 ] ] ) +
+                                      ( p2 - aoLast[ (size_t)anTri[ t ][ 2 ] ] ) ) * ( 1.0 / ( 3.0 * nStep ) );
+                    SV3 oAir = oWind;
+
+                    if ( m_nGust > 0.0 && nWindSpeed > 0.0 )
+                    {
+                            // Eddies carried along by the wind.
+                        SV3 oQ = ( ( p0 + p1 + p2 ) * ( 1.0 / 3.0 ) - oWind * nNow ) * ( 1.0 / m_nGustScale );
+                        SV3 oEddy( Noise( oQ.x, oQ.y, oQ.z, 1u ), Noise( oQ.x, oQ.y, oQ.z, 2u ), Noise( oQ.x, oQ.y, oQ.z, 3u ) );
+
+                        oAir += oEddy * ( m_nGust * nWindSpeed );
+                    }
+
+                    SV3    oRelative = oVelocity - oAir;
+                    double nSpeed = Length( oRelative );
+                    double nAcross = Dot( oRelative, oNormal );
+                    SV3    oPush = oNormal * ( -0.5 * AIR_DENSITY * m_nDrag * nArea * nAcross * nSpeed / 3.0 );
+
+                    for ( int c = 0; c < 3; c++ )
+                        aoForce[ (size_t)anTri[ t ][ c ] ] += oPush;
+                }
+            }
+        }
+
+            // Verlet steps.
+        for ( int n = 0; n < nCount; n++ )
+        {
+            aoStart[ (size_t)n ] = aoAt[ (size_t)n ];
+            if ( abPinned[ (size_t)n ] )
+                continue;
+
+            SV3 oAccel = oGravity + aoForce[ (size_t)n ] * ( 1.0 / nMass );
+            SV3 oNext = aoAt[ (size_t)n ] + ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * nKeep + oAccel * ( nStep * nStep );
+
+            aoLast[ (size_t)n ] = aoAt[ (size_t)n ];
+            aoAt[ (size_t)n ] = oNext;
+        }
+
+            // The springs.
+        for ( int nPass = 0; nPass < m_nIterations; nPass++ )
+        {
+            for ( const SLink &oLink : aoLinks )
+            {
+                double nWA = abPinned[ (size_t)oLink.nA ] ? 0.0 : 1.0;
+                double nWB = abPinned[ (size_t)oLink.nB ] ? 0.0 : 1.0;
+
+                if ( nWA + nWB == 0.0 )
+                    continue;
+
+                SV3    oSpan = aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ];
+                double nLength = Length( oSpan );
+
+                if ( ! ( nLength > 0.0 ) )
+                    continue;
+
+                SV3 oFix = oSpan * ( anPull[ oLink.nKind ] * ( nLength - oLink.nRest ) / ( nLength * ( nWA + nWB ) ) );
+
+                aoAt[ (size_t)oLink.nA ] += oFix * nWA;
+                aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
+            }
+        }
+
+            // Masses closer than they may come, pushed apart.
+        if ( m_bSelfCollision )
+        {
+            oCells.clear();
+
+            std::vector<int64_t> anCell( (size_t)nCount * 3 );
+
+            for ( int n = 0; n < nCount; n++ )
+            {
+                anCell[ (size_t)n * 3 ] = (int64_t)std::floor( aoAt[ (size_t)n ].x / nSelfDistance );
+                anCell[ (size_t)n * 3 + 1 ] = (int64_t)std::floor( aoAt[ (size_t)n ].y / nSelfDistance );
+                anCell[ (size_t)n * 3 + 2 ] = (int64_t)std::floor( aoAt[ (size_t)n ].z / nSelfDistance );
+                oCells[ CellKey( anCell[ (size_t)n * 3 ], anCell[ (size_t)n * 3 + 1 ], anCell[ (size_t)n * 3 + 2 ] ) ].push_back( n );
+            }
+            for ( int n = 0; n < nCount; n++ )
+            {
+                for ( int nNear = 0; nNear < 27; nNear++ )
+                {
+                    auto itCell = oCells.find( CellKey( anCell[ (size_t)n * 3 ] + nNear % 3 - 1, anCell[ (size_t)n * 3 + 1 ] + ( nNear / 3 ) % 3 - 1,
+                                                        anCell[ (size_t)n * 3 + 2 ] + nNear / 9 - 1 ) );
+
+                    if ( itCell == oCells.end() )
+                        continue;
+                    for ( int m : itCell->second )
+                    {
+                        if ( m <= n )
+                            continue;
+
+                        double nWA = abPinned[ (size_t)n ] ? 0.0 : 1.0;
+                        double nWB = abPinned[ (size_t)m ] ? 0.0 : 1.0;
+                        SV3    oSpan = aoAt[ (size_t)m ] - aoAt[ (size_t)n ];
+                        double nLength = Length( oSpan );
+
+                        if ( nWA + nWB == 0.0 || ! ( nLength < nSelfDistance ) || ! ( nLength > 0.0 ) )
+                            continue;
+
+                        SV3 oFix = oSpan * ( ( nLength - nSelfDistance ) / ( nLength * ( nWA + nWB ) ) );
+
+                        aoAt[ (size_t)n ] += oFix * nWA;
+                        aoAt[ (size_t)m ] -= oFix * nWB;
+                    }
+                }
+            }
+        }
+
+            // No spring stretched past the limit.
+        for ( const SLink &oLink : aoLinks )
+        {
+            if ( oLink.nKind != 0 )
+                continue;
+
+            double nWA = abPinned[ (size_t)oLink.nA ] ? 0.0 : 1.0;
+            double nWB = abPinned[ (size_t)oLink.nB ] ? 0.0 : 1.0;
+            SV3    oSpan = aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ];
+            double nLength = Length( oSpan );
+            double nMost = oLink.nRest * ( 1.0 + m_nStrainLimit );
+
+            if ( nWA + nWB == 0.0 || ! ( nLength > nMost ) )
+                continue;
+
+            SV3 oFix = oSpan * ( ( nLength - nMost ) / ( nLength * ( nWA + nWB ) ) );
+
+            aoAt[ (size_t)oLink.nA ] += oFix * nWA;
+            aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
+        }
+
+            // The scene's objects: a mass whose move this step crosses a
+            // surface stops thickness short of it, and keeps only what is
+            // left of its speed along it after friction. (These rays bake
+            // the scene, so they aren't counted with a render's.)
+        if ( pScene != NULL )
+        {
+            for ( int n = 0; n < nCount; n++ )
+            {
+                if ( abPinned[ (size_t)n ] )
+                    continue;
+
+                SV3    oMove = aoAt[ (size_t)n ] - aoStart[ (size_t)n ];
+                double nMove = Length( oMove );
+
+                if ( ! ( nMove > 0.0 ) )
+                    continue;
+
+                CVector oFrom = ToVector( aoStart[ (size_t)n ] );
+                CVector oAlong = ToVector( oMove * ( ( nMove + m_nThickness ) / nMove ) );
+                CRay    oRay;
+                CVector oHit;
+
+                oRay.CreateRay( oAlong, oFrom, 1.0, 0, 0 );
+
+                CObjects *pHit = pScene->ClosestHit( oRay, oHit, this );
+
+                if ( pHit == NULL )
+                    continue;
+
+                SV3     oDirection = oMove * ( 1.0 / nMove );
+                SV3     oNormal = oDirection * -1.0;
+                BOOL    bFlip = FALSE;
+                CVector oSurface;
+                CVector oPoint( oHit );
+
+                if ( pHit->HitPart( bFlip )->SurfaceNormal( oPoint, oSurface ) )
+                {
+                    SV3    oGiven = FromVector( oSurface );
+                    double nGiven = Length( oGiven );
+
+                    if ( nGiven > 0.0 )
+                        oNormal = oGiven * ( ( Dot( oGiven, oDirection ) > 0.0 ) ? -1.0 / nGiven : 1.0 / nGiven );
+                }
+
+                SV3 oVelocity = ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * ( 1.0 / nStep );
+                SV3 oAcross = oNormal * Dot( oVelocity, oNormal );
+                SV3 oAlongSurface = ( oVelocity - oAcross ) * ( 1.0 - m_nFriction );
+
+                aoAt[ (size_t)n ] = FromVector( oHit ) + oNormal * m_nThickness;
+                aoLast[ (size_t)n ] = aoAt[ (size_t)n ] - oAlongSurface * nStep;
+            }
+        }
+    }
+
+    for ( const SV3 &oAt : aoAt )
+    {
+        if ( ! std::isfinite( oAt.x ) || ! std::isfinite( oAt.y ) || ! std::isfinite( oAt.z ) )
+        {
+            strError = "blew up: give it a shorter step";
+            return FALSE;
+        }
+    }
+    m_aoBaked.resize( (size_t)nCount );
+    for ( int n = 0; n < nCount; n++ )
+        m_aoBaked[ (size_t)n ] = ToVector( aoAt[ (size_t)n ] );
+    if ( ! BuildMesh() )
+    {
+        m_aoBaked.clear();
+        strError = "made a bad mesh";
+        return FALSE;
+    }
+    return TRUE;
+}
+
+
+void CCloth::ToJson( IASLib::CObjectNode &oNode )
+{
+    oNode.putArray( "size" )->add( (double)m_anSize[ 0 ] )->add( (double)m_anSize[ 1 ] );
+    oNode.putArray( "grid" )->add( m_anGrid[ 0 ] )->add( m_anGrid[ 1 ] );
+    RayJson::PutVector( oNode, "position", m_oPosition );
+    if ( m_oShapeRotation.GetX() != 0.0 || m_oShapeRotation.GetY() != 0.0 || m_oShapeRotation.GetZ() != 0.0 )
+        RayJson::PutVector( oNode, "rotation", m_oShapeRotation );
+    if ( ! m_aoPins.empty() )
+    {
+        IASLib::CArrayNode *pPins = oNode.putArray( "pins" );
+
+        for ( const SPin &oPin : m_aoPins )
+            pPins->addArray()->add( oPin.nI )->add( oPin.nJ );
+    }
+    if ( ! m_strPinEdge.empty() )
+        oNode.put( "pinEdge", m_strPinEdge.c_str() );
+    if ( m_nDensity != 0.15 )
+        RayJson::PutNumber( oNode, "density", m_nDensity );
+    if ( m_nStretch != 1.0 )
+        RayJson::PutNumber( oNode, "stretch", m_nStretch );
+    if ( m_nShear != 0.2 )
+        RayJson::PutNumber( oNode, "shear", m_nShear );
+    if ( m_nBend != 0.001 )
+        RayJson::PutNumber( oNode, "bend", m_nBend );
+    if ( m_nStrainLimit != 0.1 )
+        RayJson::PutNumber( oNode, "strainLimit", m_nStrainLimit );
+    if ( m_oGravity.GetX() != 0.0 || m_oGravity.GetY() != -9.81 || m_oGravity.GetZ() != 0.0 )
+        RayJson::PutVector( oNode, "gravity", m_oGravity );
+    if ( m_oWind.GetX() != 0.0 || m_oWind.GetY() != 0.0 || m_oWind.GetZ() != 0.0 )
+        RayJson::PutVector( oNode, "wind", m_oWind );
+    if ( m_nGust != 0.0 )
+        RayJson::PutNumber( oNode, "gust", m_nGust );
+    if ( m_nGustScale != 1.0 )
+        RayJson::PutNumber( oNode, "gustScale", m_nGustScale );
+    if ( m_nDrag != 1.0 )
+        RayJson::PutNumber( oNode, "drag", m_nDrag );
+    if ( m_nDamping != 0.1 )
+        RayJson::PutNumber( oNode, "damping", m_nDamping );
+    if ( m_nTime != 2.0 )
+        RayJson::PutNumber( oNode, "time", m_nTime );
+    if ( m_nStep != 1.0 / 300.0 )
+        RayJson::PutNumber( oNode, "step", m_nStep );
+    if ( m_nIterations != 8 )
+        oNode.put( "iterations", m_nIterations );
+    if ( m_nThickness != 0.005 )
+        RayJson::PutNumber( oNode, "thickness", m_nThickness );
+    if ( m_nFriction != 0.5 )
+        RayJson::PutNumber( oNode, "friction", m_nFriction );
+    if ( ! m_bSelfCollision )
+        RayJson::PutBool( oNode, "selfCollision", m_bSelfCollision );
+    if ( ! m_bSmooth )
+        RayJson::PutBool( oNode, "smooth", m_bSmooth );
+    RayJson::PutColor( oNode, "color", m_oColor );
+    m_oMaterials.ToJson( *oNode.putArray( "materials" ) );
+    BumpToJson( oNode );
+    if ( ! m_aoBaked.empty() && ( RayJson::EmbeddingData() || g_bSaveBaked || m_bBakedGiven ) )
+    {
+        IASLib::CArrayNode *pBaked = oNode.putArray( "baked" );
+
+        for ( const CVector &oAt : m_aoBaked )
+            RayJson::AddVector( *pBaked, oAt );
+    }
+}
+
+BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
+{
+    static const char *const astrFields[] = { "size", "grid", "position", "rotation", "pins", "pinEdge", "density", "stretch", "shear", "bend",
+                                              "strainLimit", "gravity", "wind", "gust", "gustScale", "drag", "damping", "time", "step",
+                                              "iterations", "thickness", "friction", "selfCollision", "smooth", "color", "materials", "bump",
+                                              "baked", NULL };
+    double anSize[ 2 ] = { m_anSize[ 0 ], m_anSize[ 1 ] };
+    double anGrid[ 2 ] = { (double)m_anGrid[ 0 ], (double)m_anGrid[ 1 ] };
+
+    if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
+         ! ReadPair( oNode, "size", anSize, FALSE, TRUE ) ||
+         ! ReadPair( oNode, "grid", anGrid, TRUE, FALSE ) ||
+         ! RayJson::GetVector( oNode, "position", m_oPosition, FALSE ) ||
+         ! RayJson::GetVector( oNode, "rotation", m_oShapeRotation, FALSE ) ||
+         ! RayJson::GetString( oNode, "pinEdge", m_strPinEdge, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "density", m_nDensity, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "stretch", m_nStretch, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "shear", m_nShear, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "bend", m_nBend, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "strainLimit", m_nStrainLimit, FALSE ) ||
+         ! RayJson::GetVector( oNode, "gravity", m_oGravity, FALSE ) ||
+         ! RayJson::GetVector( oNode, "wind", m_oWind, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "gust", m_nGust, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "gustScale", m_nGustScale, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "drag", m_nDrag, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "damping", m_nDamping, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "time", m_nTime, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "step", m_nStep, FALSE ) ||
+         ! RayJson::GetInt( oNode, "iterations", m_nIterations, 1, 200, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "thickness", m_nThickness, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "friction", m_nFriction, FALSE ) ||
+         ! RayJson::GetBool( oNode, "selfCollision", m_bSelfCollision, FALSE ) ||
+         ! RayJson::GetBool( oNode, "smooth", m_bSmooth, FALSE ) ||
+         ! RayJson::GetColor( oNode, "color", m_oColor, FALSE ) ||
+         ! m_oMaterials.FromJson( oNode, "materials" ) ||
+         ! BumpFromJson( oNode ) )
+        return FALSE;
+    if ( ! ( anSize[ 0 ] > 0.0 ) || ! ( anSize[ 1 ] > 0.0 ) )
+        return RayJson::Fail( "size must be more than 0 both ways" );
+    if ( anGrid[ 0 ] < 2 || anGrid[ 1 ] < 2 || anGrid[ 0 ] > 1000 || anGrid[ 1 ] > 1000 || anGrid[ 0 ] * anGrid[ 1 ] > 250000 )
+        return RayJson::Fail( "grid must be from 2 to 1000 masses each way, and 250000 in all" );
+    m_anSize[ 0 ] = anSize[ 0 ];
+    m_anSize[ 1 ] = anSize[ 1 ];
+    m_anGrid[ 0 ] = (int)anGrid[ 0 ];
+    m_anGrid[ 1 ] = (int)anGrid[ 1 ];
+    if ( ! m_strPinEdge.empty() && m_strPinEdge != "back" && m_strPinEdge != "front" && m_strPinEdge != "left" && m_strPinEdge != "right" )
+        return RayJson::Fail( "pinEdge must be \"back\", \"front\", \"left\" or \"right\"" );
+    if ( m_nDensity <= 0.0 )
+        return RayJson::Fail( "density must be more than 0" );
+    if ( m_nStretch < 0.0 || m_nStretch > 1.0 || m_nShear < 0.0 || m_nShear > 1.0 || m_nBend < 0.0 || m_nBend > 1.0 )
+        return RayJson::Fail( "stretch, shear and bend must be from 0 to 1" );
+    if ( m_nStrainLimit < 0.0 )
+        return RayJson::Fail( "strainLimit must be at least 0" );
+    if ( m_nGust < 0.0 || m_nDrag < 0.0 || m_nDamping < 0.0 )
+        return RayJson::Fail( "gust, drag and damping must be at least 0" );
+    if ( ! ( m_nGustScale > 0.0 ) )
+        return RayJson::Fail( "gustScale must be more than 0" );
+    if ( m_nTime < 0.0 || ! ( m_nStep > 0.0 ) || m_nTime / m_nStep > 1.0e6 )
+        return RayJson::Fail( "time must be at least 0 and step more than 0, with no more than a million steps" );
+    if ( m_nThickness < 0.0 )
+        return RayJson::Fail( "thickness must be at least 0" );
+    if ( m_nFriction < 0.0 || m_nFriction > 1.0 )
+        return RayJson::Fail( "friction must be from 0 to 1" );
+
+    m_aoPins.clear();
+
+    const IASLib::CJsonNode *pPins = oNode.get( "pins" );
+
+    if ( pPins )
+    {
+        RayJson::CWhere oWhere( "pins" );
+
+        if ( ! pPins->isArray() )
+            return RayJson::Fail( "must be a list of [i, j] places on the grid" );
+        for ( int n = 0; n < pPins->size(); n++ )
+        {
+            RayJson::CWhere          oElement( "", n );
+            const IASLib::CJsonNode *pPin = pPins->get( n );
+            int                      anAt[ 2 ];
+
+            if ( ! pPin->isArray() || pPin->size() != 2 )
+                return RayJson::Fail( "must be [i, j], a place on the grid" );
+            for ( int k = 0; k < 2; k++ )
+            {
+                const IASLib::CJsonNode *pValue = pPin->get( k );
+                double                   nValue = ( pValue && pValue->isNumber() ) ? pValue->doubleValue() : -1.0;
+
+                if ( ! ( nValue >= 0.0 && nValue < m_anGrid[ k ] && nValue == std::floor( nValue ) ) )
+                    return RayJson::Fail( "must be [i, j], whole numbers on the grid (from 0 to one less than its masses each way)" );
+                anAt[ k ] = (int)nValue;
+            }
+
+            SPin oPin;
+
+            oPin.nI = anAt[ 0 ];
+            oPin.nJ = anAt[ 1 ];
+            m_aoPins.push_back( oPin );
+        }
+    }
+
+    m_aoBaked.clear();
+    m_bBakedGiven = FALSE;
+
+    const IASLib::CJsonNode *pBaked = oNode.get( "baked" );
+
+    if ( pBaked )
+    {
+        RayJson::CWhere oWhere( "baked" );
+
+        if ( ! pBaked->isArray() || pBaked->size() != m_anGrid[ 0 ] * m_anGrid[ 1 ] )
+            return RayJson::Fail( "must be a list of " + std::to_string( m_anGrid[ 0 ] * m_anGrid[ 1 ] ) + " points, one for each mass" );
+
+        std::vector<CVector> aoBaked( (size_t)pBaked->size() );
+
+        for ( int n = 0; n < pBaked->size(); n++ )
+        {
+            RayJson::CWhere oElement( "", n );
+
+            if ( ! RayJson::ToVector( *pBaked->get( n ), aoBaked[ (size_t)n ] ) )
+                return FALSE;
+        }
+        m_aoBaked.swap( aoBaked );
+        m_bBakedGiven = TRUE;
+        if ( ! BuildMesh() )
+            return RayJson::Fail( "makes a bad mesh" );
+    }
+    else
+        t_apUnbaked.push_back( this );
+    return TRUE;
+}
