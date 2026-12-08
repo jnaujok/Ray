@@ -352,6 +352,22 @@ lines and the image orthicon on 405 (`tube_*`), and the street through a CCD and
 tools/make_emulsion_scenes.py
 ```
 
+## `make_polaroid_scenes.py`
+
+Writes the Polaroid test (2026-alpha-0.29.10), `scenes/polaroid_test.ray`: a birthday table on a
+summer lawn (a cake and its candles on a checked cloth, balloons, a present, a picket fence)
+through the folding SX-70 on its own film, the print forty years old, 132×160 with a 4×4
+stratified sampler. `--size W` writes it W pixels wide (the height follows the print), and
+`--gallery` also writes the same table through each Polaroid body on its own film, fresh
+(`polaroid_swinger`, `polaroid_colorpack`, `polaroid_big_shot` a metre from the cake for its fixed
+focus, `polaroid_sx70`), the SX-70 print forty years on and Polacolor fifty (`polaroid_sx70_aged`,
+`polaroid_polacolor_aged`), a perfect print with no development marks (`polaroid_perfect`) and the
+black and white pack films (`polaroid_type107`, `polaroid_type87`). It needs only Python 3:
+
+```sh
+tools/make_polaroid_scenes.py
+```
+
 ## `make_historic_showcases.py`
 
 Writes the polarizer test (2026-alpha-0.29.7), `scenes/polarizer_test.ray`: a mountain lake

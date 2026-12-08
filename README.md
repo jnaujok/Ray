@@ -138,6 +138,13 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   (2026-alpha-0.29.9).
 
   <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells in golden sunrise light across Maroon Lake, bright yellow aspens and dark spruce on the slopes, a sunlit golden meadow in front, cumulus over the peaks, all mirrored in the still water" width="480">
+- **Polaroid instant pictures:** five instant films (Polacolor, Type 107, Type 87, the Swinger's
+  Type 20 and SX-70) print in their white frames with the marks of the reagent that developed them
+  (uneven development, roller streaks, blotches at the far edge, a ragged picture edge), narrow
+  latitude, soft blacks and warm whites, and fade and stain with `age`; the Swinger, Colorpack,
+  Big Shot and SX-70 bodies carry reconstructions of their lenses (2026-alpha-0.29.10).
+
+  <img src="docs/images/historic/polaroids.jpg" alt="A birthday table on a lawn with balloons, a cake and a present as four Polaroid prints: a black and white Swinger print, a cyan-leaning Polacolor print from the Colorpack, a close Big Shot view of the cake's candles, and a warm SX-70 print in its frame with the wide lower edge" width="720">
 - **Implicit surfaces, blobs and fractals:** an `implicit` surface is where a formula in x, y and z
   is zero (`"x^2 + y^2 + z^2 - 1"`, a gyroid, a heart), written in a small built-in language with
   parameters, functions and exact gradients for its normals; a ray finds it by stepping and
@@ -985,7 +992,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td><td align="center"><img src="docs/images/tests/polaroid_test.png" alt="render_polaroid" width="132"><br><code>render_polaroid</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1121,7 +1128,8 @@ failure, 1950s television camera tubes and CCD and CMOS sensors, and 0.29.7 a po
 reflections and the Rayleigh sky), the BBC's 1963 Pye Mk III camera with its Cooke Ortals, eleven
 historic showcase scenes, and the end of the rings stopped-down lenses drew, and 0.29.8 cloth (springs,
 wind, pins and collisions, baked as the scene loads), and 0.29.9 the Maroon Bells from real elevation data and
-aerial imagery, planted with recursively grown trees. Next, Polaroid instant film and cameras in 0.29.10, then
+aerial imagery, planted with recursively grown trees, and 0.29.10 Polaroid instant films (framed prints
+with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70. Next,
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

@@ -300,6 +300,21 @@ namespace
           "episode in 1963: a 3-inch image orthicon on the BBC's 405 lines, its 32 mm wide raster behind a four-lens turret "
           "of Taylor Hobson Cooke Ortals (50, 75, 127 and 203 mm), the 50 mm in place",
           "cooke-ortal-50mm", 32.0, 5.6, FALSE, 0.0, FALSE, "image-orthicon", 0.0, 405 },
+            // 2026-alpha-0.29.10: Polaroid cameras. Each makes the whole print, frame
+            // and all, so its format is the print's width; their lenses are
+            // reconstructions (no prescription is published).
+        { "polaroid-swinger", "Polaroid Swinger Model 20 (1965): a single-element plastic lens, 100 mm, on Type 20 "
+          "roll film, a wallet-sized print 83 mm across; one shutter speed, the aperture set by its YES meter",
+          "swinger-100mm", 83.0, 64.0, FALSE, 0.0, FALSE, "type-20", 1.0 / 200.0 },
+        { "polaroid-colorpack", "Polaroid Colorpack (1969): a three-element 114 mm f/8.8 lens on 100-series pack film, "
+          "Polacolor, a print 108 mm across",
+          "colorpack-114mm", 108.0, 8.8, FALSE, 0.0, FALSE, "polacolor", 1.0 / 250.0 },
+        { "polaroid-big-shot", "Polaroid Big Shot (1971): Andy Warhol's portrait camera, a single-element plastic 220 mm "
+          "f/29 lens focused at about 1 m (give the lens that focusDistance), a flashcube at 1/50 s, on Polacolor",
+          "big-shot-220mm", 108.0, 29.0, FALSE, 0.0, FALSE, "polacolor", 1.0 / 50.0 },
+        { "polaroid-sx-70", "Polaroid SX-70 (1972): the folding SLR, a four-element glass 116 mm f/8 lens focused by "
+          "its front element, its mirrors turning the picture right way round onto integral film, an 88 mm wide print",
+          "sx-70-116mm", 88.0, 16.0, FALSE, 0.0, FALSE, "sx-70", 1.0 / 150.0 },
     };
 }
 

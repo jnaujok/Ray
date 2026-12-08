@@ -10,6 +10,62 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.10] - 2026-12-08
+
+Polaroid instant pictures: the instant films and cameras of the 1960s and 70s, so their pictures
+can be recreated, faults and all. Five film stocks print in their white frames with the marks of
+the reagent that developed them, and fade and stain with age; four camera bodies carry
+reconstructions of their lenses. No existing scene or reference render changes. As for every
+0.29.x release, there is no full-size torture render: the release renders a sample scene through
+each new camera, and the new lenses in cross-section.
+
+![A birthday table through four Polaroid cameras](docs/images/historic/polaroids.jpg)
+
+A birthday table on a summer lawn through each camera on its own film, as the prints came out of
+the camera: the Swinger on Type 20, the Colorpack on Polacolor, the Big Shot a metre from the cake
+for its fixed focus, and the SX-70 on its integral film (960 pixels wide at 36 rays a pixel, at a load of 40 to 60: the Swinger 366 CPU-seconds, the Colorpack 391, the Big Shot 595, the SX-70 655).
+
+![The same prints aged](docs/images/historic/polaroids-aged.jpg)
+
+Age and processing: the SX-70 print forty years on (its cyan faded, the white gone yellow),
+Polacolor fifty years on (its magenta and yellow faded, going green), a Polacolor print with
+`processing: 0` (no development marks) and the black and white pack films Type 107 and Type 87.
+
+![The Polaroid lenses in cross-section](docs/images/historic/cutaways-polaroid.jpg)
+
+The four lenses in cross-section with their film planes, the print's width: the Swinger's and the
+Big Shot's single acrylic meniscus behind its stop, the Colorpack's glass triplet, and the SX-70's
+four-element Tessar type (its folding mirrors are not drawn).
+
+### Added
+
+- **Instant film stocks** in the `film` color model: `polacolor` (Polacolor Type 108, 1963, ISO
+  75, muted and leaning to cyan), `type-107` (1959, ISO 3000 black and white pack), `type-87`
+  (1971, ISO 3000 square pack), `type-20` (1965, the Swinger's roll film) and `sx-70` (1972, ISO
+  150 integral film). Their curves are steep over a short range (about two stops of latitude each
+  way) with soft blacks and a warm white, and the dyes' diffusion softens the picture. The image
+  covers the whole print: when it is finished the frame is drawn round the picture (its edge
+  ragged where the reagent stopped on peel-apart prints), development wanders over the picture,
+  the rollers leave faint streaks along the spread, and the thinning reagent leaves blotches
+  along the edge opposite its pod. New film fields `age` (years: each dye fades at its own rate
+  and the white yellows), `frame` and `processing` (a scale on the marks; 0 is a perfect print),
+  only for instant stocks. Print sizes and speeds are Polaroid's (Type 20's speed is approximate);
+  the cast, marks and fading are representative values, not measurements.
+- **Polaroid camera bodies:** `polaroid-swinger` (1965), `polaroid-colorpack` (1969),
+  `polaroid-big-shot` (1971, fixed focus at about 1 m, flash at 1/50 s) and `polaroid-sx-70`
+  (1972), each with its film, exposure and the print's width as its format.
+- **Polaroid lenses** in `tools/historic_lenses.py`, all reconstructions since no prescription is
+  published: `swinger-100mm` (f/12, a single acrylic meniscus), `colorpack-114mm` (f/8.8, a glass
+  triplet, as the Automatic 100's three-element lens), `big-shot-220mm` (f/29, a single acrylic
+  meniscus) and `sx-70-116mm` (f/8, four glass elements, a Tessar type, as Polaroid's "4-element
+  116 mm f/8 fixed glass" focused by its front element). Their cutaways are in
+  `scenes/cutaways/`.
+- `tools/make_polaroid_scenes.py` writes the new test `scenes/polaroid_test.ray` (the birthday
+  table through the SX-70, the print forty years old) and, with `--gallery`, the table through
+  each camera. New tests `render_polaroid`, `roundtrip_polaroid_test` and `network_polaroid`
+  (reference render added), and `format_test` checks of the instant fields, fading and the
+  reagent's noise.
+
 ## [2026-alpha-0.29.9.1] - 2026-12-08
 
 The Maroon Bells pictures centered on the peaks in golden sunrise light with one bounce of light,

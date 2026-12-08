@@ -232,7 +232,9 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
   2013 NAIP aerial imagery with its shadows lifted (`tools/earth_ortho.py`); and planted with about
   77,000 instances of spruce, aspens, shrubs and grass grown by a recursive branching tree
   generator, `tools/make_tree.py`, where the imagery shows them. *M to L.*
-- **0.29.10: Polaroid instant pictures.** The instant films and cameras of the 1960s and 70s, so
+- **0.29.10: Polaroid instant pictures** *(released 2026-12-08: five instant stocks with their
+  frames, development marks and fading, four Polaroid bodies and reconstructions of their lenses;
+  see `CHANGELOG.md`)*. The instant films and cameras of the 1960s and 70s, so
   their pictures can be recreated, faults and all: peel-apart pack film (Polacolor's muted,
   cyan-leaning color and black-and-white Type 107 and 87) and SX-70 integral film, with their
   narrow latitude, soft blacks, warm highlights, uneven development and reagent marks toward the

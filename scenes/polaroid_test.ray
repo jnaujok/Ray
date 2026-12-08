@@ -1,0 +1,3618 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 132,
+        "imageHeight": 160,
+        "imageFile": "polaroid_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 4,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.3,
+        0.52,
+        0.95
+    ],
+    "camera": {
+        "position": [
+            0.45,
+            1.3,
+            0.05
+        ],
+        "lookAt": [
+            0.0,
+            1.15,
+            2.0
+        ],
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
+        "verticalAngle": 30.0,
+        "horizontalAngle": 24.75,
+        "aspectRatio": 0.825,
+        "sampler": {
+            "type": "stratified",
+            "grid": 4,
+            "seed": 0
+        },
+        "body": "polaroid-sx-70",
+        "lens": {},
+        "colorModel": {
+            "type": "film",
+            "stock": "sx-70",
+            "shutter": 0.006667,
+            "fStop": 16.0,
+            "width": 88.0,
+            "seed": 7,
+            "age": 40.0
+        }
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "normal": [
+                0.0,
+                1.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0075,
+                        0.016,
+                        0.0038
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.16,
+                        0.34,
+                        0.08
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.0,
+                0.62,
+                5.0
+            ],
+            "size": [
+                14.0,
+                0.08,
+                0.04
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.0,
+                0.22,
+                5.0
+            ],
+            "size": [
+                14.0,
+                0.08,
+                0.04
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.0,
+                0.74,
+                2.0
+            ],
+            "size": [
+                1.6,
+                0.04,
+                0.9
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0471,
+                        0.0471,
+                        0.0471
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.72,
+                                0.06,
+                                0.05
+                            ],
+                            [
+                                0.85,
+                                0.83,
+                                0.8
+                            ]
+                        ],
+                        "size": 0.1,
+                        "solid": true
+                    }
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0,
+                0.76,
+                2.0
+            ],
+            "top": [
+                0.0,
+                0.9,
+                2.0
+            ],
+            "radius": 0.15,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0414,
+                        0.0395
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.88,
+                        0.84
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.15,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 20.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0,
+                0.79,
+                2.0
+            ],
+            "top": [
+                0.0,
+                0.82,
+                2.0
+            ],
+            "radius": 0.152,
+            "capped": false,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0414,
+                        0.0141,
+                        0.0235
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.88,
+                        0.3,
+                        0.5
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.15,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 20.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0,
+                0.76,
+                2.0
+            ],
+            "top": [
+                0.0,
+                0.765,
+                2.0
+            ],
+            "radius": 0.2,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.04,
+                        0.04
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.85,
+                        0.85,
+                        0.85
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 60.0
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.48,
+                0.84,
+                1.85
+            ],
+            "size": [
+                0.2,
+                0.16,
+                0.2
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0038,
+                        0.0094,
+                        0.0329
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.08,
+                        0.2,
+                        0.7
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 60.0
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.48,
+                0.84,
+                1.85
+            ],
+            "size": [
+                0.04,
+                0.165,
+                0.205
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0433,
+                        0.0353,
+                        0.0038
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.92,
+                        0.75,
+                        0.08
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 60.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.42,
+                0.76,
+                1.8
+            ],
+            "top": [
+                -0.42,
+                0.88,
+                1.8
+            ],
+            "radius": 0.035,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0447,
+                        0.0212,
+                        0.0019
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.95,
+                        0.45,
+                        0.04
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 60.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0693,
+                0.9,
+                2.04
+            ],
+            "top": [
+                0.0693,
+                0.98,
+                2.04
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0094,
+                        0.0141
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.2,
+                        0.3
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.0693,
+                0.993,
+                2.04
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0,
+                0.9,
+                2.08
+            ],
+            "top": [
+                0.0,
+                0.98,
+                2.08
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0094,
+                        0.0188,
+                        0.0424
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.2,
+                        0.4,
+                        0.9
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.0,
+                0.993,
+                2.08
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.0693,
+                0.9,
+                2.04
+            ],
+            "top": [
+                -0.0693,
+                0.98,
+                2.04
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0447,
+                        0.0376,
+                        0.0047
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.95,
+                        0.8,
+                        0.1
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.0693,
+                0.993,
+                2.04
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.0693,
+                0.9,
+                1.96
+            ],
+            "top": [
+                -0.0693,
+                0.98,
+                1.96
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0094,
+                        0.0141
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.2,
+                        0.3
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.0693,
+                0.993,
+                1.96
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.0,
+                0.9,
+                1.92
+            ],
+            "top": [
+                -0.0,
+                0.98,
+                1.92
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0094,
+                        0.0188,
+                        0.0424
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.2,
+                        0.4,
+                        0.9
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.0,
+                0.993,
+                1.92
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.0693,
+                0.9,
+                1.96
+            ],
+            "top": [
+                0.0693,
+                0.98,
+                1.96
+            ],
+            "radius": 0.006,
+            "capped": true,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0447,
+                        0.0376,
+                        0.0047
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.95,
+                        0.8,
+                        0.1
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.0693,
+                0.993,
+                1.96
+            ],
+            "radius": 0.009,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        6.0,
+                        3.6,
+                        1.2
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.55,
+                1.75,
+                2.35
+            ],
+            "radius": 0.16,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.04,
+                        0.0024,
+                        0.0028
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.85,
+                        0.05,
+                        0.06
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.5,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 80.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.75,
+                0.76,
+                2.4
+            ],
+            "top": [
+                -0.55,
+                1.59,
+                2.35
+            ],
+            "radius": 0.002,
+            "capped": false,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0424,
+                        0.0424
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.9,
+                        0.9
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -0.25,
+                1.95,
+                2.55
+            ],
+            "radius": 0.16,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0447,
+                        0.0367,
+                        0.0024
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.95,
+                        0.78,
+                        0.05
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.5,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 80.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                -0.75,
+                0.76,
+                2.4
+            ],
+            "top": [
+                -0.25,
+                1.79,
+                2.55
+            ],
+            "radius": 0.002,
+            "capped": false,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0424,
+                        0.0424
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.9,
+                        0.9
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                0.6,
+                1.85,
+                2.45
+            ],
+            "radius": 0.16,
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0047,
+                        0.0141,
+                        0.04
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.1,
+                        0.3,
+                        0.85
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.5,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 80.0
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0.75,
+                0.76,
+                2.4
+            ],
+            "top": [
+                0.6,
+                1.6900000000000002,
+                2.45
+            ],
+            "radius": 0.002,
+            "capped": false,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0424,
+                        0.0424,
+                        0.0424
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.9,
+                        0.9,
+                        0.9
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.72,
+                0.36,
+                1.6
+            ],
+            "size": [
+                0.05,
+                0.72,
+                0.05
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0212,
+                        0.0141,
+                        0.0085
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.45,
+                        0.3,
+                        0.18
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.72,
+                0.36,
+                2.4
+            ],
+            "size": [
+                0.05,
+                0.72,
+                0.05
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0212,
+                        0.0141,
+                        0.0085
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.45,
+                        0.3,
+                        0.18
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.72,
+                0.36,
+                1.6
+            ],
+            "size": [
+                0.05,
+                0.72,
+                0.05
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0212,
+                        0.0141,
+                        0.0085
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.45,
+                        0.3,
+                        0.18
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.72,
+                0.36,
+                2.4
+            ],
+            "size": [
+                0.05,
+                0.72,
+                0.05
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0212,
+                        0.0141,
+                        0.0085
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.45,
+                        0.3,
+                        0.18
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -6.6,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -6.38,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -6.16,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -5.94,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -5.72,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -5.5,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -5.28,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -5.06,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -4.84,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -4.62,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -4.4,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -4.18,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -3.96,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -3.74,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -3.52,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -3.3,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -3.08,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -2.86,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -2.64,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -2.42,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -2.2,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.98,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.76,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.54,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.32,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -1.1,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.88,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.66,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.44,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                -0.22,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.0,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.22,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.44,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.66,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                0.88,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                1.1,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                1.32,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                1.54,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                1.76,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                1.98,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                2.2,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                2.42,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                2.64,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                2.86,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                3.08,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                3.3,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                3.52,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                3.74,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                3.96,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                4.18,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                4.4,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                4.62,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                4.84,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                5.06,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                5.28,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                5.5,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                5.72,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                5.94,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                6.16,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                6.38,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "box",
+            "center": [
+                6.6,
+                0.45,
+                5.03
+            ],
+            "size": [
+                0.09,
+                0.9,
+                0.02
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.0386,
+                        0.0376,
+                        0.0358
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        0.82,
+                        0.8,
+                        0.76
+                    ]
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "directional",
+            "direction": [
+                0.5,
+                -0.62,
+                0.6
+            ],
+            "color": [
+                1.25,
+                1.22,
+                1.15
+            ],
+            "angle": 0.53,
+            "samples": 2,
+            "spectrum": "d65"
+        },
+        {
+            "type": "point",
+            "position": [
+                -2.0,
+                9.0,
+                -3.0
+            ],
+            "color": [
+                0.3,
+                0.38,
+                0.55
+            ]
+        }
+    ]
+}
