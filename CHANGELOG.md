@@ -88,8 +88,9 @@ existing scene or reference render changes: a uniform scale places a copy bit fo
 - `tools/make_maroon_bells.py` aims the camera at azimuth 235°, between Maroon Peak (233°) and
   North Maroon Peak (238°), instead of 224° (the reference photograph's framing, which left the
   Bells right of center). The pinhole, Fielder and Adams pictures in `docs/images/maroon/` are
-  rendered again (the pinhole in 18,641 CPU-seconds with bounce light; the Fielder and Adams
-  pictures follow when their renders finish).
+  rendered again with bounce light: the pinhole in 18,641 CPU-seconds, the Fielder picture in
+  41,705 and the Adams picture in 14,629 (on a 32-core machine). The brag gallery shows the
+  Fielder and Adams pictures full size (`fielder.jpg`, `adams.jpg`).
 - `tools/make_maroon_bells.py` varies its trees more: each species' height range times a further
   ±25%, one tree in seven a young one (35–65% of full height), and each 20% wider or slimmer
   either way through the per-axis scale, and tilted up to 3° either way, as no tree grows quite
