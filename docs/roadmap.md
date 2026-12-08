@@ -248,6 +248,35 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
 scene of what it adds, with a cross-section of the lens, camera and film, instead of the
 full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado landscape, and 0.29.10 Polaroids.
 
+## 2026-alpha-0.29.11: a multithreaded rayengine
+
+Asked for on 2026-12-08. Each `rayengine` process runs one tracing task and builds its own copy of
+the scene, so using every core of a machine means starting one engine per core, each holding the
+whole scene. The Maroon Bells scene is about 5 GB, so Eratosthenes, cluster01 and cluster02 (32
+cores each) can't run 32 engines, and most of their cores sit idle on the big scenes.
+
+*History.* The engine has never been multithreaded: the 1997 engine was a PVM worker running one
+task, and every `rayengine` since the 2026 port has been one `CSocketTaskSlave`. What runs several
+tasks in one process is `raythrower`'s own thread mode (`-N`, and the 1997 `Ray.exe`'s thread task
+master before it), and even there each thread builds its own copy of the scene from its JSON
+(`CThreadTaskMaster::SceneToTask`); only decoded images and the large files are shared.
+
+1. **Threads in one engine.** `rayengine -N<count>` (default: one per CPU) runs that many tracing
+   tasks over its one connection: the engine asks the master for as many tiles as it has idle
+   tasks and sends each tile's pixels back as it finishes, and one heartbeat thread speaks for all
+   of them. The master counts the engine's tasks (its hello says how many), so `-N` on the master
+   and `--tile-limit` work per task, and a dropped engine gives back every tile it held. Images
+   must stay byte for byte the same as threads and single-task engines: the `network_*` tests
+   compare a threaded engine against both. Bumps `RAY_WIRE_VERSION`. *M.*
+2. **One scene for all of an engine's tasks.** The engine reads the scene once and its tasks
+   trace that one copy, so memory no longer grows with the thread count. This needs everything a
+   trace touches to be read-only or per task: per-ray scratch, counters (`CRayCounts`), the
+   samplers' and lights' random state, and any cache built lazily during a trace move into the
+   task (a `CTileTracer`-owned context), and lazily built caches are built before tracing starts.
+   `raythrower`'s thread mode then shares its scene the same way, which a ThreadSanitizer run of
+   the suite checks. Measured on the Maroon Bells: memory and time for one 32-thread engine
+   against 32 engines on one cluster node. *M.*
+
 ## 2026-alpha-0.30: animation, and engine status
 
 1. **Animation.** A keyframed camera and objects, and a frame range to render. The engine farm
