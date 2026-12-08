@@ -6,9 +6,9 @@
 The Maroon Bells (Maroon Peak, 4,317 m, and North Maroon Peak, 4,273 m, in Colorado's Elk
 Mountains) seen across Maroon Lake (2,919 m) on an autumn morning: the classic view, which
 John Fielder himself passed over for harder-to-reach places, made as he works (a 4x5 view camera,
-early light, still water): the sun just over the ridge to the east lighting the snow-dusted peaks while the
-valley is still in shade, golden aspen groves on the slopes, and the whole scene reflected in the
-still lake.
+early light, still water): the morning sun just clear of the ridge to the east, lighting the
+snow-dusted peaks and the valley floor, bright yellow aspen groves on the slopes, and the whole
+scene reflected in the still lake.
 
 Everything comes from public data in --data (default models/maroon/, which stays out of the
 repository; see tools/README.md for the downloads):
@@ -30,13 +30,19 @@ Steps (all by default, in order; each writes into --data):
            and shrubs on the meadow round the camera, each turned at random;
   sky      maroon_sky.hdr from tools/make_sky_hdr.py: Preetham's daylight sky for the scene's sun
            in clear mountain air, with fair-weather cumulus;
-  scene    maroon_bells.ray: the camera on the north shore's meadow 1.7 m up, a 4x5 view camera
-           with a wide lens (vertical view 38 degrees), looking toward azimuth 224 with the Bells
-           right of center; an early-October sun just risen in the east, lighting the peaks orange while the valley is in
-           shade; the HDR sky, with the glow of the low sun, the pink Belt of Venus over the Bells and
-           gold-lit cumulus, which lights the shade; a
+  scene    maroon_bells.ray: the camera on the north shore's meadow 1.7 m up, a pinhole
+           (vertical view 38 degrees), looking toward azimuth 224 with the Bells
+           right of center; an early-October morning sun (about 9:30, 33 degrees up) just clear of
+           the east ridge, lighting the peaks and the meadow; the HDR sky, with fair-weather cumulus,
+           which lights the shade; a
            thin haze for the miles of air; the lake a still dielectric (index 1.333) that mirrors
-           it all.
+           it all. With --camera, the same view through a real camera too:
+             maroon_bells_fielder.ray: a 4x5 landscape kit like John Fielder's (he worked with a
+               Linhof Technika; his lenses are not recorded): a 150 mm Plasmat (the type of the
+               Apo-Sironar and Symmar) at f/32, on Fujichrome Velvia 50;
+             maroon_bells_adams.ray: Ansel Adams's 8x10 view camera (a Deardorff) with his Cooke Series XV
+               312 mm convertible at f/64 and the Wratten 15 (G) filter of Moonrise, Hernandez, on
+               Kodak Super-XX at ASA 64, printed selenium-toned.
 
 Scene axes: x east, y up, z north, in meters, the origin on the shore at lake level (2,919.32 m).
 """
@@ -59,8 +65,8 @@ from make_sky_hdr import sunlight  # noqa: E402
 CENTER = (39.09792, -106.94218)     # the lake's northeast shore
 LAKE = 2919.32                      # Maroon Lake's surface in the lidar (hydro-flattened)
 VIEW_AZIMUTH = 235.0                # the middle of the terrain and forest built
-SUN = (100.0, 5.0)                  # azimuth and elevation: early October, just after sunrise
-FALL_ASPENS = [(246, 196, 36), (238, 160, 28), (226, 122, 24), (250, 214, 64), (214, 96, 22), (196, 190, 54)]
+SUN = (130.0, 33.0)                 # azimuth and elevation: early October, about 9:30, just over the east ridge
+FALL_ASPENS = [(255, 214, 0), (252, 226, 40), (255, 196, 12), (250, 232, 70), (255, 204, 24), (246, 168, 20)]
 CAMERA_AZIMUTH = 224.0              # where the lens points: the Bells right of center, the lake on the left
 CAMERA = (-30.0, 34.0)              # the tripod: meters east and north of CENTER, on the north shore's meadow
 NEAR_RADIUS, NEAR_SPACING = 1500.0, 2.0
@@ -219,6 +225,7 @@ def step_trees(data, seed=1963):
 
 
 PLANT_KINDS = ('spruce', 'aspen', 'shrub', 'grass')
+GLOW = {'aspen': 0.15, 'grass': 0.3}  # how much of a crown's color shows in its own shade
 
 
 def ground_cover(dems, rng):
@@ -268,7 +275,29 @@ def leaves(color):
     return [{"type": "diffuse", "influence": 1.0, "color": color}]
 
 
-def step_scene(data, width, height, samples):
+# The cameras: a pinhole (the scene's own view), and the photographers'. Each view camera's
+# lens and sheet set the view (a 5:4 sheet, so the image is 5:4 too); the film develops the
+# image. Both are focused near the hyperfocal distance at their stop, so everything from the
+# nearest grass in the frame (about 7 m away) to the peaks is sharp, as the f/64 group wanted.
+CAMERAS = {
+    'pinhole': {'file': 'maroon_bells.ray', 'aspect': None, 'camera': {"colorModel": "srgb"}},
+    'fielder': {'file': 'maroon_bells_fielder.ray', 'aspect': 1.25, 'camera': {
+        "body": "view-4x5",
+        "lens": {"prescription": "plasmat-150mm", "fNumber": 32, "focusDistance": 9.0},
+        "colorModel": {"type": "film", "stock": "velvia-50", "shutter": 0.05, "fStop": "lens", "width": 120.0}}},
+    'adams': {'file': 'maroon_bells_adams.ray', 'aspect': 1.25, 'camera': {
+        "body": "view-8x10",
+        "lens": {"fNumber": 64, "focusDistance": 9.0},
+        "filters": [{"filter": "wratten-15"}],
+        "colorModel": {"type": "film", "stock": "super-xx", "iso": 64, "shutter": 0.15, "fStop": "lens", "width": 245.0,
+                       "tone": "selenium"}}},
+}
+
+
+def step_scene(data, width, height, samples, camera='pinhole'):
+    setup = CAMERAS[camera]
+    if setup['aspect']:
+        width = int(round(height * setup['aspect']))
     dems = [GeoTiff(os.path.join(data, f)) for f in DEM_1M + DEM_10M]
     clat, clon = local_to_latlon(CENTER[0], CENTER[1], np.array([[CAMERA[0]]]), np.array([[CAMERA[1]]]))
     ground = heights_at(dems, clat, clon)[0, 0]
@@ -277,10 +306,10 @@ def step_scene(data, width, height, samples):
     az = math.radians(CAMERA_AZIMUTH)
     look = [round(eye[0] + 1000.0 * math.sin(az) * math.cos(pitch), 3), round(eye[1] + 1000.0 * math.sin(pitch), 3),
             round(eye[2] + 1000.0 * math.cos(az) * math.cos(pitch), 3)]
-    # The sun: early October, just risen in the east (azimuth 100, 5 degrees up), deep gold and
-    # orange through the long path of air (tools/make_sky_hdr.py works its color out). It lights
-    # the Bells' faces while the valley is still in shade, the alpenglow the place is known for;
-    # at sunset the sun drops behind the Bells and the whole valley is in shadow.
+    # The sun: early October, about 9:30 in the morning (azimuth 130, 33 degrees up), the first
+    # hour it stands clear of the ridge east of the lake (27 degrees high there), so the meadow and
+    # the lake shore are lit as well as the Bells (tools/make_sky_hdr.py works its color out). At
+    # sunrise the valley is still in shade, and at sunset the sun drops behind the Bells.
     sun_az, sun_el = math.radians(SUN[0]), math.radians(SUN[1])
     toward_sun = [math.sin(sun_az) * math.cos(sun_el), math.sin(sun_el), math.cos(sun_az) * math.cos(sun_el)]
     objects = [
@@ -301,9 +330,9 @@ def step_scene(data, width, height, samples):
                                    "color": [0.5, 0.5, 0.5]})
     with open(os.path.join(data, 'maroon_trees.json')) as f:
         trees = json.load(f)
-    crown_colors = {'spruce': srgb_to_linear((38, 56, 36)), 'aspen_gold': srgb_to_linear((240, 196, 34)),
-                    'aspen_green': srgb_to_linear((122, 172, 44)), 'grass': srgb_to_linear((150, 150, 62)),
-                    'grass_tan': srgb_to_linear((198, 168, 86)), 'shrub': srgb_to_linear((72, 112, 38)),
+    crown_colors = {'spruce': srgb_to_linear((38, 56, 36)), 'aspen_gold': srgb_to_linear((255, 206, 10)),
+                    'aspen_green': srgb_to_linear((122, 172, 44)), 'grass': srgb_to_linear((186, 176, 84)),
+                    'grass_tan': srgb_to_linear((222, 192, 112)), 'shrub': srgb_to_linear((72, 112, 38)),
                     'shrub_rust': srgb_to_linear((158, 96, 44))}
     trunk_colors = {'spruce': srgb_to_linear((70, 52, 40)), 'aspen_gold': srgb_to_linear((214, 210, 196)),
                     'aspen_green': srgb_to_linear((214, 210, 196)), 'grass': srgb_to_linear((90, 110, 40)),
@@ -314,33 +343,42 @@ def step_scene(data, width, height, samples):
     for t in trees:
         proto = proto_of[t['kind']] + str(t.get('variant', 0))
         if t['kind'].startswith('aspen'):
-            # Early October: every grove turned, gold, orange and yellow, a few still lime.
+            # Early October: every grove turned, bright lemon and gold yellow, a few orange.
             pick = FALL_ASPENS[int(t['turn'] * 7 + t['x'] * 13) % len(FALL_ASPENS)]
-            crown = [round(c * t['shade'], 4) for c in srgb_to_linear(pick)]
+            # Turned aspen leaves are thin and let light through, so they stay bright in shade:
+            # only half the photo's shading, and a little of their own glow.
+            crown = [round(c * (0.5 + 0.5 * t['shade']), 4) for c in srgb_to_linear(pick)]
         else:
             crown = [round(c * t['shade'], 4) for c in crown_colors[t['kind']]]
         for part, color in (('_trunk', trunk_colors[t['kind']]), ('_crown', crown)):
+            mats = leaves(color)
+            glow = GLOW.get(proto_of[t['kind']], 0.0) if part == '_crown' else 0.0
+            if glow:
+                # Thin leaves and grass blades let light through, so the side in shade still shows
+                # its color: part of the color as its own glow.
+                mats = [{"type": "diffuse", "influence": 1.0 - glow, "color": color},
+                        {"type": "ambient", "influence": glow, "color": color}]
             objects.append({"type": "instance", "of": proto + part, "position": [t['x'], t['y'], t['z']],
                             "rotation": [0, t['turn'], 0], "scale": t['height'],
-                            "materials": leaves(color)})
+                            "materials": mats})
     scene = {
         "format": "Ray scene", "version": 3,
         "settings": {"imageWidth": width, "imageHeight": height, "maximumDepth": 4},
-        "camera": {"position": eye, "lookAt": look, "up": [0, 1, 0],
-                   "verticalAngle": 38.0, "aspectRatio": round(width / height, 6),
-                   "sampler": {"type": "stratified", "grid": samples}, "colorModel": "srgb"},
+        "camera": dict({"position": eye, "lookAt": look, "up": [0, 1, 0],
+                        "verticalAngle": 38.0, "aspectRatio": round(width / height, 6),
+                        "sampler": {"type": "stratified", "grid": samples}}, **setup['camera']),
         # The sky: Preetham's daylight model for this sun, thin air at 2.9 km and fair-weather
         # cumulus (tools/make_sky_hdr.py), seen and lighting the shade.
         "environment": {"type": "image", "file": "maroon_sky.hdr", "intensity": 1.0, "samples": 2,
                         "sun": [round(v, 5) for v in toward_sun]},
         "haze": {"color": [0.55, 0.65, 0.82], "density": 0.000035, "heightFalloff": 0.00012, "baseHeight": 0.0},
         "lights": [{"type": "directional", "direction": [round(-v, 5) for v in toward_sun],
-                    "color": [round(float(c), 4) for c in sunlight(SUN[1], 2.6, LAKE)], "intensity": 3.4,
+                    "color": [round(float(c), 4) for c in sunlight(SUN[1], 2.6, LAKE)], "intensity": 2.7,
                     "angle": 0.53}],
         "prototypes": prototypes,
         "objects": objects,
     }
-    path = os.path.join(data, 'maroon_bells.ray')
+    path = os.path.join(data, setup['file'])
     with open(path, 'w') as f:
         json.dump(scene, f, indent=1)
     print('wrote %s: %d trees, camera at y %.2f looking toward azimuth %.0f' % (path, len(trees), eye[1], CAMERA_AZIMUTH))
@@ -361,6 +399,7 @@ def main(argv=None):
     ap.add_argument('--samples', type=int, default=4, help='a stratified sampler of N x N rays a pixel')
     ap.add_argument('--steps', default='terrain,ortho,trees,sky,scene')
     ap.add_argument('--parts', default='near,far', help='which terrain meshes and textures to make')
+    ap.add_argument('--camera', default='pinhole,fielder,adams', help='which scenes to write: ' + ', '.join(CAMERAS))
     args = ap.parse_args(argv)
     data = os.path.abspath(args.data)
     steps = args.steps.split(',')
@@ -374,7 +413,8 @@ def main(argv=None):
     if 'sky' in steps:
         step_sky(data)
     if 'scene' in steps:
-        step_scene(data, args.size[0], args.size[1], args.samples)
+        for camera in args.camera.split(','):
+            step_scene(data, args.size[0], args.size[1], args.samples, camera)
 
 
 if __name__ == '__main__':

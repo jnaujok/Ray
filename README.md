@@ -133,9 +133,11 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   recursive branching (oak, birch, aspen, willow, pine, Engelmann and blue spruce) for instances to
   plant by the tens of thousands, and `tools/make_sky_hdr.py` writes an HDR daylight sky (Preetham's
   model, with cumulus) for any sun. `tools/make_maroon_bells.py` builds the Maroon Bells from Maroon
-  Lake with them (2026-alpha-0.29.9).
+  Lake with them, also through a 4×5 landscape kit like John Fielder's (a new Plasmat 150 mm on a new
+  Fujichrome Velvia 50) and Ansel Adams's 8×10 (his Cooke Series XV at f/64 on Super-XX)
+  (2026-alpha-0.29.9).
 
-  <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells lit orange at sunrise across Maroon Lake, gold, orange and yellow aspens and dark spruce on the shaded slopes, a grassy meadow in front, a pink cloud over the peaks, all mirrored in the still water" width="480">
+  <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells in morning sun across Maroon Lake, bright yellow aspens and dark spruce on the slopes, a sunlit golden meadow in front, cumulus over the peaks, all mirrored in the still water" width="480">
 - **Implicit surfaces, blobs and fractals:** an `implicit` surface is where a formula in x, y and z
   is zero (`"x^2 + y^2 + z^2 - 1"`, a gyroid, a heart), written in a small built-in language with
   parameters, functions and exact gradients for its normals; a ray finds it by stepping and

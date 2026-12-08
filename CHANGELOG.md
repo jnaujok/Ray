@@ -15,15 +15,26 @@ Every change that alters rendered output shows its before and after images here.
 The Maroon Bells from Maroon Lake, built from real data: the classic view of Colorado's most
 photographed peaks, in John Fielder's large-format manner (Fielder himself passed it over for
 harder-to-reach places). New tools read the public elevation models and aerial imagery, grow the
-trees, and make the sky. No existing scene or reference render changes. As for every 0.29.x
-release, there is no full-size torture render.
+trees, and make the sky; the view is also made through two photographers' cameras, a 4×5 landscape
+kit like Fielder's on a new Fujichrome Velvia 50 and Ansel Adams's 8×10 with his Cooke Series XV on
+Kodak Super-XX, with a new Plasmat 150 mm. No existing scene or reference render changes. As for
+every 0.29.x release, there is no full-size torture render.
 
 ![The Maroon Bells](docs/images/maroon/maroon_bells.jpg)
 
-Early October, just after sunrise: the Bells lit orange while the valley is still in shade, the
-aspens turned, the pink Belt of Venus over the peaks, and the range mirrored in the lake
-(1800×1200, 16 rays a pixel; about 3,600 CPU-seconds, 262 s on 16 threads). About 77,000 plants
+An early-October morning, the sun just clear of the east ridge: the snow-dusted Bells and the
+valley floor in sunlight, the aspens turned bright yellow, and the range mirrored in the lake
+(1800×1200, 16 rays a pixel; about 3,620 CPU-seconds, 273 s on 16 threads). About 77,000 plants
 are instances of 20 meshes.
+
+![Fielder's and Adams's cameras](docs/images/maroon/cameras.jpg)
+
+The same view through real cameras, each 1500×1200 at 16 rays a pixel. Left, a 4×5 landscape kit
+like John Fielder's (he worked with a Linhof Technika; which lenses is not recorded): the new
+`plasmat-150mm` at f/32 on `velvia-50`, 1/20 s (about 8,830 CPU-seconds). Right, Ansel Adams's 8×10 with his
+Cooke Series XV 312 mm at f/64 and the Wratten 15 (G) of *Moonrise, Hernandez*, on Kodak Super-XX at
+ASA 64, 0.15 s, printed selenium-toned (about 9,140 CPU-seconds). At f/64 everything from the nearest grass in
+the frame, about 7 m off, to the peaks is sharp.
 
 ![The species](docs/images/maroon/trees.jpg)
 
@@ -55,6 +66,14 @@ Engelmann spruce, Colorado blue spruce and a shrub.
   the terrain, its textures, the forests planted where the imagery shows them (five variants of
   each species, each instance turned at random), grass and shrubs on the meadow, the sky and the
   scene.
+- The `plasmat-150mm` lens: a reconstruction of Rudolph's Plasmat (the type of the Schneider
+  Symmar-S, Rodenstock Sironar-N and Nikkor-W), 150 mm f/5.6, 6 elements in 4 groups, covering a
+  4×5 sheet (about 18 µm RMS spot): the normal lens of a 4×5 landscape kit, written by
+  `tools/historic_lenses.py`.
+- The `velvia-50` film stock: Fujichrome Velvia 50 (1990), ISO 50 color reversal, steeper and more
+  saturated than Kodachrome, with poor reciprocity past a second.
+- `tools/make_maroon_bells.py --camera`: the scene through Fielder's and Adams's cameras as well as
+  the pinhole (`maroon_bells_fielder.ray`, `maroon_bells_adams.ray`).
 - The `earth_tools` test checks the GeoTIFF reader (LZW, the predictors, UTM and geographic
   placement), every tree species and the sky on synthetic data; it is skipped without numpy.
 

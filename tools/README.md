@@ -464,15 +464,19 @@ light along the sun too. Needs numpy.
 
 Builds the Maroon Bells scene (2026-alpha-0.29.9), `models/maroon/maroon_bells.ray`, from public
 data: `make_maroon_bells.py [--data models/maroon] [--size W H] [--samples N] [--steps
-terrain,ortho,trees,sky,scene] [--parts near,far]`. The ground near the lake (1.5 km at 2 m, from 1 m
+terrain,ortho,trees,sky,scene] [--parts near,far] [--camera pinhole,fielder,adams]`. The ground near the lake (1.5 km at 2 m, from 1 m
 lidar) and the mountains (10 km at 10 m), textured from 2013 NAIP imagery with its shadows lifted;
 about 30,000 instances of five Engelmann spruce and five aspens from `make_tree.py`, planted where
 the imagery shows forest, and about 47,000 grass tufts and 800 shrubs on the meadow round the
-camera, each turned at random, the aspens in early October's gold, orange and yellow; the camera on
-the north shore's meadow with the lake on the left and the Bells right of center; the sun just
-risen, lighting the peaks orange while the valley is in shade; an HDR sky from `make_sky_hdr.py`
-with the low sun's glow, the Belt of Venus over the Bells and gold-lit cumulus; a thin haze and a
-still lake. The data (about 1.5 GB) goes in
+camera, each turned at random, the aspens in early October's bright yellow and gold, their thin leaves (and the grass blades) glowing a little in their own shade; the camera on
+the north shore's meadow with the lake on the left and the Bells right of center; the morning sun
+(about 9:30, 33° up) just clear of the east ridge, lighting the peaks and the valley floor; an HDR
+sky from `make_sky_hdr.py` with fair-weather cumulus; a thin haze and a
+still lake. `--camera` picks which scenes it writes: the pinhole (`maroon_bells.ray`), a 4×5
+landscape kit like John Fielder's (`maroon_bells_fielder.ray`: the `view-4x5` body with the
+`plasmat-150mm` at f/32 on `velvia-50`) and Ansel Adams's 8×10 (`maroon_bells_adams.ray`: the
+`view-8x10` body's Cooke Series XV at f/64, a `wratten-15` filter, `super-xx` at ASA 64, toned
+`selenium`); the view cameras' images are 5:4, as their sheets are. The data (about 1.5 GB) goes in
 `models/maroon/`, which is never committed:
 
 | File | From |

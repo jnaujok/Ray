@@ -223,7 +223,8 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
   The baked vertices go with the scene to engines, so they never simulate; intermediate frames
   serve motion blur and 0.30's animation. *M to L.*
 - **0.29.9: a Colorado landscape from real data** *(released 2026-12-08: the Maroon Bells from
-  Maroon Lake; see `CHANGELOG.md`)*. The classic view of the Maroon Bells across Maroon Lake (Jeffrey's
+  Maroon Lake, also through a 4×5 kit like Fielder's on a new Velvia 50 and Adams's 8×10 with his
+  Cooke Series XV on Super-XX; see `CHANGELOG.md`)*. The classic view of the Maroon Bells across Maroon Lake (Jeffrey's
   choice; John Fielder himself passed it over for harder-to-reach places, so it is made in his
   manner rather than copied from a photograph of his), built from public data: the ground from USGS
   3DEP elevation models (1 m lidar near the lake, 1/3 arc-second for the mountains) read by a new

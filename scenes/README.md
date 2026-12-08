@@ -358,6 +358,7 @@ and networked engines alike), so they need the whole image; HDR files get the li
 | `super-xx` | Kodak Super-XX (1940), ISO 100, the stock of *Citizen Kane*'s deep focus | panchromatic: to about 660 nm, with a dip near 500 | 1 s, 0.80 |
 | `tri-x` | Kodak Tri-X (1954), ISO 400, coarse-grained | panchromatic | 1 s, 0.80 |
 | `kodachrome-25` | Kodak Kodachrome 25 (1974), ISO 25 color reversal | three layers peaking at 445, 545 and 645 nm | 1 s, 0.88 |
+| `velvia-50` | Fujichrome Velvia 50 (1990), ISO 50 color reversal: steeper and more saturated than Kodachrome, the large-format landscape slide film (2026-alpha-0.29.9) | color layers, as Kodachrome's | 1 s, 0.85 |
 
 A stock's spectral sensitivity is turned into its weights on red, green and blue from the spectrum
 each color stands for (see **Light spectra**): a sensitivity S takes in color c as the sum over the
@@ -522,6 +523,7 @@ aberrations of the right sort and size; it is not the maker's own prescription.
 | `k35-85mm` | Canon K35 85 mm T1.3 | A reconstruction: a long Gauss of 6 elements in 5 groups with one aspheric surface (2026-alpha-0.29.2) |
 | `cooke-ortal-50mm`, `cooke-ortal-75mm`, `cooke-ortal-127mm`, `cooke-ortal-203mm` | Taylor Hobson Cooke Ortals 50 mm f/2, 75 mm f/2, 127 mm f/2.8 and 203 mm f/4 (television, 1950s) | A stand-in: no Ortal prescription is published, so the Speed Panchro's patent example, Taylor Hobson's own double Gauss, scaled to each focal length and stopped to each Ortal's speed, its apertures worked out for the 3-inch image orthicon's 32 × 24 mm raster: the turret of the BBC's Pye Mk III cameras (2026-alpha-0.29.7) |
 | `zeiss-protar-200mm` | Zeiss Protar 200 mm f/7.2 (1890) | A reconstruction: Rudolph's first anastigmat, an "old" achromat before the stop and a "new" (barium crown) one behind |
+| `plasmat-150mm` | Plasmat 150 mm f/5.6, the type of the Schneider Symmar-S, Rodenstock Sironar-N and Nikkor-W | A reconstruction: Rudolph's Plasmat, 6 elements in 4 groups symmetric about the stop (an air-spaced positive meniscus outside a cemented barium crown and flint in each half), covering a 4 × 5 sheet: the normal lens of a 4 × 5 landscape kit (2026-alpha-0.29.9) |
 
 **Chromatic aberration.** Glass bends short wavelengths more than long ones. Each glass's index is
 fitted to a Cauchy curve, n = A + B/λ², through its `ior` (at the d line, 587.6 nm) and its Abbe
