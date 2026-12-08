@@ -408,6 +408,21 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   gamma, the Plumbicon), scanned in 405, 525, 625 or 819 lines through the video bandwidth; the
   `sensor` model as a CCD or CMOS chip behind a Bayer filter, with photon and read noise,
   blooming, smear and demosaicing.
+- **A polarizer, and historic showcases:** a `polarizer` filter passes light by its polarization,
+  worked out where it is polarized: in reflections off water, glass and lacquer (the Fresnel
+  equations' s and p, none of p at Brewster's angle) and in the clear sky, polarized by the air
+  most strongly 90° from the sun, so turned the right way it takes the glare off water and darkens
+  the sky. Eleven showcase scenes use the 0.29 cameras, lenses, filters and emulsions in the manner
+  of famous pictures: deep focus, candlelight at f/0.7, a moonrise through a G filter, a Colorado
+  lake on a 4×5 with and without the polarizer, an 1840s boulevard on a daguerreotype, a tintype
+  portrait, the Helios swirl, an anamorphic night street, a 1950s news set on an image
+  orthicon, and a junkyard and a time machine's control room (around Vargr's CC BY-NC model of the
+  console, in the gallery only) built in the BBC's Lime Grove Studio D in 1963, through the new
+  `pye-mk3` body (its image orthicon on 405 lines) and its turret of Cooke Ortals. Lenses
+  stopped down no longer put faint rings on smooth surfaces: the share of light each point of the
+  film gets is measured on a fine grid over the exit pupil.
+
+  <img src="docs/images/historic/polarizer.jpg" alt="A mountain lake through no filter and a polarizer turned across and along the polarization: turned upright, the sky ahead darkens and the glare goes off the water" width="720">
 
   <img src="docs/images/historic/emulsions.jpg" alt="A still life of fruit, a green bottle and a blue vase in sunlight: in color, on a daguerreotype (the red apple black, the blue vase white, in silver on a dark mirror), a tintype, orthochromatic Verichrome, panchromatic Super-XX and Kodachrome" width="720">
 
@@ -866,7 +881,7 @@ The tests render every sample scene and compare it with a reference render (four
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
 textures, solid textures and absorbing glass, rough glass and mirrors with area lights, bump and normal maps with PNG textures, spot and
 directional lights, an HDR environment map, cylinders, cones, and boxes, constructive solid geometry, a dispersive prism, models from colored STL and OBJ files,
-3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype on its blue-sensitive silver plate, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, a still life on orthochromatic film printed in sepia, a 1950s studio through a 405-line image orthicon, a night street through a blooming CCD, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
+3DBenchy with printed layer lines, light bounced between surfaces, haze and ground mist, every material preset, beam profiles, a projected slide and attenuation, underwater caustics, texture maps on every material setting and on a light, textures inside glass, every new shape, text set in a TrueType font and carved with a csg, lathes, extrusions and sweeps, implicit surfaces, metaballs and fractals, the Apollo cameras (a Hasselblad and its lens, Kodak film with grain and halation, the Réseau crosses blooming over, and Tranquility Base on regolith), a chessboard in depth of field from glTF pieces, the AS11-40-5903 recreation with a gold metal visor, the AS11-40-5927 recreation from the included Eagle prefab, models read from Blender .blend files, textures from JPEG and WebP files beside their PNG original, a neon street at night lit by its glowing signs and lamp in scattering mist, checkers and images filtered over each ray's footprint, balls and a bar moving and turning over the shutter, a rock field drawn by instances of one mesh, hexagonal bokeh through a six-bladed iris and the Petzval's swirl, the ghost flare of an uncoated lens, a view camera's tilt and rise and a mirror-image daguerreotype on its blue-sensitive silver plate, a red filter on black-and-white film, lamps of six spectra and neon tubes through a star filter, a blue gelatin behind a color-uncorrected lens traced wavelength by wavelength, a still life on orthochromatic film printed in sepia, a 1950s studio through a 405-line image orthicon, a night street through a blooming CCD, a mountain lake through a polarizer, and a torture test of all of them through a real lens, whose ray counts are checked against the last release's).
 They also check the scene editor's logic without a display (`editor_logic`): editing parts as
 JSON with undo and redo, the new-object templates, tessellation, that the view aims rays exactly as
 the tracer's camera does, picking, model import, saving, and the progressive render.
@@ -949,7 +964,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/anamorphic_test.png" alt="render_anamorphic" width="240"><br><code>render_anamorphic</code></td><td align="center"><img src="docs/images/tests/kollmorgen_test.png" alt="render_kollmorgen" width="240"><br><code>render_kollmorgen</code></td><td align="center"><img src="docs/images/tests/tilt_test.png" alt="render_tilt" width="200"><br><code>render_tilt</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1081,9 +1096,10 @@ bodies and view-camera movements (tilt, swing, rise, shift, bellows, curved film
 daguerreotypes), and 0.29.5 light spectra and photographic filters (Wratten, Schott, ND,
 conversion, star and diffusion; a white balance; a spectral camera mode), and 0.29.6 emulsions by
 their spectral sensitivity from the daguerreotype to Kodachrome, toned prints and reciprocity
-failure, 1950s television camera tubes and CCD and CMOS sensors. Next, the polarizer and showcase
-scenes (0.29.7) to finish the historic optics, and cloth in 0.29.8, then 0.30 to 0.34, two items a release; see the
-[roadmap](docs/roadmap.md).
+failure, 1950s television camera tubes and CCD and CMOS sensors, and 0.29.7 a polarizer (Fresnel
+reflections and the Rayleigh sky), the BBC's 1963 Pye Mk III camera with its Cooke Ortals, eleven
+historic showcase scenes, and the end of the rings stopped-down lenses drew. Next, cloth in 0.29.8, then
+0.30 to 0.34, two items a release; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

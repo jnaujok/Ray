@@ -43,6 +43,64 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.7 (2026-12-07)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.7) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.7/CHANGELOG.md)
+
+A polarizer, historic showcases, the BBC's 1963 studio camera, and the end of the rings stopped-down lenses drew. The polarizer filter is worked out where light is polarized: in reflections off water, glass and lacquer (Fresnel's s and p) and in the clear sky (Rayleigh, strongest 90° from the sun), so turned the right way it takes the glare off water and darkens the sky. Eleven showcases use the 0.29 cameras, lenses, filters and emulsions in the manner of famous pictures, two of them sets on the floor of Lime Grove's Studio D in 1963, through the new Pye Mk III body (an image orthicon on 405 lines) and its turret of Cooke Ortals. Traced lenses stopped down no longer lay faint rings over smooth surfaces. No torture render: sample scenes.
+
+<img src="../images/historic/polarizer.jpg" width="720" alt="The polarizer">
+
+**The polarizer.** A mountain lake under a high sun through no filter, a polarizer across the picture and one upright: upright, the sky ahead darkens and the glare goes off the water.
+
+<img src="../images/historic/showcase-colorado.jpg" width="720" alt="Colorado on Kodachrome">
+
+**Colorado on Kodachrome.** The lake on a 4 x 5 view camera at f/22 on Kodachrome 25, without and with the polarizer.
+
+<img src="../images/historic/showcase-studio-d.jpg" width="360" alt="Studio D, 1963: a junkyard">
+
+**Studio D, 1963: a junkyard.** A police box among the junk on a studio floor at night, through the Pye Mk III's Cooke Ortal 50 mm and image orthicon on 405 lines.
+
+<img src="images/a0.29.7-control-room-vargr.jpg" width="360" alt="Studio D, 1963: a control room">
+
+**Studio D, 1963: a control room.** Brachacki's 1963 control room laid out from Tony Farrell's measurements of the set (125 in walls with 25 in backlit roundels, the fault locator, perspex screens, the lighting column, the 140 in floor plates), around Vargr's model of the console, dimensioned from the original drawings (its six 1963 panels, top, base and time rotor at full size), shot from beyond the missing fourth wall by the Pye Mk III. The console model is “Sixties Tardis Console” by Vargr, licensed CC BY-NC; it is not part of Ray, and this picture is shared under the same non-commercial terms. [Vargr's console on Thingiverse](https://www.thingiverse.com/thing:3025272)
+
+<img src="../images/historic/showcase-deep-focus.jpg" width="360" alt="Deep focus">
+
+**Deep focus.** Near and far all sharp: a Mitchell BNC with the Summicron 35 mm at f/16 on Super-XX.
+
+<img src="../images/historic/showcase-candlelight.jpg" width="360" alt="Candlelight">
+
+**Candlelight.** Lit by candles through the Barry Lyndon Planar 50 mm f/0.7 wide open: focus a few centimeters deep.
+
+<img src="../images/historic/showcase-moonrise.jpg" width="360" alt="Moonrise">
+
+**Moonrise.** A village and graveyard under the mountains on an 8 x 10 at f/32 through a G filter on Super-XX.
+
+<img src="../images/historic/showcase-boulevard.jpg" width="360" alt="An 1840s boulevard">
+
+**An 1840s boulevard.** Fifteen minutes on the Giroux camera's daguerreotype plate, mirrored.
+
+<img src="../images/historic/showcase-tintype.jpg" width="360" alt="A tintype">
+
+**A tintype.** A seated sitter through the Petzval portrait lens on a tintype.
+
+<img src="../images/historic/showcase-helios.jpg" width="360" alt="The Helios swirl">
+
+**The Helios swirl.** Glints behind a figure blurred into swirling discs by the Helios 44-2 at f/2.
+
+<img src="../images/historic/showcase-night-street.jpg" width="720" alt="An anamorphic night street">
+
+**An anamorphic night street.** Sodium lamps and neon on a wet street through the Speed Panchro behind the 2x anamorphic.
+
+<img src="../images/historic/showcase-studio.jpg" width="360" alt="A 1950s news set">
+
+**A 1950s news set.** An anchor at a desk through the image-orthicon studio camera on 525 lines.
+
+<img src="../images/changelog/lens-pass-reseau_test.png" width="720" alt="No more rings">
+
+**No more rings.** render_reseau before and after the fix, and their difference times 20: the rings stopped-down lenses drew.
+
 ### alpha 0.29.6 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.6) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.6/CHANGELOG.md)
@@ -939,7 +997,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.7–0.29.8 | The polarizer and historic showcase scenes; then a spring-grid cloth object (0.29.8) | Planned |
+| alpha 0.29.8 | A spring-grid cloth object | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

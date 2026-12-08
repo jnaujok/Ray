@@ -39,6 +39,8 @@ class CDirectionalLight : public CLight
         virtual CColor  GetShade( CVector oToLight );
         virtual CVector ToLight( CVector &oFrom );
         virtual int     GetSampleCount( void ) { return ( m_nAngle > 0.0 ) ? m_nSamples : 0; }
+            /// The way the light travels, as given (any length).
+        const CVector  &GetDirection( void ) const { return m_oDirection; }
         virtual BOOL    SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint );
 
     protected:

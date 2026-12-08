@@ -13,6 +13,8 @@
 
 #include "RaySettings.h"
 #include "Scene.h"
+#include "Polarizer.h"
+#include "DirectionalLight.h"
 #include <string.h>
 #include "Sampling.h"
 
@@ -531,6 +533,14 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
         CVector oDirection( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
 
         oPixel = Escaped( oDirection );
+            // The sky through a polarizer, for the camera's own rays.
+        if ( m_pEnvironment && oRay.GetDepth() == RayPolarizer::CAMERA_DEPTH && ! oRay.IsGather() )
+        {
+            const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+
+            if ( pPolarizer )
+                oPixel = oPixel * SkyPolarized( *pPolarizer, oDirection );
+        }
 #ifdef _DEBUG
             // This should set the scene to a funky gradient
         if ( ! m_pEnvironment )
@@ -812,6 +822,44 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
     return oScattered;
 }
 
+
+FLT CScene::SkyPolarized( const RayPolarizer::SState &oPolarizer, const CVector &oDirection )
+{
+    CVector oSun;
+
+    if ( ! m_pEnvironment->GetSun( oSun ) )
+    {
+        BOOL bFound = FALSE;
+
+        for ( int nIndex = 0; nIndex < m_oLights.GetSize() && ! bFound; nIndex++ )
+        {
+            CDirectionalLight *pSun = dynamic_cast<CDirectionalLight *>( m_oLights[ nIndex ] );
+
+            if ( pSun )
+            {
+                CVector oTravels( pSun->GetDirection() );
+
+                oSun = oTravels * -1.0;
+                if ( oSun.Magnitude() > 0.0 )
+                {
+                    oSun.Normalize();
+                    bFound = TRUE;
+                }
+            }
+        }
+        if ( ! bFound )
+            return 1.0;
+    }
+
+    CVector oWay( oDirection );
+
+    oWay.Normalize();
+
+        // Polarized across the plane through the sun and the way looked.
+    CVector oAcross( oWay.Cross( oSun ) );
+
+    return RayPolarizer::Factor( oPolarizer, oWay, oAcross, RayPolarizer::SkyDegree( oWay, oSun, m_pEnvironment->GetPolarization() ) );
+}
 
 CColor CScene::Escaped( CVector &oDirection )
 {

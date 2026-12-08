@@ -18,6 +18,7 @@
 #include "Spectrum.h"
 #include "Motion.h"
 #include "Passes.h"
+#include "Polarizer.h"
 
 #include <math.h>
 
@@ -61,7 +62,12 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     std::vector<int64_t>    anPassSamples( bPasses ? nTilePixels : 0, 0 );
     std::vector<int64_t>    anPassHits( bPasses ? nTilePixels : 0, 0 );
     RayPasses::SSample      oPass;
+        // A polarizer is worked out where camera rays meet a reflection or
+        // the sky (Polarizer.h).
+    RayPolarizer::SState    oPolarizer;
+    BOOL                    bPolarizer = oCamera.GetPolarizer( oPolarizer );
 
+    RayPolarizer::Arm( bPolarizer ? &oPolarizer : NULL );
     m_oTile = oTile;
     m_pColors = &anColors;
     anColors.assign( (size_t)( oTile.nWidth > 0 ? oTile.nWidth : 0 ) * (size_t)( oTile.nHeight > 0 ? oTile.nHeight : 0 ) * 3, 0.0 );
@@ -242,6 +248,7 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
         }
     }
     m_pColors = NULL;
+    RayPolarizer::Arm( NULL );
     if ( pCounts )
         *pCounts = oScene.GetRayCounts().Since( oBefore );
     return nRays;

@@ -18,6 +18,7 @@
 #include "HdrColorModel.h"
 #include "Lens.h"
 #include "Filters.h"
+#include "Polarizer.h"
 #include "FilmColorModel.h"
 #include "TubeColorModel.h"
 #include "SensorColorModel.h"
@@ -6670,6 +6671,90 @@ static void MovementChecks( void )
 }
 
     // Emulsions, camera tubes and digital sensors (2026-alpha-0.29.6).
+static void PolarizerChecks( void )
+{
+        // Fresnel's s and p: alike face on, p gone at Brewster's angle
+        // (tan = n), both whole past the critical angle.
+    FLT nRs, nRp;
+
+    RayPolarizer::Reflectances( 1.0, 1.5, nRs, nRp );
+    Check( ABS( nRs - 0.04 ) < 1e-9 && ABS( nRp - 0.04 ) < 1e-9, "glass reflects 4% of s and p face on" );
+    RayPolarizer::Reflectances( (FLT)cos( atan( 1.33 ) ), 1.33, nRs, nRp );
+    Check( nRp < 1e-12 && nRs > 0.03, "water reflects no p light at Brewster's angle" );
+    RayPolarizer::Reflectances( 0.1, 1.0 / 1.5, nRs, nRp );
+    Check( nRs == 1.0 && nRp == 1.0, "past the critical angle, all is reflected" );
+    Check( ABS( RayPolarizer::IndexFor( 0.04 ) - 1.5 ) < 1e-9, "a reflectance of 4% face on is an index of 1.5" );
+
+        // A polarizer across the light's polarization stops it; along it,
+        // passes it doubled (over unpolarized light); unpolarized light is
+        // passed as it was.
+    RayPolarizer::SState oAcross;
+
+    oAcross.oAxis = CVector( 1.0, 0.0, 0.0 );
+    oAcross.nEfficiency = 1.0;
+
+    CVector oForward( 0.0, 0.0, 1.0 );
+    CVector oVertical( 0.0, 1.0, 0.0 );
+    CVector oHorizontal( 1.0, 0.0, 0.0 );
+
+    Check( ABS( RayPolarizer::Factor( oAcross, oForward, oVertical, 1.0 ) ) < 1e-12 &&
+           ABS( RayPolarizer::Factor( oAcross, oForward, oHorizontal, 1.0 ) - 2.0 ) < 1e-12 &&
+           RayPolarizer::Factor( oAcross, oForward, oVertical, 0.0 ) == 1.0,
+           "a polarizer stops light polarized across it and passes light along it" );
+    Check( ABS( RayPolarizer::SkyDegree( oForward, oHorizontal, 0.75 ) - 0.75 ) < 1e-12 &&
+           RayPolarizer::SkyDegree( oForward, oForward, 0.75 ) == 0.0,
+           "the sky is polarized most 90 degrees from the sun, not at all toward it" );
+
+        // Water's glare, looked at across Brewster's angle: a polarizer with
+        // its axis upright (in the plane of incidence) takes away nearly all
+        // of it, across it doubles it.
+    FLT     nBrewster = (FLT)atan( 1.33 );
+    CVector oDown( (FLT)0.0, (FLT)-cos( (double)nBrewster ), (FLT)sin( (double)nBrewster ) );
+    RayPolarizer::SState oUpright;
+
+    oUpright.oAxis = CVector( 0.0, 1.0, 0.0 );
+    oUpright.nEfficiency = 1.0;
+    Check( RayPolarizer::Reflection( oUpright, oDown, oVertical, (FLT)cos( (double)nBrewster ), 1.33 ) < 1e-9 &&
+           ABS( RayPolarizer::Reflection( oAcross, oDown, oVertical, (FLT)cos( (double)nBrewster ), 1.33 ) - 2.0 ) < 1e-9,
+           "a polarizer takes the glare off water at Brewster's angle" );
+
+        // The filter: a neutral gray of 0.38, opened up for, with an axis
+        // across the picture turning counterclockwise; one to a camera.
+    CScene      oScene;
+    std::string strText = Minimal( "\"lookAt\": [0, 0, 0]",
+                                   "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"polarizer\", \"angle\": 90, \"efficiency\": 0.9 } ]" );
+
+    Check( oScene.FromJson( strText ) == 0, "a camera takes a polarizer" );
+
+    const CFilters      &oFilters = oScene.GetCamera().GetFilters();
+    RayPolarizer::SState oState;
+    CColor               oGray( oFilters.Filter( CColor( 0.5, 0.5, 0.5 ) ) );
+
+    Check( ABS( oFilters.GetFactor() - 1.0 / 0.38 ) < 0.01 && ABS( oGray.GetR() - 0.5 ) < 1e-6 && ABS( oGray.GetB() - 0.5 ) < 1e-6,
+           "a polarizer's filter factor is 2.6, and it is opened up for" );
+    Check( oScene.GetCamera().GetPolarizer( oState ) && ABS( oState.oAxis.GetY() - 1.0 ) < 1e-9 && oState.nEfficiency == (FLT)0.9,
+           "a polarizer turned 90 degrees stands upright" );
+    Check( oScene.ToJson().find( "\"filter\": \"polarizer\"" ) != std::string::npos &&
+           oScene.ToJson().find( "\"efficiency\": 0.9" ) != std::string::npos, "a polarizer saves" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]",
+                          "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"polarizer\" }, { \"filter\": \"polarizer\" } ]" ),
+                 BAD_FILE, "only one polarizer" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]",
+                          "\"lookAt\": [0, 0, 0], \"filters\": [ { \"filter\": \"polarizer\", \"efficiency\": 2 } ]" ),
+                 BAD_FILE, "efficiency" );
+
+        // The sky's sun and polarization.
+    std::string strSky = Minimal( "\"lookAt\": [0, 0, 0] },",
+                                  "\"lookAt\": [0, 0, 0] }, \"environment\": { \"type\": \"sky\", \"sun\": [0, 2, 0], \"polarization\": 0.6 }," );
+    CScene      oSky;
+
+    Check( oSky.FromJson( strSky ) == 0 && oSky.ToJson().find( "\"polarization\": 0.6" ) != std::string::npos &&
+           oSky.ToJson().find( "\"sun\": [0.0, 1.0, 0.0]" ) != std::string::npos, "a sky takes a sun and its polarization" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] },",
+                          "\"lookAt\": [0, 0, 0] }, \"environment\": { \"type\": \"sky\", \"polarization\": 1.5 }," ),
+                 BAD_FILE, "polarization must be from 0 to 1" );
+}
+
 static void EmulsionChecks( void )
 {
         // Spectral sensitivities: each adds up to 1; silver iodide sees
@@ -6830,6 +6915,22 @@ static void EmulsionChecks( void )
     Check( oStudio.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"image-orthicon\"" ) ) == 0 &&
            oStudio.ToJson().find( "\"tube\": \"image-orthicon\"" ) != std::string::npos,
            "the studio camera takes an image orthicon" );
+
+        // The BBC's Pye Mk III: an image orthicon on 405 lines, behind the
+        // Ortal 50 mm.
+    CScene oPye;
+
+    Check( oPye.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"body\": \"pye-mk3\"" ) ) == 0 &&
+           oPye.ToJson().find( "\"tube\": \"image-orthicon\"" ) != std::string::npos &&
+           oPye.ToJson().find( "\"lines\": 405" ) != std::string::npos &&
+           oPye.ToJson().find( "\"prescription\": \"cooke-ortal-50mm\"" ) != std::string::npos,
+           "the Pye Mk III takes an image orthicon on 405 lines and the Ortal 50 mm" );
+    for ( const char *strOrtal : { "cooke-ortal-50mm", "cooke-ortal-75mm", "cooke-ortal-127mm", "cooke-ortal-203mm" } )
+    {
+        CLens oOrtal;
+
+        Check( oOrtal.SetPrescription( strOrtal ), "the Ortals are built in" );
+    }
 }
 
 static void FilterChecks( void )
@@ -9620,6 +9721,7 @@ int main( int argc, char **argv )
         MovementChecks();
         FilterChecks();
         EmulsionChecks();
+        PolarizerChecks();
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();

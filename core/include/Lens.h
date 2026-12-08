@@ -317,6 +317,10 @@ class CLens
             /// point nKnot rings out on the sensor (or at grid corner nKnot)
             /// that get through.
         FLT                     FindPass( int nKnot, int nChannel ) const;
+            /// The share of the rear element's area that rays from a point
+            /// of the film get through: found on a coarse grid, measured on
+            /// a fine one over where they do.
+        FLT                     PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) const;
             /// Puts the attachment's surfaces in front of the lens's.
         void                    Combine( void );
             /// Where each surface's vertex is, with the focus shift.

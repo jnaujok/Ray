@@ -836,6 +836,18 @@ def lenses():
          RESULTS["goerz-artar"], 300.0, 9.0, 23.0, "reconstruction"),
         ("zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups",
          RESULTS["zeiss-protar"], 200.0, 7.2, 28.0, "reconstruction"),
+        # 2026-alpha-0.29.7: the Taylor Hobson Cooke Ortals on the BBC's Pye Mk III turrets. No Ortal
+        # prescription is published; Taylor Hobson's Speed Panchro design stands in, scaled to each
+        # focal length and stopped to each Ortal's maximum aperture, its field the 3-inch image
+        # orthicon's 32 x 24 mm raster.
+        ("cooke-ortal-50mm", "Taylor Hobson Cooke Ortal 50 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in",
+         SPEED_PANCHRO, 50.0, 2.0, 21.8, "stand-in"),
+        ("cooke-ortal-75mm", "Taylor Hobson Cooke Ortal 75 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in",
+         SPEED_PANCHRO, 75.0, 2.0, 14.9, "stand-in"),
+        ("cooke-ortal-127mm", "Taylor Hobson Cooke Ortal 127 mm f/2.8 (television, about 1955): the Speed Panchro design as a stand-in",
+         SPEED_PANCHRO, 127.0, 2.8, 9.0, "stand-in"),
+        ("cooke-ortal-203mm", "Taylor Hobson Cooke Ortal 203 mm f/4 (television, about 1955): the Speed Panchro design as a stand-in",
+         SPEED_PANCHRO, 203.0, 4.0, 5.7, "stand-in"),
         # 2026-alpha-0.29.2: aspheric lenses.
         ("noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric",
          NOCTILUX12, 50.0, 1.2, 22.5, "patent example"),
