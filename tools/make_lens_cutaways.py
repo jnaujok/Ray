@@ -79,6 +79,11 @@ FILM = {
     "cooke-xv-rear": 254.0,
     "goerz-artar-300mm": 254.0,
     "zeiss-protar-200mm": 178.0,        # 5 x 7 in
+    # 2026-alpha-0.29.10: Polaroid's prints, the width each camera's film covers.
+    "swinger-100mm": 83.0,
+    "colorpack-114mm": 108.0,
+    "big-shot-220mm": 108.0,
+    "sx-70-116mm": 88.0,
 }
 
 

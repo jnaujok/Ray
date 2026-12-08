@@ -6833,6 +6833,42 @@ static void EmulsionChecks( void )
     ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"development\": 3 }" ),
                  BAD_FILE, "development" );
 
+        // Instant prints (2026-alpha-0.29.10): the frame, the reagent's
+        // marks and age, read and saved; only instant stocks take them.
+    CScene oInstant;
+
+    Check( oInstant.FromJson( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", "
+                                       "\"stock\": \"sx-70\", \"age\": 40, \"frame\": false, \"processing\": 0.5 }" ) ) == 0 &&
+           oInstant.ToJson().find( "\"age\": 40" ) != std::string::npos &&
+           oInstant.ToJson().find( "\"frame\": false" ) != std::string::npos &&
+           oInstant.ToJson().find( "\"processing\": 0.5" ) != std::string::npos, "an instant print saves and reads back" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"stock\": \"tri-x\", "
+                          "\"age\": 10 }" ), BAD_FILE, "belong to instant" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"colorModel\": { \"type\": \"film\", \"stock\": \"polacolor\", "
+                          "\"processing\": 5 }" ), BAD_FILE, "processing" );
+    {
+            // Age fades the dyes and stains the white yellow; the frame lies
+            // outside the picture and its far side is marked.
+        CFilmColorModel oFresh, oOld;
+        BYTE            anFresh[ 3 ], anOld[ 3 ], anWhiteFresh[ 3 ], anWhiteOld[ 3 ];
+
+        oFresh.SetStock( "sx-70" );
+        oOld.SetStock( "sx-70" );
+        oOld.SetAge( 40.0 );
+        oFresh.ToRGB( CColor( 0.05, 0.3, 0.6 ), anFresh[ 0 ], anFresh[ 1 ], anFresh[ 2 ] );
+        oOld.ToRGB( CColor( 0.05, 0.3, 0.6 ), anOld[ 0 ], anOld[ 1 ], anOld[ 2 ] );
+        oFresh.ToRGB( CColor( 50.0, 50.0, 50.0 ), anWhiteFresh[ 0 ], anWhiteFresh[ 1 ], anWhiteFresh[ 2 ] );
+        oOld.ToRGB( CColor( 50.0, 50.0, 50.0 ), anWhiteOld[ 0 ], anWhiteOld[ 1 ], anWhiteOld[ 2 ] );
+        Check( anOld[ 0 ] > anFresh[ 0 ], "an old SX-70 print's cyan has faded" );
+        Check( anWhiteOld[ 2 ] + 10 < anWhiteFresh[ 2 ] && anWhiteOld[ 0 ] >= anWhiteFresh[ 0 ] - 1,
+               "an old SX-70 print's white has gone yellow" );
+        FLT nNoise = CFilmColorModel::ValueNoise( 3, 1, 12.5, 7.25, 2.0 );
+
+        Check( nNoise >= 0.0 && nNoise <= 1.0 &&
+               nNoise == CFilmColorModel::ValueNoise( 3, 1, 12.5, 7.25, 2.0 ),
+               "the reagent's noise is from 0 to 1 and the same each time" );
+    }
+
         // Camera tubes: the image orthicon's knee, the vidicon's gamma.
     CTubeColorModel oTube;
 

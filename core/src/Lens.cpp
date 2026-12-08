@@ -531,6 +531,47 @@ namespace
         {  -205.1497,   0.0000, 1.00000,  20.304, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
+        // Polaroid Swinger 100 mm f/12 (1965): a single acrylic meniscus behind its stop (reconstruction).
+    const CLens::SSurface s_aoSwinger100mm[] =
+    {
+        {     0.0000,   6.8387, 1.00000,   4.167, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -24.1716,   2.8282, 1.49170,   5.871, FALSE, 57.40, CLens::GLASS_NONE },
+        {   -16.8302,   0.0000, 1.00000,   6.825, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Polaroid Colorpack 114 mm f/8.8 (1969): a three-element glass triplet (reconstruction).
+    const CLens::SSurface s_aoColorpack114mm[] =
+    {
+        {    32.7588,   3.7970, 1.62040,  12.700, FALSE, 60.30, CLens::GLASS_NONE },
+        {   410.0837,   7.3228, 1.00000,  11.914, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -69.8559,   1.1391, 1.62000,   5.658, FALSE, 36.40, CLens::GLASS_NONE },
+        {    33.7506,   2.0480, 1.00000,   5.425, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   7.4313, 1.00000,   5.379, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   175.3825,   3.3224, 1.62040,   9.468, FALSE, 60.30, CLens::GLASS_NONE },
+        {   -50.8386,   0.0000, 1.00000,  10.289, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Polaroid Big Shot 220 mm f/29 (1971): a single acrylic meniscus, fixed at about 1 m (reconstruction).
+    const CLens::SSurface s_aoBigShot220mm[] =
+    {
+        {     0.0000,  15.0451, 1.00000,   3.793, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -53.1775,   6.2220, 1.49170,   6.350, FALSE, 57.40, CLens::GLASS_NONE },
+        {   -37.0265,   0.0000, 1.00000,   7.650, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Polaroid SX-70 116 mm f/8 (1972): four glass elements, a Tessar type, focused by its front element (reconstruction).
+    const CLens::SSurface s_aoSx70116mm[] =
+    {
+        {    33.5632,   3.3256, 1.62040,  11.719, FALSE, 60.30, CLens::GLASS_NONE },
+        {   718.6310,   6.9499, 1.00000,  11.067, FALSE,  0.00, CLens::GLASS_NONE },
+        {   -77.5898,   0.9977, 1.58140,   6.406, FALSE, 40.80, CLens::GLASS_NONE },
+        {    32.2735,   1.8968, 1.00000,   6.157, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,  11.0654, 1.00000,   6.083, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   368.0000,   0.9977, 1.54810,  11.665, FALSE, 45.80, CLens::GLASS_NONE },
+        {    54.3911,   3.3256, 1.62040,  12.499, FALSE, 60.30, CLens::GLASS_NONE },
+        {   -56.0868,   0.0000, 1.00000,  12.717, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
         // Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example).
     const CLens::SSurface s_aoNoctilux50mmF12[] =
     {
@@ -668,6 +709,14 @@ namespace
           s_aoCookeOrtal127mm, (int)( sizeof( s_aoCookeOrtal127mm ) / sizeof( s_aoCookeOrtal127mm[ 0 ] ) ) },
         { "cooke-ortal-203mm", "Taylor Hobson Cooke Ortal 203 mm f/4 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
           s_aoCookeOrtal203mm, (int)( sizeof( s_aoCookeOrtal203mm ) / sizeof( s_aoCookeOrtal203mm[ 0 ] ) ) },
+        { "swinger-100mm", "Polaroid Swinger 100 mm f/12 (1965): a single acrylic meniscus behind its stop (reconstruction)",
+          s_aoSwinger100mm, (int)( sizeof( s_aoSwinger100mm ) / sizeof( s_aoSwinger100mm[ 0 ] ) ) },
+        { "colorpack-114mm", "Polaroid Colorpack 114 mm f/8.8 (1969): a three-element glass triplet (reconstruction)",
+          s_aoColorpack114mm, (int)( sizeof( s_aoColorpack114mm ) / sizeof( s_aoColorpack114mm[ 0 ] ) ) },
+        { "big-shot-220mm", "Polaroid Big Shot 220 mm f/29 (1971): a single acrylic meniscus, fixed at about 1 m (reconstruction)",
+          s_aoBigShot220mm, (int)( sizeof( s_aoBigShot220mm ) / sizeof( s_aoBigShot220mm[ 0 ] ) ) },
+        { "sx-70-116mm", "Polaroid SX-70 116 mm f/8 (1972): four glass elements, a Tessar type, focused by its front element (reconstruction)",
+          s_aoSx70116mm, (int)( sizeof( s_aoSx70116mm ) / sizeof( s_aoSx70116mm[ 0 ] ) ) },
         { "noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example)",
           s_aoNoctilux50mmF12, (int)( sizeof( s_aoNoctilux50mmF12 ) / sizeof( s_aoNoctilux50mmF12[ 0 ] ) ) },
         { "noctilux-50mm-f0.95", "Leica Noctilux 50 mm f/0.95 (2008): 8 elements, 5 groups, 2 aspheric (reconstruction)",

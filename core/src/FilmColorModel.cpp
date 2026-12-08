@@ -13,6 +13,36 @@
 
 namespace
 {
+        // 2026-alpha-0.29.10: Polaroid's instant prints. Frames from the films'
+        // published picture and print sizes; the rest (cast, marks, fading) are
+        // representative values chosen to look like prints of the time, not
+        // measurements.
+    const CFilmColorModel::SInstant s_oPolacolor =         // 100-series pack: 95 x 73 mm on a 108 x 83 mm print
+    {
+        { 6.5, 6.5, 4.0, 6.0 }, { 0.80, 0.80, 0.77 }, { 0.92, 0.90, 0.82 }, { 1.10, 0.97, 0.93 },
+        0, 0.035, 0.020, 0.55, 7.0, 0.35, { 0.04, 0.10, 0.08 }, 0.030
+    };
+    const CFilmColorModel::SInstant s_oPack107 =           // the same pack, black and white
+    {
+        { 6.5, 6.5, 4.0, 6.0 }, { 0.80, 0.80, 0.78 }, { 0.90, 0.89, 0.84 }, { 1.0, 1.0, 1.0 },
+        0, 0.030, 0.015, 0.50, 6.0, 0.35, { 0.03, 0.03, 0.03 }, 0.020
+    };
+    const CFilmColorModel::SInstant s_oPack87 =            // 80-series square pack: 73 x 73 mm on 83 x 86 mm
+    {
+        { 5.0, 5.0, 4.5, 8.5 }, { 0.80, 0.80, 0.78 }, { 0.90, 0.89, 0.84 }, { 1.0, 1.0, 1.0 },
+        3, 0.030, 0.015, 0.50, 6.0, 0.35, { 0.03, 0.03, 0.03 }, 0.020
+    };
+    const CFilmColorModel::SInstant s_oRoll20 =            // Swinger roll film: 73 x 55 mm on 83 x 64 mm
+    {
+        { 5.0, 5.0, 4.5, 4.5 }, { 0.78, 0.78, 0.76 }, { 0.88, 0.87, 0.81 }, { 1.0, 1.0, 1.0 },
+        0, 0.045, 0.030, 0.65, 6.0, 0.45, { 0.05, 0.05, 0.05 }, 0.035
+    };
+    const CFilmColorModel::SInstant s_oSx70 =              // integral: 79 x 79 mm on an 88 x 107 mm print, the pod below
+    {
+        { 4.5, 4.5, 6.0, 22.0 }, { 0.86, 0.86, 0.84 }, { 0.90, 0.86, 0.74 }, { 0.92, 1.02, 1.00 },
+        3, 0.030, 0.012, 0.45, 5.0, 0.0, { 0.10, 0.06, 0.03 }, 0.035
+    };
+
         // The Kodak films flown on Apollo, then historic emulsions from the
         // daguerreotype on (approximate; see the header).
     const CFilmColorModel::SStock s_aoStocks[] =
@@ -107,6 +137,43 @@ namespace
           { 2.15, 2.20, 2.20 }, 0.15, 3.80, 0.90, 0.007,
           0.07, 0.010, 0.020, 0.200, { 1.00, 0.45, 0.15 },
           RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 1.0, 0.85, "1990" },
+            // 2026-alpha-0.29.10: Polaroid instant films, positives on paper (or, for SX-70,
+            // seen through the integral film's window). Speeds are Polaroid's; the curves
+            // are steep over a short range (about two stops of latitude either way), with
+            // soft blacks, and the dyes' diffusion softens the picture (irradiation).
+        { "polacolor", "Polaroid Polacolor (Type 108, 1963), ISO 75 peel-apart color print: muted, leaning to cyan, "
+          "warm highlights, soft blacks",
+          TRUE, 75.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 1.45, 1.40, 1.35 }, 0.10, 1.70, 0.72, 0.004,
+          0.30, 0.040, 0.0, 0.0, { 0.0, 0.0, 0.0 },
+          RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 0.5, 0.80, "1963", &s_oPolacolor },
+        { "type-107", "Polaroid Type 107 (1959; the 107C pack, 1964), ISO 3000 peel-apart black and white print",
+          FALSE, 3000.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 1.70, 1.70, 1.70 }, 0.06, 1.55, 0.70, 0.008,
+          0.25, 0.030, 0.0, 0.0, { 0.0, 0.0, 0.0 },
+          RaySpectrum::SENSITIVITY_PAN, CFilmColorModel::TONE_NEUTRAL, 0.5, 0.80, "1959", &s_oPack107 },
+        { "type-87", "Polaroid Type 87 (1971), ISO 3000 square peel-apart black and white print for the 80-series cameras",
+          FALSE, 3000.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 1.70, 1.70, 1.70 }, 0.06, 1.55, 0.70, 0.008,
+          0.25, 0.030, 0.0, 0.0, { 0.0, 0.0, 0.0 },
+          RaySpectrum::SENSITIVITY_PAN, CFilmColorModel::TONE_NEUTRAL, 0.5, 0.80, "1971", &s_oPack87 },
+        { "type-20", "Polaroid Type 20 (1965), the Swinger's black and white roll film, a wallet-sized print "
+          "(ISO 3000, approximate)",
+          FALSE, 3000.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 1.80, 1.80, 1.80 }, 0.08, 1.45, 0.70, 0.010,
+          0.30, 0.040, 0.0, 0.0, { 0.0, 0.0, 0.0 },
+          RaySpectrum::SENSITIVITY_PAN, CFilmColorModel::TONE_NEUTRAL, 0.5, 0.80, "1965", &s_oRoll20 },
+        { "sx-70", "Polaroid SX-70 (1972), ISO 150 integral color print, developing in the light in its white frame: "
+          "soft and warm",
+          TRUE, 150.0,
+          { { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 }, { 0.0, 0.0, 0.0 } },
+          { 1.40, 1.45, 1.40 }, 0.16, 1.65, 0.78, 0.004,
+          0.35, 0.050, 0.0, 0.0, { 0.0, 0.0, 0.0 },
+          RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 0.5, 0.80, "1972", &s_oSx70 },
     };
 
         // How black and white images are shown.
@@ -178,7 +245,10 @@ CFilmColorModel::CFilmColorModel( void ) :
     m_nSeed( 0 ),
     m_nTone( -1 ),
     m_nDevelopment( 1.0 ),
-    m_bReciprocity( TRUE )
+    m_bReciprocity( TRUE ),
+    m_nAge( 0.0 ),
+    m_bFrame( TRUE ),
+    m_nProcessing( 1.0 )
 {
     SetStock( s_aoStocks[ 0 ].strName );
 }
@@ -288,36 +358,167 @@ FLT CFilmColorModel::Transmission( FLT nDensity ) const
     return (FLT)pow( 10.0, -(double)( nDensity - m_pStock->nMinDensity ) );
 }
 
-void CFilmColorModel::DensitiesToRGB( const FLT anDensity[ 3 ], BYTE &nRed, BYTE &nGreen, BYTE &nBlue ) const
+void CFilmColorModel::DensitiesToLinear( const FLT anDensity[ 3 ], FLT anShown[ 3 ] ) const
 {
+    const SInstant *pInstant = m_pStock->pInstant;
+
     if ( ! m_pStock->bColor )
     {
         int nTone = GetTone();
-
-        if ( nTone == TONE_NEUTRAL )
-        {
-            BYTE nGray = ToByte( CSrgbColorModel::Encode( Transmission( anDensity[ 0 ] ) ) );
-
-            nRed = nGreen = nBlue = nGray;
-            return;
-        }
+        FLT nPassed = Transmission( anDensity[ 0 ] );
 
             // A toned print or a direct positive: its black and its base,
             // mixed by the light the image passes.
-        const STone    &oTone = s_aoTones[ nTone ];
-        FLT             nPassed = Transmission( anDensity[ 0 ] );
-        FLT             anShown[ 3 ];
+        const STone &oTone = s_aoTones[ nTone ];
 
         for ( int nChannel = 0; nChannel < 3; nChannel++ )
             anShown[ nChannel ] = oTone.anDark[ nChannel ] + ( ( oTone.anLight[ nChannel ] - oTone.anDark[ nChannel ] ) * nPassed );
-        nRed = ToByte( CSrgbColorModel::Encode( anShown[ 0 ] ) );
-        nGreen = ToByte( CSrgbColorModel::Encode( anShown[ 1 ] ) );
-        nBlue = ToByte( CSrgbColorModel::Encode( anShown[ 2 ] ) );
+        if ( pInstant )
+        {
+                // The print's paper, yellowing with age.
+            FLT nYellow = (FLT)pow( 10.0, -(double)( pInstant->nStain * m_nAge / 10.0 ) );
+
+            anShown[ 0 ] *= pInstant->anBase[ 0 ];
+            anShown[ 1 ] *= pInstant->anBase[ 1 ] * (FLT)sqrt( (double)nYellow );
+            anShown[ 2 ] *= pInstant->anBase[ 2 ] * nYellow;
+        }
         return;
     }
-    nRed = ToByte( CSrgbColorModel::Encode( Transmission( anDensity[ 0 ] ) ) );
-    nGreen = ToByte( CSrgbColorModel::Encode( Transmission( anDensity[ 1 ] ) ) );
-    nBlue = ToByte( CSrgbColorModel::Encode( Transmission( anDensity[ 2 ] ) ) );
+    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        anShown[ nChannel ] = Transmission( anDensity[ nChannel ] ) * ( pInstant ? pInstant->anBase[ nChannel ] : 1.0 );
+}
+
+void CFilmColorModel::DensitiesToRGB( const FLT anDensity[ 3 ], BYTE &nRed, BYTE &nGreen, BYTE &nBlue ) const
+{
+    if ( ! m_pStock->bColor && ! m_pStock->pInstant && GetTone() == TONE_NEUTRAL )
+    {
+        BYTE nGray = ToByte( CSrgbColorModel::Encode( Transmission( anDensity[ 0 ] ) ) );
+
+        nRed = nGreen = nBlue = nGray;
+        return;
+    }
+
+    FLT anShown[ 3 ];
+
+    DensitiesToLinear( anDensity, anShown );
+    nRed = ToByte( CSrgbColorModel::Encode( anShown[ 0 ] ) );
+    nGreen = ToByte( CSrgbColorModel::Encode( anShown[ 1 ] ) );
+    nBlue = ToByte( CSrgbColorModel::Encode( anShown[ 2 ] ) );
+}
+
+FLT CFilmColorModel::ValueNoise( int nSeed, int nSalt, FLT nX, FLT nY, FLT nCell )
+{
+    double  dX = (double)nX / (double)nCell;
+    double  dY = (double)nY / (double)nCell;
+    double  dX0 = floor( dX );
+    double  dY0 = floor( dY );
+    double  dU = dX - dX0;
+    double  dV = dY - dY0;
+    int     nX0 = (int)dX0;
+    int     nY0 = (int)dY0;
+    double  adCorner[ 4 ];
+
+    for ( int nCorner = 0; nCorner < 4; nCorner++ )
+    {
+        uint64_t nHash = Mix( Mix( Mix( Mix( (uint64_t)(uint32_t)nSeed ^ 0x9e3779b97f4a7c15ull ) ^ (uint64_t)(uint32_t)nSalt ) ^
+                                   (uint64_t)(uint32_t)( nX0 + ( nCorner & 1 ) ) ) ^ (uint64_t)(uint32_t)( nY0 + ( nCorner >> 1 ) ) );
+
+        adCorner[ nCorner ] = (double)( nHash >> 11 ) / 9007199254740992.0;
+    }
+    dU = dU * dU * ( 3.0 - 2.0 * dU );
+    dV = dV * dV * ( 3.0 - 2.0 * dV );
+    return (FLT)( ( adCorner[ 0 ] + ( adCorner[ 1 ] - adCorner[ 0 ] ) * dU ) * ( 1.0 - dV ) +
+                  ( adCorner[ 2 ] + ( adCorner[ 3 ] - adCorner[ 2 ] ) * dU ) * dV );
+}
+
+void CFilmColorModel::InstantDensities( FLT anDensity[ 3 ], FLT nDevelop ) const
+{
+    const SInstant *pInstant = m_pStock->pInstant;
+    int             nLayers = m_pStock->bColor ? 3 : 1;
+
+    if ( ! pInstant )
+        return;
+    for ( int nLayer = 0; nLayer < nLayers; nLayer++ )
+    {
+            // The dye laid down: the stock's cast, the development it got,
+            // and what age has faded.
+        double dKept = ( m_nAge > 0.0 ) ? pow( 1.0 - (double)pInstant->anFade[ nLayer ], (double)m_nAge / 10.0 ) : 1.0;
+
+        anDensity[ nLayer ] = m_pStock->nMinDensity + ( anDensity[ nLayer ] - m_pStock->nMinDensity ) *
+                              (FLT)( (double)pInstant->anDye[ nLayer ] * (double)nDevelop * dKept );
+    }
+    if ( m_pStock->bColor && m_nAge > 0.0 )
+        anDensity[ 2 ] += pInstant->nStain * m_nAge / 10.0;
+}
+
+FLT CFilmColorModel::Development( FLT nX, FLT nY, FLT nWidth, FLT nHeight ) const
+{
+    const SInstant *pInstant = m_pStock->pInstant;
+    FLT             nScale = m_nProcessing;
+
+    if ( ! pInstant || ! ( nScale > 0.0 ) )
+        return 1.0;
+
+        // Along the spread (0 at the pod's side of the picture, 1 at the far
+        // side) and across it, in mm.
+    const FLT  *anMargin = pInstant->anMargin;
+    BOOL        bAcross = ( pInstant->nPod >= 2 ) ? FALSE : TRUE;   // spread along x
+    FLT         nStart = bAcross ? anMargin[ 0 ] : anMargin[ 2 ];
+    FLT         nEnd = bAcross ? nWidth - anMargin[ 1 ] : nHeight - anMargin[ 3 ];
+    FLT         nAt = bAcross ? nX : nY;
+    FLT         nSide = bAcross ? nY : nX;
+    FLT         nFar;                   // mm from the far edge of the picture
+
+    if ( pInstant->nPod == 0 || pInstant->nPod == 2 )
+        nFar = nEnd - nAt;
+    else
+        nFar = nAt - nStart;
+
+    FLT nAlong = ( nEnd > nStart ) ? 1.0 - nFar / ( nEnd - nStart ) : 0.0;
+
+        // Development wanders over the picture, the rollers leave faint
+        // streaks along the spread, and the reagent thins toward the far side.
+    FLT nDevelop = 1.0 + nScale * pInstant->nUneven * 1.7 * ( 2.0 * ValueNoise( m_nSeed, 1, nX, nY, 14.0 ) - 1.0 )
+                       + nScale * pInstant->nStreaks * ( 2.0 * ValueNoise( m_nSeed, 2, nSide, 0.0, 0.7 ) - 1.0 )
+                       - nScale * 0.04 * nAlong;
+
+        // Where the reagent ran out at the far edge it leaves blotches it
+        // never reached.
+    if ( pInstant->nMarks > 0.0 && nFar < pInstant->nMarkWidth )
+    {
+        FLT nNear = 1.0 - ( ( nFar > 0.0 ) ? nFar : 0.0 ) / pInstant->nMarkWidth;
+        FLT nBlot = ValueNoise( m_nSeed, 3, nX, nY, 2.2 ) * 0.7 + ValueNoise( m_nSeed, 5, nX, nY, 0.8 ) * 0.3 + 0.45 * nNear;
+        FLT nEdge = ( nBlot - 0.55 ) / 0.25;
+
+        nEdge = ( nEdge < 0.0 ) ? 0.0 : ( ( nEdge > 1.0 ) ? 1.0 : nEdge );
+        nEdge = nEdge * nEdge * ( 3.0 - 2.0 * nEdge );
+        nDevelop *= 1.0 - nScale * pInstant->nMarks * nNear * nEdge;
+    }
+    return ( nDevelop > 0.0 ) ? nDevelop : 0.0;
+}
+
+BOOL CFilmColorModel::InPicture( FLT nX, FLT nY, FLT nWidth, FLT nHeight ) const
+{
+    const SInstant *pInstant = m_pStock->pInstant;
+
+    if ( ! pInstant || ! m_bFrame )
+        return TRUE;
+
+        // Each edge of the picture: the mask's, wandering where the reagent
+        // stopped (twice as far on the far side).
+    FLT         nRagged = pInstant->nRagged * m_nProcessing;
+    const FLT  *anMargin = pInstant->anMargin;
+    FLT         anWander[ 4 ];
+
+    for ( int nEdge = 0; nEdge < 4; nEdge++ )
+    {
+        FLT nFar = ( nEdge == ( pInstant->nPod ^ 1 ) ) ? 2.0 : 1.0;
+
+        anWander[ nEdge ] = ( nRagged > 0.0 ) ?
+            nRagged * nFar * ( ValueNoise( m_nSeed, 10 + nEdge, ( nEdge < 2 ) ? nY : nX, 0.0, 2.5 ) - 0.5 ) : 0.0;
+    }
+    return ( nX >= anMargin[ 0 ] + anWander[ 0 ] && nX <= nWidth - anMargin[ 1 ] - anWander[ 1 ] &&
+             nY >= anMargin[ 2 ] + anWander[ 2 ] && nY <= nHeight - anMargin[ 3 ] - anWander[ 3 ] ) ? TRUE : FALSE;
 }
 
 void CFilmColorModel::ToRGB( const CColor &oColor, BYTE &nRed, BYTE &nGreen, BYTE &nBlue ) const
@@ -328,6 +529,7 @@ void CFilmColorModel::ToRGB( const CColor &oColor, BYTE &nRed, BYTE &nGreen, BYT
     LayerExposures( oColor, anExposure );
     for ( int nLayer = 0; nLayer < 3; nLayer++ )
         anDensity[ nLayer ] = Density( nLayer, anExposure[ nLayer ] );
+    InstantDensities( anDensity, 1.0 );
     DensitiesToRGB( anDensity, nRed, nGreen, nBlue );
 }
 
@@ -479,6 +681,9 @@ void CFilmColorModel::Finish( CImageFile &oImage ) const
         // Develop: the curve, then grain in density (Selwyn: its RMS goes as
         // the aperture's width, here a pixel's).
     FLT nGrain = m_nGrain * m_pStock->nGrain * ( 0.048 / nPixelMm );
+    const SInstant *pInstant = m_pStock->pInstant;
+    FLT             nPrintWidth = nPixelMm * (FLT)nWidth;
+    FLT             nPrintHeight = nPixelMm * (FLT)nHeight;
 
     for ( int nY = 0; nY < nHeight; nY++ )
     {
@@ -496,6 +701,29 @@ void CFilmColorModel::Finish( CImageFile &oImage ) const
                     nDensity += nGrain * (FLT)sqrt( (double)( ( nDensity > 0.0 ) ? nDensity : 0.0 ) ) *
                                 (FLT)Normal( m_nSeed, nX, nY, nLayer );
                 anDensity[ nLayer ] = nDensity;
+            }
+            if ( pInstant )
+            {
+                    // An instant print: the picture as its reagent developed
+                    // it, inside its frame (the frame's edge 4 x 4 sampled).
+                FLT nMmX = ( (FLT)nX + 0.5 ) * nPixelMm;
+                FLT nMmY = ( (FLT)nY + 0.5 ) * nPixelMm;
+                FLT anShown[ 3 ];
+                int nInside = 0;
+
+                InstantDensities( anDensity, Development( nMmX, nMmY, nPrintWidth, nPrintHeight ) );
+                DensitiesToLinear( anDensity, anShown );
+                for ( int nSub = 0; nSub < 16; nSub++ )
+                {
+                    if ( InPicture( ( (FLT)nX + ( (FLT)( nSub & 3 ) + 0.5 ) / 4.0 ) * nPixelMm,
+                                    ( (FLT)nY + ( (FLT)( nSub >> 2 ) + 0.5 ) / 4.0 ) * nPixelMm, nPrintWidth, nPrintHeight ) )
+                        nInside++;
+                }
+                for ( int nChannel = 0; nChannel < 3; nChannel++ )
+                    anShown[ nChannel ] = ( anShown[ nChannel ] * (FLT)nInside + pInstant->anFrame[ nChannel ] * (FLT)( 16 - nInside ) ) / 16.0;
+                oImage.PutRGB( nX, nY, ToByte( CSrgbColorModel::Encode( anShown[ 0 ] ) ),
+                               ToByte( CSrgbColorModel::Encode( anShown[ 1 ] ) ), ToByte( CSrgbColorModel::Encode( anShown[ 2 ] ) ) );
+                continue;
             }
             DensitiesToRGB( anDensity, nRed, nGreen, nBlue );
             oImage.PutRGB( nX, nY, nRed, nGreen, nBlue );
@@ -526,12 +754,18 @@ void CFilmColorModel::ToJson( IASLib::CObjectNode &oNode ) const
         RayJson::PutNumber( oNode, "development", m_nDevelopment );
     if ( ! m_bReciprocity )
         RayJson::PutBool( oNode, "reciprocity", FALSE );
+    if ( m_nAge != 0.0 )
+        RayJson::PutNumber( oNode, "age", m_nAge );
+    if ( ! m_bFrame )
+        RayJson::PutBool( oNode, "frame", FALSE );
+    if ( m_nProcessing != 1.0 )
+        RayJson::PutNumber( oNode, "processing", m_nProcessing );
 }
 
 BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "stock", "iso", "shutter", "fStop", "width", "grain", "spread", "seed", "tone", "development",
-                                              "reciprocity", NULL };
+                                              "reciprocity", "age", "frame", "processing", NULL };
     std::string strStock = m_strStock;
     FLT         nIso = m_nIso;
     FLT         nShutter = m_nShutter;
@@ -545,6 +779,9 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     FLT         nDevelopment = m_nDevelopment;
     BOOL        bReciprocity = m_bReciprocity;
     int         nTone = m_nTone;
+    FLT         nAge = m_nAge;
+    BOOL        bFrame = m_bFrame;
+    FLT         nProcessing = m_nProcessing;
 
     if ( ! oNode.isObject() )
         return TRUE;
@@ -579,7 +816,10 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetInt( oNode, "seed", nSeed, 0, 2147483647, FALSE ) ||
          ! RayJson::GetString( oNode, "tone", strTone, FALSE ) ||
          ! RayJson::GetNumber( oNode, "development", nDevelopment, FALSE ) ||
-         ! RayJson::GetBool( oNode, "reciprocity", bReciprocity, FALSE ) )
+         ! RayJson::GetBool( oNode, "reciprocity", bReciprocity, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "age", nAge, FALSE ) ||
+         ! RayJson::GetBool( oNode, "frame", bFrame, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "processing", nProcessing, FALSE ) )
         return FALSE;
     if ( ! SetStock( strStock.c_str() ) )
     {
@@ -602,6 +842,13 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
         if ( m_pStock->bColor && nTone != TONE_NEUTRAL )
             return RayJson::Fail( "a color stock can't be toned" );
     }
+    if ( ( oNode.get( "age" ) != NULL || oNode.get( "frame" ) != NULL || oNode.get( "processing" ) != NULL ) &&
+         m_pStock->pInstant == NULL )
+        return RayJson::Fail( "age, frame and processing belong to instant (Polaroid) stocks" );
+    if ( ! ( nAge >= 0.0 && nAge <= 100.0 ) )
+        return RayJson::Fail( "age (an instant print's, in years) must be from 0 to 100" );
+    if ( ! ( nProcessing >= 0.0 && nProcessing <= 3.0 ) )
+        return RayJson::Fail( "processing (a scale on an instant print's development marks) must be from 0 to 3" );
     if ( ! ( nDevelopment >= 0.5 && nDevelopment <= 2.0 ) )
         return RayJson::Fail( "development (a scale on the stock's contrast) must be from 0.5 to 2" );
     if ( nIso < 0.0 || nIso != nIso || ( oNode.get( "iso" ) != NULL && ! ( nIso > 0.0 ) ) )
@@ -627,5 +874,8 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     m_nTone = nTone;
     m_nDevelopment = nDevelopment;
     m_bReciprocity = bReciprocity;
+    m_nAge = nAge;
+    m_bFrame = bFrame;
+    m_nProcessing = nProcessing;
     return TRUE;
 }

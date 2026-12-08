@@ -427,6 +427,39 @@ PLASMAT_START = [
     S(-70.0, 4.0, (1.6204, 60.3)), S(-28.0, 0.0),
 ]
 
+# 2026-alpha-0.29.10: the lenses of Polaroid's cameras of the 1960s and 70s. No
+# prescription of any of them is published, so each is a reconstruction of the
+# type the cameras' literature describes. Acrylic (PMMA) and polystyrene are
+# the optical plastics of the day.
+ACRYLIC = (1.4917, 57.4)            # PMMA
+POLYSTYRENE = (1.5905, 30.9)
+
+# Swinger Model 20 (1965) and Big Shot (1971): "a single element lens" of
+# plastic, a meniscus behind its stop, concave toward it, as a box camera's.
+MENISCUS_START = [
+    stop(8.0),
+    S(-40.0, 4.0, ACRYLIC), S(-20.0, 0.0),
+]
+
+# Colorpack (1969): a simple triplet, as the Automatic 100's 114 mm f/8.8
+# three-element glass lens, which the first metal-bodied Colorpacks shared.
+TRIPLET_START = [
+    S(22.0, 4.0, (1.6204, 60.3)), S(-400.0, 4.0),
+    S(-60.0, 1.2, (1.6200, 36.4)), S(20.0, 1.5),
+    stop(3.0),
+    S(70.0, 3.5, (1.6204, 60.3)), S(-30.0, 0.0),
+]
+
+# SX-70 (1972): "4-element 116 mm f/8 fixed glass", focused by moving its front
+# element alone: a Tessar (a triplet whose rear lens is a cemented pair).
+TESSAR_START = [
+    S(24.0, 4.0, (1.6204, 60.3)), S(150.0, 2.5),
+    S(-70.0, 1.2, (1.5814, 40.8)), S(22.0, 1.5),
+    stop(2.5),
+    S(-150.0, 1.2, (1.5481, 45.8)), S(24.0, 4.0, (1.6204, 60.3)), S(-35.0, 0.0),
+]
+
+
 def cells_of(s):
     """A convertible's front and rear cells alone (at the lens's scale), each
     with the stop beside it."""
@@ -599,6 +632,9 @@ RECON = {
     "goerz-artar": (ARTAR_START, 9.0, (16.0, 23.0), None, 70.0, None),
     "zeiss-protar": (PROTAR_START, 7.2, (28.0,), None, 70.0, None),
     "plasmat-150mm": (PLASMAT_START, 5.6, (20.0, 29.0), None, 70.0, None),
+    "big-shot-220mm": (MENISCUS_START, 29.0, (15.0,), None, 70.0, None),
+    "colorpack-114mm": (TRIPLET_START, 8.8, (20.0, 28.0), None, 70.0, None),
+    "sx-70-116mm": (TESSAR_START, 8.0, (20.0, 26.0), None, 60.0, None),
 }
 
 # 2026-alpha-0.29.2: the aspheric reconstructions (their A4 and A6 free too).
@@ -824,6 +860,30 @@ RESULTS = {
         S(-1708.0418, 6.4848, (1.6204, 60.3), False),
         S(-61.4513, 0.0000, None, False),
     ],
+    "big-shot-220mm": [
+        S(0.0000, 6.8387, None, True),
+        S(-24.1717, 2.8282, (1.4917, 57.4), False),
+        S(-16.8303, 0.0000, None, False),
+    ],
+    "colorpack-114mm": [
+        S(28.7358, 3.3307, (1.6204, 60.3), False),
+        S(359.7230, 6.4235, None, False),
+        S(-61.2772, 0.9992, (1.62, 36.4), False),
+        S(29.6058, 1.7965, None, False),
+        S(0.0000, 6.5187, None, True),
+        S(153.8445, 2.9144, (1.6204, 60.3), False),
+        S(-44.5953, 0.0000, None, False),
+    ],
+    "sx-70-116mm": [
+        S(28.9337, 2.8669, (1.6204, 60.3), False),
+        S(619.5070, 5.9913, None, False),
+        S(-66.8875, 0.8601, (1.5814, 40.8), False),
+        S(27.8219, 1.6352, None, False),
+        S(0.0000, 9.5391, None, True),
+        S(317.2401, 0.8601, (1.5481, 45.8), False),
+        S(46.8887, 2.8669, (1.6204, 60.3), False),
+        S(-48.3505, 0.0000, None, False),
+    ],
 }
 
 
@@ -879,6 +939,18 @@ def lenses():
          SPEED_PANCHRO, 127.0, 2.8, 9.0, "stand-in"),
         ("cooke-ortal-203mm", "Taylor Hobson Cooke Ortal 203 mm f/4 (television, about 1955): the Speed Panchro design as a stand-in",
          SPEED_PANCHRO, 203.0, 4.0, 5.7, "stand-in"),
+        # 2026-alpha-0.29.10: Polaroid's lenses. None is published; each is the type the
+        # cameras' literature names, optimized here. The Swinger's single element was
+        # optimized at f/29 over the Big Shot's narrower field and is used as it is at
+        # f/12 over the Swinger's wider one, as soft as a box camera's.
+        ("swinger-100mm", "Polaroid Swinger 100 mm f/12 (1965): a single acrylic meniscus behind its stop",
+         RESULTS["big-shot-220mm"], 100.0, 12.0, 28.0, "reconstruction"),
+        ("colorpack-114mm", "Polaroid Colorpack 114 mm f/8.8 (1969): a three-element glass triplet",
+         RESULTS["colorpack-114mm"], 114.0, 8.8, 28.0, "reconstruction"),
+        ("big-shot-220mm", "Polaroid Big Shot 220 mm f/29 (1971): a single acrylic meniscus, fixed at about 1 m",
+         RESULTS["big-shot-220mm"], 220.0, 29.0, 15.0, "reconstruction"),
+        ("sx-70-116mm", "Polaroid SX-70 116 mm f/8 (1972): four glass elements, a Tessar type, focused by its front element",
+         RESULTS["sx-70-116mm"], 116.0, 8.0, 26.0, "reconstruction"),
         # 2026-alpha-0.29.2: aspheric lenses.
         ("noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric",
          NOCTILUX12, 50.0, 1.2, 22.5, "patent example"),

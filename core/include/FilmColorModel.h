@@ -39,6 +39,27 @@
 class CFilmColorModel : public CColorModel
 {
     public:
+            // An instant film's print (2026-alpha-0.29.10): Polaroid's peel-apart
+            // and integral films develop in a layer of reagent spread by the
+            // camera's rollers, so the picture carries the marks of it, and
+            // sits in a frame on the print. Distances are in mm on the print;
+            // the image the camera makes covers the whole print, frame and all.
+        struct SInstant
+        {
+            FLT             anMargin[ 4 ];      // the frame round the picture: left, right, top, bottom
+            FLT             anFrame[ 3 ];       // the frame's color (linear)
+            FLT             anBase[ 3 ];        // the print's white, where no dye lies (linear)
+            FLT             anDye[ 3 ];         // a scale on each layer's dye (a color stock's cast)
+            int             nPod;               // the edge the reagent is spread from: 0 left, 1 right, 2 top, 3 bottom
+            FLT             nUneven;            // the RMS share by which development varies over the picture
+            FLT             nStreaks;           // the strength of the rollers' streaks along the spread
+            FLT             nMarks;             // how much the reagent's thin edge, opposite the pod, leaves undeveloped
+            FLT             nMarkWidth;         // how far in from that edge the marks reach
+            FLT             nRagged;            // how far the picture's edge wanders where the reagent stopped
+            FLT             anFade[ 3 ];        // each layer's dye lost per decade of age (a share)
+            FLT             nStain;             // the yellow stain the print gains per decade (blue density)
+        };
+
             // A film stock.
         struct SStock
         {
@@ -65,6 +86,7 @@ class CFilmColorModel : public CColorModel
             FLT             nReciprocityTime;   // exposures longer than this (s) lose speed...
             FLT             nSchwarzschild;     // ...as time to this power (Schwarzschild's p)
             const char     *strYear;            // when it came out, for the documentation
+            const SInstant *pInstant;           // an instant film's print, or NULL
         };
 
             // How a black and white image is shown: a print's toning, or a
@@ -97,6 +119,9 @@ class CFilmColorModel : public CColorModel
         FLT                 m_nDevelopment;     // scale on the stock's contrast (push or pull)
         BOOL                m_bReciprocity;     // long exposures lose speed
         FLT                 m_aanSensitivity[ 3 ][ 3 ];// each layer's weights on red, green and blue
+        FLT                 m_nAge;             // an instant print's age, years
+        BOOL                m_bFrame;           // an instant print's frame is drawn
+        FLT                 m_nProcessing;      // a scale on an instant print's development marks
 
             /// The exposure factor: 256 * shutter * ISO / fStop^2.
         FLT                 ExposureFactor( void ) const;
@@ -104,6 +129,17 @@ class CFilmColorModel : public CColorModel
         void                LayerExposures( const CColor &oColor, FLT anExposure[ 3 ] ) const;
             /// The bytes for a pixel from its layers' densities.
         void                DensitiesToRGB( const FLT anDensity[ 3 ], BYTE &nRed, BYTE &nGreen, BYTE &nBlue ) const;
+            /// The linear color a pixel shows from its layers' densities.
+        void                DensitiesToLinear( const FLT anDensity[ 3 ], FLT anShown[ 3 ] ) const;
+            /// An instant print's densities after its dyes' cast, development
+            /// (nDevelop: 1 where it went evenly) and age.
+        void                InstantDensities( FLT anDensity[ 3 ], FLT nDevelop ) const;
+            /// The share of development an instant print's picture got at a
+            /// point (mm from its top left), from the spread of the reagent.
+        FLT                 Development( FLT nX, FLT nY, FLT nWidth, FLT nHeight ) const;
+            /// Whether a point on the print (mm) lies in the picture, inside
+            /// the frame (whose edge the reagent leaves ragged).
+        BOOL                InPicture( FLT nX, FLT nY, FLT nWidth, FLT nHeight ) const;
 
     public:
                             CFilmColorModel( void );
@@ -130,6 +166,12 @@ class CFilmColorModel : public CColorModel
         const SStock           &GetStock( void ) const { return *m_pStock; }
         void                    SetExposure( FLT nShutter, FLT nFStop ) { m_nShutter = nShutter; m_nFStop = nFStop; }
         void                    SetWidth( FLT nMillimeters ) { m_nWidth = nMillimeters; }
+        void                    SetAge( FLT nYears ) { m_nAge = nYears; }
+        void                    SetFrame( BOOL bFrame ) { m_bFrame = bFrame; }
+        void                    SetProcessing( FLT nScale ) { m_nProcessing = nScale; }
+            /// Smooth noise from 0 to 1 over cells of nCell mm (pass nY 0
+            /// for noise along a line), the same on every run.
+        static FLT              ValueNoise( int nSeed, int nSalt, FLT nX, FLT nY, FLT nCell );
             /// Exposed at the lens's working stop (the T-stop times the
             /// bellows factor), which the camera sets, not a stop of its own.
         virtual BOOL            UsesLensStop( void ) const { return m_bLensStop; }

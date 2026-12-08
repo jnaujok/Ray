@@ -43,6 +43,24 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.10 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.10) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.10/CHANGELOG.md)
+
+Polaroid instant pictures: the instant films and cameras of the 1960s and 70s, faults and all. Five stocks (Polacolor, Type 107, Type 87, the Swinger's Type 20 and SX-70) print in their white frames with narrow latitude, soft blacks and warm whites, and with the marks of the reagent that developed them: uneven development, the rollers' streaks, blotches where it ran thin at the far edge and a ragged picture edge; an age setting fades each dye at its own rate and yellows the white. The Swinger, Colorpack, Big Shot and SX-70 bodies carry reconstructions of their lenses (none is published). No torture render: a sample scene and the lenses in cross-section.
+
+<img src="../images/historic/polaroids.jpg" width="720" alt="Four Polaroid cameras">
+
+**Four Polaroid cameras.** A birthday table on a summer lawn through each camera on its own film, fresh from the camera: the Swinger on Type 20, the Colorpack on Polacolor (its cyan lean), the Big Shot a metre from the cake for its fixed focus, and the SX-70 in its frame with the pod's wide edge below.
+
+<img src="../images/historic/polaroids-aged.jpg" width="720" alt="Age, processing and black and white">
+
+**Age, processing and black and white.** The SX-70 print forty years on (cyan faded, the white gone yellow), Polacolor fifty years on (magenta and yellow faded, going green), a Polacolor print with no development marks, and the black and white pack films Type 107 and Type 87.
+
+<img src="../images/historic/cutaways-polaroid.jpg" width="720" alt="The lenses in cross-section">
+
+**The lenses in cross-section.** The Swinger's and the Big Shot's single acrylic meniscus behind its stop, the Colorpack's glass triplet and the SX-70's four-element Tessar type, each with its film plane the print's width (the SX-70's folding mirrors are not drawn).
+
 ### alpha 0.29.9.1 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.9.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.9.1/CHANGELOG.md)
@@ -1047,7 +1065,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.10 | Polaroid instant film and cameras of the 1960s and 70s | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
