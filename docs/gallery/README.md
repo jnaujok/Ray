@@ -1023,4 +1023,4 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
-| alpha 0.36 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue | Planned |
+| alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |

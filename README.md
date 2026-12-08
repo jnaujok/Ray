@@ -1111,7 +1111,7 @@ historic showcase scenes, and the end of the rings stopped-down lenses drew, and
 wind, pins and collisions, baked as the scene loads). Next, a John Fielder Colorado landscape (the Maroon Bells)
 from real elevation data and imagery in 0.29.9, Polaroid instant film and cameras in 0.29.10, then
 0.30 to 0.34, two items a release, the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
-Unreal Engine 5 in 0.36; see the [roadmap](docs/roadmap.md).
+Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

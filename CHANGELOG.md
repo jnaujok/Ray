@@ -71,7 +71,7 @@ CPU-seconds).
   Lake) recreated from USGS elevation data and NAIP aerial imagery, and a 0.29.10, Polaroid instant
   film and cameras of the 1960s and 70s. Proper colors and textures for the 1963 console's six
   panels, from Tony Farrell's research on the tardisbuilders forum, and the control room's revamp are planned for 0.35, and Ray-UE, an offline Movie Render
-  Queue render pass for Unreal Engine 5 (issue #22), for 0.36.
+  Queue render pass for Unreal Engine 5 (issue #22), for 0.36.1 to 0.36.5.
 
 ## [2026-alpha-0.29.7] - 2026-12-07
 

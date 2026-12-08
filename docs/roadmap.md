@@ -295,15 +295,29 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
    come from Jeffrey once his forum account is approved; the full floor plan, when it comes, refines the room's layout. Like the
    console model, the panel pictures stay out of the repository. *M.*
 
-## 2026-alpha-0.36: Ray in Unreal Engine's Movie Render Queue
+## 2026-alpha-0.36.1 to 0.36.5: Ray in Unreal Engine's Movie Render Queue
 
-1. **Ray-UE, an offline Movie Render Queue render pass for Unreal Engine 5** (added 2026-12-08;
-   the plan is [issue #22](https://github.com/jnaujok/Ray/issues/22)). No live viewport: as MRQ
-   steps through a Sequencer shot, the pass takes each evaluated frame's meshes (skeletal and
-   deformed ones included), instances, lights and camera, turns Unreal's z-up centimeters into
-   Ray's meters, renders the frame synchronously and deterministically (motion blur from MRQ's
-   sub-frames, AOVs for albedo, normal and depth, optional Open Image Denoise), and hands the
-   pixels to MRQ's own writers (EXR, PNG, video). It needs the core split into a library with a
-   blocking `RenderFrame` call, per-frame seeds, a plugin under `integrations/unreal/RayRenderer/`,
-   and translations of Unreal's lights, sky and materials. Done when Ray appears as a pass in the
-   MRQ settings and renders a Sequencer shot into an image sequence. *XL.*
+Ray-UE, an offline Movie Render Queue (MRQ) render pass for Unreal Engine 5 (added 2026-12-08;
+the plan is [issue #22](https://github.com/jnaujok/Ray/issues/22)), in five steps that follow the
+issue's phases. No live viewport: as MRQ steps through a Sequencer shot, the pass renders each
+evaluated frame synchronously and deterministically and hands the pixels to MRQ's own writers
+(EXR, PNG, video). Done when Ray appears as a pass in the MRQ settings and renders a Sequencer shot
+into an image sequence.
+
+- **0.36.1: the core as a library.** The core split from the command line and file handling so
+  Unreal's build tool can link it, a blocking `RenderFrame` call, a linear RGBA float frame with
+  albedo, world normal and depth buffers beside it, and seeds set per frame and sample. *L.*
+- **0.36.2: the plugin scaffold.** `integrations/unreal/RayRenderer/` (a `.uplugin` depending on
+  MovieRenderPipelineCore, its `Build.cs`), a `UMoviePipelineRayRenderPass` with samples a pixel,
+  bounces, denoising and AOV settings in the MRQ window, and Ray's frame handed to MRQ's output
+  builder. *M.*
+- **0.36.3: the scene from each frame.** Static and skeletal meshes (deformed vertices, normals,
+  tangents, UVs) and instances, Unreal's left-handed z-up centimeters turned into Ray's meters,
+  meshes built once a shot and only instance transforms updated a frame, and motion blur from
+  MRQ's sub-frames. *L.*
+- **0.36.4: lights, sky and materials.** Unreal's directional, point, spot and rect lights and its
+  sky light mapped to Ray's, materials' base color, metallic, roughness, normal and emissive
+  translated, and an optional override to put Ray's own materials (spectral glass, subsurface) on
+  an actor. *L.*
+- **0.36.5: denoising and multi-layer EXR.** Open Image Denoise on the beauty, albedo and normal
+  buffers, and each AOV as its own MRQ pass, so MRQ writes multi-layer EXRs for compositing. *M.*
