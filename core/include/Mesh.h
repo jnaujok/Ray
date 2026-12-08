@@ -189,15 +189,24 @@ class CMesh : public CObjects
         struct SPlace
         {
             FLT                 anTurn[ 3 ][ 3 ];
-            FLT                 nScale;
+            FLT                 anScale[ 3 ];       // along the geometry's own x, y and z
+            BOOL                bUniform;           // the same scale along every axis
             CVector             oMove;
 
-                /// Turned by the angles (degrees about x, then y, then z, as a
-                /// mesh's rotation), scaled by nScale (above 0) and moved.
+                /// Scaled by nScale (above 0) along every axis, or by
+                /// oScale's x, y and z along the geometry's own axes, turned
+                /// by the angles (degrees about x, then y, then z, as a mesh's
+                /// rotation) and moved.
             static SPlace       Make( FLT nScale, const CVector &oRotation, const CVector &oMove );
+            static SPlace       Make( const CVector &oScale, const CVector &oRotation, const CVector &oMove );
             CVector             Point( const CVector &oPoint ) const;
-                /// A direction or normal, turned only.
+                /// A normal of the geometry, where it faces in the scene:
+                /// turned, and under a scale that differs between axes also
+                /// divided by it and made unit length again.
             CVector             Direction( const CVector &oDirection ) const;
+                /// How much it grows areas (for a scale that differs between
+                /// axes, the scales' product to the power 2/3, an average).
+            FLT                 AreaScale( void ) const;
             CVector             Unpoint( const CVector &oPoint ) const;
                 /// A scene ray in the geometry's frame. The direction isn't
                 /// made unit length again, so distances along the ray (its

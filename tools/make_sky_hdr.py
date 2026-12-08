@@ -3,6 +3,7 @@
 
 usage: make_sky_hdr.py --sun AZIMUTH ELEVATION --out sky.hdr [--turbidity T] [--size W]
                        [--clouds COVER] [--cloud-seed N] [--scale S] [--altitude METERS]
+                       [--tint R G B] [--sky-elevation E]
 
 The sky's color in every direction comes from the analytic model of A. J. Preetham, P. Shirley
 and B. Smits, "A Practical Analytic Model for Daylight" (SIGGRAPH 1999): Perez's five-parameter
@@ -20,7 +21,12 @@ The picture is equirectangular, twice as wide as tall, laid out as Ray's `enviro
 image: the top row straight up, the middle column along +z (north), +x (east) a quarter of the
 way to its right. Azimuth is in degrees east of north. Colors are linear sRGB, scaled by --scale
 (default: the overhead sky's brightness about 0.25 to 0.5 of white, which suits a directional
-sun of intensity about 3). Written as run-length encoded Radiance RGBE. Needs numpy.
+sun of intensity about 3). --tint R G B multiplies every color after that, to warm (or cool) the
+whole sky past what the model gives, as a photographer's golden hour often reads. --sky-elevation E
+draws the sky itself (its brightness and color everywhere, the low sun's glow, the clouds' light) as
+it is with the sun E degrees up at the same azimuth, keeping the sun's disc where --sun puts it and
+the brightness scale of the true sky, so a sky can be as dark and deep as one for a lower sun.
+Written as run-length encoded Radiance RGBE. Needs numpy.
 """
 
 import argparse
@@ -136,6 +142,10 @@ def main():
     ap.add_argument('--cloud-seed', type=int, default=7)
     ap.add_argument('--altitude', type=float, default=0.0, help='the viewer\'s height above sea level, meters')
     ap.add_argument('--scale', type=float, default=0.0, help='scale the colors by this (default: automatic)')
+    ap.add_argument('--tint', nargs=3, type=float, default=(1.0, 1.0, 1.0), metavar=('R', 'G', 'B'),
+                    help='multiply every color by this (default: 1 1 1, the model as it is)')
+    ap.add_argument('--sky-elevation', type=float, default=None, metavar='E',
+                    help='draw the sky as for a sun this high (default: the sun\'s own elevation)')
     ap.add_argument('--out', required=True)
     args = ap.parse_args()
 
@@ -148,18 +158,27 @@ def main():
     dx, dy, dz = np.sin(AZ) * np.cos(EL), np.sin(EL), np.cos(AZ) * np.cos(EL)
     s_az, s_el = math.radians(args.sun[0]), math.radians(args.sun[1])
     sun = np.array([math.sin(s_az) * math.cos(s_el), math.sin(s_el), math.cos(s_az) * math.cos(s_el)])
-    theta_s = math.pi / 2 - s_el
-    gamma = np.arccos(np.clip(dx * sun[0] + dy * sun[1] + dz * sun[2], -1.0, 1.0))
+    disc_gamma = np.arccos(np.clip(dx * sun[0] + dy * sun[1] + dz * sun[2], -1.0, 1.0))
     theta = np.arccos(np.clip(np.maximum(dy, 0.0), 0.0, 1.0))
-    lum, x, y = preetham(theta, gamma, theta_s, args.turbidity)
     # Thinner air overhead at altitude: the scale height of the air is about 8.4 km.
     thin = math.exp(-args.altitude / 8400.0)
-    lum = lum * (thin + (1.0 - thin) * (1.0 - np.maximum(dy, 0.0)) ** 2)
+
+    def model(elevation):
+        e = math.radians(elevation)
+        toward = np.array([math.sin(s_az) * math.cos(e), math.sin(e), math.cos(s_az) * math.cos(e)])
+        g = np.arccos(np.clip(dx * toward[0] + dy * toward[1] + dz * toward[2], -1.0, 1.0))
+        l, xx, yy = preetham(theta, g, math.pi / 2 - e, args.turbidity)
+        return l * (thin + (1.0 - thin) * (1.0 - np.maximum(dy, 0.0)) ** 2), xx, yy, g, toward
+
+    # The brightness scale is the true sky's, so a sky drawn for a lower sun is darker.
+    true_lum, true_x, true_y = model(args.sun[1])[:3]
+    sky_el = args.sun[1] if args.sky_elevation is None else args.sky_elevation
+    lum, x, y, gamma, sun = model(sky_el)
     sky = xyy_to_rgb(lum, x, y)
-    sun_rgb = sunlight(args.sun[1], args.turbidity, args.altitude)
+    sun_rgb = sunlight(sky_el, args.turbidity, args.altitude)
     # A low sun warms the sky round it and along the horizon (Preetham's model, fitted for higher
     # suns, leaves the glow of sunset out): a band of the sun's color, widest toward it.
-    low = max(0.0, 1.0 - args.sun[1] / 30.0)
+    low = max(0.0, 1.0 - sky_el / 30.0)
     if low > 0:
         band = np.exp(-np.maximum(dy, 0.0) / 0.12)
         near = np.exp(-gamma / 0.6) + 0.35 * np.exp(-gamma / 1.6)
@@ -199,13 +218,14 @@ def main():
     ground = horizon.reshape(3) * np.array([0.25, 0.23, 0.2])
     sky[below] = ground
     # The sun's disc, 0.53 degrees across, bright as the sun is (about 1.4e4 times the sky's).
-    disc = gamma < math.radians(0.265)
-    sky[disc] = sky[disc] * 0 + sun_rgb * float(lum.max()) * 1500.0
+    disc = disc_gamma < math.radians(0.265)
+    sky[disc] = sky[disc] * 0 + sunlight(args.sun[1], args.turbidity, args.altitude) * float(true_lum.max()) * 1500.0
 
     upper = dy > 0
-    zenith_mean = float(xyy_to_rgb(lum, x, y)[upper & ~disc].mean())
+    zenith_mean = float(xyy_to_rgb(true_lum, true_x, true_y)[upper & ~disc].mean())
     scale = args.scale if args.scale > 0 else 0.35 / max(zenith_mean, 1e-9)
     sky *= scale
+    sky *= np.array(args.tint, dtype=sky.dtype)
     write_hdr(args.out, sky.astype(np.float32))
     print('wrote %s: %d x %d, sun at azimuth %.1f, %.1f up, turbidity %.1f, clouds %.2f, scale %.4g' % (
         args.out, w, h, args.sun[0], args.sun[1], args.turbidity, args.clouds, scale))

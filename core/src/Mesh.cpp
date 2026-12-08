@@ -2733,7 +2733,7 @@ FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVe
     FLT     nCosAt = ABS( oFaceNormal.Dot( oAlong ) );
     FLT     nArea = 0.0;
         // The faces' area where they are (an instance's grows with its scale).
-    FLT     nTotal = m_pPlace ? m_anAreaSum.back() * m_pPlace->nScale * m_pPlace->nScale : m_anAreaSum.back();
+    FLT     nTotal = m_pPlace ? m_anAreaSum.back() * m_pPlace->AreaScale() : m_anAreaSum.back();
 
     if ( nCosAt > 1e-12 )
         nArea = ( nDistance * nDistance ) / ( nTotal * nCosAt );
@@ -2747,7 +2747,13 @@ FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVe
 
 CMesh::SPlace CMesh::SPlace::Make( FLT nScale, const CVector &oRotation, const CVector &oMove )
 {
+    return Make( CVector( nScale, nScale, nScale ), oRotation, oMove );
+}
+
+CMesh::SPlace CMesh::SPlace::Make( const CVector &oScale, const CVector &oRotation, const CVector &oMove )
+{
     SPlace  oPlace;
+    CVector oBy( oScale );
     CVector oTurn( oRotation );
     FLT     nX = oTurn.GetX() * PI / 180.0;
     FLT     nY = oTurn.GetY() * PI / 180.0;
@@ -2764,16 +2770,26 @@ CMesh::SPlace CMesh::SPlace::Make( FLT nScale, const CVector &oRotation, const C
         for ( int nRow = 0; nRow < 3; nRow++ )
             oPlace.anTurn[ nRow ][ nAxis ] = anAxis[ nRow ];
     }
-    oPlace.nScale = nScale;
+    oPlace.anScale[ 0 ] = oBy.GetX();
+    oPlace.anScale[ 1 ] = oBy.GetY();
+    oPlace.anScale[ 2 ] = oBy.GetZ();
+    oPlace.bUniform = ( oPlace.anScale[ 0 ] == oPlace.anScale[ 1 ] && oPlace.anScale[ 1 ] == oPlace.anScale[ 2 ] ) ? TRUE : FALSE;
     oPlace.oMove = oMove;
     return oPlace;
+}
+
+FLT CMesh::SPlace::AreaScale( void ) const
+{
+    if ( bUniform )
+        return anScale[ 0 ] * anScale[ 0 ];
+    return pow( anScale[ 0 ] * anScale[ 1 ] * anScale[ 2 ], 2.0 / 3.0 );
 }
 
 CVector CMesh::SPlace::Point( const CVector &oPoint ) const
 {
     CVector oIn( oPoint );
     CVector oBy( oMove );
-    FLT     anIn[ 3 ] = { oIn.GetX() * nScale, oIn.GetY() * nScale, oIn.GetZ() * nScale };
+    FLT     anIn[ 3 ] = { oIn.GetX() * anScale[ 0 ], oIn.GetY() * anScale[ 1 ], oIn.GetZ() * anScale[ 2 ] };
 
     return CVector( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 0 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 0 ][ 2 ] * anIn[ 2 ] ) + oBy.GetX(),
                     ( anTurn[ 1 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 2 ] ) + oBy.GetY(),
@@ -2785,6 +2801,24 @@ CVector CMesh::SPlace::Direction( const CVector &oDirection ) const
     CVector oIn( oDirection );
     FLT     anIn[ 3 ] = { oIn.GetX(), oIn.GetY(), oIn.GetZ() };
 
+        // A normal goes by the inverse transpose: under a scale that differs
+        // between axes, divided by it (a uniform one only changes its length).
+    if ( ! bUniform )
+    {
+        FLT nLength = 0.0;
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anIn[ nAxis ] /= anScale[ nAxis ];
+            nLength += anIn[ nAxis ] * anIn[ nAxis ];
+        }
+        nLength = sqrt( nLength );
+        if ( nLength > 0.0 )
+        {
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                anIn[ nAxis ] /= nLength;
+        }
+    }
     return CVector( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 0 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 0 ][ 2 ] * anIn[ 2 ] ),
                     ( anTurn[ 1 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 2 ] ),
                     ( anTurn[ 2 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) );
@@ -2797,9 +2831,9 @@ CVector CMesh::SPlace::Unpoint( const CVector &oPoint ) const
     FLT     anIn[ 3 ] = { oIn.GetX() - oBy.GetX(), oIn.GetY() - oBy.GetY(), oIn.GetZ() - oBy.GetZ() };
 
         // The turn's inverse is its transpose.
-    return CVector( ( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 0 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 0 ] * anIn[ 2 ] ) ) / nScale,
-                    ( ( anTurn[ 0 ][ 1 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 2 ] ) ) / nScale,
-                    ( ( anTurn[ 0 ][ 2 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) ) / nScale );
+    return CVector( ( ( anTurn[ 0 ][ 0 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 0 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 0 ] * anIn[ 2 ] ) ) / anScale[ 0 ],
+                    ( ( anTurn[ 0 ][ 1 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 1 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 1 ] * anIn[ 2 ] ) ) / anScale[ 1 ],
+                    ( ( anTurn[ 0 ][ 2 ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ 2 ] * anIn[ 1 ] ) + ( anTurn[ 2 ][ 2 ] * anIn[ 2 ] ) ) / anScale[ 2 ] );
 }
 
 void CMesh::SPlace::Unray( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anLocalOrigin[ 3 ], FLT anLocalDirection[ 3 ] ) const
@@ -2810,9 +2844,9 @@ void CMesh::SPlace::Unray( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], 
     for ( int nAxis = 0; nAxis < 3; nAxis++ )
     {
         anLocalOrigin[ nAxis ] = ( ( anTurn[ 0 ][ nAxis ] * anIn[ 0 ] ) + ( anTurn[ 1 ][ nAxis ] * anIn[ 1 ] ) +
-                                   ( anTurn[ 2 ][ nAxis ] * anIn[ 2 ] ) ) / nScale;
+                                   ( anTurn[ 2 ][ nAxis ] * anIn[ 2 ] ) ) / anScale[ nAxis ];
         anLocalDirection[ nAxis ] = ( ( anTurn[ 0 ][ nAxis ] * anDirection[ 0 ] ) + ( anTurn[ 1 ][ nAxis ] * anDirection[ 1 ] ) +
-                                      ( anTurn[ 2 ][ nAxis ] * anDirection[ 2 ] ) ) / nScale;
+                                      ( anTurn[ 2 ][ nAxis ] * anDirection[ 2 ] ) ) / anScale[ nAxis ];
     }
 }
 
@@ -2857,7 +2891,7 @@ void CMesh::CopyOf( CMesh *pSource, const SPlace &oPlace )
         FLT     anMove[ 3 ] = { oBy.GetX(), oBy.GetY(), oBy.GetZ() };
 
         for ( int nColumn = 0; nColumn < 3; nColumn++ )
-            anInverse[ nRow * 4 + nColumn ] = oPlace.anTurn[ nColumn ][ nRow ] / oPlace.nScale;
+            anInverse[ nRow * 4 + nColumn ] = oPlace.anTurn[ nColumn ][ nRow ] / oPlace.anScale[ nRow ];
         anInverse[ nRow * 4 + 3 ] = - ( ( anInverse[ nRow * 4 ] * anMove[ 0 ] ) + ( anInverse[ nRow * 4 + 1 ] * anMove[ 1 ] ) +
                                         ( anInverse[ nRow * 4 + 2 ] * anMove[ 2 ] ) );
     }

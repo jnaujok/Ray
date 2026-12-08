@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray: the brag gallery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* The brag gallery: Ray's showpiece renders, full width on a dark wall, each opening at full size. */
+:root {
+  --bg: #0d1117; --panel: #161c25; --ink: #e6ebf2; --muted: #98a4b5; --rule: #273141; --accent: #f0a14a;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+}
+.wrap { max-width: 1400px; margin: 0 auto; display: grid; gap: 56px; }
+header { display: grid; gap: 12px; max-width: 72ch; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+h1, h2 { font-family: var(--display); margin: 0; line-height: 1.15; text-wrap: balance; }
+h1 { font-size: clamp(32px, 5vw, 52px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 22px; font-weight: 700; }
+p { margin: 0; max-width: 72ch; }
+header p { color: var(--muted); font-size: 16px; }
+a { color: var(--accent); }
+figure { margin: 0; display: grid; gap: 14px; }
+figure a.shot { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule); background: var(--panel); }
+figure img { display: block; width: 100%; height: auto; }
+figcaption { display: grid; gap: 6px; }
+figcaption p { color: var(--muted); }
+.meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--rule); padding-top: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Ray, a ray tracer from 1997, rebuilt</div>
+    <h1>The brag gallery</h1>
+    <p>Ray's showpiece renders, each traced from scratch on one 16-core machine. Click a picture to open it at full size.
+       The <a href="index.html">release gallery</a> has every release's pictures and what changed.</p>
+  </header>
+  <main class="wrap" id="shots"></main>
+  <footer>The glTF models are from the Khronos Group's glTF Sample Assets; the Maroon Bells terrain and imagery are from USGS 3DEP and USDA NAIP.
+    Source: <a href="https://github.com/jnaujok/Ray">github.com/jnaujok/Ray</a>.</footer>
+</div>
+<script>
+const SHOTS = [
+  { src: "../images/maroon/maroon_bells.jpg", title: "The Maroon Bells, from real data",
+    cap: "Sunrise at Maroon Lake: the ground from USGS lidar and elevation models, colored from aerial imagery, planted with some 125,000 grown spruce, aspens, shrubs and grass tufts, each its own size and lean, the Bells lit gold and rose, with one bounce of light.",
+    meta: "1800 x 1200, 16 rays a pixel, 2026-alpha-0.29.9" },
+  { src: "../images/maroon/cameras.jpg", title: "Through John Fielder's and Ansel Adams's cameras",
+    cap: "The same view on a 4x5 landscape kit like Fielder's (a Plasmat 150 mm at f/32 on Fujichrome Velvia 50) and through Adams's 8x10 with his Cooke Series XV at f/64, a Wratten 15 and Kodak Super-XX, printed selenium-toned. Traced through the real lens designs, developed as the real films.",
+    meta: "1500 x 1200 each, 2026-alpha-0.29.9" },
+  { src: "../images/showcase/lantern.jpg", title: "The lantern at night",
+    cap: "A neon sign broken up in the puddles, the lantern's glass and brass in their own glTF materials, haze lit by the lamps.",
+    meta: "3840 x 2160, adaptive 16 to 100 rays a pixel, 29,325 CPU-seconds, 2026-alpha-0.28.1" },
+  { src: "../images/showcase/toycar.jpg", title: "The toy car",
+    cap: "A softbox in the clear coat, and the rear falling out of focus through a traced lens.",
+    meta: "3840 x 2160, 80,700 CPU-seconds, 2026-alpha-0.28.1" },
+  { src: "../images/showcase/chair.jpg", title: "The velvet chair",
+    cap: "Velvet's sheen brightening toward the edges, with one bounce of indirect light.",
+    meta: "3840 x 2160, 58,463 CPU-seconds, 2026-alpha-0.28.1" },
+  { src: "../images/showcase/helmet.jpg", title: "The SciFi helmet",
+    cap: "Normal-mapped panels catching two ring lights.",
+    meta: "3840 x 2160, 25,776 CPU-seconds, 2026-alpha-0.28.1" },
+];
+const main = document.getElementById("shots");
+for (const s of SHOTS) {
+  const f = document.createElement("figure");
+  const a = document.createElement("a"); a.className = "shot"; a.href = s.src; a.target = "_blank"; a.rel = "noopener";
+  const img = document.createElement("img"); img.src = s.src; img.alt = s.title; img.loading = "lazy";
+  a.appendChild(img); f.appendChild(a);
+  const c = document.createElement("figcaption");
+  const h = document.createElement("h2"); h.textContent = s.title; c.appendChild(h);
+  const p = document.createElement("p"); p.textContent = s.cap; c.appendChild(p);
+  const m = document.createElement("div"); m.className = "meta"; m.textContent = s.meta; c.appendChild(m);
+  f.appendChild(c); main.appendChild(f);
+}
+</script>
+</body>
+</html>

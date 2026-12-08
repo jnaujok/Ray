@@ -6,7 +6,7 @@
 The Maroon Bells (Maroon Peak, 4,317 m, and North Maroon Peak, 4,273 m, in Colorado's Elk
 Mountains) seen across Maroon Lake (2,919 m) on an autumn morning: the classic view, which
 John Fielder himself passed over for harder-to-reach places, made as he works (a 4x5 view camera,
-early light, still water): the morning sun just clear of the ridge to the east, lighting the
+early light, still water): a low, golden sunrise sun just clear of the ridge to the east, lighting the
 snow-dusted peaks and the valley floor, bright yellow aspen groves on the slopes, and the whole
 scene reflected in the still lake.
 
@@ -30,10 +30,10 @@ Steps (all by default, in order; each writes into --data):
            and shrubs on the meadow round the camera, each turned at random;
   sky      maroon_sky.hdr from tools/make_sky_hdr.py: Preetham's daylight sky for the scene's sun
            in clear mountain air, with fair-weather cumulus;
-  scene    maroon_bells.ray: the camera on the north shore's meadow 1.7 m up, a pinhole
-           (vertical view 38 degrees), looking toward azimuth 224 with the Bells
-           right of center; an early-October morning sun (about 9:30, 33 degrees up) just clear of
-           the east ridge, lighting the peaks and the meadow; the HDR sky, with fair-weather cumulus,
+  scene    maroon_bells.ray: the camera on the north shore's meadow 1.7 m up (Fielder's 2.25 m, Adams's 3.5 m), a pinhole
+           (vertical view 38 degrees), looking toward azimuth 235, the Bells
+           centered; a low sunrise sun (13 degrees up at azimuth 92, where the east ridge dips)
+           in gold and rose, lighting the peaks and the meadow; the HDR sky, with fair-weather cumulus,
            which lights the shade; a
            thin haze for the miles of air; the lake a still dielectric (index 1.333) that mirrors
            it all. With --camera, the same view through a real camera too:
@@ -60,18 +60,24 @@ sys.path.insert(0, HERE)
 from cog import GeoTiff, local_to_latlon  # noqa: E402
 from earth_terrain import heights_at  # noqa: E402
 from make_tree import write_tree  # noqa: E402
-from make_sky_hdr import sunlight  # noqa: E402
 
 CENTER = (39.09792, -106.94218)     # the lake's northeast shore
 LAKE = 2919.32                      # Maroon Lake's surface in the lidar (hydro-flattened)
 VIEW_AZIMUTH = 235.0                # the middle of the terrain and forest built
-SUN = (130.0, 33.0)                 # azimuth and elevation: early October, about 9:30, just over the east ridge
+SUN = (92.0, 13.0)                  # azimuth and elevation: low and golden, just clear of the east ridge where it dips
+SKY_TINT = (1.0, 0.86, 0.72)        # the sky's light warmed past the model, to match (Jeffrey)
+SKY_ELEVATION = 4.5                 # the sky drawn as it is with the sun this low: darker and deeper behind the Bells (Jeffrey)
+HAZE_COLOR = (0.42, 0.44, 0.56)     # the air's own light, dimmer and mauve, not midday's (0.55, 0.65, 0.82), for contrast
+SUN_COLOR = (1.0, 0.56, 0.30)       # alpenglow, gold and rose: warmer than the sun's own color at 13 (G 0.82, B 0.53)
+                                     # degrees: a photographer's golden hour more than the physics (Jeffrey)
 FALL_ASPENS = [(255, 214, 0), (252, 226, 40), (255, 196, 12), (250, 232, 70), (255, 204, 24), (246, 168, 20)]
-CAMERA_AZIMUTH = 224.0              # where the lens points: the Bells right of center, the lake on the left
+CAMERA_AZIMUTH = 235.0              # where the lens points: centered on the Bells (Maroon Peak 233, North Maroon 238)
 CAMERA = (-30.0, 34.0)              # the tripod: meters east and north of CENTER, on the north shore's meadow
 NEAR_RADIUS, NEAR_SPACING = 1500.0, 2.0
 FAR_RADIUS, FAR_SPACING = 10000.0, 10.0
 TREE_RADIUS = 1450.0
+FAR_TREE_RADIUS = 4500.0   # beyond TREE_RADIUS, sparser trees planted from the 4 m far texture
+FAR_TREE_SECTOR = 40.0     # degrees either side of the view the far trees are planted in
 
 DEM_1M = ['USGS_1M_13_x33y433_CO_SanLuisJuanMiguel_2020_D20.tif', 'USGS_1M_13_x32y433_CO_WestCentral_2019_A19.tif',
           'USGS_1M_13_x32y434_CO_WestCentral_2019_A19.tif']
@@ -200,6 +206,7 @@ def step_trees(data, seed=1963):
             east += (rng.random() - 0.5) * cell
             north += (rng.random() - 0.5) * cell
             trees.append([kind, east, north])
+    trees += far_trees(data, rng)
     lat, lon = local_to_latlon(CENTER[0], CENTER[1], np.array([[t[1] for t in trees]]), np.array([[t[2] for t in trees]]))
     ground = heights_at(dems, lat, lon)[0]
     out = []
@@ -207,11 +214,22 @@ def step_trees(data, seed=1963):
         if not np.isfinite(h) or h <= LAKE + 0.3:
             continue
         d2 = east * east + north * north
-        y = h - LAKE - d2 * (1.0 - 0.13) / (2.0 * 6371008.8) - 0.3
+        # Far trees stand on the 10 m mesh, which cuts across the bumps the DEM has between its
+        # posts: sink them a little more so none floats.
+        sink = 0.3 if d2 < TREE_RADIUS * TREE_RADIUS else 1.5
+        y = h - LAKE - d2 * (1.0 - 0.13) / (2.0 * 6371008.8) - sink
+        # Heights: each species' range, times a further 25% either way, and one tree in seven a
+        # young one, so a stand is not a row of clones of one size; each is also 20% wider or
+        # slimmer either way (the instance's scale across).
         height = (rng.uniform(14.0, 26.0) if kind == 'spruce' else rng.uniform(9.0, 16.0))
+        height *= rng.uniform(0.75, 1.25)
+        if rng.random() < 1.0 / 7.0:
+            height *= rng.uniform(0.35, 0.65)
         out.append({'kind': kind, 'x': round(east, 2), 'y': round(float(y), 2), 'z': round(north, 2),
                     'height': round(height, 2), 'turn': round(rng.uniform(0.0, 360.0), 1),
-                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS))})
+                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS)),
+                    'width': round(rng.uniform(0.8, 1.2), 3),
+                    'tilt': [round(rng.uniform(-3.0, 3.0), 2), round(rng.uniform(-3.0, 3.0), 2)]})
     out += ground_cover(dems, rng)
     with open(os.path.join(data, 'maroon_trees.json'), 'w') as f:
         json.dump(out, f)
@@ -226,6 +244,46 @@ def step_trees(data, seed=1963):
 
 PLANT_KINDS = ('spruce', 'aspen', 'shrub', 'grass')
 GLOW = {'aspen': 0.15, 'grass': 0.3}  # how much of a crown's color shows in its own shade
+
+
+def far_trees(data, rng):
+    """Trees beyond TREE_RADIUS, out to FAR_TREE_RADIUS within FAR_TREE_SECTOR of the view,
+    one a cell of 8 x 8 m at most, from the far texture (4 m pixels, no near-infrared band, so
+    the color alone says what grows there): dark green is spruce, gold or bright green aspen."""
+    rgb = read_png(os.path.join(data, 'maroon_far.png'))
+    size = rgb.shape[0]
+    step = 2.0 * FAR_RADIUS / size
+    k = max(1, int(round(8.0 / step)))
+    lo = int((FAR_RADIUS - FAR_TREE_RADIUS) / step) // k * k
+    hi = int((FAR_RADIUS + FAR_TREE_RADIUS) / step)
+    out = []
+    for row in range(lo, hi - k, k):
+        north = FAR_RADIUS - (row + 0.5 * k) * step
+        band = rgb[row:row + k].astype(np.float64)
+        for col in range(lo, hi - k, k):
+            east = -FAR_RADIUS + (col + 0.5 * k) * step
+            d = math.hypot(east, north)
+            if d <= TREE_RADIUS or d > FAR_TREE_RADIUS:
+                continue
+            az = math.degrees(math.atan2(east, north)) % 360.0
+            if abs(((az - VIEW_AZIMUTH + 180.0) % 360.0) - 180.0) > FAR_TREE_SECTOR:
+                continue
+            r, g, b = band[:, col:col + k].reshape(-1, 3).mean(axis=0)
+            lum = (r + g + b) / 3.0
+            if lum > 165 or g < b * 1.12:
+                continue                    # rock, snow, scree, water
+            if lum < 80 and g > r:
+                kind = 'spruce'
+            elif r > g * 0.92 and g > b * 1.35 and lum > 70:
+                kind = 'aspen_gold'
+            elif g > r * 0.95 and lum >= 80:
+                kind = 'aspen_green'
+            else:
+                continue
+            if rng.random() > 0.7:
+                continue
+            out.append([kind, east + (rng.random() - 0.5) * 8.0, north + (rng.random() - 0.5) * 8.0])
+    return out
 
 
 def ground_cover(dems, rng):
@@ -255,7 +313,9 @@ def ground_cover(dems, rng):
             ('shrub_rust' if rng.random() < 0.25 else 'shrub')
         out.append({'kind': tone, 'x': round(east, 2), 'y': round(float(h - LAKE) - 0.02, 2), 'z': round(north, 2),
                     'height': round(height, 2), 'turn': round(rng.uniform(0.0, 360.0), 1),
-                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS))})
+                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS)),
+                    'width': round(rng.uniform(0.8, 1.2), 3),
+                    'tilt': [round(rng.uniform(-3.0, 3.0), 2), round(rng.uniform(-3.0, 3.0), 2)]})
     return out
 
 
@@ -280,12 +340,15 @@ def leaves(color):
 # image. Both are focused near the hyperfocal distance at their stop, so everything from the
 # nearest grass in the frame (about 7 m away) to the peaks is sharp, as the f/64 group wanted.
 CAMERAS = {
-    'pinhole': {'file': 'maroon_bells.ray', 'aspect': None, 'camera': {"colorModel": "srgb"}},
-    'fielder': {'file': 'maroon_bells_fielder.ray', 'aspect': 1.25, 'camera': {
+    'pinhole': {'file': 'maroon_bells.ray', 'aspect': None, 'eye': 1.7, 'camera': {"colorModel": "srgb"}},
+    # Fielder raises his tripod to clear the grass and open up the lake: 2.25 m (Jeffrey).
+    'fielder': {'file': 'maroon_bells_fielder.ray', 'aspect': 1.25, 'eye': 2.25, 'camera': {
         "body": "view-4x5",
         "lens": {"prescription": "plasmat-150mm", "fNumber": 32, "focusDistance": 9.0},
-        "colorModel": {"type": "film", "stock": "velvia-50", "shutter": 0.05, "fStop": "lens", "width": 120.0}}},
-    'adams': {'file': 'maroon_bells_adams.ray', 'aspect': 1.25, 'camera': {
+        "colorModel": {"type": "film", "stock": "velvia-50", "shutter": 0.0667, "fStop": "lens", "width": 120.0}}},
+    # Adams worked from a platform on his car's roof, the lens 3 to 4 m up, which shows more of
+    # the peaks' reflection in the lake (Jeffrey).
+    'adams': {'file': 'maroon_bells_adams.ray', 'aspect': 1.25, 'eye': 3.5, 'camera': {
         "body": "view-8x10",
         "lens": {"fNumber": 64, "focusDistance": 9.0},
         "filters": [{"filter": "wratten-15"}],
@@ -301,15 +364,18 @@ def step_scene(data, width, height, samples, camera='pinhole'):
     dems = [GeoTiff(os.path.join(data, f)) for f in DEM_1M + DEM_10M]
     clat, clon = local_to_latlon(CENTER[0], CENTER[1], np.array([[CAMERA[0]]]), np.array([[CAMERA[1]]]))
     ground = heights_at(dems, clat, clon)[0, 0]
-    eye = [CAMERA[0], round(float(ground - LAKE) + 1.7, 3), CAMERA[1]]
+    eye = [CAMERA[0], round(float(ground - LAKE) + setup['eye'], 3), CAMERA[1]]
     pitch = math.radians(5.0)
     az = math.radians(CAMERA_AZIMUTH)
     look = [round(eye[0] + 1000.0 * math.sin(az) * math.cos(pitch), 3), round(eye[1] + 1000.0 * math.sin(pitch), 3),
             round(eye[2] + 1000.0 * math.cos(az) * math.cos(pitch), 3)]
-    # The sun: early October, about 9:30 in the morning (azimuth 130, 33 degrees up), the first
-    # hour it stands clear of the ridge east of the lake (27 degrees high there), so the meadow and
-    # the lake shore are lit as well as the Bells (tools/make_sky_hdr.py works its color out). At
-    # sunrise the valley is still in shade, and at sunset the sun drops behind the Bells.
+    # The sun: as low as it can be and still light the valley, 13 degrees up at azimuth 92, just
+    # over the east ridge where it dips (about 12.5 degrees high there), so the meadow and the lake
+    # shore are lit as well as the Bells. The sun stands there in early September, a liberty with
+    # the aspens' date. Its light is SUN_COLOR, gold and rose, and the sky is warmed by SKY_TINT,
+    # drawn as for a sun SKY_ELEVATION up and seen through dimmer air (HAZE_COLOR), for contrast:
+    # a photographer's golden hour more than the physics. Any lower and the valley is in shade;
+    # at sunset the sun drops behind the Bells.
     sun_az, sun_el = math.radians(SUN[0]), math.radians(SUN[1])
     toward_sun = [math.sin(sun_az) * math.cos(sun_el), math.sin(sun_el), math.cos(sun_az) * math.cos(sun_el)]
     objects = [
@@ -359,11 +425,18 @@ def step_scene(data, width, height, samples, camera='pinhole'):
                 mats = [{"type": "diffuse", "influence": 1.0 - glow, "color": color},
                         {"type": "ambient", "influence": glow, "color": color}]
             objects.append({"type": "instance", "of": proto + part, "position": [t['x'], t['y'], t['z']],
-                            "rotation": [0, t['turn'], 0], "scale": t['height'],
+                            # Tilted up to 3 degrees either way, as no tree grows quite plumb, then turned.
+                            "rotation": [t.get('tilt', [0, 0])[0], t['turn'], t.get('tilt', [0, 0])[1]],
+                            # Each its own height and, across, its own width (a scale per axis).
+                            "scale": [round(t['height'] * t.get('width', 1.0), 3), t['height'],
+                                      round(t['height'] * t.get('width', 1.0), 3)],
                             "materials": mats})
     scene = {
         "format": "Ray scene", "version": 3,
-        "settings": {"imageWidth": width, "imageHeight": height, "maximumDepth": 4},
+        # One bounce of light: the sunlit slopes, snow and meadow light the shade (about a tenth
+        # brighter there, warmed by the gold aspens), gathered over the hemisphere out to 6 km.
+        "settings": {"imageWidth": width, "imageHeight": height, "maximumDepth": 4,
+                     "indirect": {"method": "hemisphere", "bounces": 1, "samples": 8, "distance": 6000}},
         "camera": dict({"position": eye, "lookAt": look, "up": [0, 1, 0],
                         "verticalAngle": 38.0, "aspectRatio": round(width / height, 6),
                         "sampler": {"type": "stratified", "grid": samples}}, **setup['camera']),
@@ -371,9 +444,9 @@ def step_scene(data, width, height, samples, camera='pinhole'):
         # cumulus (tools/make_sky_hdr.py), seen and lighting the shade.
         "environment": {"type": "image", "file": "maroon_sky.hdr", "intensity": 1.0, "samples": 2,
                         "sun": [round(v, 5) for v in toward_sun]},
-        "haze": {"color": [0.55, 0.65, 0.82], "density": 0.000035, "heightFalloff": 0.00012, "baseHeight": 0.0},
+        "haze": {"color": list(HAZE_COLOR), "density": 0.000035, "heightFalloff": 0.00012, "baseHeight": 0.0},
         "lights": [{"type": "directional", "direction": [round(-v, 5) for v in toward_sun],
-                    "color": [round(float(c), 4) for c in sunlight(SUN[1], 2.6, LAKE)], "intensity": 2.7,
+                    "color": list(SUN_COLOR), "intensity": 3.6,
                     "angle": 0.53}],
         "prototypes": prototypes,
         "objects": objects,
@@ -389,6 +462,8 @@ def step_sky(data):
     gold and orange."""
     run([os.path.join(HERE, 'make_sky_hdr.py'), '--sun', str(SUN[0]), str(SUN[1]), '--turbidity', '2.6',
          '--altitude', str(LAKE), '--clouds', '0.5', '--size', '2048',
+         '--sky-elevation', str(SKY_ELEVATION),
+         '--tint'] + [str(c) for c in SKY_TINT] + [
          '--out', os.path.join(data, 'maroon_sky.hdr')])
 
 

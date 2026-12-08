@@ -4,7 +4,8 @@
 *   Another copy of a mesh: "of" names a mesh in the scene (in its       *
 *   objects, or in its "prototypes", which are never drawn themselves),  *
 *   and the instance draws that mesh's geometry again, scaled by         *
-*   "scale" (a number), turned by "rotation" (degrees about x, then y,   *
+*   "scale" (a number, or [x, y, z] along the mesh's own axes), turned   *
+*   by "rotation" (degrees about x, then y,                              *
 *   then z) and moved to "position", without copying it: a thousand      *
 *   rocks cost one rock's faces and tree. Its faces wear the mesh's      *
 *   materials (its materialMap's too) unless it gives "materials" (and   *
@@ -32,7 +33,7 @@ class CInstance : public CMesh
 {
     protected:
         std::string             m_strOf;
-        FLT                     m_nInstanceScale;
+        CVector                 m_oInstanceScale;   // along the mesh's own x, y and z
         CVector                 m_oInstanceRotation;
         CVector                 m_oPosition;
 
@@ -47,6 +48,7 @@ class CInstance : public CMesh
             /// Sets what it copies and where (for building one in code); it
             /// takes effect at the next Resolve.
         void                    Set( const std::string &strOf, FLT nScale, const CVector &oRotation, const CVector &oPosition );
+        void                    Set( const std::string &strOf, const CVector &oScale, const CVector &oRotation, const CVector &oPosition );
             /// Draws pSource (a mesh, not an instance) placed by this
             /// instance's scale, rotation and position; NULL draws nothing.
         void                    Resolve( CMesh *pSource );
