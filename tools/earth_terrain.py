@@ -124,7 +124,9 @@ def main(argv=None):
         print('%d points inside have no elevation (off every model); the mesh leaves them out' % missing)
     positions, normals, tris = tessellate(east, north, heights, args.radius + args.spacing,
                                           args.inner if args.inner > 0 else 0.0, False)
-    write_glb(args.out, positions, normals, tris, args.name, args.uv_extent)
+    bad = ~np.isfinite(normals).all(axis=1)      # points in no triangle
+    normals[bad] = (0.0, 1.0, 0.0)
+    write_glb(args.out, positions, normals, tris, args.name, args.uv_extent, gltf_axes=True)
     print('wrote %s: %d vertices, %d triangles, %.3g m apart' % (args.out, len(positions), len(tris), args.spacing))
 
 

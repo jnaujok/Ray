@@ -10,6 +10,54 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.9] - 2026-12-08
+
+The Maroon Bells from Maroon Lake, built from real data: the classic view of Colorado's most
+photographed peaks, in John Fielder's large-format manner (Fielder himself passed it over for
+harder-to-reach places). New tools read the public elevation models and aerial imagery, grow the
+trees, and make the sky. No existing scene or reference render changes. As for every 0.29.x
+release, there is no full-size torture render.
+
+![The Maroon Bells](docs/images/maroon/maroon_bells.jpg)
+
+Early October, just after sunrise: the Bells lit orange while the valley is still in shade, the
+aspens turned, the pink Belt of Venus over the peaks, and the range mirrored in the lake
+(1800×1200, 16 rays a pixel; about 3,600 CPU-seconds, 262 s on 16 threads). About 77,000 plants
+are instances of 20 meshes.
+
+![The species](docs/images/maroon/trees.jpg)
+
+`tools/make_tree.py`'s species, each a single seed: oak, birch, aspen, weeping willow, pine,
+Engelmann spruce, Colorado blue spruce and a shrub.
+
+### Added
+
+- `tools/cog.py`: windowed reading of tiled, compressed GeoTIFFs (cloud-optimized GeoTIFFs such
+  as USGS 3DEP elevation models and NAIP imagery): LZW and Deflate, horizontal (including on
+  floats) and floating-point prediction, geographic and UTM placement. Only the tiles a window
+  needs are read.
+- `tools/earth_terrain.py`: a landscape mesh from several elevation models, finest first (1 m
+  lidar near, 1/3 arc-second far), cut to a sector, curving away with the Earth (with refraction),
+  in glTF's own axes so it lands unmirrored in Ray.
+- `tools/earth_ortho.py`: its texture from aerial imagery, with the photograph's shadows lifted
+  (found from color, then matched to the sunlit colors within elevation bands), and the
+  near-infrared band that says where the leaves are.
+- `tools/make_tree.py`: trees grown by recursive branching (an L-system tree) for instances:
+  tropism, the da Vinci rule for branch thickness, and species that differ only in their numbers:
+  oak, birch, willow, pine, Engelmann spruce, an aspen with a straight central leader, a bare lower
+  trunk and leaves only at its tips, a Colorado blue spruce of strict yearly whorls with
+  bottle-brush needles and silvery-blue new growth, shrubs and grass tufts.
+- `tools/make_sky_hdr.py`: a physically based HDR sky for an `environment`: Preetham, Shirley and
+  Smits's daylight model for any sun and turbidity, thinner air at altitude, the sun's color from
+  its path through the air, the glow of a low sun and the Belt of Venus, and fair-weather cumulus.
+- `tools/make_maroon_bells.py`: builds the Maroon Bells scene from USGS 3DEP and NAIP data (about
+  1.5 GB, kept in `models/maroon/` and never committed; `tools/README.md` lists the downloads):
+  the terrain, its textures, the forests planted where the imagery shows them (five variants of
+  each species, each instance turned at random), grass and shrubs on the meadow, the sky and the
+  scene.
+- The `earth_tools` test checks the GeoTIFF reader (LZW, the predictors, UTM and geographic
+  placement), every tree species and the sky on synthetic data; it is skipped without numpy.
+
 ### Changed
 
 - The roadmap gains a 0.33.1, the classic test models (the Stanford bunny, dragon, Happy Buddha,
@@ -20,6 +68,9 @@ Every change that alters rendered output shows its before and after images here.
   for the gallery (the renders only, never the scenes, each shown with its license and credit), and
   a 0.34.1, an XPBD cloth solver with dihedral bending
   ([issue #34](https://github.com/jnaujok/Ray/issues/34)), meant to let cloth bunch into folds.
+- `tools/geotiff_terrain.py`'s `write_glb` can write glTF's right-handed axes (`gltf_axes`).
+  Without it, as the Apollo scenes still use it, Ray's glTF reader negates z and the mesh comes
+  out mirrored north to south; the lunar terrains are left as they are for now.
 
 ## [2026-alpha-0.29.8] - 2026-12-08
 

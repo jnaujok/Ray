@@ -244,7 +244,10 @@ class GeoTiff:
             return value.reshape(rows, self.tile_w, self.bands).astype(self.dtype.newbyteorder('='))
         value = buf.view(self.dtype).reshape(rows, self.tile_w, self.bands)
         if self.predictor == 2:
-            value = np.cumsum(value, axis=1, dtype=value.dtype)
+            # Horizontal differencing works on the samples' bits as unsigned integers (as
+            # libtiff does), floats included: summing the floats themselves gives garbage.
+            bits = value.view(value.dtype.str[0] + 'u%d' % itemsize)
+            value = np.cumsum(bits, axis=1, dtype=bits.dtype).view(value.dtype)
         return value.astype(self.dtype.newbyteorder('='))
 
     def window(self, r0, r1, c0, c1):

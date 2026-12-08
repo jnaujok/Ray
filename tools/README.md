@@ -400,6 +400,91 @@ tools/make_cloth_scene.py
 build/raythrower scenes/cloth_test.ray --bake --save-json scenes/cloth_test.ray
 ```
 
+## `cog.py`
+
+Windowed reading of tiled, compressed GeoTIFFs (cloud-optimized GeoTIFFs: USGS 3DEP elevation
+models, NAIP aerial imagery), imported by the landscape tools below. `GeoTiff(path)` reads only the
+tiles a window needs (`window`, `sample`), LZW or Deflate with horizontal (including on floats) or
+floating-point prediction, and places its pixels on the Earth: geographic (NAD83, WGS84) or UTM
+(any zone, north or south). `utm_forward` and `local_to_latlon` convert positions. Needs numpy;
+`tests/earth_tools_test.py` (the `earth_tools` test) checks it on synthetic files.
+
+## `earth_terrain.py`
+
+A terrestrial landscape mesh from one or more elevation models (2026-alpha-0.29.9):
+`earth_terrain.py --dem FINE.tif [--dem COARSE.tif ...] --center LAT LON --radius METERS
+--spacing METERS [--inner METERS] [--sector AZIMUTH HALF] [--curvature] [--datum METERS]
+[--uv-extent METERS] --out mesh.glb`. Each point takes its height from the first model that has
+it (so 1 m lidar where it covers, 1/3 arc-second elsewhere), in local meters about the center
+(x east, y up, z north) less `--datum`, kept inside `--sector` (degrees east of north, plus or
+minus a half width) when given, and dropped by d²(1 − 0.13)/2R for the Earth's curvature with
+refraction. It writes glTF's own right-handed axes, so Ray's reader (which negates z) puts north
+at +z. Needs numpy.
+
+## `earth_ortho.py`
+
+A texture for an `earth_terrain.py` mesh from aerial imagery: `earth_ortho.py --image NAIP.tif
+[--image ...] --center LAT LON --extent METERS --size PIXELS --out texture.png [--nir nir.png]
+[--dem DEM.tif ... --deshadow]`. It mosaics the images onto the square ±extent about the center,
+north up. `--deshadow` lifts the photograph's shadows (whose sun is not the scene's): shadow is
+found from color, then each shadowed pixel's colors are matched to the sunlit ones' within
+elevation bands (forest, the zone above timberline, snow and rock). `--nir` writes the
+near-infrared band, which says where the leaves are. Needs numpy.
+
+## `make_tree.py`
+
+Grows trees by recursive branching (an L-system tree): `make_tree.py --species NAME --out
+TREE.glb [--seed N]` writes `TREE_trunk.glb` and `TREE_crown.glb` (and `TREE_tips.glb` where the
+new growth is its own color), 1 unit tall, for instances to scale. A branch is a run of short
+segments that bends toward the sky or the ground (tropism) and splits into shorter, thinner
+children (their areas summing to the parent's, the da Vinci rule) until it is too small, where it
+leafs. The species differ only in their numbers: `oak`, `birch`, `willow` (drooping whips),
+`pine` and `spruce` (Engelmann: a leader with drooping whorls), `aspen` (a straight central leader
+keeping 0.9 of its length a step, a bare lower half, sparse narrow limbs and small round leaves at
+the tips) and `blue_spruce` (strict yearly whorls of 4–6 flat branches from the ground up,
+fronds split ±25°, bottle-brush needles with silvery-blue tips), `shrub` (several stems from
+the ground) and `grass` (a tuft of arching blades). `--list` prints them. Needs numpy.
+
+## `make_sky_hdr.py`
+
+A physically based HDR sky for an `environment` (2026-alpha-0.29.9): `make_sky_hdr.py --sun
+AZIMUTH ELEVATION --out sky.hdr [--turbidity T] [--altitude METERS] [--clouds COVER] [--size W]
+[--scale S]`. The sky's color in every direction is Preetham, Shirley and Smits's analytic daylight
+model (SIGGRAPH 1999) for the sun's place and the air's turbidity (2 very clear, 3 clear, 6 hazy),
+the air thinned for `--altitude`; the sun is a 0.53° disc as bright as the sun, its color worked
+out from its path through the air (Rayleigh scattering and haze over Kasten and Young's air mass),
+gold, then orange and red as it sinks. A sun below 30° also warms the sky round it and along the
+horizon and raises the pink Belt of Venus opposite it, which Preetham's fit leaves out. `--clouds` (0 to
+1) adds fair-weather cumulus 2 km up, lit in the sun's color on its side, gray beneath, and fading into the haze
+toward the horizon. It writes an equirectangular run-length encoded Radiance HDR laid out as Ray's image
+environment reads it (azimuth east of north, north in the middle); give the scene a `directional`
+light along the sun too. Needs numpy.
+
+## `make_maroon_bells.py`
+
+Builds the Maroon Bells scene (2026-alpha-0.29.9), `models/maroon/maroon_bells.ray`, from public
+data: `make_maroon_bells.py [--data models/maroon] [--size W H] [--samples N] [--steps
+terrain,ortho,trees,sky,scene] [--parts near,far]`. The ground near the lake (1.5 km at 2 m, from 1 m
+lidar) and the mountains (10 km at 10 m), textured from 2013 NAIP imagery with its shadows lifted;
+about 30,000 instances of five Engelmann spruce and five aspens from `make_tree.py`, planted where
+the imagery shows forest, and about 47,000 grass tufts and 800 shrubs on the meadow round the
+camera, each turned at random, the aspens in early October's gold, orange and yellow; the camera on
+the north shore's meadow with the lake on the left and the Bells right of center; the sun just
+risen, lighting the peaks orange while the valley is in shade; an HDR sky from `make_sky_hdr.py`
+with the low sun's glow, the Belt of Venus over the Bells and gold-lit cumulus; a thin haze and a
+still lake. The data (about 1.5 GB) goes in
+`models/maroon/`, which is never committed:
+
+| File | From |
+|------|------|
+| `USGS_1M_13_x33y433_CO_SanLuisJuanMiguel_2020_D20.tif` | [USGS 3DEP 1 m](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_SanLuisJuanMiguel_2020_D20/TIFF/) |
+| `USGS_1M_13_x32y433_CO_WestCentral_2019_A19.tif`, `..._x32y434_...` | [USGS 3DEP 1 m](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_WestCentral_2019_A19/TIFF/) |
+| `USGS_13_n40w107_20260323.tif`, `USGS_13_n40w108_20261109.tif` | [USGS 3DEP 1/3 arc-second](https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/13/TIFF/historical/) (`historical/n40w107/`, `historical/n40w108/`) |
+| `m_3910657_{nw,sw,ne}_13_1_20130925.tif`, `m_3910764_{ne,se}_13_1_20130925.tif` | USDA NAIP 2013, through [The National Map](https://apps.nationalmap.gov/downloader/) |
+
+All of it is public domain. Render it with `build/raythrower models/maroon/maroon_bells.ray -N16
+--png maroon.png`.
+
 ## `publish_gallery_web.sh`
 
 Publishes the release gallery to https://naujok.com/jeff/ray/: copies `docs/gallery/index.html`

@@ -148,8 +148,8 @@ filters with real spectral responses, and emulsions from digital sensors back to
 daguerreotype, and (added 2026-12-07) the tube television cameras of the 1950s and 60s. The research, sources and open questions are in
 [issue #20](https://github.com/jnaujok/Ray/issues/20). It is split into seven point releases, two
 items each, every one opt-in: no existing scene or reference render changes. An eighth, 0.29.8,
-adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, recreates a John Fielder photograph of
-Colorado from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
+adds cloth (asked for on 2026-12-07), a ninth, 0.29.9, makes the classic Maroon Bells view in John
+Fielder's manner from real terrain and imagery, and a tenth, 0.29.10, Polaroid instant film and its
 cameras (both asked for on 2026-12-08). The 1963 console's panels, asked for the same day, have
 a release of their own, 0.35, until the forum's pictures can be fetched.
 
@@ -222,15 +222,15 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
   (when the scene loads or with `raythrower --bake`) into a smooth mesh that any material dresses.
   The baked vertices go with the scene to engines, so they never simulate; intermediate frames
   serve motion blur and 0.30's animation. *M to L.*
-- **0.29.9: a Fielder landscape from real data.** One of John Fielder's photographs of a Colorado
-  place recreated as the Apollo scenes were: the ground a height field from a USGS 3DEP
-  elevation model (1 m lidar where it covers, else 1/3 arc-second; public domain), read and
-  cut to the view by `tools/geotiff_terrain.py`, and colored from USDA NAIP aerial imagery (60 cm,
-  public domain) by `tools/geotiff_albedo.py`, with the sun placed for the photograph's season and
-  hour and the view solved from its peaks as `tools/solve_5927_view.py` did; through a 4 × 5 view
-  camera and a large-format lens on a color transparency stock, as Fielder works. Trees, water
-  and snow beyond what the imagery's colors give are the open questions. The view is the
-  Maroon Bells from Maroon Lake (Jeffrey's choice), its sharp skyline peaks to fit against; Fielder's photographs are his and are only compared with, not copied. *M to L.*
+- **0.29.9: a Colorado landscape from real data** *(released 2026-12-08: the Maroon Bells from
+  Maroon Lake; see `CHANGELOG.md`)*. The classic view of the Maroon Bells across Maroon Lake (Jeffrey's
+  choice; John Fielder himself passed it over for harder-to-reach places, so it is made in his
+  manner rather than copied from a photograph of his), built from public data: the ground from USGS
+  3DEP elevation models (1 m lidar near the lake, 1/3 arc-second for the mountains) read by a new
+  windowed GeoTIFF reader, `tools/cog.py`, and meshed by `tools/earth_terrain.py`; colored from
+  2013 NAIP aerial imagery with its shadows lifted (`tools/earth_ortho.py`); and planted with about
+  77,000 instances of spruce, aspens, shrubs and grass grown by a recursive branching tree
+  generator, `tools/make_tree.py`, where the imagery shows them. *M to L.*
 - **0.29.10: Polaroid instant pictures.** The instant films and cameras of the 1960s and 70s, so
   their pictures can be recreated, faults and all: peel-apart pack film (Polacolor's muted,
   cyan-leaning color and black-and-white Type 107 and 87) and SX-70 integral film, with their

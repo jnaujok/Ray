@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""The Maroon Bells from Maroon Lake, in John Fielder's manner, from real terrain and aerial imagery.
+
+    make_maroon_bells.py [--data models/maroon] [--size W H] [--steps terrain,ortho,trees,sky,scene]
+
+The Maroon Bells (Maroon Peak, 4,317 m, and North Maroon Peak, 4,273 m, in Colorado's Elk
+Mountains) seen across Maroon Lake (2,919 m) on an autumn morning: the classic view, which
+John Fielder himself passed over for harder-to-reach places, made as he works (a 4x5 view camera,
+early light, still water): the sun just over the ridge to the east lighting the snow-dusted peaks while the
+valley is still in shade, golden aspen groves on the slopes, and the whole scene reflected in the
+still lake.
+
+Everything comes from public data in --data (default models/maroon/, which stays out of the
+repository; see tools/README.md for the downloads):
+  * USGS 3DEP elevation: the 1 m tiles x33y433 (CO_SanLuisJuanMiguel_2020) and x32y433 and x32y434
+    (CO_WestCentral_2019) near the lake,
+    and the 1/3 arc-second tiles n40w107 and n40w108 (about 10 m) for the mountains;
+  * NAIP aerial imagery of 25 September 2013 (1 m, four bands), quarter quads m_3910657 nw, sw
+    and ne and m_3910764 ne and se, flown just after the season's first snow, with the aspens
+    turning.
+
+Steps (all by default, in order; each writes into --data):
+  terrain  two meshes from tools/earth_terrain.py: the lake's surroundings out to 1.5 km at 2 m,
+           from the 1 m lidar, and the mountains out to 10 km at 10 m, both in the camera's view
+           and curving away with the Earth;
+  ortho    their textures from tools/earth_ortho.py, the NAIP mosaic with the mountains' shadows
+           lifted out (1 m and 4 m a pixel);
+  trees    spruce and aspens planted where the 1 m texture shows them, within 1.45 km, as instances
+           of five Engelmann spruce and five aspens grown by tools/make_tree.py, and grass tufts
+           and shrubs on the meadow round the camera, each turned at random;
+  sky      maroon_sky.hdr from tools/make_sky_hdr.py: Preetham's daylight sky for the scene's sun
+           in clear mountain air, with fair-weather cumulus;
+  scene    maroon_bells.ray: the camera on the north shore's meadow 1.7 m up, a 4x5 view camera
+           with a wide lens (vertical view 38 degrees), looking toward azimuth 224 with the Bells
+           right of center; an early-October sun just risen in the east, lighting the peaks orange while the valley is in
+           shade; the HDR sky, with the glow of the low sun, the pink Belt of Venus over the Bells and
+           gold-lit cumulus, which lights the shade; a
+           thin haze for the miles of air; the lake a still dielectric (index 1.333) that mirrors
+           it all.
+
+Scene axes: x east, y up, z north, in meters, the origin on the shore at lake level (2,919.32 m).
+"""
+import argparse
+import json
+import math
+import os
+import subprocess
+import sys
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from cog import GeoTiff, local_to_latlon  # noqa: E402
+from earth_terrain import heights_at  # noqa: E402
+from make_tree import write_tree  # noqa: E402
+from make_sky_hdr import sunlight  # noqa: E402
+
+CENTER = (39.09792, -106.94218)     # the lake's northeast shore
+LAKE = 2919.32                      # Maroon Lake's surface in the lidar (hydro-flattened)
+VIEW_AZIMUTH = 235.0                # the middle of the terrain and forest built
+SUN = (100.0, 5.0)                  # azimuth and elevation: early October, just after sunrise
+FALL_ASPENS = [(246, 196, 36), (238, 160, 28), (226, 122, 24), (250, 214, 64), (214, 96, 22), (196, 190, 54)]
+CAMERA_AZIMUTH = 224.0              # where the lens points: the Bells right of center, the lake on the left
+CAMERA = (-30.0, 34.0)              # the tripod: meters east and north of CENTER, on the north shore's meadow
+NEAR_RADIUS, NEAR_SPACING = 1500.0, 2.0
+FAR_RADIUS, FAR_SPACING = 10000.0, 10.0
+TREE_RADIUS = 1450.0
+
+DEM_1M = ['USGS_1M_13_x33y433_CO_SanLuisJuanMiguel_2020_D20.tif', 'USGS_1M_13_x32y433_CO_WestCentral_2019_A19.tif',
+          'USGS_1M_13_x32y434_CO_WestCentral_2019_A19.tif']
+DEM_10M = ['USGS_13_n40w107_20260323.tif', 'USGS_13_n40w108_20261109.tif']
+NAIP = ['m_3910657_nw_13_1_20130925.tif', 'm_3910657_sw_13_1_20130925.tif', 'm_3910657_ne_13_1_20130925.tif',
+        'm_3910764_ne_13_1_20130925.tif', 'm_3910764_se_13_1_20130925.tif']
+
+
+def run(args):
+    print('+ ' + ' '.join(args), flush=True)
+    subprocess.run([sys.executable, '-I'] + args, check=True)
+
+
+def dem_args(data, files):
+    out = []
+    for f in files:
+        out += ['--dem', os.path.join(data, f)]
+    return out
+
+
+def step_terrain(data, which=('near', 'far')):
+    c = [str(CENTER[0]), str(CENTER[1])]
+    if 'near' in which:
+        run([os.path.join(HERE, 'earth_terrain.py')] + dem_args(data, DEM_1M + DEM_10M) +
+            ['--center'] + c + ['--radius', str(NEAR_RADIUS), '--spacing', str(NEAR_SPACING),
+             '--sector', str(VIEW_AZIMUTH), '75', '--curvature', '--datum', str(LAKE),
+             '--uv-extent', str(NEAR_RADIUS), '--name', 'near', '--out', os.path.join(data, 'maroon_near.glb')])
+    if 'far' in which:
+        # The mountains sit a meter lower where the two meshes overlap, under the near mesh.
+        run([os.path.join(HERE, 'earth_terrain.py')] + dem_args(data, DEM_10M) +
+            ['--center'] + c + ['--radius', str(FAR_RADIUS), '--inner', str(NEAR_RADIUS - 100.0),
+             '--spacing', str(FAR_SPACING), '--sector', str(VIEW_AZIMUTH), '50', '--curvature',
+             '--datum', str(LAKE + 1.0), '--uv-extent', str(FAR_RADIUS), '--name', 'far',
+             '--out', os.path.join(data, 'maroon_far.glb')])
+
+
+def step_ortho(data, which=('near', 'far')):
+    c = [str(CENTER[0]), str(CENTER[1])]
+    images = []
+    for f in NAIP:
+        images += ['--image', os.path.join(data, f)]
+    if 'near' in which:
+        run([os.path.join(HERE, 'earth_ortho.py')] + images + dem_args(data, DEM_1M + DEM_10M) +
+            ['--deshadow', '--center'] + c + ['--extent', str(NEAR_RADIUS), '--size', '3000',
+                                              '--out', os.path.join(data, 'maroon_near.png'),
+                                              '--nir', os.path.join(data, 'maroon_near_nir.png')])
+    if 'far' in which:
+        run([os.path.join(HERE, 'earth_ortho.py')] + images + dem_args(data, DEM_10M) +
+            ['--deshadow', '--center'] + c + ['--extent', str(FAR_RADIUS), '--size', '5000',
+                                              '--out', os.path.join(data, 'maroon_far.png')])
+
+
+def read_png(path):
+    """8-bit grey or RGB PNG (as earth_ortho writes them) to a numpy array."""
+    import struct
+    import zlib
+    with open(path, 'rb') as f:
+        data = f.read()
+    pos, idat, width, height, kind = 8, b'', 0, 0, 0
+    while pos < len(data):
+        n = struct.unpack('>I', data[pos:pos + 4])[0]
+        tag = data[pos + 4:pos + 8]
+        body = data[pos + 8:pos + 8 + n]
+        if tag == b'IHDR':
+            width, height, _, kind = struct.unpack('>IIBB', body[:10])
+        elif tag == b'IDAT':
+            idat += body
+        pos += 12 + n
+    channels = 3 if kind == 2 else 1
+    raw = np.frombuffer(zlib.decompress(idat), dtype=np.uint8).reshape(height, 1 + width * channels)
+    if (raw[:, 0] != 0).any():
+        raise SystemExit('%s: only unfiltered PNGs (as earth_ortho.py writes) are read here' % path)
+    return raw[:, 1:].reshape(height, width, channels) if channels == 3 else raw[:, 1:].reshape(height, width)
+
+
+# ---------------------------------------------------------------------------
+# Trees.
+
+VARIANTS = 5          # trees of each species grown from different seeds; instances pick one at random
+
+
+def step_trees(data, seed=1963):
+    """Spruce where the 1 m texture is dark green, aspens where it is gold or bright green (and
+    the near-infrared says it's leaves), at most one a cell of 5 x 5 m, kept off the lake, the
+    meadow by the camera and the rock."""
+    rgb = read_png(os.path.join(data, 'maroon_near.png')).astype(np.float64)
+    nir = read_png(os.path.join(data, 'maroon_near_nir.png')).astype(np.float64)
+    size = rgb.shape[0]
+    step = 2.0 * NEAR_RADIUS / size
+    cell = 5.0
+    k = int(round(cell / step))
+    rng = np.random.default_rng(seed)
+    dems = [GeoTiff(os.path.join(data, f)) for f in DEM_1M + DEM_10M]
+    trees = []
+    for row in range(0, size - k, k):
+        for col in range(0, size - k, k):
+            east = -NEAR_RADIUS + (col + 0.5 * k) * step
+            north = NEAR_RADIUS - (row + 0.5 * k) * step
+            d = math.hypot(east, north)
+            # Clear ground around the tripod, so no trunk stands in front of the lens.
+            if d > TREE_RADIUS or math.hypot(east - CAMERA[0], north - CAMERA[1]) < 70.0:
+                continue
+            az = math.degrees(math.atan2(east, north)) % 360.0
+            if abs(((az - VIEW_AZIMUTH + 180.0) % 360.0) - 180.0) > 65.0:
+                continue
+            block = rgb[row:row + k, col:col + k].reshape(-1, 3).mean(axis=0)
+            ir = nir[row:row + k, col:col + k].mean()
+            r, g, b = block
+            lum = block.mean()
+            ndvi = (ir - r) / max(ir + r, 1.0)
+            # In the photo's shadows the near-infrared is nearly black, so there the (de-shadowed)
+            # color has to say it's leaves: greener than it is blue, not gray rock or snow.
+            shadowed = ir < 45
+            if lum > 170 or (ndvi < 0.2 and not shadowed) or (shadowed and g < b * 1.15):
+                continue
+            if lum < 80 and g > b:
+                kind = 'spruce'             # dark conifer forest, sunlit or lifted from shadow
+            elif r > g * 0.92 and g > b * 1.35 and lum > 70:
+                kind = 'aspen_gold'
+            elif g > r * 0.95 and lum >= 80:
+                kind = 'aspen_green'
+            else:
+                continue
+            if rng.random() > (0.8 if kind == 'spruce' else 0.9):
+                continue
+            east += (rng.random() - 0.5) * cell
+            north += (rng.random() - 0.5) * cell
+            trees.append([kind, east, north])
+    lat, lon = local_to_latlon(CENTER[0], CENTER[1], np.array([[t[1] for t in trees]]), np.array([[t[2] for t in trees]]))
+    ground = heights_at(dems, lat, lon)[0]
+    out = []
+    for (kind, east, north), h in zip(trees, ground):
+        if not np.isfinite(h) or h <= LAKE + 0.3:
+            continue
+        d2 = east * east + north * north
+        y = h - LAKE - d2 * (1.0 - 0.13) / (2.0 * 6371008.8) - 0.3
+        height = (rng.uniform(14.0, 26.0) if kind == 'spruce' else rng.uniform(9.0, 16.0))
+        out.append({'kind': kind, 'x': round(east, 2), 'y': round(float(y), 2), 'z': round(north, 2),
+                    'height': round(height, 2), 'turn': round(rng.uniform(0.0, 360.0), 1),
+                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS))})
+    out += ground_cover(dems, rng)
+    with open(os.path.join(data, 'maroon_trees.json'), 'w') as f:
+        json.dump(out, f)
+    counts = {}
+    for t in out:
+        counts[t['kind']] = counts.get(t['kind'], 0) + 1
+    print('planted %d trees: %s' % (len(out), counts))
+    for kind in PLANT_KINDS:
+        for v in range(VARIANTS):
+            write_tree(os.path.join(data, 'maroon_%s%d.glb' % (kind, v)), kind, seed=seed + 101 * v)
+
+
+PLANT_KINDS = ('spruce', 'aspen', 'shrub', 'grass')
+
+
+def ground_cover(dems, rng):
+    """Grass tufts every 0.3 to 0.6 m on the meadow round the tripod (out to 70 m), and shrubs on the
+    lakeshore flats out to 160 m: the 1 m texture is a smear that close."""
+    pts = []
+    # Close in, a tuft every 0.3 m; farther out, where each is a few pixels, every 0.6 m.
+    for near, far, step in ((1.5, 25.0, 0.3), (25.0, 70.0, 0.6)):
+        for gx in np.arange(-far, far, step):
+            for gz in np.arange(-far, far, step):
+                if near < math.hypot(gx, gz) < far:
+                    pts.append(('grass', CAMERA[0] + gx + rng.uniform(-step, step) / 2,
+                                CAMERA[1] + gz + rng.uniform(-step, step) / 2))
+    for gx in np.arange(-160.0, 160.0, 4.0):
+        for gz in np.arange(-160.0, 160.0, 4.0):
+            if 8.0 < math.hypot(gx, gz) < 160.0 and rng.random() < 0.3:
+                pts.append(('shrub', CAMERA[0] + gx + rng.uniform(-2, 2), CAMERA[1] + gz + rng.uniform(-2, 2)))
+    lat, lon = local_to_latlon(CENTER[0], CENTER[1], np.array([[p[1] for p in pts]]), np.array([[p[2] for p in pts]]))
+    ground = heights_at(dems, lat, lon)[0]
+    out = []
+    for (kind, east, north), h in zip(pts, ground):
+        # On dry land only, and the shrubs only on the flats by the water.
+        if not np.isfinite(h) or h <= LAKE + 0.08 or (kind == 'shrub' and h > LAKE + 12.0):
+            continue
+        height = rng.uniform(0.3, 0.7) if kind == 'grass' else rng.uniform(0.7, 1.8)
+        tone = ('grass_tan' if rng.random() < 0.35 else 'grass') if kind == 'grass' else \
+            ('shrub_rust' if rng.random() < 0.25 else 'shrub')
+        out.append({'kind': tone, 'x': round(east, 2), 'y': round(float(h - LAKE) - 0.02, 2), 'z': round(north, 2),
+                    'height': round(height, 2), 'turn': round(rng.uniform(0.0, 360.0), 1),
+                    'shade': round(rng.uniform(0.8, 1.15), 3), 'variant': int(rng.integers(VARIANTS))})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# The scene.
+
+def srgb_to_linear(c):
+    return [round(((v / 255.0 + 0.055) / 1.055) ** 2.4 if v / 255.0 > 0.04045 else v / 255.0 / 12.92, 4) for v in c]
+
+
+def ground_material(texture):
+    return [{"type": "diffuse", "influence": 1.0, "color": [1, 1, 1],
+             "texture": {"type": "image", "file": texture, "srgb": True}}]
+
+
+def leaves(color):
+    return [{"type": "diffuse", "influence": 1.0, "color": color}]
+
+
+def step_scene(data, width, height, samples):
+    dems = [GeoTiff(os.path.join(data, f)) for f in DEM_1M + DEM_10M]
+    clat, clon = local_to_latlon(CENTER[0], CENTER[1], np.array([[CAMERA[0]]]), np.array([[CAMERA[1]]]))
+    ground = heights_at(dems, clat, clon)[0, 0]
+    eye = [CAMERA[0], round(float(ground - LAKE) + 1.7, 3), CAMERA[1]]
+    pitch = math.radians(5.0)
+    az = math.radians(CAMERA_AZIMUTH)
+    look = [round(eye[0] + 1000.0 * math.sin(az) * math.cos(pitch), 3), round(eye[1] + 1000.0 * math.sin(pitch), 3),
+            round(eye[2] + 1000.0 * math.cos(az) * math.cos(pitch), 3)]
+    # The sun: early October, just risen in the east (azimuth 100, 5 degrees up), deep gold and
+    # orange through the long path of air (tools/make_sky_hdr.py works its color out). It lights
+    # the Bells' faces while the valley is still in shade, the alpenglow the place is known for;
+    # at sunset the sun drops behind the Bells and the whole valley is in shadow.
+    sun_az, sun_el = math.radians(SUN[0]), math.radians(SUN[1])
+    toward_sun = [math.sin(sun_az) * math.cos(sun_el), math.sin(sun_el), math.cos(sun_az) * math.cos(sun_el)]
+    objects = [
+        {"type": "mesh", "name": "near", "file": "maroon_near.glb", "smooth": True, "doubleSided": True,
+         "color": [0.5, 0.5, 0.5], "materials": ground_material("maroon_near.png")},
+        {"type": "mesh", "name": "far", "file": "maroon_far.glb", "smooth": True, "doubleSided": True,
+         "color": [0.5, 0.5, 0.5], "materials": ground_material("maroon_far.png")},
+        # Maroon Lake: still water, a dark body under a Fresnel surface (index 1.333).
+        {"type": "plane", "name": "lake", "position": [0, 0.03, 0], "normal": [0, 1, 0], "color": [0.5, 0.5, 0.5],
+         "materials": [{"type": "pbr", "color": [0.015, 0.03, 0.03], "metallic": 0.0, "roughness": 0.0, "ior": 1.333}]},
+    ]
+    prototypes = []
+    for kind in PLANT_KINDS:
+        for v in range(VARIANTS):
+            for part in ('_trunk', '_crown'):
+                prototypes.append({"type": "mesh", "name": '%s%d%s' % (kind, v, part),
+                                   "file": "maroon_%s%d%s.glb" % (kind, v, part), "smooth": part == '_trunk',
+                                   "color": [0.5, 0.5, 0.5]})
+    with open(os.path.join(data, 'maroon_trees.json')) as f:
+        trees = json.load(f)
+    crown_colors = {'spruce': srgb_to_linear((38, 56, 36)), 'aspen_gold': srgb_to_linear((240, 196, 34)),
+                    'aspen_green': srgb_to_linear((122, 172, 44)), 'grass': srgb_to_linear((150, 150, 62)),
+                    'grass_tan': srgb_to_linear((198, 168, 86)), 'shrub': srgb_to_linear((72, 112, 38)),
+                    'shrub_rust': srgb_to_linear((158, 96, 44))}
+    trunk_colors = {'spruce': srgb_to_linear((70, 52, 40)), 'aspen_gold': srgb_to_linear((214, 210, 196)),
+                    'aspen_green': srgb_to_linear((214, 210, 196)), 'grass': srgb_to_linear((90, 110, 40)),
+                    'grass_tan': srgb_to_linear((150, 125, 60)), 'shrub': srgb_to_linear((80, 60, 45)),
+                    'shrub_rust': srgb_to_linear((80, 60, 45))}
+    proto_of = {'spruce': 'spruce', 'aspen_gold': 'aspen', 'aspen_green': 'aspen', 'grass': 'grass',
+                'grass_tan': 'grass', 'shrub': 'shrub', 'shrub_rust': 'shrub'}
+    for t in trees:
+        proto = proto_of[t['kind']] + str(t.get('variant', 0))
+        if t['kind'].startswith('aspen'):
+            # Early October: every grove turned, gold, orange and yellow, a few still lime.
+            pick = FALL_ASPENS[int(t['turn'] * 7 + t['x'] * 13) % len(FALL_ASPENS)]
+            crown = [round(c * t['shade'], 4) for c in srgb_to_linear(pick)]
+        else:
+            crown = [round(c * t['shade'], 4) for c in crown_colors[t['kind']]]
+        for part, color in (('_trunk', trunk_colors[t['kind']]), ('_crown', crown)):
+            objects.append({"type": "instance", "of": proto + part, "position": [t['x'], t['y'], t['z']],
+                            "rotation": [0, t['turn'], 0], "scale": t['height'],
+                            "materials": leaves(color)})
+    scene = {
+        "format": "Ray scene", "version": 3,
+        "settings": {"imageWidth": width, "imageHeight": height, "maximumDepth": 4},
+        "camera": {"position": eye, "lookAt": look, "up": [0, 1, 0],
+                   "verticalAngle": 38.0, "aspectRatio": round(width / height, 6),
+                   "sampler": {"type": "stratified", "grid": samples}, "colorModel": "srgb"},
+        # The sky: Preetham's daylight model for this sun, thin air at 2.9 km and fair-weather
+        # cumulus (tools/make_sky_hdr.py), seen and lighting the shade.
+        "environment": {"type": "image", "file": "maroon_sky.hdr", "intensity": 1.0, "samples": 2,
+                        "sun": [round(v, 5) for v in toward_sun]},
+        "haze": {"color": [0.55, 0.65, 0.82], "density": 0.000035, "heightFalloff": 0.00012, "baseHeight": 0.0},
+        "lights": [{"type": "directional", "direction": [round(-v, 5) for v in toward_sun],
+                    "color": [round(float(c), 4) for c in sunlight(SUN[1], 2.6, LAKE)], "intensity": 3.4,
+                    "angle": 0.53}],
+        "prototypes": prototypes,
+        "objects": objects,
+    }
+    path = os.path.join(data, 'maroon_bells.ray')
+    with open(path, 'w') as f:
+        json.dump(scene, f, indent=1)
+    print('wrote %s: %d trees, camera at y %.2f looking toward azimuth %.0f' % (path, len(trees), eye[1], CAMERA_AZIMUTH))
+
+
+def step_sky(data):
+    """An HDR sky for this sun: clear mountain air (turbidity 2.6), sunset's glow and cumulus lit
+    gold and orange."""
+    run([os.path.join(HERE, 'make_sky_hdr.py'), '--sun', str(SUN[0]), str(SUN[1]), '--turbidity', '2.6',
+         '--altitude', str(LAKE), '--clouds', '0.5', '--size', '2048',
+         '--out', os.path.join(data, 'maroon_sky.hdr')])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--data', default=os.path.join(HERE, '..', 'models', 'maroon'))
+    ap.add_argument('--size', nargs=2, type=int, default=[1800, 1200], metavar=('W', 'H'))
+    ap.add_argument('--samples', type=int, default=4, help='a stratified sampler of N x N rays a pixel')
+    ap.add_argument('--steps', default='terrain,ortho,trees,sky,scene')
+    ap.add_argument('--parts', default='near,far', help='which terrain meshes and textures to make')
+    args = ap.parse_args(argv)
+    data = os.path.abspath(args.data)
+    steps = args.steps.split(',')
+    which = args.parts.split(',')
+    if 'terrain' in steps:
+        step_terrain(data, which)
+    if 'ortho' in steps:
+        step_ortho(data, which)
+    if 'trees' in steps:
+        step_trees(data)
+    if 'sky' in steps:
+        step_sky(data)
+    if 'scene' in steps:
+        step_scene(data, args.size[0], args.size[1], args.samples)
+
+
+if __name__ == '__main__':
+    main()

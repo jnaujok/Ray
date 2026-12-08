@@ -268,7 +268,15 @@ def tessellate(east, north, heights, radius, inner, curvature):
     return positions.astype(np.float32), normals.astype(np.float32), tris.astype(np.uint32)
 
 
-def write_glb(path, positions, normals, tris, name, uv_extent=0.0):
+def write_glb(path, positions, normals, tris, name, uv_extent=0.0, gltf_axes=False):
+    """positions, normals and tris are in Ray's left-handed axes (x east, y up, z north).
+    Ray's glTF reader negates z (glTF is right-handed) and turns each face back round, so with
+    gltf_axes the file stores z negated and faces reversed, and the mesh lands unmirrored."""
+    ray_z = positions[:, 2].copy()
+    if gltf_axes:
+        positions = positions * np.array([1, 1, -1], dtype=positions.dtype)
+        normals = normals * np.array([1, 1, -1], dtype=normals.dtype)
+        tris = np.ascontiguousarray(tris[:, [0, 2, 1]])
     bin_pos, bin_nrm, bin_idx = positions.tobytes(), normals.tobytes(), tris.reshape(-1).tobytes()
     pad = lambda b: b + b'\0' * ((4 - len(b) % 4) % 4)
     buffer = pad(bin_pos) + pad(bin_nrm) + pad(bin_idx)
@@ -294,7 +302,7 @@ def write_glb(path, positions, normals, tris, name, uv_extent=0.0):
         # image's top row) across the square +-uv_extent about the center,
         # so an image of that square, north up, lands on the ground 1:1.
         uv = np.stack([(positions[:, 0] + uv_extent) / (2.0 * uv_extent),
-                       (uv_extent - positions[:, 2]) / (2.0 * uv_extent)], axis=1).astype(np.float32)
+                       (uv_extent - ray_z) / (2.0 * uv_extent)], axis=1).astype(np.float32)
         bin_uv = uv.tobytes()
         doc["bufferViews"].append({"buffer": 0, "byteOffset": len(buffer), "byteLength": len(bin_uv), "target": 34962})
         doc["accessors"].append({"bufferView": 3, "componentType": 5126, "count": len(uv), "type": "VEC2"})

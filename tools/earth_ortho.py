@@ -13,12 +13,11 @@ The texture is a square of --size pixels covering +-METERS east and north of --c
 the top, which is the square earth_terrain.py --uv-extent METERS maps onto a mesh. --nir writes the
 near-infrared band as a grey image beside it (vegetation is bright in it, rock and water dark),
 for telling trees from scree. --gain scales the colors (NAIP is exposed for the brightest ground).
-With --deshadow and the elevation models (--dem), the sun's shading and the mountains' shadows
-are divided out (the sun's place fitted to the photograph unless --sun gives it), so the renderer
-can light the ground from another sun. Pixels no image covers are left black. Only the Python standard library and numpy are used.
+With --deshadow and the elevation models (--dem), the mountains' shadows are lifted out: shadowed
+ground, found by its sky-blue color, takes the colors of the sunlit ground at its elevation, so the
+renderer can light the ground from another sun. Pixels no image covers are left black. Only the Python standard library and numpy are used.
 """
 import argparse
-import math
 import os
 import struct
 import sys
@@ -47,69 +46,57 @@ def write_png(path, pixels):
         f.write(chunk(b'IEND', b''))
 
 
-def slope_shading(heights, step, azimuth, elevation):
-    """Lambert's cosine of the sun on each pixel's slope (rows north to south), and the sun's
-    direction (east, north, up)."""
-    dz_dn, dz_de = np.gradient(heights, step)
-    dz_dn = -dz_dn
-    n = np.stack([-dz_de, -dz_dn, np.ones_like(heights)], axis=-1)
-    n /= np.linalg.norm(n, axis=-1, keepdims=True)
-    az, el = math.radians(azimuth), math.radians(elevation)
-    sun = np.array([math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)])
-    return np.clip(n @ sun, 0.0, None)
+def box_blur(image, radius):
+    """A box blur of the given radius in pixels (summed-area table), edges clamped."""
+    if radius < 1:
+        return image.copy()
+    pad = np.pad(image, radius + 1, mode='edge')
+    c = pad.cumsum(axis=0).cumsum(axis=1)
+    k = 2 * radius + 1
+    out = c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]
+    return out[:image.shape[0], :image.shape[1]] / float(k * k)
 
 
-def cast_shadows(heights, step, azimuth, elevation, reach=4000.0):
-    """True where a pixel is in a mountain's shadow: marching toward the sun, some ground rises
-    above the sun's ray from it."""
-    az, el = math.radians(azimuth), math.radians(elevation)
-    de, dn = math.sin(az), math.cos(az)
-    rise = math.tan(el) * step
-    h = np.where(np.isnan(heights), -1e9, heights)
-    shadow = np.zeros(h.shape, dtype=bool)
-    rows, cols = h.shape
-    for k in range(1, int(reach / step) + 1):
-        dr, dc = -int(round(k * dn)), int(round(k * de))      # toward the sun; rows run south
-        if abs(dr) >= rows or abs(dc) >= cols:
-            break
-        src = h[max(0, dr):rows + min(0, dr), max(0, dc):cols + min(0, dc)]
-        dst = (slice(max(0, -dr), rows + min(0, -dr)), slice(max(0, -dc), cols + min(0, -dc)))
-        shadow[dst] |= src > h[dst] + k * rise
-    return shadow
+def match_histogram(values, reference):
+    """Maps values so their distribution matches the reference's (by rank)."""
+    if len(values) == 0 or len(reference) == 0:
+        return values
+    quantiles = np.linspace(0.0, 100.0, 257)
+    src = np.percentile(values, quantiles)
+    ref = np.percentile(reference, quantiles)
+    src = np.maximum.accumulate(src + np.arange(len(src)) * 1e-9)
+    return np.interp(values, src, ref)
 
 
-def deshadow(rgb, heights, step, sun):
-    """Lifts the sun's shading and the mountains' shadows out of an aerial photograph, so a
-    renderer can light the ground again: each channel is modeled as albedo times (direct light
-    times Lambert's cosine, where not shadowed, plus sky light), the two lights fitted to the
-    photograph, and the photograph divided by its light (scaled so flat sunlit ground keeps its
-    color)."""
-    valid = np.isfinite(heights) & (rgb.sum(axis=2) > 0)
-    heights = np.where(np.isfinite(heights), heights, np.nanmean(heights))
-    if sun is None:
-        best = (-2.0, 0.0, 0.0)
-        lum = rgb.mean(axis=2)
-        for elevation in range(15, 66, 5):
-            for azimuth in range(90, 271, 5):
-                s = slope_shading(heights, step, azimuth, elevation)
-                c = np.corrcoef(lum[valid], s[valid])[0, 1]
-                if c > best[0]:
-                    best = (c, azimuth, elevation)
-        sun = best[1:]
-        print('fitted sun: azimuth %d, elevation %d (correlation %.2f)' % (sun[0], sun[1], best[0]), file=sys.stderr)
-    cosine = slope_shading(heights, step, *sun)
-    lit = ~cast_shadows(heights, step, *sun)
-    direct = cosine * lit
-    flat = math.sin(math.radians(sun[1]))
+def deshadow(rgb, heights, step, bands=(3300.0, 3700.0)):
+    """Lifts the mountains' shadows out of an aerial photograph, so the renderer can light the
+    ground again. Shadowed ground is lit only by the blue sky: it is found by its color (bluer
+    than red, or very dark) and smoothed, and in each band of elevation (forest, the band of
+    willows and scree, and the snowy heights above, split at bands) its colors are mapped, channel
+    by channel, onto the distribution of the sunlit ground in the same band, which holds the same
+    mix of snow, rock and trees. The edges are feathered over a few pixels."""
+    r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+    lum = rgb.mean(axis=2)
+    valid = rgb.sum(axis=2) > 0
+    raw = valid & (((b > r * 1.08) & (lum < 200)) | (lum < 50))
+    radius = max(1, int(round(12.0 / step)))
+    shadow = box_blur(raw.astype(np.float64), radius) > 0.5
+    soft = np.clip(box_blur(shadow.astype(np.float64), radius), 0.0, 1.0)
+    h = np.where(np.isfinite(heights), heights, -1e9)
+    edges = [-1e30] + list(bands) + [1e30]
     out = rgb.copy()
-    A = np.stack([direct[valid], np.ones(int(valid.sum()))], axis=1)
-    for c in range(3):
-        (kd, ka), *_ = np.linalg.lstsq(A, rgb[:, :, c][valid], rcond=None)
-        ka = max(ka, 0.08 * (kd * flat + ka))
-        light = kd * direct + ka
-        out[:, :, c] = np.where(valid, rgb[:, :, c] * (kd * flat + ka) / np.maximum(light, 1e-6), rgb[:, :, c])
-        print('channel %d: sun %.1f, sky %.1f' % (c, kd, ka), file=sys.stderr)
-    return out, sun
+    for low, high in zip(edges[:-1], edges[1:]):
+        band = valid & (h >= low) & (h < high)
+        dark, lit = band & shadow, band & ~shadow
+        if dark.sum() < 100 or lit.sum() < 100:
+            continue
+        for c in range(3):
+            channel = out[:, :, c]
+            channel[dark] = match_histogram(rgb[:, :, c][dark], rgb[:, :, c][lit])
+        print('elevations %.0f to %.0f m: %.0f%% in shadow' % (max(low, -1), min(high, 9999), 100.0 * dark.sum() / band.sum()),
+              file=sys.stderr)
+    w = soft[:, :, None]
+    return out * w + rgb * (1.0 - w)
 
 
 def main(argv=None):
@@ -124,9 +111,7 @@ def main(argv=None):
     ap.add_argument('--dem', action='append', default=[],
                     help='elevation models (finest first) for --deshadow')
     ap.add_argument('--deshadow', action='store_true',
-                    help='divide the sun\'s shading and the mountains\' shadows out of the photograph')
-    ap.add_argument('--sun', nargs=2, type=float, metavar=('AZIMUTH', 'ELEVATION'),
-                    help='the sun when the photograph was taken (fitted to it if not given)')
+                    help='lift the mountains\' shadows out of the photograph')
     args = ap.parse_args(argv)
 
     images = [GeoTiff(p) for p in args.image]
@@ -168,7 +153,7 @@ def main(argv=None):
         E, N = np.meshgrid(axis, -axis)
         lat, lon = local_to_latlon(lat0, lon0, E, N)
         heights = heights_at(dems, lat, lon)
-        rgb, _ = deshadow(rgb, heights, step, tuple(args.sun) if args.sun else None)
+        rgb = deshadow(rgb, heights, step)
     write_png(args.out, np.clip(rgb * args.gain, 0, 255))
     print('wrote %s: %d x %d, %.3g m a pixel, %.1f%% covered' % (args.out, n, n, step, 100.0 * done.mean()))
     if args.nir:

@@ -126,6 +126,16 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   `raythrower --bake` saves it baked (2026-alpha-0.29.8).
 
   <img src="docs/images/tests/cloth_test.png" alt="A checked tablecloth draped over a round table, gold silk over a blue ball and a flag flying from a pole" width="320">
+- **Landscapes from real data:** `tools/cog.py` reads the tiles it needs from cloud-optimized
+  GeoTIFFs (USGS 3DEP elevation, NAIP aerial imagery), `tools/earth_terrain.py` meshes the ground
+  (1 m lidar near, 1/3 arc-second far, curving with the Earth), `tools/earth_ortho.py` textures it
+  with the photograph's shadows lifted, and `tools/make_tree.py` grows trees, shrubs and grass by
+  recursive branching (oak, birch, aspen, willow, pine, Engelmann and blue spruce) for instances to
+  plant by the tens of thousands, and `tools/make_sky_hdr.py` writes an HDR daylight sky (Preetham's
+  model, with cumulus) for any sun. `tools/make_maroon_bells.py` builds the Maroon Bells from Maroon
+  Lake with them (2026-alpha-0.29.9).
+
+  <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells lit orange at sunrise across Maroon Lake, gold, orange and yellow aspens and dark spruce on the shaded slopes, a grassy meadow in front, a pink cloud over the peaks, all mirrored in the still water" width="480">
 - **Implicit surfaces, blobs and fractals:** an `implicit` surface is where a formula in x, y and z
   is zero (`"x^2 + y^2 + z^2 - 1"`, a gyroid, a heart), written in a small built-in language with
   parameters, functions and exact gradients for its normals; a ray finds it by stepping and
@@ -1108,8 +1118,8 @@ their spectral sensitivity from the daguerreotype to Kodachrome, toned prints an
 failure, 1950s television camera tubes and CCD and CMOS sensors, and 0.29.7 a polarizer (Fresnel
 reflections and the Rayleigh sky), the BBC's 1963 Pye Mk III camera with its Cooke Ortals, eleven
 historic showcase scenes, and the end of the rings stopped-down lenses drew, and 0.29.8 cloth (springs,
-wind, pins and collisions, baked as the scene loads). Next, a John Fielder Colorado landscape (the Maroon Bells)
-from real elevation data and imagery in 0.29.9, Polaroid instant film and cameras in 0.29.10, then
+wind, pins and collisions, baked as the scene loads), and 0.29.9 the Maroon Bells from real elevation data and
+aerial imagery, planted with recursively grown trees. Next, Polaroid instant film and cameras in 0.29.10, then
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

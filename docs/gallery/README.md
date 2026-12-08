@@ -43,6 +43,20 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.9 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.9) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.9/CHANGELOG.md)
+
+The Maroon Bells from Maroon Lake, built from real data in John Fielder's large-format manner (Fielder himself passed this classic view over for harder-to-reach places). New tools read USGS 3DEP elevation models and NAIP aerial imagery tile by tile, mesh the ground (1 m lidar near, 10 m far, curving with the Earth), texture it with the photograph's shadows lifted, grow trees, shrubs and grass by recursive branching for some 77,000 instances, and write a physically based HDR sky. No torture render: a sample scene.
+
+<img src="../images/maroon/maroon_bells.jpg" width="720" alt="The Maroon Bells">
+
+**The Maroon Bells.** Early October, just after sunrise: the Bells lit orange while the valley is still in shade, the aspens turned gold, orange and yellow, the pink Belt of Venus over the peaks, all mirrored in the lake. 1800 x 1200 at 16 rays a pixel, about 3,600 CPU-seconds.
+
+<img src="../images/maroon/trees.jpg" width="720" alt="Grown trees">
+
+**Grown trees.** tools/make_tree.py's species, one seed each: oak, birch, aspen (a straight central leader, bare below, leaves at the tips), weeping willow, pine, Engelmann spruce, Colorado blue spruce (strict whorls, silvery-blue tips) and a shrub.
+
 ### alpha 0.29.8 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.8) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.8/CHANGELOG.md)
@@ -1015,7 +1029,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.9 | A John Fielder Colorado landscape (the Maroon Bells) recreated from USGS elevation data and NAIP imagery | Planned |
 | alpha 0.29.10 | Polaroid instant film and cameras of the 1960s and 70s | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |

@@ -512,6 +512,14 @@ if(Python3_Interpreter_FOUND)
 endif()
 add_test(NAME roundtrip_torture_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/torture_test.ray ${RENDER_DIR})
 
+# The landscape tools on synthetic data (no downloads): tools/cog.py's GeoTIFF reading (LZW, the
+# predictors, UTM and geographic placement) and tools/make_tree.py's species. Skipped (77) where
+# numpy isn't installed.
+if(Python3_Interpreter_FOUND)
+    add_test(NAME earth_tools COMMAND ${Python3_EXECUTABLE} -I ${PROJECT_SOURCE_DIR}/tests/earth_tools_test.py)
+    set_tests_properties(earth_tools PROPERTIES SKIP_RETURN_CODE 77 LABELS slow TIMEOUT 600)
+endif()
+
 add_test(NAME render_sampler_stratified
          COMMAND ${CMAKE_COMMAND}
                  -DRAYTHROWER=$<TARGET_FILE:raythrower>
