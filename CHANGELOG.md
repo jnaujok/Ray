@@ -21,7 +21,7 @@ there is no full-size torture render.
 ![Cloth](docs/images/cloth/cloth.jpg)
 
 A checked tablecloth dropped over a round table, gold silk settled over a ball and a flag flying in
-a gusting wind, each 72 masses across (1280×960 shrunk to 960×720, 25 rays a pixel; about 480
+a gusting wind, each 72 masses across (1280×960 shrunk to 960×720, 25 rays a pixel; about 470
 CPU-seconds to render and 26 to work out the three cloths, which runs on one thread as the scene
 loads).
 
@@ -29,6 +29,13 @@ loads).
 
 The flag worked out for 0.25 to 3 seconds: the gusts, eddies half a meter across carried along by
 a 6 m/s wind, ripple it and lift its fly end.
+
+![Dark blue satin over a ball](docs/images/cloth/satin.jpg)
+
+Dark blue satin dropped tilted through turbulent air over a ball, 100 masses across, matched to a
+photograph of satin: a `layered` material, a navy `pbr` base (metallic 0.75, roughness 0.28) under
+a blue sheen, lit by a large soft light and a cool fill (900×1200, 36 rays a pixel, about 2,440
+CPU-seconds).
 
 ### Added
 
@@ -50,7 +57,8 @@ a 6 m/s wind, ripple it and lift its fly end.
   (`baked`), so they never work it out again and match threads exactly; `raythrower --bake` with
   `--save` or `--save-json` writes them into a saved scene too, and a scene that gives `baked`
   loads without the simulation. `ray-editor` shows a cloth as the mesh it baked.
-- **`scenes/cloth_test.ray`** (written by the new `tools/make_cloth_scene.py`), the `render_cloth`,
+- **`scenes/cloth_test.ray`** (written by the new `tools/make_cloth_scene.py`, which also writes
+  the gallery's satin with `--satin`), the `render_cloth`,
   `roundtrip_cloth_test` and `network_cloth` tests, and `format_test` checks that a cloth never
   comes inside what it falls on, drapes, bakes the same twice, keeps its pins, holds its strain
   limit, sends its baked points to tasks exactly and refuses bad fields.

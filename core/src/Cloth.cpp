@@ -153,7 +153,7 @@ CCloth::CCloth( void ) :
     m_oShapeRotation( 0.0, 0.0, 0.0 ),
     m_nDensity( 0.15 ),
     m_nStretch( 1.0 ),
-    m_nShear( 0.2 ),
+    m_nShear( 0.01 ),
     m_nBend( 0.001 ),
     m_nStrainLimit( 0.1 ),
     m_oGravity( 0.0, -9.81, 0.0 ),
@@ -588,7 +588,7 @@ void CCloth::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutNumber( oNode, "density", m_nDensity );
     if ( m_nStretch != 1.0 )
         RayJson::PutNumber( oNode, "stretch", m_nStretch );
-    if ( m_nShear != 0.2 )
+    if ( m_nShear != 0.01 )
         RayJson::PutNumber( oNode, "shear", m_nShear );
     if ( m_nBend != 0.001 )
         RayJson::PutNumber( oNode, "bend", m_nBend );

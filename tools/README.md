@@ -389,7 +389,8 @@ tools/make_historic_showcases.py scenes --console models/vargr/assembled --galle
 Writes the cloth test (2026-alpha-0.29.8), `scenes/cloth_test.ray`: a checked tablecloth dropped
 over a round table, gold silk settled over a ball and a flag flying from a pole in a gusting wind,
 each a `cloth` worked out as the scene loads, 160×120. `--size W H` writes it larger and `--grid N`
-gives each cloth N masses across (default 36). It needs only Python 3:
+gives each cloth N masses across (default 36); `--satin` writes the gallery's dark blue satin
+sheet over a ball instead. It needs only Python 3:
 
 ```sh
 tools/make_cloth_scene.py

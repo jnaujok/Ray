@@ -57,6 +57,10 @@ Cloth. A cloth object is a sheet of masses joined by structural, shear and bend 
 
 **The flag over three seconds.** The flag worked out for 0.25 to 3 seconds: gusts carried along by a 6 m/s wind ripple it and lift its fly end.
 
+<img src="../images/cloth/satin.jpg" width="360" alt="Satin">
+
+**Satin.** Dark blue satin dropped through turbulent air over a ball: a navy pbr base under a blue sheen, matched to a photograph of satin.
+
 ### alpha 0.29.7 (2026-12-07)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.7) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.7/CHANGELOG.md)

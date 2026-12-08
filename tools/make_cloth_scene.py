@@ -6,6 +6,10 @@ a ball on the floor, and a flag pinned along its hoist to a pole, flying in a
 gusting wind. Every cloth is worked out when the scene loads.
 
     tools/make_cloth_scene.py [--size W H] [--grid N] [--out FILE]
+    tools/make_cloth_scene.py --satin [--size W H] --out FILE
+
+--satin writes the gallery's satin instead: a dark blue satin sheet (a pbr base
+with a blue sheen) dropped tilted through turbulent air over a ball.
 """
 
 import argparse
@@ -78,14 +82,50 @@ def scene(width, height, grid):
     }
 
 
+def satin_scene(width, height):
+    sheet = {"type": "cloth", "name": "satin", "size": [2.8, 2.8], "grid": [100, 100], "position": [0.0, 1.7, 0.0],
+             "rotation": [25, 20, 0], "density": 0.12, "bend": 0.0002, "shear": 0.03, "friction": 0.8, "time": 4.0,
+             "thickness": 0.004, "drag": 0.6, "wind": [0.2, -1.0, 0.1], "gust": 1.5, "gustScale": 0.3,
+             "color": [0.5, 0.5, 0.5],
+             "materials": [{"type": "layered",
+                            "base": [{"type": "pbr", "influence": 1.0, "color": [0.06, 0.13, 0.42], "metallic": 0.75,
+                                      "roughness": 0.28}],
+                            "sheen": {"color": [0.25, 0.45, 1.0], "roughness": 0.35}}]}
+    return {
+        "format": "Ray scene",
+        "version": 3,
+        "settings": {"imageWidth": width, "imageHeight": height, "imageFile": "satin.out", "colorDepth": 8,
+                     "maximumDepth": 6, "depthThreshold": 0.01},
+        "background": [0.0, 0.0, 0.0],
+        "camera": {"position": [1.3, 2.1, -2.3], "lookAt": [0.0, 0.3, 0.05], "up": [0, 1, 0], "verticalAngle": 40.0,
+                   "horizontalAngle": 40.0 * width / height, "aspectRatio": width / height,
+                   "sampler": {"type": "stratified", "grid": 6, "seed": 0}, "colorModel": "srgb"},
+        "objects": [
+            {"type": "plane", "position": [0, 0, 0], "normal": [0, 1, 0], "color": [0.5, 0.5, 0.5],
+             "materials": [{"type": "diffuse", "influence": 0.6, "color": [0.05, 0.05, 0.06], "diffuseCast": False}]},
+            {"type": "sphere", "center": [0, 0.45, 0], "radius": 0.45, "color": [0.5, 0.5, 0.5],
+             "materials": [{"type": "diffuse", "influence": 0.8, "color": [0.3, 0.3, 0.3], "diffuseCast": False}]},
+            sheet,
+        ],
+        "lights": [
+            {"type": "rectangleLight", "position": [-2.2, 2.6, -0.6], "color": [1.6, 1.65, 1.8], "edge1": [0.6, 0.9, 0.0],
+             "edge2": [0.0, 0.0, 1.6], "samples": 16},
+            {"type": "rectangleLight", "position": [1.6, 1.4, 1.8], "color": [0.45, 0.55, 0.9], "edge1": [0.0, 0.8, 0.0],
+             "edge2": [1.0, 0.0, 0.0], "samples": 8},
+        ],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--size", nargs=2, type=int, default=[160, 120], metavar=("W", "H"))
     parser.add_argument("--grid", type=int, default=36, help="masses across each cloth (default 36)")
+    parser.add_argument("--satin", action="store_true", help="write the gallery's satin sheet over a ball instead")
     parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "scenes", "cloth_test.ray"))
     args = parser.parse_args()
     with open(args.out, "w") as handle:
-        json.dump(scene(args.size[0], args.size[1], args.grid), handle, indent=4)
+        built = satin_scene(*args.size) if args.satin else scene(args.size[0], args.size[1], args.grid)
+        json.dump(built, handle, indent=4)
         handle.write("\n")
     return 0
 
