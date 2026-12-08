@@ -1021,6 +1021,8 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
+| alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
+| alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
 | alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |

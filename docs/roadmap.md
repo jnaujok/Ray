@@ -274,12 +274,39 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
 2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes
    images (only in scenes that use it).*
 
+## 2026-alpha-0.33.1: the classic test models and the Cornell box
+
+1. **The famous sample models** (added 2026-12-08, from
+   [e-verse's list](https://e-verse.com/learn/famous-3d-sample-models/)): the Stanford bunny,
+   dragon, Happy Buddha, armadillo and Lucy, the Utah teapot, Blender's Suzanne, the cow, the
+   Nefertiti bust (from the Neues Museum's 2008 scan) and the Revit sample house. Each scanned one
+   is shaded to look like the object that was scanned, matched to photographs of it, and each gets
+   a small reference render. *M.*
+2. **The Cornell box tests** ([Wikipedia](https://en.wikipedia.org/wiki/Cornell_box)): the
+   standard box with its red and green walls and ceiling light, with the two blocks, with the
+   mirror and glass spheres, and the caustic test (the glass sphere focusing the light on the
+   floor), against the measured Cornell data where it exists. *M.*
+3. **The Naujok box:** the Cornell box with a blue fourth wall behind the camera, which never
+   appears directly: it shows only in the indirect light it throws and its reflections in the
+   objects. *S.*
+
 ## 2026-alpha-0.34: a path tracer and SIMD
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
    the present integrator against. *L.*
 2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
    visible change. *L.*
+## 2026-alpha-0.34.1: an XPBD cloth solver
+
+1. **Extended position-based dynamics for cloth** (added 2026-12-08; the plan is
+   [issue #34](https://github.com/jnaujok/Ray/issues/34)), a second solver beside 0.29.8's:
+   each constraint has a compliance (its stiffness in physical units) and a Lagrange multiplier,
+   so stiffness no longer depends on the iterations or the step; distance constraints for the
+   threads and dihedral-angle bending across each edge, which doesn't resist a squeeze in the
+   plane as 0.29.8's distance springs do. It should let a tablecloth's hem bunch into folds
+   instead of hanging in arches. Isometric bending and graph-colored batches (in a fixed order,
+   so a bake stays deterministic) are options. *M.*
+
 ## 2026-alpha-0.35: the 1963 console's panels and the control room
 
 1. **The 1963 console's panels and the control room revamp** (moved from 0.29.9 on 2026-12-08,

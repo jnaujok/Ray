@@ -10,6 +10,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- The roadmap gains a 0.33.1, the classic test models (the Stanford bunny, dragon, Happy Buddha,
+  armadillo and Lucy, the Utah teapot, Suzanne, the cow, the Nefertiti bust and the Revit house)
+  shaded like the objects that were scanned, the Cornell box tests with the caustic test, and the
+  Naujok box (a Cornell box whose blue fourth wall, behind the camera, shows only in indirect light
+  and reflections), and a 0.34.1, an XPBD cloth solver with dihedral bending
+  ([issue #34](https://github.com/jnaujok/Ray/issues/34)), meant to let cloth bunch into folds.
+
 ## [2026-alpha-0.29.8] - 2026-12-08
 
 Cloth. A `cloth` object is a sheet of masses joined by springs that is worked out as the scene
