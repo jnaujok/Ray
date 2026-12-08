@@ -10,6 +10,12 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- Roadmap: 2026-alpha-0.29.11, a multithreaded `rayengine` (`-N` tracing tasks over one
+  connection, sharing one copy of the scene), so one engine per machine uses every core without a
+  copy of a large scene for each. Added to the gallery's coming releases. Docs only.
+
 ## [2026-alpha-0.29.10] - 2026-12-08
 
 Polaroid instant pictures: the instant films and cameras of the 1960s and 70s, so their pictures
