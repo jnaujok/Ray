@@ -306,10 +306,11 @@ full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado
    - **Share-alike (the render shares the license):** the bedroom and the Hallwyl Museum gallery
      (CC BY-SA 4.0), the Indonesian statue (CC BY-SA 2.5).
    - **Credit required:** the conference room (Anat Grynberg and Greg Ward).
-   - **Left out:** Dabrovic Sponza and Sibenik Cathedral (CC BY-NC), the white oak (CC BY-NC-SA),
-     the Mitsuba knob (restricted), the power plant (a custom UNC license) and the horse chestnut
-     (Xfrog's royalty-free terms), unless their terms turn out to allow it; the Stanford scans
-     belong to 0.33.1.
+   - **Non-commercial or restricted, put back in at Jeffrey's request (2026-12-08; the gallery is
+     non-commercial):** Dabrovic Sponza and Sibenik Cathedral (CC BY-NC), the white oak
+     (CC BY-NC-SA), the Mitsuba knob (restricted), the power plant (a custom UNC license) and the
+     horse chestnut (Xfrog's royalty-free terms). Each render's license and credit are shown with
+     it in the gallery; the Stanford scans belong to 0.33.1.
    Each scene's materials are translated to Ray's (the OBJ's MTL files, with Ray's own glass,
    metals and lights where the scene calls for them). *M.*
 
