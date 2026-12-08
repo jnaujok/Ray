@@ -102,7 +102,9 @@ ctest --preset full             # every test
   `docs/gallery/README.md`. A copy is also published as the claude.ai artifact
   https://claude.ai/artifact/XScoVjKwNUscrc3fhGN35Z.
   After each build or release, also publish the gallery to https://naujok.com/jeff/ray/ with
-  `tools/publish_gallery_web.sh`: it copies `docs/gallery/index.html` and every image it uses onto
+  `tools/publish_gallery_web.sh`: it copies `docs/gallery/index.html`, the brag gallery
+  `docs/gallery/brag.html` (at https://naujok.com/jeff/ray/brag/; add new showpiece renders to it)
+  and every image they use onto
   the web volume of the `naujok-web` deployment on the Kubernetes cluster (Eratosthenes, cluster01,
   cluster02), not over SSH to naujok.com itself.
 - If a change is meant to alter rendered output, regenerate `tests/reference/renders.tar.gz`,

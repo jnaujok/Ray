@@ -137,7 +137,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   Fujichrome Velvia 50) and Ansel Adams's 8×10 (his Cooke Series XV at f/64 on Super-XX)
   (2026-alpha-0.29.9).
 
-  <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells in morning sun across Maroon Lake, bright yellow aspens and dark spruce on the slopes, a sunlit golden meadow in front, cumulus over the peaks, all mirrored in the still water" width="480">
+  <img src="docs/images/maroon/maroon_bells.jpg" alt="The snow-dusted Maroon Bells in golden sunrise light across Maroon Lake, bright yellow aspens and dark spruce on the slopes, a sunlit golden meadow in front, cumulus over the peaks, all mirrored in the still water" width="480">
 - **Implicit surfaces, blobs and fractals:** an `implicit` surface is where a formula in x, y and z
   is zero (`"x^2 + y^2 + z^2 - 1"`, a gyroid, a heart), written in a small built-in language with
   parameters, functions and exact gradients for its normals; a ray finds it by stepping and
@@ -316,7 +316,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   deflectors) by `tools/make_lm5_eagle.py`, its anodized panels bellied out, riveted and each a
   slightly different color through a texture atlas, each part dressed by a `materialMap`.
 - **Instancing:** an `instance` draws a named mesh again with its own `position`, `rotation` and
-  `scale`, and its own `materials` if it gives them, without copying its faces or its tree: a field
+  `scale` (one number, or one per axis), and its own `materials` if it gives them, without copying its faces or its tree: a field
   of a thousand rocks costs one rock. Meshes kept only to be copied go in the scene's `prototypes`,
   which are never drawn themselves. Each copy's textures move with it, and it shades, shadows and
   glows as a mesh standing there would.

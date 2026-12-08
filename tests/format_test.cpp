@@ -9608,6 +9608,74 @@ static void InstanceChecks( void )
     Check( oEdit.EditPart( "objects/0", "", "", "" ) == 0 && oEdit.GetObjectCount() == 1 &&
            dynamic_cast<CMesh *>( oEdit.GetObjectAt( 0 ) )->GetGeometry() == NULL, "a copy whose mesh is removed draws nothing" );
 
+        // A scale per axis (2026-alpha-0.29.9.1): the copy is hit where a mesh
+        // built from its vertices scaled along each axis is, its normals are
+        // the inverse transpose's, and it saves as [x, y, z].
+    {
+        CScene oStretched;
+
+        Check( oStretched.FromJson( Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                   ( std::string( "\"prototypes\": [ { \"type\": \"mesh\", \"name\": \"tet\", " ) + strTet + " } ], "
+                     "\"objects\": [ { \"type\": \"instance\", \"of\": \"tet\", \"scale\": [3, 0.5, 1.5], \"rotation\": [0, 30, 0], "
+                     "\"position\": [1, 0, 2] } ]" ).c_str() ) ) == 0, "an instance with a scale per axis loads" );
+
+        CInstance *pWide = dynamic_cast<CInstance *>( oStretched.GetObjectAt( 0 ) );
+        CMesh::SPlace oWide = CMesh::SPlace::Make( CVector( 3, 0.5, 1.5 ), CVector( 0, 30, 0 ), CVector( 1, 0, 2 ) );
+        std::vector<CVector> aoWide;
+        CMesh oWideHand;
+
+        for ( const CVector &oVertex : pTet->GetVertices() )
+            aoWide.push_back( oWide.Point( oVertex ) );
+        Check( pWide && oWideHand.SetGeometry( aoWide, anFaces, FALSE, TRUE ) == TRUE, "a mesh at the stretched copy's place builds" );
+
+        int  nWideHits = 0;
+        bool bWideSame = true;
+
+        for ( int nRay = 0; pWide && nRay < 400; nRay++ )
+        {
+            double  dA = nRay * 0.7, dB = nRay * 1.3;
+            CVector oFrom( 1 + 9 * cos( dA ) * cos( dB ), 9 * sin( dB ), 2 + 9 * sin( dA ) * cos( dB ) );
+            CVector oAim( 1 + 1.5 * sin( nRay * 2.1 ), 0.3 + 0.3 * cos( nRay * 1.7 ), 2 + 1.0 * sin( nRay * 0.9 ) );
+            CVector oDirection( oAim - oFrom );
+            CVector oUnit( oDirection * ( 1.0 / oDirection.Magnitude() ) );
+            CRay    oCopyRay = RayFrom( oFrom.GetX(), oFrom.GetY(), oFrom.GetZ(), oUnit.GetX(), oUnit.GetY(), oUnit.GetZ() );
+            CRay    oHandRay = oCopyRay;
+            CVector oCopyHit, oHandHit;
+            BOOL    bCopy = pWide->Intersect( oCopyRay, oCopyHit );
+            BOOL    bHand = oWideHand.Intersect( oHandRay, oHandHit );
+
+            if ( bCopy )
+                nWideHits++;
+            if ( bCopy != bHand || ( bCopy && ( ABS( oCopyRay.GetT() - oHandRay.GetT() ) > 1e-9 ||
+                                                ( oCopyHit - oHandHit ).Magnitude() > 1e-9 ) ) )
+                bWideSame = false;
+        }
+        Check( nWideHits > 100 && bWideSame, "a copy scaled per axis is hit where a mesh built there is" );
+
+            // The slanted face (0, 1, 3)'s normal: turned (a - b) x (c - b) of
+            // the placed corners, against Direction of the mesh's own normal.
+        CVector oA( oWide.Point( CVector( -1, 0, -1 ) ) ), oB( oWide.Point( CVector( 1, 0, -1 ) ) ), oC( oWide.Point( CVector( 0, 1.5, 0 ) ) );
+        CVector oU( oB - oA ), oV( oC - oA );
+        CVector oCross( oU.GetY() * oV.GetZ() - oU.GetZ() * oV.GetY(), oU.GetZ() * oV.GetX() - oU.GetX() * oV.GetZ(),
+                        oU.GetX() * oV.GetY() - oU.GetY() * oV.GetX() );
+        CVector oP( CVector( 2, 0, 0 ) ), oQ( CVector( 1, 1.5, 1 ) );
+        CVector oOwn( oP.GetY() * oQ.GetZ() - oP.GetZ() * oQ.GetY(), oP.GetZ() * oQ.GetX() - oP.GetX() * oQ.GetZ(),
+                      oP.GetX() * oQ.GetY() - oP.GetY() * oQ.GetX() );
+        CVector oTurned( oWide.Direction( oOwn * ( 1.0 / oOwn.Magnitude() ) ) );
+        CVector oExpect( oCross * ( 1.0 / oCross.Magnitude() ) );
+
+        Check( ( oTurned - oExpect ).Magnitude() < 1e-12, "a copy scaled per axis turns its normals by the inverse transpose" );
+
+        std::string strWide = oStretched.ToJson();
+        CScene      oWideAgain;
+
+        Check( strWide.find( "\"scale\": [3.0, 0.5, 1.5]" ) != std::string::npos && oWideAgain.FromJson( strWide ) == 0 &&
+               oWideAgain.ToJson() == strWide, "a scale per axis saves as [x, y, z] and reads back the same" );
+        ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                              "\"type\": \"instance\", \"of\": \"a\", \"scale\": [1, -1, 1]" ),
+                     BAD_FILE, "\"scale\" must be more than 0" );
+    }
+
     ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"rock\"" ),
                  BAD_FILE, "objects[0]: an instance's \"of\" names \"rock\", which is no mesh in the scene's objects or prototypes" );
     ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", "\"type\": \"instance\", \"of\": \"a\", \"scale\": 0" ),

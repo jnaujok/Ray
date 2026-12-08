@@ -118,7 +118,7 @@ dialog p { color: #e4e9f0; font-size: 13px; padding: 8px 2px; max-width: 96vw; }
   <header>
     <span class="eyebrow">Ray · distributed ray tracer · 1997 → 2026</span>
     <h1>Every release, rendered</h1>
-    <p>Ray was written in 1997 and rebuilt in 2026. Each release below shows what changed in the pictures it makes: the before and after images from its changelog, and the torture test, the one scene that holds every feature at once.</p>
+    <p>Ray was written in 1997 and rebuilt in 2026. Each release below shows what changed in the pictures it makes: the before and after images from its changelog, and the torture test, the one scene that holds every feature at once. The showpiece renders are in the <a href="brag.html">brag gallery</a>.</p>
   </header>
 
   <section class="loupe" aria-labelledby="loupe-h">
@@ -192,12 +192,20 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.9.1", date: "2026-12-08",
+    summary: "The Maroon Bells in golden sunrise light, centered on the peaks. The camera points between Maroon Peak and North Maroon Peak; the sun stands 13 degrees up just over the east ridge, its light gold and rose and the sky warmed, a photographer's golden hour more than the physics; one bounce of light fills the shade; and the forest varies: every tree its own height and width through the instance's new per-axis scale, tilted up to 3 degrees, one in seven young, planted out to 4.5 km.",
+    shots: [
+      { src: "../images/maroon/maroon_bells.jpg", wide: true, title: "Golden sunrise",
+        cap: "Through the pinhole, aimed at azimuth 235 degrees: the Bells lit gold and rose, some 125,000 varied trees, grass and shrubs, one bounce of light. 1800 x 1200 at 16 rays a pixel, about 18,600 CPU-seconds." },
+      { src: "../images/maroon/cameras.jpg", wide: true, title: "Fielder's and Adams's cameras at sunrise",
+        cap: "Left, the 4x5 kit like Fielder's (Plasmat 150 mm at f/32, Velvia 50); right, Adams's 8x10 (Cooke Series XV at f/64, Wratten 15, Super-XX, selenium-toned)." },
+    ] },
   { v: "2026-alpha-0.29.9", date: "2026-12-08",
     summary: "The Maroon Bells from Maroon Lake, built from real data in John Fielder's large-format manner (Fielder himself passed this classic view over for harder-to-reach places), and seen through two photographers' cameras: a 4x5 kit like Fielder's on a new Fujichrome Velvia 50, and Ansel Adams's 8x10 with his Cooke Series XV on Super-XX. New tools read USGS 3DEP elevation models and NAIP aerial imagery tile by tile, mesh the ground (1 m lidar near, 10 m far, curving with the Earth), texture it with the photograph's shadows lifted, grow trees, shrubs and grass by recursive branching for some 77,000 instances, and write a physically based HDR sky. No torture render: a sample scene.",
     shots: [
-      { src: "../images/maroon/maroon_bells.jpg", wide: true, title: "The Maroon Bells",
+      { src: "images/a0.29.9-maroon.jpg", wide: true, title: "The Maroon Bells",
         cap: "An early-October morning, the sun just clear of the east ridge: the snow-dusted Bells and the valley floor in sunlight, the aspens turned bright yellow and gold, a golden meadow in front, all mirrored in the lake. 1800 x 1200 at 16 rays a pixel, about 3,600 CPU-seconds." },
-      { src: "../images/maroon/cameras.jpg", wide: true, title: "Through Fielder's and Adams's cameras",
+      { src: "images/a0.29.9-cameras.jpg", wide: true, title: "Through Fielder's and Adams's cameras",
         cap: "Left, a 4x5 landscape kit like John Fielder's (his Linhof Technika's lenses are not recorded): the new Plasmat 150 mm at f/32 on Fujichrome Velvia 50. Right, Ansel Adams's 8x10 with his Cooke Series XV 312 mm at f/64 and the Wratten 15 (G) of Moonrise, Hernandez, on Kodak Super-XX at ASA 64, printed selenium-toned. Everything from the nearest grass to the peaks is sharp at those stops." },
       { src: "../images/maroon/trees.jpg", wide: true, title: "Grown trees",
         cap: "tools/make_tree.py's species, one seed each: oak, birch, aspen (a straight central leader, bare below, leaves at the tips), weeping willow, pine, Engelmann spruce, Colorado blue spruce (strict whorls, silvery-blue tips) and a shrub." },

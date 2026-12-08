@@ -43,17 +43,31 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.9.1 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.9.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.9.1/CHANGELOG.md)
+
+The Maroon Bells in golden sunrise light, centered on the peaks. The camera points between Maroon Peak and North Maroon Peak; the sun stands 13 degrees up just over the east ridge, its light gold and rose and the sky warmed, a photographer's golden hour more than the physics; one bounce of light fills the shade; and the forest varies: every tree its own height and width through the instance's new per-axis scale, tilted up to 3 degrees, one in seven young, planted out to 4.5 km.
+
+<img src="../images/maroon/maroon_bells.jpg" width="720" alt="Golden sunrise">
+
+**Golden sunrise.** Through the pinhole, aimed at azimuth 235 degrees: the Bells lit gold and rose, some 125,000 varied trees, grass and shrubs, one bounce of light. 1800 x 1200 at 16 rays a pixel, about 18,600 CPU-seconds.
+
+<img src="../images/maroon/cameras.jpg" width="720" alt="Fielder's and Adams's cameras at sunrise">
+
+**Fielder's and Adams's cameras at sunrise.** Left, the 4x5 kit like Fielder's (Plasmat 150 mm at f/32, Velvia 50); right, Adams's 8x10 (Cooke Series XV at f/64, Wratten 15, Super-XX, selenium-toned).
+
 ### alpha 0.29.9 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.9) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.9/CHANGELOG.md)
 
 The Maroon Bells from Maroon Lake, built from real data in John Fielder's large-format manner (Fielder himself passed this classic view over for harder-to-reach places), and seen through two photographers' cameras: a 4x5 kit like Fielder's on a new Fujichrome Velvia 50, and Ansel Adams's 8x10 with his Cooke Series XV on Super-XX. New tools read USGS 3DEP elevation models and NAIP aerial imagery tile by tile, mesh the ground (1 m lidar near, 10 m far, curving with the Earth), texture it with the photograph's shadows lifted, grow trees, shrubs and grass by recursive branching for some 77,000 instances, and write a physically based HDR sky. No torture render: a sample scene.
 
-<img src="../images/maroon/maroon_bells.jpg" width="720" alt="The Maroon Bells">
+<img src="images/a0.29.9-maroon.jpg" width="720" alt="The Maroon Bells">
 
 **The Maroon Bells.** An early-October morning, the sun just clear of the east ridge: the snow-dusted Bells and the valley floor in sunlight, the aspens turned bright yellow and gold, a golden meadow in front, all mirrored in the lake. 1800 x 1200 at 16 rays a pixel, about 3,600 CPU-seconds.
 
-<img src="../images/maroon/cameras.jpg" width="720" alt="Through Fielder's and Adams's cameras">
+<img src="images/a0.29.9-cameras.jpg" width="720" alt="Through Fielder's and Adams's cameras">
 
 **Through Fielder's and Adams's cameras.** Left, a 4x5 landscape kit like John Fielder's (his Linhof Technika's lenses are not recorded): the new Plasmat 150 mm at f/32 on Fujichrome Velvia 50. Right, Ansel Adams's 8x10 with his Cooke Series XV 312 mm at f/64 and the Wratten 15 (G) of Moonrise, Hernandez, on Kodak Super-XX at ASA 64, printed selenium-toned. Everything from the nearest grass to the peaks is sharp at those stops.
 

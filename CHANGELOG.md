@@ -10,6 +10,55 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.9.1] - 2026-12-08
+
+The Maroon Bells pictures centered on the peaks in golden sunrise light with one bounce of light,
+with forests of trees that differ in height and width out to 4.5 km, instances scaled per axis, and
+a brag gallery on Naujok.com (Jeffrey). No
+existing scene or reference render changes: a uniform scale places a copy bit for bit as before.
+
+### Added
+
+- `tools/make_sky_hdr.py --tint R G B` multiplies the sky's colors, to warm (or cool) it past the
+  model, and `--sky-elevation E` draws the sky as for a sun E° up, keeping the sun's disc where
+  `--sun` puts it and the true sky's brightness, so a sky can be as deep as a lower sun's.
+- An `instance`'s `scale` can be `[x, y, z]`, along the mesh's own axes before its rotation, as
+  well as one number; normals go by the inverse transpose (divided by the scale and made unit
+  length again). `format_test` checks a stretched copy against a mesh built where it is, its
+  normals, and that it saves and reads back.
+
+### Changed
+
+- `tools/make_maroon_bells.py` aims the camera at azimuth 235°, between Maroon Peak (233°) and
+  North Maroon Peak (238°), instead of 224° (the reference photograph's framing, which left the
+  Bells right of center). The pinhole, Fielder and Adams pictures in `docs/images/maroon/` are
+  rendered again (the pinhole in 18,641 CPU-seconds with bounce light; the Fielder and Adams
+  pictures follow when their renders finish).
+- `tools/make_maroon_bells.py` varies its trees more: each species' height range times a further
+  ±25%, one tree in seven a young one (35–65% of full height), and each 20% wider or slimmer
+  either way through the per-axis scale, and tilted up to 3° either way, as no tree grows quite
+  plumb. It also plants forest beyond 1.45 km, out to 4.5 km
+  within 40° of the view, from the 4 m far imagery (about 47,000 more trees; some 125,000 plants
+  in all).
+- The Maroon Bells scenes gather one bounce of light (`indirect`, the hemisphere method, 8 rays out
+  to 6 km): the sunlit slopes, snow and meadow light the shade, about a tenth brighter there and
+  warmed by the gold aspens, for about twice the render time.
+- The Maroon Bells' light is a golden sunrise instead of mid-morning: the sun 13° up at azimuth
+  92°, just over the east ridge where it dips (it was 33° up at azimuth 130°), so the valley is
+  still lit, with its light colored gold and rose (`[1, 0.56, 0.30]`; the sun's own color at 13° is
+  about `[1, 0.82, 0.53]`), the sky's light warmed by `make_sky_hdr.py`'s new `--tint R G B`
+  (`1 0.86 0.72`) and drawn as for a sun 4.5° up, and the haze's light dimmer and mauve
+  (`[0.42, 0.44, 0.56]`, was `[0.55, 0.65, 0.82]`), so the lit peaks stand out against a deeper
+  dawn sky with pink clouds. All of it is a photographer's golden hour more than the physics
+  (Jeffrey): a summer sun in October, since the sun stands there in early September.
+- The view cameras stand higher, for more of the Bells' reflection in the lake (Jeffrey): Adams's at
+  3.5 m, as from the platform on his car's roof, and Fielder's tripod at 2.25 m, instead of 1.7 m.
+- The Fielder picture is exposed a little longer, 1/15 s instead of 1/20 s, for a slightly brighter
+  slide (Jeffrey).
+- `tools/publish_gallery_web.sh` also publishes the brag gallery, `docs/gallery/brag.html` (Ray's
+  showpiece renders full width: the Maroon Bells and the 0.28.1 model showcases at 3840×2160), at
+  https://naujok.com/jeff/ray/brag/; the release gallery links to it.
+
 ## [2026-alpha-0.29.9] - 2026-12-08
 
 The Maroon Bells from Maroon Lake, built from real data: the classic view of Colorado's most
