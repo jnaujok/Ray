@@ -46,6 +46,14 @@
 *   named "glass"); "gap" (mm, default 1) is its distance behind the     *
 *   lens's rear element. A camera has at most one.                       *
 *                                                                        *
+*   A "polarizer" (linear or circular: they make the same picture) is a  *
+*   neutral gray of 0.38 to unpolarized light (filter factor 2.6) that   *
+*   passes polarized light by its "angle" (degrees, default 0: the       *
+*   transmission axis across the picture, turning counterclockwise) and  *
+*   "efficiency" (default 0.98): it darkens the sky 90 degrees from the  *
+*   sun and takes the glare off water and glass when turned across their *
+*   polarization (see Polarizer.h). A camera has at most one.            *
+*                                                                        *
 *   Two filters spread light over the image instead, once it is traced   *
 *   (by the master, so engines and threads agree):                       *
 *                                                                        *
@@ -86,7 +94,13 @@ namespace IASLib
 class CFilters
 {
     public:
-        enum EKind { KIND_COLOR = 0, KIND_STAR = 1, KIND_DIFFUSION = 2 };
+        enum EKind { KIND_COLOR = 0, KIND_STAR = 1, KIND_DIFFUSION = 2, KIND_POLARIZER = 3 };
+
+            // What a polarizer passes of unpolarized light (a filter factor of
+            // 2.6, about 1.4 stops), and how nearly it stops light polarized
+            // across its axis, by default.
+        static constexpr FLT    POLARIZER_TRANSMISSION = 0.38;
+        static constexpr FLT    POLARIZER_EFFICIENCY = 0.98;
 
         struct SFilter
         {
@@ -109,6 +123,8 @@ class CFilters
             FLT                 nThreshold = 1.0;
             FLT                 nAngle = 0.0;
             FLT                 nRadius = 0.03;
+                // A polarizer ("angle" is its transmission axis).
+            FLT                 nEfficiency = POLARIZER_EFFICIENCY;
         };
 
             // The built-in color filters, for the docs and the tests.
@@ -168,6 +184,9 @@ class CFilters
             /// The plate a rear filter puts behind the lens: FALSE if there
             /// is none.
         BOOL                    GetRearPlate( FLT &nThickness, FLT &nGap, std::string &strGlass ) const;
+            /// The polarizer, if there is one: its axis in degrees from the
+            /// picture's horizontal (counterclockwise) and its efficiency.
+        BOOL                    GetPolarizer( FLT &nAngle, FLT &nEfficiency ) const;
             /// Whether a star or diffusion filter needs the whole image.
         BOOL                    NeedsWholeImage( void ) const;
             /// Spreads the light of an image of linear colors (red, green and

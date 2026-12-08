@@ -352,6 +352,38 @@ lines and the image orthicon on 405 (`tube_*`), and the street through a CCD and
 tools/make_emulsion_scenes.py
 ```
 
+## `make_historic_showcases.py`
+
+Writes the polarizer test (2026-alpha-0.29.7), `scenes/polarizer_test.ray`: a mountain lake
+from a bank under a high sun through a polarizer turned upright, 240×160, its mountains a
+flat-shaded height field. `--gallery DIR` also writes into `DIR` the release's showcases, each
+made with the 0.29 cameras, lenses, filters and emulsions in the manner of a famous picture
+(`deep_focus`, `candlelight`, `moonrise`, `boulevard`, `tintype`, `helios`, `night_street`,
+`studio`, `studio_d` (a junkyard on the BBC's Studio D floor in 1963, through the Pye Mk III on
+405 lines), `control_room` (Brachacki's 1963 control room, laid out from Tony Farrell's measurements of the
+set, written only with `--console DIR`: its console is Vargr's model, below), and the lake on Kodachrome without and with the polarizer, `colorado` and
+`colorado_polarizer`), and the polarizer comparison (`polarizer_none`, `polarizer_0`,
+`polarizer_90`); `--size W` sets their width (default 960). Figures are plain mannequins, and
+mountains are height fields of ridged noise split into forest, rock and snow by height. It needs
+only Python 3:
+
+```sh
+tools/make_historic_showcases.py
+```
+
+## `assemble_vargr_console.py`
+
+Sets together the 1963 parts of Vargr's "Sixties Tardis Console"
+(https://www.thingiverse.com/thing:3025272, CC BY-NC) as OBJ files in Ray's frame, at full size
+(the model is made for 5.5-inch figures, 1:12.74), for the control room showcase. The model is
+not part of Ray and not in the repository: download its STL files yourself, and keep what you
+render with it non-commercial and credited to Vargr. It needs only Python 3:
+
+```sh
+tools/assemble_vargr_console.py DOWNLOADED_STL_DIR models/vargr/assembled
+tools/make_historic_showcases.py scenes --console models/vargr/assembled --gallery OUT_DIR
+```
+
 ## `publish_gallery_web.sh`
 
 Publishes the release gallery to https://naujok.com/jeff/ray/: copies `docs/gallery/index.html`

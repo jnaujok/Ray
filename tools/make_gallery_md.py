@@ -24,7 +24,7 @@ def js_array(text, name):
                 break
         i += 1
     src = text[start:i + 1]
-    src = re.sub(r'//[^\n]*', '', src)                       # comments
+    src = re.sub(r'(?<!:)//[^\n]*', '', src)                  # comments (not URLs)
     src = re.sub(r'([{,]\s*)([A-Za-z_]\w*)\s*:', r'\1"\2":', src)   # bare keys
     src = re.sub(r',(\s*[\]}])', r'\1', src)                 # trailing commas
     return json.loads(src)
@@ -63,7 +63,8 @@ def main():
             width = 720 if s.get('wide') else 360
             out.append('<img src="%s" width="%d" alt="%s">' % (s['src'], width, s['title']))
             out.append('')
-            out.append('**%s.** %s' % (s['title'], s['cap']))
+            link = ' [%s](%s)' % (s['link']['text'], s['link']['url']) if s.get('link') else ''
+            out.append('**%s.** %s%s' % (s['title'], s['cap'], link))
             out.append('')
     out += ['## Coming releases', '', '| Version | Plan | State |', '|---|---|---|']
     for p in planned:

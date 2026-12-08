@@ -166,6 +166,8 @@ FLT CFilters::ShapeTransmission( const SShape &oShape, FLT nNanometers )
 
 FLT CFilters::FilterTransmission( const SFilter &oFilter, FLT nNanometers )
 {
+    if ( oFilter.nKind == KIND_POLARIZER )
+        return POLARIZER_TRANSMISSION;
     if ( oFilter.nKind != KIND_COLOR )
         return 1.0;
     if ( oFilter.nShape >= 0 )
@@ -215,7 +217,7 @@ void CFilters::Prepare( void )
 
     for ( size_t nIndex = 0; nIndex < m_aoFilters.size(); nIndex++ )
     {
-        if ( m_aoFilters[ nIndex ].nKind == KIND_COLOR )
+        if ( m_aoFilters[ nIndex ].nKind == KIND_COLOR || m_aoFilters[ nIndex ].nKind == KIND_POLARIZER )
             bFilters = TRUE;
     }
 
@@ -332,11 +334,27 @@ BOOL CFilters::GetRearPlate( FLT &nThickness, FLT &nGap, std::string &strGlass )
     return FALSE;
 }
 
+BOOL CFilters::GetPolarizer( FLT &nAngle, FLT &nEfficiency ) const
+{
+    for ( size_t nIndex = 0; nIndex < m_aoFilters.size(); nIndex++ )
+    {
+        const SFilter &oFilter = m_aoFilters[ nIndex ];
+
+        if ( oFilter.nKind == KIND_POLARIZER )
+        {
+            nAngle = oFilter.nAngle;
+            nEfficiency = oFilter.nEfficiency;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
 BOOL CFilters::NeedsWholeImage( void ) const
 {
     for ( size_t nIndex = 0; nIndex < m_aoFilters.size(); nIndex++ )
     {
-        if ( m_aoFilters[ nIndex ].nKind != KIND_COLOR )
+        if ( m_aoFilters[ nIndex ].nKind == KIND_STAR || m_aoFilters[ nIndex ].nKind == KIND_DIFFUSION )
             return TRUE;
     }
     return FALSE;
@@ -481,6 +499,11 @@ std::string CFilters::Describe( void ) const
         strText += "  filter: " + oFilter.strName;
         if ( oFilter.nShape >= 0 )
             strText += std::string( " (" ) + s_aoShapes[ oFilter.nShape ].strNote + ")";
+        if ( oFilter.nKind == KIND_POLARIZER )
+        {
+            snprintf( achBuffer, sizeof( achBuffer ), " (axis %g degrees, efficiency %g)", (double)oFilter.nAngle, (double)oFilter.nEfficiency );
+            strText += achBuffer;
+        }
         if ( oFilter.bRear )
         {
             FLT         nThickness = 0.0, nGap = 0.0;
@@ -551,6 +574,12 @@ void CFilters::ToJson( IASLib::CObjectNode &oCamera ) const
                     RayJson::PutNumber( *pFilter, "gap", oFilter.nGap );
                 }
             }
+            else if ( oFilter.nKind == KIND_POLARIZER )
+            {
+                RayJson::PutNumber( *pFilter, "angle", oFilter.nAngle );
+                if ( oFilter.nEfficiency != POLARIZER_EFFICIENCY )
+                    RayJson::PutNumber( *pFilter, "efficiency", oFilter.nEfficiency );
+            }
             else if ( oFilter.nKind == KIND_STAR )
             {
                 pFilter->put( "points", (double)oFilter.nPoints );
@@ -604,7 +633,21 @@ BOOL CFilters::FromJson( const IASLib::CJsonNode &oCamera )
 
             const std::string &strName = oFilter.strName;
 
-            if ( strName == "star" )
+            if ( strName == "polarizer" )
+            {
+                static const char *const astrFields[] = { "filter", "angle", "efficiency", NULL };
+                FLT                      nAngle;
+                FLT                      nEfficiency;
+
+                oFilter.nKind = KIND_POLARIZER;
+                if ( oNew.GetPolarizer( nAngle, nEfficiency ) )
+                    return RayJson::Fail( "a camera takes only one polarizer" );
+                if ( ! RayJson::OnlyFields( *pNode, astrFields ) ||
+                     ! RayJson::GetNumber( *pNode, "angle", oFilter.nAngle, FALSE ) ||
+                     ! ReadPositive( *pNode, "efficiency", oFilter.nEfficiency, 0.0, 1.0 ) )
+                    return FALSE;
+            }
+            else if ( strName == "star" )
             {
                 static const char *const astrFields[] = { "filter", "points", "length", "strength", "threshold", "angle", NULL };
 
@@ -699,7 +742,7 @@ BOOL CFilters::FromJson( const IASLib::CJsonNode &oCamera )
                 }
                 else if ( oFilter.nShape < 0 )
                     return RayJson::Fail( "unknown filter \"" + strName +
-                                          "\" (a wratten-, schott- or nd- filter, nd, conversion, custom, star or diffusion)" );
+                                          "\" (a wratten-, schott- or nd- filter, nd, conversion, custom, polarizer, star or diffusion)" );
                 if ( strName != "nd" && pNode->get( "density" ) )
                     return RayJson::Fail( "only an nd filter takes a density" );
                 if ( strName != "conversion" && pNode->get( "mired" ) )

@@ -19,8 +19,10 @@
     // Height (mm) of the near-axis rays used to find the focus.
 #define PARAXIAL_HEIGHT     1e-3
 
-    // Rays across the rear element, each way, to measure the exposure.
+    // Rays across the rear element, each way, to find where light gets
+    // through, then across that part of it, to measure how much does.
 #define EXPOSURE_GRID       128
+#define EXPOSURE_FINE       128
 
     // The exit pupil is found for this many rings of the sensor, out to
     // PUPIL_REACH times its half width, by tracing a grid of PUPIL_GRID by
@@ -449,6 +451,70 @@ namespace
         {   -96.8924,   0.0000, 1.00000,  26.135, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
+        // Taylor Hobson Cooke Ortal 50 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in).
+    const CLens::SSurface s_aoCookeOrtal50mm[] =
+    {
+        {    38.3224,   4.0023, 1.61000,  16.993, FALSE, 53.30, CLens::GLASS_NONE },
+        {   197.5152,   0.2501, 1.00000,  16.568, FALSE,  0.00, CLens::GLASS_NONE },
+        {    20.0617,   7.5044, 1.61500,  13.411, FALSE, 56.10, CLens::GLASS_NONE },
+        {    51.7802,   2.2013, 1.61340,  10.690, FALSE, 36.90, CLens::GLASS_NONE },
+        {    12.8575,   5.5032, 1.00000,   8.758, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   5.5032, 1.00000,   8.187, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -15.5090,   2.2513, 1.64690,   8.239, FALSE, 33.70, CLens::GLASS_NONE },
+        {    25.0146,   7.8546, 1.64370,  11.516, FALSE, 48.30, CLens::GLASS_NONE },
+        {   -20.7621,   0.2501, 1.00000,  12.415, FALSE,  0.00, CLens::GLASS_NONE },
+        {    70.0409,   4.0524, 1.62340,  15.457, FALSE, 56.30, CLens::GLASS_NONE },
+        {   -50.5295,   0.0000, 1.00000,  15.495, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Taylor Hobson Cooke Ortal 75 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in).
+    const CLens::SSurface s_aoCookeOrtal75mm[] =
+    {
+        {    57.4835,   6.0035, 1.61000,  20.708, FALSE, 53.30, CLens::GLASS_NONE },
+        {   296.2729,   0.3752, 1.00000,  19.984, FALSE,  0.00, CLens::GLASS_NONE },
+        {    30.0926,  11.2566, 1.61500,  18.446, FALSE, 56.10, CLens::GLASS_NONE },
+        {    77.6703,   3.3019, 1.61340,  15.538, FALSE, 36.90, CLens::GLASS_NONE },
+        {    19.2863,   8.2548, 1.00000,  13.087, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,   8.2548, 1.00000,  12.280, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -23.2636,   3.3770, 1.64690,  12.178, FALSE, 33.70, CLens::GLASS_NONE },
+        {    37.5219,  11.7819, 1.64370,  14.219, FALSE, 48.30, CLens::GLASS_NONE },
+        {   -31.1432,   0.3752, 1.00000,  15.523, FALSE,  0.00, CLens::GLASS_NONE },
+        {   105.0613,   6.0785, 1.62340,  17.290, FALSE, 56.30, CLens::GLASS_NONE },
+        {   -75.7942,   0.0000, 1.00000,  17.639, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Taylor Hobson Cooke Ortal 127 mm f/2.8 (television, about 1955): the Speed Panchro design as a stand-in (stand-in).
+    const CLens::SSurface s_aoCookeOrtal127mm[] =
+    {
+        {    97.3388,  10.1659, 1.61000,  24.559, FALSE, 53.30, CLens::GLASS_NONE },
+        {   501.6887,   0.6354, 1.00000,  23.484, FALSE,  0.00, CLens::GLASS_NONE },
+        {    50.9567,  19.0611, 1.61500,  22.632, FALSE, 56.10, CLens::GLASS_NONE },
+        {   131.5217,   5.5913, 1.61340,  18.252, FALSE, 36.90, CLens::GLASS_NONE },
+        {    32.6581,  13.9782, 1.00000,  16.012, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,  13.9782, 1.00000,  14.853, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -39.3930,   5.7183, 1.64690,  14.352, FALSE, 33.70, CLens::GLASS_NONE },
+        {    63.5371,  19.9506, 1.64370,  15.793, FALSE, 48.30, CLens::GLASS_NONE },
+        {   -52.7358,   0.6354, 1.00000,  18.034, FALSE,  0.00, CLens::GLASS_NONE },
+        {   177.9038,  10.2930, 1.62340,  18.660, FALSE, 56.30, CLens::GLASS_NONE },
+        {  -128.3449,   0.0000, 1.00000,  19.210, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
+        // Taylor Hobson Cooke Ortal 203 mm f/4 (television, about 1955): the Speed Panchro design as a stand-in (stand-in).
+    const CLens::SSurface s_aoCookeOrtal203mm[] =
+    {
+        {   155.5888,  16.2495, 1.61000,  26.969, FALSE, 53.30, CLens::GLASS_NONE },
+        {   801.9119,   1.0156, 1.00000,  25.785, FALSE,  0.00, CLens::GLASS_NONE },
+        {    81.4505,  30.4678, 1.61500,  25.291, FALSE, 56.10, CLens::GLASS_NONE },
+        {   210.2277,   8.9372, 1.61340,  20.162, FALSE, 36.90, CLens::GLASS_NONE },
+        {    52.2015,  22.3430, 1.00000,  18.249, FALSE,  0.00, CLens::GLASS_NONE },
+        {     0.0000,  22.3430, 1.00000,  16.619, TRUE ,  0.00, CLens::GLASS_NONE },
+        {   -62.9667,   9.1403, 1.64690,  16.046, FALSE, 33.70, CLens::GLASS_NONE },
+        {   101.5593,  31.8896, 1.64370,  17.098, FALSE, 48.30, CLens::GLASS_NONE },
+        {   -84.2942,   1.0156, 1.00000,  19.912, FALSE,  0.00, CLens::GLASS_NONE },
+        {   284.3659,  16.4526, 1.62340,  20.055, FALSE, 56.30, CLens::GLASS_NONE },
+        {  -205.1497,   0.0000, 1.00000,  20.304, FALSE,  0.00, CLens::GLASS_NONE },
+    };
+
         // Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example).
     const CLens::SSurface s_aoNoctilux50mmF12[] =
     {
@@ -576,6 +642,14 @@ namespace
           s_aoGoerzArtar300mm, (int)( sizeof( s_aoGoerzArtar300mm ) / sizeof( s_aoGoerzArtar300mm[ 0 ] ) ) },
         { "zeiss-protar-200mm", "Zeiss Protar 200 mm f/7.2 (Rudolph, 1890): the first anastigmat, 4 elements, 2 groups (reconstruction)",
           s_aoZeissProtar200mm, (int)( sizeof( s_aoZeissProtar200mm ) / sizeof( s_aoZeissProtar200mm[ 0 ] ) ) },
+        { "cooke-ortal-50mm", "Taylor Hobson Cooke Ortal 50 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
+          s_aoCookeOrtal50mm, (int)( sizeof( s_aoCookeOrtal50mm ) / sizeof( s_aoCookeOrtal50mm[ 0 ] ) ) },
+        { "cooke-ortal-75mm", "Taylor Hobson Cooke Ortal 75 mm f/2 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
+          s_aoCookeOrtal75mm, (int)( sizeof( s_aoCookeOrtal75mm ) / sizeof( s_aoCookeOrtal75mm[ 0 ] ) ) },
+        { "cooke-ortal-127mm", "Taylor Hobson Cooke Ortal 127 mm f/2.8 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
+          s_aoCookeOrtal127mm, (int)( sizeof( s_aoCookeOrtal127mm ) / sizeof( s_aoCookeOrtal127mm[ 0 ] ) ) },
+        { "cooke-ortal-203mm", "Taylor Hobson Cooke Ortal 203 mm f/4 (television, about 1955): the Speed Panchro design as a stand-in (stand-in)",
+          s_aoCookeOrtal203mm, (int)( sizeof( s_aoCookeOrtal203mm ) / sizeof( s_aoCookeOrtal203mm[ 0 ] ) ) },
         { "noctilux-50mm-f1.2", "Leica Noctilux 50 mm f/1.2 (US 3,459,468, Marx and Sindel, 1966): 6 elements, 4 groups, 2 aspheric (patent example)",
           s_aoNoctilux50mmF12, (int)( sizeof( s_aoNoctilux50mmF12 ) / sizeof( s_aoNoctilux50mmF12[ 0 ] ) ) },
         { "noctilux-50mm-f0.95", "Leica Noctilux 50 mm f/0.95 (2008): 8 elements, 5 groups, 2 aspheric (reconstruction)",
@@ -1798,35 +1872,14 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         // Exposure: the share of rays from the sensor's center to the rear
         // element that get through.
     {
-        FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
-        int nTried = 0;
-        int nPassed = 0;
+        FLT nShare = PassShare( 0.0, 0.0, m_nSensorZ, CHANNEL_ALL );
 
-        for ( int nRow = 0; nRow < EXPOSURE_GRID; nRow++ )
-        {
-            for ( int nColumn = 0; nColumn < EXPOSURE_GRID; nColumn++ )
-            {
-                FLT nX = ( ( ( nColumn + 0.5 ) / EXPOSURE_GRID ) * 2.0 - 1.0 ) * nRear;
-                FLT nY = ( ( ( nRow + 0.5 ) / EXPOSURE_GRID ) * 2.0 - 1.0 ) * nRear;
-
-                if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
-                    continue;
-
-                FLT anOrigin[ 3 ] = { 0.0, 0.0, m_nSensorZ };
-                FLT anDirection[ 3 ] = { nX, nY, m_anVertexZ[ AimIndex() ] - m_nSensorZ };
-
-                Normalize( anDirection );
-                nTried++;
-                if ( Trace( anOrigin, anDirection, FALSE, m_nStopRadius ) )
-                    nPassed++;
-            }
-        }
-        if ( nPassed == 0 )
+        if ( nShare <= 0.0 )
         {
             strError = "no light reaches the center of the sensor";
             return FALSE;
         }
-        m_nExposure = (FLT)nTried / (FLT)nPassed;
+        m_nExposure = 1.0 / nShare;
     }
 
         // The exit pupil tables: kept if they are already for this setup,
@@ -2195,7 +2248,7 @@ std::string CLens::TablesKey( void ) const
     uint64_t                    nHash = 1469598103934665603ull;     // FNV-1a
     char                        achKey[ 32 ];
 
-    PutBigEndian( anBytes, 2.0 );       // the tables' layout and how they are worked out
+    PutBigEndian( anBytes, 3.0 );       // the tables' layout and how they are worked out
     PutBigEndian( anBytes, (double)PUPIL_RINGS );
     PutBigEndian( anBytes, (double)PUPIL_GRID );
     PutBigEndian( anBytes, (double)PUPIL_RADII );
@@ -2206,6 +2259,7 @@ std::string CLens::TablesKey( void ) const
         PutBigEndian( anBytes, (double)PUPIL_CELL_REACH );
     }
     PutBigEndian( anBytes, (double)EXPOSURE_GRID );
+    PutBigEndian( anBytes, (double)EXPOSURE_FINE );
     for ( size_t nIndex = 0; nIndex < m_aoSurfaces.size(); nIndex++ )
     {
         PutBigEndian( anBytes, (double)m_aoSurfaces[ nIndex ].nRadius );
@@ -2310,43 +2364,86 @@ void CLens::BuildTables( void )
 
 FLT CLens::FindPass( int nKnot, int nChannel ) const
 {
-    FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
     FLT nSensorX = ( (FLT)nKnot / PUPIL_RINGS ) * m_nPupilReach;
     FLT nSensorY = 0.0;
-    int nTried = 0;
 
     if ( m_bAnamorphic )
     {
         nSensorX = ( (FLT)( nKnot % ( PUPIL_CELLS + 1 ) ) / PUPIL_CELLS ) * m_nPupilReach;
         nSensorY = ( (FLT)( nKnot / ( PUPIL_CELLS + 1 ) ) / PUPIL_CELLS ) * m_nPupilReach;
     }
-    int nPassed = 0;
         // Curved film's place there (tilted film strays a little either
         // side, and takes the flat film's share).
     FLT nSensorZ = ( m_nFilmRadius != 0.0 ) ? m_nSensorZ - FilmSag( SQRT( ( nSensorX * nSensorX ) + ( nSensorY * nSensorY ) ) ) : m_nSensorZ;
 
-        // The same grid the exposure is measured on, so at the center this
-        // is exactly the share the exposure makes up for.
+        // Measured as the exposure is, so at the center this is exactly the
+        // share the exposure makes up for.
+    return PassShare( nSensorX, nSensorY, nSensorZ, nChannel );
+}
+
+FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) const
+{
+    FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
+    FLT nCell = ( 2.0 * nRear ) / EXPOSURE_GRID;
+    FLT nMinX = 1e300, nMaxX = -1e300, nMinY = 1e300, nMaxY = -1e300;
+    auto Passes = [ & ]( FLT nX, FLT nY ) -> BOOL
+    {
+        if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
+            return FALSE;
+
+        FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
+        FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
+
+        Normalize( anDirection );
+        return Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel );
+    };
+
+        // Where on the rear element light gets through, roughly: a coarse
+        // grid over all of it. Stopped down, only a few of its cells pass,
+        // too few to measure the share by (it would step from one ring of
+        // the sensor to the next, and show as rings in the picture).
     for ( int nRow = 0; nRow < EXPOSURE_GRID; nRow++ )
     {
         for ( int nColumn = 0; nColumn < EXPOSURE_GRID; nColumn++ )
         {
-            FLT nX = ( ( ( nColumn + 0.5 ) / EXPOSURE_GRID ) * 2.0 - 1.0 ) * nRear;
-            FLT nY = ( ( ( nRow + 0.5 ) / EXPOSURE_GRID ) * 2.0 - 1.0 ) * nRear;
+            FLT nX = ( ( nColumn + 0.5 ) * nCell ) - nRear;
+            FLT nY = ( ( nRow + 0.5 ) * nCell ) - nRear;
 
-            if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
-                continue;
+            if ( Passes( nX, nY ) )
+            {
+                nMinX = ( nX < nMinX ) ? nX : nMinX;
+                nMaxX = ( nX > nMaxX ) ? nX : nMaxX;
+                nMinY = ( nY < nMinY ) ? nY : nMinY;
+                nMaxY = ( nY > nMaxY ) ? nY : nMaxY;
+            }
+        }
+    }
+    if ( nMinX > nMaxX )
+        return 0.0;
 
-            FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
-            FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
+        // So a fine grid over that part, a cell wider all round, measures
+        // it: the share is the area that passes over the rear element's.
+    nMinX -= nCell;
+    nMaxX += nCell;
+    nMinY -= nCell;
+    nMaxY += nCell;
 
-            Normalize( anDirection );
-            nTried++;
-            if ( Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel ) )
+    FLT nWide = ( nMaxX - nMinX ) / EXPOSURE_FINE;
+    FLT nHigh = ( nMaxY - nMinY ) / EXPOSURE_FINE;
+    int nPassed = 0;
+
+    for ( int nRow = 0; nRow < EXPOSURE_FINE; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < EXPOSURE_FINE; nColumn++ )
+        {
+            if ( Passes( nMinX + ( ( nColumn + 0.5 ) * nWide ), nMinY + ( ( nRow + 0.5 ) * nHigh ) ) )
                 nPassed++;
         }
     }
-    return nTried ? (FLT)nPassed / (FLT)nTried : 0.0;
+
+    FLT nShare = ( nPassed * nWide * nHigh ) / ( PI * nRear * nRear );
+
+    return ( nShare > 1.0 ) ? 1.0 : nShare;
 }
 
 FLT CLens::FilmSag( FLT nRadius ) const

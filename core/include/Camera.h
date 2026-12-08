@@ -18,6 +18,7 @@
 #include "Bloom.h"
 #include "Denoise.h"
 #include "Filters.h"
+#include "Polarizer.h"
 #include "Lens.h"
 
 #include <memory>
@@ -105,6 +106,7 @@ class CCamera : public CObjects
             BOOL        bMirror;            // a direct positive, seen mirrored
             const char *strMedium;          // its film stock or camera tube (NULL: the film model's default stock)
             FLT         nShutter;           // its default exposure time, seconds (0: 1/250)
+            int         nLines;             // a camera tube's television standard, lines (0: the tube's default)
         };
         static const SBody *GetBodies( int &nCount );
 
@@ -204,6 +206,9 @@ class CCamera : public CObjects
             // The filters ("filters", "spectrum", "whiteBalance" and
             // "filterCompensation" in JSON; see Filters.h): none by default.
         const CFilters &GetFilters( void ) const { return m_oFilters; }
+            /// The polarizer's axis in the scene and its efficiency (see
+            /// Polarizer.h): FALSE if the camera has none.
+        BOOL        GetPolarizer( RayPolarizer::SState &oState ) const;
         void        SetClamp( FLT nClamp ) { m_nClamp = nClamp; }
             // Whether dispersion is traced wavelength by wavelength
             // ("dispersion": "spectral") rather than in red, green and blue.

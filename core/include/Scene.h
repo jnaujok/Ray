@@ -205,6 +205,9 @@ class CScene
             /// What a ray leaving the scene along oDirection sees: the
             /// environment, or the background color.
         CColor              Escaped( CVector &oDirection );
+            /// The share of the sky looking along oDirection that the
+            /// polarizer passes, over what it passes of unpolarized light.
+        FLT                 SkyPolarized( const RayPolarizer::SState &oPolarizer, const CVector &oDirection );
             /// The haze, or NULL if the air is clear.
         const CHaze        *GetHaze( void ) const { return m_pHaze.get(); }
             /// How much of a light's light reaches oPoint along oToLight (the

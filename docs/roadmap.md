@@ -198,7 +198,14 @@ adds cloth (asked for on 2026-12-07).
   the vidicon's 0.65 gamma and lag, the Plumbicon's comet tails) with interlaced 405, 525 or
   625-line scan, bandwidth blur and aperture correction; CCD and CMOS with Bayer filters and
   blooming. *L.*
-- **0.29.7: a polarizer, and showcases.** A polarizing filter (s and p Fresnel, a Rayleigh sky),
+- **0.29.7: a polarizer, and showcases** *(released 2026-12-07: a `polarizer` filter worked out
+  where light is polarized, in reflections off dielectrics (Fresnel's s and p) and in the clear
+  sky (Rayleigh, from the environment's `sun` or the first directional light); eleven showcases,
+  two through the BBC's 1963 Pye Mk III (`pye-mk3`, on 405 lines) and its Cooke Ortal turret,
+  added at Jeffrey's request; and a fix for the faint rings stopped-down lenses drew.
+  Light polarized and then reflected again, or seen through glass, is taken as unpolarized: a
+  full Stokes-vector tracer would need every material to carry polarization; see
+  `CHANGELOG.md`)*. A polarizing filter (s and p Fresnel, a Rayleigh sky),
   and showcase scenes in the manner of Kane's deep focus, Barry Lyndon's candlelight, an 8×10
   moonrise with a G filter, a Colorado 4×5 landscape, an 1840s daguerreotype, a tintype, a Helios
   swirl, an anamorphic night street, and a 1950s live studio set through an image orthicon. *M.*

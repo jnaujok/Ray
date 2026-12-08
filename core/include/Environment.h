@@ -23,6 +23,13 @@
 *               "srgb" decoded from the sRGB curve; an HDR's colors are  *
 *               linear and may be brighter than 1.                       *
 *                                                                        *
+*   For a polarizer on the camera (see Polarizer.h), the sky's light is  *
+*   polarized by the air, most of all 90 degrees from the sun, to at     *
+*   most "polarization" (0 to 1, default 0.75, a clear sky; lower for a  *
+*   hazy one). The sun is where "sun" points (a direction toward it) or, *
+*   without one, where the scene's first directional light comes from;   *
+*   with neither, the sky isn't polarized.                               *
+*                                                                        *
 *   Both take "intensity" (default 1), which scales the color, and       *
 *   "samples" (default 0). With samples, the environment also lights     *
 *   diffuse surfaces (image-based lighting). The light a surface would   *
@@ -84,6 +91,12 @@ class CEnvironment
         FLT                     m_nRotation;    // degrees about +y
         BOOL                    m_bSrgb;
         int                     m_nSamples;
+            // For a polarizer (Polarizer.h): the way to the sun ("sun"; if
+            // not given, the scene's first directional light), and the most
+            // its light is polarized ("polarization").
+        BOOL                    m_bSun;
+        CVector                 m_oSun;
+        FLT                     m_nPolarization;
         std::string             m_strFile;      // as the scene gave it
         std::string             m_strPath;      // where it was read from (empty: an archive or a scene copy)
         std::shared_ptr<const std::string> m_pFileData;
@@ -114,6 +127,10 @@ class CEnvironment
             /// environment has no samples.
         CColor                  IrradianceIn( const CVector &oNormal ) const;
         EType                   GetType( void ) const { return m_eType; }
+            /// The way to the sun, unit length, if the environment gives one.
+        BOOL                    GetSun( CVector &oSun ) const { if ( m_bSun ) oSun = m_oSun; return m_bSun; }
+            /// The most the sky's light is polarized (0 to 1).
+        FLT                     GetPolarization( void ) const { return m_nPolarization; }
 
             /// Where in the image a direction looks: u from 0 at the left edge
             /// to 1 at the right, v from 0 at the top to 1 at the bottom.

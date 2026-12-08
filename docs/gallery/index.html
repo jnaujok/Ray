@@ -192,6 +192,37 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.7", date: "2026-12-07",
+    summary: "A polarizer, historic showcases, the BBC's 1963 studio camera, and the end of the rings stopped-down lenses drew. The polarizer filter is worked out where light is polarized: in reflections off water, glass and lacquer (Fresnel's s and p) and in the clear sky (Rayleigh, strongest 90° from the sun), so turned the right way it takes the glare off water and darkens the sky. Eleven showcases use the 0.29 cameras, lenses, filters and emulsions in the manner of famous pictures, two of them sets on the floor of Lime Grove's Studio D in 1963, through the new Pye Mk III body (an image orthicon on 405 lines) and its turret of Cooke Ortals. Traced lenses stopped down no longer lay faint rings over smooth surfaces. No torture render: sample scenes.",
+    shots: [
+      { src: "../images/historic/polarizer.jpg", wide: true, title: "The polarizer",
+        cap: "A mountain lake under a high sun through no filter, a polarizer across the picture and one upright: upright, the sky ahead darkens and the glare goes off the water." },
+      { src: "../images/historic/showcase-colorado.jpg", wide: true, title: "Colorado on Kodachrome",
+        cap: "The lake on a 4 x 5 view camera at f/22 on Kodachrome 25, without and with the polarizer." },
+      { src: "../images/historic/showcase-studio-d.jpg", title: "Studio D, 1963: a junkyard",
+        cap: "A police box among the junk on a studio floor at night, through the Pye Mk III's Cooke Ortal 50 mm and image orthicon on 405 lines." },
+      { src: "images/a0.29.7-control-room-vargr.jpg", title: "Studio D, 1963: a control room",
+        cap: "Brachacki's 1963 control room laid out from Tony Farrell's measurements of the set (125 in walls with 25 in backlit roundels, the fault locator, perspex screens, the lighting column, the 140 in floor plates), around Vargr's model of the console, dimensioned from the original drawings (its six 1963 panels, top, base and time rotor at full size), shot from beyond the missing fourth wall by the Pye Mk III. The console model is \u201cSixties Tardis Console\u201d by Vargr, licensed CC BY-NC; it is not part of Ray, and this picture is shared under the same non-commercial terms.",
+        link: { url: "https://www.thingiverse.com/thing:3025272", text: "Vargr's console on Thingiverse" } },
+      { src: "../images/historic/showcase-deep-focus.jpg", title: "Deep focus",
+        cap: "Near and far all sharp: a Mitchell BNC with the Summicron 35 mm at f/16 on Super-XX." },
+      { src: "../images/historic/showcase-candlelight.jpg", title: "Candlelight",
+        cap: "Lit by candles through the Barry Lyndon Planar 50 mm f/0.7 wide open: focus a few centimeters deep." },
+      { src: "../images/historic/showcase-moonrise.jpg", title: "Moonrise",
+        cap: "A village and graveyard under the mountains on an 8 x 10 at f/32 through a G filter on Super-XX." },
+      { src: "../images/historic/showcase-boulevard.jpg", title: "An 1840s boulevard",
+        cap: "Fifteen minutes on the Giroux camera's daguerreotype plate, mirrored." },
+      { src: "../images/historic/showcase-tintype.jpg", title: "A tintype",
+        cap: "A seated sitter through the Petzval portrait lens on a tintype." },
+      { src: "../images/historic/showcase-helios.jpg", title: "The Helios swirl",
+        cap: "Glints behind a figure blurred into swirling discs by the Helios 44-2 at f/2." },
+      { src: "../images/historic/showcase-night-street.jpg", wide: true, title: "An anamorphic night street",
+        cap: "Sodium lamps and neon on a wet street through the Speed Panchro behind the 2x anamorphic." },
+      { src: "../images/historic/showcase-studio.jpg", title: "A 1950s news set",
+        cap: "An anchor at a desk through the image-orthicon studio camera on 525 lines." },
+      { src: "../images/changelog/lens-pass-reseau_test.png", wide: true, title: "No more rings",
+        cap: "render_reseau before and after the fix, and their difference times 20: the rings stopped-down lenses drew." },
+    ] },
   { v: "2026-alpha-0.29.6", date: "2026-12-07",
     summary: "Emulsions, camera tubes and digital sensors. Film stocks are exposed through their emulsions' spectral sensitivities, from the daguerreotype's iodized silver (violet and blue only) through wet collodion, the dry plate, orthochromatic and panchromatic film to Kodachrome; prints can be toned, development pushes or pulls the contrast, and long exposures lose speed. New color models show the picture as a 1950s television camera tube did, scanned in lines, and as a CCD or CMOS sensor behind a Bayer filter. The Giroux camera now takes a daguerreotype plate, so its picture is monochrome. No torture render: sample scenes and the sensitivity curves.",
     shots: [
@@ -684,7 +715,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.7–0.29.8", what: "The polarizer and historic showcase scenes; then a spring-grid cloth object (0.29.8)", state: "Planned" },
+  { v: "0.29.8", what: "A spring-grid cloth object", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
@@ -719,7 +750,9 @@ for (const r of RELEASES) {
     for (const s of r.shots) {
       const img = el("img", { src: s.src, alt: `${s.title}: ${s.cap}`, loading: "lazy" });
       img.addEventListener("click", () => openZoom(s.src, `${s.title}. ${s.cap}`));
-      grid.append(el("figure", { className: s.wide ? "wide" : "" }, [img, el("figcaption", {}, [el("b", { textContent: s.title + ". " }), s.cap])]));
+      const cap = [el("b", { textContent: s.title + ". " }), s.cap];
+      if (s.link) cap.push(" ", el("a", { href: s.link.url, textContent: s.link.text }));
+      grid.append(el("figure", { className: s.wide ? "wide" : "" }, [img, el("figcaption", {}, cap)]));
     }
     body.append(grid);
   } else if (r.none) {

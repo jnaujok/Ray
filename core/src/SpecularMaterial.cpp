@@ -2,6 +2,7 @@
 
 #include "Vector.h"
 #include "SpecularMaterial.h"
+#include "Polarizer.h"
 #include "SceneJson.h"
 
 
@@ -190,6 +191,17 @@ CColor CSpecularMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor 
         }
 
         nRs = ( nF * nD * nG ) / nDenom;
+
+            // Seen through a polarizer, the highlight is polarized across the
+            // plane through the eye and the half vector (Polarizer.h).
+        const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+
+        if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
+        {
+            CVector oSeen( oView * -1.0 );
+
+            nRs *= RayPolarizer::Reflection( *pPolarizer, oSeen, oH, nVDotH, nIOR );
+        }
 
         oLt = oLt * ( nNDotL * nRs );
 

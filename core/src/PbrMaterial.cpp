@@ -8,6 +8,7 @@
     #include "Globals.h"
 
 #include "PbrMaterial.h"
+#include "Polarizer.h"
 #include "Scene.h"
 #include "SceneJson.h"
 #include "Sampling.h"
@@ -143,6 +144,18 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIn
     oReflect.SetT( 1e100 );
     oReflect.SetDepth( oViewIncident.GetDepth() );
     oScene.TraceRay( oReflect, oReflected, pIntersect, CRayCounts::REFLECTION );
+
+        // Through a polarizer, the dielectric's share of the reflection is
+        // polarized (Polarizer.h); the metal's isn't.
+    const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+
+    if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH && nMetallic < 1.0 )
+    {
+        FLT nShare = RayPolarizer::Reflection( *pPolarizer, oView, oMicro, nCos, nIOR );
+
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            anF[ nChannel ] += nDielectric * ( 1.0 - nMetallic ) * ( nShare - 1.0 );
+    }
     return CColor( oReflected.GetR() * anF[ 0 ], oReflected.GetG() * anF[ 1 ], oReflected.GetB() * anF[ 2 ] );
 }
 
@@ -189,10 +202,18 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLig
     FLT anBase[ 3 ] = { oColor.GetR(), oColor.GetG(), oColor.GetB() };
     FLT anLight[ 3 ] = { oLt.GetR(), oLt.GetG(), oLt.GetB() };
     FLT anOut[ 3 ];
+    FLT nPolarized = 1.0;
+    const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
 
+    if ( pPolarizer && nSpecular > 0.0 && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
+    {
+        CVector oSeen( oView * -1.0 );
+
+        nPolarized = RayPolarizer::Reflection( *pPolarizer, oSeen, oHalf, nVDotH, nIOR );
+    }
     for ( int nChannel = 0; nChannel < 3; nChannel++ )
     {
-        FLT nF = ( nDielectric * ( 1.0 - nMetallic ) ) + ( Schlick( anBase[ nChannel ], nVDotH ) * nMetallic );
+        FLT nF = ( nDielectric * ( 1.0 - nMetallic ) * nPolarized ) + ( Schlick( anBase[ nChannel ], nVDotH ) * nMetallic );
 
         anOut[ nChannel ] = anLight[ nChannel ] * ( ( anBase[ nChannel ] * nDiffuse ) + ( nF * nSpecular ) );
     }

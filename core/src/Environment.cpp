@@ -27,7 +27,10 @@ m_nExponent( 0.5 ),
 m_nIntensity( 1.0 ),
 m_nRotation( 0.0 ),
 m_bSrgb( FALSE ),
-m_nSamples( 0 )
+m_nSamples( 0 ),
+m_bSun( FALSE ),
+m_oSun( 0.0, 1.0, 0.0 ),
+m_nPolarization( 0.75 )
 {
 }
 
@@ -517,12 +520,16 @@ void CEnvironment::ToJson( IASLib::CObjectNode &oNode ) const
     }
     RayJson::PutNumber( oNode, "intensity", m_nIntensity );
     oNode.put( "samples", m_nSamples );
+    if ( m_bSun )
+        RayJson::PutVector( oNode, "sun", m_oSun );
+    if ( m_nPolarization != 0.75 )
+        RayJson::PutNumber( oNode, "polarization", m_nPolarization );
 }
 
 BOOL CEnvironment::FromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrSky[] = { "zenith", "horizon", "ground", "exponent", "intensity", "samples", NULL };
-    static const char *const astrImage[] = { "file", "data", "rotation", "srgb", "intensity", "samples", NULL };
+    static const char *const astrSky[] = { "zenith", "horizon", "ground", "exponent", "intensity", "samples", "sun", "polarization", NULL };
+    static const char *const astrImage[] = { "file", "data", "rotation", "srgb", "intensity", "samples", "sun", "polarization", NULL };
     std::string strType;
 
     if ( ! oNode.isObject() )
@@ -542,6 +549,19 @@ BOOL CEnvironment::FromJson( const IASLib::CJsonNode &oNode )
         return FALSE;
     if ( ! ( m_nIntensity >= 0.0 ) )
         return RayJson::Fail( "intensity must be 0 or more" );
+    if ( ! RayJson::GetNumber( oNode, "polarization", m_nPolarization, FALSE ) )
+        return FALSE;
+    if ( ! ( m_nPolarization >= 0.0 && m_nPolarization <= 1.0 ) )
+        return RayJson::Fail( "polarization must be from 0 to 1" );
+    m_bSun = oNode.get( "sun" ) ? TRUE : FALSE;
+    if ( m_bSun )
+    {
+        if ( ! RayJson::GetVector( oNode, "sun", m_oSun, TRUE ) )
+            return FALSE;
+        if ( ! ( m_oSun.Magnitude() > 0.0 ) )
+            return RayJson::Fail( "sun must be a direction, not 0" );
+        m_oSun.Normalize();
+    }
 
     if ( m_eType == TYPE_SKY )
     {

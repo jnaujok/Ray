@@ -296,6 +296,10 @@ namespace
         { "image-orthicon", "Studio television camera with a 3-inch image orthicon (1950s): the 32 mm wide raster on its "
           "photocathode, with the Cooke Speed Panchro 50 mm",
           "speed-panchro-50mm", 32.0, 5.6, FALSE, 0.0, FALSE, "image-orthicon", 0.0 },
+        { "pye-mk3", "Pye Mk III studio camera (1955), the BBC's at Lime Grove, where Studio D made Doctor Who's first "
+          "episode in 1963: a 3-inch image orthicon on the BBC's 405 lines, its 32 mm wide raster behind a four-lens turret "
+          "of Taylor Hobson Cooke Ortals (50, 75, 127 and 203 mm), the 50 mm in place",
+          "cooke-ortal-50mm", 32.0, 5.6, FALSE, 0.0, FALSE, "image-orthicon", 0.0, 405 },
     };
 }
 
@@ -373,6 +377,31 @@ void CCamera::CalcRotate( void )
                 m_pColorModel->SetWorkingStop( m_pLens->GetWorkingStop() );
         }
     }
+}
+
+BOOL CCamera::GetPolarizer( RayPolarizer::SState &oState ) const
+{
+    FLT nAngle;
+    FLT nEfficiency;
+
+    if ( ! m_oFilters.GetPolarizer( nAngle, nEfficiency ) )
+        return FALSE;
+
+        // Across the picture at 0 degrees, turning counterclockwise as the
+        // picture is seen (a direct positive's picture is mirrored).
+    FLT     nTurn = nAngle * PI / 180.0;
+    CVector oRight( m_oRight );
+    CVector oTop( m_oTop );
+
+    if ( m_bMirror )
+        oRight = oRight * -1.0;
+    CVector oAcross( oRight * (FLT)cos( (double)nTurn ) );
+    CVector oUpward( oTop * (FLT)sin( (double)nTurn ) );
+
+    oState.oAxis = oAcross + oUpward;
+    oState.oAxis.Normalize();
+    oState.nEfficiency = nEfficiency;
+    return TRUE;
 }
 
 CVector CCamera::RayDirection( FLT nScreenX, FLT nScreenY, FLT nAspect )
@@ -589,6 +618,8 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
             CTubeColorModel *pTube = new CTubeColorModel( oTube );
 
             pTube->SetExposure( pBody->nShutter, pBody->nFStop );
+            if ( pBody->nLines > 0 )
+                pTube->SetLines( pBody->nLines );
             SetColorModel( pTube );
         }
         else

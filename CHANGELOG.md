@@ -10,6 +10,170 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.7] - 2026-12-07
+
+A polarizer, historic showcases, the BBC's 1963 studio camera, and the end of the rings that
+stopped-down lenses drew. The `polarizer` filter is worked out where light is polarized: in
+reflections off water, glass, lacquer and the dielectric share of other materials (the Fresnel
+equations' s and p), and in the clear sky, polarized by the air most strongly 90° from the sun.
+Turned the right way it takes the glare off water and darkens the sky. Eleven showcase scenes use
+the 0.29 cameras, lenses, filters and emulsions in the manner of famous pictures, two of them
+sets on the floor of Lime Grove's Studio D, where the BBC made Doctor Who's first episode in 1963
+(a junkyard with a police box, and a time machine's control room of roundels around Vargr's model
+of the hexagonal console), through the new `pye-mk3` body (a 3-inch image orthicon on 405 lines) and its turret of
+Taylor Hobson Cooke Ortals. Traced lenses stopped down to about f/11 and smaller no longer lay
+faint concentric rings over smooth surfaces, so the reference renders of every traced-lens test
+change a little. As for every 0.29.x release, there is no full-size torture render.
+
+![The polarizer](docs/images/historic/polarizer.jpg)
+
+A mountain lake from its bank under a high sun, through no filter and through a polarizer turned
+across the picture and upright (480×320 each, 16 rays a pixel, about 26 CPU-seconds each).
+Turned upright, the polarizer passes least of the sky ahead, 90° from the sun, and of the glare
+off the water, polarized across it, so the sky darkens and the lake shows its own color; turned
+across, it passes more of both than an unpolarized filter's 38% and the sky pales.
+
+![Colorado on Kodachrome, without and with the polarizer](docs/images/historic/showcase-colorado.jpg)
+
+The lake on a 4 × 5 view camera with the Protar at f/22, on Kodachrome 25: without the polarizer,
+and with it turned upright (960×768 each, 25 rays a pixel, about 650 CPU-seconds each).
+
+![Studio D, 1963: a junkyard](docs/images/historic/showcase-studio-d.jpg)
+
+A junkyard built on a studio floor at night, a police box under its lamp among crates, a
+cartwheel and drums, mist on the floor, lit hard from the grid: through the new `pye-mk3`, its
+Cooke Ortal 50 mm at f/5.6 and its image orthicon on the BBC's 405 lines (960×720, 25 rays a
+pixel, about 530 CPU-seconds).
+
+![Studio D, 1963: a control room](docs/gallery/images/a0.29.7-control-room-vargr.jpg)
+
+The time machine's control room as Peter Brachacki designed it in 1963, laid out from Tony
+Farrell's measurements of the set ([TARDIS Builders, 2013](https://tardisbuilders.com/index.php?threads/the-original-tardis-interior-blue-prints.4825/)):
+pale green walls 125 in tall with 25 in roundels cut through them and lit from behind, the main
+doors' wall 161 in wide and the others 148 in, a photo blow-up of roundels, the fault locator's
+computer banks, perspex screens 48 in wide, a lighting column, and the hexagonal console on its
+140 in metal floor plate beside a beige hexagon, shot from beyond the missing fourth wall by the
+same camera (960×720, 25 rays a pixel, about 720 CPU-seconds). The console is
+[“Sixties Tardis Console” by Vargr](https://www.thingiverse.com/thing:3025272), dimensioned from
+the original drawings, licensed CC BY-NC and used with permission: it is not part of Ray, and
+this picture carries its non-commercial terms. `tools/assemble_vargr_console.py` sets its 1963
+parts together at full size from the files you download.
+
+![Deep focus](docs/images/historic/showcase-deep-focus.jpg)
+
+Deep focus in the manner of 1941: a figure close by the camera and two far back in a doorway,
+all sharp, through a Mitchell BNC with the Summicron 35 mm at f/16 on Super-XX (960×698, 36 rays
+a pixel, about 1,510 CPU-seconds).
+
+![Candlelight](docs/images/historic/showcase-candlelight.jpg)
+
+Candlelight in the manner of 1975: two figures at a table lit only by candles, through the
+*Barry Lyndon* BNC's Planar 50 mm f/0.7 wide open and focused on the far figure, its depth of
+field a few centimeters and its image circle, without the Kollmorgen adapter, short of the
+frame's corners (960×698, 100 rays a pixel, about 7,800 CPU-seconds).
+
+![Moonrise](docs/images/historic/showcase-moonrise.jpg)
+
+A moonrise over a village and its graveyard below the mountains, on an 8 × 10 view camera with
+the Cooke Series XV at f/32 through a Wratten 15 (G) filter on Super-XX, the sky darkened
+(960×768, 25 rays a pixel, about 335 CPU-seconds).
+
+![An 1840s boulevard](docs/images/historic/showcase-boulevard.jpg)
+
+A boulevard of trees and tall houses on the Giroux camera's daguerreotype plate, exposed 15
+minutes, mirrored as the plate shows it (960×720, 25 rays a pixel, about 310 CPU-seconds).
+
+![A tintype portrait](docs/images/historic/showcase-tintype.jpg)
+
+A seated sitter under a skylight, through the Petzval portrait lens on a tintype (960×1200, 64
+rays a pixel, about 5,215 CPU-seconds).
+
+![The Helios swirl](docs/images/historic/showcase-helios.jpg)
+
+A figure before rows of glints through a Leica M3 with the Helios 44-2 at f/2: the glints blur
+into discs that swirl round the middle (960×640, 100 rays a pixel, about 2,125 CPU-seconds).
+
+![An anamorphic night street](docs/images/historic/showcase-night-street.jpg)
+
+A wet street at night under sodium lamps and neon, through the Speed Panchro behind the 2×
+anamorphic, 2.39:1 (960×402, 64 rays a pixel, about 9,660 CPU-seconds).
+
+![A 1950s news set](docs/images/historic/showcase-studio.jpg)
+
+An anchor at a desk before a map and a clock, through the image-orthicon studio camera on 525
+lines (960×720, 25 rays a pixel, about 1,085 CPU-seconds).
+
+![Before and after: the rings stopped-down lenses drew](docs/images/changelog/lens-pass-rings.png)
+
+The double Gauss at f/22 looking at an even gray background, its contrast stretched 25 times:
+before, the share of light reaching each point of the film stepped from ring to ring of the
+sensor; after, it falls smoothly (the steps left are single levels of the 8-bit image).
+
+![Before and after: reseau_test](docs/images/changelog/lens-pass-reseau_test.png)
+
+`render_reseau`, the most changed of the 19 traced-lens references (at most 6 levels of 255),
+with the difference multiplied by 20: the rings that the fix takes away.
+
+![Before and after: as11_40_5927_test](docs/images/changelog/lens-pass-as11_40_5927_test.png)
+
+`render_as11_40_5927`, the Hasselblad Data Camera's 60 mm Biogon on the Moon.
+
+### Added
+
+- **The `polarizer` filter** (`{ "type": "polarizer", "angle": 0, "efficiency": 0.98 }`): its
+  axis across the picture at angle 0, turning counterclockwise in degrees. It passes 38% of
+  unpolarized light (a filter factor of 2.6, made up for like any filter's), and light polarized
+  by a degree P at an angle ψ to its axis by 1 + k·P·cos 2ψ, k its efficiency. Worked out for
+  the camera's own rays (`core/src/Polarizer.cpp`): reflections off a layered material's coat,
+  the dielectric share of a PBR material's reflection and highlight, and a specular material's
+  highlight, polarized by the Fresnel equations (P = (Rs − Rp)/(Rs + Rp), across the plane of
+  incidence); and the sky, by Rayleigh's law (P = Pmax·sin²γ/(1 + cos²γ), γ the angle from the
+  sun). Light polarized and then reflected or refracted again, or seen through glass, is taken as
+  unpolarized: following it would need every material to carry a Stokes vector.
+- **The environment's `sun` and `polarization`**: the sun's direction for the sky's polarization
+  (else the first directional light's), and the clear sky's greatest degree of polarization
+  (0.75).
+- **The `pye-mk3` camera body**: the Pye Mk III studio camera (1955), the BBC's at Lime Grove,
+  with a 3-inch image orthicon on the BBC's 405 lines behind the Cooke Ortal 50 mm. A body can now
+  bring its tube's line standard.
+- **The Cooke Ortals** (`cooke-ortal-50mm`, `-75mm`, `-127mm`, `-203mm`: 50 mm and 75 mm f/2,
+  127 mm f/2.8, 203 mm f/4), Taylor Hobson's television primes on the Pye Mk III's four-lens
+  turret. No Ortal prescription is published: the Speed Panchro's patent example, Taylor
+  Hobson's own double Gauss, stands in, scaled to each focal length and stopped to each Ortal's
+  speed (`tools/historic_lenses.py`).
+- **The showcases** (`tools/make_historic_showcases.py --gallery DIR`): deep focus, candlelight,
+  moonrise, an 1840s boulevard, a tintype, the Helios swirl, an anamorphic night street, a 1950s
+  news set, Studio D's junkyard and control room in 1963 (the control room only with
+  `--console DIR`, from `tools/assemble_vargr_console.py`), and the Colorado lake with and without the polarizer, with plain
+  mannequin figures and mountains made as height fields of ridged noise.
+- **The polarizer test** (`polarizer_test.ray`, written by the same script): `render_polarizer`,
+  `network_polarizer` and `roundtrip_polarizer`, a reference render and a README preview, and
+  unit tests of the Fresnel reflectances, Brewster's angle, total internal reflection, the sky's
+  degree, the filter's factor, axis and saving, the new fields' errors, the Pye Mk III and the
+  Ortals.
+
+### Changed
+
+- **`tools/assemble_vargr_console.py`**: sets the 1963 parts of Vargr's console model (downloaded
+  separately; CC BY-NC, not in the repository) together at full size as OBJ files for the
+  control room showcase.
+- The release gallery's captions can carry a link (`link` in a shot), and
+  `tools/make_gallery_md.py` keeps URLs when it strips comments. The gallery's extra control
+  room picture uses it to credit Vargr's model of the 1963 console (CC BY-NC, used with
+  permission for the gallery only; the model is not in the repository).
+
+### Fixed
+
+- **Rings in stopped-down lenses** (`CLens`): the share of light that gets through the lens to
+  each ring of the film, and the exposure that makes up for it at the center, were counted on a
+  fixed 128 × 128 grid over the rear element. Stopped down, only a handful of its points got
+  through, so the share stepped from ring to ring and drew faint concentric rings on smooth
+  surfaces. It is now found on that grid and measured on a fine one over where light gets
+  through. The reference renders of the 19 traced-lens tests change by a level or a few (most by
+  under one on average), their README previews are regenerated, and the lens tables stored in
+  `lens_test.ray`, `chromatic_test.ray` and `torture_test.ray` are worked out again (their key
+  changes, so older stored tables are recomputed when a scene loads).
+
 ## [2026-alpha-0.29.6] - 2026-12-07
 
 Emulsions, camera tubes and digital sensors. Film stocks are now exposed through their emulsions'

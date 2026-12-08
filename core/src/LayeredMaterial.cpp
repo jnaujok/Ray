@@ -8,6 +8,7 @@
     #include "Globals.h"
 
 #include "LayeredMaterial.h"
+#include "Polarizer.h"
 #include "Scene.h"
 #include "SceneJson.h"
 #include "Sampling.h"
@@ -437,6 +438,10 @@ CColor CLayeredMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector 
     oScene.TraceRay( oReflect, oReflected, pIntersect, CRayCounts::REFLECTION );
 
     CColor oCoat( oReflected.GetR() * anMicro[ 0 ], oReflected.GetG() * anMicro[ 1 ], oReflected.GetB() * anMicro[ 2 ] );
+    const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+
+    if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
+        oCoat = oCoat * RayPolarizer::Reflection( *pPolarizer, oView, oMicro, nCosMicro, m_bCoat ? oAt.nCoatIOR : oAt.nFilmIOR );
 
     return oReturn + oCoat;
 }
@@ -540,6 +545,18 @@ CColor CLayeredMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &
         FLT    anHalf[ 3 ];
 
         TopReflectance( oAt, oView.Dot( oHalf ), anHalf );
+
+            // Seen through a polarizer: the light the facet reflects to the
+            // eye is polarized across the plane through the eye and the
+            // half vector.
+        const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+
+        if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
+        {
+            CVector oSeen( oView * -1.0 );
+
+            nSpecular *= RayPolarizer::Reflection( *pPolarizer, oSeen, oHalf, oView.Dot( oHalf ), m_bCoat ? oAt.nCoatIOR : oAt.nFilmIOR );
+        }
         oReturn = oReturn + CColor( oLt.GetR() * anHalf[ 0 ] * nSpecular,
                                     oLt.GetG() * anHalf[ 1 ] * nSpecular,
                                     oLt.GetB() * anHalf[ 2 ] * nSpecular );
