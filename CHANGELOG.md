@@ -51,7 +51,9 @@ CPU-seconds).
   does. Masses in `pins` or along a `pinEdge` stay put. A mass whose move crosses another object
   stops `thickness` short of it and keeps its speed along it less `friction`; masses that come
   closer than 0.6 of the grid's spacing are pushed apart (`selfCollision`). Everything runs in a
-  fixed order with no randomness, so a scene bakes the same cloth on every machine. Surface
+  fixed order with no randomness, so one build bakes the same cloth every time. Builds from other
+  compilers can drape it a little differently, since the simulation is chaotic, so `cloth_test.ray`
+  carries its baked points and its reference render holds on every system. Surface
   coordinates run from 0 to 1 across and along the grid.
 - **Baking.** A cloth is worked out once, when the scene loads, after the scene's other objects and
   in the scene's order, so it must be one of the scene's own objects (not in a csg, an include, a

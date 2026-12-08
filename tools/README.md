@@ -390,10 +390,14 @@ Writes the cloth test (2026-alpha-0.29.8), `scenes/cloth_test.ray`: a checked ta
 over a round table, gold silk settled over a ball and a flag flying from a pole in a gusting wind,
 each a `cloth` worked out as the scene loads, 160×120. `--size W H` writes it larger and `--grid N`
 gives each cloth N masses across (default 36); `--satin` writes the gallery's dark blue satin
-sheet over a ball instead. It needs only Python 3:
+sheet over a ball instead. It needs only Python 3. The checked-in test scene carries its cloths'
+baked points, so its reference render doesn't depend on how each compiler rounds (the simulation is
+chaotic, and GCC 15 and Apple Clang bake a slightly different drape from GCC 13); bake it after
+writing it:
 
 ```sh
 tools/make_cloth_scene.py
+build/raythrower scenes/cloth_test.ray --bake --save-json scenes/cloth_test.ray
 ```
 
 ## `publish_gallery_web.sh`

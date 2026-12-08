@@ -676,7 +676,11 @@ move crosses one of the scene's other objects stops `thickness` short of it and 
 along it less `friction`; masses closer together than 0.6 of the grid's spacing are pushed apart
 (`selfCollision`). The masses' last places become a smooth, double-sided mesh; surface coordinates
 run from 0 to 1, u across the grid and v along it. Everything runs in a fixed order with no
-randomness, so a scene bakes the same cloth on every machine.
+randomness, so one build of Ray bakes the same cloth every time. The simulation is chaotic, though:
+a build from another compiler can round one step a hair differently (Apple Clang fuses multiplies
+and adds), and the drape comes out a little different. Engines are sent the master's baked points,
+so a render always agrees with itself; a scene that must look the same from every build, as
+`cloth_test.ray` does, carries its points (`raythrower --bake --save-json`).
 
 A cloth is worked out once, when the scene loads, after its other objects and in the scene's order
 (a cloth collides with those before it), so it must be one of the scene's own objects, not in a
