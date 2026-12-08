@@ -6,6 +6,11 @@
 *   master: instead of pvm_spawn, the engines are started separately     *
 *   (raythrower --spawn starts local ones) and connect to the port.      *
 *                                                                        *
+*   An engine may run several tasks (rayengine -N, threads tracing one   *
+*   copy of the scene); each counts as a task here, so tiles, time       *
+*   limits and SpawnTasks' count go by task, and an engine that drops    *
+*   out gives back every task's tiles.                                   *
+*                                                                        *
 *   SpawnTasks waits for the first engines; after that the master keeps  *
 *   listening, and an engine that connects later gets the scene and      *
 *   starts asking for tiles, even in the middle of a trace. An engine    *
@@ -53,7 +58,7 @@ class CSocketTaskMaster : public CTaskMaster
         int                         m_nAcceptTimeoutMs;
         IASLib::CServerSocket      *m_pServer;
         IASLib::CMutex              m_mutexConnections;
-        std::vector<CConnection *>  m_apConnections;    // by task; only ever added to during a run
+        std::vector<CConnection *>  m_apConnections;    // by task (an engine's tasks share one); only ever added to during a run
         CAcceptor                  *m_pAcceptor;
         CHeartbeat                 *m_pHeartbeat;
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
@@ -65,9 +70,12 @@ class CSocketTaskMaster : public CTaskMaster
         RayJson::SDataSet           m_oSceneData;       // the large files it names, sent beside it
         uint32_t                    m_nScenePacketTrace = 0;
 
-            /// Reads a new engine's hello and adds it. Returns its task
-            /// number, or -1 if it isn't a rayengine of this version.
-        int             AddConnection( IASLib::CSocket *pSocket );
+            /// Reads a new engine's hello and adds it. Returns its first
+            /// task's number (nTasks gets how many it runs, numbered on from
+            /// that), or -1 if it isn't a rayengine of this version.
+        int             AddConnection( IASLib::CSocket *pSocket, int &nTasks );
+            /// Every connection, once each.
+        std::vector<CConnection *> Connections( void );
         CConnection    *GetConnection( int nTask );
 
         virtual BOOL    SceneToTask( int nTask, CScene &oScene );

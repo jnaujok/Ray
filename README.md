@@ -531,9 +531,11 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   master, can join in the middle of a render, and if one drops out its unfinished tiles go to the
   others. One that hangs without closing its connection is caught too: an engine that misses its
   heartbeats (`--heartbeat`, 30 seconds) is dropped, and a tile not back within its time limit
-  (`--tile-limit`, at least 60 seconds) goes to another engine.
+  (`--tile-limit`, at least 60 seconds) goes to another engine. An engine traces on one thread for
+  each CPU (`rayengine -N`), all sharing one copy of the scene, so one engine a machine uses every
+  core even for a scene of gigabytes.
 - **Local rendering:** the same master can trace with one thread per CPU instead, pulling tiles the
-  same way.
+  same way; the threads share one copy of the scene.
 - **Models:** meshes load STL and OBJ files directly; [`tools/obj_to_ray.py`](tools/obj_to_ray.py)
   can still turn an OBJ model into an inline mesh. The sample scenes include the Utah teapot and
   3DBenchy.
@@ -830,9 +832,12 @@ raythrower scenes/scan_test.ray --listen --spawn -N8
 **Trace across machines.** Start the master, then an engine on each machine:
 
 ```sh
-raythrower scenes/scan_test.ray --listen 7997 -N3      # on the master
-rayengine master.example.com 7997                       # on each of three machines
+raythrower scenes/scan_test.ray --listen 7997 -N48     # on the master
+rayengine master.example.com 7997 -N16                  # on each of three 16-core machines
 ```
+
+An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
+copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).
 
 | `raythrower` option | Meaning |
 |--------|---------|
@@ -845,7 +850,8 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--checkpoint <file>` | Keep finished tiles in this file and pick up from it if it is there (the same scene and size), so a long render survives a crash or a restart; deleted once the image is written |
 | `--stop-after <tiles>` | Stop the trace after this many tiles, as if it crashed (to test `--checkpoint`) |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
-| `--spawn` | Start the engines on this machine |
+| `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
+| `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
 | `--timeout <seconds>` | How long to wait for engines to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32) |

@@ -11,6 +11,11 @@
 *   intervals is given up on (the connection is closed, so the engine    *
 *   stops instead of waiting forever).                                   *
 *                                                                        *
+*   An engine runs one or more tasks (SetTasks, before Connect): worker  *
+*   threads that trace one copy of the scene, read once, each asking     *
+*   for its own tiles over the one connection. The thread that calls     *
+*   RunEngine reads what the master sends and hands it to them.          *
+*                                                                        *
 *************************************************************************/
 #ifndef __SOCKETTASKSLAVE_H__
 #define __SOCKETTASKSLAVE_H__
@@ -34,6 +39,7 @@ class CSocketTaskSlave : public CTaskSlave
 {
     public:
         class CHeartbeat;
+        class CWorker;
 
     protected:
         IASLib::CSocketStream  *m_pStream;      // for sending; owns the socket
@@ -44,7 +50,9 @@ class CSocketTaskSlave : public CTaskSlave
         std::atomic<long long>  m_nLastSentMs;
         std::atomic<long long>  m_nLastHeardMs;
         std::atomic<int>        m_nIntervalMs;  // the master's heartbeat interval
-        std::atomic<bool>       m_bWaiting;     // in FromMaster
+        std::atomic<int>        m_nBusy;        // tasks tracing a tile; with none, the engine waits for the master
+        int                     m_nTasks;       // tracing tasks (threads)
+        uint32_t                m_nFromTask;    // the task the last tile FromMaster read is for
         RayWire::CDecoder       m_oDecoder;     // the scene from the master
         RayJson::SDataSet       m_oData;        // the files the master has sent, by key, for its scenes
         IASLib::CString         m_strLastError;
@@ -56,8 +64,18 @@ class CSocketTaskSlave : public CTaskSlave
             /// Connects to the master and says hello. With nRetrySeconds,
             /// keeps trying that long for the master to start listening.
         BOOL                Connect( const char *strHost, int nPort, int nRetrySeconds = 0 );
+            /// How many tasks (threads) to trace with, 1 to RAY_WIRE_MAX_TASKS.
+            /// Set before Connect, whose hello tells the master.
+        void                SetTasks( int nTasks );
+        int                 GetTasks( void ) const { return m_nTasks; }
 
-        virtual EMessage    FromMaster( std::unique_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace );
+            /// Starts the tasks, then reads what the master sends and hands
+            /// it to them until told to stop. FALSE if something failed.
+        virtual BOOL        RunEngine( void );
+
+            // One message from the master; a tile is for task m_nFromTask.
+            // Requests and pixels from the CTaskSlave interface are task 0's.
+        virtual EMessage    FromMaster( std::shared_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace );
         virtual BOOL        RequestWork( void );
         virtual BOOL        PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors );
 
@@ -67,11 +85,20 @@ class CSocketTaskSlave : public CTaskSlave
         void                StopHeartbeat( void );
             /// Closes the connection.
         void                Disconnect( void );
+            /// Shuts the connection down under a blocked read (the socket
+            /// stays until Disconnect).
+        void                Shutdown( void );
 
             /// For the heartbeat thread: sends one if the line has been quiet,
             /// and closes the connection if the master has been silent too
             /// long while this waits for it. FALSE once it should stop.
         BOOL                Beat( void );
+
+            /// Asks for a tile, and sends one's pixels, for task nTask (from
+            /// that task's thread).
+        virtual BOOL        RequestFor( uint32_t nTask );
+        virtual BOOL        PixelsFor( uint32_t nTask, uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts,
+                                       const std::vector<double> &anColors );
 
     private:
         BOOL                Send( uint8_t nTag, const std::string &strPayload );

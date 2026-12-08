@@ -26,6 +26,7 @@
 #define __MOVING_H__
 
 #include "Objects.h"
+#include "PerThread.h"
 
 #include <vector>
 
@@ -46,8 +47,9 @@ class CMoving : public CObjects
         CVector                                 m_oMinimum;
         CVector                                 m_oMaximum;
 
-            // What the last Intersect hit, for Shade.
-        CObjects                               *m_pHit;
+            // What the last Intersect hit, for Shade, on each thread
+            // (PerThread.h).
+        TPerThread<CObjects *>                  m_oHit;
 
         void                                    Clear( void );
             // Makes the placed copies; FALSE (with RayJson::Fail) if an
@@ -81,6 +83,7 @@ class CMoving : public CObjects
         virtual BOOL                            Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL                            Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore );
         virtual BOOL                            Occludes( CRay &oRay, CObjects *pIgnore );
+        virtual void                            PrepareToTrace( void );
         virtual BOOL                            GetBounds( CVector &oMinimum, CVector &oMaximum );
         virtual BOOL                            SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
         virtual BOOL                            SurfaceColor( CVector &oPoint, CColor &oColor );

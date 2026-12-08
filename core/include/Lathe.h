@@ -33,6 +33,7 @@
 
 #include "LocalShape.h"
 #include "Profile.h"
+#include "PerThread.h"
 
 class CLathe : public CLocalShape
 {
@@ -68,15 +69,21 @@ class CLathe : public CLocalShape
         double              m_nYMax;
         double              m_anEndNormal[ 2 ][ 3 ];    // the end faces' outward normals (partial sweep)
         double              m_anEndAlong[ 2 ][ 3 ];     // the direction in each end face away from the axis
-        BOOL                m_bAnyHit;          // LocalHit may stop at the first hit (a shadow ray)
-            // The last Nearest asked and its answer: shading asks for the
-            // normal and the surface coordinates of the same point.
-        mutable double      m_nNearR;
-        mutable double      m_nNearY;
-        mutable int         m_nNearPiece;
-        mutable double      m_nNearS;
-        mutable double      m_nNearDistance;
-        mutable BOOL        m_bNearValid;
+            // Each thread's own (PerThread.h): whether LocalHit may stop at
+            // the first hit (a shadow ray), and the last Nearest asked and its
+            // answer (shading asks for the normal and the surface coordinates
+            // of the same point).
+        struct SState
+        {
+            BOOL            bAnyHit = FALSE;
+            double          nNearR = 0.0;
+            double          nNearY = 0.0;
+            int             nNearPiece = 0;
+            double          nNearS = 0.0;
+            double          nNearDistance = 0.0;
+            BOOL            bNearValid = FALSE;
+        };
+        TPerThread<SState>  m_oState;
 
         BOOL                PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 3 ], double nLow, double nHigh, double &nBest );
         BOOL                InSweep( double x, double z ) const;

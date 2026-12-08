@@ -413,7 +413,11 @@ BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, F
     double  dY = (double)oAt.GetY();
     double  dZ = (double)oAt.GetZ();
 
-    m_anAimShare.resize( nPieces );
+        // Each piece's share, kept on this thread (the scene may be shared).
+    thread_local std::vector<FLT>   t_anShare;
+    std::vector<FLT>               &anShare = t_anShare;
+
+    anShare.resize( nPieces );
 
     CVector oFirst( m_aoSpine[ 0 ] );
     double  dAX = (double)oFirst.GetX() - dX;
@@ -438,7 +442,7 @@ BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, F
 
         if ( dLengths > 0.0 )
             nShare = ( dCos > 0.0 ) ? (FLT)( dSin / dLengths ) : (FLT)atan2( dSin, dCos );
-        m_anAimShare[ i ] = nShare;
+        anShare[ i ] = nShare;
         nTotal = nTotal + nShare;
         dAX = dBX;
         dAY = dBY;
@@ -452,15 +456,15 @@ BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, F
     FLT     nPick = nU * nTotal;
     size_t  nPiece = 0;
 
-    while ( nPiece + 1 < nPieces && nPick >= m_anAimShare[ nPiece ] )
+    while ( nPiece + 1 < nPieces && nPick >= anShare[ nPiece ] )
     {
-        nPick = nPick - m_anAimShare[ nPiece ];
+        nPick = nPick - anShare[ nPiece ];
         nPiece++;
     }
-    if ( ! ( m_anAimShare[ nPiece ] > 0.0 ) )
+    if ( ! ( anShare[ nPiece ] > 0.0 ) )
         return FALSE;
 
-    FLT     nPart = nPick / m_anAimShare[ nPiece ];
+    FLT     nPart = nPick / anShare[ nPiece ];
     CVector oStart( m_aoSpine[ nPiece ] );
     CVector oLine( m_aoSpine[ nPiece + 1 ] - oStart );
     FLT     nLength = oLine.Magnitude();
@@ -524,7 +528,7 @@ BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, F
 
     if ( nHalfWidth > 1.0 )
         nHalfWidth = 1.0;
-    nWeight = 2.0 * (FLT)asin( (double)nHalfWidth ) * nAngle * nTotal / m_anAimShare[ nPiece ];
+    nWeight = 2.0 * (FLT)asin( (double)nHalfWidth ) * nAngle * nTotal / anShare[ nPiece ];
     nReach = ( ( nDistance + m_nRadius ) * 1.0001 ) + 1e-9;
     return TRUE;
 }

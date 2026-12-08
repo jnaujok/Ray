@@ -56,7 +56,6 @@ class CCamera : public CObjects
         std::unique_ptr<CColorModel>    m_pColorModel;
             // A real lens, or NULL for a pinhole camera.
         std::unique_ptr<CLens>          m_pLens;
-        BOOL                            m_bAimOnly = FALSE;     // see SetAimOnly
             // The brightest any one sample's red, green or blue may be before
             // the sampler averages it in; 0 doesn't clamp.
         FLT                             m_nClamp = 0.0;
@@ -174,8 +173,9 @@ class CCamera : public CObjects
             // While set, primary rays are only aimed, as by a pinhole, not
             // traced through the lens: for a ray wanted only for where it
             // falls on the image (a chromatic lens's sampler ray, which is
-            // made again for each channel).
-        void        SetAimOnly( BOOL bAimOnly ) { m_bAimOnly = bAimOnly; }
+            // made again for each channel). It is set for the calling thread
+            // only, since every task tracing a scene shares its camera.
+        static void SetAimOnly( BOOL bAimOnly );
         BOOL        SetLens( CLens *pLens );
         const char *GetLensError( void ) const { return m_strLensError.c_str(); }
 

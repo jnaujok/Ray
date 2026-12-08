@@ -74,9 +74,10 @@ class CObjects
         CMaterialList       m_oMaterials;
         BOOL                m_bOwnsMaterials;   // FALSE for a mesh's faces, which share the mesh's
         std::shared_ptr<const CBumpMap> m_pBump;    // tilts the shading normal, if set (a mesh's faces share the mesh's)
-            // The materials BaseShade uses instead of the object's own, when
-            // set: a csg shading a surface with its part's materials.
-        CMaterialList      *m_pShadeMaterials;
+            // The materials BaseShade uses: the object's own, or another's
+            // (a csg shading a surface with its part's materials, on the
+            // thread doing it).
+        virtual CMaterialList &ShadeMaterials( void ) { return m_oMaterials; }
             // Where textures are looked up, if not the scene's own space (a
             // mesh from a file, and its faces).
         std::shared_ptr<const STextureFrame> m_pTextureFrame;
@@ -163,6 +164,11 @@ class CObjects
             // Whether the object encloses a volume, every ray crossing in and
             // out of it, so a csg can use it.
         virtual BOOL        IsClosed( void ) { return FALSE; }
+            // Builds whatever the object would otherwise build the first
+            // time a trace needs it, so that several threads can trace it
+            // at once without writing to it (CScene::PrepareToTrace calls
+            // it). An object made of parts prepares them too.
+        virtual void        PrepareToTrace( void ) {}
             // Which face of the mesh pMesh this object stands for (a mesh
             // shades a face through a stand-in made for it), or -1.
         virtual int         MeshFaceOf( const CObjects *pMesh ) const { (void)pMesh; return -1; }

@@ -28,15 +28,19 @@ namespace
     // should stop.
 #define ACCEPT_POLL_MS      250
 
-    // One connected rayengine. The master thread writes to it; a reader
-    // thread takes what it sends back (requests and pixels) and posts it to
-    // the master. Each direction is its own SJSON stream, so each has its
-    // own encoder or decoder, used by one thread only.
+    // One connected rayengine, which runs one or more tasks (its hello
+    // says how many): task numbers m_nFirstTask on. The master thread writes
+    // to it; a reader thread takes what it sends back (requests and pixels,
+    // each from one of its tasks) and posts it to the master. Each direction
+    // is its own SJSON stream, so each has its own encoder or decoder, used
+    // by one thread only.
 class CSocketTaskMaster::CConnection : public IASLib::CThread
 {
     protected:
         CSocketTaskMaster          &m_oMaster;
-        int                         m_nTask;
+        int                         m_nFirstTask;
+        int                         m_nTasks;
+        uint32_t                    m_nSceneTrace;  // the trace whose scene it has (master's thread only)
         IASLib::CSocket            *m_pSocket;
         IASLib::CSocketStream       m_oOut;     // owns the socket
         IASLib::CSocketStream       m_oIn;      // shares it
@@ -56,9 +60,11 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
 
     public:
         CConnection( CSocketTaskMaster &oMaster, IASLib::CSocket *pSocket ) :
-            IASLib::CThread( "rayengine connection", true ),
+            IASLib::CThread( "rayengine connection", true, false, true ),
             m_oMaster( oMaster ),
-            m_nTask( -1 ),
+            m_nFirstTask( -1 ),
+            m_nTasks( 1 ),
+            m_nSceneTrace( 0 ),
             m_pSocket( pSocket ),
             m_oOut( pSocket ),
             m_oIn( pSocket ),
@@ -67,28 +73,36 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             m_bDropped( false )
         {
             m_oIn.SetNoDelete();
-            SetNoDelete( true );
         }
 
         virtual ~CConnection( void ) {}
 
-        void SetTask( int nTask ) { m_nTask = nTask; }
+        void SetFirstTask( int nTask ) { m_nFirstTask = nTask; }
+        int GetFirstTask( void ) const { return m_nFirstTask; }
+        int GetTasks( void ) const { return m_nTasks; }
 
             /// Reads the engine's hello. Call before Start().
         bool Handshake( void )
         {
             uint8_t     nTag;
             std::string strPayload;
+            uint32_t    nTasks = 1;
 
             if ( ! RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
                 return false;
-            return ( nTag == MESSAGE_HELLO ) && RayWire::DecodeHello( strPayload );
+            if ( nTag != MESSAGE_HELLO || ! RayWire::DecodeHello( strPayload, nTasks ) )
+                return false;
+            m_nTasks = (int)nTasks;
+            return true;
         }
 
-            /// Sends the files the scene names that the engine hasn't had
-            /// yet, then the scene.
-        void SendScene( const std::string &strPacket, const RayJson::SDataSet &oData )
+            /// Sends the files the scene of trace nTrace names that the
+            /// engine hasn't had yet, then the scene, unless it has it: the
+            /// engine reads it once for all its tasks.
+        void SendScene( uint32_t nTrace, const std::string &strPacket, const RayJson::SDataSet &oData )
         {
+            if ( m_nSceneTrace == nTrace )
+                return;
             for ( const auto &oFile : oData )
             {
                 if ( m_oSent.count( oFile.first ) == 0 )
@@ -98,11 +112,12 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
                 }
             }
             Send( MESSAGE_SCENE, strPacket );
+            m_nSceneTrace = nTrace;
         }
 
-        void SendTile( uint32_t nTrace, const STile &oTile )
+        void SendTile( int nTask, uint32_t nTrace, const STile &oTile )
         {
-            Send( MESSAGE_TILE, RayWire::EncodeTile( nTrace, oTile ) );
+            Send( MESSAGE_TILE, RayWire::ForTask( (uint32_t)( nTask - m_nFirstTask ), RayWire::EncodeTile( nTrace, oTile ) ) );
         }
 
         void SendStop( void )
@@ -130,7 +145,6 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             return false;
         }
 
-        int GetTask( void ) const { return m_nTask; }
 
         void SendHeartbeat( int nIntervalMs )
         {
@@ -160,12 +174,17 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
                 while ( RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
                 {
                     CTaskMaster::SEvent oEvent;
+                    uint32_t            nTask;
 
                     m_nLastHeardMs = NowMs();
                     if ( nTag == MESSAGE_HEARTBEAT )
                         continue;
+                    if ( nTag != MESSAGE_REQUEST && nTag != MESSAGE_PIXELS )
+                        continue;
+                    if ( ! RayWire::TaskOf( strPayload, nTask ) || nTask >= (uint32_t)m_nTasks )
+                        break;      // A damaged stream can't be followed.
 
-                    oEvent.nTask = m_nTask;
+                    oEvent.nTask = m_nFirstTask + (int)nTask;
                     if ( nTag == MESSAGE_REQUEST )
                         oEvent.nKind = CTaskMaster::SEvent::EVENT_REQUEST;
                     else if ( nTag == MESSAGE_PIXELS )
@@ -185,14 +204,21 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             }
 
             if ( ! m_oMaster.m_bClosing )
+                PostLost();
+            return NULL;
+        }
+
+            /// Tells the master every task of the engine is gone.
+        void PostLost( void )
+        {
+            for ( int nTask = 0; nTask < m_nTasks; nTask++ )
             {
                 CTaskMaster::SEvent oLost;
 
                 oLost.nKind = CTaskMaster::SEvent::EVENT_LOST;
-                oLost.nTask = m_nTask;
+                oLost.nTask = m_nFirstTask + nTask;
                 m_oMaster.PostEvent( std::move( oLost ) );
             }
-            return NULL;
         }
 };
 
@@ -204,10 +230,9 @@ class CSocketTaskMaster::CAcceptor : public IASLib::CThread
 
     public:
         explicit CAcceptor( CSocketTaskMaster &oMaster ) :
-            IASLib::CThread( "rayengine acceptor", true ),
+            IASLib::CThread( "rayengine acceptor", true, false, true ),
             m_oMaster( oMaster )
         {
-            SetNoDelete( true );
         }
 
         virtual void *Run( void )
@@ -219,14 +244,15 @@ class CSocketTaskMaster::CAcceptor : public IASLib::CThread
                 if ( pSocket == NULL )
                     continue;
 
-                int nTask = m_oMaster.AddConnection( pSocket );
+                int nTasks = 0;
+                int nTask = m_oMaster.AddConnection( pSocket, nTasks );
 
-                if ( nTask >= 0 )
+                for ( int nIndex = 0; nTask >= 0 && nIndex < nTasks; nIndex++ )
                 {
                     CTaskMaster::SEvent oJoined;
 
                     oJoined.nKind = CTaskMaster::SEvent::EVENT_JOINED;
-                    oJoined.nTask = nTask;
+                    oJoined.nTask = nTask + nIndex;
                     m_oMaster.PostEvent( std::move( oJoined ) );
                 }
             }
@@ -243,11 +269,10 @@ class CSocketTaskMaster::CHeartbeat : public IASLib::CThread
 
     public:
         explicit CHeartbeat( CSocketTaskMaster &oMaster ) :
-            IASLib::CThread( "rayengine heartbeat", true ),
+            IASLib::CThread( "rayengine heartbeat", true, false, true ),
             m_oMaster( oMaster ),
             m_bStop( false )
         {
-            SetNoDelete( true );
         }
 
         void Stop( void ) { m_bStop = true; }
@@ -271,15 +296,8 @@ class CSocketTaskMaster::CHeartbeat : public IASLib::CThread
 
 void CSocketTaskMaster::Beat( void )
 {
-    std::vector<CConnection *> apConnections;
-
-    {
-        IASLib::CMutexLock oLock( m_mutexConnections );
-
-        apConnections = m_apConnections;
-    }
-
-    int nInterval = m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT;
+    std::vector<CConnection *> apConnections = Connections();
+    int                        nInterval = m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT;
 
     for ( CConnection *pConnection : apConnections )
     {
@@ -288,13 +306,7 @@ void CSocketTaskMaster::Beat( void )
             // shutdown doesn't wake a blocked read); a second word from the
             // reader changes nothing.
         if ( pConnection->Beat( ( nInterval > 0 ) ? nInterval : 1, m_nHeartbeatMs ) && ! m_bClosing )
-        {
-            CTaskMaster::SEvent oLost;
-
-            oLost.nKind = CTaskMaster::SEvent::EVENT_LOST;
-            oLost.nTask = pConnection->GetTask();
-            PostEvent( std::move( oLost ) );
-        }
+            pConnection->PostLost();
     }
 }
 
@@ -339,7 +351,21 @@ BOOL CSocketTaskMaster::Listen( void )
     return TRUE;
 }
 
-int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket )
+std::vector<CSocketTaskMaster::CConnection *> CSocketTaskMaster::Connections( void )
+{
+    IASLib::CMutexLock          oLock( m_mutexConnections );
+    std::vector<CConnection *>  apConnections;
+
+        // m_apConnections lists a connection once for each of its tasks.
+    for ( size_t nTask = 0; nTask < m_apConnections.size(); nTask++ )
+    {
+        if ( nTask == 0 || m_apConnections[ nTask ] != m_apConnections[ nTask - 1 ] )
+            apConnections.push_back( m_apConnections[ nTask ] );
+    }
+    return apConnections;
+}
+
+int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket, int &nTasks )
 {
     CConnection *pConnection = new CConnection( *this, pSocket );
     bool         bAccepted = false;
@@ -361,13 +387,14 @@ int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket )
 
     int nTask;
 
+    nTasks = pConnection->GetTasks();
     {
         IASLib::CMutexLock oLock( m_mutexConnections );
 
         nTask = (int)m_apConnections.size();
-        m_apConnections.push_back( pConnection );
+        pConnection->SetFirstTask( nTask );
+        m_apConnections.insert( m_apConnections.end(), (size_t)nTasks, pConnection );
     }
-    pConnection->SetTask( nTask );
     pConnection->Start();
         // Tells it the interval at once.
     pConnection->SendHeartbeat( ( m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT > 0 ) ? m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT : 1 );
@@ -410,16 +437,17 @@ BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
         {
             char achMessage[ 128 ];
 
-            snprintf( achMessage, sizeof( achMessage ), "Timed out waiting for engine %d of %d to connect",
-                      GetTaskCount() + 1, nTasksToSpawn );
+            snprintf( achMessage, sizeof( achMessage ), "Timed out waiting for engines: %d of %d tasks connected",
+                      GetTaskCount(), nTasksToSpawn );
             m_strLastError = achMessage;
             return FALSE;
         }
 
-        int nTask = AddConnection( pSocket );
+        int nTasks = 0;
+        int nTask = AddConnection( pSocket, nTasks );
 
-        if ( nTask >= 0 )
-            TaskStarted( nTask );
+        for ( int nIndex = 0; nTask >= 0 && nIndex < nTasks; nIndex++ )
+            TaskStarted( nTask + nIndex );
     }
 
         // Engines that come later join as they connect.
@@ -447,10 +475,11 @@ BOOL CSocketTaskMaster::EndTasks( void )
         m_pHeartbeat = NULL;
     }
 
+    apConnections = Connections();
     {
         IASLib::CMutexLock oLock( m_mutexConnections );
 
-        apConnections.swap( m_apConnections );
+        m_apConnections.clear();
     }
     for ( size_t nCount = 0; nCount < apConnections.size(); nCount++ )
     {
@@ -493,7 +522,7 @@ BOOL CSocketTaskMaster::SceneToTask( int nTask, CScene &oScene )
             m_strScenePacket = oEncoder.Scene( oScene, m_oSceneData );
             m_nScenePacketTrace = m_nTrace;
         }
-        pConnection->SendScene( m_strScenePacket, m_oSceneData );
+        pConnection->SendScene( m_nTrace, m_strScenePacket, m_oSceneData );
     }
     catch ( IASLib::CException &oException )
     {
@@ -511,7 +540,7 @@ BOOL CSocketTaskMaster::TileToTask( int nTask, uint32_t nTrace, const STile &oTi
         return FALSE;
     try
     {
-        pConnection->SendTile( nTrace, oTile );
+        pConnection->SendTile( nTask, nTrace, oTile );
     }
     catch ( IASLib::CException &oException )
     {

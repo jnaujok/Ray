@@ -22,12 +22,22 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
       }
+    },
+    {
+      "name": "tsan",
+      "displayName": "ThreadSanitizer, optimized (the tasks tracing one shared scene)",
+      "binaryDir": "${sourceDir}/build-tsan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer"
+      }
     }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "asan", "configurePreset": "asan" }
+    { "name": "asan", "configurePreset": "asan" },
+    { "name": "tsan", "configurePreset": "tsan" }
   ],
   "testPresets": [
     {
@@ -51,6 +61,15 @@
       "configurePreset": "asan",
       "output": { "outputOnFailure": true },
       "filter": { "exclude": { "label": "slow" } },
+      "execution": { "jobs": 8 }
+    },
+    {
+      "name": "tsan-fast",
+      "displayName": "The fast tests under ThreadSanitizer",
+      "configurePreset": "tsan",
+      "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "slow" } },
+      "environment": { "TSAN_OPTIONS": "halt_on_error=1 second_deadlock_stack=1" },
       "execution": { "jobs": 8 }
     },
     {

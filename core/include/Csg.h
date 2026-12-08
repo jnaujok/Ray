@@ -28,6 +28,7 @@
 #define __CSG_H__
 
 #include "Objects.h"
+#include "PerThread.h"
 
 #include <vector>
 
@@ -51,11 +52,24 @@ class CCsg : public CObjects
 
             // What the last Intersect hit, for Shade, and the shape being
             // shaded (for its surface coordinates and materials).
-        CObjects               *m_pHitLeaf;
-        BOOL                    m_bHitFlip;
-        CObjects               *m_pShadeLeaf;
+        // Each thread tracing the csg keeps its own (PerThread.h).
+        struct SHit
+        {
+            CObjects   *pLeaf = NULL;
+            BOOL        bFlip = FALSE;
+            CObjects   *pShade = NULL;
+            CMaterialList *pMaterials = NULL;   // the materials shading uses, if not the csg's
+        };
+        TPerThread<SHit>        m_oHit;
 
         void                    Prepare( void );
+        virtual CMaterialList  &ShadeMaterials( void );
+
+    public:
+            // Works out its bounds, and prepares its parts.
+        virtual void            PrepareToTrace( void );
+
+    protected:
         BOOL                    Inside( const std::vector<char> &abInside ) const;
             // The closest hit past nMinimum (scene units along the ray).
         BOOL                    Find( CRay &oRay, CVector &oIntersect, FLT nMinimum );
@@ -86,7 +100,7 @@ class CCsg : public CObjects
         virtual BOOL            SurfaceColor( CVector &oPoint, CColor &oColor );
         virtual CVector         TextureSpace( const CVector &oPoint ) const;
         virtual BOOL            SurfaceNormal( CVector &oPoint, CVector &oNormal );
-        virtual CObjects       *HitPart( BOOL &bFlip ) { bFlip = m_bHitFlip; return m_pHitLeaf ? m_pHitLeaf : (CObjects *)this; }
+        virtual CObjects       *HitPart( BOOL &bFlip ) { SHit &oHit = m_oHit.Get(); bFlip = oHit.bFlip; return oHit.pLeaf ? oHit.pLeaf : (CObjects *)this; }
         virtual BOOL            IsClosed( void ) { return TRUE; }
         virtual BOOL            Place( const SPlacement &oPlace );
         virtual CColor          Shade( CScene &oScene, CRay &oRay, CVector &oIntersect );

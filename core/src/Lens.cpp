@@ -2291,12 +2291,11 @@ namespace
 
         public:
             CTableWorker( std::atomic<int> &nNext, int nJobs, std::function<void( int )> fnJob ) :
-                IASLib::CThread( "lens tables", true ),
+                IASLib::CThread( "lens tables", true, false, true ),
                 m_nNext( nNext ),
                 m_nJobs( nJobs ),
                 m_fnJob( fnJob )
             {
-                SetNoDelete( true );
                 Resume();
             }
 

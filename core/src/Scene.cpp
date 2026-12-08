@@ -40,6 +40,45 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <atomic>
+
+namespace
+{
+        // Each thread's ray counts (CScene::ArmRayCounts).
+    thread_local CRayCounts *t_pRayCounts = NULL;
+
+        // What last blocked a shadow ray on this thread, in the scene whose
+        // tree has the id: a scene is shared by the tasks tracing it, so
+        // each keeps its own. The id, not the scene's address, names the
+        // scene, since a later scene may be given the same address.
+    struct SLastOccluder
+    {
+        unsigned long long  nTreeId = 0;
+        CObjects           *pObject = NULL;
+    };
+    thread_local SLastOccluder t_oLastOccluder;
+
+    unsigned long long NextTreeId( void )
+    {
+        static std::atomic<unsigned long long>  s_nNext( 1 );
+
+        return s_nNext++;
+    }
+}
+
+void CScene::CountRay( int nKind )
+{
+    if ( t_pRayCounts )
+        t_pRayCounts->Count( nKind );
+}
+
+CRayCounts *CScene::ArmRayCounts( CRayCounts *pCounts )
+{
+    CRayCounts *pBefore = t_pRayCounts;
+
+    t_pRayCounts = pCounts;
+    return pBefore;
+}
 
 
 
@@ -64,7 +103,7 @@
 CScene::CScene( void ) :
     m_nOnlyObject( -1 ),
     m_bTreeBuilt( FALSE ),
-    m_pLastOccluder( NULL )
+    m_nTreeId( NextTreeId() )
 {
     m_oObjects.RemoveAll();
     m_oLights.RemoveAll();
@@ -161,6 +200,16 @@ BOOL CScene::Intersect( CRay &oRay, CObjects *pIgnore )
 
         // Any hit will do. What blocked the last shadow ray is the likeliest
         // to block this one (the next point along, toward the same light).
+    SLastOccluder &oLast = t_oLastOccluder;
+
+    if ( oLast.nTreeId != m_nTreeId )
+    {
+        oLast.nTreeId = m_nTreeId;
+        oLast.pObject = NULL;
+    }
+
+    CObjects *&m_pLastOccluder = oLast.pObject;
+
     if ( m_pLastOccluder && m_pLastOccluder->Occludes( oRay, pIgnore ) )
         return TRUE;
 
@@ -364,7 +413,7 @@ void CScene::ForgetTree( void )
     m_anObjectBounds.clear();
     m_anGlowing.clear();
     m_bTreeBuilt = FALSE;
-    m_pLastOccluder = NULL;
+    m_nTreeId = NextTreeId();
 }
 
 BOOL CScene::RayHitsBox( const FLT anMin[ 3 ], const FLT anMax[ 3 ], const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit )
@@ -518,7 +567,7 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
         oResult = oPixel;
         return TRUE;
     }
-    m_oRayCounts.Count( nKind );
+    CountRay( nKind );
 
     (void)nCount;
     (void)pObject;
@@ -585,6 +634,18 @@ const std::vector<int> &CScene::GetGlowing( void )
     if ( ! m_bTreeBuilt )
         BuildTree();
     return m_anGlowing;
+}
+
+void CScene::PrepareToTrace( void )
+{
+    if ( ! m_bTreeBuilt )
+        BuildTree();
+    for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
+        m_oPrototypes[ nIndex ]->PrepareToTrace();
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+        m_oObjects[ nIndex ]->PrepareToTrace();
+    for ( int nIndex = 0; nIndex < m_oLights.GetSize(); nIndex++ )
+        m_oLights[ nIndex ]->PrepareToTrace();
 }
 
 BOOL CScene::HasMotion( void )

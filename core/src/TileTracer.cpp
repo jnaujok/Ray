@@ -31,15 +31,36 @@ namespace
 }
 
 CTileTracer::CTileTracer( void ) :
-    m_pColors( NULL )
+    m_pColors( NULL ),
+    m_pSamplerOf( NULL )
 {
     m_oTile.nLeft = m_oTile.nTop = m_oTile.nWidth = m_oTile.nHeight = 0;
+}
+
+CTileTracer::~CTileTracer( void )
+{
+}
+
+void CTileTracer::Forget( void )
+{
+    m_pSampler.reset();
+    m_pSamplerOf = NULL;
 }
 
 long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
 {
     CCamera        &oCamera = oScene.GetCamera();
-    CPixelSampler  &oSampler = oCamera.GetSampler();
+    CPixelSampler  &oCameraSampler = oCamera.GetSampler();
+
+        // The scene may be shared with other tasks, so the tile is sampled
+        // with this task's own copy of the camera's sampler.
+    if ( ! m_pSampler || m_pSamplerOf != &oCameraSampler )
+    {
+        m_pSampler.reset( oCameraSampler.Clone() );
+        m_pSamplerOf = &oCameraSampler;
+    }
+
+    CPixelSampler  &oSampler = *m_pSampler;
     int             nChannels = oCamera.GetChannels();
         // The camera's filters: a matrix every sample's color goes through,
         // or (spectral) every camera ray traced as single wavelengths.
@@ -48,7 +69,9 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     BOOL            bFilterColor = oFilters.ChangesColor();
     CRay            oRay;
     long long       nRays = 0;
-    CRayCounts      oBefore( oScene.GetRayCounts() );
+        // The tile's rays, counted on this thread (the scene is shared).
+    CRayCounts      oCounts;
+    CRayCounts     *pCountsBefore = CScene::ArmRayCounts( &oCounts );
         // Whether anything moves over the shutter (motion blur); a scene
         // where nothing does traces every ray at time 0.
     BOOL            bMotion = oScene.HasMotion();
@@ -249,8 +272,9 @@ long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<do
     }
     m_pColors = NULL;
     RayPolarizer::Arm( NULL );
+    CScene::ArmRayCounts( pCountsBefore );
     if ( pCounts )
-        *pCounts = oScene.GetRayCounts().Since( oBefore );
+        *pCounts = oCounts;
     return nRays;
 }
 

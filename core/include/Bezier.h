@@ -44,6 +44,7 @@
 #define __BEZIER_H__
 
 #include "LocalShape.h"
+#include "PerThread.h"
 
 #include <memory>
 #include <string>
@@ -90,10 +91,10 @@ class CBezier : public CLocalShape
             // A recent hit, so the normal and coordinates at it need no search.
         struct SHit
         {
-            double              anPoint[ 3 ];
-            int                 nPatch;
-            double              u;
-            double              v;
+            double              anPoint[ 3 ] = { 0.0, 0.0, 0.0 };
+            int                 nPatch = -1;
+            double              u = 0.0;
+            double              v = 0.0;
         };
 
             // What the scene gave, kept to write back as it came.
@@ -114,9 +115,15 @@ class CBezier : public CLocalShape
         double                  m_nSize;        // the sum of the box's sides
         double                  m_anLow[ 3 ];
         double                  m_anHigh[ 3 ];
-        SHit                    m_aoRecent[ 4 ];
-        int                     m_nRecent;
-        BOOL                    m_bAnyHit;      // a shadow ray: the first hit found will do
+            // Each thread's own (PerThread.h): its recent hits, and whether
+            // it traces a shadow ray (the first hit found will do).
+        struct SState
+        {
+            SHit                aoRecent[ 4 ];
+            int                 nRecent = 0;
+            BOOL                bAnyHit = FALSE;
+        };
+        TPerThread<SState>      m_oState;
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );

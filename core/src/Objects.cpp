@@ -39,7 +39,6 @@ CDynList    *g_pDynamicList = &g_oDynamicList;
 CObjects::CObjects( void )
 {
     m_bOwnsMaterials = TRUE;
-    m_pShadeMaterials = NULL;
     m_pIncludedBy = NULL;
 }
 
@@ -296,7 +295,7 @@ BOOL CObjects::BumpFromJson( const IASLib::CJsonNode &oNode )
 
 CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oSmoothNormal )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // A bump map tilts the normal every material shades with. The smooth
@@ -478,7 +477,7 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
 void CObjects::PointLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
                                 CColor &oReturn )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bGather = oRay.IsGather();
@@ -711,7 +710,7 @@ void CObjects::PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect
 
 BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
     CMapPoint       oInfluenceAt( oIntersect, this );
 
     for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
@@ -729,7 +728,7 @@ BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oInters
 void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight, int nLight,
                                CColor &oReturn )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // An area light is shaded from several of its points, each with its
@@ -862,7 +861,7 @@ BOOL CObjects::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection,
 void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CObjects *pGlowing, int nGlowing,
                           CColor &oReturn )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bLit = FALSE;
@@ -952,7 +951,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
 void CObjects::EnvironmentShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal,
                                  const CEnvironment &oEnvironment, CColor &oReturn )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // The sky's light for the way the surface faces (worked out once,
@@ -1119,7 +1118,7 @@ static CVector CosineDirection( CVector &oUp, CVector &oFirst, CVector &oSecond,
 
 void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )
 {
-    CMaterialList  &oMaterials = m_pShadeMaterials ? *m_pShadeMaterials : m_oMaterials;
+    CMaterialList  &oMaterials = ShadeMaterials();
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bDiffuse = FALSE;

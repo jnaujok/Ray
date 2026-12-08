@@ -7,9 +7,13 @@
 *       length   4 bytes, big-endian                                     *
 *       payload  length bytes                                            *
 *                                                                        *
-*   A connection opens with MESSAGE_HELLO from the engine: 8 raw bytes,  *
-*   RAY_WIRE_MAGIC and RAY_WIRE_VERSION, so an engine of another version *
-*   is turned away. The engine pulls its work:                           *
+*   A connection opens with MESSAGE_HELLO from the engine: RAY_WIRE_     *
+*   MAGIC and RAY_WIRE_VERSION, so an engine of another version is       *
+*   turned away, then how many tracing tasks (threads) it runs, 32-bit   *
+*   each. The master counts each of them as a task of its own. Every     *
+*   request, tile and pixels message begins with the task it is for or   *
+*   from (32-bit, from 0), and the rest of it is as below. The engine    *
+*   pulls its work:                                                      *
 *                                                                        *
 *       MESSAGE_DATA    master: a file the scene names by its key       *
 *                       (RayJson::DataKey), its bytes as they are; the   *
@@ -22,8 +26,8 @@
 *                       unrounded, each one starting the stream afresh   *
 *                       (sequence 0), so the master encodes it once for  *
 *                       every engine. Files of 4 KB or more go as data   *
-*                       messages, not in it. The engine answers with a   *
-*                       request.                                         *
+*                       messages, not in it. The engine reads it once,   *
+*                       and each of its tasks answers with a request.    *
 *       MESSAGE_REQUEST engine: ready for a tile (no payload)            *
 *       MESSAGE_TILE    master: a tile to trace: the trace number, then  *
 *                       left, top, width and height, 32-bit each         *
@@ -68,7 +72,9 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)10)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene
+#define RAY_WIRE_VERSION        ((uint32_t)11)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine
+    // The most tasks one engine may run.
+#define RAY_WIRE_MAX_TASKS      ((uint32_t)4096)
 #define RAY_WIRE_DEFAULT_PORT   7997
     // How long a peer may be silent before it is given up on, by default,
     // and how many heartbeats go in that time.
@@ -100,8 +106,16 @@ namespace RayWire
         /// message is cut short or its length is not believable.
     bool        ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload );
 
-    std::string EncodeHello( void );
-    bool        DecodeHello( const std::string &strPayload );
+    std::string EncodeHello( uint32_t nTasks = 1 );
+        /// False if the hello isn't from an engine of this version; nTasks
+        /// gets how many tasks it runs (1 to RAY_WIRE_MAX_TASKS).
+    bool        DecodeHello( const std::string &strPayload, uint32_t &nTasks );
+        /// A request, tile or pixels message for one of an engine's tasks:
+        /// the task, then strPayload.
+    std::string ForTask( uint32_t nTask, const std::string &strPayload );
+        /// Takes the task off the front of such a message. False if it is
+        /// too short.
+    bool        TaskOf( std::string &strPayload, uint32_t &nTask );
     std::string EncodeHeartbeat( uint32_t nIntervalMs );
         /// False if the payload isn't a master's heartbeat.
     bool        DecodeHeartbeat( const std::string &strPayload, uint32_t &nIntervalMs );

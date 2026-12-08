@@ -3,6 +3,7 @@
 #include "Scene.h"
 #include "SocketTaskSlave.h"
 #include "WireProtocol.h"
+#include "WorkQueue.h"
 
 #include "Exceptions/Exception.h"
 #include "Sockets/ClientSocket.h"
@@ -13,6 +14,9 @@
 #include <errno.h>
 #include <string.h>
 #include <time.h>
+
+#include <memory>
+#include <vector>
 
 namespace
 {
@@ -32,11 +36,10 @@ class CSocketTaskSlave::CHeartbeat : public IASLib::CThread
 
     public:
         explicit CHeartbeat( CSocketTaskSlave &oEngine ) :
-            IASLib::CThread( "rayengine heartbeat", true ),
+            IASLib::CThread( "rayengine heartbeat", true, false, true ),
             m_oEngine( oEngine ),
             m_bStop( false )
         {
-            SetNoDelete( true );
         }
 
         void Stop( void ) { m_bStop = true; }
@@ -53,6 +56,88 @@ class CSocketTaskSlave::CHeartbeat : public IASLib::CThread
         }
 };
 
+    // One of the engine's tasks: a thread tracing the tiles the master
+    // gives it, from what the engine's reader hands it.
+class CSocketTaskSlave::CWorker : public IASLib::CThread, public CTaskSlave
+{
+    public:
+        struct SInbox
+        {
+            EMessage                    nKind = FROM_MASTER_STOP;
+            std::shared_ptr<CScene>     pScene;     // FROM_MASTER_SCENE
+            STile                       oTile;      // FROM_MASTER_TILE
+            uint32_t                    nTrace = 0;
+        };
+
+    protected:
+        CSocketTaskSlave   &m_oEngine;
+        uint32_t            m_nTask;
+        TWorkQueue<SInbox>  m_oInbox;
+        bool                m_bTracing;
+
+    public:
+        std::atomic<bool>   m_bFailed;
+
+        CWorker( CSocketTaskSlave &oEngine, uint32_t nTask ) :
+            IASLib::CThread( "rayengine task", true, false, true ),
+            m_oEngine( oEngine ),
+            m_nTask( nTask ),
+            m_bTracing( false ),
+            m_bFailed( false )
+        {
+        }
+
+        void Send( SInbox oItem ) { m_oInbox.Push( std::move( oItem ) ); }
+
+        virtual void *Run( void )
+        {
+            if ( ! RunEngine() )
+            {
+                    // Stops the reader too, by closing the line under it.
+                m_bFailed = true;
+                m_oEngine.Shutdown();
+            }
+            return NULL;
+        }
+
+        virtual EMessage FromMaster( std::shared_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace )
+        {
+            SInbox oItem = m_oInbox.Pop();
+
+            if ( oItem.nKind == FROM_MASTER_SCENE )
+            {
+                pScene = oItem.pScene;
+                if ( ! pScene )
+                    return FROM_MASTER_ERROR;
+            }
+            else if ( oItem.nKind == FROM_MASTER_TILE )
+            {
+                oTile = oItem.oTile;
+                nTrace = oItem.nTrace;
+                m_bTracing = true;
+                m_oEngine.m_nBusy++;
+            }
+            return oItem.nKind;
+        }
+
+        virtual BOOL RequestWork( void )
+        {
+            return m_oEngine.RequestFor( m_nTask );
+        }
+
+        virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
+        {
+            BOOL bSent = m_oEngine.PixelsFor( m_nTask, nTrace, oTile, oCounts, anColors );
+
+            if ( m_bTracing )
+            {
+                m_bTracing = false;
+                m_oEngine.m_nBusy--;
+            }
+            return bSent;
+        }
+};
+
 CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_pStream( NULL ),
     m_pIn( NULL ),
@@ -61,7 +146,9 @@ CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_nLastSentMs( 0 ),
     m_nLastHeardMs( 0 ),
     m_nIntervalMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS / RAY_WIRE_HEARTBEATS_PER_TIMEOUT ),
-    m_bWaiting( false ),
+    m_nBusy( 0 ),
+    m_nTasks( 1 ),
+    m_nFromTask( 0 ),
     m_oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID )
 {
 }
@@ -100,7 +187,7 @@ BOOL CSocketTaskSlave::Beat( void )
     long long nNow = NowMs();
     int       nInterval = m_nIntervalMs;
 
-    if ( m_bWaiting && nNow - m_nLastHeardMs > (long long)nInterval * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
+    if ( m_nBusy == 0 && nNow - m_nLastHeardMs > (long long)nInterval * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
     {
             // The master has gone quiet: close the line under the read.
         IASLib::CMutexLock oLock( m_mutexSend );
@@ -158,7 +245,7 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
         IASLib::CThread::Millisleep( 250 );
     }
 
-    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello() ) )
+    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks ) ) )
         return FALSE;
     m_nLastHeardMs = NowMs();
     m_pHeartbeat = new CHeartbeat( *this );
@@ -166,7 +253,7 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
     return TRUE;
 }
 
-CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace )
+CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace )
 {
     uint8_t     nTag;
     std::string strPayload;
@@ -176,7 +263,6 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
 
         // Heartbeats only say the master is there.
     m_nLastHeardMs = NowMs();
-    m_bWaiting = true;
     for ( ;; )
     {
         uint32_t nInterval;
@@ -194,7 +280,6 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
         }
         if ( ! bGot )
         {
-            m_bWaiting = false;
             if ( m_pHeartbeat && NowMs() - m_nLastHeardMs > (long long)m_nIntervalMs * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
                 m_strLastError = "The master stopped answering";
             else if ( ! bThrew )
@@ -217,7 +302,6 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
         if ( RayWire::DecodeHeartbeat( strPayload, nInterval ) )
             m_nIntervalMs = (int)nInterval;
     }
-    m_bWaiting = false;
 
     switch ( nTag )
     {
@@ -229,10 +313,12 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::unique_ptr<CScene> &pSce
                 pScene.reset();
                 return FROM_MASTER_ERROR;
             }
+            pScene->PrepareToTrace();
             return FROM_MASTER_SCENE;
 
         case MESSAGE_TILE:
-            if ( ! RayWire::DecodeTile( strPayload, nTrace, oTile ) )
+            if ( ! RayWire::TaskOf( strPayload, m_nFromTask ) || m_nFromTask >= (uint32_t)m_nTasks ||
+                 ! RayWire::DecodeTile( strPayload, nTrace, oTile ) )
             {
                 m_strLastError = "A tile from the master could not be read";
                 return FROM_MASTER_ERROR;
@@ -269,10 +355,90 @@ BOOL CSocketTaskSlave::Send( uint8_t nTag, const std::string &strPayload )
 
 BOOL CSocketTaskSlave::RequestWork( void )
 {
-    return Send( MESSAGE_REQUEST, std::string() );
+    return RequestFor( 0 );
 }
 
 BOOL CSocketTaskSlave::PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
 {
-    return Send( MESSAGE_PIXELS, RayWire::EncodePixels( nTrace, oTile, oCounts, anColors ) );
+    return PixelsFor( 0, nTrace, oTile, oCounts, anColors );
+}
+
+BOOL CSocketTaskSlave::RequestFor( uint32_t nTask )
+{
+    return Send( MESSAGE_REQUEST, RayWire::ForTask( nTask, std::string() ) );
+}
+
+BOOL CSocketTaskSlave::PixelsFor( uint32_t nTask, uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts,
+                                  const std::vector<double> &anColors )
+{
+    return Send( MESSAGE_PIXELS, RayWire::ForTask( nTask, RayWire::EncodePixels( nTrace, oTile, oCounts, anColors ) ) );
+}
+
+void CSocketTaskSlave::SetTasks( int nTasks )
+{
+    m_nTasks = ( nTasks < 1 ) ? 1 : ( nTasks > (int)RAY_WIRE_MAX_TASKS ) ? (int)RAY_WIRE_MAX_TASKS : nTasks;
+}
+
+void CSocketTaskSlave::Shutdown( void )
+{
+    IASLib::CMutexLock oLock( m_mutexSend );
+
+    if ( m_pSocket )
+        m_pSocket->Shutdown();
+}
+
+BOOL CSocketTaskSlave::RunEngine( void )
+{
+    std::vector< std::unique_ptr<CWorker> > apWorkers;
+    BOOL                                    bStopped = FALSE;
+
+    for ( int nTask = 0; nTask < m_nTasks; nTask++ )
+    {
+        apWorkers.emplace_back( new CWorker( *this, (uint32_t)nTask ) );
+        apWorkers.back()->Start();
+    }
+
+        // The scene is read once, and every task traces that copy.
+    for ( ;; )
+    {
+        std::shared_ptr<CScene> pScene;
+        CWorker::SInbox         oItem;
+        EMessage                nKind = FromMaster( pScene, oItem.oTile, oItem.nTrace );
+
+        if ( nKind == FROM_MASTER_SCENE )
+        {
+            oItem.nKind = FROM_MASTER_SCENE;
+            oItem.pScene = pScene;
+            for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
+                pWorker->Send( oItem );
+        }
+        else if ( nKind == FROM_MASTER_TILE )
+        {
+            oItem.nKind = FROM_MASTER_TILE;
+            apWorkers[ m_nFromTask ]->Send( oItem );
+        }
+        else
+        {
+            bStopped = ( nKind == FROM_MASTER_STOP ) ? TRUE : FALSE;
+            break;
+        }
+    }
+
+    CWorker::SInbox oStop;
+    BOOL            bFailed = FALSE;
+
+    oStop.nKind = FROM_MASTER_STOP;
+    for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
+        pWorker->Send( oStop );
+    for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
+    {
+        pWorker->Join();
+        if ( pWorker->m_bFailed )
+            bFailed = TRUE;
+        m_nTilesTraced += pWorker->GetTilesTraced();
+        m_nRaysTraced += pWorker->GetRaysTraced();
+    }
+    if ( bFailed && m_strLastError.GetLength() == 0 )
+        m_strLastError = "A task could not reach the master";
+    return ( bStopped && ! bFailed ) ? TRUE : FALSE;
 }
