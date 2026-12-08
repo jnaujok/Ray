@@ -73,7 +73,7 @@ The Maroon Bells in golden sunrise light, centered on the peaks. The camera poin
 
 <img src="../images/maroon/cameras.jpg" width="720" alt="Fielder's and Adams's cameras at sunrise">
 
-**Fielder's and Adams's cameras at sunrise.** Left, the 4x5 kit like Fielder's (Plasmat 150 mm at f/32, Velvia 50); right, Adams's 8x10 (Cooke Series XV at f/64, Wratten 15, Super-XX, selenium-toned).
+**Fielder's and Adams's cameras at sunrise.** Left, the 4x5 kit like Fielder's from a tripod 2.25 m up (Plasmat 150 mm at f/32, Velvia 50, 1/15 s, 41,705 CPU-seconds); right, Adams's 8x10 from 3.5 m up, as from his car-roof platform (Cooke Series XV at f/64, Wratten 15, Super-XX, selenium-toned, 14,629 CPU-seconds on a 32-core machine). The higher cameras take in more of the Bells' reflection.
 
 ### alpha 0.29.9 (2026-12-08)
 
