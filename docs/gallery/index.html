@@ -192,6 +192,16 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.8", date: "2026-12-08",
+    summary: "Cloth. A cloth object is a sheet of masses joined by structural, shear and bend springs, worked out as the scene loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over the scene's other objects and folds onto itself, and its last shape becomes a smooth mesh any material dresses. It bakes the same on every machine and goes to engines already baked. No torture render: a sample scene.",
+    shots: [
+      { src: "../images/cloth/cloth.jpg", wide: true, title: "Cloth",
+        cap: "A checked tablecloth dropped over a round table, gold silk settled over a ball and a flag flying in a gusting wind, each 72 masses across." },
+      { src: "../images/cloth/flag.jpg", wide: true, title: "The flag over three seconds",
+        cap: "The flag worked out for 0.25 to 3 seconds: gusts carried along by a 6 m/s wind ripple it and lift its fly end." },
+      { src: "../images/cloth/satin.jpg", title: "Satin",
+        cap: "Dark blue satin dropped through turbulent air over a ball: a navy pbr base under a blue sheen, matched to a photograph of satin." },
+    ] },
   { v: "2026-alpha-0.29.7", date: "2026-12-07",
     summary: "A polarizer, historic showcases, the BBC's 1963 studio camera, and the end of the rings stopped-down lenses drew. The polarizer filter is worked out where light is polarized: in reflections off water, glass and lacquer (Fresnel's s and p) and in the clear sky (Rayleigh, strongest 90° from the sun), so turned the right way it takes the glare off water and darkens the sky. Eleven showcases use the 0.29 cameras, lenses, filters and emulsions in the manner of famous pictures, two of them sets on the floor of Lime Grove's Studio D in 1963, through the new Pye Mk III body (an image orthicon on 405 lines) and its turret of Cooke Ortals. Traced lenses stopped down no longer lay faint rings over smooth surfaces. No torture render: sample scenes.",
     shots: [
@@ -715,12 +725,15 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.8", what: "A spring-grid cloth object", state: "Planned" },
+  { v: "0.29.9", what: "A John Fielder Colorado landscape (the Maroon Bells) recreated from USGS elevation data and NAIP imagery", state: "Planned" },
+  { v: "0.29.10", what: "Polaroid instant film and cameras of the 1960s and 70s", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
   { v: "0.33", what: "Real caustics by photon mapping, and subsurface scattering", state: "Planned" },
-  { v: "0.34", what: "An optional path-tracing integrator, and SIMD traversal of the scene's hierarchy", state: "Planned" },
+  { v: "0.34", what: "An optional path-tracing integrator and SIMD traversal of the scene's hierarchy", state: "Planned" },
+  { v: "0.35", what: "The 1963 console's panels and the control room revamp, from Tony Farrell's research", state: "Planned" },
+  { v: "0.36.1–0.36.5", what: "Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps", state: "Planned" },
 ];
 
 const el = (tag, props = {}, kids = []) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };

@@ -24,6 +24,7 @@
 #include "SceneJson.h"
 #include "Include.h"
 #include "Instance.h"
+#include "Cloth.h"
 
 #include "Exceptions/Exception.h"
 #include "Files/File.h"
@@ -1527,6 +1528,10 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     std::string                         strFormat;
     int                                 nVersion = 0;
     BOOL                                bRead = FALSE;
+        // Cloths read from here on are baked once the objects are in; a
+        // load inside another's keeps the outer one's list.
+    std::vector<CCloth *>               apOuterCloths = CCloth::TakeUnbaked();
+    std::vector<CCloth *>               apCloths;
 
     RayJson::ClearError();
 
@@ -1541,6 +1546,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
         {
             m_strLoadError = "it was saved by a newer version of the ray tracer (scene version " +
                              std::to_string( nVersion ) + ")";
+            CCloth::RestoreUnbaked( apOuterCloths );
             return WRONG_VERSION;
         }
         else if ( nVersion < JSON_VERSION )
@@ -1603,6 +1609,20 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
         }
     }
 
+        // A cloth is worked out among the scene's objects, so it must be one
+        // of them.
+    apCloths = CCloth::TakeUnbaked();
+    CCloth::RestoreUnbaked( apOuterCloths );
+    for ( size_t nCloth = 0; bRead && nCloth < apCloths.size(); nCloth++ )
+    {
+        BOOL bTop = FALSE;
+
+        for ( size_t nIndex = 0; ! bTop && nIndex < apObjects.size(); nIndex++ )
+            bTop = ( apObjects[ nIndex ] == apCloths[ nCloth ] ) ? TRUE : FALSE;
+        if ( ! bTop )
+            bRead = RayJson::Fail( "a cloth must be one of the scene's objects, not in a csg, an include, a moving object or the prototypes" );
+    }
+
     if ( ! bRead )
     {
         for ( size_t nIndex = 0; nIndex < apPrototypes.size(); nIndex++ )
@@ -1632,6 +1652,20 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     ForgetTree();
     for ( size_t nIndex = 0; nIndex < apLights.size(); nIndex++ )
         AddLight( (CLight *)apLights[ nIndex ] );
+
+        // Cloths that weren't given baked, worked out in the scene's order
+        // among its other objects (and the cloths before them).
+    for ( size_t nCloth = 0; nCloth < apCloths.size(); nCloth++ )
+    {
+        std::string strError;
+
+        if ( ! apCloths[ nCloth ]->Bake( this, strError ) )
+        {
+            m_strLoadError = "a cloth " + strError;
+            return BAD_FILE;
+        }
+        ForgetTree();
+    }
     m_strLoadError.clear();
     return 0;
 }

@@ -20,6 +20,7 @@
 #include "RayCounts.h"
 #include "ColorModel.h"
 #include "SceneJson.h"
+#include "Cloth.h"
 
 #include "Exceptions/Exception.h"
 
@@ -132,6 +133,9 @@ namespace
         printf( "                              scene archive, with its textures inside, and exit\n" );
         printf( "  --save-json <file>          Save it as plain JSON, for editing by hand, with the\n" );
         printf( "                              files it uses written beside it, and exit\n" );
+        printf( "  --bake                      With --save or --save-json, write each cloth's\n" );
+        printf( "                              worked-out shape into the scene, so it loads without\n" );
+        printf( "                              being worked out again\n" );
         printf( "  --save-object <object> <file>\n" );
         printf( "                              Save one object (by its \"name\", or its number from 1)\n" );
         printf( "                              with its files as a scene archive, a prefab for an\n" );
@@ -338,6 +342,8 @@ namespace
                 oOptions.bQuiet = true;
             else if ( strArg == "--stats" )
                 oOptions.bStats = true;
+            else if ( strArg == "--bake" )
+                CCloth::SetSaveBaked( TRUE );
             else if ( strArg == "--spawn" )
                 oOptions.bSpawn = true;
             else if ( strArg == "--aa" || strArg == "--antialias" )

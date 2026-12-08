@@ -171,6 +171,7 @@ set(RAY_CORE_SOURCES
     core/src/LensElements.cpp
     core/src/Extrusion.cpp
     core/src/Sweep.cpp
+    core/src/Cloth.cpp
     core/src/Neon.cpp
     core/src/Bloom.cpp
     core/src/SrgbColorModel.cpp

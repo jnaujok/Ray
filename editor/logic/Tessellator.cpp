@@ -468,7 +468,7 @@ namespace RayEditor
             }
         }
         else if ( strType == "mesh" || strType == "instance" || strType == "text" || strType == "extrusion" || strType == "sweep" ||
-                  strType == "neon" )
+                  strType == "neon" || strType == "cloth" )
         {
             CMesh *pMesh = dynamic_cast<CMesh *>( pObject );
 

@@ -10,6 +10,71 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.8] - 2026-12-08
+
+Cloth. A `cloth` object is a sheet of masses joined by springs that is worked out as the scene
+loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over the scene's
+other objects and folds onto itself, and its last shape becomes a smooth, double-sided mesh that
+any material dresses. No existing scene or reference render changes. As for every 0.29.x release,
+there is no full-size torture render.
+
+![Cloth](docs/images/cloth/cloth.jpg)
+
+A checked tablecloth dropped over a round table, gold silk settled over a ball and a flag flying in
+a gusting wind, each 72 masses across (1280×960 shrunk to 960×720, 25 rays a pixel; about 470
+CPU-seconds to render and 26 to work out the three cloths, which runs on one thread as the scene
+loads).
+
+![The flag over three seconds](docs/images/cloth/flag.jpg)
+
+The flag worked out for 0.25 to 3 seconds: the gusts, eddies half a meter across carried along by
+a 6 m/s wind, ripple it and lift its fly end.
+
+![Dark blue satin over a ball](docs/images/cloth/satin.jpg)
+
+Dark blue satin dropped tilted through turbulent air over a ball, 100 masses across (`compress` 0.4, so it slides into long folds), matched to a
+photograph of satin: a `layered` material, a navy `pbr` base (metallic 0.75, roughness 0.28) under
+a blue sheen, lit by a large soft light and a cool fill (900×1200, 36 rays a pixel, about 2,270
+CPU-seconds).
+
+### Added
+
+- **The `cloth` object** (`core/src/Cloth.cpp`): a grid of masses (`grid`) spread flat over `size`
+  in its own x–z plane, turned by `rotation` and moved to `position`, joined by structural, shear
+  and bend springs (`stretch`, `shear` and `bend`, each the share of its stretch a spring takes back
+  every 1/300 s, so the look doesn't depend on the step) with a `strainLimit` on the threads. Squeezed structural and shear springs pull with only
+  `compress` (default 0.1) of their stiffness, as cloth gives way to a squeeze, so a hanging edge
+  buckles into vertical folds rather than flaring out. Verlet
+  steps of `step` for `time` seconds move it by `gravity`, by drag against the `wind` on each
+  triangle (gusting by `gust` in gradient noise `gustScale` across that blows along with the wind)
+  and by its springs, solved `iterations` times a step as distances, as position-based dynamics
+  does. Masses in `pins` or along a `pinEdge` stay put. A mass whose move crosses another object
+  stops `thickness` short of it and keeps its speed along it less `friction`; masses that come
+  closer than 0.6 of the grid's spacing are pushed apart (`selfCollision`). Everything runs in a
+  fixed order with no randomness, so one build bakes the same cloth every time. Builds from other
+  compilers can drape it a little differently, since the simulation is chaotic, so `cloth_test.ray`
+  carries its baked points and its reference render holds on every system. Surface
+  coordinates run from 0 to 1 across and along the grid.
+- **Baking.** A cloth is worked out once, when the scene loads, after the scene's other objects and
+  in the scene's order, so it must be one of the scene's own objects (not in a csg, an include, a
+  moving object or the prototypes). Its points go to tasks and engines inside the scene
+  (`baked`), so they never work it out again and match threads exactly; `raythrower --bake` with
+  `--save` or `--save-json` writes them into a saved scene too, and a scene that gives `baked`
+  loads without the simulation. `ray-editor` shows a cloth as the mesh it baked.
+- **`scenes/cloth_test.ray`** (written by the new `tools/make_cloth_scene.py`, which also writes
+  the gallery's satin with `--satin`), the `render_cloth`,
+  `roundtrip_cloth_test` and `network_cloth` tests, and `format_test` checks that a cloth never
+  comes inside what it falls on, drapes, bakes the same twice, keeps its pins, holds its strain
+  limit, sends its baked points to tasks exactly and refuses bad fields.
+
+### Changed
+
+- The roadmap gains a 0.29.9, a John Fielder photograph of Colorado (the Maroon Bells from Maroon
+  Lake) recreated from USGS elevation data and NAIP aerial imagery, and a 0.29.10, Polaroid instant
+  film and cameras of the 1960s and 70s. Proper colors and textures for the 1963 console's six
+  panels, from Tony Farrell's research on the tardisbuilders forum, and the control room's revamp are planned for 0.35, and Ray-UE, an offline Movie Render
+  Queue render pass for Unreal Engine 5 (issue #22), for 0.36.1 to 0.36.5.
+
 ## [2026-alpha-0.29.7] - 2026-12-07
 
 A polarizer, historic showcases, the BBC's 1963 studio camera, and the end of the rings that
