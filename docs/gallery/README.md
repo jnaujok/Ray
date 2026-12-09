@@ -47,7 +47,7 @@ Pages).
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11/CHANGELOG.md)
 
-A multithreaded rayengine, and one copy of the scene for every task. An engine now traces on a thread for each CPU, its threads asking for tiles over its one connection and all tracing one copy of the scene, so one engine a machine uses every core even for a scene of gigabytes; raythrower's own threads share their scene the same way. Images are byte for byte what they were. No torture render: the Maroon Bells, rendered by two machines at once, and what the shared scene saves.
+A multithreaded rayengine, and one copy of the scene for every task. An engine now traces on a thread for each CPU, its threads asking for tiles over its one connection and all tracing one copy of the scene, so one engine a machine uses every core even for a scene of gigabytes; raythrower's own threads share their scene the same way. Tracing runs at a lowered priority (nice 10 by default), so the machine's other work comes first. Images are byte for byte what they were. No torture render: the Maroon Bells, rendered by two machines at once, and what the shared scene saves.
 
 <img src="../images/maroon/maroon_bells.jpg" width="720" alt="Two machines, one picture">
 
