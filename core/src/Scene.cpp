@@ -269,13 +269,20 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
         // the first in the scene, which is what testing every object in
         // order finds. Each object is tested against a copy of the ray
         // limited to just past the closest hit so far, so a tie still shows.
+        // Each object records what it found on its copy (CRay::RecordHit):
+        // the copies take turns, the winner's kept while the other is tried
+        // next, and the winner's records go on the ray.
     FLT     nBest = oRay.GetT();
     int     nWinner = -1;
+    CRay    aoTry[ 2 ];
+    int     nFree = 0;
     auto    Try = [ & ]( int nObject )
     {
-        CRay    oTry( oRay );
+        CRay   &oTry = aoTry[ nFree ];
         CVector oHit;
 
+        oTry = oRay;
+        oTry.ClearHits();
         if ( nWinner >= 0 )
             oTry.SetT( std::nextafter( nBest, nBest * 2.0 + 1.0 ) );
         if ( m_oObjects[ nObject ]->Intersect( oTry, oHit, pDeny ) )
@@ -287,6 +294,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
                 nBest = nT;
                 nWinner = nObject;
                 oIntersect = oHit;
+                nFree = 1 - nFree;
             }
         }
     };
@@ -322,6 +330,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
     if ( nWinner < 0 )
         return NULL;
     oRay.SetT( nBest );
+    oRay.TakeHits( aoTry[ 1 - nFree ] );
     return m_oObjects[ nWinner ];
 }
 
@@ -575,6 +584,8 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
 
     if ( pIntersection )
     {
+        CShadingRay oShading( oRay );
+
         oPixel = pIntersection->Shade( *this, oRay, oIntersect );
         bRetVal = TRUE;
     }
@@ -665,6 +676,9 @@ CColor CScene::GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit )
     CRay    oGlow( oRay );
 
     oGlow.SetGlowOnly( TRUE );
+
+    CShadingRay oShading( oGlow );
+
     return pObject->Shade( *this, oGlow, oHit );
 }
 
@@ -859,7 +873,7 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
                 CountRay( CRayCounts::SHADOW_HAZE );
                 if ( ClosestHit( oShadow, oHit, NULL ) != pGlowing )
                     continue;
-                nWeight = pGlowing->AimWeight( oAt, oAim, oHit, nWeight );
+                nWeight = pGlowing->AimWeight( oShadow, oAt, oAim, oHit, nWeight );
                 if ( ! ( nWeight > 0.0 ) )
                     continue;
                 oToLight = oHit - oAt;

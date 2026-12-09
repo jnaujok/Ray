@@ -28,7 +28,6 @@
 #define __CSG_H__
 
 #include "Objects.h"
-#include "PerThread.h"
 
 #include <vector>
 
@@ -50,18 +49,14 @@ class CCsg : public CObjects
         CVector                 m_oMaximum;
         FLT                     m_nEpsilon;         // a hair, in scene units, for the solid's size
 
-            // What the last Intersect hit, for Shade, and the shape being
-            // shaded (for its surface coordinates and materials).
-        // Each thread tracing the csg keeps its own (PerThread.h).
-        struct SHit
-        {
-            CObjects   *pLeaf = NULL;
-            BOOL        bFlip = FALSE;
-            CObjects   *pShade = NULL;
-            CMaterialList *pMaterials = NULL;   // the materials shading uses, if not the csg's
-        };
-        TPerThread<SHit>        m_oHit;
-
+            // What Intersect found is recorded on the ray (SRayHit): the
+            // shape crossed (pPart, with the mesh face in nIndex), whether
+            // its normal is turned inside out, and, while the csg shades,
+            // the shape being shaded (pShade), which gives the surface
+            // coordinates and, with childMaterials, the materials.
+            // The shape being shaded, from the hit record on the ray being
+            // shaded (CRay::Shading), or NULL.
+        CObjects               *ShadePart( void ) const;
         void                    Prepare( void );
         virtual CMaterialList  &ShadeMaterials( void );
 
@@ -100,7 +95,7 @@ class CCsg : public CObjects
         virtual BOOL            SurfaceColor( CVector &oPoint, CColor &oColor );
         virtual CVector         TextureSpace( const CVector &oPoint ) const;
         virtual BOOL            SurfaceNormal( CVector &oPoint, CVector &oNormal );
-        virtual CObjects       *HitPart( BOOL &bFlip ) { SHit &oHit = m_oHit.Get(); bFlip = oHit.bFlip; return oHit.pLeaf ? oHit.pLeaf : (CObjects *)this; }
+        virtual CObjects       *HitPart( CRay &oRay, BOOL &bFlip, int &nFace );
         virtual BOOL            IsClosed( void ) { return TRUE; }
         virtual BOOL            Place( const SPlacement &oPlace );
         virtual CColor          Shade( CScene &oScene, CRay &oRay, CVector &oIntersect );

@@ -58,7 +58,6 @@
 #define __LENSELEMENTS_H__
 
 #include "Objects.h"
-#include "PerThread.h"
 #include "Vector.h"
 
 #include <string>
@@ -112,16 +111,12 @@ class CLensElements : public CObjects
         CVector                 m_oMaximum;
         BOOL                    m_bHasBounds;
 
-            // The part the last Intersect hit, and the one being shaded now
-            // (whose own rays may meet it again).
-        // Each thread's own (PerThread.h).
-        struct SHit
-        {
-            CObjects           *pHit = NULL;
-            CObjects           *pShade = NULL;
-        };
-        TPerThread<SHit>        m_oHit;
-
+            // The part a ray hit is recorded on the ray (SRayHit's pPart),
+            // and the part being shaded, while it is, there too (pShade).
+            // The part being shaded, else the one hit, from the record on
+            // the ray being shaded (CRay::Shading); and the part being
+            // shaded alone.
+        CObjects               *ShadedPart( BOOL bOrHit ) const;
         void                    Clear( void );
         CVector                 ToScene( FLT nX, FLT nY, FLT nZ ) const;
             /// The same for a point in the camera's frame, which the tilted
@@ -143,7 +138,7 @@ class CLensElements : public CObjects
         virtual BOOL            GetBounds( CVector &oMinimum, CVector &oMaximum );
         virtual BOOL            SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual BOOL            SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
-        virtual CObjects       *HitPart( BOOL &bFlip );
+        virtual CObjects       *HitPart( CRay &oRay, BOOL &bFlip, int &nFace );
         virtual CColor          Shade( CScene &oScene, CRay &oRay, CVector &oIntersect );
 
             /// The generated parts (for the editor's preview and tests).

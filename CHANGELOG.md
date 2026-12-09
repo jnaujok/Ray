@@ -10,6 +10,41 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.11.1] - 2026-12-08
+
+What an object found kept on the ray itself. Between hitting and shading, objects remembered what
+they hit (a mesh's face, a csg's part and whether it is turned inside out, a moving object's copy,
+a lens cutaway's part, a Bezier surface's patch and its u and v) once for each thread, in a
+`TPerThread`; now each ray carries a small table of hit records, and nothing a ray does writes to
+the scene. Images are byte for byte what they were: no scene or reference render changes. As for
+every 0.29.x release there is no torture render.
+
+![The hit records a ray carries](docs/images/engine/hit_records.png)
+
+### Changed
+
+- **Hit records on the ray.** A ray holds up to 8 records (`SRayHit`: the object, the part hit,
+  the part being shaded, a face or patch, whether the normal is flipped, and five numbers), in a
+  fixed array, so recording allocates nothing. An object records only when its `Intersect` reports
+  a nearer hit, so objects inside others record first and the nearest hit's records are always the
+  newest; `Shade` reads its own with `CRay::HitOf`. The scene's closest-hit search, csgs and lens
+  cutaways test their parts on rays of their own and carry the winner's records over
+  (`CRay::TakeHits`). Point queries with no ray (`SurfaceNormal`, `SurfaceCoords`, `TextureSpace`,
+  `MeshFaceOf`, `SameSurface`, a Bezier surface's `Locate`) read the ray being shaded,
+  `CRay::Shading`, which `CShadingRay` sets around every `Shade`.
+- `CObjects::HitPart` takes the ray and gives the mesh face hit (`HitPart( oRay, bFlip, nFace )`);
+  a mesh face's stand-in is made when it is needed, by the new `CObjects::MakePart`, instead of
+  kept for each thread. `CObjects::AimWeight` takes the shadow ray first.
+- A shadow ray says it will take any hit (`CRay::SetAnyHit`), which lathes and Bezier surfaces read
+  through a new `CLocalShape::LocalHit` overload that is given the ray.
+- Speed is as 0.29.11's, within the run-to-run spread, on the benchmark scenes (pico-dev, 16
+  threads); patches render about 30% faster, and the lens cutaway about 2% slower (see
+  `docs/performance.md`).
+
+### Removed
+
+- `TPerThread` (`core/include/PerThread.h`), and the lathe's memo of the last nearest-point search.
+
 ## [2026-alpha-0.29.11] - 2026-12-08
 
 A multithreaded `rayengine`, and one copy of the scene for every task. An engine now traces on one

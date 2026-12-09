@@ -43,6 +43,16 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.11.1 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.1/CHANGELOG.md)
+
+What an object found kept on the ray itself. Between hitting and shading, objects remembered what they hit (a mesh's face, a csg's part and whether it is turned inside out, a moving object's copy, a Bezier patch's u and v) once for each thread; now each ray carries a small table of hit records, written only when an object finds a nearer hit, so the nearest hit's records are always the newest. Nothing a ray does writes to the scene. Images are byte for byte what they were.
+
+<img src="../images/engine/hit_records.png" width="720" alt="The hit records on a ray">
+
+**The hit records on a ray.** A ray meets face 214 of a mesh inside a csg inside a moving object. The mesh records its face, the csg the part it crossed, then the moving object the copy it hit; shading reads each record back from the ray.
+
 ### alpha 0.29.11 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11/CHANGELOG.md)
@@ -1079,7 +1089,6 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.11.1 | The hit on the ray: what an object remembers between hitting and shading kept in a small stack on the ray | Planned |
 | alpha 0.29.12 | A parallel scene build: big scenes read and built on every core | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |

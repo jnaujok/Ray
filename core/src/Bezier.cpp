@@ -198,8 +198,7 @@ CBezier::CBezier( void ) :
     m_bShared( FALSE ),
     m_oScale( 1.0, 1.0, 1.0 ),
     m_bClosed( FALSE ),
-    m_nSize( 1.0 ),
-    m_oState()
+    m_nSize( 1.0 )
 {
     for ( int i = 0; i < 3; i++ )
     {
@@ -585,7 +584,6 @@ BOOL CBezier::PrepareShape( void )
         }
     }
     BuildTree();
-    m_oState.Reset();
     return TRUE;
 }
 
@@ -780,7 +778,7 @@ BOOL CBezier::PieceHit( const SPiece &oPiece, const double anOrigin[ 3 ], const 
     return FALSE;
 }
 
-BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ], FLT nLow, FLT nHigh, FLT &nT, CRay *pRay )
 {
     double anOrigin[ 3 ], anDirection[ 3 ], anInverse[ 3 ];
     double nBest = nHigh;
@@ -844,7 +842,7 @@ BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
                 nBestPatch = oPiece.nPatch;
                 nBestU = u;
                 nBestV = v;
-                if ( m_oState->bAnyHit )
+                if ( pRay && pRay->IsAnyHit() )
                     nTop = 0;
             }
         }
@@ -856,7 +854,12 @@ BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
 
     for ( int c = 0; c < 3; c++ )
         anPoint[ c ] = anOrigin[ c ] + ( nBest * anDirection[ c ] );
-    Remember( anPoint, nBestPatch, nBestU, nBestV );
+    if ( pRay )
+    {
+        SRayHit oRecord = { this, NULL, NULL, nBestPatch, FALSE, { nBestU, nBestV, anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] } };
+
+        pRay->RecordHit( oRecord );
+    }
     nT = nBest;
     return TRUE;
 }
@@ -866,43 +869,29 @@ BOOL CBezier::Occludes( CRay &oRay, CObjects *pIgnore )
     CVector oHit;
     BOOL    bHit;
 
-    m_oState->bAnyHit = TRUE;
+    BOOL bWas = oRay.IsAnyHit();
+
+    oRay.SetAnyHit( TRUE );
     bHit = Intersect( oRay, oHit, pIgnore );
-    m_oState->bAnyHit = FALSE;
+    oRay.SetAnyHit( bWas );
     return bHit;
-}
-
-void CBezier::Remember( const double anPoint[ 3 ], int nPatch, double u, double v )
-{
-    SState &oState = m_oState.Get();
-    SHit   &oHit = oState.aoRecent[ oState.nRecent ];
-
-    for ( int c = 0; c < 3; c++ )
-        oHit.anPoint[ c ] = anPoint[ c ];
-    oHit.nPatch = nPatch;
-    oHit.u = u;
-    oHit.v = v;
-    oState.nRecent = ( oState.nRecent + 1 ) % 4;
 }
 
 BOOL CBezier::Locate( const double anPoint[ 3 ], int &nPatch, double &u, double &v )
 {
-        // A point a recent hit found, met again through the scene's frame.
-    double  nNear = 1e-7 * m_nSize;
-    SState &oState = m_oState.Get();
+        // The point the ray being shaded hit, met again through the scene's
+        // frame.
+    double          nNear = 1e-7 * m_nSize;
+    const CRay     *pRay = CRay::Shading();
+    const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
 
-    for ( int i = 0; i < 4; i++ )
+    if ( pHit && pHit->nIndex >= 0 && ABS( pHit->anValue[ 2 ] - anPoint[ 0 ] ) <= nNear &&
+         ABS( pHit->anValue[ 3 ] - anPoint[ 1 ] ) <= nNear && ABS( pHit->anValue[ 4 ] - anPoint[ 2 ] ) <= nNear )
     {
-        const SHit &oHit = oState.aoRecent[ i ];
-
-        if ( oHit.nPatch >= 0 && ABS( oHit.anPoint[ 0 ] - anPoint[ 0 ] ) <= nNear && ABS( oHit.anPoint[ 1 ] - anPoint[ 1 ] ) <= nNear &&
-             ABS( oHit.anPoint[ 2 ] - anPoint[ 2 ] ) <= nNear )
-        {
-            nPatch = oHit.nPatch;
-            u = oHit.u;
-            v = oHit.v;
-            return TRUE;
-        }
+        nPatch = pHit->nIndex;
+        u = pHit->anValue[ 0 ];
+        v = pHit->anValue[ 1 ];
+        return TRUE;
     }
 
         // Otherwise the nearest point of the pieces whose boxes hold it.

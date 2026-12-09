@@ -19,8 +19,28 @@ class CScene;
 class CVector;
 class CObjects;
 
+    // What an object found where a ray hit it, kept on the ray for shading
+    // that ray (CRay::RecordHit): the part it hit (a csg's shape, a moving
+    // object's copy, a lens cutaway's part), the mesh face or patch, whether
+    // the part's normal is turned inside out, the part being shaded now (set
+    // while the object shades), and a few numbers of its own (a patch's u, v
+    // and the point).
+struct SRayHit
+{
+    const CObjects *pObject;    // whose record it is
+    CObjects       *pPart;
+    CObjects       *pShade;
+    int             nIndex;
+    int             bFlip;
+    double          anValue[ 5 ];
+};
+
 class CRay
 {
+    public:
+            // How many hit records a ray keeps (the newest; see RecordHit).
+        enum { MAX_HITS = 8 };
+
     protected:
         FLT             m_nI;
         FLT             m_nJ;
@@ -81,6 +101,39 @@ class CRay
             // footprint, for any other ray.
         FLT             m_nConeWidth;
         FLT             m_nConeSpread;
+            // Whether any hit will do (a shadow ray), not the nearest: an
+            // object made of pieces may stop at the first it finds.
+        BOOL            m_bAnyHit;
+            // The hit records, oldest first (RecordHit).
+        int             m_nHits;
+        SRayHit         m_aoHits[ MAX_HITS ];
+
+    public:
+            /// Replaces the ray's hit records with oSource's.
+        void            CopyHits( const CRay &oSource );
+            /// Keeps what pObject found where it hit the ray. An object
+            /// records only a hit it reports (nearer than any the ray met
+            /// before, since each hit shortens the ray), so the nearest hit's
+            /// records are always the newest and a later miss changes
+            /// nothing. Objects inside others record theirs first, the outer
+            /// object last. When the table is full the oldest goes: only
+            /// the newest few can belong to the nearest hit.
+        void            RecordHit( const SRayHit &oHit );
+            /// pObject's newest record, or NULL.
+        SRayHit        *HitOf( const CObjects *pObject );
+        const SRayHit  *HitOf( const CObjects *pObject ) const;
+            /// Adds oFrom's records, oldest first (a part tested with a ray of
+            /// its own, which won).
+        void            TakeHits( const CRay &oFrom );
+        void            ClearHits( void ) { m_nHits = 0; }
+        BOOL            IsAnyHit( void ) const { return m_bAnyHit; }
+        void            SetAnyHit( BOOL bAnyHit ) { m_bAnyHit = bAnyHit; }
+            /// The ray the scene is shading on this thread (CShadingRay sets
+            /// it), or NULL: an object asked about its surface while it is
+            /// shaded (its surface coordinates for a texture) finds its hit
+            /// record there.
+        static CRay    *Shading( void );
+        static void     SetShading( CRay *pRay );
     public:
         FLT             GetConeWidth( void ) const { return m_nConeWidth; }
         FLT             GetConeSpread( void ) const { return m_nConeSpread; }
@@ -163,6 +216,20 @@ class CRay
             /// does for a moving camera).
         void            MoveOrigin( const CVector &oMove, FLT nTime );
 
+};
+
+    // Makes a ray the one being shaded for as long as it lives, then puts
+    // back the one before (a ray traced while shading another is shaded in
+    // turn).
+class CShadingRay
+{
+    private:
+        CRay   *m_pBefore;
+    public:
+        explicit        CShadingRay( CRay &oRay ) : m_pBefore( CRay::Shading() ) { CRay::SetShading( &oRay ); }
+                        ~CShadingRay( void ) { CRay::SetShading( m_pBefore ); }
+                        CShadingRay( const CShadingRay & ) = delete;
+        CShadingRay    &operator =( const CShadingRay & ) = delete;
 };
 
 #endif // __RAYS_H__

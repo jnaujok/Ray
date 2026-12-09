@@ -146,8 +146,14 @@ ctest --preset full             # every test
   (a corner) is traced by both tiles and comes out the same.
 - **Tracing only reads the scene.** Every task of a trace (`raythrower`'s threads, an engine's
   threads) shares one copy of the scene, so nothing a ray does may write to a scene object. What an
-  object remembers between `Intersect` and `Shade` (the face or part it hit, a stand-in for it, the
-  last point looked up) lives in a `TPerThread` (`PerThread.h`), each thread's own; scratch space is
+  object remembers between `Intersect` and `Shade` (the face or part it hit, whether it is flipped,
+  the point and coordinates found) goes on the ray: `Intersect` records it with `CRay::RecordHit`
+  only when it reports a nearer hit, so the winning chain's records are the newest, and `Shade`
+  reads it with `oRay.HitOf( this )`. An object whose parts are tested on rays of their own (a csg's
+  probes, a lens cutaway's tries, the scene's per-object copies) carries the winner's records over
+  (`TakeHits`). Point queries with no ray (`SurfaceNormal`, `SurfaceCoords`, `TextureSpace`, ...)
+  look at `CRay::Shading()`, the ray being shaded, which `CShadingRay` sets; a mesh face's stand-in
+  is made when needed (`MakePart`), not cached. Scratch space is
   a local or `thread_local`; ray counts go to the thread's counts (`CScene::CountRay`); and a cache
   built when first needed is built in the object's `PrepareToTrace` instead (an object made of parts
   prepares its parts), which `CScene::PrepareToTrace` calls before any task traces. Check with

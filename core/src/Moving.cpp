@@ -128,8 +128,7 @@ CMoving::CMoving( void ) :
     m_oPivot( 0.0, 0.0, 0.0 ),
     m_bPivotGiven( FALSE ),
     m_nSteps( 32 ),
-    m_bHasBounds( FALSE ),
-    m_oHit()
+    m_bHasBounds( FALSE )
 {
 }
 
@@ -149,7 +148,6 @@ void CMoving::Clear( void )
     }
     m_aapSteps.clear();
     m_bHasBounds = FALSE;
-    m_oHit.Reset();
 }
 
 BOOL CMoving::SetMotion( const CVector &oMove, const CVector &oTurn, int nSteps, const CVector *pPivot )
@@ -268,10 +266,20 @@ std::vector<CObjects *> &CMoving::Now( void )
     return m_aapSteps[ (size_t)StepAt( RayMotion::Time() ) ];
 }
 
+CObjects *CMoving::ShadedCopy( void ) const
+{
+    const CRay     *pRay = CRay::Shading();
+    const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
+
+    return pHit ? pHit->pPart : NULL;
+}
+
 CObjects *CMoving::Current( void )
 {
-    if ( m_oHit.Get() )
-        return m_oHit.Get();
+    CObjects *pShaded = ShadedCopy();
+
+    if ( pShaded )
+        return pShaded;
     return m_aapSteps.empty() || m_aapSteps[ 0 ].empty() ? NULL : Now()[ 0 ];
 }
 
@@ -361,14 +369,23 @@ BOOL CMoving::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     BOOL bHit = FALSE;
 
         // Each hit shortens the ray, so the last object hit is the closest
-        // (and of two at the same distance, the first).
+        // (and of two at the same distance, the first). The copies record
+        // their own hits on the ray as they go.
+    CObjects *pHit = NULL;
+
     for ( CObjects *pObject : Now() )
     {
         if ( pObject->Intersect( oRay, oIntersect, pIgnore ) )
         {
-            m_oHit.Get() = pObject;
+            pHit = pObject;
             bHit = TRUE;
         }
+    }
+    if ( bHit )
+    {
+        SRayHit oRecord = { this, pHit, NULL, -1, FALSE, { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+
+        oRay.RecordHit( oRecord );
     }
     return bHit;
 }
@@ -420,7 +437,9 @@ BOOL CMoving::SurfaceImage( CVector &oPoint, int nMap, CColor &oColor )
 
 CVector CMoving::TextureSpace( const CVector &oPoint ) const
 {
-    return m_oHit.Get() ? m_oHit.Get()->TextureSpace( oPoint ) : CObjects::TextureSpace( oPoint );
+    CObjects *pShaded = ShadedCopy();
+
+    return pShaded ? pShaded->TextureSpace( oPoint ) : CObjects::TextureSpace( oPoint );
 }
 
 BOOL CMoving::SurfaceNormal( CVector &oPoint, CVector &oNormal )
@@ -430,11 +449,14 @@ BOOL CMoving::SurfaceNormal( CVector &oPoint, CVector &oNormal )
     return pObject ? pObject->SurfaceNormal( oPoint, oNormal ) : FALSE;
 }
 
-CObjects *CMoving::HitPart( BOOL &bFlip )
+CObjects *CMoving::HitPart( CRay &oRay, BOOL &bFlip, int &nFace )
 {
-    if ( m_oHit.Get() )
-        return m_oHit.Get()->HitPart( bFlip );
+    const SRayHit *pHit = oRay.HitOf( this );
+
+    if ( pHit && pHit->pPart )
+        return pHit->pPart->HitPart( oRay, bFlip, nFace );
     bFlip = FALSE;
+    nFace = -1;
     return this;
 }
 
@@ -450,22 +472,25 @@ BOOL CMoving::IsClosed( void )
 
 int CMoving::MeshFaceOf( const CObjects *pMesh ) const
 {
-    return m_oHit.Get() ? m_oHit.Get()->MeshFaceOf( pMesh ) : -1;
+    CObjects *pShaded = ShadedCopy();
+
+    return pShaded ? pShaded->MeshFaceOf( pMesh ) : -1;
 }
 
 BOOL CMoving::SameSurface( const CObjects *pOther ) const
 {
     if ( pOther == this )
         return TRUE;
-    return m_oHit.Get() ? m_oHit.Get()->SameSurface( pOther ) : FALSE;
+    CObjects *pShaded = ShadedCopy();
+
+    return pShaded ? pShaded->SameSurface( pOther ) : FALSE;
 }
 
 CColor CMoving::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
-        // The copy hit shades itself, where it is; anything traced from
-        // there (and anything that meets this object again) may change
-        // this thread's hit, so keep it.
-    CObjects *pObject = m_oHit.Get();
+        // The copy hit (recorded on the ray) shades itself, where it is.
+    const SRayHit  *pHit = oRay.HitOf( this );
+    CObjects       *pObject = pHit ? pHit->pPart : NULL;
 
     if ( pObject == NULL )
         return CColor( 0, 0, 0 );

@@ -44,7 +44,6 @@
 #define __BEZIER_H__
 
 #include "LocalShape.h"
-#include "PerThread.h"
 
 #include <memory>
 #include <string>
@@ -88,15 +87,6 @@ class CBezier : public CLocalShape
             int                 nFirst;         // a leaf's pieces, in m_anOrder
             int                 nCount;
         };
-            // A recent hit, so the normal and coordinates at it need no search.
-        struct SHit
-        {
-            double              anPoint[ 3 ] = { 0.0, 0.0, 0.0 };
-            int                 nPatch = -1;
-            double              u = 0.0;
-            double              v = 0.0;
-        };
-
             // What the scene gave, kept to write back as it came.
         std::string             m_strFile;
         std::string             m_strFilePath;
@@ -115,18 +105,16 @@ class CBezier : public CLocalShape
         double                  m_nSize;        // the sum of the box's sides
         double                  m_anLow[ 3 ];
         double                  m_anHigh[ 3 ];
-            // Each thread's own (PerThread.h): its recent hits, and whether
-            // it traces a shadow ray (the first hit found will do).
-        struct SState
-        {
-            SHit                aoRecent[ 4 ];
-            int                 nRecent = 0;
-            BOOL                bAnyHit = FALSE;
-        };
-        TPerThread<SState>      m_oState;
 
         virtual BOOL        PrepareShape( void );
-        virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );
+        virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+                            { return LocalHit( anOrigin, anDirection, nLow, nHigh, nT, NULL ); }
+            // Records the hit (its patch, u and v, and the point) on the ray,
+            // so the normal and coordinates at it need no search; a shadow
+            // ray (CRay::IsAnyHit) may stop at the first hit.
+        virtual BOOL        LocalHit( CRay &oRay, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+                            { return LocalHit( anOrigin, anDirection, nLow, nHigh, nT, &oRay ); }
+        BOOL                LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT, CRay *pRay );
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );
@@ -141,8 +129,10 @@ class CBezier : public CLocalShape
         BOOL                CommonFromJson( const IASLib::CJsonNode &oNode );
             // Where a point is on the surface: the patch and (u, v). FALSE if
             // it isn't near the surface.
+            // The patch and (u, v) of a point on the surface: from the hit
+            // recorded on the ray being shaded (CRay::Shading), if it is
+            // that point, else by searching.
         BOOL                Locate( const double anPoint[ 3 ], int &nPatch, double &u, double &v );
-        void                Remember( const double anPoint[ 3 ], int nPatch, double u, double v );
         void                BuildTree( void );
         int                 BuildNode( int nFirst, int nCount );
         BOOL                PieceHit( const SPiece &oPiece, const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow,

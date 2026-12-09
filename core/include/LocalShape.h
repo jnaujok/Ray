@@ -50,6 +50,11 @@ class CLocalShape : public CObjects
             // unit vector; LocalHit gives the nearest t in (nLow, nHigh).
         virtual BOOL        PrepareShape( void ) = 0;
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT ) = 0;
+            // LocalHit for the ray oRay: a shape that records what it found
+            // on the ray (SRayHit), or stops at any hit for a shadow ray
+            // (CRay::IsAnyHit), answers this one.
+        virtual BOOL        LocalHit( CRay &oRay, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+                            { (void)oRay; return LocalHit( anOrigin, anDirection, nLow, nHigh, nT ); }
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] ) = 0;
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV ) = 0;
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] ) = 0;

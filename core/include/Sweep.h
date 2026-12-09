@@ -65,8 +65,8 @@ class CSweep : public CMesh
             /// long tube is lit as smoothly from its far end as its near one.
             /// A tube with an outline is aimed at as any object is.
         virtual BOOL            AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
-        virtual FLT             AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
-                                { return ( m_bOutline || m_aoSpine.size() < 2 ) ? CMesh::AimWeight( oFrom, oDirection, oHit, nWeight ) : nWeight; }
+        virtual FLT             AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
+                                { return ( m_bOutline || m_aoSpine.size() < 2 ) ? CMesh::AimWeight( oRay, oFrom, oDirection, oHit, nWeight ) : nWeight; }
 
 };
 

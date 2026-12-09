@@ -531,7 +531,17 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
                 CVector oSurface;
                 CVector oPoint( oHit );
 
-                if ( pHit->HitPart( bFlip )->SurfaceNormal( oPoint, oSurface ) )
+                    // The part hit (a mesh's face is made for it), asked
+                    // with this ray as the one being shaded, where the hit
+                    // is recorded.
+                CShadingRay                 oShading( oRay );
+                int                         nFace = -1;
+                CObjects                   *pPart = pHit->HitPart( oRay, bFlip, nFace );
+                std::unique_ptr<CObjects>   pFace( ( nFace >= 0 ) ? pPart->MakePart( nFace ) : std::unique_ptr<CObjects>() );
+
+                if ( pFace )
+                    pPart = pFace.get();
+                if ( pPart->SurfaceNormal( oPoint, oSurface ) )
                 {
                     SV3    oGiven = FromVector( oSurface );
                     double nGiven = Length( oGiven );
