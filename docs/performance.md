@@ -301,23 +301,41 @@ and building its tree, which each engine process does for itself. A checkpoint's
 worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
 resume.
 
-## A pooled hit list (2026-alpha-0.29.11.2)
+## A pooled hit stack (2026-alpha-0.29.11.2)
 
-The ray's fixed table of 8 hit records became an IASLib `TList` whose nodes come from each thread's
-`CMemoryFixedHeap`, made for one thread (no lock, one free list, constant-time release). A ray went
-from about 790 bytes to 248; a node is 88 bytes (a 96-byte block).
+The ray's fixed table of 8 hit records became one pointer to a singly linked stack, each record a
+block of the thread's `CMemoryFixedHeap`, made for one thread (no lock, one free list, blocks taken
+and given back inline). A ray went from about 790 bytes to 208; a record is 80 bytes.
 
-The first build was far slower on 16 threads: csg_test 2.7 times and the lens cutaway 3.7 times.
-The list is an IASLib `CObject`, and every `CObject` took its ID from one shared atomic counter,
-so every thread making a ray (a csg makes one for each part it probes) wrote the same cache line.
-IASLib now hands each thread IDs 1024 at a time. Making the csg's probe and the lens cutaway's
-try once per search instead of once per part took off most of what was left; the heap's statistics
-are kept with plain stores, which made no measurable difference.
+The first version used IASLib's doubly linked `TList`, and was far slower on 16 threads: csg_test
+2.7 times and the lens cutaway 3.7 times. The list is an IASLib `CObject`, and every `CObject` took
+its ID from one shared atomic counter, so every thread making a ray (a csg makes one for each part
+it probes) wrote the same cache line. IASLib now hands each thread IDs 1024 at a time, and making
+the csg's probe and the lens cutaway's try once per search instead of once per part took off most
+of what was left, leaving csg 7% and the lens cutaway 4% slower. A bare pointer instead of the
+list (no object to make or destroy with each ray, one link instead of two) brought csg to 3%, and
+taking blocks inline instead of calling the heap's `Allocate` took a little more. The heap's
+statistics, kept with plain stores, made no measurable difference.
 
-Measured on pico-dev (i7-11800H, 16 threads), Release builds, CPU-seconds, interleaved runs, the
-same images:
+Measured on pico-dev (i7-11800H, 16 threads), Release builds, CPU-seconds, means of three
+interleaved runs, the same images:
 
-TIMING_TABLE
+| Scene | 0.29.11.1 | 0.29.11.2 |
+|---|---:|---:|
+| chess 480x360 | 103.0 | 104.1 |
+| as11 256x256 | 44.6 | 44.6 |
+| benchy | 7.9 | 7.7 |
+| csg_test 480x360 | 11.9 | 12.4 |
+| lens_cutaway_test 320x240 | 57.7 | 60.0 |
+| patches_test 480x360 | 1.3 | 1.34 |
+| lathe_test 480x360 | 4.96 | 4.92 |
+| instances_test 480x360 | 5.5 | 5.7 |
+| motion_test 320x240 | 1.49 | 1.59 |
+
+The machine was busy with other work (load 10 to 25), so runs of one build differ by 2 to 5%. Csg,
+motion and lathe are means of five interleaved pairs. What remains on csg (4%), the lens cutaway
+(4%) and motion is the cost of taking a block for each record a part's own ray keeps and
+following pointers, where the table wrote in place.
 
 ## Hit records on the ray (2026-alpha-0.29.11.1)
 

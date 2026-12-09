@@ -50,7 +50,8 @@ ctest --preset full             # every test
 ```
 
 - IASLib is fetched by CMake (`FetchContent`, pinned to a commit: the one that added `TList`
-  node managers and the one-thread `CMemoryFixedHeap`, until IASLib tags a release with it). To use a local checkout, pass
+  node managers and the one-thread `CMemoryFixedHeap` with its inline block calls, until IASLib
+  tags a release with it). To use a local checkout, pass
   `-DFETCHCONTENT_SOURCE_DIR_IASLIB=/path/to/IASLib`. SJSON's LZ4 and zstd support is kept off.
 - The cross-platform editor: `-DRAY_BUILD_EDITOR=ON`, then build the `ray-editor` target. CMake
   uses an installed wxWidgets (`find_package`) or fetches 3.2.9 (pinned by SHA-256 in
@@ -147,8 +148,8 @@ ctest --preset full             # every test
 - **Tracing only reads the scene.** Every task of a trace (`raythrower`'s threads, an engine's
   threads) shares one copy of the scene, so nothing a ray does may write to a scene object. What an
   object remembers between `Intersect` and `Shade` (the face or part it hit, whether it is flipped,
-  the point and coordinates found) goes on the ray, in a list whose nodes come from the thread's
-  block heap (`CRay::HitNodes`; make scratch rays once per search, not per part): `Intersect`
+  the point and coordinates found) goes on the ray, in a linked stack whose records are blocks of the
+  thread's fixed-size heap (make scratch rays once per search, not per part): `Intersect`
   records it with `CRay::RecordHit`
   only when it reports a nearer hit, so the winning chain's records are the newest, and `Shade`
   reads it with `oRay.HitOf( this )`. An object whose parts are tested on rays of their own (a csg's

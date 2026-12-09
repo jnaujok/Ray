@@ -14,7 +14,6 @@
 #define __RAYS_H__
 
 #include <stdint.h>
-#include "Templates/TList.h"
 
 class CScene;
 class CVector;
@@ -34,6 +33,7 @@ struct SRayHit
     int             nIndex;
     int             bFlip;
     double          anValue[ 5 ];
+    SRayHit        *pNext;      // the record before it on the ray (NULL: the oldest)
 };
 
 class CRay
@@ -101,40 +101,40 @@ class CRay
             // Whether any hit will do (a shadow ray), not the nearest: an
             // object made of pieces may stop at the first it finds.
         BOOL            m_bAnyHit;
-            // The hit records, newest first (RecordHit): a list whose nodes
-            // come from this thread's fixed-size heap (HitNodes), so a ray
-            // with no records is only the list's few words, and taking and
-            // giving back a node is as quick as a fixed array.
-        IASLib::TList<SRayHit> m_lstHits;
+            // The hit records: a stack, the newest on top, each record
+            // pointing at the one before it. The records are blocks of this
+            // thread's fixed-size heap, so a ray with none carries only a
+            // NULL pointer, and pushing or freeing one is a few instructions.
+        SRayHit        *m_pHits;
 
             // Copies every field but the hit records.
         void            CopyRay( const CRay &oSource );
 
     public:
-            /// This thread's heap for hit record nodes (one thread, no lock).
-        static IASLib::CMemoryManager *HitNodes( void );
             /// Replaces the ray's hit records with copies of oSource's.
         void            CopyHits( const CRay &oSource );
-            /// Keeps what pObject found where it hit the ray. An object
-            /// records only a hit it reports (nearer than any the ray met
-            /// before, since each hit shortens the ray), so the nearest hit's
-            /// records are always the newest and a later miss changes
-            /// nothing. Objects inside others record theirs first, the outer
-            /// object last.
-        void            RecordHit( const SRayHit &oHit ) { m_lstHits.AddFirst( oHit ); }
+            /// Keeps what pObject found where it hit the ray, on top of the
+            /// stack. An object records only a hit it reports (nearer than
+            /// any the ray met before, since each hit shortens the ray), so
+            /// the nearest hit's records are always on top and a later miss
+            /// changes nothing. Objects inside others record theirs first, the
+            /// outer object last.
+        void            RecordHit( const SRayHit &oHit );
             /// pObject's newest record, or NULL.
         SRayHit        *HitOf( const CObjects *pObject );
         const SRayHit  *HitOf( const CObjects *pObject ) const;
-            /// Moves oFrom's records onto this ray, as its newest (a part
-            /// tested with a ray of its own, which won): the nodes are
-            /// relinked, not copied, and oFrom is left with none.
-        void            TakeHits( CRay &oFrom ) { m_lstHits.Splice( m_lstHits.begin(), oFrom.m_lstHits ); }
-        void            ClearHits( void ) { m_lstHits.Clear(); }
-            /// How many records the ray holds.
-        size_t          HitCount( void ) const { return m_lstHits.Length(); }
+            /// The newest record (the top of the stack), or NULL; each
+            /// record's pNext is the one before it.
+        const SRayHit  *Hits( void ) const { return m_pHits; }
+            /// Moves oFrom's records on top of this ray's (a part tested with a
+            /// ray of its own, which won): they are relinked, not copied, and
+            /// oFrom is left with none.
+        void            TakeHits( CRay &oFrom );
+            /// Frees every record.
+        void            ClearHits( void );
             /// Makes this ray a copy of oSource without its hit records (a ray
             /// to test a part on, which records its own).
-        void            SetFrom( const CRay &oSource ) { CopyRay( oSource ); m_lstHits.Clear(); }
+        void            SetFrom( const CRay &oSource ) { CopyRay( oSource ); ClearHits(); }
         BOOL            IsAnyHit( void ) const { return m_bAnyHit; }
         void            SetAnyHit( BOOL bAnyHit ) { m_bAnyHit = bAnyHit; }
             /// The ray the scene is shading on this thread (CShadingRay sets

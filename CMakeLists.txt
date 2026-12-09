@@ -50,7 +50,7 @@ include(FetchContent)
 # CMemoryFixedHeap) until there is a release tag to use.
 FetchContent_Declare(IASLib
     GIT_REPOSITORY https://github.com/jnaujok/IASLib.git
-    GIT_TAG        63edc190fe252a90461c7edbc39ff2ab2626418d)
+    GIT_TAG        7d45d9c795b188bf71185b1f050abda0f69053be)
 FetchContent_MakeAvailable(IASLib)
 
 # ---------------------------------------------------------------------------

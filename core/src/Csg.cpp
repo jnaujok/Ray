@@ -224,17 +224,13 @@ namespace
         public:
             void    KeepHits( SCrossing &oCrossing, CKeptHits &oKept ) const
                     {
-                            // The newest come first in the ray's list; they
+                            // The newest are on top of the ray's stack; they
                             // are kept oldest first, to be recorded in order.
                         const SRayHit  *apNewest[ CROSSING_HITS ];
                         int             nCount = 0;
 
-                        for ( const SRayHit &oHit : m_lstHits )
-                        {
-                            if ( nCount == CROSSING_HITS )
-                                break;
-                            apNewest[ nCount++ ] = &oHit;
-                        }
+                        for ( const SRayHit *pHit = m_pHits; pHit != NULL && nCount < CROSSING_HITS; pHit = pHit->pNext )
+                            apNewest[ nCount++ ] = pHit;
                         oCrossing.nFirstHit = oKept.Count();
                         oCrossing.nHits = (short)nCount;
                         while ( nCount > 0 )

@@ -304,12 +304,13 @@ belongs on the ray, not in a `TPerThread` for each object.
    `Shade` reads its entry from there. `Intersect` stops taking the ray read-only, in every object
    class, and `TPerThread` goes. Images stay byte for byte the same. *M, images unchanged.*
 
-## 2026-alpha-0.29.11.2: a pooled hit list (released 2026-12-09)
+## 2026-alpha-0.29.11.2: a pooled hit stack (released 2026-12-09)
 
-*Done: shipped in 2026-alpha-0.29.11.2 (see `CHANGELOG.md`). The ray's hit records are an IASLib
-`TList` whose nodes come from each thread's one-thread `CMemoryFixedHeap`; the winner's records
-are spliced onto the ray, not copied. IASLib gained `TList` node managers, `TList::Splice`, the
-one-thread heap and per-thread blocks of object IDs. Every image is byte for byte the same.*
+*Done: shipped in 2026-alpha-0.29.11.2 (see `CHANGELOG.md`). The ray holds one pointer to a singly
+linked stack of hit records, each a block of the thread's one-thread `CMemoryFixedHeap`; the
+winner's records are relinked onto the ray, not copied. IASLib gained the one-thread heap with
+inline block calls, per-thread blocks of object IDs, and `TList` node managers and `Splice` (used
+by a first, doubly linked version). Every image is byte for byte the same.*
 
 Asked for on 2026-12-08: a fixed table of 8 records spent about 540 bytes on every ray, most of
 which carry none. Use IASLib's linked list with nodes from a fixed-size block service, so the ray

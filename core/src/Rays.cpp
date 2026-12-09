@@ -27,7 +27,7 @@
 
 
 CRay::CRay( void ) :
-    m_lstHits( HitNodes() )
+    m_pHits( NULL )
 {
     m_nI = 0.0;
     m_nJ = 0.0;
@@ -61,17 +61,45 @@ CRay::CRay( void ) :
 namespace
 {
     thread_local CRay *t_pShading = NULL;
+
+    // Each thread's heap for hit records: only its own rays use it, so it
+    // takes no lock. Rays are made and gone on the thread that traces them,
+    // before the thread (and this heap) ends.
+    thread_local IASLib::CMemoryFixedHeap t_oHitBlocks( sizeof( SRayHit ), 256, NULL, IASLib::CMemoryFixedHeap::ONE_THREAD );
 }
 
-    // Each thread's heap for hit record nodes: only its own rays use it, so
-    // it takes no lock. Rays are made and gone on the thread that traces
-    // them, before the thread (and this heap) ends.
-    thread_local IASLib::CMemoryFixedHeap t_oHitNodes( IASLib::TList<SRayHit>::NodeSize(), 256, NULL,
-                                                      IASLib::CMemoryFixedHeap::ONE_THREAD );
-
-IASLib::CMemoryManager *CRay::HitNodes( void )
+void CRay::RecordHit( const SRayHit &oHit )
 {
-    return &t_oHitNodes;
+    SRayHit *pHit = (SRayHit *)t_oHitBlocks.AllocateBlock();
+
+    *pHit = oHit;
+    pHit->pNext = m_pHits;
+    m_pHits = pHit;
+}
+
+void CRay::ClearHits( void )
+{
+    while ( m_pHits != NULL )
+    {
+        SRayHit *pBefore = m_pHits->pNext;
+
+        t_oHitBlocks.ReleaseBlock( m_pHits );
+        m_pHits = pBefore;
+    }
+}
+
+void CRay::TakeHits( CRay &oFrom )
+{
+    if ( oFrom.m_pHits == NULL || &oFrom == this )
+        return;
+
+    SRayHit *pOldest = oFrom.m_pHits;
+
+    while ( pOldest->pNext != NULL )
+        pOldest = pOldest->pNext;
+    pOldest->pNext = m_pHits;
+    m_pHits = oFrom.m_pHits;
+    oFrom.m_pHits = NULL;
 }
 
 CRay *CRay::Shading( void )
@@ -86,26 +114,41 @@ void CRay::SetShading( CRay *pRay )
 
 void CRay::CopyHits( const CRay &oSource )
 {
-    if ( this != &oSource )
-        m_lstHits = oSource.m_lstHits;
+    if ( this == &oSource )
+        return;
+    ClearHits();
+
+        // Copied in the source's order, newest first: each copy goes after
+        // the last one made.
+    SRayHit **ppNext = &m_pHits;
+
+    for ( const SRayHit *pHit = oSource.m_pHits; pHit != NULL; pHit = pHit->pNext )
+    {
+        SRayHit *pCopy = (SRayHit *)t_oHitBlocks.AllocateBlock();
+
+        *pCopy = *pHit;
+        pCopy->pNext = NULL;
+        *ppNext = pCopy;
+        ppNext = &pCopy->pNext;
+    }
 }
 
 SRayHit *CRay::HitOf( const CObjects *pObject )
 {
-    for ( SRayHit &oHit : m_lstHits )
+    for ( SRayHit *pHit = m_pHits; pHit != NULL; pHit = pHit->pNext )
     {
-        if ( oHit.pObject == pObject )
-            return &oHit;
+        if ( pHit->pObject == pObject )
+            return pHit;
     }
     return NULL;
 }
 
 const SRayHit *CRay::HitOf( const CObjects *pObject ) const
 {
-    for ( const SRayHit &oHit : m_lstHits )
+    for ( const SRayHit *pHit = m_pHits; pHit != NULL; pHit = pHit->pNext )
     {
-        if ( oHit.pObject == pObject )
-            return &oHit;
+        if ( pHit->pObject == pObject )
+            return pHit;
     }
     return NULL;
 }
@@ -143,7 +186,7 @@ void CRay::CopyRay( const CRay &oRay )
 
     // A copy's records are copies, in nodes of this thread's own heap.
 CRay::CRay( const CRay &oRay ) :
-    m_lstHits( HitNodes() )
+    m_pHits( NULL )
 {
     CopyRay( oRay );
     CopyHits( oRay );
@@ -151,6 +194,7 @@ CRay::CRay( const CRay &oRay ) :
 
 CRay::~CRay( void )
 {
+    ClearHits();
 }
 
 CRay &CRay::operator =( const CRay &oRay )
@@ -167,7 +211,7 @@ void CRay::CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX
 {
     CVector     oNormal( oVector );
 
-    m_lstHits.Clear();
+    ClearHits();
     m_bAnyHit = FALSE;
     oNormal.Normalize();
 
@@ -211,7 +255,7 @@ void CRay::CreateRay( CScene &oScene, int nX, int nY, FLT nInfluence )
     // the wavelength a chromatic lens traces it at (CLens::EChannel).
 void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int nTagY, FLT nInfluence, int nChannel )
 {
-    m_lstHits.Clear();
+    ClearHits();
     m_bAnyHit = FALSE;
     CCamera        &oCamera = oScene.GetCamera();
     CSettings      &oSettings = oScene.GetSettings();
@@ -286,7 +330,7 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
 
 void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInfluence, int nPixelX, int nPixelY )
 {
-    m_lstHits.Clear();
+    ClearHits();
     m_bAnyHit = FALSE;
     m_nX = nX;
     m_nY = nY;
