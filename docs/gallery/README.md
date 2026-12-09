@@ -43,6 +43,16 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.11.2 (2026-12-09)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.2/CHANGELOG.md)
+
+The ray's hit records in a pooled linked stack. 0.29.11.1's fixed table of 8 records cost about 540 bytes on every ray, though most rays carry none; now a ray holds one pointer to the top of a singly linked stack (NULL for most rays), each record a block of the thread's own fixed-size heap, taken and given back inline with no lock. A winning part's records are relinked onto the ray, not copied. A ray drops from about 790 bytes to 208. Images are byte for byte what they were.
+
+<img src="../images/engine/hit_list.png" width="720" alt="A head pointer and a block heap">
+
+**A head pointer and a block heap.** The ray keeps only a pointer to its newest record, and each record points at the one before. Every record is a block of this thread's CMemoryFixedHeap: taking one off the free list or putting it back is a few instructions, and handing a part's records to the ray relinks them.
+
 ### alpha 0.29.11.1 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.1/CHANGELOG.md)

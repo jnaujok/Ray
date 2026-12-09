@@ -1141,7 +1141,8 @@ aerial imagery, planted with recursively grown trees, and 0.29.10 Polaroid insta
 with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70, and 0.29.11
 a multithreaded `rayengine` (one engine using every core, all its threads sharing one copy of the
 scene, as `raythrower`'s threads now do), and 0.29.11.1 what an object found kept on the ray itself
-rather than for each thread. Next, 0.29.12 a parallel scene build, then
+rather than for each thread, and 0.29.11.2 those records in a singly linked stack whose records come from each
+thread's fixed-size block heap, so a ray carries only a head pointer. Next, 0.29.12 a parallel scene build, then
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

@@ -192,6 +192,12 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.11.2", date: "2026-12-09",
+    summary: "The ray's hit records in a pooled linked stack. 0.29.11.1's fixed table of 8 records cost about 540 bytes on every ray, though most rays carry none; now a ray holds one pointer to the top of a singly linked stack (NULL for most rays), each record a block of the thread's own fixed-size heap, taken and given back inline with no lock. A winning part's records are relinked onto the ray, not copied. A ray drops from about 790 bytes to 208. Images are byte for byte what they were.",
+    shots: [
+      { src: "../images/engine/hit_list.png", wide: true, title: "A head pointer and a block heap",
+        cap: "The ray keeps only a pointer to its newest record, and each record points at the one before. Every record is a block of this thread's CMemoryFixedHeap: taking one off the free list or putting it back is a few instructions, and handing a part's records to the ray relinks them." },
+    ] },
   { v: "2026-alpha-0.29.11.1", date: "2026-12-08",
     summary: "What an object found kept on the ray itself. Between hitting and shading, objects remembered what they hit (a mesh's face, a csg's part and whether it is turned inside out, a moving object's copy, a Bezier patch's u and v) once for each thread; now each ray carries a small table of hit records, written only when an object finds a nearer hit, so the nearest hit's records are always the newest. Nothing a ray does writes to the scene. Images are byte for byte what they were.",
     shots: [

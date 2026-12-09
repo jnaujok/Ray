@@ -224,12 +224,17 @@ namespace
         public:
             void    KeepHits( SCrossing &oCrossing, CKeptHits &oKept ) const
                     {
-                        int nFirst = ( m_nHits > CROSSING_HITS ) ? m_nHits - CROSSING_HITS : 0;
+                            // The newest are on top of the ray's stack; they
+                            // are kept oldest first, to be recorded in order.
+                        const SRayHit  *apNewest[ CROSSING_HITS ];
+                        int             nCount = 0;
 
+                        for ( const SRayHit *pHit = m_pHits; pHit != NULL && nCount < CROSSING_HITS; pHit = pHit->pNext )
+                            apNewest[ nCount++ ] = pHit;
                         oCrossing.nFirstHit = oKept.Count();
-                        oCrossing.nHits = (short)( m_nHits - nFirst );
-                        for ( int nIndex = nFirst; nIndex < m_nHits; nIndex++ )
-                            oKept.Add( m_aoHits[ nIndex ] );
+                        oCrossing.nHits = (short)nCount;
+                        while ( nCount > 0 )
+                            oKept.Add( *apNewest[ --nCount ] );
                     }
     };
 }
@@ -298,6 +303,9 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 
     aoCrossings.reserve( m_apParts.size() * 2 );
 
+        // One probe for every try (Set clears its records).
+    CProbe                  oProbe;
+
         // Every crossing of every shape ahead of the ray's start: each found
         // by asking the shape again from just past the one before.
     for ( size_t nPart = 0; nPart < m_apParts.size(); nPart++ )
@@ -308,7 +316,6 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 
         while ( nCount < CSG_MAX_CROSSINGS )
         {
-            CProbe  oProbe;
             CVector oHit;
 
             oProbe.Set( anOrigin[ 0 ] + ( anDirection[ 0 ] * nAt ), anOrigin[ 1 ] + ( anDirection[ 1 ] * nAt ),

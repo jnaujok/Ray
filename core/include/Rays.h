@@ -33,14 +33,11 @@ struct SRayHit
     int             nIndex;
     int             bFlip;
     double          anValue[ 5 ];
+    SRayHit        *pNext;      // the record before it on the ray (NULL: the oldest)
 };
 
 class CRay
 {
-    public:
-            // How many hit records a ray keeps (the newest; see RecordHit).
-        enum { MAX_HITS = 8 };
-
     protected:
         FLT             m_nI;
         FLT             m_nJ;
@@ -104,28 +101,40 @@ class CRay
             // Whether any hit will do (a shadow ray), not the nearest: an
             // object made of pieces may stop at the first it finds.
         BOOL            m_bAnyHit;
-            // The hit records, oldest first (RecordHit).
-        int             m_nHits;
-        SRayHit         m_aoHits[ MAX_HITS ];
+            // The hit records: a stack, the newest on top, each record
+            // pointing at the one before it. The records are blocks of this
+            // thread's fixed-size heap, so a ray with none carries only a
+            // NULL pointer, and pushing or freeing one is a few instructions.
+        SRayHit        *m_pHits;
+
+            // Copies every field but the hit records.
+        void            CopyRay( const CRay &oSource );
 
     public:
-            /// Replaces the ray's hit records with oSource's.
+            /// Replaces the ray's hit records with copies of oSource's.
         void            CopyHits( const CRay &oSource );
-            /// Keeps what pObject found where it hit the ray. An object
-            /// records only a hit it reports (nearer than any the ray met
-            /// before, since each hit shortens the ray), so the nearest hit's
-            /// records are always the newest and a later miss changes
-            /// nothing. Objects inside others record theirs first, the outer
-            /// object last. When the table is full the oldest goes: only
-            /// the newest few can belong to the nearest hit.
+            /// Keeps what pObject found where it hit the ray, on top of the
+            /// stack. An object records only a hit it reports (nearer than
+            /// any the ray met before, since each hit shortens the ray), so
+            /// the nearest hit's records are always on top and a later miss
+            /// changes nothing. Objects inside others record theirs first, the
+            /// outer object last.
         void            RecordHit( const SRayHit &oHit );
             /// pObject's newest record, or NULL.
         SRayHit        *HitOf( const CObjects *pObject );
         const SRayHit  *HitOf( const CObjects *pObject ) const;
-            /// Adds oFrom's records, oldest first (a part tested with a ray of
-            /// its own, which won).
-        void            TakeHits( const CRay &oFrom );
-        void            ClearHits( void ) { m_nHits = 0; }
+            /// The newest record (the top of the stack), or NULL; each
+            /// record's pNext is the one before it.
+        const SRayHit  *Hits( void ) const { return m_pHits; }
+            /// Moves oFrom's records on top of this ray's (a part tested with a
+            /// ray of its own, which won): they are relinked, not copied, and
+            /// oFrom is left with none.
+        void            TakeHits( CRay &oFrom );
+            /// Frees every record.
+        void            ClearHits( void );
+            /// Makes this ray a copy of oSource without its hit records (a ray
+            /// to test a part on, which records its own).
+        void            SetFrom( const CRay &oSource ) { CopyRay( oSource ); ClearHits(); }
         BOOL            IsAnyHit( void ) const { return m_bAnyHit; }
         void            SetAnyHit( BOOL bAnyHit ) { m_bAnyHit = bAnyHit; }
             /// The ray the scene is shading on this thread (CShadingRay sets

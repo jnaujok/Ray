@@ -661,16 +661,16 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
     FLT         nBest = oRay.GetT();
     CObjects   *pWinner = NULL;
     CRay        oWon;
+    CRay        oTry;
 
     for ( size_t nIndex = 0; nIndex < m_apParts.size(); nIndex++ )
     {
         CObjects   *pPart = m_apParts[ nIndex ];
-        CRay        oTry( oRay );
         CVector     oHit;
 
             // Each part records its hit on its own try; the winner's go on
             // the ray.
-        oTry.ClearHits();
+        oTry.SetFrom( oRay );
         if ( pWinner )
             oTry.SetT( nBest );
         if ( pPart->Intersect( oTry, oHit, ( pPart == pFrom ) ? pPart : NULL ) && ( ! pWinner || oTry.GetT() < nBest ) )
@@ -678,7 +678,8 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
             nBest = oTry.GetT();
             pWinner = pPart;
             oIntersect = oHit;
-            oWon.CopyHits( oTry );
+            oWon.ClearHits();
+            oWon.TakeHits( oTry );
         }
     }
     if ( ! pWinner )

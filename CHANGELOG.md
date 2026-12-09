@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.11.2] - 2026-12-09
+
+The ray's hit records in a singly linked stack whose records come from a fixed-size block heap.
+0.29.11.1 gave every ray a fixed table of 8 records, about 540 bytes, even though most rays carry
+none and a nesting ray carries one to three. Now a ray holds one pointer, the top of its stack
+(NULL for most rays); each record points at the one before it, and each is a block of the
+thread's own IASLib `CMemoryFixedHeap`, so pushing a record takes a block off a free list and
+freeing it puts it back, inline and with no lock. A ray drops from about 790 bytes to 208. Images
+are byte for byte what they were: no scene or reference render changes. As for every 0.29.x
+release there is no torture render.
+
+![The ray's hit stack and the thread's block heap](docs/images/engine/hit_list.png)
+
+### Changed
+
+- **Hit records in a linked stack.** `CRay` keeps one pointer, `m_pHits`, to its newest record;
+  `SRayHit::pNext` is the record before it. Records are blocks of this thread's
+  `CMemoryFixedHeap`, made for one thread (no lock, taken and given back inline with
+  `AllocateBlock` and `ReleaseBlock`). There is no limit of 8 any more and no oldest record to
+  drop.
+- **Handing records over relinks them.** `CRay::TakeHits` puts the winning try's stack on top of
+  the ray's by pointing its oldest record at the ray's newest, instead of copying records; the
+  scene's closest-hit search and lens cutaways hand theirs over that way, and a csg's probe and a
+  lens cutaway's try are made once per search rather than once per part. `CRay::SetFrom` copies a
+  ray without its records; `CRay::Hits` gives the top of the stack.
+- `RAY_PLAIN_COPY` and `CRay::MAX_HITS` are gone.
+- **IASLib** is pinned to the commit with the one-thread `CMemoryFixedHeap`, its inline block
+  calls, and per-thread blocks of object IDs (also `TList` node managers and `TList::Splice`, which
+  a first version of this release used). Object IDs used to come from one shared atomic counter:
+  with an IASLib list on every ray, 16 threads making rays fought over it, and csg and lens scenes
+  were 2.7 and 3.7 times slower until each thread took IDs a block at a time.
+- Speed, on pico-dev with 16 threads (CPU-seconds, 0.29.11.1 against 0.29.11.2, the same images):
+  chess 103.0 and 104.1, as11 44.6 and 44.6, benchy 7.9 and 7.7, csg_test 11.9 and 12.4, the lens
+  cutaway 57.7 and 60.0, patches 1.30 and 1.34, lathes 4.96 and 4.92. Csg and the lens cutaway,
+  which test every part on a ray of their own, pay about 4% for taking blocks where the table wrote
+  in place; the rest are within the run-to-run spread. See `docs/performance.md`.
+
 ## [2026-alpha-0.29.11.1] - 2026-12-08
 
 What an object found kept on the ray itself. Between hitting and shading, objects remembered what
