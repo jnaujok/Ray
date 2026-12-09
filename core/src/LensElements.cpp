@@ -89,8 +89,7 @@ CLensElements::CLensElements( void ) :
     m_nPlateGap( 1.0 ),
     m_nElements( 0 ),
     m_nRayCount( 0 ),
-    m_bHasBounds( FALSE ),
-    m_oHit()
+    m_bHasBounds( FALSE )
 {
     m_anFields.push_back( 0.0 );
     m_anFields.push_back( 0.7 );
@@ -110,7 +109,6 @@ void CLensElements::Clear( void )
     m_nElements = 0;
     m_nRayCount = 0;
     m_bHasBounds = FALSE;
-    m_oHit.Reset();
 }
 
 CVector CLensElements::ToScene( FLT nX, FLT nY, FLT nZ ) const
@@ -659,9 +657,10 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
 {
         // The part a ray leaves from: the one being shaded, when the scene
         // names this object, or the part itself when a part names itself.
-    CObjects   *pFrom = ( pIgnore == this ) ? m_oHit->pShade : pIgnore;
+    CObjects   *pFrom = ( pIgnore == this ) ? ShadedPart( FALSE ) : pIgnore;
     FLT         nBest = oRay.GetT();
     CObjects   *pWinner = NULL;
+    CRay        oWon;
 
     for ( size_t nIndex = 0; nIndex < m_apParts.size(); nIndex++ )
     {
@@ -669,6 +668,9 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
         CRay        oTry( oRay );
         CVector     oHit;
 
+            // Each part records its hit on its own try; the winner's go on
+            // the ray.
+        oTry.ClearHits();
         if ( pWinner )
             oTry.SetT( nBest );
         if ( pPart->Intersect( oTry, oHit, ( pPart == pFrom ) ? pPart : NULL ) && ( ! pWinner || oTry.GetT() < nBest ) )
@@ -676,18 +678,23 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
             nBest = oTry.GetT();
             pWinner = pPart;
             oIntersect = oHit;
+            oWon.CopyHits( oTry );
         }
     }
     if ( ! pWinner )
         return FALSE;
-    m_oHit->pHit = pWinner;
+
+    SRayHit oRecord = { this, pWinner, NULL, -1, FALSE, { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+
+    oRay.TakeHits( oWon );
+    oRay.RecordHit( oRecord );
     oRay.SetT( nBest );
     return TRUE;
 }
 
 BOOL CLensElements::Occludes( CRay &oRay, CObjects *pIgnore )
 {
-    CObjects *pFrom = ( pIgnore == this ) ? m_oHit->pShade : pIgnore;
+    CObjects *pFrom = ( pIgnore == this ) ? ShadedPart( FALSE ) : pIgnore;
 
         // The ray tubes stand for light, so they cast no shadows.
     for ( size_t nIndex = 0; nIndex + (size_t)m_nRayCount < m_apParts.size(); nIndex++ )
@@ -709,16 +716,26 @@ BOOL CLensElements::GetBounds( CVector &oMinimum, CVector &oMaximum )
     return TRUE;
 }
 
+CObjects *CLensElements::ShadedPart( BOOL bOrHit ) const
+{
+    const CRay     *pRay = CRay::Shading();
+    const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
+
+    if ( pHit == NULL )
+        return NULL;
+    return ( pHit->pShade || ! bOrHit ) ? pHit->pShade : pHit->pPart;
+}
+
 BOOL CLensElements::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 {
-    CObjects *pPart = m_oHit->pShade ? m_oHit->pShade : m_oHit->pHit;
+    CObjects *pPart = ShadedPart( TRUE );
 
     return pPart ? pPart->SurfaceNormal( oPoint, oNormal ) : FALSE;
 }
 
 BOOL CLensElements::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    CObjects *pPart = m_oHit->pShade ? m_oHit->pShade : m_oHit->pHit;
+    CObjects *pPart = ShadedPart( TRUE );
 
     if ( ! pPart )
     {
@@ -728,28 +745,33 @@ BOOL CLensElements::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
     return pPart->SurfaceCoords( oPoint, nU, nV );
 }
 
-CObjects *CLensElements::HitPart( BOOL &bFlip )
+CObjects *CLensElements::HitPart( CRay &oRay, BOOL &bFlip, int &nFace )
 {
+    const SRayHit *pHit = oRay.HitOf( this );
+
     bFlip = FALSE;
-    return m_oHit->pHit ? m_oHit->pHit->HitPart( bFlip ) : this;
+    nFace = -1;
+    return ( pHit && pHit->pPart ) ? pHit->pPart->HitPart( oRay, bFlip, nFace ) : this;
 }
 
 CColor CLensElements::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
-    CObjects *pPart = m_oHit->pHit;
+    CShadingRay     oShading( oRay );
+    SRayHit        *pHit = oRay.HitOf( this );
+    CObjects       *pPart = pHit ? pHit->pPart : NULL;
 
     if ( ! pPart )
         return CColor( 0, 0, 0 );
 
-        // The part shades itself; its own rays (which name it) may meet it
-        // or the other parts again, and put back what was being shaded.
-    CObjects   *pOld = m_oHit->pShade;
-
-    m_oHit->pShade = pPart;
+        // The part shades itself, recorded on the ray as the part being
+        // shaded (rays it sends that name this object leave from it).
+    pHit->pShade = pPart;
 
     CColor oColor = pPart->Shade( oScene, oRay, oIntersect );
 
-    m_oHit->pShade = pOld;
+    pHit = oRay.HitOf( this );
+    if ( pHit )
+        pHit->pShade = NULL;
     return oColor;
 }
 

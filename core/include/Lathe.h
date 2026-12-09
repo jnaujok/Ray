@@ -33,7 +33,6 @@
 
 #include "LocalShape.h"
 #include "Profile.h"
-#include "PerThread.h"
 
 class CLathe : public CLocalShape
 {
@@ -69,21 +68,6 @@ class CLathe : public CLocalShape
         double              m_nYMax;
         double              m_anEndNormal[ 2 ][ 3 ];    // the end faces' outward normals (partial sweep)
         double              m_anEndAlong[ 2 ][ 3 ];     // the direction in each end face away from the axis
-            // Each thread's own (PerThread.h): whether LocalHit may stop at
-            // the first hit (a shadow ray), and the last Nearest asked and its
-            // answer (shading asks for the normal and the surface coordinates
-            // of the same point).
-        struct SState
-        {
-            BOOL            bAnyHit = FALSE;
-            double          nNearR = 0.0;
-            double          nNearY = 0.0;
-            int             nNearPiece = 0;
-            double          nNearS = 0.0;
-            double          nNearDistance = 0.0;
-            BOOL            bNearValid = FALSE;
-        };
-        TPerThread<SState>  m_oState;
 
         BOOL                PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 3 ], double nLow, double nHigh, double &nBest );
         BOOL                InSweep( double x, double z ) const;
@@ -92,7 +76,12 @@ class CLathe : public CLocalShape
         double              Nearest( double r, double y, int &nPiece, double &s ) const;
 
         virtual BOOL        PrepareShape( void );
-        virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );
+        virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+                            { return LocalHit( anOrigin, anDirection, nLow, nHigh, nT, FALSE ); }
+            // A shadow ray (CRay::IsAnyHit) may stop at the first hit.
+        virtual BOOL        LocalHit( CRay &oRay, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+                            { return LocalHit( anOrigin, anDirection, nLow, nHigh, nT, oRay.IsAnyHit() ); }
+        BOOL                LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT, BOOL bAnyHit );
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );

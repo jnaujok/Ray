@@ -135,7 +135,7 @@ BOOL CLocalShape::Hit( CRay &oRay, FLT nMinimumT, FLT &nT )
         // the ray's t times its length.
     FLT nUnitT;
 
-    if ( ! LocalHit( anOrigin, anDirection, nMinimumT * nLength, oRay.GetT() * nLength, nUnitT ) )
+    if ( ! LocalHit( oRay, anOrigin, anDirection, nMinimumT * nLength, oRay.GetT() * nLength, nUnitT ) )
         return FALSE;
     nT = nUnitT / nLength;
     return ( nT > nMinimumT && nT < oRay.GetT() ) ? TRUE : FALSE;

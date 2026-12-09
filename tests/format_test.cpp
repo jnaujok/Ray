@@ -116,6 +116,22 @@ static void Check( bool bCondition, const char *strWhat )
 }
 
     // Tiles and their pixels must cross the wire exactly.
+    // The part of pObject the ray hit, as recorded on it, with a mesh's face
+    // made into a stand-in (kept in oHold).
+static CObjects *HitFace( CObjects *pObject, CRay &oRay, std::unique_ptr<CObjects> &oHold )
+{
+    BOOL        bFlip = FALSE;
+    int         nFace = -1;
+    CObjects   *pPart = pObject->HitPart( oRay, bFlip, nFace );
+
+    if ( nFace >= 0 )
+    {
+        oHold = pPart->MakePart( nFace );
+        pPart = oHold.get();
+    }
+    return pPart;
+}
+
 static void WireChecks( void )
 {
     const double        adValues[] = { 0.0, 0.1, -3.141592653589793, 1e-300, 6.02214076e23, 2.0 / 3.0, 1e100, -7.25, NAN };
@@ -2560,7 +2576,13 @@ static bool CsgHitsAt( CObjects &oObject, CRay oRay, double dT, double dNX, doub
     CVector oHit;
     CVector oNormal;
 
-    if ( ! oObject.Intersect( oRay, oHit, pIgnore ) || ABS( oRay.GetT() - dT ) > 1e-9 || ! oObject.SurfaceNormal( oHit, oNormal ) )
+    if ( ! oObject.Intersect( oRay, oHit, pIgnore ) || ABS( oRay.GetT() - dT ) > 1e-9 )
+        return false;
+
+        // Asked as Shade asks: with this ray as the one being shaded.
+    CShadingRay oShading( oRay );
+
+    if ( ! oObject.SurfaceNormal( oHit, oNormal ) )
         return false;
     return ABS( oNormal.GetX() - dNX ) < 1e-9 && ABS( oNormal.GetY() - dNY ) < 1e-9 && ABS( oNormal.GetZ() - dNZ ) < 1e-9;
 }
@@ -3068,19 +3090,22 @@ static void LeanMeshChecks( void )
 
         if ( pFirst )
         {
-                // A face's stand-in: the same one each time a csg asks, rays
-                // leaving it skip only that face, and two stand-ins for one
-                // face are one surface.
+                // The face hit is recorded on the ray; a stand-in for it
+                // stands for that face, rays leaving it skip only that face,
+                // and two stand-ins for one face are one surface.
             CRay    oRay = RayFrom( 0.0, -0.2, -5.0, 0.0, 0.0, 1.0 );
             CVector oHit;
             BOOL    bFlip;
+            int     nFace = -1;
 
             Check( pFirst->Intersect( oRay, oHit ) == TRUE, "a ray hits the lean mesh" );
 
-            CObjects *pPart = pFirst->HitPart( bFlip );
+            std::unique_ptr<CObjects>   pHold;
+            CObjects                   *pPart = HitFace( pFirst, oRay, pHold );
 
-            Check( pPart != pFirst && pFirst->HitPart( bFlip ) == pPart && pPart->MeshFaceOf( pFirst ) >= 0 &&
-                   pPart->MeshFaceOf( pSecond ) == -1, "a mesh's hit part is a stand-in for its face, the same each time" );
+            Check( pPart != pFirst && pFirst->HitPart( oRay, bFlip, nFace ) == pFirst && nFace >= 0 && pPart->MeshFaceOf( pFirst ) == nFace &&
+                   pPart->MeshFaceOf( pSecond ) == -1, "a mesh records the face hit on the ray, and its stand-in stands for that face" );
+            Check( oRay.HitOf( pSecond ) == NULL, "the ray holds no record for a mesh it didn't hit" );
 
             CRay oOn = RayFrom( 0.0, -0.2, -5.0, 0.0, 0.0, 1.0 );
 
@@ -4538,8 +4563,8 @@ static void ModelChecks( void )
             oRay.Set( oTarget.GetX(), oTarget.GetY(), oTarget.GetZ() + 5.0, 0.0, 0.0, -1.0, 1e100, 1.0, 0, 0 );
             Check( pMesh->Intersect( oRay, oHit ) == TRUE, "a ray hits the placed model" );
 
-            BOOL      bFlip;
-            CObjects *pFace = pMesh->HitPart( bFlip );
+            std::unique_ptr<CObjects>   pHold;
+            CObjects                   *pFace = HitFace( pMesh, oRay, pHold );
 
             Check( NearVector( pFace->TextureSpace( oHit ), CVector( 1.0 / 3.0, 1.0 / 3.0, 0.0 ), 1e-9 ),
                    "a placed model's textures are looked up at the point in its file" );
@@ -5111,8 +5136,8 @@ static void TextChecks( const char *strScenes )
         CRay    oStem = RayFrom( dStemR, 0.35, -5, 0, 0, 1 );
         CVector oHit, oNormal;
 
-        BOOL      bFlip = FALSE;
-        CObjects *pFace = pText->Intersect( oStem, oHit ) ? pText->HitPart( bFlip ) : NULL;
+        std::unique_ptr<CObjects>   pHold;
+        CObjects                   *pFace = pText->Intersect( oStem, oHit ) ? HitFace( pText, oStem, pHold ) : NULL;
 
         Check( pFace && ABS( oStem.GetT() - 5.0 ) < 1e-9 && pFace->SurfaceNormal( oHit, oNormal ) && oNormal.GetZ() < -0.999,
                "a ray hits the face of a letter, facing the viewer" );
@@ -8886,8 +8911,9 @@ static void ModelPartChecks( const char *strScenes, const char *strDir )
         oRay.Set( nX + oN.GetX() * 1e-4, nY + oN.GetY() * 1e-4, nZ + oN.GetZ() * 1e-4, -oN.GetX(), -oN.GetY(), -oN.GetZ(), 1e100, 1.0, 0, 0 );
         Check( pMesh->Intersect( oRay, oHit ) == TRUE, "a ray at that face hits it" );
 
-        CObjects *pFace = pMesh->HitPart( bFlip );
-        CColor    oColor;
+        std::unique_ptr<CObjects>   pHold;
+        CObjects                   *pFace = HitFace( pMesh.get(), oRay, pHold );
+        CColor                      oColor;
 
         Check( pFace && pFace->SurfaceImage( oHit, ModelFile::MAP_BASE_COLOR, oColor ) && oColor.GetR() >= 0.0 && oColor.GetR() <= 1.0,
                "a face with an image samples it at the hit" );
@@ -9613,8 +9639,9 @@ static void InstanceChecks( void )
 
     if ( pPlaced->Intersect( oIn, oHit ) )
     {
-        CObjects *pFace = pPlaced->HitPart( bFlip );
-        CRay      oOn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
+        std::unique_ptr<CObjects>   pHold;
+        CObjects                   *pFace = HitFace( pPlaced, oIn, pHold );
+        CRay                        oOn = RayFrom( 5.0, 1.8, -10.0, 0.0, 0.0, 1.0 );
 
         Check( pFace->MeshFaceOf( pPlaced ) >= 0 && pFace->MeshFaceOf( pTet ) == -1, "a copy's face stands for a face of the copy" );
         Check( pPlaced->Intersect( oOn, oHit, pFace ) == TRUE && oOn.GetT() > oIn.GetT(), "a ray leaving a copy's face goes on to its far side" );
@@ -9885,8 +9912,9 @@ static void GltfMaterialChecks( const char *strScenes )
         oRay.Set( nX + oN.GetX() * 1e-4, nY + oN.GetY() * 1e-4, nZ + oN.GetZ() * 1e-4, -oN.GetX(), -oN.GetY(), -oN.GetZ(), 1e100, 1.0, 0, 0 );
         Check( pMesh->Intersect( oRay, oHit ) == TRUE, "a ray at a textured face hits it" );
 
-        CObjects *pFace = pMesh->HitPart( bFlip );
-        CColor    oMetalRough, oNormal, oNone;
+        std::unique_ptr<CObjects>   pHold;
+        CObjects                   *pFace = HitFace( pMesh.get(), oRay, pHold );
+        CColor                      oMetalRough, oNormal, oNone;
 
         Check( pFace && pFace->SurfaceImage( oHit, ModelFile::MAP_METALLIC_ROUGHNESS, oMetalRough ) &&
                ( oMetalRough.GetB() < 0.02 || oMetalRough.GetB() > 0.98 ) && oMetalRough.GetG() > 0.1 && oMetalRough.GetG() < 0.85,

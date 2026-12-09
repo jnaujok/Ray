@@ -28,7 +28,6 @@
 
 #include "Objects.h"
 #include "Triangle.h"
-#include "PerThread.h"
 
 #include <memory>
 #include <string>
@@ -242,24 +241,6 @@ class CMesh : public CObjects
         void                    ForgetGeometry( void );
             // A ray's origin and direction in the geometry's frame.
         void                    LocalRay( CRay &oRay, FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const;
-            // What a thread's rays met, which each thread tracing the mesh
-            // keeps for itself (PerThread.h): the face Intersect hit last
-            // (-1: none), and stand-ins for faces a csg asked for with
-            // HitPart, which it keeps pointers to while it works out its own
-            // hit, with the face each is.
-        struct SLeaves
-        {
-            std::vector<std::unique_ptr<CTriangle>> apFaces;
-            std::vector<int>                        anFace;
-        };
-        struct SHit
-        {
-            int                         nFace = -1;
-            std::unique_ptr<SLeaves>    pLeaves;
-        };
-        TPerThread<SHit>        m_oHit;
-            // Forgets every thread's hit and stand-ins (after a change).
-        void                    ForgetHits( void ) { m_oHit.Reset(); }
             // The faces' areas added up in order, for aiming at the mesh
             // when it glows (built by PrepareToTrace, or when first needed).
         std::vector<FLT>        m_anAreaSum;
@@ -350,12 +331,14 @@ class CMesh : public CObjects
             /// what it should; a point on a face hidden behind another face
             /// counts for nothing.
         virtual BOOL            AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
-        virtual FLT             AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight );
+        virtual FLT             AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight );
             /// An instance without materials of its own glows as its mesh does.
         virtual int             GlowSamples( void );
-            // The face its last Intersect hit. A mesh is taken to be closed
-            // (a csg needs it to be; a mesh with holes gives wrong results).
-        virtual CObjects       *HitPart( BOOL &bFlip );
+            // The face the ray hit, as recorded on it. A mesh is taken to be
+            // closed (a csg needs it to be; a mesh with holes gives wrong
+            // results).
+        virtual CObjects       *HitPart( CRay &oRay, BOOL &bFlip, int &nFace );
+        virtual std::unique_ptr<CObjects> MakePart( int nFace );
         virtual BOOL            IsClosed( void ) { return TRUE; }
             /// Adds up the faces' areas if the mesh glows.
         virtual void            PrepareToTrace( void );

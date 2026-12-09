@@ -32,8 +32,7 @@ CCsg::CCsg( void ) :
     m_oColor( 0.5, 0.5, 0.5 ),
     m_bPrepared( FALSE ),
     m_bHasBounds( FALSE ),
-    m_nEpsilon( 1e-7 ),
-    m_oHit()
+    m_nEpsilon( 1e-7 )
 {
     m_oMaterials.Add( new CDiffuseMaterial, 1.0 );
 }
@@ -176,20 +175,93 @@ static BOOL RayMeetsBox( const CVector &oLow, const CVector &oHigh, const FLT an
 
 namespace
 {
+    enum { CROSSING_HITS = 4, KEPT_HITS = 16 };
+
     struct SCrossing
     {
         FLT         nT;
-        int         nPart;
         CObjects   *pLeaf;
-        BOOL        bFlip;
+        int         nPart;
+        int         nFace;
+            // The newest hit records the probe that found it kept (the
+            // shape's own, and those of the objects inside it), for the
+            // ray, if this crossing wins: nHits of them from nFirstHit in
+            // the records kept beside the crossings, so sorting the
+            // crossings moves only these few numbers.
+        int         nFirstHit;
+        short       nHits;
+        char        bFlip;
     };
+
+        // The probes' hit records: most rays need only a few, kept here;
+        // more go to the heap.
+    class CKeptHits
+    {
+        private:
+            SRayHit                 m_aoFirst[ KEPT_HITS ];
+            std::vector<SRayHit>    m_aoMore;
+            int                     m_nCount;
+        public:
+                            CKeptHits( void ) : m_nCount( 0 ) {}
+            int             Count( void ) const { return m_nCount; }
+            void            Add( const SRayHit &oHit )
+                            {
+                                if ( m_nCount < KEPT_HITS )
+                                    m_aoFirst[ m_nCount ] = oHit;
+                                else
+                                    m_aoMore.push_back( oHit );
+                                m_nCount++;
+                            }
+            const SRayHit  &At( int nIndex ) const
+                            {
+                                return ( nIndex < KEPT_HITS ) ? m_aoFirst[ nIndex ] : m_aoMore[ (size_t)( nIndex - KEPT_HITS ) ];
+                            }
+    };
+
+        // Keeps the newest of a probe's hit records, for oCrossing.
+    class CProbe : public CRay
+    {
+        public:
+            void    KeepHits( SCrossing &oCrossing, CKeptHits &oKept ) const
+                    {
+                        int nFirst = ( m_nHits > CROSSING_HITS ) ? m_nHits - CROSSING_HITS : 0;
+
+                        oCrossing.nFirstHit = oKept.Count();
+                        oCrossing.nHits = (short)( m_nHits - nFirst );
+                        for ( int nIndex = nFirst; nIndex < m_nHits; nIndex++ )
+                            oKept.Add( m_aoHits[ nIndex ] );
+                    }
+    };
+}
+
+CObjects *CCsg::ShadePart( void ) const
+{
+    const CRay     *pRay = CRay::Shading();
+    const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
+
+    return pHit ? pHit->pShade : NULL;
 }
 
 CMaterialList &CCsg::ShadeMaterials( void )
 {
-    CMaterialList *pMaterials = m_oHit->pMaterials;
+    CObjects *pShade = m_bChildMaterials ? ShadePart() : NULL;
 
-    return pMaterials ? *pMaterials : m_oMaterials;
+    return pShade ? pShade->GetMaterials() : m_oMaterials;
+}
+
+CObjects *CCsg::HitPart( CRay &oRay, BOOL &bFlip, int &nFace )
+{
+    const SRayHit *pHit = oRay.HitOf( this );
+
+    if ( pHit == NULL || pHit->pPart == NULL )
+    {
+        bFlip = FALSE;
+        nFace = -1;
+        return this;
+    }
+    bFlip = pHit->bFlip;
+    nFace = pHit->nIndex;
+    return pHit->pPart;
 }
 
 void CCsg::PrepareToTrace( void )
@@ -221,6 +293,7 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
     FLT                     nFrom = nMinimum / nLength;
     FLT                     nStep = m_nEpsilon / nLength;
     std::vector<SCrossing>  aoCrossings;
+    CKeptHits               oKept;
     std::vector<char>       abInside( m_apParts.size(), 0 );
 
     aoCrossings.reserve( m_apParts.size() * 2 );
@@ -235,7 +308,7 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 
         while ( nCount < CSG_MAX_CROSSINGS )
         {
-            CRay    oProbe;
+            CProbe  oProbe;
             CVector oHit;
 
             oProbe.Set( anOrigin[ 0 ] + ( anDirection[ 0 ] * nAt ), anOrigin[ 1 ] + ( anDirection[ 1 ] * nAt ),
@@ -249,8 +322,9 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 
             oCrossing.nT = nAt + oProbe.GetT();
             oCrossing.nPart = (int)nPart;
-            oCrossing.pLeaf = pPart->HitPart( bFlip );
-            oCrossing.bFlip = bFlip;
+            oCrossing.pLeaf = pPart->HitPart( oProbe, bFlip, oCrossing.nFace );
+            oCrossing.bFlip = bFlip ? 1 : 0;
+            oProbe.KeepHits( oCrossing, oKept );
             aoCrossings.push_back( oCrossing );
             nCount++;
             nAt = oCrossing.nT + nStep;
@@ -289,8 +363,12 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
             // is subtracted.
         BOOL bSubtracted = ( m_nOperation == CSG_DIFFERENCE && oCrossing.nPart > 0 ) ? TRUE : FALSE;
 
-        m_oHit->pLeaf = oCrossing.pLeaf;
-        m_oHit->bFlip = ( oCrossing.bFlip != bSubtracted ) ? TRUE : FALSE;
+        SRayHit oRecord = { this, oCrossing.pLeaf, NULL, oCrossing.nFace, ( oCrossing.bFlip != bSubtracted ) ? TRUE : FALSE,
+                            { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+
+        for ( int nHit = 0; nHit < oCrossing.nHits; nHit++ )
+            oRay.RecordHit( oKept.At( oCrossing.nFirstHit + nHit ) );
+        oRay.RecordHit( oRecord );
         oRay.SetT( oCrossing.nT );
         oIntersect.Set( anOrigin[ 0 ] + ( anDirection[ 0 ] * oCrossing.nT ), anOrigin[ 1 ] + ( anDirection[ 1 ] * oCrossing.nT ),
                         anOrigin[ 2 ] + ( anDirection[ 2 ] * oCrossing.nT ) );
@@ -326,7 +404,7 @@ BOOL CCsg::GetBounds( CVector &oMinimum, CVector &oMaximum )
 
 BOOL CCsg::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
+    CObjects *pLeaf = ShadePart();
 
     if ( pLeaf == NULL )
     {
@@ -338,14 +416,14 @@ BOOL CCsg::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 
 BOOL CCsg::SurfaceColor( CVector &oPoint, CColor &oColor )
 {
-    CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
+    CObjects *pLeaf = ShadePart();
 
     return pLeaf ? pLeaf->SurfaceColor( oPoint, oColor ) : FALSE;
 }
 
 CVector CCsg::TextureSpace( const CVector &oPoint ) const
 {
-    const CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
+    const CObjects *pLeaf = ShadePart();
 
     if ( m_pTextureFrame || pLeaf == NULL )
         return CObjects::TextureSpace( oPoint );
@@ -354,41 +432,58 @@ CVector CCsg::TextureSpace( const CVector &oPoint ) const
 
 BOOL CCsg::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 {
-    if ( m_oHit->pLeaf == NULL || ! m_oHit->pLeaf->SurfaceNormal( oPoint, oNormal ) )
+    CRay       *pRay = CRay::Shading();
+    BOOL        bFlip = FALSE;
+    int         nFace = -1;
+    CObjects   *pLeaf = pRay ? HitPart( *pRay, bFlip, nFace ) : this;
+
+    if ( pLeaf == this )
         return FALSE;
-    if ( m_oHit->bFlip )
+
+    std::unique_ptr<CObjects> pFace( ( nFace >= 0 ) ? pLeaf->MakePart( nFace ) : std::unique_ptr<CObjects>() );
+
+    if ( pFace )
+        pLeaf = pFace.get();
+    if ( ! pLeaf->SurfaceNormal( oPoint, oNormal ) )
+        return FALSE;
+    if ( bFlip )
         oNormal = oNormal * -1.0;
     return TRUE;
 }
 
 CColor CCsg::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
-        // Read the hit before shading, which traces more rays (and may hit
-        // this csg again).
-    CObjects   *pLeaf = m_oHit->pLeaf;
-    BOOL        bFlip = m_oHit->bFlip;
+    CShadingRay oShading( oRay );
+    BOOL        bFlip = FALSE;
+    int         nFace = -1;
+    CObjects   *pLeaf = HitPart( oRay, bFlip, nFace );
     CVector     oNormal;
 
-    if ( pLeaf == NULL || ! pLeaf->SurfaceNormal( oIntersect, oNormal ) )
+    if ( pLeaf == this )
+        return CColor( 0, 0, 0 );
+
+        // A mesh's face shades through a stand-in for it.
+    std::unique_ptr<CObjects> pFace( ( nFace >= 0 ) ? pLeaf->MakePart( nFace ) : std::unique_ptr<CObjects>() );
+
+    if ( pFace )
+        pLeaf = pFace.get();
+    if ( ! pLeaf->SurfaceNormal( oIntersect, oNormal ) )
         return CColor( 0, 0, 0 );
     if ( bFlip )
         oNormal = oNormal * -1.0;
 
         // The shape being shaded gives surface coordinates (and, with
-        // childMaterials, materials) until shading is done; a ray that hits
-        // this csg again on the way puts back what it found.
-    SHit           &oHit = m_oHit.Get();
-    CObjects       *pOldLeaf = oHit.pShade;
-    CMaterialList  *pOldMaterials = oHit.pMaterials;
+        // childMaterials, materials) until shading is done: it goes on the
+        // ray's hit record, where they are looked up.
+    SRayHit    *pHit = oRay.HitOf( this );
 
-    oHit.pShade = pLeaf;
-    if ( m_bChildMaterials )
-        oHit.pMaterials = &pLeaf->GetMaterials();
+    pHit->pShade = pLeaf;
 
     CColor oColor = BaseShade( oScene, oRay, oIntersect, oNormal );
 
-    oHit.pShade = pOldLeaf;
-    oHit.pMaterials = pOldMaterials;
+    pHit = oRay.HitOf( this );
+    if ( pHit )
+        pHit->pShade = NULL;
     return oColor;
 }
 
@@ -494,7 +589,6 @@ BOOL CCsg::FromJson( const IASLib::CJsonNode &oNode )
     m_apParts.swap( apRead );
     m_nOperation = nOperation;
     m_bPrepared = FALSE;
-    m_oHit.Reset();
     return TRUE;
 }
 

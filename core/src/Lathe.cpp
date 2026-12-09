@@ -83,8 +83,7 @@ CLathe::CLathe( void ) :
     m_nOrient( 1.0 ),
     m_nRMax( 1.0 ),
     m_nYMin( 0.0 ),
-    m_nYMax( 1.0 ),
-    m_oState()
+    m_nYMax( 1.0 )
 {
         // A plain cylinder until a scene says otherwise.
     Profile::SEntry aoEntries[ 4 ] = { { 1, { { 0.0, 0.0 } } }, { 1, { { 1.0, 0.0 } } }, { 1, { { 1.0, 1.0 } } }, { 1, { { 0.0, 1.0 } } } };
@@ -173,7 +172,6 @@ BOOL CLathe::PrepareShape( void )
     double              nTotal = 0.0;
 
     m_aoPieces.clear();
-    m_oState.Reset();
     m_nYMin = 1e300;
     m_nYMax = -1e300;
     for ( const Profile::SPiece &oIn : aoLoop )
@@ -399,7 +397,7 @@ BOOL CLathe::PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 
     return bFound;
 }
 
-BOOL CLathe::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
+BOOL CLathe::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT, BOOL bAnyHit )
 {
     double nBest = nHigh;
     BOOL   bFound = FALSE;
@@ -409,11 +407,11 @@ BOOL CLathe::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT 
         if ( PieceHit( oPiece, anOrigin, anDirection, nLow, nHigh, nBest ) )
         {
             bFound = TRUE;
-            if ( m_oState->bAnyHit )
+            if ( bAnyHit )
                 break;
         }
     }
-    if ( m_bClosed && m_bPartial && ! ( bFound && m_oState->bAnyHit ) )
+    if ( m_bClosed && m_bPartial && ! ( bFound && bAnyHit ) )
     {
         for ( int k = 0; k < 2; k++ )
         {
@@ -446,15 +444,6 @@ BOOL CLathe::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT 
 
 double CLathe::Nearest( double r, double y, int &nPiece, double &s ) const
 {
-    SState &oState = m_oState.Get();
-
-    if ( oState.bNearValid && r == oState.nNearR && y == oState.nNearY )
-    {
-        nPiece = oState.nNearPiece;
-        s = oState.nNearS;
-        return oState.nNearDistance;
-    }
-
     double nBest = 1e300;
 
     nPiece = 0;
@@ -523,13 +512,7 @@ double CLathe::Nearest( double r, double y, int &nPiece, double &s ) const
             }
         }
     }
-    oState.nNearR = r;
-    oState.nNearY = y;
-    oState.nNearPiece = nPiece;
-    oState.nNearS = s;
-    oState.nNearDistance = std::sqrt( nBest );
-    oState.bNearValid = TRUE;
-    return oState.nNearDistance;
+    return std::sqrt( nBest );
 }
 
 BOOL CLathe::Occludes( CRay &oRay, CObjects *pIgnore )
@@ -543,9 +526,11 @@ BOOL CLathe::Occludes( CRay &oRay, CObjects *pIgnore )
     CVector oHit;
     BOOL    bHit;
 
-    m_oState->bAnyHit = TRUE;
+    BOOL bWas = oRay.IsAnyHit();
+
+    oRay.SetAnyHit( TRUE );
     bHit = Intersect( oRay, oHit, pIgnore );
-    m_oState->bAnyHit = FALSE;
+    oRay.SetAnyHit( bWas );
     return bHit;
 }
 

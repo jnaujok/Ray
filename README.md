@@ -1140,7 +1140,8 @@ wind, pins and collisions, baked as the scene loads), and 0.29.9 the Maroon Bell
 aerial imagery, planted with recursively grown trees, and 0.29.10 Polaroid instant films (framed prints
 with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70, and 0.29.11
 a multithreaded `rayengine` (one engine using every core, all its threads sharing one copy of the
-scene, as `raythrower`'s threads now do). Next, 0.29.11.1 the hit kept on the ray, 0.29.12 a parallel scene build, then
+scene, as `raythrower`'s threads now do), and 0.29.11.1 what an object found kept on the ray itself
+rather than for each thread. Next, 0.29.12 a parallel scene build, then
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

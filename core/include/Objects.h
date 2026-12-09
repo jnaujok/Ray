@@ -156,11 +156,16 @@ class CObjects
             // The outward normal of the surface at a point on it, as Shade
             // shades it before any bump map. FALSE if the object can't say.
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal ) { (void)oPoint; (void)oNormal; return FALSE; }
-            // The part of the object its last Intersect hit (a mesh's face,
-            // a csg's shape), and whether that part's normal is turned
-            // inside out there (a csg's subtracted shape). Itself for a
-            // simple object.
-        virtual CObjects   *HitPart( BOOL &bFlip ) { bFlip = FALSE; return this; }
+            // The part of the object that oRay hit (Intersect said so, and
+            // recorded it on the ray): the innermost object (a csg's shape,
+            // a moving object's copy), with the mesh face in nFace (-1 if it
+            // isn't a mesh; MakePart makes the face), and whether that
+            // part's normal is turned inside out there (a csg's subtracted
+            // shape). Itself for a simple object.
+        virtual CObjects   *HitPart( CRay &oRay, BOOL &bFlip, int &nFace ) { (void)oRay; bFlip = FALSE; nFace = -1; return this; }
+            // A stand-in for the object's nFace'th face (a mesh's), which
+            // shades as the face does; NULL if it has no faces.
+        virtual std::unique_ptr<CObjects> MakePart( int nFace ) { (void)nFace; return std::unique_ptr<CObjects>(); }
             // Whether the object encloses a volume, every ray crossing in and
             // out of it, so a csg can use it.
         virtual BOOL        IsClosed( void ) { return FALSE; }
@@ -186,11 +191,11 @@ class CObjects
             // from inside it); shapes that can aim better override it.
         virtual BOOL        AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach );
             // The solid angle a direction AimAt picked stands for, now that
-            // its ray met the object first at oHit: nWeight, as AimAt gave
+            // its ray oRay met the object first at oHit: nWeight, as AimAt gave
             // it, unless the object weighs a direction by where it lands (a
             // mesh mixes two ways of aiming); 0 if it doesn't count.
-        virtual FLT         AimWeight( const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
-                            { (void)oFrom; (void)oDirection; (void)oHit; return nWeight; }
+        virtual FLT         AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirection, const CVector &oHit, FLT nWeight )
+                            { (void)oRay; (void)oFrom; (void)oDirection; (void)oHit; return nWeight; }
             // How many shadow rays the object lights the scene with as a
             // glowing object: the most any of its materials asks for (a glow
             // material's samples); 0 if it doesn't light the scene directly.

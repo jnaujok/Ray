@@ -26,7 +26,6 @@
 #define __MOVING_H__
 
 #include "Objects.h"
-#include "PerThread.h"
 
 #include <vector>
 
@@ -47,9 +46,9 @@ class CMoving : public CObjects
         CVector                                 m_oMinimum;
         CVector                                 m_oMaximum;
 
-            // What the last Intersect hit, for Shade, on each thread
-            // (PerThread.h).
-        TPerThread<CObjects *>                  m_oHit;
+            // The copy the ray being shaded hit (its hit record's pPart,
+            // see CRay::Shading), or NULL.
+        CObjects                               *ShadedCopy( void ) const;
 
         void                                    Clear( void );
             // Makes the placed copies; FALSE (with RayJson::Fail) if an
@@ -57,8 +56,8 @@ class CMoving : public CObjects
         BOOL                                    Build( void );
             // The copies for the time this thread traces at.
         std::vector<CObjects *>                &Now( void );
-            // The copy a point query goes to: the one hit last, else the
-            // first of the current step.
+            // The copy a point query goes to: the one the ray being shaded
+            // hit, else the first of the current step.
         CObjects                               *Current( void );
 
     public:
@@ -90,7 +89,7 @@ class CMoving : public CObjects
         virtual BOOL                            SurfaceImage( CVector &oPoint, int nMap, CColor &oColor );
         virtual CVector                         TextureSpace( const CVector &oPoint ) const;
         virtual BOOL                            SurfaceNormal( CVector &oPoint, CVector &oNormal );
-        virtual CObjects                       *HitPart( BOOL &bFlip );
+        virtual CObjects                       *HitPart( CRay &oRay, BOOL &bFlip, int &nFace );
         virtual BOOL                            IsClosed( void );
         virtual int                             MeshFaceOf( const CObjects *pMesh ) const;
         virtual BOOL                            SameSurface( const CObjects *pOther ) const;

@@ -301,6 +301,38 @@ and building its tree, which each engine process does for itself. A checkpoint's
 worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
 resume.
 
+## Hit records on the ray (2026-alpha-0.29.11.1)
+
+Moving what objects remember between `Intersect` and `Shade` from per-thread slots onto the ray
+first made csg and mesh scenes slower on many threads, for three reasons, each fixed:
+
+- **The ray's size.** A table of 16 records made a ray 1.2 KB bigger, and rays are made on the
+  stack at every level of the trace; the lens cutaway was 10% slower on one thread. 8 records are
+  enough (a ray's nearest hit needs one for each level of nesting) and cost nothing measurable.
+- **A csg's crossings.** Each crossing carried up to four records while the crossings were
+  sorted; now the records sit beside them in a small fixed buffer (the heap only past 16), and a
+  crossing is 32 bytes again.
+- **memmove.** GCC turned the loops that copy a few records into calls of the C library's
+  `memmove`, which made the chess scene 10% slower on 16 threads (2% on one) although the calls
+  were few. Kept as plain loops (`RAY_PLAIN_COPY` in `Rays.cpp`), the difference is gone.
+
+Measured on pico-dev (i7-11800H, 16 threads), Release builds, CPU-seconds, the same images:
+
+| Scene | 0.29.11 | 0.29.11.1 |
+|---|---:|---:|
+| torture 240x180, adaptive (`bench.py`) | 910 | 928 |
+| chess 480x360 | 101.0 | 103.5 |
+| as11 256x256 | 44.2 | 45.3 |
+| benchy | 8.4 | 8.4 |
+| csg_test 480x360 | 11.5 | 12.2 |
+| lens_cutaway_test 320x240 | 56.4 | 57.7 |
+| patches_test 480x360 | 2.4 | 1.6 |
+| lathe_test 480x360 | 4.9 | 4.8 |
+
+Runs of the same build differ by 2 to 5% on a busy machine; interleaved runs of chess put the two
+releases within 1%. The patches are faster because a ray's own hit replaces the Bezier surface's
+search of its four most recent hits.
+
 ## One copy of the scene for every task (2026-alpha-0.29.11)
 
 Until 0.29.11 every task read its own copy of the scene: each of `raythrower`'s threads, and each

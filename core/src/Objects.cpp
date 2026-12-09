@@ -915,7 +915,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
 
         if ( pHit != pGlowing )
             continue;
-        nWeight = pGlowing->AimWeight( oIntersect, oDirection, oHit, nWeight );
+        nWeight = pGlowing->AimWeight( oLightRay, oIntersect, oDirection, oHit, nWeight );
         if ( ! ( nWeight > 0.0 ) )
             continue;
 

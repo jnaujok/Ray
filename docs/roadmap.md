@@ -285,7 +285,13 @@ master before it), and even there each thread builds its own copy of the scene f
    the suite checks. Measured on the Maroon Bells: memory and time for one 32-thread engine
    against 32 engines on one cluster node. *M.*
 
-## 2026-alpha-0.29.11.1: the hit on the ray
+## 2026-alpha-0.29.11.1: the hit on the ray (released 2026-12-08)
+
+*Done: shipped in 2026-alpha-0.29.11.1 (see `CHANGELOG.md`). Each ray carries a fixed table of 8
+hit records (`SRayHit`); an object records one only when its `Intersect` finds a nearer hit, so
+nested objects' records come before the outer one's and the nearest hit's are always the newest.
+Point queries with no ray read the ray being shaded (`CRay::Shading`). `TPerThread` and
+`PerThread.h` are gone; every image is byte for byte the same.*
 
 Asked for on 2026-12-08. What an object remembers between `Intersect` and `Shade` (a mesh's face,
 a csg's part, whether it is flipped and its materials) only matters to the ray being traced, so it
