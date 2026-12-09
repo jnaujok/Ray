@@ -14,6 +14,7 @@
 #define __RAYS_H__
 
 #include <stdint.h>
+#include "Templates/TList.h"
 
 class CScene;
 class CVector;
@@ -37,10 +38,6 @@ struct SRayHit
 
 class CRay
 {
-    public:
-            // How many hit records a ray keeps (the newest; see RecordHit).
-        enum { MAX_HITS = 8 };
-
     protected:
         FLT             m_nI;
         FLT             m_nJ;
@@ -104,28 +101,40 @@ class CRay
             // Whether any hit will do (a shadow ray), not the nearest: an
             // object made of pieces may stop at the first it finds.
         BOOL            m_bAnyHit;
-            // The hit records, oldest first (RecordHit).
-        int             m_nHits;
-        SRayHit         m_aoHits[ MAX_HITS ];
+            // The hit records, newest first (RecordHit): a list whose nodes
+            // come from this thread's fixed-size heap (HitNodes), so a ray
+            // with no records is only the list's few words, and taking and
+            // giving back a node is as quick as a fixed array.
+        IASLib::TList<SRayHit> m_lstHits;
+
+            // Copies every field but the hit records.
+        void            CopyRay( const CRay &oSource );
 
     public:
-            /// Replaces the ray's hit records with oSource's.
+            /// This thread's heap for hit record nodes (one thread, no lock).
+        static IASLib::CMemoryManager *HitNodes( void );
+            /// Replaces the ray's hit records with copies of oSource's.
         void            CopyHits( const CRay &oSource );
             /// Keeps what pObject found where it hit the ray. An object
             /// records only a hit it reports (nearer than any the ray met
             /// before, since each hit shortens the ray), so the nearest hit's
             /// records are always the newest and a later miss changes
             /// nothing. Objects inside others record theirs first, the outer
-            /// object last. When the table is full the oldest goes: only
-            /// the newest few can belong to the nearest hit.
-        void            RecordHit( const SRayHit &oHit );
+            /// object last.
+        void            RecordHit( const SRayHit &oHit ) { m_lstHits.AddFirst( oHit ); }
             /// pObject's newest record, or NULL.
         SRayHit        *HitOf( const CObjects *pObject );
         const SRayHit  *HitOf( const CObjects *pObject ) const;
-            /// Adds oFrom's records, oldest first (a part tested with a ray of
-            /// its own, which won).
-        void            TakeHits( const CRay &oFrom );
-        void            ClearHits( void ) { m_nHits = 0; }
+            /// Moves oFrom's records onto this ray, as its newest (a part
+            /// tested with a ray of its own, which won): the nodes are
+            /// relinked, not copied, and oFrom is left with none.
+        void            TakeHits( CRay &oFrom ) { m_lstHits.Splice( m_lstHits.begin(), oFrom.m_lstHits ); }
+        void            ClearHits( void ) { m_lstHits.Clear(); }
+            /// How many records the ray holds.
+        size_t          HitCount( void ) const { return m_lstHits.Length(); }
+            /// Makes this ray a copy of oSource without its hit records (a ray
+            /// to test a part on, which records its own).
+        void            SetFrom( const CRay &oSource ) { CopyRay( oSource ); m_lstHits.Clear(); }
         BOOL            IsAnyHit( void ) const { return m_bAnyHit; }
         void            SetAnyHit( BOOL bAnyHit ) { m_bAnyHit = bAnyHit; }
             /// The ray the scene is shading on this thread (CShadingRay sets

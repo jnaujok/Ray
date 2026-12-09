@@ -301,6 +301,24 @@ and building its tree, which each engine process does for itself. A checkpoint's
 worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
 resume.
 
+## A pooled hit list (2026-alpha-0.29.11.2)
+
+The ray's fixed table of 8 hit records became an IASLib `TList` whose nodes come from each thread's
+`CMemoryFixedHeap`, made for one thread (no lock, one free list, constant-time release). A ray went
+from about 790 bytes to 248; a node is 88 bytes (a 96-byte block).
+
+The first build was far slower on 16 threads: csg_test 2.7 times and the lens cutaway 3.7 times.
+The list is an IASLib `CObject`, and every `CObject` took its ID from one shared atomic counter,
+so every thread making a ray (a csg makes one for each part it probes) wrote the same cache line.
+IASLib now hands each thread IDs 1024 at a time. Making the csg's probe and the lens cutaway's
+try once per search instead of once per part took off most of what was left; the heap's statistics
+are kept with plain stores, which made no measurable difference.
+
+Measured on pico-dev (i7-11800H, 16 threads), Release builds, CPU-seconds, interleaved runs, the
+same images:
+
+TIMING_TABLE
+
 ## Hit records on the ray (2026-alpha-0.29.11.1)
 
 Moving what objects remember between `Intersect` and `Shade` from per-thread slots onto the ray

@@ -281,8 +281,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
         CRay   &oTry = aoTry[ nFree ];
         CVector oHit;
 
-        oTry = oRay;
-        oTry.ClearHits();
+        oTry.SetFrom( oRay );
         if ( nWinner >= 0 )
             oTry.SetT( std::nextafter( nBest, nBest * 2.0 + 1.0 ) );
         if ( m_oObjects[ nObject ]->Intersect( oTry, oHit, pDeny ) )

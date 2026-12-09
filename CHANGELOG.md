@@ -10,6 +10,34 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.11.2] - 2026-12-09
+
+The ray's hit records in a linked list whose nodes come from a fixed-size block heap. 0.29.11.1
+gave every ray a fixed table of 8 records, about 540 bytes, even though most rays carry none and a
+nesting ray carries one to three. Now a ray holds only an IASLib `TList` (its first and last node
+and a count), and each thread keeps its own `CMemoryFixedHeap` of list nodes, so recording a hit
+takes a block off a free list and freeing it puts it back, as cheaply as the fixed table and with
+no lock. A ray drops from about 790 bytes to 248. Images are byte for byte what they were: no
+scene or reference render changes. As for every 0.29.x release there is no torture render.
+
+![The ray's hit list and the thread's block heap](docs/images/engine/hit_list.png)
+
+### Changed
+
+- **Hit records in a pooled list.** `CRay` keeps its records in a `TList<SRayHit>`, newest first,
+  whose nodes come from this thread's `CMemoryFixedHeap` (`CRay::HitNodes`, made for one thread:
+  no lock, constant-time release). There is no limit of 8 any more and no oldest record to drop.
+- **Handing records over relinks them.** `CRay::TakeHits` splices the winning try's nodes onto the
+  ray (`TList::Splice`) instead of copying records; the scene's closest-hit search and lens
+  cutaways hand theirs over that way, and a csg's probe and a lens cutaway's try are made once per
+  search rather than once per part. `CRay::SetFrom` copies a ray without its records.
+- `RAY_PLAIN_COPY` and `CRay::MAX_HITS` are gone.
+- **IASLib** is pinned to the commit that adds `TList` node managers and `TList::Splice`, the
+  one-thread `CMemoryFixedHeap`, and per-thread blocks of object IDs. Object IDs used to come from
+  one shared atomic counter, and with a list on every ray, 16 threads making rays fought over it:
+  csg and lens scenes were 2.7 and 3.7 times slower until each thread took IDs a block at a time.
+- Speed: TIMING_LINE
+
 ## [2026-alpha-0.29.11.1] - 2026-12-08
 
 What an object found kept on the ray itself. Between hitting and shading, objects remembered what

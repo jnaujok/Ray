@@ -46,10 +46,11 @@ set(CMAKE_DISABLE_FIND_PACKAGE_OpenSSL ON CACHE BOOL "" FORCE)
 
 include(FetchContent)
 # SJSON came after the v3.0.0 tag, so this pins the commit that added it
-# (de038c0, 2026-11-18) until there is a release tag to use.
+# (and, since 0.29.11.2, TList node managers and the one-thread
+# CMemoryFixedHeap) until there is a release tag to use.
 FetchContent_Declare(IASLib
     GIT_REPOSITORY https://github.com/jnaujok/IASLib.git
-    GIT_TAG        de038c077de025696015f3a3b70230f4380bb8bb)
+    GIT_TAG        63edc190fe252a90461c7edbc39ff2ab2626418d)
 FetchContent_MakeAvailable(IASLib)
 
 # ---------------------------------------------------------------------------

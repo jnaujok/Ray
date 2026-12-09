@@ -43,6 +43,16 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.11.2 (2026-12-09)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.2/CHANGELOG.md)
+
+The ray's hit records in a pooled linked list. 0.29.11.1's fixed table of 8 records cost about 540 bytes on every ray, though most rays carry none; now a ray holds only an IASLib list (a head pointer, a tail and a count) whose nodes come from each thread's own fixed-size block heap, with no lock, so recording is as quick as the table was. A winning part's records are relinked onto the ray, not copied. A ray drops from about 790 bytes to 248. Images are byte for byte what they were.
+
+<img src="../images/engine/hit_list.png" width="720" alt="A head pointer and a block heap">
+
+**A head pointer and a block heap.** The ray keeps only its list's ends and count. Each record is a node from this thread's CMemoryFixedHeap: taking one off the free list or putting it back is a few instructions, and handing a part's records to the ray relinks them.
+
 ### alpha 0.29.11.1 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.1) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.1/CHANGELOG.md)
