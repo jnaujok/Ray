@@ -43,6 +43,20 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.11 (2026-12-08)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11/CHANGELOG.md)
+
+A multithreaded rayengine, and one copy of the scene for every task. An engine now traces on a thread for each CPU, its threads asking for tiles over its one connection and all tracing one copy of the scene, so one engine a machine uses every core even for a scene of gigabytes; raythrower's own threads share their scene the same way. Images are byte for byte what they were. No torture render: the Maroon Bells, rendered by two machines at once, and what the shared scene saves.
+
+<img src="../images/maroon/maroon_bells.jpg" width="720" alt="Two machines, one picture">
+
+**Two machines, one picture.** The full 1800 x 1200 Maroon Bells traced by a 32-thread engine on Eratosthenes and a 16-thread engine on pico-dev together: 361 seconds of tracing, 739 million rays. The JPEG is bit for bit the one 0.29.9.1 made with threads on one machine.
+
+<img src="../images/engine/maroon_memory.png" width="720" alt="One copy of the scene">
+
+**One copy of the scene.** Peak memory for the Maroon Bells: four threads took 9.5 GB in 0.29.10 and take 3.9 GB now; one 32-thread engine takes 4.8 GB, where 32 engines would have needed some 155 GB (worked out from a copy's 1.9 GB, hatched).
+
 ### alpha 0.29.10 (2026-12-08)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.10) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.10/CHANGELOG.md)
@@ -1065,7 +1079,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.11 | A multithreaded rayengine: -N tracing tasks sharing one copy of the scene, so one engine uses every core of a 32-core machine | Planned |
+| alpha 0.29.12 | A parallel scene build: big scenes read and built on every core | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

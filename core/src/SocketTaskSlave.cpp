@@ -146,6 +146,7 @@ CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_nLastSentMs( 0 ),
     m_nLastHeardMs( 0 ),
     m_nIntervalMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS / RAY_WIRE_HEARTBEATS_PER_TIMEOUT ),
+    m_bWaiting( false ),
     m_nBusy( 0 ),
     m_nTasks( 1 ),
     m_nFromTask( 0 ),
@@ -187,7 +188,9 @@ BOOL CSocketTaskSlave::Beat( void )
     long long nNow = NowMs();
     int       nInterval = m_nIntervalMs;
 
-    if ( m_nBusy == 0 && nNow - m_nLastHeardMs > (long long)nInterval * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
+        // Only while it waits for work: not while it reads a scene (which
+        // may take minutes) or traces.
+    if ( m_bWaiting && m_nBusy == 0 && nNow - m_nLastHeardMs > (long long)nInterval * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
     {
             // The master has gone quiet: close the line under the read.
         IASLib::CMutexLock oLock( m_mutexSend );
@@ -263,6 +266,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pSce
 
         // Heartbeats only say the master is there.
     m_nLastHeardMs = NowMs();
+    m_bWaiting = true;
     for ( ;; )
     {
         uint32_t nInterval;
@@ -280,6 +284,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pSce
         }
         if ( ! bGot )
         {
+            m_bWaiting = false;
             if ( m_pHeartbeat && NowMs() - m_nLastHeardMs > (long long)m_nIntervalMs * RAY_WIRE_HEARTBEATS_PER_TIMEOUT )
                 m_strLastError = "The master stopped answering";
             else if ( ! bThrew )
@@ -302,6 +307,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pSce
         if ( RayWire::DecodeHeartbeat( strPayload, nInterval ) )
             m_nIntervalMs = (int)nInterval;
     }
+    m_bWaiting = false;
 
     switch ( nTag )
     {

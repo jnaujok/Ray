@@ -50,7 +50,8 @@ class CSocketTaskSlave : public CTaskSlave
         std::atomic<long long>  m_nLastSentMs;
         std::atomic<long long>  m_nLastHeardMs;
         std::atomic<int>        m_nIntervalMs;  // the master's heartbeat interval
-        std::atomic<int>        m_nBusy;        // tasks tracing a tile; with none, the engine waits for the master
+        std::atomic<bool>       m_bWaiting;     // the reader is waiting for a message (in FromMaster)
+        std::atomic<int>        m_nBusy;        // tasks tracing a tile; with none, and the reader waiting, the engine waits for the master
         int                     m_nTasks;       // tracing tasks (threads)
         uint32_t                m_nFromTask;    // the task the last tile FromMaster read is for
         RayWire::CDecoder       m_oDecoder;     // the scene from the master

@@ -10,11 +10,69 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.11] - 2026-12-08
+
+A multithreaded `rayengine`, and one copy of the scene for every task. An engine now traces on one
+thread for each CPU (`-N` to choose), its threads asking for tiles over the one connection and all
+tracing one copy of the scene, so one engine a machine uses every core even for a scene of
+gigabytes; `raythrower`'s own threads share their scene the same way. Images are byte for byte
+what they were: no scene or reference render changes. As for every 0.29.x release there is no
+full-size torture render; the sample is the Maroon Bells, rendered across two machines.
+
+![The Maroon Bells' peak memory, a copy per task against one shared copy](docs/images/engine/maroon_memory.png)
+
+The Maroon Bells (some 250,000 tree instances) used about 1.9 GB more for each task in 0.29.10,
+since each read its own copy; now the tasks share one. Measured with `/usr/bin/time -v` on
+pico-dev at 90x60 (4 threads: 9.5 GB in 0.29.10, 3.9 GB now; 16 threads: 4.0 GB now) and for one
+32-thread engine on Eratosthenes (4.8 GB); the 0.29.10 figures for 16 and 32 tasks are worked out
+from the measured cost of a copy, since 32 engines of the scene would not fit in Eratosthenes'
+125 GB.
+
+![The Maroon Bells, traced by two machines at once](docs/images/maroon/maroon_bells.jpg)
+
+The full 1800x1200 Maroon Bells (16 rays a pixel, 739 million rays) traced by a master on pico-dev
+with one 32-thread engine on Eratosthenes and one 16-thread engine on pico-dev that joined part way:
+361 seconds of tracing, Eratosthenes 7,233 CPU-seconds and pico-dev 657. The JPEG is bit for bit
+the one 0.29.9.1 made with threads on one machine. The 320x240 torture scene, traced by
+Eratosthenes alone (32 threads) and by Eratosthenes with an 8-thread engine on pico-dev (40 tasks),
+matched threads byte for byte too.
+
 ### Added
 
-- Roadmap: 2026-alpha-0.29.11, a multithreaded `rayengine` (`-N` tracing tasks over one
-  connection, sharing one copy of the scene), so one engine per machine uses every core without a
-  copy of a large scene for each. Added to the gallery's coming releases. Docs only.
+- **`rayengine -N<threads>`:** an engine runs that many tracing tasks (default: one for each CPU)
+  over its one connection. Its thread reads what the master sends, reads the scene once and hands
+  each task its tiles; the tasks share the scene. The master counts each of an engine's threads as
+  a task, so `-N` on the master counts tasks, a tile's time limit (`--tile-limit`) applies to each,
+  and an engine that drops out gives back every task's tiles.
+- **`raythrower --engine-threads <count>`:** with `--spawn`, start engines of that many threads
+  each (enough for `-N` tasks, the last taking the rest); 1 by default, as before.
+- Roadmap: 2026-alpha-0.29.12, a parallel scene build.
+- `TPerThread` (`core/include/PerThread.h`): a value an object keeps for each thread that uses it.
+- New `tsan` and `tsan-fast` presets (ThreadSanitizer, optimized). On recent kernels run them under
+  `setarch -R`.
+- New tests: `network_threaded_*` (thirteen scenes, among them csg, models, lathe, patches, nurbs,
+  text, motion, instances, the lens cutaway, glow, haze, cloth and the adaptive sampler, traced by
+  engines of three, three and one threads and compared with threads byte for byte), and
+  `format_test` checks of the hello's task count and of a task's messages.
+
+### Changed
+
+- **One copy of the scene for every task.** `raythrower`'s threads trace one copy of the scene,
+  read once a trace and prepared before any task starts (`CScene::PrepareToTrace`), instead of each
+  thread reading its own; an engine's threads do the same. Tracing now only reads the scene: what
+  objects kept between `Intersect` and `Shade` (a mesh's hit face and the stand-ins a csg asks for,
+  a csg's hit part and the materials it shades with, a moving object's hit copy, a lens cutaway's
+  hit part, a lathe's and a Bezier surface's last hits and shadow-ray flag) is each thread's own; a
+  sweep's aiming scratch is per thread; ray counts are counted per thread (`CScene::ArmRayCounts`,
+  `CScene::CountRay`); the camera's aim-only flag is per thread; each task samples with its own copy
+  of the camera's sampler; the last object to block a shadow ray is remembered per thread; and a
+  glowing mesh's face areas, a csg's bounds and the scene's tree are built before tracing.
+- **Wire protocol version 11:** the hello says how many tasks the engine runs, and every request,
+  tile and pixels message starts with the task it is for. Engines and masters of 0.29.10 and
+  before don't work with these.
+- The workers' threads pass "don't delete" to IASLib's `CThread` constructor rather than setting it
+  after the thread has started, which raced.
+
 
 ## [2026-alpha-0.29.10] - 2026-12-08
 
