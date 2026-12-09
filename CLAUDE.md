@@ -144,6 +144,15 @@ ctest --preset full             # every test
   rays are made in parallel. The master only hands out tiles and writes pixels. Splitting the image
   differently must not change it: samplers sum in fixed point, and a ray shared across a tile edge
   (a corner) is traced by both tiles and comes out the same.
+- **Tracing only reads the scene.** Every task of a trace (`raythrower`'s threads, an engine's
+  threads) shares one copy of the scene, so nothing a ray does may write to a scene object. What an
+  object remembers between `Intersect` and `Shade` (the face or part it hit, a stand-in for it, the
+  last point looked up) lives in a `TPerThread` (`PerThread.h`), each thread's own; scratch space is
+  a local or `thread_local`; ray counts go to the thread's counts (`CScene::CountRay`); and a cache
+  built when first needed is built in the object's `PrepareToTrace` instead (an object made of parts
+  prepares its parts), which `CScene::PrepareToTrace` calls before any task traces. Check with
+  ThreadSanitizer: `cmake --preset tsan`, build, then `setarch -R ctest --preset tsan-fast` (TSan
+  needs address randomization off on recent kernels).
 - **If JSON output changes**, re-save the sample scenes with
   `raythrower scenes/<scene>.ray --save scenes/<scene>.ray` and check the renders still match.
 - Use IASLib for strings, streams, files, threads, sockets, and JSON rather than adding new

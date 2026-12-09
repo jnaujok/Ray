@@ -9,6 +9,18 @@
 
 #include <math.h>
 
+namespace
+{
+        // CCamera::SetAimOnly, for each thread.
+    thread_local BOOL t_bAimOnly = FALSE;
+}
+
+void CCamera::SetAimOnly( BOOL bAimOnly )
+{
+    t_bAimOnly = bAimOnly;
+}
+
+
 
 
 #define CAMERA_VERSION      ((DWORD)1)
@@ -182,7 +194,7 @@ BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, 
         oDirection.Normalize();
         return TRUE;
     }
-    if ( ! m_pLens || m_bAimOnly )
+    if ( ! m_pLens || t_bAimOnly )
     {
         oOrigin = m_oPosition;
         oDirection = RayDirection( nScreenX, nScreenY, nAspect );

@@ -38,9 +38,11 @@ class CTaskSlave
             /// stopped because something failed.
         virtual BOOL        RunEngine( void );
 
-            /// Waits for the master's next message. A scene is read into a
-            /// new CScene in pScene; a tile into oTile and nTrace.
-        virtual EMessage    FromMaster( std::unique_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace ) = 0;
+            /// Waits for the master's next message. A scene comes in pScene,
+            /// read and prepared to trace (CScene::PrepareToTrace), and may be
+            /// shared with other tasks: tracing only reads it. A tile comes in
+            /// oTile and nTrace.
+        virtual EMessage    FromMaster( std::shared_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace ) = 0;
             /// Asks the master for a tile.
         virtual BOOL        RequestWork( void ) = 0;
             /// Sends a traced tile's pixels.

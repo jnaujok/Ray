@@ -248,7 +248,15 @@ a release of their own, 0.35, until the forum's pictures can be fetched.
 scene of what it adds, with a cross-section of the lens, camera and film, instead of the
 full-size torture test; 0.29.8 renders a sample cloth scene, 0.29.9 the Colorado landscape, and 0.29.10 Polaroids.
 
-## 2026-alpha-0.29.11: a multithreaded rayengine
+## 2026-alpha-0.29.11: a multithreaded rayengine (released 2026-12-08)
+
+*Done: both items shipped in 2026-alpha-0.29.11 (see `CHANGELOG.md`). `rayengine -N` runs one
+task a CPU by default; objects keep what they remember between hit and shade per thread
+(`TPerThread`), and `CScene::PrepareToTrace` builds every lazy cache first. The Maroon Bells take
+4.8 GB in one 32-thread engine on Eratosthenes, where 32 single engines would have needed some
+155 GB; the full-size render across Eratosthenes and pico-dev matched threads bit for bit.
+Measured against 32 engines on one node by working out a copy's cost (1.9 GB) rather than running
+them, which would not fit. Asked for next: a parallel scene build, 0.29.12.*
 
 Asked for on 2026-12-08. Each `rayengine` process runs one tracing task and builds its own copy of
 the scene, so using every core of a machine means starting one engine per core, each holding the
@@ -276,6 +284,30 @@ master before it), and even there each thread builds its own copy of the scene f
    `raythrower`'s thread mode then shares its scene the same way, which a ThreadSanitizer run of
    the suite checks. Measured on the Maroon Bells: memory and time for one 32-thread engine
    against 32 engines on one cluster node. *M.*
+
+## 2026-alpha-0.29.11.1: the hit on the ray
+
+Asked for on 2026-12-08. What an object remembers between `Intersect` and `Shade` (a mesh's face,
+a csg's part, whether it is flipped and its materials) only matters to the ray being traced, so it
+belongs on the ray, not in a `TPerThread` for each object.
+
+1. **A hit stack on the ray.** A small fixed-size stack (no allocation) on the ray: an object
+   pushes an entry (object, part, face, flags) as it tests a part and pops it as it leaves, since
+   objects nest (a mesh inside a csg inside a moving object); when a hit is nearer than the best so
+   far, the stack is kept as the best hit's, so a farther object tested later can't overwrite it.
+   `Shade` reads its entry from there. `Intersect` stops taking the ray read-only, in every object
+   class, and `TPerThread` goes. Images stay byte for byte the same. *M, images unchanged.*
+
+## 2026-alpha-0.29.12: a parallel scene build
+
+Asked for on 2026-12-08, after the Maroon Bells' distributed render. Reading and building a big
+scene runs on one thread: the master takes about a minute of one core over the Maroon Bells, and
+each engine about 33 seconds to decode it, while every other core waits.
+
+1. **Build the scene on every core.** Find where the time goes (parsing the JSON, building meshes
+   and their trees, the instances, the scene's tree), then build the independent parts in
+   parallel: models and meshes read and tree'd at once, the scene's tree split by subtree. The
+   scene must come out the same, so images stay byte for byte the same. *M, images unchanged.*
 
 ## 2026-alpha-0.30: animation, and engine status
 

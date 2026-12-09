@@ -90,8 +90,7 @@ CLensElements::CLensElements( void ) :
     m_nElements( 0 ),
     m_nRayCount( 0 ),
     m_bHasBounds( FALSE ),
-    m_pHitPart( NULL ),
-    m_pShadePart( NULL )
+    m_oHit()
 {
     m_anFields.push_back( 0.0 );
     m_anFields.push_back( 0.7 );
@@ -111,8 +110,7 @@ void CLensElements::Clear( void )
     m_nElements = 0;
     m_nRayCount = 0;
     m_bHasBounds = FALSE;
-    m_pHitPart = NULL;
-    m_pShadePart = NULL;
+    m_oHit.Reset();
 }
 
 CVector CLensElements::ToScene( FLT nX, FLT nY, FLT nZ ) const
@@ -661,7 +659,7 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
 {
         // The part a ray leaves from: the one being shaded, when the scene
         // names this object, or the part itself when a part names itself.
-    CObjects   *pFrom = ( pIgnore == this ) ? m_pShadePart : pIgnore;
+    CObjects   *pFrom = ( pIgnore == this ) ? m_oHit->pShade : pIgnore;
     FLT         nBest = oRay.GetT();
     CObjects   *pWinner = NULL;
 
@@ -682,14 +680,14 @@ BOOL CLensElements::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnor
     }
     if ( ! pWinner )
         return FALSE;
-    m_pHitPart = pWinner;
+    m_oHit->pHit = pWinner;
     oRay.SetT( nBest );
     return TRUE;
 }
 
 BOOL CLensElements::Occludes( CRay &oRay, CObjects *pIgnore )
 {
-    CObjects *pFrom = ( pIgnore == this ) ? m_pShadePart : pIgnore;
+    CObjects *pFrom = ( pIgnore == this ) ? m_oHit->pShade : pIgnore;
 
         // The ray tubes stand for light, so they cast no shadows.
     for ( size_t nIndex = 0; nIndex + (size_t)m_nRayCount < m_apParts.size(); nIndex++ )
@@ -713,14 +711,14 @@ BOOL CLensElements::GetBounds( CVector &oMinimum, CVector &oMaximum )
 
 BOOL CLensElements::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 {
-    CObjects *pPart = m_pShadePart ? m_pShadePart : m_pHitPart;
+    CObjects *pPart = m_oHit->pShade ? m_oHit->pShade : m_oHit->pHit;
 
     return pPart ? pPart->SurfaceNormal( oPoint, oNormal ) : FALSE;
 }
 
 BOOL CLensElements::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    CObjects *pPart = m_pShadePart ? m_pShadePart : m_pHitPart;
+    CObjects *pPart = m_oHit->pShade ? m_oHit->pShade : m_oHit->pHit;
 
     if ( ! pPart )
     {
@@ -733,25 +731,25 @@ BOOL CLensElements::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 CObjects *CLensElements::HitPart( BOOL &bFlip )
 {
     bFlip = FALSE;
-    return m_pHitPart ? m_pHitPart->HitPart( bFlip ) : this;
+    return m_oHit->pHit ? m_oHit->pHit->HitPart( bFlip ) : this;
 }
 
 CColor CLensElements::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
-    CObjects *pPart = m_pHitPart;
+    CObjects *pPart = m_oHit->pHit;
 
     if ( ! pPart )
         return CColor( 0, 0, 0 );
 
         // The part shades itself; its own rays (which name it) may meet it
         // or the other parts again, and put back what was being shaded.
-    CObjects   *pOld = m_pShadePart;
+    CObjects   *pOld = m_oHit->pShade;
 
-    m_pShadePart = pPart;
+    m_oHit->pShade = pPart;
 
     CColor oColor = pPart->Shade( oScene, oRay, oIntersect );
 
-    m_pShadePart = pOld;
+    m_oHit->pShade = pOld;
     return oColor;
 }
 
@@ -959,4 +957,10 @@ BOOL CLensElements::FromJson( const IASLib::CJsonNode &oNode )
     if ( ! Build( strError ) )
         return RayJson::Fail( "the lens " + strError );
     return TRUE;
+}
+
+void CLensElements::PrepareToTrace( void )
+{
+    for ( size_t nIndex = 0; nIndex < m_apParts.size(); nIndex++ )
+        m_apParts[ nIndex ]->PrepareToTrace();
 }

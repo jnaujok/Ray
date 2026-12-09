@@ -6,7 +6,7 @@
 
 BOOL CTaskSlave::RunEngine( void )
 {
-    std::unique_ptr<CScene> pScene;
+    std::shared_ptr<CScene> pScene;
     CTileTracer             oTracer;
     std::vector<double>     anColors;
     STile                   oTile;
@@ -17,6 +17,7 @@ BOOL CTaskSlave::RunEngine( void )
         switch ( FromMaster( pScene, oTile, nTrace ) )
         {
             case FROM_MASTER_SCENE:
+                oTracer.Forget();
                 if ( ! RequestWork() )
                     return FALSE;
                 break;

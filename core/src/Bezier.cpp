@@ -199,16 +199,13 @@ CBezier::CBezier( void ) :
     m_oScale( 1.0, 1.0, 1.0 ),
     m_bClosed( FALSE ),
     m_nSize( 1.0 ),
-    m_nRecent( 0 ),
-    m_bAnyHit( FALSE )
+    m_oState()
 {
     for ( int i = 0; i < 3; i++ )
     {
         m_anLow[ i ] = -1.0;
         m_anHigh[ i ] = 1.0;
     }
-    for ( int i = 0; i < 4; i++ )
-        m_aoRecent[ i ].nPatch = -1;
 }
 
 CBezier::~CBezier( void )
@@ -588,9 +585,7 @@ BOOL CBezier::PrepareShape( void )
         }
     }
     BuildTree();
-    m_nRecent = 0;
-    for ( int i = 0; i < 4; i++ )
-        m_aoRecent[ i ].nPatch = -1;
+    m_oState.Reset();
     return TRUE;
 }
 
@@ -849,7 +844,7 @@ BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
                 nBestPatch = oPiece.nPatch;
                 nBestU = u;
                 nBestV = v;
-                if ( m_bAnyHit )
+                if ( m_oState->bAnyHit )
                     nTop = 0;
             }
         }
@@ -871,32 +866,34 @@ BOOL CBezier::Occludes( CRay &oRay, CObjects *pIgnore )
     CVector oHit;
     BOOL    bHit;
 
-    m_bAnyHit = TRUE;
+    m_oState->bAnyHit = TRUE;
     bHit = Intersect( oRay, oHit, pIgnore );
-    m_bAnyHit = FALSE;
+    m_oState->bAnyHit = FALSE;
     return bHit;
 }
 
 void CBezier::Remember( const double anPoint[ 3 ], int nPatch, double u, double v )
 {
-    SHit &oHit = m_aoRecent[ m_nRecent ];
+    SState &oState = m_oState.Get();
+    SHit   &oHit = oState.aoRecent[ oState.nRecent ];
 
     for ( int c = 0; c < 3; c++ )
         oHit.anPoint[ c ] = anPoint[ c ];
     oHit.nPatch = nPatch;
     oHit.u = u;
     oHit.v = v;
-    m_nRecent = ( m_nRecent + 1 ) % 4;
+    oState.nRecent = ( oState.nRecent + 1 ) % 4;
 }
 
 BOOL CBezier::Locate( const double anPoint[ 3 ], int &nPatch, double &u, double &v )
 {
         // A point a recent hit found, met again through the scene's frame.
-    double nNear = 1e-7 * m_nSize;
+    double  nNear = 1e-7 * m_nSize;
+    SState &oState = m_oState.Get();
 
     for ( int i = 0; i < 4; i++ )
     {
-        const SHit &oHit = m_aoRecent[ i ];
+        const SHit &oHit = oState.aoRecent[ i ];
 
         if ( oHit.nPatch >= 0 && ABS( oHit.anPoint[ 0 ] - anPoint[ 0 ] ) <= nNear && ABS( oHit.anPoint[ 1 ] - anPoint[ 1 ] ) <= nNear &&
              ABS( oHit.anPoint[ 2 ] - anPoint[ 2 ] ) <= nNear )

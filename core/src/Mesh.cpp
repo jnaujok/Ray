@@ -829,7 +829,7 @@ CMesh::CMesh( void ) :
     m_bSmooth( FALSE ),
     m_pFaceSource( NULL ),
     m_bOwnMaterials( TRUE ),
-    m_nHitFace( -1 )
+    m_oHit()
 {
     m_oUVMap.nType = UVMAP_NONE;
     m_oUVMap.nAxis = 1;
@@ -904,20 +904,27 @@ BOOL CMesh::FaceHasBump( int nFace )
 
 CObjects *CMesh::HitPart( BOOL &bFlip )
 {
+    SHit &oHit = m_oHit.Get();
+
     bFlip = FALSE;
-    if ( m_nHitFace < 0 || ! m_pGeometry )
+    if ( oHit.nFace < 0 || ! m_pGeometry )
         return this;
 
-        // The same face always gets the same stand-in, so a csg comparing
-        // the parts it crossed sees one surface.
-    for ( size_t nIndex = 0; nIndex < m_anLeafFace.size(); nIndex++ )
+        // The same face always gets the same stand-in (on this thread), so a
+        // csg comparing the parts it crossed sees one surface.
+    if ( ! oHit.pLeaves )
+        oHit.pLeaves.reset( new SLeaves );
+
+    SLeaves &oLeaves = *oHit.pLeaves;
+
+    for ( size_t nIndex = 0; nIndex < oLeaves.anFace.size(); nIndex++ )
     {
-        if ( m_anLeafFace[ nIndex ] == m_nHitFace )
-            return m_apLeafFaces[ nIndex ].get();
+        if ( oLeaves.anFace[ nIndex ] == oHit.nFace )
+            return oLeaves.apFaces[ nIndex ].get();
     }
-    m_apLeafFaces.push_back( std::unique_ptr<CTriangle>( MakeFace( m_nHitFace ) ) );
-    m_anLeafFace.push_back( m_nHitFace );
-    return m_apLeafFaces.back().get();
+    oLeaves.apFaces.push_back( std::unique_ptr<CTriangle>( MakeFace( oHit.nFace ) ) );
+    oLeaves.anFace.push_back( oHit.nFace );
+    return oLeaves.apFaces.back().get();
 }
 
 BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vector<int> &anFaces, BOOL bSmooth, BOOL bDoubleSided,
@@ -972,9 +979,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
 
     m_bSmooth = bSmooth;
     m_bDoubleSided = bDoubleSided;
-    m_nHitFace = -1;
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
     m_pGeometry.reset();
     m_anAreaSum.clear();
 
@@ -1686,7 +1691,7 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
         bHit = TRUE;
         oRay.SetT( nBest );
         oIntersect = m_pPlace ? m_pPlace->Point( oBestHit ) : oBestHit;
-        m_nHitFace = nBestFace;
+        m_oHit->nFace = nBestFace;
     }
     return bHit;
 }
@@ -1801,15 +1806,17 @@ BOOL CMesh::IntersectEachFace( CRay &oRay, CVector &oIntersect )
 CColor CMesh::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
         // The scene shades the object whose Intersect hit closest, straight
-        // after asking, so m_nHitFace is that hit's face. Shading traces more
-        // rays, which may hit this mesh again, so the face shades through a
-        // stand-in of its own.
-    if ( m_nHitFace < 0 || ! m_pGeometry )
+        // after asking, so this thread's hit face is that hit's. Shading
+        // traces more rays, which may hit this mesh again, so the face shades
+        // through a stand-in of its own.
+    int nHitFace = m_oHit->nFace;
+
+    if ( nHitFace < 0 || ! m_pGeometry )
         return CColor( 0, 0, 0 );
 
     std::shared_ptr<const CBumpMap> pBump;
-    CMaterialList                  *pMaterials = FaceMaterials( m_nHitFace, pBump );
-    CMeshFace                       oFace( this, m_nHitFace, *m_pGeometry, pMaterials, m_pPlace.get() );
+    CMaterialList                  *pMaterials = FaceMaterials( nHitFace, pBump );
+    CMeshFace                       oFace( this, nHitFace, *m_pGeometry, pMaterials, m_pPlace.get() );
 
     oFace.SetBump( pBump );
     if ( m_pTextureFrame )
@@ -1820,15 +1827,13 @@ CColor CMesh::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 void CMesh::SetBump( const std::shared_ptr<const CBumpMap> &pBump )
 {
     m_pBump = pBump;
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
 }
 
 void CMesh::SetTextureFrame( const std::shared_ptr<const STextureFrame> &pFrame )
 {
     m_pTextureFrame = pFrame;
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
 }
 
 
@@ -1938,8 +1943,7 @@ BOOL CMesh::ResolveParts( std::string &strError )
             m_apParts.push_back( std::move( pPart ) );
         }
     }
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
     return TRUE;
 }
 
@@ -2621,6 +2625,12 @@ void CMesh::SumAreas( void )
     }
 }
 
+void CMesh::PrepareToTrace( void )
+{
+    if ( GlowSamples() > 0 )
+        SumAreas();
+}
+
 BOOL CMesh::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )
 {
     CVector oMinimum;
@@ -2697,8 +2707,10 @@ FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVe
     CVector oTo( oHitAt - oFromAt );
     FLT     nDistance = oTo.Magnitude();
 
+    int     nHitFace = m_oHit->nFace;
+
     SumAreas();
-    if ( ! m_pGeometry || m_nHitFace < 0 || m_nHitFace >= m_pGeometry->FaceCount() || m_anAreaSum.empty() ||
+    if ( ! m_pGeometry || nHitFace < 0 || nHitFace >= m_pGeometry->FaceCount() || m_anAreaSum.empty() ||
          ! GetBounds( oMinimum, oMaximum ) || ! ( nDistance > 0.0 ) )
         return 0.0;
         // A point on a face that another face hides.
@@ -2729,7 +2741,7 @@ FLT CMesh::AimWeight( const CVector &oFrom, const CVector &oDirection, const CVe
 
         // The chance the faces picked it: by the face's area seen from
         // there, d^2 / ( area cos ).
-    CVector oFaceNormal( PlaceDirection( m_pGeometry->aoFaceNormals[ (size_t)m_nHitFace ] ) );
+    CVector oFaceNormal( PlaceDirection( m_pGeometry->aoFaceNormals[ (size_t)nHitFace ] ) );
     FLT     nCosAt = ABS( oFaceNormal.Dot( oAlong ) );
     FLT     nArea = 0.0;
         // The faces' area where they are (an instance's grows with its scale).
@@ -2874,9 +2886,7 @@ void CMesh::CopyOf( CMesh *pSource, const SPlace &oPlace )
     m_pFaceSource = pSource;
     m_bSmooth = pSource->m_bSmooth;
     m_bDoubleSided = pSource->m_bDoubleSided;
-    m_nHitFace = -1;
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
     m_anAreaSum.clear();
 
         // Textures are looked up where they were on the mesh, so they move,
@@ -2923,9 +2933,7 @@ void CMesh::ForgetGeometry( void )
 {
     m_pGeometry.reset();
     m_pFaceSource = NULL;
-    m_nHitFace = -1;
-    m_apLeafFaces.clear();
-    m_anLeafFace.clear();
+    ForgetHits();
     m_anAreaSum.clear();
 }
 

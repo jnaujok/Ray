@@ -301,6 +301,25 @@ and building its tree, which each engine process does for itself. A checkpoint's
 worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
 resume.
 
+## One copy of the scene for every task (2026-alpha-0.29.11)
+
+Until 0.29.11 every task read its own copy of the scene: each of `raythrower`'s threads, and each
+`rayengine` (one task an engine). For the Maroon Bells (about 250,000 tree instances) a copy is
+about 1.9 GB, so a 32-core machine could not run an engine a core. Now the tasks of a trace share
+one copy, and an engine runs a task a CPU. Measured with `/usr/bin/time -v`, Release builds,
+images byte for byte the same in every row:
+
+| Run | 0.29.10 peak memory | 0.29.11 peak memory | CPU-seconds |
+|---|---|---|---|
+| Maroon Bells 90x60, `raythrower -N4` (pico-dev) | 9.49 GB | 3.92 GB | 120.2 → 90.3 |
+| Maroon Bells 90x60, `raythrower -N16` (pico-dev) | about 31.8 GB (worked out) | 4.05 GB | 94.6 |
+| Maroon Bells 1800x1200, one `rayengine -N32` (Eratosthenes) | about 155 GB for 32 engines (worked out) | 4.84 GB | 7,233 |
+
+The CPU time at 90x60 is mostly reading the scene, which is now done once instead of four times.
+The full-size render ran across two machines: a master on pico-dev, a 32-thread engine on
+Eratosthenes and a 16-thread engine on pico-dev that joined part way, 361 seconds of tracing for
+739 million rays (2.0 million a second). Its JPEG is bit for bit the 0.29.9.1 gallery image.
+
 ## Ray counts (2026-alpha-0.21.1)
 
 `raythrower` now counts every ray it casts, by kind (`--stats`, `--stats-json`). The torture test at

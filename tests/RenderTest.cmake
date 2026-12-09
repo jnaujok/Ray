@@ -4,6 +4,7 @@
 #         [-DREFERENCE=...] [-DMODE=threads|network] [-DEXACT_WITH=...]
 #         [-DSELF_CHECK=ON] [-DAA=<sampler>] [-DCOLOR=<color model>]
 #         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>] [-DEXR=ON]
+#         [-DENGINE_THREADS=<n>]
 #         -P RenderTest.cmake
 #
 # MODE network renders with rayengine processes over TCP. EXACT_WITH names
@@ -14,6 +15,9 @@
 # render write its ray counts there (raythrower --stats-json). EXR has each
 # render also write an OpenEXR file with its passes (raythrower --exr) beside
 # its image, and with EXACT_WITH the two files must match byte for byte too.
+# ENGINE_THREADS has MODE network start engines of that many threads each
+# (sharing one copy of the scene), seven tasks in all, instead of three
+# single-task engines.
 
 if(NOT MODE)
     set(MODE threads)
@@ -64,7 +68,11 @@ if(MODE STREQUAL "network")
     if(NOT PORT)
         set(PORT 0)     # let the system pick a free one
     endif()
-    run_raythrower("${OUTPUT}" -N3 --spawn --listen ${PORT} --timeout 60 ${STATS_ARGS})
+    if(ENGINE_THREADS)
+        run_raythrower("${OUTPUT}" -N7 --spawn --engine-threads ${ENGINE_THREADS} --listen ${PORT} --timeout 60 ${STATS_ARGS})
+    else()
+        run_raythrower("${OUTPUT}" -N3 --spawn --listen ${PORT} --timeout 60 ${STATS_ARGS})
+    endif()
 else()
     run_raythrower("${OUTPUT}" -N4 ${STATS_ARGS})
 endif()

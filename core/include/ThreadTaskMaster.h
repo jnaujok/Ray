@@ -1,11 +1,12 @@
 /*************************************************************************
 *   CThreadTaskMaster                                                    *
 *                                                                        *
-*   Traces on this machine with one worker thread per task. Each worker  *
-*   gets its own copy of the scene, then asks for tiles and traces them  *
-*   (making its own camera rays, so the lens's work is spread over the   *
-*   threads too). The copy goes as JSON text with the scene's large      *
-*   files beside it (RayJson::SDataSet), shared, not in base64.          *
+*   Traces on this machine with one worker thread per task. The workers  *
+*   share one copy of the scene (read once a trace from its JSON, with   *
+*   its large files beside it), then ask for tiles and trace them        *
+*   (making their own camera rays, so the lens's work is spread over the *
+*   threads too). Tracing only reads the scene; each task's state (its   *
+*   sampler, ray counts) is its own.                                     *
 *                                                                        *
 * Copyright (c) 1996, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -27,9 +28,8 @@ class CThreadTaskMaster : public CTaskMaster
 
     protected:
         std::vector<CWorker *>              m_apWorkers;
-        std::shared_ptr<const std::string>  m_pSceneText;       // the scene as JSON, for trace m_nSceneTextTrace
-        std::shared_ptr<const RayJson::SDataSet> m_pSceneData;  // its large files, carried beside the JSON
-        uint32_t                            m_nSceneTextTrace;
+        std::shared_ptr<CScene>             m_pScene;           // the workers' one copy of the scene, for trace m_nSceneTrace
+        uint32_t                            m_nSceneTrace;
 
         virtual BOOL    SceneToTask( int nTask, CScene &oScene );
         virtual BOOL    TileToTask( int nTask, uint32_t nTrace, const STile &oTile );

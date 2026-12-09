@@ -25,10 +25,12 @@ raythrower <FileToTrace> [options]
 | `--checkpoint <file>` | Keep every finished tile in this file as it comes in (flushed, its exact colors, passes and ray counts), and pick up from it if it is there: a render that crashes or is stopped, run again with the same file, traces only the tiles it lacks and comes out byte for byte as one traced in one go. A checkpoint of another scene (its JSON and files) or image size is refused, not used; delete it to start afresh. The file is deleted once every image is written |
 | `--stop-after <tiles>` | Stop the trace after this many tiles have come in, as if it crashed, leaving the checkpoint (to test `--checkpoint`) |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
-| `--spawn` | With `--listen`, start the engines on this machine |
+| `--spawn` | With `--listen`, start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
+| `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
+| `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
 | `--timeout <seconds>` | How long to wait for each engine to connect (default 60) |
-| `--tile <pixels>` | Size of the square tiles tasks ask for (default 32). With `--listen`, `-N` engines must connect before tracing starts; more can join at any time |
+| `--tile <pixels>` | Size of the square tiles tasks ask for (default 32). With `--listen`, engines with `-N` tasks between them (each of an engine's threads is a task) must connect before tracing starts; more can join at any time |
 | `--heartbeat <seconds>` | With `--listen`, how long an engine may say nothing before it is dropped and its tiles go to the others (default 30). The master sends each engine a heartbeat whenever the line has been quiet for a sixth of that, and engines send their own as often, even while tracing, so only an engine that has hung or whose machine has left the network goes quiet |
 | `--tile-limit <seconds>` | With `--listen`, how long a tile may be out before it goes to another engine: this (default 60), or 10 times what the slowest tile so far took for its size if that is longer; 0 for no limit. For an engine that still answers but never sends its tile back. If the first engine's pixels come before the other's they are used, and the tile counts once |
 | `--aa <sampler>` | Pixel sampler, instead of the scene's: `none`, `corners`, `box`, `random`, `stratified`, or `adaptive`, with any settings after a colon (`random:samples=9,seed=2`, `stratified:grid=8`, `adaptive:min=16,max=100,threshold=0.005`) |
@@ -38,7 +40,8 @@ raythrower <FileToTrace> [options]
 | `--save-json <file>` | Save it as plain JSON for editing by hand, writing the files it uses beside it, and exit |
 | `-q`, `--quiet` | Print only errors |
 
-Without `--listen` it traces with one thread per task. When the trace finishes it prints the pixel
+Without `--listen` it traces with one thread per task, the threads sharing one copy of the scene
+(before 2026-alpha-0.29.11 each thread read a copy of its own). When the trace finishes it prints the pixel
 count, the rays traced, the elapsed time, and the pixels per second.
 
 With `--aa corners` each pixel is the average of five rays: one at each corner and one at the
@@ -94,8 +97,12 @@ raythrower scenes/scan_test.ray --aa corners --save scan_test_aa.ray
 # Four local engines over TCP
 raythrower scenes/scan_test.ray --listen --spawn -N4
 
-# Engines on other machines: start this, then `rayengine <this-host>` on each
-raythrower scenes/scan_test.ray --listen 7997 -N3
+# Two local engines of four threads each
+raythrower scenes/scan_test.ray --listen --spawn -N8 --engine-threads 4
+
+# Engines on other machines: start this, then `rayengine <this-host> -N16` on each of three
+# sixteen-core machines (-N counts tasks, and each engine thread is one)
+raythrower scenes/scan_test.ray --listen 7997 -N48
 ```
 
 ## How it works

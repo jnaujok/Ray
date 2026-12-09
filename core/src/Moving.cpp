@@ -129,7 +129,7 @@ CMoving::CMoving( void ) :
     m_bPivotGiven( FALSE ),
     m_nSteps( 32 ),
     m_bHasBounds( FALSE ),
-    m_pHit( NULL )
+    m_oHit()
 {
 }
 
@@ -149,7 +149,7 @@ void CMoving::Clear( void )
     }
     m_aapSteps.clear();
     m_bHasBounds = FALSE;
-    m_pHit = NULL;
+    m_oHit.Reset();
 }
 
 BOOL CMoving::SetMotion( const CVector &oMove, const CVector &oTurn, int nSteps, const CVector *pPivot )
@@ -270,8 +270,8 @@ std::vector<CObjects *> &CMoving::Now( void )
 
 CObjects *CMoving::Current( void )
 {
-    if ( m_pHit )
-        return m_pHit;
+    if ( m_oHit.Get() )
+        return m_oHit.Get();
     return m_aapSteps.empty() || m_aapSteps[ 0 ].empty() ? NULL : Now()[ 0 ];
 }
 
@@ -366,7 +366,7 @@ BOOL CMoving::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     {
         if ( pObject->Intersect( oRay, oIntersect, pIgnore ) )
         {
-            m_pHit = pObject;
+            m_oHit.Get() = pObject;
             bHit = TRUE;
         }
     }
@@ -420,7 +420,7 @@ BOOL CMoving::SurfaceImage( CVector &oPoint, int nMap, CColor &oColor )
 
 CVector CMoving::TextureSpace( const CVector &oPoint ) const
 {
-    return m_pHit ? m_pHit->TextureSpace( oPoint ) : CObjects::TextureSpace( oPoint );
+    return m_oHit.Get() ? m_oHit.Get()->TextureSpace( oPoint ) : CObjects::TextureSpace( oPoint );
 }
 
 BOOL CMoving::SurfaceNormal( CVector &oPoint, CVector &oNormal )
@@ -432,8 +432,8 @@ BOOL CMoving::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 
 CObjects *CMoving::HitPart( BOOL &bFlip )
 {
-    if ( m_pHit )
-        return m_pHit->HitPart( bFlip );
+    if ( m_oHit.Get() )
+        return m_oHit.Get()->HitPart( bFlip );
     bFlip = FALSE;
     return this;
 }
@@ -450,22 +450,22 @@ BOOL CMoving::IsClosed( void )
 
 int CMoving::MeshFaceOf( const CObjects *pMesh ) const
 {
-    return m_pHit ? m_pHit->MeshFaceOf( pMesh ) : -1;
+    return m_oHit.Get() ? m_oHit.Get()->MeshFaceOf( pMesh ) : -1;
 }
 
 BOOL CMoving::SameSurface( const CObjects *pOther ) const
 {
     if ( pOther == this )
         return TRUE;
-    return m_pHit ? m_pHit->SameSurface( pOther ) : FALSE;
+    return m_oHit.Get() ? m_oHit.Get()->SameSurface( pOther ) : FALSE;
 }
 
 CColor CMoving::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
         // The copy hit shades itself, where it is; anything traced from
         // there (and anything that meets this object again) may change
-        // m_pHit, so keep it.
-    CObjects *pObject = m_pHit;
+        // this thread's hit, so keep it.
+    CObjects *pObject = m_oHit.Get();
 
     if ( pObject == NULL )
         return CColor( 0, 0, 0 );
@@ -504,4 +504,13 @@ BOOL CMoving::Place( const SPlacement &oPlace )
         }
     }
     return TRUE;
+}
+
+void CMoving::PrepareToTrace( void )
+{
+    for ( std::vector<CObjects *> &apStep : m_aapSteps )
+    {
+        for ( CObjects *pObject : apStep )
+            pObject->PrepareToTrace();
+    }
 }

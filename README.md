@@ -531,9 +531,11 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   master, can join in the middle of a render, and if one drops out its unfinished tiles go to the
   others. One that hangs without closing its connection is caught too: an engine that misses its
   heartbeats (`--heartbeat`, 30 seconds) is dropped, and a tile not back within its time limit
-  (`--tile-limit`, at least 60 seconds) goes to another engine.
+  (`--tile-limit`, at least 60 seconds) goes to another engine. An engine traces on one thread for
+  each CPU (`rayengine -N`), all sharing one copy of the scene, so one engine a machine uses every
+  core even for a scene of gigabytes.
 - **Local rendering:** the same master can trace with one thread per CPU instead, pulling tiles the
-  same way.
+  same way; the threads share one copy of the scene.
 - **Models:** meshes load STL and OBJ files directly; [`tools/obj_to_ray.py`](tools/obj_to_ray.py)
   can still turn an OBJ model into an inline mesh. The sample scenes include the Utah teapot and
   3DBenchy.
@@ -830,9 +832,14 @@ raythrower scenes/scan_test.ray --listen --spawn -N8
 **Trace across machines.** Start the master, then an engine on each machine:
 
 ```sh
-raythrower scenes/scan_test.ray --listen 7997 -N3      # on the master
-rayengine master.example.com 7997                       # on each of three machines
+raythrower scenes/scan_test.ray --listen 7997 -N48     # on the master
+rayengine master.example.com 7997 -N16                  # on each of three 16-core machines
 ```
+
+An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
+copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).
+Engines and `raythrower` trace at a lowered priority (nice 10 unless `--nice` says otherwise), so a
+long render takes only the CPU time the machine's other work leaves.
 
 | `raythrower` option | Meaning |
 |--------|---------|
@@ -845,8 +852,10 @@ rayengine master.example.com 7997                       # on each of three machi
 | `--checkpoint <file>` | Keep finished tiles in this file and pick up from it if it is there (the same scene and size), so a long render survives a crash or a restart; deleted once the image is written |
 | `--stop-after <tiles>` | Stop the trace after this many tiles, as if it crashed (to test `--checkpoint`) |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
-| `--spawn` | Start the engines on this machine |
+| `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
+| `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
+| `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
 | `--timeout <seconds>` | How long to wait for engines to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32) |
 | `--heartbeat <seconds>` | With `--listen`, drop an engine silent this long (hung, or its machine off the network) and give its tiles to the others (default 30; heartbeats go both ways six times as often) |
@@ -1129,8 +1138,9 @@ reflections and the Rayleigh sky), the BBC's 1963 Pye Mk III camera with its Coo
 historic showcase scenes, and the end of the rings stopped-down lenses drew, and 0.29.8 cloth (springs,
 wind, pins and collisions, baked as the scene loads), and 0.29.9 the Maroon Bells from real elevation data and
 aerial imagery, planted with recursively grown trees, and 0.29.10 Polaroid instant films (framed prints
-with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70. Next,
-0.29.11 a multithreaded `rayengine` (one engine using every core, with one copy of the scene), then
+with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70, and 0.29.11
+a multithreaded `rayengine` (one engine using every core, all its threads sharing one copy of the
+scene, as `raythrower`'s threads now do). Next, 0.29.11.1 the hit kept on the ray, 0.29.12 a parallel scene build, then
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

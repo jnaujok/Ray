@@ -129,7 +129,15 @@ static void WireChecks( void )
     for ( int nKind = 0; nKind < CRayCounts::KINDS; nKind++ )
         oCounts.anCounts[ nKind ] = 0x123456789ull * (uint64_t)( nKind + 1 );
 
-    Check( RayWire::DecodeHello( RayWire::EncodeHello() ), "the hello reads back" );
+    uint32_t nHelloTasks = 0;
+
+    Check( RayWire::DecodeHello( RayWire::EncodeHello( 16 ), nHelloTasks ) && nHelloTasks == 16, "the hello reads back, with its tasks" );
+    Check( ! RayWire::DecodeHello( RayWire::EncodeHello( 0 ), nHelloTasks ), "a hello with no tasks is refused" );
+
+    std::string strForTask = RayWire::ForTask( 7, "abc" );
+    uint32_t    nForTask = 0;
+
+    Check( RayWire::TaskOf( strForTask, nForTask ) && nForTask == 7 && strForTask == "abc", "a task's message reads back" );
 
     Check( RayWire::DecodeTile( RayWire::EncodeTile( 42, oTile ), nTrace, oRead ) && nTrace == 42 && oRead.nLeft == 64 &&
            oRead.nTop == 96 && oRead.nWidth == 7 && oRead.nHeight == 5, "a tile arrives exactly" );
@@ -1286,10 +1294,10 @@ static void HdrChecks( void )
 class CQuitter : public CSocketTaskSlave
 {
     public:
-        virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
+        virtual BOOL PixelsFor( uint32_t nTask, uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
         {
-            (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
-            Disconnect();           // drops the connection
+            (void)nTask; (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
+            Shutdown();             // drops the connection
             return FALSE;
         }
 };
@@ -1307,9 +1315,9 @@ class CHanger : public CSocketTaskSlave
     public:
         explicit CHanger( bool bSilent ) : m_bSilent( bSilent ) {}
 
-        virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
+        virtual BOOL PixelsFor( uint32_t nTask, uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )
         {
-            (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
+            (void)nTask; (void)nTrace; (void)oTile; (void)oCounts; (void)anColors;
             if ( m_bSilent )
                 StopHeartbeat();
             while ( ! g_bReleaseHangers )

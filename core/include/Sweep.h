@@ -46,7 +46,6 @@ class CSweep : public CMesh
             // centers, the first again at the end of a closed path), for
             // aiming at it when it glows.
         std::vector<CVector>    m_aoSpine;
-        std::vector<FLT>        m_anAimShare;       // AimAt's own scratch: each piece's share
 
     public:
                                 DYNAMIC_OBJECTS( CSweep );

@@ -33,9 +33,7 @@ CCsg::CCsg( void ) :
     m_bPrepared( FALSE ),
     m_bHasBounds( FALSE ),
     m_nEpsilon( 1e-7 ),
-    m_pHitLeaf( NULL ),
-    m_bHitFlip( FALSE ),
-    m_pShadeLeaf( NULL )
+    m_oHit()
 {
     m_oMaterials.Add( new CDiffuseMaterial, 1.0 );
 }
@@ -187,6 +185,21 @@ namespace
     };
 }
 
+CMaterialList &CCsg::ShadeMaterials( void )
+{
+    CMaterialList *pMaterials = m_oHit->pMaterials;
+
+    return pMaterials ? *pMaterials : m_oMaterials;
+}
+
+void CCsg::PrepareToTrace( void )
+{
+    for ( size_t nIndex = 0; nIndex < m_apParts.size(); nIndex++ )
+        m_apParts[ nIndex ]->PrepareToTrace();
+    if ( ! m_bPrepared )
+        Prepare();
+}
+
 BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 {
     if ( ! m_bPrepared )
@@ -276,8 +289,8 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
             // is subtracted.
         BOOL bSubtracted = ( m_nOperation == CSG_DIFFERENCE && oCrossing.nPart > 0 ) ? TRUE : FALSE;
 
-        m_pHitLeaf = oCrossing.pLeaf;
-        m_bHitFlip = ( oCrossing.bFlip != bSubtracted ) ? TRUE : FALSE;
+        m_oHit->pLeaf = oCrossing.pLeaf;
+        m_oHit->bFlip = ( oCrossing.bFlip != bSubtracted ) ? TRUE : FALSE;
         oRay.SetT( oCrossing.nT );
         oIntersect.Set( anOrigin[ 0 ] + ( anDirection[ 0 ] * oCrossing.nT ), anOrigin[ 1 ] + ( anDirection[ 1 ] * oCrossing.nT ),
                         anOrigin[ 2 ] + ( anDirection[ 2 ] * oCrossing.nT ) );
@@ -313,7 +326,7 @@ BOOL CCsg::GetBounds( CVector &oMinimum, CVector &oMaximum )
 
 BOOL CCsg::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    CObjects *pLeaf = m_pShadeLeaf ? m_pShadeLeaf : m_pHitLeaf;
+    CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
 
     if ( pLeaf == NULL )
     {
@@ -325,14 +338,14 @@ BOOL CCsg::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 
 BOOL CCsg::SurfaceColor( CVector &oPoint, CColor &oColor )
 {
-    CObjects *pLeaf = m_pShadeLeaf ? m_pShadeLeaf : m_pHitLeaf;
+    CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
 
     return pLeaf ? pLeaf->SurfaceColor( oPoint, oColor ) : FALSE;
 }
 
 CVector CCsg::TextureSpace( const CVector &oPoint ) const
 {
-    const CObjects *pLeaf = m_pShadeLeaf ? m_pShadeLeaf : m_pHitLeaf;
+    const CObjects *pLeaf = m_oHit->pShade ? m_oHit->pShade : m_oHit->pLeaf;
 
     if ( m_pTextureFrame || pLeaf == NULL )
         return CObjects::TextureSpace( oPoint );
@@ -341,9 +354,9 @@ CVector CCsg::TextureSpace( const CVector &oPoint ) const
 
 BOOL CCsg::SurfaceNormal( CVector &oPoint, CVector &oNormal )
 {
-    if ( m_pHitLeaf == NULL || ! m_pHitLeaf->SurfaceNormal( oPoint, oNormal ) )
+    if ( m_oHit->pLeaf == NULL || ! m_oHit->pLeaf->SurfaceNormal( oPoint, oNormal ) )
         return FALSE;
-    if ( m_bHitFlip )
+    if ( m_oHit->bFlip )
         oNormal = oNormal * -1.0;
     return TRUE;
 }
@@ -352,8 +365,8 @@ CColor CCsg::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 {
         // Read the hit before shading, which traces more rays (and may hit
         // this csg again).
-    CObjects   *pLeaf = m_pHitLeaf;
-    BOOL        bFlip = m_bHitFlip;
+    CObjects   *pLeaf = m_oHit->pLeaf;
+    BOOL        bFlip = m_oHit->bFlip;
     CVector     oNormal;
 
     if ( pLeaf == NULL || ! pLeaf->SurfaceNormal( oIntersect, oNormal ) )
@@ -364,17 +377,18 @@ CColor CCsg::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
         // The shape being shaded gives surface coordinates (and, with
         // childMaterials, materials) until shading is done; a ray that hits
         // this csg again on the way puts back what it found.
-    CObjects       *pOldLeaf = m_pShadeLeaf;
-    CMaterialList  *pOldMaterials = m_pShadeMaterials;
+    SHit           &oHit = m_oHit.Get();
+    CObjects       *pOldLeaf = oHit.pShade;
+    CMaterialList  *pOldMaterials = oHit.pMaterials;
 
-    m_pShadeLeaf = pLeaf;
+    oHit.pShade = pLeaf;
     if ( m_bChildMaterials )
-        m_pShadeMaterials = &pLeaf->GetMaterials();
+        oHit.pMaterials = &pLeaf->GetMaterials();
 
     CColor oColor = BaseShade( oScene, oRay, oIntersect, oNormal );
 
-    m_pShadeLeaf = pOldLeaf;
-    m_pShadeMaterials = pOldMaterials;
+    oHit.pShade = pOldLeaf;
+    oHit.pMaterials = pOldMaterials;
     return oColor;
 }
 
@@ -480,8 +494,7 @@ BOOL CCsg::FromJson( const IASLib::CJsonNode &oNode )
     m_apParts.swap( apRead );
     m_nOperation = nOperation;
     m_bPrepared = FALSE;
-    m_pHitLeaf = NULL;
-    m_pShadeLeaf = NULL;
+    m_oHit.Reset();
     return TRUE;
 }
 

@@ -9,26 +9,32 @@ The tracing task of the [Ray](../README.md) distributed ray tracer.
 ## Usage
 
 ```sh
-rayengine <master-host> [port] [--retry <seconds>]
+rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 ```
 
 | Argument | Meaning |
 |----------|---------|
 | `master-host` | Host name or address of a `raythrower` started with `--listen` |
 | `port` | The master's port (default 7997) |
+| `-N<threads>` | Trace on this many threads (default: one for each CPU), which share one copy of the scene; the master counts each as a task |
 | `--retry <seconds>` | Keep trying to connect for this long if the master isn't listening yet |
+| `--nice <0-19>` | Run at this priority, 0 (normal) to 19 (lowest), so the machine's other work comes first (default 10) |
 
 ## What it does
 
-1. Connects to the master and sends a hello with the protocol version. The master turns away an
-   engine of a different version, so engines and masters must come from the same release
-   (version 10: the scene as SJSON with its large files beside it, then tiles of the image, and
-   heartbeats).
+1. Connects to the master and sends a hello with the protocol version and how many tracing tasks
+   (threads) it runs. The master turns away an engine of a different version, so engines and
+   masters must come from the same release (version 11: the scene as SJSON with its large files
+   beside it, then tiles of the image, each for one of the engine's tasks, and heartbeats).
 2. Receives the large files the scene uses (models, images, fonts) as raw data messages, keeping
    each for the connection's life by a hash of its bytes, so the master sends a file only once;
-   then the scene, as SJSON, which names those files by their hashes; and asks for a tile.
-3. Traces each tile it is given (making its own camera rays, through the lens if the camera has
-   one, and sampling them as the camera says), sends the tile's pixels back, and asks for the next.
+   then the scene, as SJSON, which names those files by their hashes. It reads the scene once,
+   and each of its tasks asks for a tile.
+3. Each task traces the tiles it is given (making its own camera rays, through the lens if the
+   camera has one, and sampling them as the camera says), sends each tile's pixels back, and asks
+   for the next. The tasks all trace the one copy of the scene, so an engine's memory doesn't grow
+   with its thread count: one engine a machine uses every core, even for a scene of gigabytes.
+   Images are byte for byte what threads or single-task engines make.
 4. Sends the master a heartbeat whenever it has sent nothing for the master's heartbeat interval
    (which the master's own heartbeats carry), from a thread of its own, so the master knows a busy
    engine from a hung one. While it waits for work it gives up on a master it hears nothing from
@@ -36,8 +42,11 @@ rayengine <master-host> [port] [--retry <seconds>]
 5. Exits when the master tells it to stop, or goes away. An engine can connect at any time, even
    in the middle of a render: it gets the scene and starts asking for tiles.
 
-The engine is a `CSocketTaskSlave` (`core/src/SocketTaskSlave.cpp`) running the shared
-`CTaskSlave::RunEngine` loop; the code is in [`main.cpp`](main.cpp). It replaces the 1997 PVM
+The engine is a `CSocketTaskSlave` (`core/src/SocketTaskSlave.cpp`): its thread reads what the
+master sends and hands it to worker threads, each running the shared `CTaskSlave::RunEngine` loop
+on the shared scene; the code is in [`main.cpp`](main.cpp). Before 2026-alpha-0.29.11 an engine
+ran one task, so using every core of a machine took one engine, and one copy of the scene, per
+core. It replaces the 1997 PVM
 worker, which `pvm_spawn` started; `raythrower --spawn` now starts local engines instead.
 
 ## Building

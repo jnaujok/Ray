@@ -114,19 +114,41 @@ namespace RayWire
         return true;
     }
 
-    std::string EncodeHello( void )
+    std::string EncodeHello( uint32_t nTasks )
     {
         std::string strHello;
 
         PutUInt32( strHello, RAY_WIRE_MAGIC );
         PutUInt32( strHello, RAY_WIRE_VERSION );
+        PutUInt32( strHello, nTasks );
         return strHello;
     }
 
-    bool DecodeHello( const std::string &strPayload )
+    bool DecodeHello( const std::string &strPayload, uint32_t &nTasks )
     {
-        return ( strPayload.size() == 8 ) && ( GetUInt32( strPayload, 0 ) == RAY_WIRE_MAGIC ) &&
-               ( GetUInt32( strPayload, 4 ) == RAY_WIRE_VERSION );
+        if ( strPayload.size() != 12 || GetUInt32( strPayload, 0 ) != RAY_WIRE_MAGIC || GetUInt32( strPayload, 4 ) != RAY_WIRE_VERSION )
+            return false;
+        nTasks = GetUInt32( strPayload, 8 );
+        return nTasks >= 1 && nTasks <= RAY_WIRE_MAX_TASKS;
+    }
+
+    std::string ForTask( uint32_t nTask, const std::string &strPayload )
+    {
+        std::string strMessage;
+
+        strMessage.reserve( 4 + strPayload.size() );
+        PutUInt32( strMessage, nTask );
+        strMessage += strPayload;
+        return strMessage;
+    }
+
+    bool TaskOf( std::string &strPayload, uint32_t &nTask )
+    {
+        if ( strPayload.size() < 4 )
+            return false;
+        nTask = GetUInt32( strPayload, 0 );
+        strPayload.erase( 0, 4 );
+        return true;
     }
 
     std::string EncodeHeartbeat( uint32_t nIntervalMs )

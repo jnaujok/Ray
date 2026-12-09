@@ -568,9 +568,12 @@ set(RAY_NETWORK_SIZE 96x72)
 set(RAY_NETWORK_TILE 16)
 set(ray_network_port 27997)
 
-# ray_network_test(<name> <scene file> [AA <sampler>] [LABELS <labels>] [EXR])
+# ray_network_test(<name> <scene file> [AA <sampler>] [LABELS <labels>] [EXR]
+#                  [ENGINE_THREADS <n>])
+# ENGINE_THREADS has the engines run that many threads each, sharing one copy
+# of the scene: seven tasks, as engines of n, n and the rest.
 function(ray_network_test name scene)
-    cmake_parse_arguments(NET "EXR" "AA;LABELS" "" ${ARGN})
+    cmake_parse_arguments(NET "EXR" "AA;LABELS;ENGINE_THREADS" "" ${ARGN})
     math(EXPR port "${ray_network_port} + 1")
     set(ray_network_port ${port} PARENT_SCOPE)
     set(aa_arg "")
@@ -579,6 +582,9 @@ function(ray_network_test name scene)
     endif()
     if(NET_EXR)
         list(APPEND aa_arg "-DEXR=ON")
+    endif()
+    if(NET_ENGINE_THREADS)
+        list(APPEND aa_arg "-DENGINE_THREADS=${NET_ENGINE_THREADS}")
     endif()
     add_test(NAME network_${name}
              COMMAND ${CMAKE_COMMAND}
@@ -690,6 +696,16 @@ foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lig
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
+
+# Engines running several threads, which trace one shared copy of the scene
+# and ask for tiles over one connection, make the same image too: scenes whose
+# objects keep what a ray hit for shading (meshes, csgs, lathes, patches,
+# moving objects, instances, a lens cutaway), glow, haze, motion and the adaptive
+# sampler, as engines of three, three and one threads.
+foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth)
+    ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
+endforeach()
+ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from
 # networked engines with their tiles, exactly as threads make them.

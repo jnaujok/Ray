@@ -72,8 +72,8 @@ class CScene
         std::vector<FLT>        m_anObjectBounds;   // min x, y, z, max x, y, z for each object
         std::vector<int>        m_anGlowing;        // object numbers of the glowing objects that light the scene
         BOOL                    m_bTreeBuilt;
-        CObjects               *m_pLastOccluder;    // what last blocked a shadow ray
-        CRayCounts              m_oRayCounts;       // the rays this copy of the scene has cast
+        unsigned long long      m_nTreeId;          // this scene's tree, unique in the process (for each
+                                                    // thread's last occluder; see Intersect)
 
         void                ForgetTree( void );
             // Points each instance among apObjects at the mesh it names (in
@@ -107,9 +107,18 @@ class CScene
         virtual BOOL        TraceRay( CRay &oRay, CColor &oColor, CObjects *pDeny = NULL, int nKind = CRayCounts::OTHER );
             /// Counts a ray of kind nKind (a shadow or bounce ray the
             /// caller casts with Intersect or ClosestHit).
-        void                CountRay( int nKind ) { m_oRayCounts.Count( nKind ); }
-        const CRayCounts   &GetRayCounts( void ) const { return m_oRayCounts; }
-        void                ClearRayCounts( void ) { m_oRayCounts.Clear(); }
+            /// The count goes to the counts armed on this thread (ArmRayCounts),
+            /// if any: a scene is shared by every task tracing it, and each
+            /// task counts its own rays.
+        static void         CountRay( int nKind );
+            /// Points this thread's ray counts at pCounts (NULL: count nothing).
+            /// Returns what was armed before.
+        static CRayCounts  *ArmRayCounts( CRayCounts *pCounts );
+            /// Builds everything a trace would otherwise build when it first
+            /// needs it (the tree, the glowing objects, each object's own
+            /// caches), so that several threads can then trace this one scene
+            /// at once without writing to it.
+        void                PrepareToTrace( void );
         virtual BOOL        Intersect( CRay &oRay, CObjects *pIgnore = NULL );
             /// The object the ray hits first (and sets the ray's t and the
             /// point), or NULL, using the tree; pDeny is skipped as in

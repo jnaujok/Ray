@@ -12,8 +12,7 @@ namespace
     struct SInbox
     {
         CTaskSlave::EMessage                nKind = CTaskSlave::FROM_MASTER_STOP;
-        std::shared_ptr<const std::string>  pScene;     // FROM_MASTER_SCENE: its JSON
-        std::shared_ptr<const RayJson::SDataSet> pData; // and the large files it names
+        std::shared_ptr<CScene>             pScene;     // FROM_MASTER_SCENE: the one copy every worker traces
         STile                               oTile;      // FROM_MASTER_TILE
         uint32_t                            nTrace = 0;
     };
@@ -28,11 +27,10 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
 
     public:
         CWorker( int nIndex, CThreadTaskMaster &oMaster ) :
-            IASLib::CThread( "Ray tracing worker", true ),
+            IASLib::CThread( "Ray tracing worker", true, false, true ),
             m_nIndex( nIndex ),
             m_oMaster( oMaster )
         {
-            SetNoDelete( true );
             Resume();
         }
 
@@ -56,21 +54,15 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
             return NULL;
         }
 
-        virtual EMessage FromMaster( std::unique_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace )
+        virtual EMessage FromMaster( std::shared_ptr<CScene> &pScene, STile &oTile, uint32_t &nTrace )
         {
             SInbox oItem = m_oInbox.Pop();
 
             if ( oItem.nKind == FROM_MASTER_SCENE )
             {
-                static const RayJson::SDataSet  oNoData;
-                RayJson::CDataSource            oSource( oItem.pData ? *oItem.pData : oNoData );
-
-                pScene.reset( new CScene );
-                if ( ! oItem.pScene || pScene->FromJson( *oItem.pScene ) != 0 )
-                {
-                    pScene.reset();
+                pScene = oItem.pScene;
+                if ( ! pScene )
                     return FROM_MASTER_ERROR;
-                }
             }
             else if ( oItem.nKind == FROM_MASTER_TILE )
             {
@@ -106,7 +98,7 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
 };
 
 CThreadTaskMaster::CThreadTaskMaster( void ) :
-    m_nSceneTextTrace( 0 )
+    m_nSceneTrace( 0 )
 {
 }
 
@@ -142,9 +134,8 @@ BOOL CThreadTaskMaster::EndTasks( void )
         delete m_apWorkers[ nCount ];
     }
     m_apWorkers.clear();
-    m_pSceneText.reset();
-    m_pSceneData.reset();
-    m_nSceneTextTrace = 0;
+    m_pScene.reset();
+    m_nSceneTrace = 0;
     ForgetTasks();
     return TRUE;
 }
@@ -154,23 +145,37 @@ BOOL CThreadTaskMaster::SceneToTask( int nTask, CScene &oScene )
     if ( ( nTask < 0 ) || ( nTask >= (int)m_apWorkers.size() ) )
         return FALSE;
 
-        // Each worker gets its own copy of the scene, through its JSON text,
-        // made once a trace.
-    if ( ! m_pSceneText || m_nSceneTextTrace != m_nTrace )
+        // The workers share one copy of the scene, made once a trace through
+        // its JSON text (with its large files beside it, not in base64), as
+        // an engine gets it, and prepared to trace so that tracing only
+        // reads it. It is a copy, so the master's own scene can be edited
+        // while the workers trace.
+    if ( ! m_pScene || m_nSceneTrace != m_nTrace )
     {
-        std::shared_ptr<RayJson::SDataSet>  pData = std::make_shared<RayJson::SDataSet>();
-        RayJson::CDataCollector             oCollect( *pData );
+        RayJson::SDataSet       oData;
+        std::string             strText;
 
-        m_pSceneText.reset( new std::string( oScene.ToJson( TRUE ) ) );
-        m_pSceneData = pData;
-        m_nSceneTextTrace = m_nTrace;
+        {
+            RayJson::CDataCollector oCollect( oData );
+
+            strText = oScene.ToJson( TRUE );
+        }
+
+        std::shared_ptr<CScene> pCopy = std::make_shared<CScene>();
+        RayJson::CDataSource    oSource( oData );
+
+        if ( pCopy->FromJson( strText ) != 0 )
+            pCopy.reset();
+        else
+            pCopy->PrepareToTrace();
+        m_pScene = pCopy;
+        m_nSceneTrace = m_nTrace;
     }
 
     SInbox oItem;
 
     oItem.nKind = CTaskSlave::FROM_MASTER_SCENE;
-    oItem.pScene = m_pSceneText;
-    oItem.pData = m_pSceneData;
+    oItem.pScene = m_pScene;
     m_apWorkers[ (size_t)nTask ]->Send( oItem );
     return TRUE;
 }

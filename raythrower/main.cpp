@@ -17,6 +17,7 @@
 #include "WireProtocol.h"
 #include "PixelSampler.h"
 #include "RayCountMap.h"
+#include "ProcessPriority.h"
 #include "RayCounts.h"
 #include "ColorModel.h"
 #include "SceneJson.h"
@@ -66,6 +67,8 @@ namespace
         std::string strSaveObjectFile;
         bool        bSaveObjectJson = false;
         int         nTasks = 0;
+        int         nEngineThreads = 1;     // --engine-threads: each spawned engine's tasks
+        int         nNice = RayPriority::DEFAULT_NICE;  // --nice
         int         nPort = RAY_WIRE_DEFAULT_PORT;
         int         nTimeout = 60;
         int         nTile = 0;          // 0: the default tile size
@@ -101,7 +104,13 @@ namespace
         printf( "  --listen [port]             Trace with rayengine processes that connect on\n" );
         printf( "                              this port (default %d; 0 for any free port)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "                              instead of threads\n" );
-        printf( "  --spawn                     With --listen, start the rayengines on this machine\n" );
+        printf( "  --spawn                     With --listen, start the rayengines on this machine:\n" );
+        printf( "                              enough for -N tasks, --engine-threads each\n" );
+        printf( "  --engine-threads <count>    With --spawn, how many threads (tasks) each engine\n" );
+        printf( "                              runs, sharing one copy of the scene (default 1)\n" );
+        printf( "  --nice <0-19>               Trace at this priority, 0 (normal) to 19 (lowest), so the\n" );
+        printf( "                              machine's other work comes first (default %d; spawned\n", RayPriority::DEFAULT_NICE );
+        printf( "                              engines too)\n" );
         printf( "  --engine <path>             The rayengine to start (default: next to raythrower)\n" );
         printf( "  --timeout <seconds>         How long to wait for engines to connect (default 60)\n" );
         printf( "  --heartbeat <seconds>       With --listen, drop an engine silent this long (it hung, or\n" );
@@ -410,14 +419,25 @@ namespace
                 }
                 nCount++;
             }
-            else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" )
+            else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" ||
+                      strArg == "--engine-threads" )
             {
                 int &nTarget = ( strArg == "--tasks" ) ? oOptions.nTasks :
+                               ( strArg == "--engine-threads" ) ? oOptions.nEngineThreads :
                                ( strArg == "--stop-after" ) ? oOptions.nStopAfter :
                                ( strArg == "--timeout" ) ? oOptions.nTimeout : oOptions.nTile;
                 if ( ! ParseInt( strNext, nTarget ) )
                 {
                     fprintf( stderr, "%s needs a number\n", strArg.c_str() );
+                    return false;
+                }
+                nCount++;
+            }
+            else if ( strArg == "--nice" )
+            {
+                if ( ! RayPriority::ParseNice( strNext, oOptions.nNice ) )
+                {
+                    fprintf( stderr, "--nice needs a number from 0 to 19\n" );
                     return false;
                 }
                 nCount++;
@@ -517,16 +537,25 @@ namespace
         public:
             ~CEngineProcesses( void ) { WaitAll(); }
 
-            bool Start( const std::string &strEngine, int nPort, int nCount )
+                /// Starts engines for nTasks tasks, nThreads each (the last
+                /// one the rest).
+            bool Start( const std::string &strEngine, int nPort, int nTasks, int nThreads, int nNice )
             {
                 char achPort[ 16 ];
+                char achNice[ 16 ];
 
                 snprintf( achPort, sizeof( achPort ), "%d", nPort );
+                snprintf( achNice, sizeof( achNice ), "%d", nNice );
+                if ( nThreads < 1 )
+                    nThreads = 1;
 
-                for ( int nEngine = 0; nEngine < nCount; nEngine++ )
+                for ( int nStarted = 0; nStarted < nTasks; nStarted += nThreads )
                 {
+                    char achThreads[ 24 ];
+
+                    snprintf( achThreads, sizeof( achThreads ), "-N%d", ( nTasks - nStarted < nThreads ) ? nTasks - nStarted : nThreads );
 #if defined( _WIN32 )
-                    std::string         strCommand = "\"" + strEngine + "\" 127.0.0.1 " + achPort + " --retry 30";
+                    std::string         strCommand = "\"" + strEngine + "\" 127.0.0.1 " + achPort + " " + achThreads + " --retry 30 --nice " + achNice;
                     STARTUPINFOA        stStartup;
                     PROCESS_INFORMATION stProcess;
 
@@ -549,8 +578,9 @@ namespace
                     std::string strHost = "127.0.0.1";
                     std::string strRetry = "--retry";
                     std::string strSeconds = "30";
-                    char       *astrArgs[] = { const_cast<char *>( strEngine.c_str() ), &strHost[ 0 ], achPort,
-                                               &strRetry[ 0 ], &strSeconds[ 0 ], NULL };
+                    std::string strNice = "--nice";
+                    char       *astrArgs[] = { const_cast<char *>( strEngine.c_str() ), &strHost[ 0 ], achPort, achThreads,
+                                               &strRetry[ 0 ], &strSeconds[ 0 ], &strNice[ 0 ], achNice, NULL };
                     pid_t       nPid;
                     int         nError;
 
@@ -630,6 +660,10 @@ int main( int argc, char **argv )
         ShowUsage();
         return 1;
     }
+
+        // Before any thread starts (or engine is spawned), so every one runs at it.
+    if ( ! RayPriority::SetNice( oOptions.nNice ) )
+        fprintf( stderr, "Couldn't lower the priority to %d\n", oOptions.nNice );
 
     if ( oOptions.nTasks <= 0 )
     {
@@ -735,14 +769,15 @@ int main( int argc, char **argv )
             return 1;
         }
 
-        if ( oOptions.bSpawn && ! oEngines.Start( EnginePath( oOptions, argv[ 0 ] ), pSockets->GetPort(), oOptions.nTasks ) )
+        if ( oOptions.bSpawn && ! oEngines.Start( EnginePath( oOptions, argv[ 0 ] ), pSockets->GetPort(), oOptions.nTasks,
+                                                 oOptions.nEngineThreads, oOptions.nNice ) )
         {
             pMaster.reset();
             oEngines.WaitAll();
             return 1;
         }
         else if ( ! oOptions.bQuiet )
-            printf( "Waiting for %d rayengine(s) on port %d\n", oOptions.nTasks, pSockets->GetPort() );
+            printf( "Waiting for rayengines with %d task(s) on port %d\n", oOptions.nTasks, pSockets->GetPort() );
 
         if ( ! pSockets->SpawnTasks( oOptions.nTasks ) )
         {

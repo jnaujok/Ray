@@ -58,6 +58,7 @@
 #define __LENSELEMENTS_H__
 
 #include "Objects.h"
+#include "PerThread.h"
 #include "Vector.h"
 
 #include <string>
@@ -113,8 +114,13 @@ class CLensElements : public CObjects
 
             // The part the last Intersect hit, and the one being shaded now
             // (whose own rays may meet it again).
-        CObjects               *m_pHitPart;
-        CObjects               *m_pShadePart;
+        // Each thread's own (PerThread.h).
+        struct SHit
+        {
+            CObjects           *pHit = NULL;
+            CObjects           *pShade = NULL;
+        };
+        TPerThread<SHit>        m_oHit;
 
         void                    Clear( void );
         CVector                 ToScene( FLT nX, FLT nY, FLT nZ ) const;
@@ -133,6 +139,7 @@ class CLensElements : public CObjects
         virtual BOOL            Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL            Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore );
         virtual BOOL            Occludes( CRay &oRay, CObjects *pIgnore );
+        virtual void            PrepareToTrace( void );
         virtual BOOL            GetBounds( CVector &oMinimum, CVector &oMaximum );
         virtual BOOL            SurfaceNormal( CVector &oPoint, CVector &oNormal );
         virtual BOOL            SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
