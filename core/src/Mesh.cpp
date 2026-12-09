@@ -1586,18 +1586,6 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect )
     return Intersect( oRay, oIntersect, NULL );
 }
 
-namespace
-{
-        // Records the face a ray hit on it. Kept out of line, so the search
-        // for the face in Intersect compiles as tightly as it would without it.
-    __attribute__(( noinline )) void RecordFace( CRay &oRay, const CObjects *pMesh, int nFace )
-    {
-        SRayHit oRecord = { pMesh, NULL, NULL, nFace, FALSE, { 0.0, 0.0, 0.0, 0.0, 0.0 } };
-
-        oRay.RecordHit( oRecord );
-    }
-}
-
 BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
 {
     CVector oHit;
@@ -1693,7 +1681,9 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
         oRay.SetT( nBest );
         oIntersect = m_pPlace ? m_pPlace->Point( oBestHit ) : oBestHit;
 
-        RecordFace( oRay, this, nBestFace );
+        SRayHit oRecord = { this, NULL, NULL, nBestFace, FALSE, { 0.0, 0.0, 0.0, 0.0, 0.0 } };
+
+        oRay.RecordHit( oRecord );
     }
     return bHit;
 }
