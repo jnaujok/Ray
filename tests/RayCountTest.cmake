@@ -12,10 +12,13 @@ if(NOT PORT)
     set(PORT 0)
 endif()
 
+# Named after the scene: the ray_counts_* tests share one directory and run
+# at the same time.
+get_filename_component(NAME "${SCENE}" NAME_WE)
 set(RUNS threads4 threads2 network)
 foreach(run IN LISTS RUNS)
-    set(JSON "${OUTPUT}/raycount_${run}.json")
-    set(ARGS "${SCENE}" -q -o "${OUTPUT}/raycount_${run}.raw" --size ${SIZE} --tile 16 --stats-json "${JSON}")
+    set(JSON "${OUTPUT}/raycount_${NAME}_${run}.json")
+    set(ARGS "${SCENE}" -q -o "${OUTPUT}/raycount_${NAME}_${run}.raw" --size ${SIZE} --tile 16 --stats-json "${JSON}")
     if(run STREQUAL "threads4")
         list(APPEND ARGS -N4)
     elseif(run STREQUAL "threads2")
