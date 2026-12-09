@@ -161,12 +161,13 @@ CSocketTaskSlave::~CSocketTaskSlave( void )
 
 void CSocketTaskSlave::StopHeartbeat( void )
 {
-    if ( m_pHeartbeat )
+    CHeartbeat *pHeartbeat = m_pHeartbeat.exchange( NULL );
+
+    if ( pHeartbeat )
     {
-        m_pHeartbeat->Stop();
-        m_pHeartbeat->Join();
-        delete m_pHeartbeat;
-        m_pHeartbeat = NULL;
+        pHeartbeat->Stop();
+        pHeartbeat->Join();
+        delete pHeartbeat;
     }
 }
 
@@ -251,8 +252,9 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
     if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks ) ) )
         return FALSE;
     m_nLastHeardMs = NowMs();
-    m_pHeartbeat = new CHeartbeat( *this );
-    m_pHeartbeat->Start();
+    CHeartbeat *pHeartbeat = new CHeartbeat( *this );
+    pHeartbeat->Start();
+    m_pHeartbeat = pHeartbeat;
     return TRUE;
 }
 

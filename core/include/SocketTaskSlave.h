@@ -46,7 +46,7 @@ class CSocketTaskSlave : public CTaskSlave
         IASLib::CSocketStream  *m_pIn;          // for reading, on the engine's thread; shares it
         IASLib::CSocket        *m_pSocket;      // the stream's, for closing under a blocked read
         IASLib::CMutex          m_mutexSend;    // m_pStream, for sending, and closing
-        CHeartbeat             *m_pHeartbeat;
+        std::atomic<CHeartbeat *> m_pHeartbeat;   // a worker may stop it (a test's hang) while the reader looks
         std::atomic<long long>  m_nLastSentMs;
         std::atomic<long long>  m_nLastHeardMs;
         std::atomic<int>        m_nIntervalMs;  // the master's heartbeat interval

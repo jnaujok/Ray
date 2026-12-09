@@ -46,7 +46,13 @@ matched threads byte for byte too.
   and an engine that drops out gives back every task's tiles.
 - **`raythrower --engine-threads <count>`:** with `--spawn`, start engines of that many threads
   each (enough for `-N` tasks, the last taking the rest); 1 by default, as before.
-- Roadmap: 2026-alpha-0.29.12, a parallel scene build.
+- **Tracing at a lower priority:** `raythrower` and `rayengine` lower their priority before they
+  start a thread (`--nice <0-19>`, as Unix's nice; 10 by default, 0 for normal), so every tracing
+  thread yields to the machine's other work, a person's included, instead of taking every core.
+  On Windows 1 to 14 is "below normal" and 15 to 19 "idle". Engines that `--spawn` starts run at
+  the master's value. Before, a trace ran at normal priority.
+- Roadmap: 2026-alpha-0.29.11.1, the hit kept in a small stack on the ray, and 2026-alpha-0.29.12, a
+  parallel scene build.
 - `TPerThread` (`core/include/PerThread.h`): a value an object keeps for each thread that uses it.
 - New `tsan` and `tsan-fast` presets (ThreadSanitizer, optimized). On recent kernels run them under
   `setarch -R`.

@@ -838,6 +838,8 @@ rayengine master.example.com 7997 -N16                  # on each of three 16-co
 
 An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
 copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).
+Engines and `raythrower` trace at a lowered priority (nice 10 unless `--nice` says otherwise), so a
+long render takes only the CPU time the machine's other work leaves.
 
 | `raythrower` option | Meaning |
 |--------|---------|
@@ -853,6 +855,7 @@ copy of the scene, and the master counts each thread as a task (`-N` on the mast
 | `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
+| `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
 | `--timeout <seconds>` | How long to wait for engines to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32) |
 | `--heartbeat <seconds>` | With `--listen`, drop an engine silent this long (hung, or its machine off the network) and give its tiles to the others (default 30; heartbeats go both ways six times as often) |
@@ -1137,7 +1140,7 @@ wind, pins and collisions, baked as the scene loads), and 0.29.9 the Maroon Bell
 aerial imagery, planted with recursively grown trees, and 0.29.10 Polaroid instant films (framed prints
 with their development marks and fading) and the Swinger, Colorpack, Big Shot and SX-70, and 0.29.11
 a multithreaded `rayengine` (one engine using every core, all its threads sharing one copy of the
-scene, as `raythrower`'s threads now do). Next, 0.29.12 a parallel scene build, then
+scene, as `raythrower`'s threads now do). Next, 0.29.11.1 the hit kept on the ray, 0.29.12 a parallel scene build, then
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

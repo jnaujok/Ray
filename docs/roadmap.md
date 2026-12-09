@@ -285,6 +285,19 @@ master before it), and even there each thread builds its own copy of the scene f
    the suite checks. Measured on the Maroon Bells: memory and time for one 32-thread engine
    against 32 engines on one cluster node. *M.*
 
+## 2026-alpha-0.29.11.1: the hit on the ray
+
+Asked for on 2026-12-08. What an object remembers between `Intersect` and `Shade` (a mesh's face,
+a csg's part, whether it is flipped and its materials) only matters to the ray being traced, so it
+belongs on the ray, not in a `TPerThread` for each object.
+
+1. **A hit stack on the ray.** A small fixed-size stack (no allocation) on the ray: an object
+   pushes an entry (object, part, face, flags) as it tests a part and pops it as it leaves, since
+   objects nest (a mesh inside a csg inside a moving object); when a hit is nearer than the best so
+   far, the stack is kept as the best hit's, so a farther object tested later can't overwrite it.
+   `Shade` reads its entry from there. `Intersect` stops taking the ray read-only, in every object
+   class, and `TPerThread` goes. Images stay byte for byte the same. *M, images unchanged.*
+
 ## 2026-alpha-0.29.12: a parallel scene build
 
 Asked for on 2026-12-08, after the Maroon Bells' distributed render. Reading and building a big

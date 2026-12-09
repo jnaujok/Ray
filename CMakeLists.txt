@@ -61,6 +61,7 @@ FetchContent_MakeAvailable(IASLib)
 # ---------------------------------------------------------------------------
 set(RAY_CORE_SOURCES
     core/src/AdaptiveSampler.cpp
+    core/src/ProcessPriority.cpp
     core/src/AmbientMaterial.cpp
     core/src/GlowMaterial.cpp
     core/src/Box.cpp

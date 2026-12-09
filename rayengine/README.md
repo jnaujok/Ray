@@ -9,7 +9,7 @@ The tracing task of the [Ray](../README.md) distributed ray tracer.
 ## Usage
 
 ```sh
-rayengine <master-host> [port] [-N<threads>] [--retry <seconds>]
+rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 ```
 
 | Argument | Meaning |
@@ -18,6 +18,7 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>]
 | `port` | The master's port (default 7997) |
 | `-N<threads>` | Trace on this many threads (default: one for each CPU), which share one copy of the scene; the master counts each as a task |
 | `--retry <seconds>` | Keep trying to connect for this long if the master isn't listening yet |
+| `--nice <0-19>` | Run at this priority, 0 (normal) to 19 (lowest), so the machine's other work comes first (default 10) |
 
 ## What it does
 

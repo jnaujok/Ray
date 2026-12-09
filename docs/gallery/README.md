@@ -1079,6 +1079,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
+| alpha 0.29.11.1 | The hit on the ray: what an object remembers between hitting and shading kept in a small stack on the ray | Planned |
 | alpha 0.29.12 | A parallel scene build: big scenes read and built on every core | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |

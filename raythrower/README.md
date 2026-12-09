@@ -28,6 +28,7 @@ raythrower <FileToTrace> [options]
 | `--spawn` | With `--listen`, start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
+| `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
 | `--timeout <seconds>` | How long to wait for each engine to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32). With `--listen`, engines with `-N` tasks between them (each of an engine's threads is a task) must connect before tracing starts; more can join at any time |
 | `--heartbeat <seconds>` | With `--listen`, how long an engine may say nothing before it is dropped and its tiles go to the others (default 30). The master sends each engine a heartbeat whenever the line has been quiet for a sixth of that, and engines send their own as often, even while tracing, so only an engine that has hung or whose machine has left the network goes quiet |
