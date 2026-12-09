@@ -76,6 +76,8 @@ matched threads byte for byte too.
 - **Wire protocol version 11:** the hello says how many tasks the engine runs, and every request,
   tile and pixels message starts with the task it is for. Engines and masters of 0.29.10 and
   before don't work with these.
+- The `ray_counts_*` tests name their files after their scene: they share one directory and run
+  at once, so they could read each other's counts.
 - The workers' threads pass "don't delete" to IASLib's `CThread` constructor rather than setting it
   after the thread has started, which raced.
 
