@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.5 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.5">every version</a></span>
+    <h1>Version 0.5</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.5",
+    "date": "2026-11-20",
+    "summary": "Faster: plain value types for vectors and colors, a bounding volume hierarchy over the scene, shadow rays that stop at the first hit, and lens tables worked out once and saved with the scene. Every render is byte for byte what it was. Plus the adaptive sampler.",
+    "none": "No picture changed: this release made the same images faster. The full-size torture test takes about a minute on a Release build.",
+    "shots": []
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

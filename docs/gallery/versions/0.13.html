@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.13 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.13">every version</a></span>
+    <h1>Version 0.13</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.13",
+    "date": "2026-11-20",
+    "summary": "Light between surfaces, and air: matte surfaces gather light bounced off the objects near them (rays aimed at each nearby object, no cache), so colors bleed and shadows get fill light; and a haze that far things fade into dims light on its way to a surface, the same everywhere or lying low as ground mist.",
+    "shots": [
+      {"src": "../images/changelog/bounce-haze.png", "wide": true, "title": "Bounce light and haze", "cap": "Top, a red and green room without and with one bounce: the box and ball pick up red and green, the ceiling and shadows fill in. Middle, the haze test clear and with ground mist. Bottom, the torture test at 0.12.1 and 0.13."},
+      {"src": "../images/changelog/bounce-methods.png", "wide": true, "title": "Two ways to gather", "cap": "No indirect light, rays aimed at nearby objects (the default), and rays spread over the half above each point."},
+      {"src": "images/a0.13-bounce_test.png", "title": "bounce_test", "cap": "A red and green room lit by one light, one bounce."},
+      {"src": "images/a0.13-haze_test.png", "title": "haze_test", "cap": "Columns fading into haze, with a mist lying low over the floor."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

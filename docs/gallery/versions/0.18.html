@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.18 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.18">every version</a></span>
+    <h1>Version 0.18</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.18",
+    "date": "2026-11-21",
+    "summary": "Turned and pushed solids: lathes that spin a profile of lines and curves around an axis, traced exactly, and extrusions and sweeps that push outlines back into solids or carry them along a path.",
+    "shots": [
+      {"src": "../images/changelog/lathe-extrusion.png", "wide": true, "title": "Lathes, extrusions and sweeps", "cap": "Left, chess pieces, a glass goblet, a vase and a partial lathe. Right, a tapered star, a twisted column, a beveled frame with a hole, a spring, a zigzag rail and a closed figure-eight tube."},
+      {"src": "../images/changelog/torture-lathe.png", "wide": true, "title": "Torture test, 0.17 and 0.18", "cap": "Whole frame and a full-size crop of the new front row."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

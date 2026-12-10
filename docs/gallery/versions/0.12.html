@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.12 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.12">every version</a></span>
+    <h1>Version 0.12</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.12.1",
+    "date": "2026-11-20",
+    "summary": "Smoother spectral dispersion: a pixel's samples now take one each of as many wavelength strata, shuffled per pixel, instead of wavelengths tied to where each sample falls in the pixel. 21% less error at 4 rays a pixel and 27% less at 64. Plus the first screenshot of ray-editor.",
+    "shots": [
+      {"src": "../images/changelog/spectral-strata.png", "wide": true, "title": "Stratified wavelengths", "cap": "The prism test at 4 and 64 rays a pixel and the torture test's prism, 0.11.1 against 0.12.1. At 64 rays the bars spread into smooth overlapping spectra; at 4 rays they are still grainy, but less so."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.12",
+    "date": "2026-11-20",
+    "summary": "A cross-platform scene editor, ray-editor, built on wxWidgets for Windows, Linux and macOS: a scene tree, typed property grids and JSON editing checked by the scene's own reader, a shaded OpenGL view with a wireframe overlay and click-to-pick, and a Render button that ray-traces the current view progressively in place.",
+    "shots": [
+      {"src": "images/a0.12-editor.png", "wide": true, "title": "ray-editor on Linux", "cap": "The textured Utah teapot after pressing Render: the ray-traced view drawn over the OpenGL preview, with the scene tree on the left and the settings' property grid on the right."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.17 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.17">every version</a></span>
+    <h1>Version 0.17</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.17",
+    "date": "2026-11-21",
+    "summary": "Curved surfaces: Bézier patches and B-spline and NURBS surfaces, traced exactly rather than cut into triangles, and the Utah teapot as Martin Newell's own 32 patches, now the teapot in the torture test.",
+    "shots": [
+      {"src": "../images/changelog/bezier-teapot.png", "wide": true, "title": "Mesh against patches", "cap": "The teapot's lid rim and spout as 6,320 triangles and as 32 Bézier patches, then the spout's lip enlarged: the facets and jagged silhouette are gone."},
+      {"src": "../images/changelog/torture-patches.png", "wide": true, "title": "Torture test, 0.16 and 0.17", "cap": "Whole frame and a full-size crop with the patch teapot."},
+      {"src": "images/a0.17-patches_test.png", "title": "patches_test", "cap": "The patch teapot beside the mesh teapot in the same pose and material."},
+      {"src": "images/a0.17-nurbs_test.png", "title": "nurbs_test", "cap": "A NURBS torus beside the exact torus, and a waved bicubic sheet with an image texture and a noise bump."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

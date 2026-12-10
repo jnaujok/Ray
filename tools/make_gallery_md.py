@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Writes docs/gallery/README.md, the gallery as Markdown that GitHub renders,
-from the data in docs/gallery/index.html (TORTURE, RELEASES, PLANNED).
+"""Writes the gallery as Markdown that GitHub renders: docs/gallery/README.md
+(the torture test, the versions and the coming releases, from index.html's
+TORTURE, VERSIONS and PLANNED) and docs/gallery/versions/<version>.md (each
+version's releases, from the JSON in versions/<version>.html).
 
-    tools/make_gallery_md.py [docs/gallery/index.html] [docs/gallery/README.md]
+    tools/make_gallery_md.py [docs/gallery]
 """
-import json, re, sys
+import json, os, re, sys
 
 def js_array(text, name):
     """The JavaScript array literal `const NAME = [...]` as Python data."""
@@ -29,49 +31,66 @@ def js_array(text, name):
     src = re.sub(r',(\s*[\]}])', r'\1', src)                 # trailing commas
     return json.loads(src)
 
+REPO = 'https://github.com/jnaujok/Ray'
+
+def read_releases(path):
+    """The releases a version page holds, from its <script id="releases-data">."""
+    text = open(path, encoding='utf-8').read()
+    m = re.search(r'<script type="application/json" id="releases-data">(.*?)</script>', text, re.S)
+    return json.loads(m.group(1))
+
+def release_md(r, base):
+    """A release as Markdown; base goes before its image paths."""
+    v = r['v']
+    tag = ('v' + v) if v.startswith('0.') else v
+    title = v.replace('2026-alpha-', 'alpha ') if v.startswith('2026') else v.capitalize()
+    out = ['### %s (%s)' % (title, r['date']), '']
+    if v.startswith('2026') or v.startswith('0.'):
+        out += ['[Code at this tag](%s/tree/%s) · [Changelog](%s/blob/%s/CHANGELOG.md)' % (REPO, tag, REPO, tag), '']
+    out += [r['summary'], '']
+    if not r['shots'] and r.get('none'):
+        out += ['*' + r['none'] + '*', '']
+    for s in r['shots']:
+        width = 720 if s.get('wide') else 360
+        link = ' [%s](%s)' % (s['link']['text'], s['link']['url']) if s.get('link') else ''
+        out += ['<img src="%s%s" width="%d" alt="%s">' % (base, s['src'], width, s['title']), '',
+                '**%s.** %s%s' % (s['title'], s['cap'], link), '']
+    return out
+
 def main():
-    html_path = sys.argv[1] if len(sys.argv) > 1 else 'docs/gallery/index.html'
-    out_path = sys.argv[2] if len(sys.argv) > 2 else 'docs/gallery/README.md'
-    text = open(html_path, encoding='utf-8').read()
-    torture, releases, planned = (js_array(text, n) for n in ('TORTURE', 'RELEASES', 'PLANNED'))
-    repo = 'https://github.com/jnaujok/Ray'
+    gallery = sys.argv[1] if len(sys.argv) > 1 else 'docs/gallery'
+    text = open(os.path.join(gallery, 'index.html'), encoding='utf-8').read()
+    torture, versions, planned = (js_array(text, n) for n in ('TORTURE', 'VERSIONS', 'PLANNED'))
+    count = 0
+    for ver in versions:
+        releases = read_releases(os.path.join(gallery, 'versions', ver['v'] + '.html'))
+        count += len(releases)
+        out = ['# Ray %s releases' % ver['v'], '',
+               'Written by `tools/make_gallery_md.py` from [`%s.html`](%s.html). Back to the' % (ver['v'], ver['v']),
+               '[gallery](../README.md).', '']
+        for r in releases:
+            out += release_md(r, '../')
+        open(os.path.join(gallery, 'versions', ver['v'] + '.md'), 'w', encoding='utf-8').write('\n'.join(out))
     out = ['# Ray release gallery', '',
            'Every release, rendered: what each one changed in the pictures Ray makes, from the 1997',
-           'code to today. This page is written by `tools/make_gallery_md.py` from',
-           '[`index.html`](index.html), the same gallery as an interactive page with a slider that',
-           'compares any two versions of the torture test (open it in a browser, or through GitHub',
-           'Pages).', '',
+           'code to today. This page and the version pages are written by `tools/make_gallery_md.py`',
+           'from [`index.html`](index.html) and `versions/`, the same gallery as an interactive page with',
+           'a slider that compares any two versions of the torture test and a menu of versions (open it',
+           'in a browser, or through GitHub Pages).', '',
            '## The torture test, version by version', '',
            '| Version | Image | What changed |', '|---|---|---|']
     for t in torture:
         out.append('| alpha %s | <img src="%s" width="320" alt="Torture test at %s"> | %s |' % (t['v'], t['src'], t['v'], t['note']))
-    out += ['', '## Releases, newest first', '']
-    for r in releases:
-        v = r['v']
-        tag = ('v' + v) if v.startswith('0.') else v
-        title = v.replace('2026-alpha-', 'alpha ') if v.startswith('2026') else v.capitalize()
-        out.append('### %s (%s)' % (title, r['date']))
-        out.append('')
-        if v.startswith('2026') or v.startswith('0.'):
-            out.append('[Code at this tag](%s/tree/%s) · [Changelog](%s/blob/%s/CHANGELOG.md)' % (repo, tag, repo, tag))
-            out.append('')
-        out.append(r['summary'])
-        out.append('')
-        if not r['shots'] and r.get('none'):
-            out += ['*' + r['none'] + '*', '']
-        for s in r['shots']:
-            width = 720 if s.get('wide') else 360
-            out.append('<img src="%s" width="%d" alt="%s">' % (s['src'], width, s['title']))
-            out.append('')
-            link = ' [%s](%s)' % (s['link']['text'], s['link']['url']) if s.get('link') else ''
-            out.append('**%s.** %s%s' % (s['title'], s['cap'], link))
-            out.append('')
-    out += ['## Coming releases', '', '| Version | Plan | State |', '|---|---|---|']
+    out += ['', '## Releases, version by version', '', '| Version | Releases | Dates |', '|---|---:|---|']
+    for ver in versions:
+        span = ver['to'] if ver['from'] == ver['to'] else '%s to %s' % (ver['from'], ver['to'])
+        out.append('| [alpha %s](versions/%s.md) | %d | %s |' % (ver['v'], ver['v'], ver['releases'], span))
+    out += ['', '## Coming releases', '', '| Version | Plan | State |', '|---|---|---|']
     for p in planned:
         out.append('| alpha %s | %s | %s |' % (p['v'], p['what'], p['state']))
     out.append('')
-    open(out_path, 'w', encoding='utf-8').write('\n'.join(out))
-    print('wrote', out_path, len(releases), 'releases,', len(torture), 'torture versions')
+    open(os.path.join(gallery, 'README.md'), 'w', encoding='utf-8').write('\n'.join(out))
+    print('wrote', os.path.join(gallery, 'README.md'), 'and', len(versions), 'version pages,', count, 'releases,', len(torture), 'torture versions')
 
 if __name__ == '__main__':
     main()

@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.13] - 2026-12-10
+
+The release gallery split into a page for each version. `docs/gallery/index.html` held all 60
+releases and their 205 pictures in one page, about 98 KB before any picture, which was long to
+scroll, slow to open and slow to update with each release. Now each minor version has its own page,
+`docs/gallery/versions/<version>.html` (0.2 to 0.29), and the main page, now 17 KB, keeps the
+torture test comparison, a menu of versions and the coming releases. The menu loads the version it
+picks into the main page, opening on the newest. No rendering changes.
+
+![The gallery's version menu](docs/images/engine/gallery_versions.png)
+
+### Changed
+
+- **A page for each version.** A version page holds its releases as JSON (a `releases-data`
+  script) and shows them on its own; the main page fetches the page its menu picks and draws the
+  same releases in place (`index.html#0.21` opens on 0.21). Where a page can't be fetched (opened
+  from disk, or in a sandbox), the main page shows the version's page in a frame instead. The styles
+  and drawing code moved into `docs/gallery/gallery.css` and `gallery.js`, which every page shares.
+- **A release touches one page.** A release adds itself to its version's page and updates its
+  version's line in the main page's `VERSIONS`; a new minor version adds a page. `CLAUDE.md` says
+  how.
+- **`tools/make_gallery_md.py`** writes `docs/gallery/README.md` (the torture test, a table of
+  versions and the coming releases) and a Markdown page for each version,
+  `docs/gallery/versions/<version>.md`, from the version pages; it now takes the gallery folder.
+- **`tools/publish_gallery_web.sh`** copies the version pages, `gallery.css` and `gallery.js` to
+  https://naujok.com/jeff/ray/ too. The claude.ai gallery is split the same way.
+
 ## [2026-alpha-0.29.12] - 2026-12-10
 
 A parallel scene build. Reading and building a big scene ran on one thread while every other core

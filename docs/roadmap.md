@@ -335,7 +335,13 @@ each engine about 33 seconds to decode it, while every other core waits.
    parallel: models and meshes read and tree'd at once, the scene's tree split by subtree. The
    scene must come out the same, so images stay byte for byte the same. *M, images unchanged.*
 
-## 2026-alpha-0.29.13: a gallery page for each version
+## 2026-alpha-0.29.13: a gallery page for each version (released 2026-12-10)
+
+*Done: shipped in 2026-alpha-0.29.13 (see `CHANGELOG.md`). Each minor version has its own page in
+`docs/gallery/versions/`, and the main page's menu loads one into itself, opening on the newest
+(falling back to a frame where it can't fetch). The main page went from 98 KB to 17 KB and opens on
+0.29's 17 releases rather than all 61. `make_gallery_md.py` writes a Markdown page per version,
+and naujok.com and the claude.ai gallery are split the same way.*
 
 Asked for on 2026-12-09. The release gallery is one long page holding every release, which is
 slow to load, long to scroll, and slow to update on each release.

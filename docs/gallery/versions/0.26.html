@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.26 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.26">every version</a></span>
+    <h1>Version 0.26</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.26",
+    "date": "2026-12-05",
+    "summary": "Things move while the shutter is open, and images come out with the passes a denoiser reads. Each camera sample is traced at its own time in the shutter, a pixel's samples spread over it evenly; the camera can move, and a new moving object holds objects that move and turn, copied at evenly spaced times so shading, shadows and textures stay exact. raythrower --exr writes an OpenEXR file of the linear colors with albedo, normal and depth layers, which networked engines send back exactly as threads make them. Scenes where nothing moves render byte for byte as before. The torture test gains a rolling ball; its full-size image took 14,876 CPU-seconds and 1.86 billion rays, against 15,023 and 1.84 billion for 0.25.",
+    "shots": [
+      {"src": "../images/changelog/motion-test.png", "wide": true, "title": "The motion test", "cap": "Standing still and moving over the shutter: a sliding ball, a rolling checkered ball and a spinning bar, each streaked with its shadow."},
+      {"src": "../images/changelog/torture-motion-blur-full.png", "wide": true, "title": "The full-size torture test", "cap": "Part of the full-size image at 0.25 and 0.26: the new ball rolls in front of the gold torus. 14,876 CPU-seconds."},
+      {"src": "../images/changelog/torture-passes.png", "wide": true, "title": "The OpenEXR passes", "cap": "The full-size torture test's OpenEXR layers at half size: colors, albedo, normal and depth."},
+      {"src": "../images/changelog/torture-motion-blur.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.25 and 0.26: a pink streak in front of the gold torus."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

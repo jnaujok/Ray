@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.7 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.7">every version</a></span>
+    <h1>Version 0.7</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.7",
+    "date": "2026-11-20",
+    "summary": "Softness: frosted glass and brushed mirrors, and area lights that cast soft shadows, all picking their directions and points from where each ray falls in its pixel, so a stratified sampler smooths them and every render is the same each time.",
+    "shots": [
+      {"src": "../images/changelog/soft-lights.png", "wide": true, "title": "Rough glass, brushed mirrors, area lights", "cap": "Above, the soft test with smooth surfaces and point lights, then as it is now: frosted panes blur the stripes behind them, the gold ball's reflection is brushed, and the shadows soften at their edges. Below, the torture test: a frosted glass ball, a brushed gold tube, and softer shadows."},
+      {"src": "../images/soft.png", "title": "soft_test", "cap": "Glass panes at three roughnesses, a brushed gold ball, and shadows from sphere and rectangle lights."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

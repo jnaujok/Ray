@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.20 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.20">every version</a></span>
+    <h1>Version 0.20</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.20.2",
+    "date": "2026-11-21",
+    "summary": "Blender files and Draco: meshes read straight from .blend files saved by Blender 2.8 to 4.x, plain, gzip or Zstandard compressed, with Ray's own Zstandard decoder; Draco-compressed glTF decoded inside Ray, so NASA's original Lunar Module loads unchanged; and the speckles on the AS11-40-5903 suit traced to the object bounce method and fixed.",
+    "shots": [
+      {"src": "../images/changelog/blend-draco.png", "wide": true, "title": ".blend and Draco", "cap": "The .blend test fixtures, Suzanne read from a Blender 2.93 file, and NASA's Lunar Module decoded from its original Draco-compressed glTF (97,588 triangles)."},
+      {"src": "../images/changelog/as11-speckles.png", "wide": true, "title": "The suit speckles", "cap": "One bounce ray per object, from inside the suit's own bounds, against four rays over the half-sphere."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.20.1",
+    "date": "2026-11-21",
+    "summary": "Studies and showcases: the torture test sharpened and taken out of CI; a confidence-aware, per-channel adaptive sampler with a rays-per-pixel heat map, cutting the full-size torture render from 67,301 to 19,329 CPU-seconds; studies of the two bounce-light methods; a glTF reader and a metal material; a Najdorf chessboard showing off depth of field; and a first recreation of AS11-40-5903.",
+    "shots": [
+      {"src": "images/a0.20.1-chess_dof.jpg", "wide": true, "title": "Depth of field: the Najdorf English Attack", "cap": "Poly Haven's CC0 chess set in the position after 11...b5, through the double Gauss wide open at f/2.02, focused on Black's e5 pawn, with bokeh from lights behind the board."},
+      {"src": "../images/changelog/torture-sharp.png", "wide": true, "title": "The sharper torture test", "cap": "0.20 against 0.20.1: stopped down to f/8 and focused at 18 units, with the torus in true gold."},
+      {"src": "../images/changelog/adaptive-rays.png", "wide": true, "title": "Where the adaptive sampler spends its rays", "cap": "Heat maps of rays per pixel: edges, glass, rough surfaces and the frosted mirror take the most; flat floor and sky the fewest."},
+      {"src": "../images/changelog/bounce-studies.png", "wide": true, "title": "Objects against hemisphere", "cap": "Six scenes at matched rays per point. The hemisphere is smoother in five; the object method wins with a small bright source."},
+      {"src": "images/a0.20.1-as11-40-5903.png", "wide": true, "title": "AS11-40-5903, first attempt", "cap": "Ray's recreation beside NASA's frame: NASA's generic astronaut and Lunar Module, a gold metal visor, the Data Camera with its Réseau and Ektachrome. A first pass: the pose, framing, visor reflection and ground detail still differ from the original."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.20",
+    "date": "2026-11-21",
+    "summary": "The Apollo cameras: the Hasselblads flown to the Moon as camera bodies, seven of their Carl Zeiss lenses, Kodak film with its curve, grain and spread of light, the Data Camera's Réseau plate whose crosses bloom away behind bright subjects, and lunar regolith, shown together at Tranquility Base.",
+    "shots": [
+      {"src": "../images/changelog/apollo-tranquility.png", "wide": true, "title": "Tranquility Base", "cap": "Left, plain diffuse soil, a pinhole camera and sRGB. Right, the regolith material with its opposition surge glowing opposite the sun, shot on the Data Camera with the 60 mm Biogon, its Réseau plate and Ektachrome MS. The lunar module is built from primitives."},
+      {"src": "../images/changelog/apollo-reseau.png", "wide": true, "title": "The Réseau plate", "cap": "The crosses print black on the soil and the gray ball, and fade on the bright white ball, where the film's spread of light fills them in, as on the Apollo frames."},
+      {"src": "../images/changelog/apollo-lenses.png", "wide": true, "title": "Seven Apollo lenses", "cap": "One subject through a pinhole and through the Biogon 38 and 60, Planar 80 and 100, UV-Sonnar 105, Sonnar 250 and Tele-Tessar 500: the 38's wide field and corner vignetting through to the 500's few degrees."},
+      {"src": "../images/changelog/apollo-film.png", "wide": true, "title": "Kodak film stocks", "cap": "Gray steps a stop apart, colored balls and an overexposed lamp in sRGB and on Ektachrome MS and EF, Panatomic-X and High Speed 2485: each stock's curve, color, grain and glow around the lamp."},
+      {"src": "../images/changelog/torture-regolith.png", "wide": true, "title": "Torture test, 0.19 and 0.20", "cap": "The regolith lump at the front right, beside the cone."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.9 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.9">every version</a></span>
+    <h1>Version 0.9</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.9",
+    "date": "2026-11-20",
+    "summary": "Light and sky: spot lights with soft edges, directional sunlight whose shadows blur with distance, and environment maps, a sky gradient or an HDR picture of the surroundings that shows behind the scene, in mirrors and through glass, and can light it too.",
+    "shots": [
+      {"src": "../images/changelog/lights-environment.png", "wide": true, "title": "Spot lights, sunlight and the sky", "cap": "Top, point lights against spot lights and a soft sun: pools of light with hard and soft edges and long shadows blurring away from the posts. Middle, a flat background against the HDR sky: clouds in the mirror ball, the sky bent through the glass, the floor lit by the sky and darker under each ball. Bottom, the torture test at 0.8 and 0.9."},
+      {"src": "../images/lights.png", "title": "lights_test", "cap": "Spot lights with hard and soft edges and a sun with an angular size."},
+      {"src": "../images/environment.png", "title": "environment_test", "cap": "A generated HDR sky in reflections, through glass, and lighting the floor."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

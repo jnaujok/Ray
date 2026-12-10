@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.14 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.14">every version</a></span>
+    <h1>Version 0.14</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.14.1",
+    "date": "2026-11-20",
+    "summary": "Faster tests and measured bounce light: the full suite drops from 89 s to 42 s (Release) and 263 s to 139 s (Debug); a sweep of bounce light from 1 to 64 rays per object sets the bounce test at 9; and a hemisphere test at the same rays per point for contrast.",
+    "shots": [
+      {"src": "../images/changelog/bounce-sweep.png", "wide": true, "title": "Bounce light from 1 to 64 rays per object", "cap": "The bounce test at 1, 4, 9, 16, 25, 36, 49 and 64 rays per object, each labelled with its noise against a 256-ray reference. Noise halves with every fourfold increase in rays; 9 is where the grain stops showing at test size."},
+      {"src": "../images/changelog/bounce-rays.png", "wide": true, "title": "Old, new and hemisphere", "cap": "The old 2 rays per object, the new 9, and the hemisphere method at the same 54 rays a point, which is about 3.4 times smoother in this closed room for twice the CPU."},
+      {"src": "images/a0.14.1-bounce_hemisphere_test.png", "title": "bounce_hemisphere_test", "cap": "The bounce room with the hemisphere method, kept as a reference render for contrast."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.14",
+    "date": "2026-11-20",
+    "summary": "Natural materials and shaped light: a library of thirty-one stones, woods, gems and metals that a scene pulls in by name and then changes, cellular and caustics textures, beam profiles that shape a spot light like real fixtures with lenses, distance attenuation, and filters a light shines through, projecting slides, gobos and caustics.",
+    "shots": [
+      {"src": "../images/changelog/presets-lights.png", "wide": true, "title": "Beam profiles, filters and caustics", "cap": "Top, six spots with the old smoothstep edge, then smoothstep, linear, cosine, gaussian, fresnel and a table profile, a projected slide and an attenuated light. Middle, the underwater scene without and with caustics projected from the sun through the haze. Bottom, the torture test at 0.13 and 0.14: malachite cone and dappled light on the teapot."},
+      {"src": "images/a0.14-underwater_test.png", "title": "underwater_test", "cap": "Blue-green haze, a sandy floor and caustic light rippling over everything."},
+      {"src": "images/a0.14-materials_test.png", "title": "materials_test", "cap": "All thirty-one presets: marbles, granites, slate, sandstone, woods, jade, amber, obsidian, malachite, lapis, brushed metals, rust and terracotta."},
+      {"src": "images/a0.14-projector_test.png", "title": "projector_test", "cap": "Beam profiles side by side, a slide projected by a spot, and distance attenuation."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
