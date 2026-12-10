@@ -316,7 +316,15 @@ Asked for on 2026-12-08: a fixed table of 8 records spent about 540 bytes on eve
 which carry none. Use IASLib's linked list with nodes from a fixed-size block service, so the ray
 has only a head pointer while recording stays as quick as a static table. *S, images unchanged.*
 
-## 2026-alpha-0.29.12: a parallel scene build
+## 2026-alpha-0.29.12: a parallel scene build (released 2026-12-10)
+
+*Done: shipped in 2026-alpha-0.29.12 (see `CHANGELOG.md`). Meshes among the objects and prototypes
+are read at once on every core; a mesh of 65,536 faces or more builds its tree a subtree to a core,
+laid out as one thread lays it out; the threads' copy of the scene is read from its JSON tree, not
+its text; IASLib writes numbers and codes SJSON faster. The Maroon Bells reaches its first pixel in
+22.8 seconds with threads (45.1 before) and 55.6 with one engine (80.6). Images are byte for byte
+the same. The scene's own tree and the instances were left on one thread: they took little of the
+time.*
 
 Asked for on 2026-12-08, after the Maroon Bells' distributed render. Reading and building a big
 scene runs on one thread: the master takes about a minute of one core over the Maroon Bells, and
@@ -326,6 +334,19 @@ each engine about 33 seconds to decode it, while every other core waits.
    and their trees, the instances, the scene's tree), then build the independent parts in
    parallel: models and meshes read and tree'd at once, the scene's tree split by subtree. The
    scene must come out the same, so images stay byte for byte the same. *M, images unchanged.*
+
+## 2026-alpha-0.29.13: a gallery page for each version
+
+Asked for on 2026-12-09. The release gallery is one long page holding every release, which is
+slow to load, long to scroll, and slow to update on each release.
+
+1. **One page per version.** Split the gallery into a page for each minor version (0.23, 0.24,
+   ... 0.29.x and on), each holding that version's releases, torture image and changelog images.
+   The main gallery page keeps the coming releases and a dropdown of versions; choosing one loads
+   that version's page into the main page (a `div`), and it opens on the newest. A release then
+   adds or edits only its own page and the dropdown's list. The naujok.com mirror gets the same
+   pages, and the claude.ai gallery artifact follows as far as an artifact allows. *S to M,
+   images unchanged.*
 
 ## 2026-alpha-0.30: animation, and engine status
 

@@ -192,6 +192,12 @@ const TORTURE = [
 ];
 
 const RELEASES = [
+  { v: "2026-alpha-0.29.12", date: "2026-12-10",
+    summary: "A parallel scene build. Reading a big scene ran on one thread while every other core waited. Now its meshes are read and built at once, a big mesh's tree is built a subtree to a core, raythrower's threads get their shared copy straight from the scene rather than through its JSON text, and IASLib writes numbers and codes SJSON faster. The Maroon Bells reaches its first pixel in 22.8 seconds with threads, from 45.1, and in 55.6 with one engine, from 80.6. Images are byte for byte what they were.",
+    shots: [
+      { src: "../images/engine/scene_build.png", wide: true, title: "Half the time to load",
+        cap: "Seconds before the first pixel of the Maroon Bells on pico-dev. The two terrain meshes, once read one after the other, are now read side by side, and the threads' copy no longer goes through some hundreds of megabytes of JSON text." },
+    ] },
   { v: "2026-alpha-0.29.11.2", date: "2026-12-09",
     summary: "The ray's hit records in a pooled linked stack. 0.29.11.1's fixed table of 8 records cost about 540 bytes on every ray, though most rays carry none; now a ray holds one pointer to the top of a singly linked stack (NULL for most rays), each record a block of the thread's own fixed-size heap, taken and given back inline with no lock. A winning part's records are relinked onto the ray, not copied. A ray drops from about 790 bytes to 208. Images are byte for byte what they were.",
     shots: [
@@ -773,7 +779,7 @@ const RELEASES = [
 ];
 
 const PLANNED = [
-  { v: "0.29.12", what: "A parallel scene build: big scenes read and built on every core", state: "Planned" },
+  { v: "0.29.13", what: "A gallery page for each version, chosen from a menu, so the gallery loads quickly", state: "Planned" },
   { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },

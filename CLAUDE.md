@@ -50,7 +50,8 @@ ctest --preset full             # every test
 ```
 
 - IASLib is fetched by CMake (`FetchContent`, pinned to a commit: the one that added `TList`
-  node managers and the one-thread `CMemoryFixedHeap` with its inline block calls, until IASLib
+  node managers, the one-thread `CMemoryFixedHeap` with its inline block calls, and faster number
+  text and SJSON stream coding, until IASLib
   tags a release with it). To use a local checkout, pass
   `-DFETCHCONTENT_SOURCE_DIR_IASLIB=/path/to/IASLib`. SJSON's LZ4 and zstd support is kept off.
 - The cross-platform editor: `-DRAY_BUILD_EDITOR=ON`, then build the `ray-editor` target. CMake

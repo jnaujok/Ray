@@ -4,6 +4,8 @@
 #include "TaskSlave.h"
 #include "ThreadTaskMaster.h"
 #include "Threading/Thread.h"
+#include "SceneJson.h"
+#include "JSON/ObjectNode.h"
 
 
 namespace
@@ -146,25 +148,28 @@ BOOL CThreadTaskMaster::SceneToTask( int nTask, CScene &oScene )
         return FALSE;
 
         // The workers share one copy of the scene, made once a trace through
-        // its JSON text (with its large files beside it, not in base64), as
-        // an engine gets it, and prepared to trace so that tracing only
-        // reads it. It is a copy, so the master's own scene can be edited
-        // while the workers trace.
+        // its JSON (with its large files beside it, not in base64), as an
+        // engine gets it, and prepared to trace so that tracing only reads
+        // it. It is a copy, so the master's own scene can be edited while the
+        // workers trace. The copy is read from the JSON tree itself, not from
+        // its text: the tree's numbers are the scene's own doubles, which the
+        // text would only carry and read back exactly, so the copy is the same.
     if ( ! m_pScene || m_nSceneTrace != m_nTrace )
     {
-        RayJson::SDataSet       oData;
-        std::string             strText;
+        RayJson::SDataSet                       oData;
+        std::unique_ptr<IASLib::CObjectNode>    pTree;
 
         {
             RayJson::CDataCollector oCollect( oData );
+            RayJson::CEmbedData     oEmbed;
 
-            strText = oScene.ToJson( TRUE );
+            pTree.reset( oScene.ToJsonTree() );
         }
 
         std::shared_ptr<CScene> pCopy = std::make_shared<CScene>();
         RayJson::CDataSource    oSource( oData );
 
-        if ( pCopy->FromJson( strText ) != 0 )
+        if ( pCopy->FromJsonTree( *pTree ) != 0 )
             pCopy.reset();
         else
             pCopy->PrepareToTrace();

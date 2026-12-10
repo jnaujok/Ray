@@ -301,6 +301,50 @@ and building its tree, which each engine process does for itself. A checkpoint's
 worked out from the scene with its files inside, as before, so checkpoints from 0.27 on still
 resume.
 
+## A parallel scene build (2026-alpha-0.29.12)
+
+Loading the Maroon Bells (two terrain meshes of about a million faces each, 250,000 tree instances)
+ran on one core. Sampled with gdb on the 0.29.11.2 build, raythrower's 45 seconds to its first
+pixel went: parsing the JSON 3.7 s; the two terrain meshes one after the other, 8.4 and 10.3 s
+(decoding their PNG textures 1.8 to 3 s, reading the glTF 0.9 s, building each tree 3 to 4 s);
+the instances 1.3 s; freeing the parse tree 2 s; and making the threads' shared copy about 20 s, of
+which writing the scene as JSON text took 8.6 s (most of it formatting doubles), then parsing it
+back, reading it and freeing it again.
+
+What changed:
+
+- The meshes are read at once, each on a core. Everything a mesh reads (its model file, its
+  textures through the shared image cache) was already safe to read from several threads; the
+  reader's per-thread state (where in the file, the scene's folder and archive) is handed to each
+  worker, and reading the archive is locked.
+- A mesh of 65,536 faces or more builds its tree in parallel: one thread splits the faces by SAH
+  down to subtrees of max(faces / (8 x cores), 4096), the subtrees are built at once, and they are
+  spliced into the node array in preorder, so the array is exactly what one thread builds.
+- The threads' copy is read from the scene's JSON tree rather than from its text, which skips
+  formatting and parsing the numbers.
+- IASLib's double formatting starts at 15 digits instead of 1 (a double that reads back from
+  fewer digits also rounds to them at 15, padded with zeros; subnormals still start at 1), and its
+  SJSON stream coder compares field names and simple values without building strings, and keeps a
+  cached value it already has rather than cloning it. Encoding the scene for engines went from
+  19.6 to 14.0 s and decoding from 11.8 to 9.8 s, the packets byte for byte the same.
+
+Tried and dropped: freeing the JSON tree on several threads, or on a thread in the background,
+made it slower (glibc's allocator contends: deletes went from 2 to 3 s, and a background deleter
+more than doubled the main thread's own allocation-heavy parse); and sending the scene in SJSON's
+stateless mode made a 28 MB packet that was no quicker to encode.
+
+Measured on pico-dev (i7-11800H, 16 threads), Release builds, the Maroon Bells at 4x3 pixels so the
+time is nearly all loading, wall-clock seconds, means of three interleaved runs, the same images:
+
+| Run | 0.29.11.2 | 0.29.12 |
+|---|---:|---:|
+| raythrower, 16 threads | 45.1 | 22.8 |
+| raythrower with one spawned 16-thread engine | 80.6 | 55.6 |
+| peak memory, 16 threads | 3.9 GB | 4.4 GB |
+
+Memory rises because the two meshes and their textures are built at the same time. What is left is
+mostly the JSON parse, the SJSON coding for engines and the PNG decodes, each on one thread.
+
 ## A pooled hit stack (2026-alpha-0.29.11.2)
 
 The ray's fixed table of 8 hit records became one pointer to a singly linked stack, each record a
