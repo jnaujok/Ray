@@ -217,8 +217,47 @@ namespace RayJson
     std::string     SceneFileName( const std::string &strName, const std::string &strAbsolute,
                                    const std::shared_ptr<const std::string> &pData );
 
+        /// What reading a scene depends on, on this thread: the place being
+        /// read, the scene's directory and archive folder, and the archive
+        /// and side data it reads files from. Made on the thread reading a
+        /// scene and put in place on another (CUseReadContext), so that
+        /// thread can read a part of the scene as this one would.
+    class CReadContext
+    {
+        public:
+                        CReadContext( void );
+        private:
+            friend class CUseReadContext;
+            std::vector<std::string>    m_astrWhere;
+            std::string                 m_strBaseDirectory;
+            std::string                 m_strArchiveFolder;
+            IASLib::CResourceFile      *m_pArchive;
+            const SDataSet             *m_pDataSource;
+    };
+        /// While one exists, this thread reads as the one that made oContext
+        /// did (with its own errors), and afterwards as it did before.
+    class CUseReadContext
+    {
+        public:
+            explicit    CUseReadContext( const CReadContext &oContext );
+                       ~CUseReadContext( void );
+        private:
+            std::vector<std::string>    m_astrWhere;
+            std::string                 m_strBaseDirectory;
+            std::string                 m_strArchiveFolder;
+            IASLib::CResourceFile      *m_pArchive;
+            const SDataSet             *m_pDataSource;
+            std::string                 m_strError;
+                        CUseReadContext( const CUseReadContext & );
+            CUseReadContext &operator =( const CUseReadContext & );
+    };
+
         /// Records an error at the current place and returns FALSE.
     BOOL            Fail( const std::string &strMessage );
+        /// Records an error that already names its place (one another
+        /// thread found, from its GetError), unless one is recorded already,
+        /// and returns FALSE.
+    BOOL            KeepError( const std::string &strError );
         /// The last error recorded, with its place.
     const std::string &GetError( void );
     void            ClearError( void );

@@ -22,6 +22,7 @@
 #include <cmath>
 #include "Globals.h"
 #include "SceneJson.h"
+#include "Parallel.h"
 #include "Include.h"
 #include "Instance.h"
 #include "Cloth.h"
@@ -1266,6 +1267,10 @@ IASLib::CObjectNode *CScene::ToJsonTree( void )
 }
 
     // Reads the array oRoot[ strKey ] of objects (bLights FALSE) or lights.
+    // Meshes, which read model files and build their trees, are read first,
+    // at once on every core (each on its own, as the one thread would); the
+    // rest then in order. The objects come out in the file's order, and an
+    // error is the first in the file's order, as reading it all in order gives.
 static BOOL ReadObjects( const IASLib::CJsonNode &oRoot, const char *strKey, BOOL bLights, std::vector<CObjects *> &apRead )
 {
     const IASLib::CJsonNode *pArray = RayJson::Field( oRoot, strKey, FALSE );
@@ -1278,13 +1283,63 @@ static BOOL ReadObjects( const IASLib::CJsonNode &oRoot, const char *strKey, BOO
     if ( ! pArray->isArray() )
         return RayJson::Fail( bLights ? "must be an array of lights" : "must be an array of objects" );
 
-    for ( int nIndex = 0; nIndex < pArray->size(); nIndex++ )
-    {
-        RayJson::CWhere             oElement( "", nIndex );
-        CObjects                   *pObject = CObjects::ReadJson( *pArray->get( nIndex ), bLights );
+    std::vector<int>    anMeshes;
 
+    for ( int nIndex = 0; ! bLights && nIndex < pArray->size(); nIndex++ )
+    {
+        const IASLib::CJsonNode *pNode = pArray->get( nIndex );
+        const IASLib::CJsonNode *pType = ( pNode && pNode->isObject() ) ? pNode->get( "type" ) : NULL;
+
+        if ( pType && pType->isTextual() && pType->textString() == "mesh" )
+            anMeshes.push_back( nIndex );
+    }
+
+    std::vector<CObjects *>     apMeshes( anMeshes.size(), NULL );
+    std::vector<std::string>    astrErrors( anMeshes.size() );
+
+    if ( anMeshes.size() > 1 )
+    {
+        RayJson::CReadContext oContext;
+
+        RayParallel::For( (int)anMeshes.size(), [ & ]( int nJob )
+        {
+            RayJson::CUseReadContext    oUse( oContext );
+            RayJson::CWhere             oElement( "", anMeshes[ (size_t)nJob ] );
+
+            apMeshes[ (size_t)nJob ] = CObjects::ReadJson( *pArray->get( anMeshes[ (size_t)nJob ] ), bLights );
+            if ( apMeshes[ (size_t)nJob ] == NULL )
+                astrErrors[ (size_t)nJob ] = RayJson::GetError();
+        } );
+    }
+    else
+        anMeshes.clear();
+
+    size_t  nMesh = 0;
+    BOOL    bRead = TRUE;
+
+    for ( int nIndex = 0; bRead && nIndex < pArray->size(); nIndex++ )
+    {
+        CObjects *pObject;
+
+        if ( nMesh < anMeshes.size() && anMeshes[ nMesh ] == nIndex )
+        {
+            pObject = apMeshes[ nMesh ];
+            apMeshes[ nMesh ] = NULL;
+            if ( pObject == NULL )
+                RayJson::KeepError( astrErrors[ nMesh ] );
+            nMesh++;
+        }
+        else
+        {
+            RayJson::CWhere oElement( "", nIndex );
+
+            pObject = CObjects::ReadJson( *pArray->get( nIndex ), bLights );
+        }
         if ( pObject == NULL )
-            return FALSE;
+        {
+            bRead = FALSE;
+            break;
+        }
         apRead.push_back( pObject );
 
         CInclude *pInclude = dynamic_cast<CInclude *>( pObject );
@@ -1292,7 +1347,10 @@ static BOOL ReadObjects( const IASLib::CJsonNode &oRoot, const char *strKey, BOO
         if ( pInclude )
             pInclude->TakeObjects( apRead );
     }
-    return TRUE;
+        // Meshes past an error are not wanted.
+    for ( size_t nIndex = 0; nIndex < apMeshes.size(); nIndex++ )
+        delete apMeshes[ nIndex ];
+    return bRead;
 }
 
     // Splits "objects/3" into "objects" and 3 ("+" is -1). FALSE if the part

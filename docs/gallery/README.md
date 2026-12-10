@@ -43,6 +43,16 @@ Pages).
 
 ## Releases, newest first
 
+### alpha 0.29.12 (2026-12-10)
+
+[Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.12) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.12/CHANGELOG.md)
+
+A parallel scene build. Reading a big scene ran on one thread while every other core waited. Now its meshes are read and built at once, a big mesh's tree is built a subtree to a core, raythrower's threads get their shared copy straight from the scene rather than through its JSON text, and IASLib writes numbers and codes SJSON faster. The Maroon Bells reaches its first pixel in 22.8 seconds with threads, from 45.1, and in 55.6 with one engine, from 80.6. Images are byte for byte what they were.
+
+<img src="../images/engine/scene_build.png" width="720" alt="Half the time to load">
+
+**Half the time to load.** Seconds before the first pixel of the Maroon Bells on pico-dev. The two terrain meshes, once read one after the other, are now read side by side, and the threads' copy no longer goes through some hundreds of megabytes of JSON text.
+
 ### alpha 0.29.11.2 (2026-12-09)
 
 [Code at this tag](https://github.com/jnaujok/Ray/tree/2026-alpha-0.29.11.2) · [Changelog](https://github.com/jnaujok/Ray/blob/2026-alpha-0.29.11.2/CHANGELOG.md)
@@ -1099,7 +1109,7 @@ Where it started: the 1997 code building again on Windows, Linux and macOS on to
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.29.12 | A parallel scene build: big scenes read and built on every core | Planned |
+| alpha 0.29.13 | A gallery page for each version, chosen from a menu, so the gallery loads quickly | Planned |
 | alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |

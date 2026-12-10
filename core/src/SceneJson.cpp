@@ -334,10 +334,52 @@ namespace RayJson
         t_pArchive = m_pPrevious;
     }
 
+    CReadContext::CReadContext( void ) :
+        m_astrWhere( t_astrWhere ),
+        m_strBaseDirectory( t_strBaseDirectory ),
+        m_strArchiveFolder( t_strArchiveFolder ),
+        m_pArchive( t_pArchive ),
+        m_pDataSource( t_pDataSource )
+    {
+    }
+
+    CUseReadContext::CUseReadContext( const CReadContext &oContext ) :
+        m_astrWhere( t_astrWhere ),
+        m_strBaseDirectory( t_strBaseDirectory ),
+        m_strArchiveFolder( t_strArchiveFolder ),
+        m_pArchive( t_pArchive ),
+        m_pDataSource( t_pDataSource ),
+        m_strError( t_strError )
+    {
+        t_astrWhere = oContext.m_astrWhere;
+        t_strBaseDirectory = oContext.m_strBaseDirectory;
+        t_strArchiveFolder = oContext.m_strArchiveFolder;
+        t_pArchive = oContext.m_pArchive;
+        t_pDataSource = oContext.m_pDataSource;
+        t_strError.clear();
+    }
+
+    CUseReadContext::~CUseReadContext( void )
+    {
+        t_astrWhere = m_astrWhere;
+        t_strBaseDirectory = m_strBaseDirectory;
+        t_strArchiveFolder = m_strArchiveFolder;
+        t_pArchive = m_pArchive;
+        t_pDataSource = m_pDataSource;
+        t_strError = m_strError;
+    }
+
     BOOL ReadSceneFile( const std::string &strName, std::string &strData, std::string &strPath, std::string &strError )
     {
         short nFolder, nResource;
 
+            // Threads reading parts of one scene share its archive, which
+            // reads one resource at a time.
+        static std::mutex           s_oArchiveLock;
+        std::unique_lock<std::mutex> oArchiveLock( s_oArchiveLock, std::defer_lock );
+
+        if ( t_pArchive )
+            oArchiveLock.lock();
         if ( t_pArchive && t_pArchive->FindByName( CArchiveFolder::Name( strName ).c_str(), nFolder, nResource ) )
         {
             std::shared_ptr<const IASLib::CResource> pResource = t_pArchive->Get( nFolder, nResource );
@@ -352,6 +394,8 @@ namespace RayJson
             return TRUE;
         }
 
+        if ( oArchiveLock.owns_lock() )
+            oArchiveLock.unlock();
         strPath = ResolvePath( strName );
 
         FILE   *pFile = fopen( strPath.c_str(), "rb" );
@@ -447,6 +491,13 @@ namespace RayJson
             std::string strWhere = Where();
             t_strError = strWhere.empty() ? strMessage : strWhere + ": " + strMessage;
         }
+        return FALSE;
+    }
+
+    BOOL KeepError( const std::string &strError )
+    {
+        if ( t_strError.empty() )
+            t_strError = strError;
         return FALSE;
     }
 

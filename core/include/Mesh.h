@@ -174,6 +174,7 @@ class CMesh : public CObjects
             std::vector<FLT>            anFaceImageUVs;     // six a kept face
             CVector                     oMinimum;           // the bounding box
             CVector                     oMaximum;
+            FLT                         nMargin = 0.0;      // how much larger the boxes are than their faces
             std::vector<SNode>          aoNodes;            // the root first
             std::vector<int>            anOrder;            // face indices, grouped by leaf
 
@@ -253,10 +254,24 @@ class CMesh : public CObjects
             // Builds a geometry's faces, normals, coordinates and tree.
         static void             Build( SGeometry &oGeometry );
         static void             MapUVs( SGeometry &oGeometry );
-            // Builds the tree, each box nMargin larger than its faces.
-        static void             BuildTree( SGeometry &oGeometry, FLT nMargin );
-        static int              BuildNode( SGeometry &oGeometry, int nFirst, int nCount, const std::vector<FLT> &anCenters, FLT nMargin,
-                                           int nDepth );
+            // Builds the tree, each box nMargin larger than its faces: a
+            // large mesh's on every core, unless bParallel is FALSE.
+        static void             BuildTree( SGeometry &oGeometry, FLT nMargin, BOOL bParallel = TRUE );
+            // A run of anOrder whose subtree is left to be built on its own
+            // (by BuildNode, into its own list of nodes).
+        struct SPendingNode
+        {
+            int                 nFirst;
+            int                 nCount;
+            int                 nDepth;
+        };
+            // Builds the node for nCount faces from nFirst in anOrder, and its
+            // children, into aoNodes; returns its index there. With apPending,
+            // a node of at most nPendingMost faces is left as a stand-in, to be
+            // built later as its own tree.
+        static int              BuildNode( SGeometry &oGeometry, std::vector<SNode> &aoNodes, int nFirst, int nCount,
+                                           const std::vector<FLT> &anCenters, FLT nMargin, int nDepth,
+                                           std::vector<SPendingNode> *apPending = NULL, int nPendingMost = 0 );
             // Whether the ray passes through a node's box before nLimit.
         static BOOL             HitsNode( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit );
             // HitsNode, and where the ray enters the box (0 if it starts inside).
@@ -299,6 +314,9 @@ class CMesh : public CObjects
             /// Whether the mesh came from a model file.
         BOOL                    IsFromFile( void ) const { return ! m_strFile.empty(); }
         int                     GetFaceCount( void ) const { return m_pGeometry ? m_pGeometry->FaceCount() : 0; }
+            /// For tests: whether the mesh's tree is the one building it on
+            /// one thread gives (a large mesh's is built on every core).
+        BOOL                    TreeIsAsOneThreadBuildsIt( void ) const;
             /// The vertices, where they are in the scene.
         const std::vector<CVector> &GetVertices( void ) const;
             /// Face nFace's color from a colored model file, if it has one.

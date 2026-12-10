@@ -10,6 +10,46 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.29.12] - 2026-12-10
+
+A parallel scene build. Reading and building a big scene ran on one thread while every other core
+waited: the Maroon Bells took 45 seconds before raythrower's threads traced their first pixel, and
+80 seconds before a spawned 16-thread engine did. Now the scene's meshes are read and built at once
+on every core, a big mesh's tree is built a subtree to a core, the threads' shared copy of the scene
+is made straight from the scene instead of through its JSON text, and IASLib writes numbers and
+codes SJSON faster. The Maroon Bells now takes 22.8 seconds to its first pixel with threads and
+55.6 with an engine. Images are byte for byte what they were: no scene or reference render
+changes. As for every 0.29.x release there is no torture render.
+
+![Where the Maroon Bells' load time went, before and after](docs/images/engine/scene_build.png)
+
+### Changed
+
+- **Meshes are read at once.** `CScene` reads every `mesh` among the objects and prototypes first,
+  each on its own core through `RayParallel::For` (new, `core/src/Parallel.cpp`, on IASLib
+  threads), then the rest in order. The objects come out in the file's order, and an error names
+  the first bad object in the file's order, as reading in order did. A scene with one mesh, or
+  none, reads as it did. `RayJson::CReadContext` carries what a reader needs to know (where in the
+  file it is, the scene's folder and archive) onto the worker threads; reading the archive is
+  locked, decoding is not.
+- **A big mesh's tree is built on every core.** A mesh of 65,536 faces or more builds the top of
+  its tree on one thread, down to subtrees of a few thousand faces each, builds those at once, and
+  lays them out in the same order one thread would; `format_test` checks the tree is identical
+  (`CMesh::TreeIsAsOneThreadBuildsIt`). Two copies of one mesh read at once wait for the first to
+  build it and share it, as before.
+- **The threads' copy of the scene is made from its JSON tree.** `raythrower`'s threads share a
+  copy of the scene, which was made by writing the scene as JSON text and reading that back; now
+  the copy is read from the JSON tree directly, which is the same scene without writing and parsing
+  some hundreds of megabytes of text.
+- **IASLib** is pinned to the commit with faster number text (a double is written with the fewest
+  digits from 15 up, not from 1) and faster SJSON stream coding (cached values compared and kept
+  without copying them), byte for byte the same output. Encoding the Maroon Bells as SJSON went
+  from 19.6 to 14.0 seconds and decoding from 11.8 to 9.8.
+- Speed, on pico-dev (Release, means of three interleaved runs, the same images): the Maroon Bells
+  at 4x3 pixels with 16 threads, 45.1 seconds before and 22.8 after; with one spawned 16-thread
+  engine, 80.6 and 55.6. Peak memory with threads rises from 3.9 GB to 4.4 GB, since the meshes
+  are built at the same time. See `docs/performance.md`.
+
 ## [2026-alpha-0.29.11.2] - 2026-12-09
 
 The ray's hit records in a singly linked stack whose records come from a fixed-size block heap.

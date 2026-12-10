@@ -1217,6 +1217,78 @@ static void PrimitiveChecks( void )
 
     // The mesh's tree must find exactly the hit testing every face does:
     // rays at the teapot from all around, many grazing its edges.
+    // A mesh of 300 by 150 squares (90,000 faces, as two triangles each) on
+    // a bumpy sheet, as JSON, named strName; nBad makes face nBad name a
+    // vertex that isn't there (nBad even: the first of a square's two).
+static std::string BigMesh( const char *strName, double dShift, int nBad = -1 )
+{
+    const int   COLUMNS = 300;
+    const int   ROWS = 150;
+    std::string strMesh = std::string( "{ \"type\": \"mesh\", \"name\": \"" ) + strName + "\", \"vertices\": [";
+    char        achBuffer[ 96 ];
+
+    for ( int nRow = 0; nRow <= ROWS; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn <= COLUMNS; nColumn++ )
+        {
+            double dX = nColumn * 0.01 + dShift;
+            double dZ = nRow * 0.01;
+            double dY = 0.05 * sin( dX * 7.0 ) * cos( dZ * 11.0 ) + 0.001 * ( ( nRow * 7 + nColumn * 13 ) % 17 );
+
+            snprintf( achBuffer, sizeof( achBuffer ), "%s[%.6f, %.6f, %.6f]", ( nRow || nColumn ) ? ", " : "", dX, dY, dZ );
+            strMesh += achBuffer;
+        }
+    }
+    strMesh += "], \"faces\": [";
+    for ( int nRow = 0; nRow < ROWS; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < COLUMNS; nColumn++ )
+        {
+            int nA = nRow * ( COLUMNS + 1 ) + nColumn;
+            int nB = nA + 1;
+            int nC = nA + COLUMNS + 1;
+            int nD = nC + 1;
+            int nFace = ( nRow * COLUMNS + nColumn ) * 2;
+
+            snprintf( achBuffer, sizeof( achBuffer ), "%s[%d, %d, %d], [%d, %d, %d]", nFace ? ", " : "", nA, nB,
+                      ( nFace == nBad ) ? 999999999 : nC, nB, nD, nC );
+            strMesh += achBuffer;
+        }
+    }
+    return strMesh + "] }";
+}
+
+    // Building a scene on every core: meshes read at once, a large mesh's
+    // tree built a subtree to a core, must give what one thread does.
+static void ParallelBuildChecks( void )
+{
+    std::string strObjects = BigMesh( "first", 0.0 ) + ", { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }, " +
+                             BigMesh( "second", 4.0 );
+    CScene      oScene;
+
+    Check( FirstObject( oScene, strObjects.c_str() ) != NULL, "a scene of two large meshes loads" );
+    Check( oScene.GetObjectCount() == 3, "the meshes and the sphere come in order" );
+
+    CMesh *pFirst = dynamic_cast<CMesh *>( oScene.GetObjectAt( 0 ) );
+    CMesh *pSecond = dynamic_cast<CMesh *>( oScene.GetObjectAt( 2 ) );
+
+    Check( pFirst && pFirst->GetName() == "first" && pFirst->GetFaceCount() == 90000, "the first mesh is first, with its faces" );
+    Check( pSecond && pSecond->GetName() == "second" && pSecond->GetFaceCount() == 90000, "the second mesh is last" );
+    Check( pFirst && pFirst->TreeIsAsOneThreadBuildsIt(), "a large mesh's tree built on every core is the one-thread tree" );
+    Check( pSecond && pSecond->TreeIsAsOneThreadBuildsIt(), "so is the second's" );
+
+        // The first error in the file's order is the one reported, though
+        // the meshes are read at once.
+    std::string strBad = std::string( "{ \"type\": \"nonesuch\" }, " ) +
+                         BigMesh( "early", 0.0, 8 ) + ", " + BigMesh( "late", 4.0, 12 );
+
+    ExpectError( Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                          ( "\"objects\": [ " + strBad + " ]" ).c_str() ), BAD_FILE, "objects[0]" );
+    strBad = BigMesh( "early", 0.0, 8 ) + ", " + BigMesh( "late", 4.0, 12 );
+    ExpectError( Minimal( "\"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                          ( "\"objects\": [ " + strBad + " ]" ).c_str() ), BAD_FILE, "objects[0]" );
+}
+
 static void MeshTreeChecks( const char *strScenes )
 {
     CScene  oScene;
@@ -9963,6 +10035,7 @@ int main( int argc, char **argv )
         WireChecks();
         JsonChecks();
         TriangleChecks();
+        ParallelBuildChecks();
         LensChecks();
         UVMapChecks();
         MaterialChecks();

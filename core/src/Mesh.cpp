@@ -1,6 +1,7 @@
     #include "Globals.h"
 
 #include "Mesh.h"
+#include "Parallel.h"
 #include "ModelFile.h"
 #include "SceneJson.h"
 
@@ -13,6 +14,7 @@
 #include <cmath>
 #include "BumpMap.h"
 #include <mutex>
+#include <condition_variable>
 
 
 DYNAMIC_IMPLEMENTS( CMesh, "mesh" );
@@ -804,10 +806,14 @@ namespace
 
         // The geometries alive, by the hash of what they were made from.
         // Entries are weak: a geometry goes when the last mesh using it
-        // does. The lock is held while a geometry is built, so threads
-        // loading copies of a scene at once build each shape once.
+        // does. Those being built are listed too (without the lock, so
+        // different shapes build at once), and a thread wanting the same
+        // shape waits for it, so threads loading copies of a scene at once
+        // build each shape once.
     std::mutex                                                          g_oGeometryLock;
+    std::condition_variable                                             g_oBuilt;
     std::multimap<uint64_t, std::weak_ptr<const CMesh::SGeometry>>      g_oGeometries;
+    std::multimap<uint64_t, const CMesh::SGeometry *>                   g_oBuilding;
 
     const std::vector<CVector> g_aoNoVertices;
 }
@@ -972,23 +978,42 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     m_pGeometry.reset();
     m_anAreaSum.clear();
 
-    uint64_t                    nHash = HashInputs( *pGeometry );
-    std::lock_guard<std::mutex> oLock( g_oGeometryLock );
+    uint64_t                        nHash = HashInputs( *pGeometry );
+    std::unique_lock<std::mutex>    oLock( g_oGeometryLock );
 
-    for ( auto itEntry = g_oGeometries.lower_bound( nHash ); itEntry != g_oGeometries.end() && itEntry->first == nHash; ++itEntry )
+        // Built already, or being built by another thread (which this one
+        // waits for), from the same inputs: share it.
+    for ( ;; )
     {
-        std::shared_ptr<const SGeometry> pShared = itEntry->second.lock();
-
-        if ( pShared && SameInputs( *pShared, *pGeometry ) )
+        for ( auto itEntry = g_oGeometries.lower_bound( nHash ); itEntry != g_oGeometries.end() && itEntry->first == nHash; ++itEntry )
         {
-            m_pGeometry = pShared;
-            m_anAreaSum.clear();
-            return TRUE;
+            std::shared_ptr<const SGeometry> pShared = itEntry->second.lock();
+
+            if ( pShared && SameInputs( *pShared, *pGeometry ) )
+            {
+                m_pGeometry = pShared;
+                m_anAreaSum.clear();
+                return TRUE;
+            }
         }
+
+        BOOL bBuilding = FALSE;
+
+        for ( auto itEntry = g_oBuilding.lower_bound( nHash ); ! bBuilding && itEntry != g_oBuilding.end() && itEntry->first == nHash; ++itEntry )
+            bBuilding = SameInputs( *itEntry->second, *pGeometry );
+        if ( ! bBuilding )
+            break;
+        g_oBuilt.wait( oLock );
     }
 
-        // Not built yet: build it, and forget any that have gone.
+        // Not built yet: build it, without the lock (other meshes build at
+        // the same time), then keep it, and forget any that have gone.
+    auto itBuilding = g_oBuilding.insert( std::make_pair( nHash, pGeometry.get() ) );
+
+    oLock.unlock();
     Build( *pGeometry );
+    oLock.lock();
+    g_oBuilding.erase( itBuilding );
     for ( auto itEntry = g_oGeometries.begin(); itEntry != g_oGeometries.end(); )
     {
         if ( itEntry->second.expired() )
@@ -999,6 +1024,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     m_pGeometry = pGeometry;
     m_anAreaSum.clear();
     g_oGeometries.insert( std::make_pair( nHash, std::weak_ptr<const SGeometry>( m_pGeometry ) ) );
+    g_oBuilt.notify_all();
     return TRUE;
 }
 
@@ -1086,6 +1112,7 @@ void CMesh::Build( SGeometry &oGeometry )
         FLT nMargin = 1e-6 * ( 1.0 + ABS( anMax[ 0 ] - anMin[ 0 ] ) + ABS( anMax[ 1 ] - anMin[ 1 ] ) + ABS( anMax[ 2 ] - anMin[ 2 ] ) );
         oGeometry.oMinimum.Set( anMin[ 0 ] - nMargin, anMin[ 1 ] - nMargin, anMin[ 2 ] - nMargin );
         oGeometry.oMaximum.Set( anMax[ 0 ] + nMargin, anMax[ 1 ] + nMargin, anMax[ 2 ] + nMargin );
+        oGeometry.nMargin = nMargin;
         BuildTree( oGeometry, nMargin );
     }
 
@@ -1253,8 +1280,24 @@ void CMesh::MapUVs( SGeometry &oGeometry )
     // leaves room for (median splits add at most 32 levels more).
 #define MAXIMUM_SAH_DEPTH   64
 #define TREE_STACK          256
+    // A mesh of at least this many faces builds its tree on every core.
+#define PARALLEL_TREE_FACES 65536
 
-void CMesh::BuildTree( SGeometry &oGeometry, FLT nMargin )
+BOOL CMesh::TreeIsAsOneThreadBuildsIt( void ) const
+{
+    if ( ! m_pGeometry )
+        return TRUE;
+
+    SGeometry oOne( *m_pGeometry );
+
+    BuildTree( oOne, m_pGeometry->nMargin, FALSE );
+    if ( oOne.anOrder != m_pGeometry->anOrder || oOne.aoNodes.size() != m_pGeometry->aoNodes.size() )
+        return FALSE;
+    return ( oOne.aoNodes.empty() ||
+             memcmp( oOne.aoNodes.data(), m_pGeometry->aoNodes.data(), oOne.aoNodes.size() * sizeof( SNode ) ) == 0 ) ? TRUE : FALSE;
+}
+
+void CMesh::BuildTree( SGeometry &oGeometry, FLT nMargin, BOOL bParallel )
 {
     std::vector<FLT> anCenters( (size_t)oGeometry.FaceCount() * 3 );
 
@@ -1272,16 +1315,101 @@ void CMesh::BuildTree( SGeometry &oGeometry, FLT nMargin )
             anCenters[ ( nFace * 3 ) + 2 ] += oCorner.GetZ() / 3.0;
         }
     }
-    if ( ! ( oGeometry.FaceCount() == 0 ) )
+    if ( oGeometry.FaceCount() == 0 )
+        return;
+
+    int nFaces = (int)(size_t)oGeometry.FaceCount();
+
+    oGeometry.aoNodes.reserve( ( (size_t)nFaces * 2 ) / LEAF_FACES + 2 );
+    if ( ! bParallel || nFaces < PARALLEL_TREE_FACES || RayParallel::Cores() < 2 )
     {
-        oGeometry.aoNodes.reserve( ( (size_t)oGeometry.FaceCount() * 2 ) / LEAF_FACES + 2 );
-        BuildNode( oGeometry, 0, (int)(size_t)oGeometry.FaceCount(), anCenters, nMargin, 0 );
+        BuildNode( oGeometry, oGeometry.aoNodes, 0, nFaces, anCenters, nMargin, 0 );
+        return;
     }
+
+        // A large mesh: the top of the tree is built here, down to subtrees
+        // of a few thousand faces or a small share of the whole, which are
+        // then built at once, each on its own (their runs of anOrder don't
+        // overlap). Each is then put in its place: the nodes come out in the
+        // same order, with the same children, as building it all in one go
+        // (a node, its left subtree, then its right).
+    std::vector<SNode>          aoTop;
+    std::vector<SPendingNode>   aoPending;
+    int                         nMost = (std::max)( nFaces / ( 8 * RayParallel::Cores() ), PARALLEL_TREE_FACES / 16 );
+
+    BuildNode( oGeometry, aoTop, 0, nFaces, anCenters, nMargin, 0, &aoPending, nMost );
+
+    std::vector< std::vector<SNode> > aaoSubtrees( aoPending.size() );
+
+    RayParallel::For( (int)aoPending.size(), [ & ]( int nJob )
+    {
+        const SPendingNode &oPending = aoPending[ (size_t)nJob ];
+
+        aaoSubtrees[ (size_t)nJob ].reserve( ( (size_t)oPending.nCount * 2 ) / LEAF_FACES + 2 );
+        BuildNode( oGeometry, aaoSubtrees[ (size_t)nJob ], oPending.nFirst, oPending.nCount, anCenters, nMargin, oPending.nDepth );
+    } );
+
+        // A stand-in's nLeft is -2 less its number among the pending.
+    std::vector<SNode> &aoNodes = oGeometry.aoNodes;
+    auto Place = [ & ]( int nTop, auto &fnPlace ) -> int
+    {
+        const SNode &oTop = aoTop[ (size_t)nTop ];
+        int          nNode = (int)aoNodes.size();
+
+        if ( oTop.nLeft <= -2 )
+        {
+            const std::vector<SNode> &aoSubtree = aaoSubtrees[ (size_t)( -2 - oTop.nLeft ) ];
+
+            for ( size_t nIndex = 0; nIndex < aoSubtree.size(); nIndex++ )
+            {
+                SNode oNode = aoSubtree[ nIndex ];
+
+                if ( oNode.nLeft >= 0 )
+                {
+                    oNode.nLeft += nNode;
+                    oNode.nRight += nNode;
+                }
+                aoNodes.push_back( oNode );
+            }
+            return nNode;
+        }
+        aoNodes.push_back( oTop );
+        if ( oTop.nLeft >= 0 )
+        {
+            int nLeft = fnPlace( oTop.nLeft, fnPlace );
+            int nRight = fnPlace( oTop.nRight, fnPlace );
+
+            aoNodes[ (size_t)nNode ].nLeft = nLeft;
+            aoNodes[ (size_t)nNode ].nRight = nRight;
+        }
+        return nNode;
+    };
+
+    Place( 0, Place );
 }
 
-int CMesh::BuildNode( SGeometry &oGeometry, int nFirst, int nCount, const std::vector<FLT> &anCenters, FLT nMargin, int nDepth )
+int CMesh::BuildNode( SGeometry &oGeometry, std::vector<SNode> &aoNodes, int nFirst, int nCount, const std::vector<FLT> &anCenters,
+                      FLT nMargin, int nDepth, std::vector<SPendingNode> *apPending, int nPendingMost )
 {
-    int     nNode = (int)oGeometry.aoNodes.size();
+    int     nNode = (int)aoNodes.size();
+
+    if ( apPending && nCount <= nPendingMost )
+    {
+        SPendingNode oPending;
+        SNode        oStandIn;
+
+        oPending.nFirst = nFirst;
+        oPending.nCount = nCount;
+        oPending.nDepth = nDepth;
+        oStandIn.nLeft = -2 - (int)apPending->size();
+        oStandIn.nRight = -1;
+        oStandIn.nFirst = nFirst;
+        oStandIn.nCount = nCount;
+        apPending->push_back( oPending );
+        aoNodes.push_back( oStandIn );
+        return nNode;
+    }
+
     SNode   oNode;
     FLT     anLow[ 3 ] = { 1e300, 1e300, 1e300 };     // the faces' centers' extent
     FLT     anHigh[ 3 ] = { -1e300, -1e300, -1e300 };
@@ -1322,7 +1450,7 @@ int CMesh::BuildNode( SGeometry &oGeometry, int nFirst, int nCount, const std::v
     oNode.nFirst = nFirst;
     oNode.nCount = nCount;
     oNode.nLeft = oNode.nRight = -1;
-    oGeometry.aoNodes.push_back( oNode );
+    aoNodes.push_back( oNode );
 
     if ( nCount <= LEAF_FACES )
         return nNode;
@@ -1451,12 +1579,12 @@ int CMesh::BuildNode( SGeometry &oGeometry, int nFirst, int nCount, const std::v
 
         if ( nLeftCount > 0 && nLeftCount < nCount )
         {
-            int nLeft = BuildNode( oGeometry, nFirst, nLeftCount, anCenters, nMargin, nDepth + 1 );
-            int nRight = BuildNode( oGeometry, nFirst + nLeftCount, nCount - nLeftCount, anCenters, nMargin, nDepth + 1 );
+            int nLeft = BuildNode( oGeometry, aoNodes, nFirst, nLeftCount, anCenters, nMargin, nDepth + 1, apPending, nPendingMost );
+            int nRight = BuildNode( oGeometry, aoNodes, nFirst + nLeftCount, nCount - nLeftCount, anCenters, nMargin, nDepth + 1, apPending, nPendingMost );
 
-            oGeometry.aoNodes[ (size_t)nNode ].nLeft = nLeft;
-            oGeometry.aoNodes[ (size_t)nNode ].nRight = nRight;
-            oGeometry.aoNodes[ (size_t)nNode ].nCount = 0;
+            aoNodes[ (size_t)nNode ].nLeft = nLeft;
+            aoNodes[ (size_t)nNode ].nRight = nRight;
+            aoNodes[ (size_t)nNode ].nCount = 0;
             return nNode;
         }
     }
@@ -1482,12 +1610,12 @@ int CMesh::BuildNode( SGeometry &oGeometry, int nFirst, int nCount, const std::v
                           return ( nCenterA != nCenterB ) ? ( nCenterA < nCenterB ) : ( nA < nB );
                       } );
 
-    int nLeft = BuildNode( oGeometry, nFirst, nHalf, anCenters, nMargin, nDepth + 1 );
-    int nRight = BuildNode( oGeometry, nFirst + nHalf, nCount - nHalf, anCenters, nMargin, nDepth + 1 );
+    int nLeft = BuildNode( oGeometry, aoNodes, nFirst, nHalf, anCenters, nMargin, nDepth + 1, apPending, nPendingMost );
+    int nRight = BuildNode( oGeometry, aoNodes, nFirst + nHalf, nCount - nHalf, anCenters, nMargin, nDepth + 1, apPending, nPendingMost );
 
-    oGeometry.aoNodes[ (size_t)nNode ].nLeft = nLeft;
-    oGeometry.aoNodes[ (size_t)nNode ].nRight = nRight;
-    oGeometry.aoNodes[ (size_t)nNode ].nCount = 0;
+    aoNodes[ (size_t)nNode ].nLeft = nLeft;
+    aoNodes[ (size_t)nNode ].nRight = nRight;
+    aoNodes[ (size_t)nNode ].nCount = 0;
     return nNode;
 }
 
