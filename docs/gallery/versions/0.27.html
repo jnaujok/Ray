@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.27 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.27">every version</a></span>
+    <h1>Version 0.27</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.27.1",
+    "date": "2026-12-06",
+    "summary": "Engines that hang no longer stall a render. Heartbeats go both ways when the line is quiet, and the master drops an engine it hears nothing from for 30 seconds (raythrower --heartbeat), handing its tiles to the others; an engine sends its own heartbeats even while tracing, so a busy one is never taken for a lost one. Each tile also has a time limit, at least 60 seconds or 10 times what the slowest tile so far took (--tile-limit), after which another engine traces it, for an engine that still answers but never sends its tile back. Every image is byte for byte as before. The full-size torture test came out byte for byte as 0.27's, in 14,803 CPU-seconds and 1.86 billion rays.",
+    "none": "No picture changed: this release makes networked renders survive engines that hang. The full-size torture test is byte for byte 0.27's.",
+    "shots": []
+  },
+  {
+    "v": "2026-alpha-0.27",
+    "date": "2026-12-06",
+    "summary": "A denoiser, and renders that survive a crash. The camera's new denoise setting smooths the grain a few rays a pixel leave once the image is traced, with Ray's own edge-avoiding wavelet filter guided by the albedo, normal and depth passes, so edges, outlines and textures stay sharp while a render needs fewer rays. raythrower --checkpoint keeps every finished tile in a file as it comes in; a render that is stopped or crashes picks up from it and comes out byte for byte as one traced in one go, on threads or networked engines. Scenes without denoise render as before. The torture test denoises at half strength; its full-size image took 15,273 CPU-seconds and 1.86 billion rays, against 14,876 and 1.86 billion for 0.26.",
+    "shots": [
+      {"src": "../images/changelog/denoise-test.png", "wide": true, "title": "The denoise test", "cap": "Four random rays a pixel, without and with the denoiser: the soft shadows, frosted glass and glossy spheres lose their grain; the checks and outlines stay sharp."},
+      {"src": "../images/changelog/torture-denoise-full.png", "wide": true, "title": "The full-size torture test", "cap": "Part of the full-size image at 0.26 and 0.27: the speckle in the haze over the mirror wall is gone. 15,273 CPU-seconds."},
+      {"src": "../images/changelog/torture-denoise.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.26 and 0.27: softer speckle in the haze and on the glossy surfaces."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

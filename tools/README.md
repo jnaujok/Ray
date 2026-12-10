@@ -513,8 +513,9 @@ All of it is public domain. Render it with `build/raythrower models/maroon/maroo
 
 ## `publish_gallery_web.sh`
 
-Publishes the release gallery to https://naujok.com/jeff/ray/: copies `docs/gallery/index.html`
-and every image it uses (its `../images/` links rewritten to `docs-images/`) onto the content
+Publishes the release gallery to https://naujok.com/jeff/ray/: copies `docs/gallery/index.html`,
+`gallery.css`, `gallery.js`, the version pages in `versions/`, the brag gallery and every image they
+use (their `../images/` links rewritten to `docs-images/`) onto the content
 volume of the site's `naujok-web` deployment on the Kubernetes cluster, through `kubectl` on a
 cluster node over SSH (Eratosthenes by default; pass another host), and swaps the new copy in
 whole. Run it after each release:
@@ -587,11 +588,13 @@ layout of a scene the mesh has been pasted into. `scenes/teapot.ray` was made wi
 
 ## `make_gallery_md.py`
 
-Writes `docs/gallery/README.md`, the release gallery as Markdown that GitHub renders, from the
-`TORTURE`, `RELEASES` and `PLANNED` lists in `docs/gallery/index.html`:
+Writes the release gallery as Markdown that GitHub renders: `docs/gallery/README.md`, from the
+`TORTURE`, `VERSIONS` and `PLANNED` lists in `docs/gallery/index.html`, and
+`docs/gallery/versions/<version>.md` for each version, from the releases (JSON) in its
+`versions/<version>.html`:
 
 ```sh
-tools/make_gallery_md.py [docs/gallery/index.html] [docs/gallery/README.md]
+tools/make_gallery_md.py [docs/gallery]
 ```
 
-Run it after adding a release to `index.html`.
+Run it after adding a release to the gallery.

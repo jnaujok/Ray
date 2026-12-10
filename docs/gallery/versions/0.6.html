@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.6 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.6">every version</a></span>
+    <h1>Version 0.6</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.6",
+    "date": "2026-11-20",
+    "summary": "Solid noise textures (marble, wood, and noise for granite and stone) and glass that absorbs light by how far it travels inside, shown in a new test scene and worked into the torture test.",
+    "shots": [
+      {"src": "../images/changelog/torture-materials.png", "wide": true, "title": "Torture test materials", "cap": "Before: a copper teapot, a thin black frame, a flat green cube. After: polished white marble with gray veins, a wooden frame, and a cube that is deeper green where light crosses more glass."},
+      {"src": "../images/changelog/absorption.png", "wide": true, "title": "Absorbing glass", "cap": "Left, the old flat tint: three slabs 0.15, 0.5 and 1.2 thick, all the same green. Right, Beer–Lambert absorption: the thin slab is pale, the thick one dark, and the amber ball deepest through its middle."},
+      {"src": "../images/solid_textures.png", "title": "solid_textures_test", "cap": "White and green marble, a wooden log and floor, a granite wall, the glass slabs and the amber ball."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

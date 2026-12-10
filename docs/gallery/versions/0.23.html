@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.23 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.23">every version</a></span>
+    <h1>Version 0.23</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.23",
+    "date": "2026-12-01",
+    "summary": "Lights get cheaper. A shaded point no longer casts shadow rays at lights that can't add anything to it (outside a spot's cone, behind the surface, or on a mirror or glass), which leaves every image byte for byte the same and cuts the torture test's rays by a third. Weighted light sampling, a new setting, picks a few of a scene's lights and glowing objects at each point by how much each is likely to add, so the light is the same on average for a fraction of the shadow rays. The torture test picks two of its seven; every other scene still traces them all. Its full-size image took 16,420 CPU-seconds and 2.06 billion rays, against 31,127 and 4.66 billion for 0.22.1.",
+    "shots": [
+      {"src": "../images/changelog/torture-light-sampling-full.png", "wide": true, "title": "The full-size torture test, 0.22.1 and 0.23", "cap": "Part of the full-size image at full size: the same light, and the soft shadows under the torus and spring as smooth with two lights picked a point."},
+      {"src": "../images/changelog/torture-light-sampling.png", "wide": true, "title": "Two lights a point", "cap": "The reference render (160×120, 25 samples a pixel) with every light and with two picked a point: the same picture, the speckle moved around."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

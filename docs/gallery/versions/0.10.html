@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.10 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.10">every version</a></span>
+    <h1>Version 0.10</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.10",
+    "date": "2026-11-20",
+    "summary": "Solids and spectra: constructive solid geometry, which makes lens blanks, bowls and drilled dice from spheres, boxes, cylinders, cones and meshes, and glass that splits light into colors by its Abbe number. Plus a sample clamp that takes the bright specks out of rough glass and area lights.",
+    "shots": [
+      {"src": "../images/changelog/csg-dispersion.png", "wide": true, "title": "CSG, dispersion and the clamp", "cap": "Top, the prism test without and with its Abbe number: color fringes on everything seen through the flint glass. Middle, the torture test at 0.9 and 0.10, with the new prism. Bottom, the frosted ball without and with the clamp: the white specks are gone."},
+      {"src": "images/a0.10-csg_test.png", "title": "csg_test", "cap": "A glass lens blank, a bowl blue outside and white inside, a die with drilled pips, and a hammered capsule."},
+      {"src": "images/a0.10-prism_test.png", "title": "prism_test", "cap": "A flint prism and ball (index 1.62, Abbe number 20) before white bars."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.4 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.4">every version</a></span>
+    <h1>Version 0.4</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.4.1",
+    "date": "2026-11-20",
+    "summary": "Real lenses cast blocked rays again, so lens renders have almost no grain from the lens.",
+    "shots": [
+      {"src": "../images/changelog/recast.png", "wide": true, "title": "Casting blocked rays again", "cap": "lens_test, the torture test, and a full-size crop of it. On a plain gray background the difference between neighboring pixels falls from 0.022 to 0.002."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.4",
+    "date": "2026-11-19",
+    "summary": "New shapes and a new way to share out the work: cylinders, cones and boxes; meshes with a bounding volume hierarchy; a torture test of everything through a real lens; PNG and high dynamic range output; and tasks that pull tiles of the image.",
+    "shots": [
+      {"src": "../images/changelog/exit-pupil.png", "wide": true, "title": "Exit-pupil lens sampling", "cap": "lens_test, chromatic_test, the torture test and a full-size crop: rays aimed only where the lens lets light through. lens_test is about 37% smoother and the torture test about 27%, with the same brightness."},
+      {"src": "images/a0.4-primitives.png", "title": "primitives_test", "cap": "A capped cylinder, an open tube, a cone, a textured truncated cone, a textured cube and a glass box."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

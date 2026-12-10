@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.11 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.11">every version</a></span>
+    <h1>Version 0.11</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.11.1",
+    "date": "2026-11-20",
+    "summary": "Rainbows and lean meshes: dispersion can be traced wavelength by wavelength, so glass and a chromatic lens smear colors into a continuous rainbow instead of three bars, and meshes keep their faces as indices in one geometry every thread shares, so a large model costs its memory once (Benchy at 16 threads: 4.3 GB down to 0.8 GB).",
+    "shots": [
+      {"src": "../images/changelog/spectral.png", "wide": true, "title": "RGB against spectral dispersion", "cap": "Top, the prism test at 64 rays a pixel; middle, an enlarged crop of the chromatic lens test; bottom, the torture test's prism at full size. Left, three color bars; right, four wavelengths a split weighted by the CIE curves."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.11",
+    "date": "2026-11-20",
+    "summary": "Models and prints: meshes load STL (binary, ASCII and colored) and OBJ files into the scene and its archive, with 3DBenchy as the sample; a layer-lines texture makes them look 3D-printed; the mesh tree is built by the surface area heuristic and walked nearest first; and the scene editor can edit, add, delete and import anything as JSON.",
+    "shots": [
+      {"src": "../images/changelog/models-layers.png", "wide": true, "title": "Models and layer lines", "cap": "Top, Benchy's bow plain and with 0.1 mm layer lines as both color and bump map. Bottom, the torture test before and after: a printed Benchy and an OBJ ring colored per face."},
+      {"src": "images/a0.11-benchy_test.png", "title": "benchy_test", "cap": "3DBenchy (225,706 corners) in orange PLA with layer lines."},
+      {"src": "images/a0.11-models_test.png", "title": "models_test", "cap": "Colored STL in both informal conventions, and an OBJ model."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

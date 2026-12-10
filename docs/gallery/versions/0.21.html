@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.21 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.21">every version</a></span>
+    <h1>Version 0.21</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.21.6",
+    "date": "2026-11-22",
+    "summary": "Color for the Moon: the ground of Tranquility Base takes its albedo from the LROC NAC orthoimage of the site, the sunlight's shading divided out with the DTM (the orthoimage's sun fitted at 23° in the west), the LM and its shadow painted over, mottled by noise at 2 m, 20 cm and 1.5 cm and roughened by pebbles, in Mare Tranquillitatis' warm gray. Ray gains a combine texture (multiply or add textures) and an optional Oren-Nayar term for regolith. AS11-40-5927 and its baked surroundings are rendered again on it, the sunlit ground still on the frame's brightness at f/11 and 1/250 s.",
+    "shots": [
+      {"src": "../images/changelog/as11-40-5927-albedo.png", "wide": true, "title": "AS11-40-5927 on the albedo", "cap": "NASA's frame beside Ray's. Sunlit ground within 1% of the frame's, the shadow down from 1.43 to 1.18 of it, Kapton within 3%; the ground now a little warmer than the scan."},
+      {"src": "../images/changelog/as11-40-5927-albedo-before-after.png", "wide": true, "title": "Before and after", "cap": "Ray's AS11-40-5927 in 0.21.5 and 0.21.6: the even gray ground becomes mottled, pebbled near the camera and brighter in the blast zone round the LM."},
+      {"src": "../images/changelog/lroc-albedo.png", "wide": true, "title": "From orthoimage to albedo", "cap": "The LROC orthoimage around the LM, with the shading divided out, and as the tinted texture."},
+      {"src": "../images/changelog/panorama-albedo.png", "wide": true, "title": "The surroundings baked again", "cap": "The terrain to 2.4 km from the camera station before and after, tone mapped for show."},
+      {"src": "../images/changelog/torture-regolith-mottled.png", "wide": true, "title": "The torture test's regolith", "cap": "The lump at the front right, three times full size: mottled by a combine of noise, pebbled and rough."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.21.4",
+    "date": "2026-11-22",
+    "summary": "Two add-ons: an equirectangular 360°×180° panorama camera that renders straight to HDR, and a Python tool that turns the LROC NAC elevation model of the Apollo 11 site into terrain meshes. With them, an LM-free environment of Tranquility Base baked from the AS11-40-5927 camera station; and the AS11-40-5927 recreation on the real ground: the view solved from all four footpads and the LM's shadow, the Eagle model scaled to the real LM's proportions (height ×0.948), the true f/11 at 1/250 s exposure, gold-wrapped secondary struts, crinkled silver foil and a lighter engine bell.",
+    "shots": [
+      {"src": "../images/changelog/as11-40-5927-terrain.png", "wide": true, "title": "AS11-40-5927 on the LROC terrain", "cap": "NASA's frame beside Ray's. The pads fit to 17.7 px on the 1950 px scan; ground within 1%, Kapton within 10% (still too orange), the box face deliberately 9% under because NASA's print looks dodged on the ascent stage."},
+      {"src": "../images/changelog/panorama.png", "wide": true, "title": "Panoramas", "cap": "A test panorama, and Tranquility Base out to 2.4 km baked from the camera station with no LM in it."},
+      {"src": "../images/changelog/terrain.png", "wide": true, "title": "LROC terrain", "cap": "The meshes made from the LROC NAC elevation model."},
+      {"src": "../images/changelog/lm5-eagle-proportions.png", "wide": true, "title": "Real LM proportions", "cap": "The Eagle model before and after scaling its height to the real LM's 22 ft 11 in over a 31 ft footpad span."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.21.3",
+    "date": "2026-11-22",
+    "summary": "Eagle as our own model: NASA's LM rebuilt into lm5_eagle.glb with 16 named parts, its ascent skin split into 8,922 bellied-out, riveted, individually tinted panels; saved objects, an include object, materialMap, creaseAngle and model textures sampled through their UVs; and a recreation of AS11-40-5927, tuned by measurement against NASA's frame (ground, box face and Kapton within a few percent).",
+    "shots": [
+      {"src": "../images/changelog/as11-40-5927.png", "wide": true, "title": "AS11-40-5927", "cap": "NASA's frame beside Ray's. Aldrin, the PSEP and the flag are left out. Still to fix in 0.21.4: the yaw (the far legs and the tank side), gold-wrapped struts, the silver foil, the engine bell's gray, the exposure calibration and the near-black shadows."},
+      {"src": "../images/changelog/lm5-eagle.png", "wide": true, "title": "The LM-5 Eagle model", "cap": "Far and near views of the rebuilt model."},
+      {"src": "../images/changelog/facecolors-uv.png", "wide": true, "title": "Model textures through UVs", "cap": "Per-face color against the model's own image sampled through its UVs: UNITED STATES becomes readable."},
+      {"src": "../images/changelog/lens-fans.png", "wide": true, "title": "Softer ray fans", "cap": "The lens cutaway fans at half brightness."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.21.2",
+    "date": "2026-11-21",
+    "summary": "Every lens as glass: each built-in prescription built in 3D and cut away, with ray fans traced through its real surfaces. Plus .deb, .rpm and Flatpak packages, a Linux editor launcher that names missing GTK libraries, and the MFC editor archived at the tag mfc-editor-final.",
+    "shots": [
+      {"src": "../images/changelog/lens-cutaways.png", "wide": true, "title": "Lens cutaways with ray fans", "cap": "The double Gauss and the seven Apollo lenses (the 60 mm also with its Réseau plate), cut in half, with an on-axis fan in red, green and blue light and a 0.7-field fan in orange, traced through each prescription to the film."}
+    ]
+  },
+  {
+    "v": "experiment",
+    "date": "2026-11-21, Eagle materials",
+    "summary": "NASA's LM with materials mapped part by part: amber Kapton foil with a crinkle bump and sun highlights, the MESA bay, a dark niobium-titanium engine bell, white-painted dishes, Pyromark black tank fairings, and the ascent skin as gray brushed anodized aluminum (mostly diffuse, reflection under 10%, grain from noise stretched along one axis). 512×512, 16 hemisphere rays a point.",
+    "shots": [
+      {"src": "images/exp-eagle-near.png", "title": "Near side", "cap": "From the AS11-40-5903 side."},
+      {"src": "images/exp-eagle-far.png", "title": "Far side", "cap": "The model turned 180° so the sun lights its far side."}
+    ]
+  },
+  {
+    "v": "experiment",
+    "date": "2026-11-21, foil lunar module",
+    "summary": "NASA's public-domain Lunar Module (Draco glTF, decoded by Ray) with its gold Kapton turned into true gold metal under a crinkled-foil bump map (turbulent Worley cell edges), coated-quartz windows over a dark cabin, a smooth dark-metal descent engine bell and normals recomputed with an experimental creaseAngle field, on regolith under a 15° sun, shot with AS11-40-5903's Data Camera, 60 mm Biogon, Réseau plate and Ektachrome MS. 1024×1024, adaptive sampling, 88 seconds on 16 threads.",
+    "shots": [
+      {"src": "images/exp-lm-foil.png", "wide": true, "title": "The foil Lunar Module", "cap": "Full frame. The Réseau crosses print over the scene as on the Apollo frames."},
+      {"src": "images/exp-lm-crops.png", "wide": true, "title": "Foil and engine bell, full resolution", "cap": "Left, the crinkled gold foil catching the sun on the descent stage. Right, the engine bell: smooth dark metal under the struts' shadows."}
+    ]
+  },
+  {
+    "v": "experiment",
+    "date": "2026-11-21, 2026-alpha-0.21.1 build",
+    "summary": "The torture test at 320×200 with the full-size adaptive settings (16 to 100 rays a pixel, 68.5 on average): 360 million rays, about 5,600 a pixel. On one 16-thread machine (an i7-11800H) 157 s; with 32 rayengines on a second machine (a 32-thread Ryzen 9 5950X) joining 16 on the first, 66 s, 2.4 times faster, with a byte-identical image and identical ray counts.",
+    "shots": [
+      {"src": "images/exp-heatmap.png", "wide": true, "title": "Render and rays-per-pixel heat map", "cap": "Left, the render; right, camera rays per pixel from dark blue (16, the minimum) to white (100, the maximum). The bright floor squares and the sky take the most rays because the stopping threshold is absolute; the dark squares stop early."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.21.1",
+    "date": "2026-11-21",
+    "summary": "JPEG and WebP decoders written from scratch (matching libjpeg-turbo and libwebp pixel for pixel on the test files), rays counted by kind and reported by raythrower, the chess set's own lacquer and marble textures, and the first downloadable builds for Linux, macOS and Windows.",
+    "shots": [
+      {"src": "images/a0.21.1-chess_dof.jpg", "wide": true, "title": "The chessboard with its own textures", "cap": "Poly Haven's chess set with its lacquered pieces and marble board, now decoded from its JPEG textures."},
+      {"src": "../images/changelog/chess-textures.png", "wide": true, "title": "Before and after textures", "cap": "The chessboard with flat colors and with the set's own textures."},
+      {"src": "../images/changelog/jpeg-webp.png", "wide": true, "title": "PNG, JPEG and WebP", "cap": "The same brick texture decoded from PNG, JPEG and WebP."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.21",
+    "date": "2026-11-21",
+    "summary": "Optimization: frames finish sooner by splitting the last tiles (torture test 153 s to 108 s wall on 16 threads), decoded model files are shared between threads (chessboard CPU down 21%), the scene is encoded once for every networked engine (33% faster over three engines), and lathe shadows and the root finder do less work. Every image is byte for byte the same, except that bounce light from inside an object's bounds now uses four times the rays.",
+    "shots": [
+      {"src": "../images/changelog/bounce-fallback.png", "wide": true, "title": "Bounce light from inside an object's bounds", "cap": "Before, one ray over the half-sphere; after, four. The speckles in the suit's shadows smooth out."},
+      {"src": "../images/changelog/torture-fallback.png", "wide": true, "title": "Torture test, 0.20.2 and 0.21", "cap": "The same change on the torture test, whose long boxes contain much of the scene."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

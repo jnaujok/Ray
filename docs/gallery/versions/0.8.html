@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.8 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.8">every version</a></span>
+    <h1>Version 0.8</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.8",
+    "date": "2026-11-20",
+    "summary": "Surface detail: bump and normal maps that tilt the shading normal so surfaces look dented, grooved or rough while their shapes stay smooth, and PNG image textures of every kind, read by Ray's own decoder.",
+    "shots": [
+      {"src": "../images/changelog/bump-maps.png", "wide": true, "title": "Bump and normal maps", "cap": "Above, the new bump test without and with its bump maps: a hammered copper ball, an orange with its peel, a box embossed with bricks, and the floor's grain. Below, the torture test: the gold tube is hammered and the box behind the teapot is bricks, a PNG texture with a PNG normal map."},
+      {"src": "images/a0.8-bump_test.png", "title": "bump_test", "cap": "Height maps from solid noise and from a 16-bit PNG, and a tangent-space normal map."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

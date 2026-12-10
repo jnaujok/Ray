@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.3 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.3">every version</a></span>
+    <h1>Version 0.3</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.3",
+    "date": "2026-11-19",
+    "summary": "The ray tracing resumed: a corrected camera, anti-aliasing, color models, real lenses with chromatic aberration, meshes and the Utah teapot, textures, corrected materials, and scenes saved as JSON inside resource archives.",
+    "shots": [
+      {"src": "../images/changelog/camera-fix.png", "title": "The camera fix", "cap": "Before: axis_test's spheres sheared into ellipses, xxx mirrored, reflect_me smeared. After: round spheres, the right way round."},
+      {"src": "../images/changelog/material-fixes.png", "title": "Material fixes", "cap": "Before: the 1997 refraction and no specular highlight on the teapot. After: Snell's law, glass at index 1.5, and the highlight."},
+      {"src": "../images/lens.png", "title": "Real lenses", "cap": "scan_test through a pinhole, and through a double Gauss 50 mm at f/2 focused on the glass sphere."},
+      {"src": "../images/textures.png", "title": "Textures", "cap": "A checkered floor, an image on a wall and a sphere, and a solid checker sphere."},
+      {"src": "../images/teapot_textured.png", "title": "The Utah teapot", "cap": "Spherically UV-mapped with an image texture."},
+      {"src": "../images/gallery.png", "wide": true, "title": "The sample scenes", "cap": "Anti-aliased renders of six sample scenes, the Utah teapot among them, after the camera and material fixes."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

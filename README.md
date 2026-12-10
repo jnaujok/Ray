@@ -62,8 +62,9 @@ The ray tracing itself is the 1997 code.
 </div>
 
 **[Release gallery](docs/gallery/README.md):** every release's pictures, from the 1997 code to
-today, with the torture test version by version ([interactive version](docs/gallery/index.html),
-with a slider comparing any two versions).
+today, with the torture test version by version and a page for each version
+([interactive version](docs/gallery/index.html), with a slider comparing any two versions of the
+torture test and a menu that loads one version's releases, opening on the newest).
 
 ## Showcase
 
@@ -1143,8 +1144,8 @@ a multithreaded `rayengine` (one engine using every core, all its threads sharin
 scene, as `raythrower`'s threads now do), and 0.29.11.1 what an object found kept on the ray itself
 rather than for each thread, and 0.29.11.2 those records in a singly linked stack whose records come from each
 thread's fixed-size block heap, so a ray carries only a head pointer, and 0.29.12 a parallel scene build (meshes
-read and their trees built on every core, so the Maroon Bells loads twice as fast). Next, 0.29.13 a gallery page
-for each version, then
+read and their trees built on every core, so the Maroon Bells loads twice as fast), and 0.29.13 a release gallery
+page for each version. Next,
 0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 

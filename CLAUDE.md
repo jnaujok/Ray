@@ -97,14 +97,19 @@ ctest --preset full             # every test
   --update --release <version>`.
 - **Every release updates the release gallery** in `docs/gallery/`: add the release's full-size
   torture test (as `docs/gallery/images/a<version>-torture.jpg`, since `docs/images/torture_test.png`
-  is replaced each release) to the `TORTURE` list in `docs/gallery/index.html`, a `RELEASES` entry
-  with the release's summary and changelog before and after images (point at `../images/...` for
-  files that stay on `main`; copy into `docs/gallery/images/` anything a later release will replace),
-  move the release out of `PLANNED`, then run `tools/make_gallery_md.py` to regenerate
-  `docs/gallery/README.md`. A copy is also published as the claude.ai artifact
-  https://claude.ai/artifact/XScoVjKwNUscrc3fhGN35Z.
+  is replaced each release) to the `TORTURE` list in `docs/gallery/index.html`, and the release's
+  entry, newest first, to its version's page, `docs/gallery/versions/<major.minor>.html` (the JSON
+  in its `releases-data` script: the summary and changelog before and after images, with paths
+  relative to `docs/gallery/`; point at `../images/...` for files that stay on `main`; copy into
+  `docs/gallery/images/` anything a later release will replace). Touch only that page: the main
+  page loads it when its version menu picks it. Update its line in `VERSIONS` in `index.html` (the
+  count and dates); a new minor version copies a version page for its own and adds its line at the
+  top of `VERSIONS`. Move the release out of `PLANNED`, then run `tools/make_gallery_md.py` to
+  regenerate `docs/gallery/README.md` and the version's `versions/<version>.md`. A copy is also
+  published as the claude.ai artifact https://claude.ai/artifact/XScoVjKwNUscrc3fhGN35Z, split the
+  same way (its own `index.html`, `gallery.js` and `versions/` pages, images under `img/`).
   After each build or release, also publish the gallery to https://naujok.com/jeff/ray/ with
-  `tools/publish_gallery_web.sh`: it copies `docs/gallery/index.html`, the brag gallery
+  `tools/publish_gallery_web.sh`: it copies `docs/gallery/index.html`, its version pages and script, the brag gallery
   `docs/gallery/brag.html` (at https://naujok.com/jeff/ray/brag/; add new showpiece renders to it)
   and every image they use onto
   the web volume of the `naujok-web` deployment on the Kubernetes cluster (Eratosthenes, cluster01,

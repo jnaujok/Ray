@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.22 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.22">every version</a></span>
+    <h1>Version 0.22</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.22.1",
+    "date": "2026-11-30",
+    "summary": "The torture test tuned after 0.22: its haze no longer scatters light, which took a fifth of its rays; its mirror frame is pale pine, so the neon wave's light shows on it; and the wave is twice as bright, with no red in its color, so its core stays cyan instead of clipping to white. Every other render is byte for byte the same.",
+    "shots": [
+      {"src": "../images/changelog/torture-0.22.1-full.png", "wide": true, "title": "The full-size torture test, 0.22 and 0.22.1", "cap": "The top of the full-size image: the halos round the lights are gone, the frame is pine, and the cyan wave lights it. 31,127 CPU seconds on a busy 16-core machine."},
+      {"src": "../images/changelog/torture-no-scatter.png", "wide": true, "title": "No scattering in the haze", "cap": "The reference render at 0.22 and without the haze's scattering: the speckle round the lights and over the mirror is gone, 14% faster."},
+      {"src": "../images/changelog/torture-neon-pine.png", "wide": true, "title": "Pine frame, brighter neon", "cap": "The walnut frame and the wave at intensity 4, against pine and intensity 8: the wave's light washes the pale wood."},
+      {"src": "../images/changelog/torture-neon-cyan.png", "wide": true, "title": "A cyan core", "cap": "The neon's red at 0.2 and at 0: its core goes from white to cyan."}
+    ]
+  },
+  {
+    "v": "2026-alpha-0.22",
+    "date": "2026-11-30",
+    "summary": "Things glow. A glow material lets any object give off light of its own and, with samples, light the scene as a light of its own shape, its shadow rays aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces by multiple importance sampling), with soft shadows and the falloff of a real lamp. Neon tubes are a new object, a glowing sweep that lights the scene as a line of light. Haze scatters the light of lamps and glowing things into halos and beams (single scattering, Henyey-Greenstein, equiangular sampling), and the camera can bloom, spreading the brightest light into a soft glow on the film.",
+    "shots": [
+      {"src": "../images/changelog/glow-halos-bloom.png", "wide": true, "title": "A neon street at night", "cap": "The new glow test: neon, glowing letters and a lamp's ball light a wet street. Left the glow alone, right with the mist's halos and bloom."},
+      {"src": "../images/changelog/glow-torture-test.png", "wide": true, "title": "The torture test's reference render", "cap": "Before and after at twice its size: the neon wave above the RAY letters and the lantern on the checker column."},
+      {"src": "../images/changelog/glow-torture-full.png", "wide": true, "title": "The full-size torture test", "cap": "The top of the full-size image before and after: the neon wave over the mirror frame and the glowing lantern on the column."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.15 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.15">every version</a></span>
+    <h1>Version 0.15</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.15",
+    "date": "2026-11-21",
+    "summary": "Textures everywhere: every number and color of a material, a bump map's depth and strength, and a light's tint and intensity can be a texture read where it shades, so glass can be frosted in places, a mirror polished in patches and sunlight broken by cloud shadows; and glass whose absorption is a texture adds it up along the path inside, coloring it from within.",
+    "shots": [
+      {"src": "../images/changelog/maps-volumes.png", "wide": true, "title": "Maps and volumes", "cap": "Top, the maps test with constants and with texture-driven roughness, transparency, index and a light tinted by a 3D texture at the lit point. Middle, the volume test: glass absorbing evenly, then by a solid texture marched along the path inside. Bottom, the torture test at 0.14 and 0.15."},
+      {"src": "images/a0.15-maps_test.png", "title": "maps_test", "cap": "Roughness, transparency and index of refraction driven by textures, and a light colored by a 3D texture."},
+      {"src": "images/a0.15-volume_test.png", "title": "volume_test", "cap": "Art glass, smoky quartz, amber and veins floating in a clear block."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
