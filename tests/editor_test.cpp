@@ -384,6 +384,108 @@ static void TestPicking( void )
     CHECK( PickObject( oDoc.Scene(), oView, 100, 1, 200, 150 ) == -1 );      // the sky, at the top
 }
 
+    // The middle of an object's bounds (FALSE if it has none).
+static bool MiddleOf( CScene &oScene, int nObject, SVec3 &oMiddle )
+{
+    CVector oMinimum, oMaximum;
+
+    if ( ! oScene.GetObjectAt( nObject )->GetBounds( oMinimum, oMaximum ) )
+        return false;
+    oMiddle = SVec3( ( oMinimum.GetX() + oMaximum.GetX() ) * 0.5, ( oMinimum.GetY() + oMaximum.GetY() ) * 0.5,
+                     ( oMinimum.GetZ() + oMaximum.GetZ() ) * 0.5 );
+    return true;
+}
+
+static void TestMoving( const std::string &strScenes )
+{
+    CEditorDocument oDoc;
+    CViewCamera     oView;
+    std::string     strError, strPart;
+    SVec3           oPoint, oBefore, oAfter;
+    const SVec3     oBy( 1.25, 0.5, -2.0 );
+
+        // A click on the ball finds where on it the ray meets it: its front.
+    oView.Set( SVec3( 0, 1, -8 ), SVec3( 0, 1, 0 ), SVec3( 0, 1, 0 ), 30.0 );
+    CHECK( PickObject( oDoc.Scene(), oView, 100, 75, 200, 150, oPoint ) == 1 );
+    CHECK( std::fabs( oPoint.z + 1.0 ) < 0.02 && std::fabs( oPoint.y - 1.0 ) < 0.02 );
+
+        // Dragging over the floor stays level with where it started; dragging
+        // upright moves only up and down.
+    oView.Set( SVec3( 0, 6, -10 ), SVec3( 0, 0, 0 ), SVec3( 0, 1, 0 ), 30.0 );
+    CHECK( DragPoint( oView, 120, 80, 200, 150, SVec3( 0, 1, 0 ), false, 1000.0, oPoint ) );
+    CHECK( std::fabs( oPoint.y - 1.0 ) < 1e-9 && oPoint.x > 0.0 );
+    CHECK( DragPoint( oView, 120, 40, 200, 150, SVec3( 0, 1, 0 ), true, 1000.0, oPoint ) );
+    CHECK( oPoint.x == 0.0 && oPoint.z == 0.0 && oPoint.y > 1.0 );
+        // A ray that runs off over the horizon doesn't drag the object to it.
+    oView.Set( SVec3( 0, 1, -10 ), SVec3( 0, 1, 0 ), SVec3( 0, 1, 0 ), 30.0 );
+    CHECK( ! DragPoint( oView, 100, 74, 200, 150, SVec3( 0, 0, 0 ), false, 50.0, oPoint ) );
+
+        // The ball moves by just that much, as one change that undo takes back.
+    std::string strBall = oDoc.PartJson( "objects/1" );
+
+    CHECK( MiddleOf( oDoc.Scene(), 1, oBefore ) );
+    CHECK( oDoc.Move( "objects/1", oBy, strError ) );
+    CHECK( MiddleOf( oDoc.Scene(), 1, oAfter ) );
+    CHECK( ( oAfter - oBefore - oBy ).Length() < 1e-9 );
+    CHECK( oDoc.Undo() && oDoc.PartJson( "objects/1" ) == strBall );
+
+        // Every kind of object the editor adds moves, whatever places it.
+    for ( const std::string &strType : CEditorDocument::ObjectTypes() )
+    {
+        std::string strList, strText = CEditorDocument::NewPartJson( strType, strList );
+
+        CHECK( oDoc.Add( strList, strText, strPart, strError ) );
+
+        int  nObject = oDoc.Scene().GetObjectCount() - 1;
+        bool bBounded = MiddleOf( oDoc.Scene(), nObject, oBefore );
+
+        CHECK( oDoc.Move( strPart, oBy, strError ) );
+        if ( ! strError.empty() )
+            printf( "  move %s: %s\n", strType.c_str(), strError.c_str() );
+        if ( bBounded )
+        {
+            CHECK( MiddleOf( oDoc.Scene(), nObject, oAfter ) );
+            if ( ( oAfter - oBefore - oBy ).Length() > 1e-6 )
+                printf( "  %s moved by %g, %g, %g\n", strType.c_str(), oAfter.x - oBefore.x, oAfter.y - oBefore.y, oAfter.z - oBefore.z );
+            CHECK( ( oAfter - oBefore - oBy ).Length() < 1e-6 );
+        }
+    }
+
+        // Text in a font file, moved by its position.
+    CHECK( oDoc.Add( "objects", CEditorDocument::NewTextJson( strScenes + "/fonts/Lato-Bold.ttf", "A \"quoted\" word" ), strPart, strError ) );
+    if ( ! strError.empty() )
+        printf( "  text: %s\n", strError.c_str() );
+    CHECK( MiddleOf( oDoc.Scene(), oDoc.Scene().GetObjectCount() - 1, oBefore ) );
+    CHECK( oDoc.Move( strPart, oBy, strError ) );
+    CHECK( MiddleOf( oDoc.Scene(), oDoc.Scene().GetObjectCount() - 1, oAfter ) );
+    CHECK( ( oAfter - oBefore - oBy ).Length() < 1e-6 );
+    CHECK( ! oDoc.Add( "objects", CEditorDocument::NewTextJson( strScenes + "/fonts/no_such_font.ttf" ), strPart, strError ) );
+
+        // A model mesh moves by its translation, an include by its position.
+    CHECK( oDoc.ImportModel( strScenes + "/models/ring.obj", strPart, strError ) );
+    CHECK( MiddleOf( oDoc.Scene(), oDoc.Scene().GetObjectCount() - 1, oBefore ) );
+    CHECK( oDoc.Move( strPart, oBy, strError ) );
+    CHECK( MiddleOf( oDoc.Scene(), oDoc.Scene().GetObjectCount() - 1, oAfter ) );
+    CHECK( ( oAfter - oBefore - oBy ).Length() < 1e-6 );
+
+        // Lights move by their position; a sun has none.
+    std::string strLight = oDoc.PartJson( "lights/0" );
+
+    CHECK( oDoc.Move( "lights/0", oBy, strError ) );
+    CHECK( oDoc.PartJson( "lights/0" ).find( "[-4.75, 10.5, -10" ) != std::string::npos );     // from [-6, 10, -8]
+    CHECK( oDoc.Undo() && oDoc.PartJson( "lights/0" ) == strLight );
+
+    std::string strList;
+
+    CHECK( oDoc.Add( "lights", CEditorDocument::NewPartJson( "directional", strList ), strPart, strError ) );
+
+    unsigned nRevision = oDoc.Revision();
+
+    CHECK( ! oDoc.Move( strPart, oBy, strError ) && ! strError.empty() );
+    CHECK( ! oDoc.Move( "camera", oBy, strError ) );
+    CHECK( oDoc.Revision() == nRevision );
+}
+
 static void TestRender( void )
 {
     CEditorDocument         oDoc;
@@ -461,6 +563,7 @@ int main( int argc, char *argv[] )
     TestTessellation();
     TestCamera();
     TestPicking();
+    TestMoving( strScenes );
     TestFiles( strScenes, strScratch );
     TestRender();
 

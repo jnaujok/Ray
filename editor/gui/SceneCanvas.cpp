@@ -33,7 +33,7 @@ namespace
 CSceneCanvas::CSceneCanvas( wxWindow *pParent )
     : wxGLCanvas( pParent, wxID_ANY, CANVAS_ATTRIBUTES, wxDefaultPosition, wxSize( 640, 480 ), wxFULL_REPAINT_ON_RESIZE ),
       m_bListsDirty( true ), m_bWireframe( false ), m_bSceneCamera( false ), m_nSelected( -1 ), m_nSelectedLight( -1 ),
-      m_bDragging( false ), m_bMoved( false ), m_oTimer( this ), m_nShownVersion( 0 ), m_bShowRender( false ),
+      m_bDragging( false ), m_bMoved( false ), m_bMovingObject( false ), m_bMoveVertical( false ), m_oTimer( this ), m_nShownVersion( 0 ), m_bShowRender( false ),
       m_nTexture( 0 ), m_nTextureWidth( 0 ), m_nTextureHeight( 0 ), m_pScene( NULL )
 {
     m_anBackground[ 0 ] = 0.55f;
@@ -234,8 +234,22 @@ void CSceneCanvas::DrawMeshes( bool bTranslucent )
         float nAlpha = oMesh.bGhost ? (std::min)( 0.3f, oMesh.anColor[ 3 ] ) : oMesh.anColor[ 3 ];
 
         glColor4f( oMesh.anColor[ 0 ], oMesh.anColor[ 1 ], oMesh.anColor[ 2 ], nAlpha );
-        glCallList( m_anLists[ i ] );
+        CallList( i );
     }
+}
+
+void CSceneCanvas::CallList( size_t nMesh )
+{
+    bool bDragged = m_bMovingObject && m_nSelected >= 0 && m_oDrawing.aoMeshes[ nMesh ].nObject == m_nSelected;
+
+    if ( bDragged )
+    {
+        glPushMatrix();
+        glTranslated( m_oMoveOffset.x, m_oMoveOffset.y, m_oMoveOffset.z );
+    }
+    glCallList( m_anLists[ nMesh ] );
+    if ( bDragged )
+        glPopMatrix();
 }
 
 void CSceneCanvas::OnPaint( wxPaintEvent & )
@@ -352,7 +366,7 @@ void CSceneCanvas::OnPaint( wxPaintEvent & )
     for ( size_t i = 0; i < m_anLists.size(); i++ )
     {
         if ( m_oDrawing.aoMeshes[ i ].nObject == m_nSelected && m_nSelected >= 0 && ! m_oDrawing.aoMeshes[ i ].bPlane )
-            glCallList( m_anLists[ i ] );
+            CallList( i );
     }
     glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
 
@@ -445,15 +459,50 @@ void CSceneCanvas::OnMouse( wxMouseEvent &oEvent )
         m_oDragStart = m_oLast = oPoint;
         m_bDragging = true;
         m_bMoved = false;
+        m_bMovingObject = false;
         SetFocus();
         if ( ! HasCapture() )
             CaptureMouse();
+
+            // A left press on the selected object grabs it.
+        if ( oEvent.LeftDown() && ! oEvent.ShiftDown() && m_pScene && m_nSelected >= 0 && m_fnMoved )
+        {
+            wxSize           oClient = GetClientSize();
+            RayEditor::SVec3 oHit;
+
+            if ( RayEditor::PickObject( *m_pScene, m_oView, oPoint.x, oPoint.y, oClient.x, oClient.y, oHit ) == m_nSelected )
+            {
+                m_bMovingObject = true;
+                m_bMoveVertical = oEvent.ControlDown();
+                m_oMoveOffset = RayEditor::SVec3();
+                m_oModeAnchor = oHit;
+                m_oModeBase = RayEditor::SVec3();
+                m_oModeGrab = oHit;
+            }
+        }
         return;
     }
     if ( oEvent.ButtonUp() )
     {
         if ( HasCapture() )
             ReleaseMouse();
+        if ( m_bMovingObject )
+        {
+            RayEditor::SVec3 oBy = m_oMoveOffset;
+            int              nObject = m_nSelected;
+
+                // The view keeps showing it where it was dropped until the
+                // window rebuilds the scene with it there.
+            m_bMovingObject = false;
+            m_oMoveOffset = RayEditor::SVec3();
+            if ( m_bMoved && oBy.Length() > 0.0 )
+            {
+                m_bDragging = false;
+                m_fnMoved( nObject, oBy );
+                Refresh();
+                return;
+            }
+        }
         if ( m_bDragging && ! m_bMoved && oEvent.GetButton() == wxMOUSE_BTN_LEFT && m_pScene )
         {
                 // A click: what's under it?
@@ -481,6 +530,13 @@ void CSceneCanvas::OnMouse( wxMouseEvent &oEvent )
                 m_fnLeftSceneCamera();
         }
 
+        if ( m_bMovingObject )
+        {
+            DragObject( oPoint, oEvent.ControlDown() );
+            m_oLast = oPoint;
+            return;
+        }
+
         wxSize oClient = GetClientSize();
 
         if ( oEvent.LeftIsDown() && ! oEvent.ShiftDown() )
@@ -490,6 +546,36 @@ void CSceneCanvas::OnMouse( wxMouseEvent &oEvent )
         m_oLast = oPoint;
         ViewChanged();
     }
+}
+
+void CSceneCanvas::DragObject( const wxPoint &oPoint, bool bVertical )
+{
+    wxSize           oClient = GetClientSize();
+    double           nSize = (std::max)( 1.0, ( m_oDrawing.oMaximum - m_oDrawing.oMinimum ).Length() );
+    double           nReach = ( m_oView.GetEye() - m_oModeAnchor ).Length() + nSize * 10.0;
+    RayEditor::SVec3 oOn;
+
+    if ( bVertical != m_bMoveVertical )
+    {
+            // Ctrl pressed or let go: carry on from where the object is now,
+            // in the other plane.
+        RayEditor::SVec3 oAnchor = m_oModeAnchor + ( m_oMoveOffset - m_oModeBase );
+
+        if ( ! RayEditor::DragPoint( m_oView, oPoint.x, oPoint.y, oClient.x, oClient.y, oAnchor, bVertical, nReach, oOn ) )
+            return;
+        m_bMoveVertical = bVertical;
+        m_oModeAnchor = oAnchor;
+        m_oModeBase = m_oMoveOffset;
+        m_oModeGrab = oOn;
+        return;
+    }
+    if ( ! RayEditor::DragPoint( m_oView, oPoint.x, oPoint.y, oClient.x, oClient.y, m_oModeAnchor, m_bMoveVertical, nReach, oOn ) )
+        return;
+    m_oMoveOffset = m_oModeBase + ( oOn - m_oModeGrab );
+    if ( m_fnStatus )
+        m_fnStatus( wxString::Format( "Moving by %.3f, %.3f, %.3f%s", m_oMoveOffset.x, m_oMoveOffset.y, m_oMoveOffset.z,
+                                      m_bMoveVertical ? " (up and down)" : "" ) );
+    ViewChanged();
 }
 
 bool CSceneCanvas::StartRender( wxString &strError )

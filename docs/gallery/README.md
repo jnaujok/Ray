@@ -46,6 +46,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
 | [alpha 0.29](versions/0.29.md) | 17 | 2026-12-06 to 2026-12-10 |
 | [alpha 0.28](versions/0.28.md) | 2 | 2026-12-06 |
@@ -80,7 +81,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
 | alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |

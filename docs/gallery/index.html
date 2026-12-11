@@ -79,6 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
+  { v: "0.31", releases: 1, from: "2026-12-11", to: "2026-12-11" },
   { v: "0.30", releases: 1, from: "2026-12-10", to: "2026-12-10" },
   { v: "0.29", releases: 17, from: "2026-12-06", to: "2026-12-10" },
   { v: "0.28", releases: 2, from: "2026-12-06", to: "2026-12-06" },
@@ -146,7 +147,6 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
   { v: "0.33", what: "Real caustics by photon mapping, and subsurface scattering", state: "Planned" },
   { v: "0.33.1", what: "The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box", state: "Planned" },

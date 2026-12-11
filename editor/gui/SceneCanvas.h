@@ -6,7 +6,8 @@
 *   overlay to turn on, icons for the lights and the camera, and the     *
 *   selected object outlined. The mouse orbits (left), pans (right or    *
 *   middle) and zooms (wheel); a click picks the object under it with    *
-*   the tracer's own hit test. It also shows the Render button's image   *
+*   the tracer's own hit test, and dragging the selected object moves it *
+*   over the floor (or up and down with Ctrl). It also shows the Render button's image   *
 *   over the view as it comes in.                                        *
 *                                                                        *
 *   It uses OpenGL 1.x fixed-function calls only (display lists, GL      *
@@ -52,6 +53,15 @@ class CSceneCanvas : public wxGLCanvas
         wxPoint                         m_oLast;
         bool                            m_bDragging;
         bool                            m_bMoved;
+            // Dragging the selected object: where it was grabbed, how far it
+            // has gone, and where the current way of dragging (level, or
+            // upright with Ctrl) began.
+        bool                            m_bMovingObject;
+        bool                            m_bMoveVertical;
+        RayEditor::SVec3                m_oMoveOffset;
+        RayEditor::SVec3                m_oModeAnchor;
+        RayEditor::SVec3                m_oModeBase;
+        RayEditor::SVec3                m_oModeGrab;
 
             // The render shown over the view.
         RayEditor::CRenderJob           m_oJob;
@@ -71,6 +81,10 @@ class CSceneCanvas : public wxGLCanvas
         void            OnTimer( wxTimerEvent &oEvent );
         void            BuildLists( void );
         void            DrawMeshes( bool bTranslucent );
+            /// Draws a mesh's display list, where a drag has taken it.
+        void            CallList( size_t nMesh );
+            /// Follows the mouse while dragging the selected object.
+        void            DragObject( const wxPoint &oPoint, bool bVertical );
         void            DrawRender( void );
         void            ViewChanged( void );
         wxSize          PixelSize( void ) const;
@@ -81,6 +95,9 @@ class CSceneCanvas : public wxGLCanvas
 
             /// Called when a click picks an object (its number, or -1).
         std::function<void( int )>          m_fnPicked;
+            /// Called when the selected object has been dragged somewhere
+            /// else: its number and how far it went.
+        std::function<void( int, const RayEditor::SVec3 & )> m_fnMoved;
             /// Called when the view moves on its own (dragging out of the
             /// scene camera's view, for the window to uncheck it).
         std::function<void( void )>         m_fnLeftSceneCamera;

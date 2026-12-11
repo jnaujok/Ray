@@ -263,6 +263,13 @@ namespace RayEditor
 
     int PickObject( CScene &oScene, const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight )
     {
+        SVec3 oPoint;
+
+        return PickObject( oScene, oView, nX, nY, nWidth, nHeight, oPoint );
+    }
+
+    int PickObject( CScene &oScene, const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight, SVec3 &oPoint )
+    {
         SVec3       oOrigin, oDirection;
         CRay        oRay;
         CVector     oIntersect;
@@ -277,6 +284,48 @@ namespace RayEditor
 
         CObjects   *pHit = oScene.ClosestHit( oRay, oIntersect, NULL );
 
-        return pHit ? oScene.IndexOfObject( pHit ) : -1;
+        if ( pHit == NULL )
+            return -1;
+        oPoint = SVec3( oIntersect.GetX(), oIntersect.GetY(), oIntersect.GetZ() );
+        return oScene.IndexOfObject( pHit );
+    }
+
+    bool DragPoint( const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight, const SVec3 &oAnchor,
+                    bool bVertical, double nMaximum, SVec3 &oPoint )
+    {
+        SVec3 oOrigin, oDirection, oNormal;
+
+        oView.PixelRay( nX, nY, nWidth, nHeight, oOrigin, oDirection );
+        oDirection = oDirection.Normalized();
+        if ( bVertical )
+        {
+                // Upright, facing the eye: its normal is the view's
+                // direction laid level.
+            SVec3 oForward, oRight, oTop;
+
+            oView.Basis( oForward, oRight, oTop );
+            oNormal = SVec3( oForward.x, 0.0, oForward.z );
+            if ( oNormal.Length() < 1e-6 )
+                oNormal = SVec3( oTop.x, 0.0, oTop.z );     // looking straight down or up
+            oNormal = oNormal.Normalized();
+        }
+        else
+            oNormal = SVec3( 0.0, 1.0, 0.0 );
+
+        double nAcross = oDirection.Dot( oNormal );
+
+            // Nearly along the plane: a tiny move of the mouse would throw
+            // the object far away.
+        if ( std::fabs( nAcross ) < 0.02 )
+            return false;
+
+        double nT = ( oAnchor - oOrigin ).Dot( oNormal ) / nAcross;
+
+        if ( nT <= 0.0 || nT > nMaximum )
+            return false;
+        oPoint = oOrigin + oDirection * nT;
+        if ( bVertical )
+            oPoint = SVec3( oAnchor.x, oPoint.y, oAnchor.z );
+        return true;
     }
 }

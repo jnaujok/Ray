@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.31 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.31">every version</a></span>
+    <h1>Version 0.31</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.31",
+    "date": "2026-12-11",
+    "summary": "The editor's Not yet list, two items shorter. In ray-editor's view, dragging the selected object moves it, over the floor and level with where it was grabbed so it stays under the mouse, or straight up and down with Ctrl, as one change for undo, through whatever places it (a center, a position, corners, a path, a mesh's vertices, a csg's parts). The Add Object menu adds a csg, a mesh and text in a TrueType font of your choosing instead of leaving them to be typed as JSON. Nothing in the renderer changes, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every reference render and the torture test are byte for byte as in 0.30."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

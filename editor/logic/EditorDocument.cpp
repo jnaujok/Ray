@@ -3,6 +3,9 @@
 
 #include "SceneJson.h"
 
+#include "JSON/ArrayNode.h"
+#include "JSON/ObjectNode.h"
+
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
@@ -42,6 +45,144 @@ namespace RayEditor
         const char     *MATERIALS =
             "\"color\": [0.5, 0.5, 0.5], \"materials\": [ { \"type\": \"ambient\", \"influence\": 1.0, \"color\": [0.08, 0.08, 0.08] }, "
             "{ \"type\": \"diffuse\", \"influence\": 0.85, \"color\": [0.8, 0.8, 0.8], \"diffuseCast\": false } ] }";
+
+            // A point, [x, y, z] (more numbers after are left alone).
+        bool ReadPoint( const IASLib::CJsonNode *pNode, std::vector<double> &anPoint )
+        {
+            anPoint.clear();
+            if ( pNode == NULL || ! pNode->isArray() || pNode->size() < 3 )
+                return false;
+            for ( int i = 0; i < pNode->size(); i++ )
+            {
+                const IASLib::CJsonNode *pNumber = pNode->get( i );
+
+                if ( pNumber == NULL || ! pNumber->isNumber() )
+                    return false;
+                anPoint.push_back( pNumber->asDouble() );
+            }
+            return true;
+        }
+
+        void AddPoint( IASLib::CArrayNode &oArray, const std::vector<double> &anPoint, const SVec3 &oBy )
+        {
+            for ( size_t i = 0; i < anPoint.size(); i++ )
+                oArray.add( anPoint[ i ] + ( ( i == 0 ) ? oBy.x : ( i == 1 ) ? oBy.y : ( i == 2 ) ? oBy.z : 0.0 ) );
+        }
+
+            // Moves the point a field holds. Where the field is left out it
+            // is the origin if bCreate, else it is required.
+        bool MovePoint( IASLib::CObjectNode &oNode, const char *strKey, const SVec3 &oBy, bool bCreate, std::string &strError )
+        {
+            std::vector<double> anPoint;
+            const IASLib::CJsonNode *pField = oNode.get( strKey );
+
+            if ( pField == NULL && bCreate )
+                anPoint = { 0.0, 0.0, 0.0 };
+            else if ( ! ReadPoint( pField, anPoint ) )
+            {
+                strError = std::string( "its \"" ) + strKey + "\" isn't a point";
+                return false;
+            }
+            AddPoint( *oNode.putArray( strKey ), anPoint, oBy );
+            return true;
+        }
+
+            // Moves every point of a list of points.
+        bool MovePoints( IASLib::CObjectNode &oNode, const char *strKey, const SVec3 &oBy, std::string &strError )
+        {
+            const IASLib::CJsonNode           *pField = oNode.get( strKey );
+            std::vector< std::vector<double> > aanPoints;
+
+            if ( pField == NULL || ! pField->isArray() )
+            {
+                strError = std::string( "its \"" ) + strKey + "\" isn't a list of points";
+                return false;
+            }
+            aanPoints.resize( pField->size() );
+            for ( int i = 0; i < pField->size(); i++ )
+            {
+                if ( ! ReadPoint( pField->get( i ), aanPoints[ i ] ) )
+                {
+                    strError = std::string( "its \"" ) + strKey + "\" isn't a list of points";
+                    return false;
+                }
+            }
+
+            IASLib::CArrayNode *pPoints = oNode.putArray( strKey );
+
+            for ( const std::vector<double> &anPoint : aanPoints )
+            {
+                IASLib::CArrayNode *pPoint = new IASLib::CArrayNode;
+
+                AddPoint( *pPoint, anPoint, oBy );
+                pPoints->add( pPoint );
+            }
+            return true;
+        }
+
+            // Moves an object (its JSON) by oBy: whatever field places it,
+            // by its type.
+        bool MoveObject( IASLib::CObjectNode &oNode, const SVec3 &oBy, std::string &strError )
+        {
+            static const char *const astrCentered[] = { "sphere", "box", "torus", "disc", "annulus", "paraboloid", "hyperboloid",
+                                                        "superquadric", "roundedBox", "lathe", "blob", "bezier", "bspline",
+                                                        "implicit", "fractal", NULL };
+            static const char *const astrPositioned[] = { "plane", "instance", "include", "text", "extrusion", "cloth",
+                                                          "lensElements", NULL };
+            const IASLib::CJsonNode *pType = oNode.get( "type" );
+            std::string              strType = ( pType && pType->isTextual() ) ? pType->textString() : std::string();
+
+            for ( int i = 0; astrCentered[ i ]; i++ )
+            {
+                if ( strType == astrCentered[ i ] )
+                    return MovePoint( oNode, "center", oBy, true, strError );
+            }
+            for ( int i = 0; astrPositioned[ i ]; i++ )
+            {
+                if ( strType == astrPositioned[ i ] )
+                    return MovePoint( oNode, "position", oBy, true, strError );
+            }
+            if ( strType == "cylinder" || strType == "cone" )
+                return MovePoint( oNode, "base", oBy, false, strError ) && MovePoint( oNode, "top", oBy, false, strError );
+            if ( strType == "triangle" )
+                return MovePoints( oNode, "corners", oBy, strError );
+            if ( strType == "sweep" || strType == "neon" )
+                return MovePoints( oNode, "path", oBy, strError );
+            if ( strType == "mesh" )
+            {
+                    // Its own points, or a model file placed by "translation".
+                if ( oNode.get( "vertices" ) )
+                    return MovePoints( oNode, "vertices", oBy, strError );
+                return MovePoint( oNode, "translation", oBy, true, strError );
+            }
+            if ( strType == "csg" || strType == "moving" || strType == "animated" )
+            {
+                    // Its parts, and the point it turns about if it names one.
+                IASLib::CJsonNode *pObjects = oNode.get( "objects" );
+
+                if ( pObjects == NULL || ! pObjects->isArray() )
+                {
+                    strError = "it has no objects";
+                    return false;
+                }
+                for ( int i = 0; i < pObjects->size(); i++ )
+                {
+                    IASLib::CObjectNode *pPart = dynamic_cast<IASLib::CObjectNode *>( pObjects->get( i ) );
+
+                    if ( pPart == NULL || ! MoveObject( *pPart, oBy, strError ) )
+                    {
+                        if ( strError.empty() )
+                            strError = "one of its objects isn't an object";
+                        return false;
+                    }
+                }
+                if ( oNode.get( "pivot" ) )
+                    return MovePoint( oNode, "pivot", oBy, false, strError );
+                return true;
+            }
+            strError = "a \"" + strType + "\" can't be moved this way yet: change where it is in its properties";
+            return false;
+        }
 
         std::string Capitalized( const std::string &strText )
         {
@@ -375,10 +516,67 @@ namespace RayEditor
         return true;
     }
 
+    bool CEditorDocument::Move( const std::string &strPart, const SVec3 &oBy, std::string &strError )
+    {
+        std::string                         strText = PartJson( strPart );
+        std::unique_ptr<IASLib::CJsonNode>  pNode( strText.empty() ? NULL : RayJson::Parse( strText ) );
+        IASLib::CObjectNode                *pObject = dynamic_cast<IASLib::CObjectNode *>( pNode.get() );
+
+        strError.clear();
+        if ( pObject == NULL )
+        {
+            strError = "there is nothing to move";
+            return false;
+        }
+        if ( strPart.compare( 0, 7, "lights/" ) == 0 )
+        {
+            const IASLib::CJsonNode *pType = pObject->get( "type" );
+
+            if ( pType && pType->isTextual() && pType->textString() == "directional" )
+            {
+                strError = "a directional light has no place, only a direction";
+                return false;
+            }
+            if ( ! MovePoint( *pObject, "position", oBy, false, strError ) )
+                return false;
+        }
+        else if ( strPart.compare( 0, 8, "objects/" ) == 0 )
+        {
+            if ( ! MoveObject( *pObject, oBy, strError ) )
+                return false;
+        }
+        else
+        {
+            strError = "only objects and lights move";
+            return false;
+        }
+        return SetPart( strPart, RayJson::Write( *pObject ), strError );
+    }
+
+    std::string CEditorDocument::NewTextJson( const std::string &strFont, const std::string &strText )
+    {
+        std::string strJson = "{ \"type\": \"text\", \"string\": \"";
+
+        for ( char ch : strText )
+        {
+            if ( ch == '"' || ch == '\\' )
+                strJson += '\\';
+            strJson += ch;
+        }
+        strJson += "\", \"font\": \"";
+        for ( char ch : strFont )
+        {
+            if ( ch == '"' || ch == '\\' )
+                strJson += '\\';
+            strJson += ch;
+        }
+        return strJson + "\", \"size\": 1.0, \"depth\": 0.2, \"align\": \"center\", \"position\": [0.0, 0.0, 0.0], " + MATERIALS;
+    }
+
     std::vector<std::string> CEditorDocument::ObjectTypes( void )
     {
         return { "sphere", "box", "plane", "cylinder", "cone", "triangle", "torus", "disc", "annulus", "paraboloid", "hyperboloid",
-                 "superquadric", "roundedBox", "implicit", "blob", "fractal", "neon" };
+                 "superquadric", "roundedBox", "implicit", "blob", "fractal", "neon", "csg", "mesh" };
     }
 
     std::vector<std::string> CEditorDocument::LightTypes( void )
@@ -424,6 +622,18 @@ namespace RayEditor
         if ( strType == "fractal" )
             return std::string( "{ \"type\": \"fractal\", \"center\": [0.0, 1.0, 0.0], \"kind\": \"menger\", " ) + MATERIALS;
 
+        if ( strType == "csg" )
+                // A die's body with a hollow scooped out of its top: what
+                // csgs are for, ready to change.
+            return std::string( "{ \"type\": \"csg\", \"operation\": \"difference\", \"objects\": [ "
+                                "{ \"type\": \"box\", \"center\": [0.0, 0.5, 0.0], \"size\": 1.0, " ) + MATERIALS + ", "
+                   "{ \"type\": \"sphere\", \"center\": [0.0, 1.0, 0.0], \"radius\": 0.45, " + MATERIALS + " ], " + MATERIALS;
+        if ( strType == "mesh" )
+                // An octahedron standing on a point, its corners and faces
+                // in the JSON to change (or give a model "file" instead).
+            return std::string( "{ \"type\": \"mesh\", \"vertices\": [[0.0, 0.0, 0.0], [0.0, 2.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 1.0], "
+                                "[-1.0, 1.0, 0.0], [0.0, 1.0, -1.0]], \"faces\": [[1, 3, 2], [1, 4, 3], [1, 5, 4], [1, 2, 5], "
+                                "[0, 2, 3], [0, 3, 4], [0, 4, 5], [0, 5, 2]], " ) + MATERIALS;
         if ( strType == "neon" )
             return "{ \"type\": \"neon\", \"path\": [[-1.0, 1.0, 0.0], [-0.5, 1.6, 0.0], [0.0, 1.0, 0.0], [0.5, 1.6, 0.0], [1.0, 1.0, 0.0]], "
                    "\"radius\": 0.04, \"color\": [1.0, 0.25, 0.1], \"intensity\": 2.0, \"samples\": 4 }";

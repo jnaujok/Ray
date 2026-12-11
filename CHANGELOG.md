@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.31] - 2026-12-11
+
+The editor's "Not yet" list, two items shorter. In `ray-editor`'s view, dragging the selected
+object now moves it: over the floor, level with where it was grabbed so it stays under the mouse,
+or straight up and down with Ctrl, as one change for undo. And the *Add Object* menu adds a csg, a
+mesh and text (in a TrueType font you pick) instead of leaving them to be typed as JSON. Nothing in
+the renderer changes: every reference render and the torture test are byte for byte as in 0.30, so
+there is no torture render.
+
+### Added
+
+- **Dragging objects in the editor's view.** A left press on the selected object grabs it
+  (`RayEditor::PickObject` now also says where its ray met the object); while the mouse moves, the
+  view draws it where the drag has taken it, and letting go moves it in the scene
+  (`CEditorDocument::Move`). The drag follows the ray through the mouse into a level plane through
+  the grabbed point, or with Ctrl an upright one facing the view, moving only in y
+  (`RayEditor::DragPoint`, which also refuses rays nearly along the plane or far beyond the scene,
+  so the object can't be flung to the horizon); Ctrl can be pressed or let go mid-drag. The status
+  bar shows the distance.
+- **`CEditorDocument::Move`**: moves an object or light by a distance, as one undoable change,
+  through whatever places it in its JSON: a `center` (spheres, boxes and every shape in a frame of
+  its own, blobs, patches and fractals among them), a `position` (planes, instances, includes,
+  text, extrusions, cloth, lens diagrams), a cylinder's or cone's `base` and `top`, a triangle's
+  `corners`, a sweep's or neon tube's `path`, a mesh's `vertices` or a model mesh's `translation`,
+  and each part of a csg, `moving` or `animated` object (and its `pivot`). A light moves by its
+  `position`; a directional light, which has none, is refused, as is a type it doesn't know.
+- **Add Object > Csg, Mesh and Text...** in the editor: a csg (a box with a hollow scooped out of
+  its top), a mesh (an octahedron with its vertices and faces in the JSON to change) and text,
+  which asks for a TrueType font file and the words (`CEditorDocument::NewTextJson`).
+- `editor_test` checks picking a point, the drag planes (and a ray over the horizon), moving every
+  kind of object the editor adds by its bounds, text, a model mesh, lights, a refused sun, and
+  undo.
+
+### Changed
+
+- **Roadmap:** 0.31 done.
+
 ## [2026-alpha-0.30] - 2026-12-10
 
 Animation, and each engine's speed in the master. A scene's settings can now give a run of frames
