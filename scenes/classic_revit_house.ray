@@ -1,0 +1,207 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 640,
+    "imageHeight": 360,
+    "imageFile": "classic_revit_house.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "indirect": {
+      "method": "objects",
+      "bounces": 1,
+      "samples": 4,
+      "objects": 4,
+      "distance": 8.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      -5.0,
+      5.0,
+      -5.8
+    ],
+    "lookAt": [
+      -0.6,
+      0.5,
+      -0.8
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 23.0,
+    "horizontalAngle": 40.8889,
+    "aspectRatio": 1.777778,
+    "sampler": {
+      "type": "stratified",
+      "grid": 3,
+      "seed": 0
+    },
+    "colorModel": "srgb"
+  },
+  "objects": [
+    {
+      "type": "plane",
+      "position": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "normal": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.62,
+            0.62,
+            0.64
+          ]
+        }
+      ]
+    },
+    {
+      "type": "plane",
+      "position": [
+        0.0,
+        0.0,
+        4.0
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.55,
+            0.56,
+            0.6
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "file": "../models/classic/revit_house.gltf",
+      "fitSize": 6.0,
+      "rotation": [
+        0.0,
+        180.0,
+        0.0
+      ],
+      "align": "bottom",
+      "translation": [
+        0.0,
+        0.0,
+        0.8
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "ambient",
+          "influence": 1.0,
+          "color": [
+            0.068,
+            0.068,
+            0.0664
+          ]
+        },
+        {
+          "type": "diffuse",
+          "influence": 0.85,
+          "color": [
+            0.85,
+            0.85,
+            0.83
+          ]
+        },
+        {
+          "type": "specular",
+          "influence": 0.1,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "power": 0.4,
+          "indexOfRefraction": 1.5,
+          "materialHighlight": false
+        }
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "type": "rectangleLight",
+      "position": [
+        -2.5,
+        5.0,
+        -2.0
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.92
+      ],
+      "edge1": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "edge2": [
+        0.0,
+        0.6,
+        2.0
+      ],
+      "samples": 9
+    },
+    {
+      "type": "sphereLight",
+      "position": [
+        5.0,
+        2.5,
+        -3.5
+      ],
+      "color": [
+        0.32,
+        0.34,
+        0.4
+      ],
+      "radius": 0.6,
+      "samples": 4
+    }
+  ]
+}

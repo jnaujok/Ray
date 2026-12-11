@@ -23,7 +23,7 @@ for page in "$ROOT"/docs/gallery/versions/*.html; do
 done
 sed -e 's#\.\./images/#docs-images/#g' -e 's#href="brag\.html"#href="brag/"#g' \
     "$ROOT/docs/gallery/index.html" > "$STAGE/ray/index.html"
-sed -e 's#\.\./images/#../docs-images/#g' -e 's#href="index\.html"#href="../"#g' \
+sed -e 's#\.\./images/#../docs-images/#g' -e 's#"images/#"../images/#g' -e 's#href="index\.html"#href="../"#g' \
     "$ROOT/docs/gallery/brag.html" > "$STAGE/ray/brag/index.html"
 cat "$ROOT/docs/gallery/index.html" "$ROOT/docs/gallery/brag.html" "$ROOT"/docs/gallery/versions/*.html |
 grep -oE "['\"](\.\./)?images/[^'\"]+['\"]" | tr -d "'\"" | sort -u |

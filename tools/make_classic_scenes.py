@@ -146,7 +146,36 @@ def main():
                      materials=glossy([0.62, 0.5, 0.33], specular=0.4, power=0.2))
     write("classic_scans.ray", studio("classic_scans", (640, 360), [bunny, dragon, buddha, armadillo],
                                      0.0, -10.0, [0.0, 0.85, 0.7], 22.0))
-    print("wrote classic_test.ray and classic_scans.ray")
+
+    # The bust of Nefertiti: the Neues Museum's scan in its own colors (the scan's
+    # photographed texture), the limestone and stucco a dull paint, on a plinth.
+    # The OBJ stands on z in millimetres; turned to stand on y and mirrored in x
+    # into the scene's left hand.
+    nefertiti = {"type": "mesh", "file": base + "nefertiti.obj", "scale": [-0.004, 0.004, 0.004],
+                 "rotation": [-90.0, 180.0, 0.0], "align": "bottom", "translation": [0.0, 0.9, 0.6],
+                 "smooth": True, "creaseAngle": 60.0, "doubleSided": False, "color": [0.5, 0.5, 0.5],
+                 "materials": [{"type": "diffuse", "influence": 0.92, "color": [1.0, 1.0, 1.0],
+                                "texture": {"type": "image", "file": base + "aem_aem21300_3dsl01_mo08-03_p_img.png",
+                                            "scale": [1.0, 1.0], "offset": [0.0, 0.0], "repeat": True, "srgb": True}},
+                               {"type": "specular", "influence": 0.12, "color": [1.0, 1.0, 1.0], "power": 0.35,
+                                "indexOfRefraction": 1.5, "materialHighlight": False}]}
+    plinth = {"type": "box", "center": [0.0, 0.45, 0.6], "size": [1.3, 0.9, 1.3], "color": [0.5, 0.5, 0.5],
+              "materials": [{"type": "diffuse", "influence": 1.0, "color": [0.12, 0.12, 0.13]}]}
+    scene = studio("classic_nefertiti", (480, 640), [plinth, nefertiti], -0.9, -5.5, [0.0, 1.85, 0.6], 26.0)
+    scene["camera"]["position"][1] = 2.2
+    scene["objects"][0]["materials"][0]["color"] = [0.2, 0.2, 0.21]
+    scene["objects"][1]["materials"][0]["color"] = [0.16, 0.17, 0.2]
+    write("classic_nefertiti.ray", scene)
+
+    # Autodesk's Revit sample house, from its glTF (meshes without materials): a
+    # white architectural model, its site cut out of the hill, seen from above.
+    house = {"type": "mesh", "file": base + "revit_house.gltf", "fitSize": 6.0, "rotation": [0.0, 180.0, 0.0],
+             "align": "bottom", "translation": [0.0, 0.0, 0.8], "smooth": False, "doubleSided": True,
+             "color": [0.5, 0.5, 0.5], "materials": glossy([0.85, 0.85, 0.83], specular=0.1, power=0.4)}
+    scene = studio("classic_revit_house", (640, 360), [house], 0.0, -9.0, [-0.6, 0.5, -0.8], 23.0)
+    scene["camera"]["position"] = [-5.0, 5.0, -5.8]
+    write("classic_revit_house.ray", scene)
+    print("wrote classic_test.ray, classic_scans.ray, classic_nefertiti.ray and classic_revit_house.ray")
 
 
 if __name__ == "__main__":

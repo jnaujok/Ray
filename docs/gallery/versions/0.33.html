@@ -23,6 +23,24 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.33.1.1",
+    "date": "2026-12-11",
+    "summary": "The last two classic models: the bust of Nefertiti, from the Neues Museum's own 2008 scan, and Autodesk's Revit sample house. tools/fetch_classic_models.sh downloads both from their sources, so anyone can render the same images; the models themselves stay out of git. No reference render changes.",
+    "shots": [
+      {
+        "src": "images/a0.33.1.1-nefertiti.jpg",
+        "title": "The bust of Nefertiti",
+        "cap": "classic_nefertiti.ray at 960×1280: the Neues Museum's 2008 scan (Staatliche Museen zu Berlin, CC BY-NC-SA 3.0 DE), 6.4 million triangles in the bust's own photographed colors. 2,155 CPU seconds."
+      },
+      {
+        "src": "images/a0.33.1.1-revit-house.jpg",
+        "wide": true,
+        "title": "The Revit sample house",
+        "cap": "classic_revit_house.ray at 1280×720: Autodesk's Revit sample project, as glTF from e-verse's collection of famous sample models, as a white architectural model. 1,944 CPU seconds."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33.1",
     "date": "2026-12-11",
     "summary": "The classic test models and the Cornell box. Ray reads Stanford PLY files, so the Stanford scans load as published: the bunny in red terracotta (Greg Turk's clay figurine), the Happy Buddha in rosewood, the armadillo in an action figure's tan plastic, and the dragon, whose figurine's material isn't recorded, in translucent jade. Spot the cow, Suzanne and the Utah teapot are in the repository and tested. The Cornell box is built from Cornell's measured data, with its blocks, with mirror and glass spheres, as the caustic test, and as the Naujok box, closed by a blue wall behind the camera. Glowing objects now send caustic photons, so the box's ceiling panel throws the glass sphere's caustic. Spot stands on the torture test's glass cube. The full-size torture test took 20,548 CPU seconds, against 21,106 at 0.33.",

@@ -10,6 +10,26 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.1.1] - 2026-12-11
+
+The last two classic models: the bust of Nefertiti and Autodesk's Revit sample house. Neither file
+goes into git; `tools/fetch_classic_models.sh` downloads both from their sources so anyone can
+render the same images. No reference render changes.
+
+### Added
+- `classic_nefertiti.ray`: the Neues Museum's 2008 scan of the bust of Nefertiti (Staatliche Museen
+  zu Berlin, CC BY-NC-SA 3.0 DE), a 234 MB download holding a 6.4-million-triangle OBJ and its
+  photographed texture, rendered in the bust's own painted colors.
+- `classic_revit_house.ray`: Autodesk's Revit sample project as glTF, from e-verse's collection of
+  famous sample models (MIT), shown as a white architectural model.
+- `tools/fetch_classic_models.sh` fetches both, and resumes and retries a download the server
+  drops.
+
+![The bust of Nefertiti and the Revit sample house](docs/images/changelog/nefertiti-revit-house.png)
+
+The two new scenes: the house at 1280×720 (1,944 CPU-seconds) and Nefertiti at 960×1280 (2,155
+CPU-seconds, most of it reading her 846 MB OBJ).
+
 ## [2026-alpha-0.33.1] - 2026-12-11
 
 The classic test models and the Cornell box. Ray reads Stanford PLY files, so the Stanford scans

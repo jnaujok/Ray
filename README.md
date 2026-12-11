@@ -316,8 +316,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   `scale` (or `fitSize`), `rotation`, `align` and `translation`; the file goes into the saved scene
   and, inside the scene, to networked engines. The classic test models (2026-alpha-0.33.1): Spot
   the cow, Suzanne and the Utah teapot in `classic_test.ray`, and the Stanford bunny, dragon, Happy
-  Buddha and armadillo in `classic_scans.ray`, fetched by `tools/fetch_classic_models.sh` (their
-  license keeps them out of git); the Cornell box, with its blocks, spheres and caustic, and the
+  Buddha and armadillo in `classic_scans.ray`, the bust of Nefertiti in `classic_nefertiti.ray` and
+  Autodesk's Revit sample house in `classic_revit_house.ray` (2026-alpha-0.33.1.1), all fetched from
+  their sources by `tools/fetch_classic_models.sh` (their licenses keep them out of git); the Cornell box, with its blocks, spheres and caustic, and the
   Naujok box are written by `tools/make_cornell_scenes.py`. Colored STL files (the VisCAM/SolidView and
   Materialise Magics conventions) give each face its color through the `faceColors` texture. The
   `layers` texture draws the rounded 0.1 mm layer lines of a 3D print, as a color and as a bump map;
@@ -1198,7 +1199,7 @@ by engines that read the scene once) and each engine's speed in the master, 0.31
 the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
-the Cornell boxes. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
