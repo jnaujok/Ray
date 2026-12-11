@@ -74,7 +74,9 @@ The reference render (160×120, 25 samples a pixel) at three times its size: the
   on a plane fitted to the site, which misses its local rises and dips. `tools/make_eagle_scenes.py`
   now sets the flag, the astronaut, the seismometer, the laser reflector and the rocks on the
   terrain mesh itself (its lowest point under each, with glTF's z turned round as Ray reads it), so
-  their shadows meet them. The showcase's reference render and preview are regenerated.
+  their shadows meet them. The same goes for `as11_40_5927_test.ray`'s foreground rock, bag and
+  pole, placed before the LROC terrain was added; seen there along the sun, their shadows hid it.
+  Both scenes' reference renders and previews are regenerated.
 
 ## [2026-alpha-0.32] - 2026-12-11
 

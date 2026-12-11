@@ -329,6 +329,12 @@ def ground_at(x, z, reach=0.0, glb=os.path.join('terrain', 'apollo11_inner.glb')
     return [x, min(height(x + dx, z + dz) for dx, dz in around), z]
 
 
+def on_ground(point, reach=0.0):
+    """point (x, height above the ground, z) on the terrain mesh."""
+    ground = ground_at(point[0], point[2], reach)
+    return [point[0], ground[1] + point[1], point[2]]
+
+
 def write_png(path, width, height, rows):
     """An 8-bit RGB PNG from rows of bytes, with only the standard library."""
     raw = b''.join(b'\x00' + bytes(row) for row in rows)
@@ -518,17 +524,17 @@ def main():
     eagle = {"type": "include", "file": "models/apollo/lm5_eagle.ray", "rotation": LM_ROTATION,
              "position": [0.0, -0.04, 0.0]}
     rock = paint('#7E7B76', 0.8)
-    near = on_plane([CAMERA_POSITION[0] * 0.55, 0.0, CAMERA_POSITION[2] * 0.55])
+    near = ground_at(CAMERA_POSITION[0] * 0.55, CAMERA_POSITION[2] * 0.55, 0.3)
     props = [
             # A rock about 70 cm across and low in the middle foreground, half sunk in the ground.
         {"type": "superquadric", "center": r6(near), "radius": [0.36, 0.12, 0.28], "e1": 1.6, "e2": 1.4,
          "rotation": [0, 30, 0], "color": [0.5, 0.5, 0.5], "materials": rock,
          "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.08, "octaves": 4, "seed": 2}, "depth": 0.03, "step": 0.004}},
-            # The white bag near the left footpad, and a pole at the left, on the
-            # plane the LM stands on.
-        {"type": "cylinder", "base": r6(on_plane(lm_frame([2.6, 0.0, -1.7]))), "top": r6(on_plane(lm_frame([2.6, 0.32, -1.7]))),
+            # The white bag near the left footpad, and a pole at the left (pushed
+            # 10 cm in), on the terrain.
+        {"type": "cylinder", "base": r6(on_ground(lm_frame([2.6, 0.0, -1.7]), 0.13)), "top": r6(on_ground(lm_frame([2.6, 0.32, -1.7]), 0.13)),
          "radius": 0.13, "capped": True, "color": [0.5, 0.5, 0.5], "materials": paint('#E8E8E6', 0.5)},
-        {"type": "cylinder", "base": r6(on_plane(lm_frame([3.6, 0.0, -0.4]))), "top": r6(on_plane(lm_frame([3.6, 0.9, -0.4]))),
+        {"type": "cylinder", "base": r6(on_ground(lm_frame([3.6, -0.1, -0.4]))), "top": r6(on_ground(lm_frame([3.6, 0.9, -0.4]))),
          "radius": 0.012, "capped": True, "color": [0.5, 0.5, 0.5], "materials": anodized('#B8BDC2')},
     ]
     objects = [regolith_ground("terrain/apollo11_inner.glb", "terrain/apollo11_inner_albedo.png"), eagle] + props
