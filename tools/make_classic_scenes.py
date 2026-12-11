@@ -167,6 +167,26 @@ def main():
     scene["objects"][1]["materials"][0]["color"] = [0.16, 0.17, 0.2]
     write("classic_nefertiti.ray", scene)
 
+    # The bust turning a whole circle on its plinth: ten seconds at 24 frames
+    # a second (frames 0 to 239; frame 240 would be frame 0 again), through a
+    # Nikkor 105 mm at f/11 on a 36 mm-wide frame, focused on the front of
+    # the bust, so the backdrop starts to soften. The OBJ is in millimetres
+    # at 0.004 units each, so a unit is 250 mm.
+    turntable = json.loads(json.dumps(scene))
+    turntable["settings"]["imageFile"] = "classic_nefertiti_turntable.out"
+    turntable["settings"]["animation"] = {"start": 0, "end": 239, "fps": 24}
+    bust = turntable["objects"].pop()
+    turntable["objects"].append({"type": "animated", "interpolation": "linear", "pivot": [0.0, 0.9, 0.6],
+                                 "keys": [{"frame": 0, "turn": [0.0, 0.0, 0.0]},
+                                          {"frame": 240, "turn": [0.0, 360.0, 0.0]}],
+                                 "objects": [bust]})
+    camera = turntable["camera"]
+    camera["sampler"] = {"type": "stratified", "grid": 4, "seed": 0}
+    camera["lens"] = {"prescription": "nikkor-105mm", "fNumber": 11.0, "focusDistance": 5.6,
+                      "sensorWidth": 36.0, "millimetersPerUnit": 250.0, "seed": 0}
+    write("classic_nefertiti_turntable.ray", turntable)
+
+
     # Autodesk's Revit sample house, from its glTF (meshes without materials): a
     # white architectural model, its site cut out of the hill, seen from above.
     house = {"type": "mesh", "file": base + "revit_house.gltf", "fitSize": 6.0, "rotation": [0.0, 180.0, 0.0],
@@ -175,7 +195,8 @@ def main():
     scene = studio("classic_revit_house", (640, 360), [house], 0.0, -9.0, [-0.6, 0.5, -0.8], 23.0)
     scene["camera"]["position"] = [-5.0, 5.0, -5.8]
     write("classic_revit_house.ray", scene)
-    print("wrote classic_test.ray, classic_scans.ray, classic_nefertiti.ray and classic_revit_house.ray")
+    print("wrote classic_test.ray, classic_scans.ray, classic_nefertiti.ray, classic_nefertiti_turntable.ray "
+          "and classic_revit_house.ray")
 
 
 if __name__ == "__main__":
