@@ -10,6 +10,38 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.1] - 2026-12-11
+
+The classic test models and the Cornell box. Ray reads Stanford PLY files, so the Stanford scans
+load as they were published; the freely licensed classics (Spot the cow, Suzanne, the Utah teapot)
+are in the repository and tested, and the Stanford bunny, dragon, Happy Buddha and armadillo are
+fetched by a script and shaded as the objects that were scanned. The Cornell box is built from
+Cornell's measured data: the standard box with its blocks, the mirror and glass spheres, the
+caustic test, and the Naujok box, closed by a blue wall behind the camera. Glowing objects now
+send caustic photons, so the box's own ceiling panel throws the glass sphere's caustic. Of the
+reference renders only the torture test changes (Spot stands on its glass cube), and new ones are
+added. At 160×120 the torture test casts 0.30% fewer rays than 0.33 (the cow hides some of the
+glass cube's refraction). The full-size torture test took 20,548 CPU-seconds (45 minutes 22 seconds
+on 16 tasks, with the machine shared with a 4K render), against 21,106 for 0.33.
+
+Tranquility Base's 4K showcase image (`docs/images/showcase/tranquility.jpg`, added to the brag
+gallery) is rendered with 0.33's fix, its props on the terrain: 127,992 CPU-seconds (3 hours 43
+minutes on 16 tasks, the machine shared).
+
+![The Cornell box, its spheres, its caustic and the Naujok box](docs/images/changelog/cornell-boxes.png)
+
+The four box scenes at 384×384. Look under the glass sphere for the caustic the ceiling panel
+throws, and at the Naujok box's ceiling and floor, cooled by the blue wall behind the camera.
+
+![The full-size torture test at 0.33 and 0.33.1](docs/images/changelog/torture-spot-full.png)
+
+A part of the full-size image at full size: Spot the cow on the green glass cube, read from her PLY
+file in her own texture.
+
+![The torture test's reference render at 0.33 and 0.33.1](docs/images/changelog/torture-spot.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the cow on the cube.
+
 ### Added
 
 - The Cornell box scenes, written by `tools/make_cornell_scenes.py` from Cornell's measured data:
