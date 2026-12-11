@@ -13,6 +13,7 @@
 #include "Motion.h"
 #include "LocalShape.h"
 #include "SceneJson.h"
+#include "Instance.h"
 
 #include <algorithm>
 #include <math.h>
@@ -205,39 +206,31 @@ BOOL CMoving::Build( void )
                         : CVector( 0.0, 0.0, 0.0 );
     }
 
-    m_aapSteps.resize( (size_t)m_nSteps );
+    int nSteps = StepsToBuild();
+
+    m_aapSteps.resize( (size_t)nSteps );
     m_bHasBounds = TRUE;
 
     BOOL bFirstBounds = TRUE;
 
-    for ( int nStep = 0; nStep < m_nSteps; nStep++ )
+    for ( int nStep = 0; nStep < nSteps; nStep++ )
     {
             // Where the objects are at the middle of the step's time.
-        FLT         nTime = ( (FLT)nStep + 0.5 ) / (FLT)m_nSteps;
-        CVector     oTurn( m_oTurn * nTime );
-        CVector     oMove( m_oMove * nTime );
-        SPlacement  oPlace( SPlacement::Make( oTurn, m_oPivot, oMove ) );
+        FLT         nTime = ( (FLT)nStep + 0.5 ) / (FLT)nSteps;
+        SPlacement  oPlace( PlacementAt( nTime ) );
 
         for ( size_t nIndex = 0; nIndex < m_apObjects.size(); nIndex++ )
         {
-            RayJson::CWhere         oWhere( "objects" );
-            RayJson::CWhere         oElement( "", (int)nIndex );
-            CObjects               *pObject = m_apObjects[ nIndex ];
-            IASLib::CObjectNode     oNode;
-            LPCSTR                  strType = g_pDynamicList->JsonTypeOf( pObject->ClassType() );
-
-                // A copy, made by writing the object and reading it back.
-            oNode.put( "type", strType ? strType : pObject->ClassType() );
-            pObject->ToJson( oNode );
-
-            CObjects *pCopy = CObjects::ReadJson( oNode, FALSE );
+            BOOL      bPending = FALSE;
+            CObjects *pCopy = PlacedCopy( m_apObjects[ nIndex ], oPlace, (int)nIndex, bPending );
 
             if ( pCopy == NULL )
-                return FALSE;
+            {
+                if ( ! bPending )
+                    return FALSE;
+                continue;       // an instance whose mesh the scene hasn't found yet
+            }
             m_aapSteps[ (size_t)nStep ].push_back( pCopy );
-            if ( ! pCopy->Place( oPlace ) )
-                return RayJson::Fail( std::string( "a \"" ) + ( strType ? strType : pObject->ClassType() ) +
-                                      "\" can't move (meshes and lights can't yet)" );
 
             CVector oMinimum, oMaximum;
 
@@ -258,12 +251,107 @@ BOOL CMoving::Build( void )
             }
         }
     }
+        // Nothing placed (every object an instance not found yet): no box.
+    if ( bFirstBounds )
+    {
+        m_oMinimum = m_oMaximum = CVector( 0.0, 0.0, 0.0 );
+    }
     return TRUE;
+}
+
+SPlacement CMoving::PlacementAt( FLT nTime ) const
+{
+    CVector oTurn( m_oTurn );
+    CVector oMove( m_oMove );
+
+    return SPlacement::Make( oTurn * nTime, m_oPivot, oMove * nTime );
+}
+
+CObjects *CMoving::PlacedCopy( CObjects *pObject, const SPlacement &oPlace, int nIndex, BOOL &bPending )
+{
+    bPending = FALSE;
+    RayJson::CWhere oWhere( "objects" );
+    RayJson::CWhere oElement( "", nIndex );
+    LPCSTR          strType = g_pDynamicList->JsonTypeOf( pObject->ClassType() );
+
+        // A mesh (or an instance of one) moves as an instance, sharing its
+        // geometry.
+    if ( CMesh *pMesh = dynamic_cast<CMesh *>( pObject ) )
+    {
+        CInstance *pInstance = dynamic_cast<CInstance *>( pObject );
+
+        if ( pInstance && pInstance->GetSource() == NULL )
+        {
+            bPending = TRUE;
+            return NULL;
+        }
+
+        CInstance *pCopy = CInstance::PlacedCopy( pMesh, oPlace );
+
+        if ( pCopy == NULL )
+            RayJson::Fail( "this mesh can't move" );
+        return pCopy;
+    }
+
+        // A copy, made by writing the object and reading it back.
+    IASLib::CObjectNode oNode;
+
+    oNode.put( "type", strType ? strType : pObject->ClassType() );
+    pObject->ToJson( oNode );
+
+    CObjects *pCopy = CObjects::ReadJson( oNode, FALSE );
+
+    if ( pCopy == NULL )
+        return NULL;
+    if ( ! pCopy->Place( oPlace ) )
+    {
+        delete pCopy;
+        RayJson::Fail( std::string( "a \"" ) + ( strType ? strType : pObject->ClassType() ) + "\" can't move (lights can't yet)" );
+        return NULL;
+    }
+    return pCopy;
+}
+
+BOOL CMoving::ResolveInstances( const std::map<std::string, CMesh *> &oMeshes, BOOL bStrict )
+{
+    BOOL bAny = FALSE;
+
+    for ( size_t nIndex = 0; nIndex < m_apObjects.size(); nIndex++ )
+    {
+        CInstance *pInstance = dynamic_cast<CInstance *>( m_apObjects[ nIndex ] );
+
+        if ( pInstance == NULL )
+            continue;
+        bAny = TRUE;
+
+        auto itFound = oMeshes.find( pInstance->GetOf() );
+
+        if ( itFound == oMeshes.end() )
+        {
+            pInstance->Resolve( NULL );
+            if ( bStrict )
+            {
+                RayJson::CWhere oWhere( "objects", (int)nIndex );
+
+                return RayJson::Fail( "an instance's \"of\" names \"" + pInstance->GetOf() +
+                                      "\", which is no mesh in the scene's objects or prototypes" );
+            }
+            continue;
+        }
+        pInstance->Resolve( itFound->second );
+    }
+    return bAny ? Build() : TRUE;
 }
 
 std::vector<CObjects *> &CMoving::Now( void )
 {
-    return m_aapSteps[ (size_t)StepAt( RayMotion::Time() ) ];
+    if ( m_aapSteps.size() == 1 )
+        return m_aapSteps[ 0 ];
+
+    int nStep = (int)floor( (double)RayMotion::Time() * (double)m_aapSteps.size() );
+
+    nStep = ( nStep < 0 ) ? 0 : ( nStep >= (int)m_aapSteps.size() ) ? (int)m_aapSteps.size() - 1 : nStep;
+    return m_aapSteps[ (size_t)nStep ];
 }
 
 CObjects *CMoving::ShadedCopy( void ) const
@@ -280,7 +368,9 @@ CObjects *CMoving::Current( void )
 
     if ( pShaded )
         return pShaded;
-    return m_aapSteps.empty() || m_aapSteps[ 0 ].empty() ? NULL : Now()[ 0 ];
+    if ( m_aapSteps.empty() || m_aapSteps[ 0 ].empty() )
+        return NULL;
+    return Now().empty() ? NULL : Now()[ 0 ];
 }
 
 void CMoving::ToJson( IASLib::CObjectNode &oNode )
@@ -533,6 +623,12 @@ BOOL CMoving::Place( const SPlacement &oPlace )
 
 void CMoving::PrepareToTrace( void )
 {
+        // Meshes' copies share their geometry and wear their materials.
+    for ( CObjects *pObject : m_apObjects )
+    {
+        if ( dynamic_cast<CMesh *>( pObject ) && dynamic_cast<CInstance *>( pObject ) == NULL )
+            pObject->PrepareToTrace();
+    }
     for ( std::vector<CObjects *> &apStep : m_aapSteps )
     {
         for ( CObjects *pObject : apStep )

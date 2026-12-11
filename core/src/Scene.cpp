@@ -25,6 +25,7 @@
 #include "Parallel.h"
 #include "Include.h"
 #include "Instance.h"
+#include "Animated.h"
 #include "Cloth.h"
 
 #include "Exceptions/Exception.h"
@@ -158,6 +159,15 @@ BOOL CScene::ResolveInstances( const std::vector<CObjects *> &apObjects, const s
     {
         CInstance *pInstance = dynamic_cast<CInstance *>( apObjects[ nIndex ] );
 
+            // Instances inside a moving or animated object.
+        if ( CMoving *pMoving = dynamic_cast<CMoving *>( apObjects[ nIndex ] ) )
+        {
+            RayJson::CWhere oWhere( "objects", (int)nIndex );
+
+            if ( ! pMoving->ResolveInstances( oMeshes, bStrict ) && bStrict )
+                return FALSE;
+            continue;
+        }
         if ( pInstance == NULL )
             continue;
 
@@ -666,6 +676,57 @@ BOOL CScene::HasMotion( void )
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
         if ( strcmp( m_oObjects[ nIndex ]->ClassType(), "CMoving" ) == 0 )
+            return TRUE;
+
+        CAnimated *pAnimated = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+
+        if ( pAnimated && pAnimated->Blurs() )
+            return TRUE;
+    }
+    return FALSE;
+}
+
+BOOL CScene::SetFrame( FLT nFrame )
+{
+    m_oSettings.GetAnimation().nFrame = nFrame;
+    return ApplyFrame();
+}
+
+BOOL CScene::ApplyFrame( void )
+{
+    const RayKeys::SAnimation &oAnimation = m_oSettings.GetAnimation();
+    BOOL                       bAnimated = m_oCamera.HasKeys();
+
+    m_oCamera.SetFrame( oAnimation.nFrame, oAnimation.nShutter );
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        CAnimated *pAnimated = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+
+        if ( pAnimated == NULL )
+            continue;
+        bAnimated = TRUE;
+
+        RayJson::CWhere oWhere( "objects", nIndex );
+
+        if ( ! pAnimated->SetFrame( oAnimation.nFrame, oAnimation.nShutter ) )
+        {
+            m_strLoadError = RayJson::GetError();
+            RayJson::ClearError();
+            return FALSE;
+        }
+    }
+    if ( bAnimated )
+        ForgetTree();
+    return TRUE;
+}
+
+BOOL CScene::IsAnimated( void )
+{
+    if ( m_oCamera.HasKeys() )
+        return TRUE;
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) )
             return TRUE;
     }
     return FALSE;
@@ -1798,6 +1859,10 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
         }
         ForgetTree();
     }
+        // Animated objects and a keyed camera go where the scene's frame
+        // has them.
+    if ( ! ApplyFrame() )
+        return BAD_FILE;
     m_strLoadError.clear();
     return 0;
 }

@@ -20,6 +20,7 @@
 #include "Filters.h"
 #include "Polarizer.h"
 #include "Lens.h"
+#include "Keyframes.h"
 
 #include <memory>
 
@@ -234,6 +235,41 @@ class CCamera : public CObjects
         CColor      ClampSample( const CColor &oColor ) const;
         FLT         GetXRotate( void ) { return m_nXRotate; }
         FLT         GetYRotate( void ) { return m_nYRotate; }
+
+            // Keyframes ("keys" in JSON, see Keyframes.h): each gives a frame
+            // and any of position, lookAt, up and verticalAngle, and the
+            // camera follows them ("interpolation": smooth, linear or step).
+            // What no key gives stays as the camera gives it.
+        struct SKey
+        {
+            FLT         nFrame = 0.0;
+            BOOL        bPosition = FALSE;
+            BOOL        bLookAt = FALSE;
+            BOOL        bUp = FALSE;
+            BOOL        bAngle = FALSE;
+            BOOL        bEase = FALSE;
+            CVector     oPosition;
+            CVector     oLookAt;
+            CVector     oUp;
+            FLT         nAngle = 0.0;       // radians
+        };
+        BOOL        HasKeys( void ) const { return m_aoKeys.empty() ? FALSE : TRUE; }
+        const std::vector<SKey> &GetKeys( void ) const { return m_aoKeys; }
+            /// Puts the camera where its keys have it at nFrame. With a
+            /// shutter (the share of a frame it is open), its move over the
+            /// shutter is where the keys have it nShutter frames later.
+            /// Without keys it changes nothing.
+        void        SetFrame( FLT nFrame, FLT nShutter );
+
+    protected:
+        std::vector<SKey>               m_aoKeys;
+        RayKeys::EInterpolation         m_nInterpolation = RayKeys::SMOOTH;
+            // Where the camera is with no keys (the scene's own values).
+        CVector     m_oBasePosition;
+        CVector     m_oBaseLookAt;
+        CVector     m_oBaseUp;
+        FLT         m_nBaseAngle = 0.0;
+        BOOL        ReadKeys( const IASLib::CJsonNode &oNode );
 
 };
 

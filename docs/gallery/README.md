@@ -40,11 +40,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.27 | <img src="images/a0.27-torture.jpg" width="320" alt="Torture test at 0.27"> | Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26. |
 | alpha 0.28 | <img src="images/a0.28-torture.jpg" width="320" alt="Torture test at 0.28"> | Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame. |
 | alpha 0.29 | <img src="images/a0.29-torture.jpg" width="320" alt="Torture test at 0.29"> | Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces. |
+| alpha 0.30 | <img src="images/a0.30-torture.jpg" width="320" alt="Torture test at 0.30"> | Animation: the scene shows frame 12 of 24 with a half-frame shutter, and the soap bubble behind the mirror sphere, an animated object, rises and turns while it is open, smeared into a faint streak. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
 | [alpha 0.29](versions/0.29.md) | 17 | 2026-12-06 to 2026-12-10 |
 | [alpha 0.28](versions/0.28.md) | 2 | 2026-12-06 |
 | [alpha 0.27](versions/0.27.md) | 2 | 2026-12-06 |
@@ -78,7 +80,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.30 | Animation, and engine status in the master | Planned |
 | alpha 0.31 | The editor: dragging objects in the view, and adding csgs, meshes and text from the menus | Planned |
 | alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |

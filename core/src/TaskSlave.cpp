@@ -37,6 +37,15 @@ BOOL CTaskSlave::RunEngine( void )
                 break;
             }
 
+            case FROM_MASTER_FRAME:
+                if ( ! pScene || ! m_pGate || ! m_pGate->Pass( *pScene, m_nFrame ) )
+                    return FALSE;
+                m_pGate.reset();
+                oTracer.Forget();
+                if ( ! RequestWork() )
+                    return FALSE;
+                break;
+
             case FROM_MASTER_STOP:
                 return TRUE;
 
@@ -44,4 +53,31 @@ BOOL CTaskSlave::RunEngine( void )
                 return FALSE;
         }
     }
+}
+
+BOOL CFrameGate::Pass( CScene &oScene, FLT nFrame )
+{
+    BOOL bLast;
+
+    {
+        IASLib::CMutexLock oLock( m_mutex );
+
+        m_nArrived++;
+        bLast = ( m_nArrived >= m_nExpected ) ? TRUE : FALSE;
+    }
+    if ( bLast )
+    {
+            // The others are all waiting here: none traces.
+        m_bStepped = oScene.SetFrame( nFrame );
+        if ( m_bStepped )
+            oScene.PrepareToTrace();
+        for ( int nOther = 1; nOther < m_nExpected; nOther++ )
+            m_semStepped.Post();
+    }
+    else
+        m_semStepped.Wait();
+
+    IASLib::CMutexLock oLock( m_mutex );
+
+    return m_bStepped;
 }

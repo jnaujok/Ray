@@ -356,6 +356,15 @@ slow to load, long to scroll, and slow to update on each release.
 
 ## 2026-alpha-0.30: animation, and engine status
 
+*Done: both items shipped in 2026-alpha-0.30 (see `CHANGELOG.md`). The settings' `animation`
+gives the frames; the camera's `keys` and the `animated` object move things by Catmull-Rom curves
+(or straight lines, or steps) with easing, and a `shutter` blurs what moves within a frame. Meshes
+can move now, as instances. `raythrower --frames` renders a run of frames, sending the scene to
+engines once and only a frame number after; each engine steps its own copy, and stepped frames are
+byte for byte the same as frames rendered alone. The master keeps each engine's tiles, rays and busy
+seconds, prints them as a table at the end (and every few seconds with `--status`) and writes them
+in `--stats-json`.*
+
 1. **Animation.** A keyframed camera and objects, and a frame range to render. The engine farm
    suits frame sequences. *M to L.*
 2. **Engine status in the master.** Tiles and rays per second for each engine, which a long

@@ -52,7 +52,16 @@ def release_md(r, base):
         out += ['*' + r['none'] + '*', '']
     for s in r['shots']:
         width = 720 if s.get('wide') else 360
-        link = ' [%s](%s)' % (s['link']['text'], s['link']['url']) if s.get('link') else ''
+        link = ''
+        if s.get('link'):
+            url = s['link']['url']
+            link = ' [%s](%s%s)' % (s['link']['text'], '' if re.match(r'[a-z]+:', url, re.I) else base, url)
+        if s.get('video'):
+            # Markdown shows no video: its poster, linked to the film.
+            out += ['[<img src="%s%s" width="%d" alt="%s (a film: click to play)">](%s%s)' %
+                    (base, s.get('poster', s['src']), width, s['title'], base, s['src']), '',
+                    '**%s** (a film). %s%s' % (s['title'], s['cap'], link), '']
+            continue
         out += ['<img src="%s%s" width="%d" alt="%s">' % (base, s['src'], width, s['title']), '',
                 '**%s.** %s%s' % (s['title'], s['cap'], link), '']
     return out

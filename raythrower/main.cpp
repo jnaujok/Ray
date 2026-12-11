@@ -25,6 +25,7 @@
 
 #include "Exceptions/Exception.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +79,13 @@ namespace
         bool        bSpawn = false;
         bool        bQuiet = false;
         bool        bStats = false;     // --stats: the ray counts even when quiet
+        bool        bFrame = false;     // --frame: one frame of the animation
+        FLT         nFrame = 0.0;
+        bool        bFrames = false;    // --frames: a range of them
+        FLT         nFirstFrame = 0.0;
+        FLT         nLastFrame = 0.0;
+        bool        bSkipDone = false;  // --skip-done: leave out frames already written
+        int         nStatus = 0;        // --status: seconds between status lines (0: none)
     };
 
     void ShowUsage( void )
@@ -151,6 +159,19 @@ namespace
         printf( "                              \"include\", and exit\n" );
         printf( "  --save-object-json <object> <file>\n" );
         printf( "                              The same as plain JSON, its files written beside it\n" );
+        printf( "  --frame <n>                 Render frame n of the scene's animation (its keyframed\n" );
+        printf( "                              camera and animated objects), into the files named\n" );
+        printf( "  --frames <first>-<last>     Render these frames of the animation, each into files\n" );
+        printf( "                              numbered by frame: a run of # in a name is replaced by\n" );
+        printf( "                              the frame (ray_####.png), else _0001 goes before the\n" );
+        printf( "                              extension. A scene with an \"animation\" renders its\n" );
+        printf( "                              range so unless --frame or --frames is given (a range\n" );
+        printf( "                              of one frame into the names given). Engines\n" );
+        printf( "                              read the scene once and step it from frame to frame\n" );
+        printf( "  --skip-done                 With frames, leave out those whose files are all there\n" );
+        printf( "                              already (to pick up an animation that was stopped)\n" );
+        printf( "  --status <seconds>          Print how far the trace is, and each engine's tiles and\n" );
+        printf( "                              rays a second, this often while tracing\n" );
         printf( "  -q, --quiet                 Print only errors\n" );
         printf( "  --stats                     Print the rays cast, by kind, even with --quiet (they are\n" );
         printf( "                              printed anyway without it)\n" );
@@ -182,8 +203,30 @@ namespace
                     (double)nTotal / dSeconds / (double)nTasks, nTasks );
     }
 
-        // The same, as JSON.
-    bool WriteRayCounts( const std::string &strFile, const CRayCounts &oCounts, long nPixels, double dSeconds, int nTasks )
+        // Each engine's speed: a table on standard output (bShort: a
+        // line each, for the status).
+    void PrintEngineStats( const std::vector<CTaskMaster::SEngineStats> &aoEngines, bool bShort )
+    {
+        if ( aoEngines.empty() )
+            return;
+        if ( ! bShort )
+        {
+            printf( "Engines:\n" );
+            printf( "  %-32s %5s %8s %10s %14s %16s %6s\n", "engine", "tasks", "tiles", "tiles/s", "rays/s", "rays/s per task", "busy" );
+        }
+        for ( const CTaskMaster::SEngineStats &oEngine : aoEngines )
+        {
+            double dRays = oEngine.RaysPerSecond();
+
+            printf( "  %-32.32s %5d %8lld %10.2f %14.0f %16.0f %5.1f%%%s\n", oEngine.strName.c_str(), oEngine.nTasks, oEngine.nTiles,
+                    oEngine.TilesPerSecond(), dRays, ( oEngine.nTasks > 0 ) ? dRays / (double)oEngine.nTasks : 0.0,
+                    100.0 * oEngine.Busy(), oEngine.bLive ? "" : " (gone)" );
+        }
+    }
+
+        // The ray counts, and each engine's speed, as JSON.
+    bool WriteRayCounts( const std::string &strFile, const CRayCounts &oCounts, long nPixels, double dSeconds, int nTasks,
+                         const std::vector<CTaskMaster::SEngineStats> &aoEngines )
     {
         FILE *pFile = fopen( strFile.c_str(), "w" );
 
@@ -198,8 +241,79 @@ namespace
         fprintf( pFile, "    \"total\": %llu\n  },\n", (unsigned long long)nTotal );
         fprintf( pFile, "  \"raysPerPixel\": %.4f,\n", nPixels ? (double)nTotal / (double)nPixels : 0.0 );
         fprintf( pFile, "  \"raysPerSecond\": %.1f,\n", dSeconds > 0.0 ? (double)nTotal / dSeconds : 0.0 );
-        fprintf( pFile, "  \"raysPerSecondPerTask\": %.1f\n}\n", ( dSeconds > 0.0 && nTasks > 0 ) ? (double)nTotal / dSeconds / nTasks : 0.0 );
+        fprintf( pFile, "  \"raysPerSecondPerTask\": %.1f,\n", ( dSeconds > 0.0 && nTasks > 0 ) ? (double)nTotal / dSeconds / nTasks : 0.0 );
+        fprintf( pFile, "  \"engines\": [" );
+        for ( size_t nEngine = 0; nEngine < aoEngines.size(); nEngine++ )
+        {
+            const CTaskMaster::SEngineStats &oEngine = aoEngines[ nEngine ];
+            std::string                      strName;
+
+            for ( char chName : oEngine.strName )
+            {
+                if ( chName == '"' || chName == '\\' )
+                    strName += '\\';
+                strName += chName;
+            }
+            fprintf( pFile, "%s\n    { \"name\": \"%s\", \"tasks\": %d, \"tiles\": %lld, \"pixels\": %lld, \"rays\": %llu, "
+                     "\"activeSeconds\": %.3f, \"tilesPerSecond\": %.3f, \"raysPerSecond\": %.1f, \"busy\": %.4f }",
+                     nEngine ? "," : "", strName.c_str(), oEngine.nTasks, oEngine.nTiles, oEngine.nPixels, oEngine.nRays,
+                     oEngine.dActiveSeconds, oEngine.TilesPerSecond(), oEngine.RaysPerSecond(), oEngine.Busy() );
+        }
+        fprintf( pFile, "%s]\n}\n", aoEngines.empty() ? "" : "\n  " );
         return fclose( pFile ) == 0;
+    }
+
+        // strName for frame nFrame: a run of # replaced by the frame, padded
+        // to its length, else _0001 before the extension. Unchanged when
+        // frames aren't numbered, or the name is empty.
+    std::string FrameName( const std::string &strName, FLT nFrame, bool bNumbered )
+    {
+        if ( ! bNumbered || strName.empty() )
+            return strName;
+
+        size_t      nHash = strName.find( '#' );
+        size_t      nRun = 4;
+        char        achFrame[ 64 ];
+        double      dFrame = (double)nFrame;
+        std::string strFrame;
+
+        if ( nHash != std::string::npos )
+        {
+            nRun = 0;
+            while ( nHash + nRun < strName.size() && strName[ nHash + nRun ] == '#' )
+                nRun++;
+        }
+        if ( dFrame == floor( dFrame ) && fabs( dFrame ) < 1.0e15 )
+            snprintf( achFrame, sizeof( achFrame ), "%0*lld", (int)nRun + ( dFrame < 0.0 ? 1 : 0 ), (long long)dFrame );
+        else
+        {
+                // A part frame: its whole part padded, then up to three places.
+            snprintf( achFrame, sizeof( achFrame ), "%0*.3f", (int)nRun + 4 + ( dFrame < 0.0 ? 1 : 0 ), dFrame );
+            strFrame = achFrame;
+            while ( ! strFrame.empty() && strFrame.back() == '0' )
+                strFrame.pop_back();
+            snprintf( achFrame, sizeof( achFrame ), "%s", strFrame.c_str() );
+        }
+        strFrame = achFrame;
+        if ( nHash != std::string::npos )
+            return strName.substr( 0, nHash ) + strFrame + strName.substr( nHash + nRun );
+
+        size_t nSlash = strName.find_last_of( "/\\" );
+        size_t nDot = strName.find_last_of( '.' );
+
+        if ( nDot == std::string::npos || ( nSlash != std::string::npos && nDot < nSlash ) )
+            return strName + "_" + strFrame;
+        return strName.substr( 0, nDot ) + "_" + strFrame + strName.substr( nDot );
+    }
+
+    bool Exists( const std::string &strFile )
+    {
+        FILE *pFile = fopen( strFile.c_str(), "rb" );
+
+        if ( pFile == NULL )
+            return false;
+        fclose( pFile );
+        return true;
     }
 
         // The rays per pixel CRayCountMap recorded, as a PNG heat map
@@ -355,6 +469,51 @@ namespace
                 CCloth::SetSaveBaked( TRUE );
             else if ( strArg == "--spawn" )
                 oOptions.bSpawn = true;
+            else if ( strArg == "--skip-done" )
+                oOptions.bSkipDone = true;
+            else if ( strArg == "--frame" || strArg == "--frames" )
+            {
+                double  dFirst = 0.0, dLast = 0.0;
+                char    chExtra;
+                bool    bRange = ( strArg == "--frames" );
+                bool    bOk = false;
+
+                if ( strNext && bRange )
+                {
+                        // first-last, where first may be negative.
+                    std::string strRange = strNext;
+                    size_t      nDash = strRange.find( '-', 1 );
+
+                    if ( nDash != std::string::npos &&
+                         sscanf( strRange.substr( 0, nDash ).c_str(), "%lf%c", &dFirst, &chExtra ) == 1 &&
+                         sscanf( strRange.substr( nDash + 1 ).c_str(), "%lf%c", &dLast, &chExtra ) == 1 && dLast >= dFirst )
+                        bOk = true;
+                    else if ( nDash == std::string::npos && sscanf( strNext, "%lf%c", &dFirst, &chExtra ) == 1 )
+                    {
+                        dLast = dFirst;
+                        bOk = true;
+                    }
+                }
+                else if ( strNext )
+                    bOk = ( sscanf( strNext, "%lf%c", &dFirst, &chExtra ) == 1 );
+                if ( ! bOk || ! isfinite( dFirst ) || ! isfinite( dLast ) )
+                {
+                    fprintf( stderr, "%s needs %s\n", strArg.c_str(), bRange ? "<first>-<last>, such as 1-48" : "a frame number" );
+                    return false;
+                }
+                if ( bRange )
+                {
+                    oOptions.bFrames = true;
+                    oOptions.nFirstFrame = (FLT)dFirst;
+                    oOptions.nLastFrame = (FLT)dLast;
+                }
+                else
+                {
+                    oOptions.bFrame = true;
+                    oOptions.nFrame = (FLT)dFirst;
+                }
+                nCount++;
+            }
             else if ( strArg == "--aa" || strArg == "--antialias" )
             {
                 std::string                     strError;
@@ -420,9 +579,10 @@ namespace
                 nCount++;
             }
             else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" ||
-                      strArg == "--engine-threads" )
+                      strArg == "--engine-threads" || strArg == "--status" )
             {
                 int &nTarget = ( strArg == "--tasks" ) ? oOptions.nTasks :
+                               ( strArg == "--status" ) ? oOptions.nStatus :
                                ( strArg == "--engine-threads" ) ? oOptions.nEngineThreads :
                                ( strArg == "--stop-after" ) ? oOptions.nStopAfter :
                                ( strArg == "--timeout" ) ? oOptions.nTimeout : oOptions.nTile;
@@ -494,6 +654,11 @@ namespace
                 oOptions.strScene = strArg;
         }
 
+        if ( oOptions.bFrame && oOptions.bFrames )
+        {
+            fprintf( stderr, "Give --frame or --frames, not both\n" );
+            return false;
+        }
         if ( oOptions.bSpawn && ! oOptions.bListen )
             oOptions.bListen = true;
         if ( oOptions.bListen && ! oOptions.strRayCount.empty() )
@@ -795,71 +960,194 @@ int main( int argc, char **argv )
 
     if ( oOptions.nTile > 0 )
         pMaster->SetTileSize( oOptions.nTile );
-    pMaster->SetCheckpoint( oOptions.strCheckpoint );
     pMaster->SetStopAfter( oOptions.nStopAfter );
 
-        // Trace.
-    BOOL bTraced;
-    bool bHdrFailed = false;
-    auto tStart = std::chrono::steady_clock::now();
+        // The frames to render: those asked for, or the scene's animation
+        // range, or (no animation) the scene as it is.
+    const RayKeys::SAnimation  &oAnimation = oSettings.GetAnimation();
+    std::vector<FLT>            anFrames;
+    bool                        bNumbered = false;      // file names get frame numbers
+
+    if ( oOptions.bFrame )
+        anFrames.push_back( oOptions.nFrame );
+    else if ( oOptions.bFrames || oAnimation.bOn )
     {
-        CImageFile oImage( strImage.c_str(), oSettings.GetImageWidth(), oSettings.GetImageHeight(), FALSE );
+        RayKeys::SAnimation oRange = oAnimation;
 
-        if ( ! oImage.IsOpen() )
+        if ( oOptions.bFrames )
         {
-            fprintf( stderr, "Couldn't create the image file %s\n", strImage.c_str() );
-            pMaster.reset();
-            oEngines.WaitAll();
-            return 1;
+            oRange.nStart = oOptions.nFirstFrame;
+            oRange.nEnd = oOptions.nLastFrame;
         }
+        for ( int nIndex = 0; nIndex < oRange.FrameCount(); nIndex++ )
+            anFrames.push_back( oRange.FrameAt( nIndex ) );
+            // A range of one frame renders into the names given.
+        bNumbered = ( oOptions.bFrames || anFrames.size() > 1 );
+    }
+    if ( ! anFrames.empty() && ! oOptions.bQuiet && bNumbered )
+        printf( "Rendering %d frame(s), %g to %g\n", (int)anFrames.size(), (double)anFrames.front(), (double)anFrames.back() );
 
-        if ( ! oOptions.bQuiet && oScene.GetCamera().GetLens() )
-            printf( "Lens: %s\n", oScene.GetCamera().GetLens()->Describe().c_str() );
-        if ( ! oOptions.bQuiet && oScene.GetCamera().GetFilters().IsOn() )
-            printf( "Filters:\n%s", oScene.GetCamera().GetFilters().Describe().c_str() );
-        if ( ! oOptions.bQuiet )
-            printf( "Tracing %dx%d with %d task(s), sampling %s, color model %s, into %s\n",
-                    oSettings.GetImageWidth(), oSettings.GetImageHeight(), pMaster->GetTaskCount(),
-                    oScene.GetCamera().GetSampler().GetName(), oScene.GetCamera().GetColorModel().GetName(),
-                    strImage.c_str() );
-
-        if ( ! oOptions.strHdr.empty() || ! oOptions.strExr.empty() )
-            oImage.KeepLinear();
-        if ( ! oOptions.strExr.empty() )
+    if ( oOptions.nStatus > 0 )
+    {
+        pMaster->SetStatus( oOptions.nStatus * 1000, []( CTaskMaster &oMaster )
         {
-                // The tasks gather the passes too.
-            oSettings.SetPasses( TRUE );
-            oImage.KeepPasses();
+            printf( "Status: %d.%02d%% traced\n", oMaster.Status() / 100, oMaster.Status() % 100 );
+            PrintEngineStats( oMaster.GetEngineStats(), true );
+            fflush( stdout );
+        } );
+    }
+
+        // Trace.
+    BOOL        bTraced = TRUE;
+    bool        bFailed = false;
+    bool        bAnyTraced = false;
+    long long   nRays = 0;
+    CRayCounts  oCounts;
+    int         nTaskCount = 0;
+    std::string strError;
+    int         nFramesTraced = 0;
+    auto        tStart = std::chrono::steady_clock::now();
+    size_t      nFrameCount = anFrames.empty() ? 1 : anFrames.size();
+
+    for ( size_t nFrameIndex = 0; nFrameIndex < nFrameCount && ! bFailed; nFrameIndex++ )
+    {
+        FLT         nFrame = anFrames.empty() ? 0.0 : anFrames[ nFrameIndex ];
+        std::string strFrameImage = FrameName( strImage, nFrame, bNumbered );
+        std::string strFramePng = FrameName( oOptions.strPng, nFrame, bNumbered );
+        std::string strFramePpm = FrameName( oOptions.strPpm, nFrame, bNumbered );
+        std::string strFrameHdr = FrameName( oOptions.strHdr, nFrame, bNumbered );
+        std::string strFrameExr = FrameName( oOptions.strExr, nFrame, bNumbered );
+        std::string strFrameCheckpoint = FrameName( oOptions.strCheckpoint, nFrame, bNumbered );
+
+        if ( oOptions.bSkipDone && bNumbered && Exists( strFrameImage ) &&
+             ( strFramePng.empty() || Exists( strFramePng ) ) && ( strFramePpm.empty() || Exists( strFramePpm ) ) &&
+             ( strFrameHdr.empty() || Exists( strFrameHdr ) ) && ( strFrameExr.empty() || Exists( strFrameExr ) ) )
+        {
+            if ( ! oOptions.bQuiet )
+                printf( "Frame %g: done already\n", (double)nFrame );
+            continue;
         }
-        if ( ! oOptions.strRayCount.empty() )
-            CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
-
-        bTraced = pMaster->TraceScene( oScene, oImage );
-        if ( ! oOptions.bQuiet && pMaster->GetTilesTimedOut() > 0 )
-            printf( "%d tile(s) took too long and were traced by another engine\n", pMaster->GetTilesTimedOut() );
-        if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )
-            printf( "Picked up %lld pixels from the checkpoint %s\n", pMaster->GetResumedPixels(), oOptions.strCheckpoint.c_str() );
-
-        if ( bTraced && ! oOptions.strHdr.empty() &&
-             ! CImageExport::WriteHdr( oOptions.strHdr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear() ) )
+        if ( ! anFrames.empty() )
         {
-            fprintf( stderr, "Couldn't write %s\n", oOptions.strHdr.c_str() );
+            if ( ! oScene.SetFrame( nFrame ) )
+            {
+                fprintf( stderr, "Couldn't go to frame %g: %s\n", (double)nFrame, oScene.GetLoadError() );
+                bFailed = true;
+                break;
+            }
+                // The tasks step the scene they have, rather than being sent
+                // it again.
+            if ( bAnyTraced )
+                pMaster->SetFrameStep( nFrame );
+        }
+        pMaster->SetCheckpoint( strFrameCheckpoint );
+
+        bool bHdrFailed = false;
+        auto tFrame = std::chrono::steady_clock::now();
+        {
+            CImageFile oImage( strFrameImage.c_str(), oSettings.GetImageWidth(), oSettings.GetImageHeight(), FALSE );
+
+            if ( ! oImage.IsOpen() )
+            {
+                fprintf( stderr, "Couldn't create the image file %s\n", strFrameImage.c_str() );
+                bFailed = true;
+                break;
+            }
+
+            if ( ! oOptions.bQuiet && ! bAnyTraced && oScene.GetCamera().GetLens() )
+                printf( "Lens: %s\n", oScene.GetCamera().GetLens()->Describe().c_str() );
+            if ( ! oOptions.bQuiet && ! bAnyTraced && oScene.GetCamera().GetFilters().IsOn() )
+                printf( "Filters:\n%s", oScene.GetCamera().GetFilters().Describe().c_str() );
+            if ( ! oOptions.bQuiet )
+            {
+                if ( bNumbered )
+                    printf( "Frame %g: ", (double)nFrame );
+                printf( "Tracing %dx%d with %d task(s), sampling %s, color model %s, into %s\n",
+                        oSettings.GetImageWidth(), oSettings.GetImageHeight(), pMaster->GetTaskCount(),
+                        oScene.GetCamera().GetSampler().GetName(), oScene.GetCamera().GetColorModel().GetName(),
+                        strFrameImage.c_str() );
+            }
+
+            if ( ! strFrameHdr.empty() || ! strFrameExr.empty() )
+                oImage.KeepLinear();
+            if ( ! strFrameExr.empty() )
+            {
+                    // The tasks gather the passes too.
+                oSettings.SetPasses( TRUE );
+                oImage.KeepPasses();
+            }
+            if ( ! oOptions.strRayCount.empty() )
+                CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
+
+            bTraced = pMaster->TraceScene( oScene, oImage );
+            bAnyTraced = true;
+            if ( ! oOptions.bQuiet && pMaster->GetTilesTimedOut() > 0 )
+                printf( "%d tile(s) took too long and were traced by another engine\n", pMaster->GetTilesTimedOut() );
+            if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )
+                printf( "Picked up %lld pixels from the checkpoint %s\n", pMaster->GetResumedPixels(), strFrameCheckpoint.c_str() );
+
+            if ( bTraced && ! strFrameHdr.empty() &&
+                 ! CImageExport::WriteHdr( strFrameHdr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear() ) )
+            {
+                fprintf( stderr, "Couldn't write %s\n", strFrameHdr.c_str() );
+                bHdrFailed = true;
+            }
+            if ( bTraced && ! strFrameExr.empty() &&
+                 ! CImageExport::WriteExr( strFrameExr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear(),
+                                           oImage.GetPasses() ) )
+            {
+                fprintf( stderr, "Couldn't write %s\n", strFrameExr.c_str() );
+                bHdrFailed = true;
+            }
+        }
+        double dFrameSeconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - tFrame ).count();
+
+        nRays += pMaster->GetRaysTraced();
+        oCounts.Add( pMaster->GetRayCounts() );
+        nTaskCount = pMaster->GetTaskCount();
+        if ( ! bTraced )
+        {
+            strError = pMaster->GetLastError();
+            bFailed = true;
+            break;
+        }
+        nFramesTraced++;
+        if ( ! strFramePpm.empty() && ! WritePpm( strFrameImage, strFramePpm ) )
+        {
+            fprintf( stderr, "Couldn't write %s\n", strFramePpm.c_str() );
             bHdrFailed = true;
         }
-        if ( bTraced && ! oOptions.strExr.empty() &&
-             ! CImageExport::WriteExr( oOptions.strExr, (int)oImage.GetWidth(), (int)oImage.GetHeight(), oImage.GetLinear(),
-                                       oImage.GetPasses() ) )
+        if ( ! strFramePng.empty() )
         {
-            fprintf( stderr, "Couldn't write %s\n", oOptions.strExr.c_str() );
+            int                 nWidth, nHeight;
+            std::vector<BYTE>   anPixels;
+
+            if ( ! CImageExport::ReadRaw( strFrameImage, nWidth, nHeight, anPixels ) ||
+                 ! CImageExport::WritePng( strFramePng, nWidth, nHeight, anPixels ) )
+            {
+                fprintf( stderr, "Couldn't write %s\n", strFramePng.c_str() );
+                bHdrFailed = true;
+            }
+        }
+        if ( ! oOptions.strRayCount.empty() && ! WriteRayCount( FrameName( oOptions.strRayCount, nFrame, bNumbered ), oOptions.bQuiet ) )
+        {
+            fprintf( stderr, "Couldn't write %s\n", oOptions.strRayCount.c_str() );
             bHdrFailed = true;
         }
+        if ( bHdrFailed )
+        {
+            bFailed = true;
+            break;
+        }
+            // Every image is written: the checkpoint has done its job.
+        if ( ! strFrameCheckpoint.empty() )
+            remove( strFrameCheckpoint.c_str() );
+        if ( ! oOptions.bQuiet && bNumbered )
+            printf( "Frame %g traced in %.2f seconds\n", (double)nFrame, dFrameSeconds );
     }
     auto tEnd = std::chrono::steady_clock::now();
 
-    long long   nRays = pMaster->GetRaysTraced();
-    CRayCounts  oCounts = pMaster->GetRayCounts();
-    int         nTaskCount = pMaster->GetTaskCount();
-    std::string strError = pMaster->GetLastError();
+    std::vector<CTaskMaster::SEngineStats> aoEngines = pMaster->GetEngineStats();
 
     pMaster->EndTasks();
     pMaster.reset();
@@ -870,41 +1158,16 @@ int main( int argc, char **argv )
         fprintf( stderr, "The trace did not finish%s%s\n", strError.empty() ? "" : ": ", strError.c_str() );
         return 1;
     }
-
-    if ( ! oOptions.strPpm.empty() && ! WritePpm( strImage, oOptions.strPpm ) )
-    {
-        fprintf( stderr, "Couldn't write %s\n", oOptions.strPpm.c_str() );
+    if ( bFailed )
         return 1;
-    }
-
-    if ( ! oOptions.strPng.empty() )
-    {
-        int                 nWidth, nHeight;
-        std::vector<BYTE>   anPixels;
-
-        if ( ! CImageExport::ReadRaw( strImage, nWidth, nHeight, anPixels ) ||
-             ! CImageExport::WritePng( oOptions.strPng, nWidth, nHeight, anPixels ) )
-        {
-            fprintf( stderr, "Couldn't write %s\n", oOptions.strPng.c_str() );
-            return 1;
-        }
-    }
-    if ( ! oOptions.strRayCount.empty() && ! WriteRayCount( oOptions.strRayCount, oOptions.bQuiet ) )
-    {
-        fprintf( stderr, "Couldn't write %s\n", oOptions.strRayCount.c_str() );
-        return 1;
-    }
-    if ( bHdrFailed )
-        return 1;
-        // Every image is written: the checkpoint has done its job.
-    if ( ! oOptions.strCheckpoint.empty() )
-        remove( oOptions.strCheckpoint.c_str() );
 
     double  dSeconds = std::chrono::duration<double>( tEnd - tStart ).count();
-    long    nPixels = (long)oSettings.GetImageHeight() * (long)oSettings.GetImageWidth();
+    long    nPixels = (long)oSettings.GetImageHeight() * (long)oSettings.GetImageWidth() * (long)nFramesTraced;
 
     if ( ! oOptions.bQuiet )
     {
+        if ( bNumbered )
+            printf( "Frames Traced: %d\n", nFramesTraced );
         printf( "Total Pixels Traced: %ld\n", nPixels );
         printf( "Rays Traced: %lld (%.2f per pixel)\n", nRays, nPixels ? (double)nRays / (double)nPixels : 0.0 );
         printf( "Time to trace: %.2f seconds\n", dSeconds );
@@ -912,8 +1175,11 @@ int main( int argc, char **argv )
             printf( "Pixels per Second: %.0f\n", (double)nPixels / dSeconds );
     }
     if ( ! oOptions.bQuiet || oOptions.bStats )
+    {
         PrintRayCounts( oCounts, nPixels, dSeconds, nTaskCount );
-    if ( ! oOptions.strStatsJson.empty() && ! WriteRayCounts( oOptions.strStatsJson, oCounts, nPixels, dSeconds, nTaskCount ) )
+        PrintEngineStats( aoEngines, false );
+    }
+    if ( ! oOptions.strStatsJson.empty() && ! WriteRayCounts( oOptions.strStatsJson, oCounts, nPixels, dSeconds, nTaskCount, aoEngines ) )
     {
         fprintf( stderr, "Couldn't write %s\n", oOptions.strStatsJson.c_str() );
         return 1;

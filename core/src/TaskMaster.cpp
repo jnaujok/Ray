@@ -31,8 +31,56 @@ CTaskMaster::CTaskMaster( void ) :
     m_nStopAfter( 0 ),
     m_nResumedPixels( 0 ),
     m_nTileLimitMs( 0 ),
-    m_nTilesTimedOut( 0 )
+    m_nTilesTimedOut( 0 ),
+    m_bFrameStep( FALSE ),
+    m_nFrame( 0.0 ),
+    m_nStatusMs( 0 )
 {
+}
+
+CTaskMaster::SEngineStats &CTaskMaster::EngineFor( int nTask )
+{
+    int nEngine = EngineOf( nTask );
+
+    if ( nEngine < 0 )
+        nEngine = 0;
+    if ( (size_t)nEngine >= m_aoEngines.size() )
+        m_aoEngines.resize( (size_t)nEngine + 1 );
+
+    SEngineStats &oEngine = m_aoEngines[ (size_t)nEngine ];
+
+    if ( oEngine.strName.empty() )
+    {
+        oEngine.strName = EngineName( nEngine );
+        oEngine.nTasks = EngineTasks( nEngine );
+    }
+    return oEngine;
+}
+
+std::vector<CTaskMaster::SEngineStats> CTaskMaster::GetEngineStats( void ) const
+{
+    std::vector<SEngineStats>   aoEngines;
+    long long                   nNow = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now().time_since_epoch() ).count();
+
+    for ( size_t nEngine = 0; nEngine < m_aoEngines.size(); nEngine++ )
+    {
+        SEngineStats oEngine = m_aoEngines[ nEngine ];
+
+        if ( oEngine.strName.empty() )
+            continue;       // a number no engine has
+            // The trace going on counts up to now.
+        if ( m_bTracing && oEngine.nTraceFirstMs >= 0 )
+            oEngine.dActiveSeconds += (double)( nNow - oEngine.nTraceFirstMs ) / 1000.0;
+        oEngine.bLive = FALSE;
+        for ( size_t nTask = 0; nTask < m_abLive.size(); nTask++ )
+        {
+            if ( m_abLive[ nTask ] && EngineOf( (int)nTask ) == (int)nEngine )
+                oEngine.bLive = TRUE;
+        }
+        aoEngines.push_back( oEngine );
+    }
+    return aoEngines;
 }
 
 void CTaskMaster::TaskStarted( int nTask )
@@ -226,6 +274,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     uint32_t                        nTrace = ++m_nTrace;
     int                             nNewTiles = 0;
     double                          nSlowestMsPerPixel = 0.0;   // the slowest tile so far
+    long long                       nStatusDueMs = -1;          // when the status is next due
     FILE                           *pCheckpoint = NULL;
     BOOL                            bRetVal = TRUE;
 
@@ -506,14 +555,29 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         oOut.oTile = oTile;
         oOut.nGivenMs = NowMs();
         aaoOut[ (size_t)nTask ].push_back( oOut );
+
+        SEngineStats &oEngine = EngineFor( nTask );
+
+        if ( oEngine.nTraceFirstMs < 0 )
+            oEngine.nTraceFirstMs = oOut.nGivenMs;
         if ( ! TileToTask( nTask, nTrace, oTile ) )
             Lose( nTask );
     };
+
+    BOOL bFrameStep = m_bFrameStep;
+
+    m_bFrameStep = FALSE;
 
     auto SendScene = [ & ]( int nTask )
     {
         if ( m_anSceneTrace[ (size_t)nTask ] == nTrace )
             return;
+            // A task with the last trace's scene steps it to the frame.
+        if ( bFrameStep && nTrace > 1 && m_anSceneTrace[ (size_t)nTask ] == nTrace - 1 && FrameToTask( nTask, m_nFrame ) )
+        {
+            m_anSceneTrace[ (size_t)nTask ] = nTrace;
+            return;
+        }
         if ( SceneToTask( nTask, oScene ) )
             m_anSceneTrace[ (size_t)nTask ] = nTrace;
         else
@@ -577,6 +641,20 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             }
         }
 
+            // The status is due too.
+        if ( m_nStatusMs > 0 && m_fnStatus )
+        {
+            if ( nStatusDueMs < 0 )
+                nStatusDueMs = NowMs() + m_nStatusMs;
+            else if ( NowMs() >= nStatusDueMs )
+            {
+                m_fnStatus( *this );
+                nStatusDueMs = NowMs() + m_nStatusMs;
+            }
+            if ( nDeadline < 0 || nStatusDueMs < nDeadline )
+                nDeadline = nStatusDueMs;
+        }
+
         if ( GetTaskCount() > 0 && nDeadline >= 0 )
         {
             long long nWait = nDeadline - NowMs();
@@ -596,7 +674,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                         long long nLimit = (std::max)( (long long)m_nTileLimitMs,
                                                        (long long)( RAY_TILE_LIMIT_MULTIPLE * nSlowestMsPerPixel * nPixelsIn ) );
 
-                        if ( ! oOut.bTimedOut && nNow >= oOut.nGivenMs + nLimit && DoneIn( oOut.oTile ) != 2 )
+                        if ( m_nTileLimitMs > 0 && ! oOut.bTimedOut && nNow >= oOut.nGivenMs + nLimit && DoneIn( oOut.oTile ) != 2 )
                         {
                             oOut.bTimedOut = TRUE;
                             aoTiles.push_front( oOut.oTile );
@@ -646,9 +724,22 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
                 if ( nTookPerPixel > nSlowestMsPerPixel )
                     nSlowestMsPerPixel = nTookPerPixel;
+
+                long long nGivenMs = itTile->nGivenMs;
+
                 aoOut.erase( itTile );
                 if ( DoneIn( oEvent.oTile ) == 2 )
                     break;      // late, and another task's came first
+                {
+                    SEngineStats &oEngine = EngineFor( oEvent.nTask );
+                    long long     nNow = NowMs();
+
+                    oEngine.nTiles++;
+                    oEngine.nPixels += (long long)oEvent.oTile.nWidth * (long long)oEvent.oTile.nHeight;
+                    oEngine.nRays += (unsigned long long)oEvent.oCounts.Total();
+                    oEngine.dBusySeconds += (double)( nNow - nGivenMs ) / 1000.0;
+                    oEngine.nTraceLastMs = nNow;
+                }
                 Accept( oEvent.oTile, oEvent.oCounts, oEvent.anColors, bPasses );
                 if ( pCheckpoint )
                 {
@@ -679,6 +770,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     }
 
     m_bTracing = false;
+    for ( SEngineStats &oEngine : m_aoEngines )
+    {
+        if ( oEngine.nTraceFirstMs >= 0 && oEngine.nTraceLastMs >= oEngine.nTraceFirstMs )
+            oEngine.dActiveSeconds += (double)( oEngine.nTraceLastMs - oEngine.nTraceFirstMs ) / 1000.0;
+        oEngine.nTraceFirstMs = -1;
+        oEngine.nTraceLastMs = -1;
+    }
     if ( pCheckpoint )
         fclose( pCheckpoint );
     if ( bRetVal && ! anWhole.empty() )

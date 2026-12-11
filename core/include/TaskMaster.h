@@ -32,6 +32,7 @@
 #include "WorkQueue.h"
 
 #include <atomic>
+#include <functional>
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -70,6 +71,29 @@ class CTaskMaster
             std::vector<double> anColors;
         };
 
+            // How fast an engine has traced (CTaskMaster::GetEngineStats):
+            // its tasks' tiles and rays, over every trace so far.
+        struct SEngineStats
+        {
+            std::string         strName;
+            int                 nTasks = 0;         // tasks it runs (or ran)
+            BOOL                bLive = FALSE;      // still there
+            long long           nTiles = 0;
+            long long           nPixels = 0;
+            unsigned long long  nRays = 0;          // every kind
+            double              dBusySeconds = 0.0; // its tasks' tiles, from given to back, added up
+            double              dActiveSeconds = 0.0;   // from its first tile to its last, each trace, added up
+            long long           nTraceFirstMs = -1; // this trace's first tile given (-1: none yet)
+            long long           nTraceLastMs = -1;  // and its last back
+
+                /// Tiles and rays a second while it was at work.
+            double              TilesPerSecond( void ) const { return ( dActiveSeconds > 0.0 ) ? (double)nTiles / dActiveSeconds : 0.0; }
+            double              RaysPerSecond( void ) const { return ( dActiveSeconds > 0.0 ) ? (double)nRays / dActiveSeconds : 0.0; }
+                /// The share of its tasks' time spent on tiles (0 to 1).
+            double              Busy( void ) const
+                                { return ( dActiveSeconds > 0.0 && nTasks > 0 ) ? dBusySeconds / ( dActiveSeconds * (double)nTasks ) : 0.0; }
+        };
+
     protected:
         int                     m_nTasks;           // tasks started (some may be gone)
         int                     m_nTileSize;
@@ -88,6 +112,23 @@ class CTaskMaster
         long long               m_nResumedPixels;   // read back from the checkpoint by the last trace
         int                     m_nTileLimitMs;     // 0: tiles have no time limit
         int                     m_nTilesTimedOut;   // by the last trace
+        BOOL                    m_bFrameStep;       // the next trace's scene is the last one's at another frame
+        FLT                     m_nFrame;
+        std::vector<SEngineStats> m_aoEngines;      // by engine number (EngineOf)
+        int                     m_nStatusMs;        // 0: no status
+        std::function<void( CTaskMaster & )> m_fnStatus;
+
+            /// The engine running task nTask, numbered from 0 (all a
+            /// thread master's threads are engine 0), and its name and
+            /// how many tasks it runs.
+        virtual int             EngineOf( int nTask ) const { (void)nTask; return 0; }
+        virtual std::string     EngineName( int nEngine ) const { (void)nEngine; return "threads"; }
+        virtual int             EngineTasks( int nEngine ) const { (void)nEngine; return m_nTasks; }
+        SEngineStats           &EngineFor( int nTask );
+            /// Steps the scene a task has to frame nFrame, instead of sending
+            /// the scene again (see SetFrameStep). FALSE if it can't; the
+            /// scene is then sent.
+        virtual BOOL            FrameToTask( int nTask, FLT nFrame ) { (void)nTask; (void)nFrame; return FALSE; }
 
             /// For the tasks' threads: tells the master something.
         void                    PostEvent( SEvent &&oEvent ) { m_oEvents.Push( std::move( oEvent ) ); }
@@ -146,6 +187,20 @@ class CTaskMaster
             /// counts once).
         const CRayCounts       &GetRayCounts( void ) const { return m_oRayCounts; }
         const char             *GetLastError( void ) const { return m_strLastError.c_str(); }
+
+            /// The next trace's scene is the last trace's, stepped to frame
+            /// nFrame (CScene::SetFrame) and nothing else changed: tasks
+            /// that have the last one step theirs (a frame message) rather
+            /// than being sent the scene again. Only for the next trace.
+        void                    SetFrameStep( FLT nFrame ) { m_bFrameStep = TRUE; m_nFrame = nFrame; }
+            /// Every engine's speed so far, by engine (including the trace
+            /// going on, when called from the status).
+        std::vector<SEngineStats> GetEngineStats( void ) const;
+        void                    ClearEngineStats( void ) { m_aoEngines.clear(); }
+            /// Calls fnStatus every nMilliseconds while a trace goes on, on
+            /// the thread tracing (0 for never).
+        void                    SetStatus( int nMilliseconds, std::function<void( CTaskMaster & )> fnStatus )
+                                { m_nStatusMs = ( nMilliseconds > 0 ) ? nMilliseconds : 0; m_fnStatus = fnStatus; }
 
         virtual int             Status( void ) { return m_nStatus; }
         virtual BOOL            IsTracing( void ) { return m_bTracing ? TRUE : FALSE; }

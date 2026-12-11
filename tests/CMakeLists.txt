@@ -668,6 +668,24 @@ foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers
     add_test(NAME roundtrip_${scene}_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ${RENDER_DIR})
 endforeach()
 
+# Animation (tools/make_animation_scene.py): a ball bouncing across a floor, a
+# box turning and an instanced pyramid circling, with a keyed camera and the
+# shutter open half of each frame. Three frames are rendered by threads that
+# step the scene, afresh frame by frame, and by engines stepped by frame
+# messages, and must agree byte for byte; the last matches its reference.
+add_test(NAME render_animation
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/animation_test.ray
+                 -DDIR=${RENDER_DIR}/animation
+                 -DFIRST=4
+                 -DLAST=6
+                 -DREFERENCE=${REFERENCE_DIR}/animation_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_animation PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
+
 # The model showcases (tools/make_model_showcases.py): public-domain glTF
 # models from the Khronos sample set in their own materials, written at
 # 1280x720 for the README and gallery, tested small with a 2x2 stratified

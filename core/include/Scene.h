@@ -76,6 +76,8 @@ class CScene
                                                     // thread's last occluder; see Intersect)
 
         void                ForgetTree( void );
+            // Puts the camera and animated objects at the settings' frame.
+        BOOL                ApplyFrame( void );
             // Points each instance among apObjects at the mesh it names (in
             // apPrototypes or apObjects). With bStrict, FALSE (with RayJson::
             // Fail) if one names no mesh; else such an instance draws nothing.
@@ -135,6 +137,15 @@ class CScene
             /// Whether anything moves while the shutter is open (motion
             /// blur): the camera, or a moving object.
         BOOL                HasMotion( void );
+            /// Puts the scene at frame nFrame of its animation (its
+            /// "animation" setting's frame): a keyed camera and animated
+            /// objects go where their keys have them, and the tree is built
+            /// again. Call PrepareToTrace before tracing. FALSE (see
+            /// GetLoadError) if an object can't go there. A scene stepped to
+            /// a frame traces exactly as one read at that frame.
+        BOOL                SetFrame( FLT nFrame );
+            /// Whether anything in it follows keyframes.
+        BOOL                IsAnimated( void );
             /// What the surface of pObject glows at oHit, seen along oRay:
             /// its glowing materials alone, unlit (0 if it has none).
         CColor              GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit );

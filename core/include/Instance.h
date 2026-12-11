@@ -53,6 +53,15 @@ class CInstance : public CMesh
             /// instance's scale, rotation and position; NULL draws nothing.
         void                    Resolve( CMesh *pSource );
         BOOL                    HasOwnMaterials( void ) const { return m_bOwnMaterials; }
+            /// The mesh it draws, or NULL before it is resolved.
+        CMesh                  *GetSource( void ) const { return m_pPlace ? m_pFaceSource : NULL; }
+            /// Moves the copy by oPlace on top of where it is (motion blur
+            /// and animation); FALSE if it isn't resolved.
+        virtual BOOL            Place( const SPlacement &oPlace );
+            /// A new instance drawing pFrom (a mesh, or a resolved
+            /// instance, whose placement and materials it keeps) moved by
+            /// oPlace; NULL if pFrom is an instance not yet resolved.
+        static CInstance       *PlacedCopy( CMesh *pFrom, const SPlacement &oPlace );
 
     private:
                                 CInstance( const CInstance & );

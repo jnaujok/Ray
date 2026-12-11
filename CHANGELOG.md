@@ -10,6 +10,99 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.30] - 2026-12-10
+
+Animation, and each engine's speed in the master. A scene's settings can now give a run of frames
+(`animation`), the camera can move by keyframes (`keys`) and an `animated` object moves and turns
+other objects by keyframes of its own, each along a smooth curve through its keys, easing to a stop
+where a key asks, with a shutter that blurs what moves within a frame. `raythrower --frames 0-47`
+renders the frames into numbered files; the scene is read and sent to engines once, then only each
+frame's number, and every engine moves its own copy, so a frame comes out byte for byte as it does
+rendered on its own. Meshes can move now, as instances. And the master keeps what each engine did
+(tiles, rays, busy seconds) and prints it as a table at the end, every few seconds with `--status`,
+and in `--stats-json`. Scenes without an animation render byte for byte as before; of the reference
+renders only the torture test's changes (its soap bubble now rises and turns while the shutter is
+open), and an animation test is added.
+The full-size torture test took 15,551 CPU-seconds (16 minutes 51 seconds on 16 tasks) and cast
+1.82 billion rays, against 14,986 CPU-seconds and 1.82 billion rays for 0.29 (the 0.29.x releases
+left it unchanged).
+
+![The full-size torture test at 0.29.13 and 0.30](docs/images/changelog/torture-animated-full.png)
+
+A part of the full-size image at full size. Look at the soap bubble behind the mirror sphere, left of the
+teapot: it is an `animated` object rising and turning between frames 11 and 13, and the scene shows
+frame 12 with a half-frame shutter, so it is smeared upward into a faint streak.
+
+![The torture test's reference render at 0.29.13 and 0.30](docs/images/changelog/torture-animated.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same bubble,
+smeared upward, over the purple metaballs.
+
+![Frames of the animation test](docs/images/changelog/animation-test.png)
+
+Frames of the new animation test: the camera swings round on its keys while a red ball bounces
+(easing at the top of each bounce), a blue box turns a whole turn at a steady rate and a gold
+pyramid, an instance of a mesh in the scene's `prototypes`, circles and spins; each streaks with a
+half-frame shutter. The same 24 frames at 1280×720, 16 rays a pixel
+(`make_animation_scene.py --size 1280x720 --grid 4`), took 91 seconds on 16 cores with
+`raythrower --frames 0-23` and were joined by ffmpeg: [the film](docs/gallery/images/a0.30-animation.mp4)
+(H.264) and [a lossless copy](docs/gallery/images/a0.30-animation.mkv) in full 24-bit RGB (FFV1).
+
+### Added
+
+- **Animation** (`settings.animation`): `start`, `end`, `step`, `fps`, the `frame` the scene shows
+  and the `shutter`, the share of a frame the shutter is open (0.5 is a film camera's 180°). With a
+  shutter, whatever moves between the frame and the frame plus the shutter streaks, as motion blur
+  does.
+- **Camera keyframes** (the camera's `keys` and `interpolation`): each key gives a frame and any of
+  `position`, `lookAt`, `up` and `verticalAngle`, and `"ease": true` to slow to a stop there. Each
+  setting follows a Catmull-Rom curve through the keys that give it (`"linear"` and `"step"` too),
+  held still before the first key and after the last. A keyed camera can't also have a `move`; with
+  a shutter its keys move it while the shutter is open.
+- **The `animated` object** (`CAnimated`): its objects are turned (about `pivot`) and moved by
+  keyframes of `move` and `turn`, with `ease` and `interpolation` as the camera's. With a shutter
+  they are placed `steps` times (16 by default) across it, as a `moving` object's are; without
+  one they stand at the frame. `CMoving` now builds its copies through `StepsToBuild` and
+  `PlacementAt`, which `CAnimated` overrides.
+- **`raythrower --frame n` and `--frames a-b`**, with `--skip-done` to pick up a long run: each
+  frame into its own files, a run of `#` in a name replaced by the frame (`anim_####.png`), else
+  `_0001` before the extension; the checkpoint is per frame too. From the second frame on, the
+  master sends threads and engines only the frame (**wire version 12**, `MESSAGE_FRAME`); each
+  engine's tasks finish their last tile, the last to stop moves the shared scene to the frame
+  (`CFrameGate`, `CScene::SetFrame`), and they go on. A stepped frame is byte for byte the same as
+  the frame rendered alone, by threads or engines; `render_animation` checks it.
+- **Each engine's speed in the master** (`CTaskMaster::GetEngineStats`): tiles, pixels and rays
+  each engine traced, the seconds its tasks were busy and the seconds it was in the trace, as tiles
+  and rays a second and how busy it was. `raythrower` prints the table at the end of a render,
+  `--status <seconds>` prints progress and each engine's speed as it goes, and `--stats-json`
+  writes the list as its `engines`. The threads count as one engine, `threads`; a networked engine
+  is named by its machine (its hello now carries the machine's name) and address:
+
+  ```
+  Engines:
+    engine                           tasks    tiles    tiles/s         rays/s  rays/s per task   busy
+    pico-dev (127.0.0.1)                 2      228     105.41         165235            82618  76.8%
+    pico-dev (127.0.0.1)                 2      200      90.01         160105            80052  76.7%
+  ```
+- **`scenes/animation_test.ray`**, written by
+  [`tools/make_animation_scene.py`](tools/make_animation_scene.py) (`--size` and `--grid` make a
+  bigger copy), with `render_animation` (frames 4 to 6 by threads, then by two spawned engines,
+  then each frame alone, all compared byte for byte, and frame 6 against its reference) and
+  `roundtrip_animation_test`, and unit tests of tracks, keyed cameras and objects, saving, the
+  shutter, errors, the frame and hello messages, and stepped against fresh renders.
+
+### Changed
+
+- **The release gallery shows films**: a shot with `"video": true` plays in place, looping, with
+  its `poster` before it starts; a shot's `link` may be relative to the gallery folder. The
+  Markdown pages show the poster, linked to the film.
+- **Meshes move.** A mesh (and `text`, `extrusion`, `sweep`, `cloth` and instances) inside a
+  `moving` or `animated` object moves as instances of itself, each copy sharing its faces and tree.
+- **The torture test**'s soap bubble is wrapped in an `animated` object (rising 2.4 units and
+  turning 90 degrees from frame 11 to 13), and the scene shows frame 12 with a half-frame shutter,
+  so it streaks; the camera has two keys that hold it still. Its reference render, README preview
+  and full-size image are regenerated. Its 160×120 render casts 0.02% fewer rays than 0.29's.
+
 ## [2026-alpha-0.29.13] - 2026-12-10
 
 The release gallery split into a page for each version. `docs/gallery/index.html` held all 60

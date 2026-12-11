@@ -80,6 +80,8 @@ set(RAY_CORE_SOURCES
     core/src/Cone.cpp
     core/src/Csg.cpp
     core/src/Moving.cpp
+    core/src/Animated.cpp
+    core/src/Keyframes.cpp
     core/src/Passes.cpp
     core/src/Polarizer.cpp
     core/src/ColorModel.cpp

@@ -358,8 +358,20 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   objects that move and turn over the shutter: a ball rolls, a bar spins, and their shadows streak
   with them. The objects are placed again at evenly spaced times (32 unless the scene says), each a
   real object where it is, so shading, shadows and textures (which move with them) stay exact.
+  Meshes move too, each place an instance sharing the mesh's faces.
 
   <img src="docs/images/tests/motion_test.png" alt="A red ball sliding, a blue checkered ball rolling and a yellow bar spinning over a checkered floor, each streaked by motion blur with its shadow" width="320">
+- **Animation:** the settings' `animation` gives a run of frames, the camera's `keys` move it
+  (position, look-at point, up and field of view) and an `animated` object moves and turns other
+  objects, each along a smooth Catmull-Rom curve through its keys (or straight, or in steps), easing
+  to a stop where a key says. A `shutter` blurs what moves within a frame. `raythrower --frames
+  0-47` renders the frames into numbered files; engines read the scene once and step their own
+  copy from frame to frame, and every frame comes out byte for byte as it does rendered alone. The
+  master prints each engine's tiles and rays a second, at the end and with `--status` as it goes.
+
+  <img src="docs/images/tests/animation_test.png" alt="One frame of the animation test: a red ball in mid-bounce, a blue box turning and a gold pyramid circling, each streaked" width="320">
+
+  [The animation test as a film](docs/gallery/images/a0.30-animation.mp4) (1280×720, 24 frames; [lossless MKV](docs/gallery/images/a0.30-animation.mkv)).
 - **Real lenses:** give the camera a lens prescription (spherical glass surfaces, front to back, as
   in lens patents) and rays are traced from the sensor back through each element. Rays the barrel or
   aperture stop blocks go dark, so depth of field, vignetting, and the lens's own aberrations and
@@ -852,6 +864,9 @@ long render takes only the CPU time the machine's other work leaves.
 | `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file, with albedo, normal and depth layers |
 | `--checkpoint <file>` | Keep finished tiles in this file and pick up from it if it is there (the same scene and size), so a long render survives a crash or a restart; deleted once the image is written |
 | `--stop-after <tiles>` | Stop the trace after this many tiles, as if it crashed (to test `--checkpoint`) |
+| `--frame <n>`, `--frames <a>-<b>` | Render one frame, or a run of frames each into its own files (`#` in a name is replaced by the frame number), of the scene's animation |
+| `--skip-done` | With frames, leave out those already written |
+| `--status <seconds>` | Print the trace's progress and each engine's speed every so many seconds |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
 | `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
@@ -1002,7 +1017,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td><td align="center"><img src="docs/images/tests/polaroid_test.png" alt="render_polaroid" width="132"><br><code>render_polaroid</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td><td align="center"><img src="docs/images/tests/polaroid_test.png" alt="render_polaroid" width="132"><br><code>render_polaroid</code></td><td align="center"><img src="docs/images/tests/animation_test.png" alt="render_animation (frame 6)" width="160"><br><code>render_animation (frame 6)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1145,8 +1160,9 @@ scene, as `raythrower`'s threads now do), and 0.29.11.1 what an object found kep
 rather than for each thread, and 0.29.11.2 those records in a singly linked stack whose records come from each
 thread's fixed-size block heap, so a ray carries only a head pointer, and 0.29.12 a parallel scene build (meshes
 read and their trees built on every core, so the Maroon Bells loads twice as fast), and 0.29.13 a release gallery
-page for each version. Next,
-0.30 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
+page for each version, and 0.30 animation (a keyframed camera and objects, a run of frames rendered
+by engines that read the scene once) and each engine's speed in the master. Next,
+0.31 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

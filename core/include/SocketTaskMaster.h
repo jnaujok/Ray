@@ -80,6 +80,12 @@ class CSocketTaskMaster : public CTaskMaster
 
         virtual BOOL    SceneToTask( int nTask, CScene &oScene );
         virtual BOOL    TileToTask( int nTask, uint32_t nTrace, const STile &oTile );
+        virtual BOOL    FrameToTask( int nTask, FLT nFrame );
+            /// An engine is numbered by its first task, and named by its
+            /// hello (its machine) and address.
+        virtual int     EngineOf( int nTask ) const;
+        virtual std::string EngineName( int nEngine ) const;
+        virtual int     EngineTasks( int nEngine ) const;
             /// Engines can join late, so a trace waits for one as long as
             /// SpawnTasks waits for each.
         virtual int     JoinWaitMs( void ) const { return m_nAcceptTimeoutMs; }

@@ -92,6 +92,8 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutBool( oNode, "textureFiltering", m_bTextureFiltering );
     if ( m_bPasses )
         RayJson::PutBool( oNode, "passes", m_bPasses );
+    if ( m_oAnimation.bOn )
+        m_oAnimation.ToJson( *oNode.putObject( "animation" ) );
 
     IASLib::CObjectNode *pReserved = new IASLib::CObjectNode;
     if ( m_bGammaCorrect != oDefault.m_bGammaCorrect ) RayJson::PutBool( *pReserved, "gammaCorrect", m_bGammaCorrect );
@@ -126,7 +128,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "lightSampling", "textureFiltering", "passes", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "lightSampling", "textureFiltering", "passes", "animation", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -189,6 +191,17 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
     m_bPasses = FALSE;
     if ( ! RayJson::GetBool( oNode, "passes", m_bPasses, FALSE ) )
         return FALSE;
+
+    const IASLib::CJsonNode *pAnimation = oNode.get( "animation" );
+
+    m_oAnimation = RayKeys::SAnimation();
+    if ( pAnimation )
+    {
+        RayJson::CWhere oWhere( "animation" );
+
+        if ( ! m_oAnimation.FromJson( *pAnimation ) )
+            return FALSE;
+    }
 
     const IASLib::CJsonNode *pLights = oNode.get( "lightSampling" );
 

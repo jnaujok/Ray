@@ -22,14 +22,18 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 
 ## What it does
 
-1. Connects to the master and sends a hello with the protocol version and how many tracing tasks
-   (threads) it runs. The master turns away an engine of a different version, so engines and
-   masters must come from the same release (version 11: the scene as SJSON with its large files
-   beside it, then tiles of the image, each for one of the engine's tasks, and heartbeats).
+1. Connects to the master and sends a hello with the protocol version, how many tracing tasks
+   (threads) it runs and its machine's name, which the master's table of engines shows. The
+   master turns away an engine of a different version, so engines and masters must come from the
+   same release (version 12: the scene as SJSON with its large files beside it, then tiles of the
+   image, each for one of the engine's tasks, frame messages and heartbeats).
 2. Receives the large files the scene uses (models, images, fonts) as raw data messages, keeping
    each for the connection's life by a hash of its bytes, so the master sends a file only once;
    then the scene, as SJSON, which names those files by their hashes. It reads the scene once,
-   and each of its tasks asks for a tile.
+   and each of its tasks asks for a tile. For the next frame of an animation the master sends
+   only the frame's number: once each of the engine's tasks has finished its last tile, the last
+   to stop moves the shared scene to that frame (its camera and `animated` objects), and they
+   all go on, so an engine reads a scene once for a whole film.
 3. Each task traces the tiles it is given (making its own camera rays, through the lens if the
    camera has one, and sampling them as the camera says), sends each tile's pixels back, and asks
    for the next. The tasks all trace the one copy of the scene, so an engine's memory doesn't grow

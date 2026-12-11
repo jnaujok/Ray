@@ -79,6 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
+  { v: "0.30", releases: 1, from: "2026-12-10", to: "2026-12-10" },
   { v: "0.29", releases: 17, from: "2026-12-06", to: "2026-12-10" },
   { v: "0.28", releases: 2, from: "2026-12-06", to: "2026-12-06" },
   { v: "0.27", releases: 2, from: "2026-12-06", to: "2026-12-06" },
@@ -141,10 +142,10 @@ const TORTURE = [
   { v: "0.27",  src: "images/a0.27-torture.jpg",  note: "Denoised at half strength: the speckle in the haze over the mirror wall and on the glossy surfaces is smoothed, while edges, letters and checks stay sharp. The same rays as 0.26." },
   { v: "0.28",  src: "images/a0.28-torture.jpg",  note: "Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame." },
   { v: "0.29",  src: "images/a0.29-torture.jpg",  note: "Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces." },
+  { v: "0.30",  src: "images/a0.30-torture.jpg",  note: "Animation: the scene shows frame 12 of 24 with a half-frame shutter, and the soap bubble behind the mirror sphere, an animated object, rises and turns while it is open, smeared into a faint streak." },
 ];
 
 const PLANNED = [
-  { v: "0.30", what: "Animation, and engine status in the master", state: "Planned" },
   { v: "0.31", what: "The editor: dragging objects in the view, and adding csgs, meshes and text from the menus", state: "Planned" },
   { v: "0.32", what: "Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene", state: "Planned" },
   { v: "0.33", what: "Real caustics by photon mapping, and subsurface scattering", state: "Planned" },
