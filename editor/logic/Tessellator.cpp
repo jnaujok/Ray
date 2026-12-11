@@ -237,7 +237,7 @@ namespace RayEditor
                 const IASLib::CJsonNode *pMaterial = pMaterials->get( i );
                 std::string              strType = pMaterial ? Text( *pMaterial, "type" ) : std::string();
 
-                if ( ( strType == "diffuse" || strType == "pbr" ) && ! pChosen )
+                if ( ( strType == "diffuse" || strType == "pbr" || strType == "subsurface" ) && ! pChosen )
                     pChosen = pMaterial;
                 else if ( strType == "layered" && ! pChosen )
                 {

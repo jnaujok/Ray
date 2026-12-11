@@ -42,6 +42,7 @@ class CRayCounts
             INDIRECT,           // gathering bounced light
             REFLECTION,
             REFRACTION,
+            SUBSURFACE,         // a subsurface material's probes through its object
             OTHER,
             KINDS
         };
@@ -93,7 +94,7 @@ class CRayCounts
             {
                 "camera", "shadowPoint", "shadowSpot", "shadowArea", "shadowSun", "shadowSky", "shadowGlow", "shadowHaze",
                 "indirect", "reflection",
-                "refraction", "other"
+                "refraction", "subsurface", "other"
             };
 
             return ( nKind >= 0 && nKind < KINDS ) ? astrNames[ nKind ] : "?";

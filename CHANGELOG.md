@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- Caustics by photon mapping (`settings.caustics`: `photons`, `bounces`, `radius`, `strength`).
+  Before the trace each light sends photons toward the scene's bounded mirrors, metals and glass;
+  they are followed through reflections and refractions (rough surfaces by GGX, metals by their
+  Fresnel reflectance, glass by its index, color and absorption, dispersive glass one color at a
+  time) and kept where they meet a matte surface, in a hashed grid. A shaded diffuse point adds
+  the photons within `radius` that arrived from its side (a cone filter) as a light along its
+  normal, on the same scale as a lamp: a mirror under a lamp lights a ceiling as the lamp's image
+  would (`format_test` checks it to 10%). The photons go out in runs on every core and are joined
+  in a fixed order, so every thread and engine builds the same map. New `caustics_test.ray`.
+- The `subsurface` material (`color`, `radius` per color, `samples`): light spreads under the
+  surface by Burley's normalized diffusion profile, found by probe rays through the object along
+  the normal and the two directions across it, each point found lit as white matte from outside
+  (lights, shadows, sky, bounced light, caustics) and weighed by the profile over the chance of
+  finding it. A lit flat slab is as bright as a matte one of its color (`format_test` checks it to
+  3%), and light behind a thin slab glows through. Probe rays are counted as the new `subsurface`
+  ray kind. New `subsurface_test.ray`.
+- `ray-editor` previews a `subsurface` material in its color.
+
+### Changed
+
+- The wire version is 13: the pixels message carries the new `subsurface` ray count.
+
 ## [2026-alpha-0.32] - 2026-12-11
 
 Smoke and clouds, and Tranquility Base. A haze's density can now be a texture, so it billows and

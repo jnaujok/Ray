@@ -125,6 +125,7 @@ set(RAY_CORE_SOURCES
     core/src/PngImage.cpp
     core/src/WebpImage.cpp
     core/src/Presets.cpp
+    core/src/Photons.cpp
     core/src/Plane.cpp
     core/src/PtLight.cpp
     core/src/Rays.cpp
@@ -141,6 +142,7 @@ set(RAY_CORE_SOURCES
     core/src/SocketTaskMaster.cpp
     core/src/SolidTexture.cpp
     core/src/SocketTaskSlave.cpp
+    core/src/SubsurfaceMaterial.cpp
     core/src/SpecularMaterial.cpp
     core/src/Sphere.cpp
     core/src/SphereLight.cpp

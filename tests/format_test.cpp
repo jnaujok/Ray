@@ -50,6 +50,7 @@
 #include "JSON/ObjectNode.h"
 #include "Sampling.h"
 #include "SceneJson.h"
+#include "SubsurfaceMaterial.h"
 #include "Scene.h"
 #include "Cloth.h"
 #include "ReinhardColorModel.h"
@@ -10315,6 +10316,134 @@ static void GltfMaterialChecks( const char *strScenes )
     RayJson::ClearError();
 }
 
+    // Caustics: photons a mirror sends onto a ceiling light it as the
+    // light's mirror image would.
+static void CausticsChecks( void )
+{
+    static const char *strMirror =
+        "{ \"format\": \"Ray scene\", \"version\": 3,\n"
+        "  \"settings\": { \"caustics\": { \"photons\": 1000000, \"radius\": 0.2 } },\n"
+        "  \"camera\": { \"position\": [0, 1, -10], \"lookAt\": [0, 1, 0] },\n"
+        "  \"objects\": [\n"
+        "    { \"type\": \"box\", \"center\": [0, -0.01, 0], \"size\": [6, 0.02, 6],\n"
+        "      \"materials\": [ { \"type\": \"reflective\", \"influence\": 1, \"color\": [1, 1, 1] } ] },\n"
+        "    { \"type\": \"plane\", \"position\": [0, 2, 0], \"normal\": [0, -1, 0],\n"
+        "      \"materials\": [ { \"type\": \"diffuse\", \"influence\": 1, \"color\": [1, 1, 1] } ] } ],\n"
+        "  \"lights\": [ { \"type\": \"point\", \"position\": [0, 1, 0], \"color\": [1, 1, 1] } ]\n"
+        "}\n";
+    CScene oScene;
+
+    Check( oScene.FromJson( strMirror ) == 0 && oScene.GetSettings().GetCausticPhotons() == 1000000, "a scene with caustics loads" );
+    oScene.PrepareToTrace();
+    Check( oScene.GetCaustics().Size() > 10000, "a mirror under a light leaves photons on the ceiling" );
+
+    CColor oLit = oScene.GetCaustics().Irradiance( CVector( 0, 2, 0 ), CVector( 0, -1, 0 ), CVector( 0, 1, 0 ) );
+    double dExpected = 1.0 / ( 3.0 * 3.0 );
+
+    Check( ABS( oLit.GetR() - dExpected ) < 0.1 * dExpected, "the ceiling is lit as by the light's image in the mirror" );
+    Check( oLit.GetR() == oLit.GetG() && oLit.GetG() == oLit.GetB(), "a white mirror keeps white light white" );
+
+    CColor oBehind = oScene.GetCaustics().Irradiance( CVector( 0, 2, 0 ), CVector( 0, -1, 0 ), CVector( 0, -1, 0 ) );
+
+    Check( oBehind.GetR() == 0.0, "photons light only the side they arrive on" );
+
+    CScene oAgain;
+
+    Check( oAgain.FromJson( strMirror ) == 0, "the caustics scene loads again" );
+    oAgain.PrepareToTrace();
+
+    CColor oSame = oAgain.GetCaustics().Irradiance( CVector( 0, 2, 0 ), CVector( 0, -1, 0 ), CVector( 0, 1, 0 ) );
+
+    Check( oAgain.GetCaustics().Size() == oScene.GetCaustics().Size() && oSame.GetR() == oLit.GetR(),
+           "the photon map is the same every time" );
+
+    std::string strSaved = oScene.ToJson();
+
+    Check( strSaved.find( "\"caustics\"" ) != std::string::npos && oAgain.FromJson( strSaved ) == 0 &&
+           oAgain.GetSettings().GetCausticPhotons() == 1000000 && oAgain.GetSettings().GetCausticRadius() == 0.2,
+           "caustics settings are saved and read back" );
+    Check( Minimal( "x", "x" ).find( "caustics" ) == std::string::npos, "the minimal scene has no caustics" );
+
+    CScene oPlain;
+
+    Check( oPlain.FromJson( s_strMinimal ) == 0, "the minimal scene loads" );
+    oPlain.PrepareToTrace();
+    Check( oPlain.GetCaustics().Size() == 0 && oPlain.ToJson().find( "caustics" ) == std::string::npos,
+           "a scene without caustics sends no photons and saves none" );
+
+    ExpectError( Minimal( "\"camera\"", "\"settings\": { \"caustics\": { \"photons\": 10, \"radius\": 0 } }, \"camera\"" ), BAD_FILE, "radius" );
+    ExpectError( Minimal( "\"camera\"", "\"settings\": { \"caustics\": { \"radius\": 0.1 } }, \"camera\"" ), BAD_FILE, "photons" );
+    ExpectError( Minimal( "\"camera\"", "\"settings\": { \"caustics\": { \"photons\": 10, \"glow\": 1 } }, \"camera\"" ), BAD_FILE, "glow" );
+}
+
+    // Subsurface scattering: a lit slab is as bright as a matte one of its
+    // color, and light behind a thin one glows through it.
+static double SlabSeen( const char *strMaterial, const char *strLight, FLT nThick )
+{
+    char    acScene[ 2048 ];
+    CScene  oScene;
+
+    snprintf( acScene, sizeof( acScene ),
+              "{ \"format\": \"Ray scene\", \"version\": 3,\n"
+              "  \"camera\": { \"position\": [0, 5, -0.01], \"lookAt\": [0, 0, 0], \"verticalAngle\": 10, \"horizontalAngle\": 10 },\n"
+              "  \"objects\": [ { \"type\": \"box\", \"center\": [0, %g, 0], \"size\": [10, %g, 10], \"materials\": [ %s ] } ],\n"
+              "  \"lights\": [ %s ] }\n", (double)( -nThick / 2.0 ), (double)nThick, strMaterial, strLight );
+    if ( oScene.FromJson( acScene ) != 0 )
+    {
+        fprintf( stderr, "FAILED: %s\n", oScene.GetLoadError() );
+        g_nFailures++;
+        return -1.0;
+    }
+    oScene.GetSettings().SetImageWidth( 64 );
+    oScene.GetSettings().SetImageHeight( 64 );
+    oScene.PrepareToTrace();
+
+    double dSum = 0.0;
+
+    for ( int nIndex = 0; nIndex < 256; nIndex++ )
+    {
+        CRay    oRay;
+        CColor  oColor;
+
+        oRay.CreateRayAt( oScene, 24.0 + ( nIndex % 16 ), 24.0 + ( nIndex / 16 ), nIndex % 16, nIndex / 16 );
+        oScene.TraceRay( oRay, oColor, NULL );
+        dSum += oColor.GetG();
+    }
+    return dSum / 256.0;
+}
+
+static void SubsurfaceChecks( void )
+{
+    const char *strAbove = "{ \"type\": \"directional\", \"direction\": [0.3, -1, 0.2], \"color\": [0.6, 0.6, 0.6] }";
+    const char *strBelow = "{ \"type\": \"directional\", \"direction\": [0.1, 1, 0.1], \"color\": [1, 1, 1] }";
+    double      dMatte = SlabSeen( "{ \"type\": \"diffuse\", \"color\": [0.8, 0.8, 0.8] }", strAbove, 2.0 );
+    double      dUnder = SlabSeen( "{ \"type\": \"subsurface\", \"color\": [0.8, 0.8, 0.8], \"radius\": [0.3, 0.1, 0.03], \"samples\": 16 }",
+                                   strAbove, 2.0 );
+
+    Check( dMatte > 0.3 && ABS( dUnder - dMatte ) < 0.03 * dMatte, "a lit subsurface slab is as bright as a matte one" );
+    Check( SlabSeen( "{ \"type\": \"diffuse\", \"color\": [0.8, 0.8, 0.8] }", strBelow, 0.05 ) == 0.0,
+           "a matte slab lit from behind is dark" );
+    Check( SlabSeen( "{ \"type\": \"subsurface\", \"color\": [0.8, 0.8, 0.8], \"radius\": [0.1, 0.1, 0.1] }", strBelow, 0.05 ) > 0.05,
+           "light behind a thin subsurface slab glows through it" );
+    Check( CSubsurfaceMaterial::Profile( 0.5, 0.2 ) > CSubsurfaceMaterial::Profile( 1.0, 0.2 ) &&
+           ABS( CSubsurfaceMaterial::SampleProfile( 0.0, 0.2 ) ) < 1e-12, "the profile falls with distance and starts at 0" );
+
+    CScene oSaved;
+
+    Check( oSaved.FromJson( Minimal( "\"radius\": 1 }", "\"radius\": 1, \"materials\": [ { \"type\": \"subsurface\", \"color\": [0.9, 0.5, 0.4], "
+                                                        "\"radius\": [0.2, 0.1, 0.05], \"samples\": 12 } ] }" ) ) == 0,
+           "a subsurface material loads" );
+
+    std::string strSaved = oSaved.ToJson();
+
+    Check( strSaved.find( "\"subsurface\"" ) != std::string::npos && strSaved.find( "\"samples\": 12" ) != std::string::npos,
+           "a subsurface material is saved" );
+    ExpectError( Minimal( "\"radius\": 1 }", "\"radius\": 1, \"materials\": [ { \"type\": \"subsurface\", \"radius\": [0.2, 0, 0.1] } ] }" ),
+                 BAD_FILE, "radius must be more than 0" );
+    ExpectError( Minimal( "\"radius\": 1 }", "\"radius\": 1, \"materials\": [ { \"type\": \"subsurface\", \"samples\": 2 } ] }" ),
+                 BAD_FILE, "samples" );
+}
+
 int main( int argc, char **argv )
 {
     if ( argc >= 4 && strcmp( argv[ 1 ], "--engines" ) == 0 )
@@ -10399,6 +10528,8 @@ int main( int argc, char **argv )
         ExrChecks();
         LayeredChecks();
         PbrChecks();
+        CausticsChecks();
+        SubsurfaceChecks();
     }
 
     if ( g_nFailures == 0 )

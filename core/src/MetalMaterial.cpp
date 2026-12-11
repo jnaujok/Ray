@@ -144,6 +144,22 @@ CColor CMetalMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &o
 }
 
 
+BOOL CMetalMaterial::PhotonScatter( CVector &oPoint, CObjects *pObject, SPhotonScatter &oScatter )
+{
+    CMapPoint oAt( oPoint, pObject );
+
+    oScatter.bRefract = FALSE;
+    oScatter.bMetal = TRUE;
+    oScatter.oTint = ColorAt( m_oTint.At( oAt ), oPoint, pObject );
+    oScatter.nRoughness = m_nRoughness.At( oAt );
+    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+    {
+        oScatter.anN[ nChannel ] = m_anN[ nChannel ];
+        oScatter.anK[ nChannel ] = m_anK[ nChannel ];
+    }
+    return TRUE;
+}
+
 void CMetalMaterial::ToJson( IASLib::CObjectNode &oNode )
 {
     if ( ! m_strMetal.empty() )

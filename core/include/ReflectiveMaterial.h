@@ -27,6 +27,8 @@ class CReflectiveMaterial : public CMaterial
                                      const CVector &oNormal )
                             { (void)oViewIncident; (void)oToLight; (void)oIntersect; (void)oNormal; return FALSE; }
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
+        virtual BOOL        PhotonScatter( CVector &oPoint, CObjects *pObject, SPhotonScatter &oScatter );
+        virtual BOOL        ScattersPhotons( void ) { return TRUE; }
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
 };
 

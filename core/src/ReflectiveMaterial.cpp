@@ -99,6 +99,16 @@ CColor CReflectiveMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVect
 
 
 
+BOOL CReflectiveMaterial::PhotonScatter( CVector &oPoint, CObjects *pObject, SPhotonScatter &oScatter )
+{
+    CMapPoint oAt( oPoint, pObject );
+
+    oScatter.bRefract = FALSE;
+    oScatter.oTint = m_bFilterReflection ? ColorAt( m_oColor, oPoint, pObject ) : CColor( 1, 1, 1 );
+    oScatter.nRoughness = m_nRoughness.At( oAt );
+    return TRUE;
+}
+
 void CReflectiveMaterial::ToJson( IASLib::CObjectNode &oNode )
 {
     m_oColor.Write( oNode, "color" );

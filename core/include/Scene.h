@@ -18,6 +18,7 @@
 #include "RaySettings.h"
 #include "Environment.h"
 #include "Haze.h"
+#include "Photons.h"
 #include "ObjectsArray.h"
 #include "LightArray.h"
 
@@ -54,6 +55,9 @@ class CScene
             // Smoke, clouds and other volumes, each a haze in a box of its
             // own (Haze.h), on top of the atmosphere.
         std::vector<std::shared_ptr<const CHaze>> m_apVolumes;
+            // The caustics photon map (settings "caustics"), built by
+            // PrepareToTrace and only read while tracing.
+        CPhotonMap          m_oCaustics;
         std::string         m_strLoadError;
         int                 m_nOnlyObject;      // while saving one object: its number, else -1
 
@@ -237,6 +241,7 @@ class CScene
             /// The volumes (smoke, clouds) besides the haze.
         const std::vector<std::shared_ptr<const CHaze>> &GetVolumes( void ) const { return m_apVolumes; }
             /// Whether there is haze or any volume: whether the air isn't clear.
+        const CPhotonMap   &GetCaustics( void ) const { return m_oCaustics; }
         BOOL                HasAtmosphere( void ) const { return ( m_pHaze || ! m_apVolumes.empty() ) ? TRUE : FALSE; }
             /// oColor seen from oOrigin along the unit vector oDirection,
             /// nLength away, through the haze and the volumes between;

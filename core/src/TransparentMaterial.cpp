@@ -323,6 +323,20 @@ CColor CTransparentMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVec
 
 
 
+BOOL CTransparentMaterial::PhotonScatter( CVector &oPoint, CObjects *pObject, SPhotonScatter &oScatter )
+{
+    CMapPoint oAt( oPoint, pObject );
+
+    oScatter.bRefract = TRUE;
+    oScatter.oTint = ColorAt( m_oColor, oPoint, pObject );
+    oScatter.nIndex = m_nIndexOfRefraction.At( oAt );
+    oScatter.nRoughness = m_nRoughness.At( oAt );
+    oScatter.oAbsorb = m_oAttenuationColor.At( oAt );
+    oScatter.nAbsorbDistance = m_nAttenuationDistance.At( oAt );
+    oScatter.nAbbe = m_nAbbe;
+    return TRUE;
+}
+
 void CTransparentMaterial::ToJson( IASLib::CObjectNode &oNode )
 {
     m_oColor.Write( oNode, "color" );

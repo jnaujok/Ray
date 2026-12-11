@@ -42,6 +42,10 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nIndirectStrength = 1.0;
     m_nIndirectMethod = INDIRECT_OBJECTS;
     m_nIndirectObjects = 8;
+    m_nCausticPhotons = 0;
+    m_nCausticBounces = 8;
+    m_nCausticRadius = 0.05;
+    m_nCausticStrength = 1.0;
     m_nLightPicks = 0;
     m_bTextureFiltering = FALSE;
     m_bPasses = FALSE;
@@ -80,6 +84,15 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
             pIndirect->put( "objects", m_nIndirectObjects );
         RayJson::PutNumber( *pIndirect, "distance", m_nIndirectDistance );
         RayJson::PutNumber( *pIndirect, "strength", m_nIndirectStrength );
+    }
+    if ( m_nCausticPhotons > 0 )
+    {
+        IASLib::CObjectNode *pCaustics = oNode.putObject( "caustics" );
+
+        pCaustics->put( "photons", m_nCausticPhotons );
+        pCaustics->put( "bounces", m_nCausticBounces );
+        RayJson::PutNumber( *pCaustics, "radius", m_nCausticRadius );
+        RayJson::PutNumber( *pCaustics, "strength", m_nCausticStrength );
     }
     if ( m_nLightPicks > 0 )
     {
@@ -128,7 +141,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "lightSampling", "textureFiltering", "passes", "animation", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "animation", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -183,6 +196,29 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
         SetIndirect( oDefault.m_nIndirectBounces, oDefault.m_nIndirectSamples, oDefault.m_nIndirectDistance,
                      oDefault.m_nIndirectStrength );
         SetIndirectMethod( oDefault.m_nIndirectMethod, oDefault.m_nIndirectObjects );
+    }
+
+    const IASLib::CJsonNode *pCaustics = oNode.get( "caustics" );
+    CSettings                oPlain;
+
+    SetCaustics( oPlain.m_nCausticPhotons, oPlain.m_nCausticBounces, oPlain.m_nCausticRadius, oPlain.m_nCausticStrength );
+    if ( pCaustics )
+    {
+        static const char *const astrCaustics[] = { "photons", "bounces", "radius", "strength", NULL };
+        RayJson::CWhere          oWhere( "caustics" );
+
+        if ( ! pCaustics->isObject() )
+            return RayJson::Fail( "must be an object" );
+        if ( ! RayJson::OnlyFields( *pCaustics, astrCaustics ) ||
+             ! RayJson::GetInt( *pCaustics, "photons", m_nCausticPhotons, 0, 100000000, TRUE ) ||
+             ! RayJson::GetInt( *pCaustics, "bounces", m_nCausticBounces, 1, 64, FALSE ) ||
+             ! RayJson::GetNumber( *pCaustics, "radius", m_nCausticRadius, FALSE ) ||
+             ! RayJson::GetNumber( *pCaustics, "strength", m_nCausticStrength, FALSE ) )
+            return FALSE;
+        if ( ! ( m_nCausticRadius > 0.0 ) || m_nCausticRadius > 1e6 )
+            return RayJson::Fail( "radius must be more than 0 and at most 1000000" );
+        if ( ! ( m_nCausticStrength >= 0.0 ) || m_nCausticStrength > 100.0 )
+            return RayJson::Fail( "strength must be from 0 to 100" );
     }
 
     m_bTextureFiltering = FALSE;

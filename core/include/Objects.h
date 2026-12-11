@@ -78,6 +78,9 @@ class CObjects
             // (a csg shading a surface with its part's materials, on the
             // thread doing it).
         virtual CMaterialList &ShadeMaterials( void ) { return m_oMaterials; }
+            // The materials oRay is shaded with: ShadeMaterials, or white
+            // matte for a subsurface material's probe (SubsurfaceMaterial.h).
+        CMaterialList      &ShadingMaterials( const CRay &oRay );
             // Where textures are looked up, if not the scene's own space (a
             // mesh from a file, and its faces).
         std::shared_ptr<const STextureFrame> m_pTextureFrame;
@@ -177,6 +180,9 @@ class CObjects
             // Which face of the mesh pMesh this object stands for (a mesh
             // shades a face through a stand-in made for it), or -1.
         virtual int         MeshFaceOf( const CObjects *pMesh ) const { (void)pMesh; return -1; }
+            // The whole object this one shades for: itself, or a mesh face's
+            // mesh (a subsurface material probes the whole).
+        virtual CObjects   *ShadedWhole( void ) { return this; }
             // Whether this and pOther are the same surface: the same object,
             // or stand-ins for the same face of a mesh.
         virtual BOOL        SameSurface( const CObjects *pOther ) const { return ( pOther == this ) ? TRUE : FALSE; }
@@ -251,6 +257,8 @@ class CObjects
             // Adds the light bounced off other surfaces nearby (the scene's
             // "indirect" settings) to the point's diffuse materials.
         void                IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn );
+            // Caustic light from the scene's photon map (Photons.h).
+        void                CausticShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn );
             // Traces one gathering ray from oFrom along the unit oDirection,
             // nLength at most, and gives the light the surface it meets first
             // sends back (through any haze, clamped as the camera clamps).

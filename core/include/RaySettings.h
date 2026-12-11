@@ -123,6 +123,15 @@ class CSettings
         FLT             m_nIndirectStrength;
         int             m_nIndirectMethod;      // INDIRECT_OBJECTS or INDIRECT_HEMISPHERE
         int             m_nIndirectObjects;     // the most nearby objects one point gathers from
+            // Caustics by photon mapping ("caustics" in JSON; see Photons.h):
+            // photons a light sends toward the scene's mirrors, metals and
+            // glass (0, the default, for none), how many mirror or glass
+            // surfaces one may pass, the radius a shaded point gathers
+            // them from, and a scale on what they bring.
+        int             m_nCausticPhotons;
+        int             m_nCausticBounces;
+        FLT             m_nCausticRadius;
+        FLT             m_nCausticStrength;
             // How a shaded point is lit by the scene's lights and glowing
             // objects ("lightSampling"): 0 (method "all", the default) traces
             // every one; more is how many it picks (method "weighted"), each
@@ -155,6 +164,17 @@ class CSettings
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
         int             GetIndirectObjects( void ) const { return m_nIndirectObjects; }
         void            SetIndirectMethod( int nMethod, int nObjects ) { m_nIndirectMethod = nMethod; m_nIndirectObjects = nObjects; }
+        int             GetCausticPhotons( void ) const { return m_nCausticPhotons; }
+        int             GetCausticBounces( void ) const { return m_nCausticBounces; }
+        FLT             GetCausticRadius( void ) const { return m_nCausticRadius; }
+        FLT             GetCausticStrength( void ) const { return m_nCausticStrength; }
+        void            SetCaustics( int nPhotons, int nBounces, FLT nRadius, FLT nStrength )
+                        {
+                            m_nCausticPhotons = nPhotons;
+                            m_nCausticBounces = nBounces;
+                            m_nCausticRadius = nRadius;
+                            m_nCausticStrength = nStrength;
+                        }
         int             GetIndirectBounces( void ) const { return m_nIndirectBounces; }
         int             GetIndirectSamples( void ) const { return m_nIndirectSamples; }
         FLT             GetIndirectDistance( void ) const { return m_nIndirectDistance; }

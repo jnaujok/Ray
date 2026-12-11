@@ -690,6 +690,9 @@ void CScene::PrepareToTrace( void )
         m_oObjects[ nIndex ]->PrepareToTrace();
     for ( int nIndex = 0; nIndex < m_oLights.GetSize(); nIndex++ )
         m_oLights[ nIndex ]->PrepareToTrace();
+        // Photons are followed through the scene as it will be traced, so
+        // they go last.
+    RayPhotons::Build( *this, m_oCaustics );
 }
 
 BOOL CScene::HasMotion( void )

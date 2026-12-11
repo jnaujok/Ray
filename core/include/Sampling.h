@@ -36,7 +36,8 @@ namespace RaySampling
         PURPOSE_HAZE = 0x48415A45ULL,           // plus the light's index: where along a ray the haze scatters its light
         PURPOSE_PICK = 0x5049434BULL,           // which lights a point is shaded from (weighted light sampling)
         PURPOSE_SHUTTER = 0x53485554ULL,        // when in the shutter a camera sample is traced (motion blur)
-        PURPOSE_COAT = 0x434F4154ULL            // a layered material's coat: its rough reflection's direction
+        PURPOSE_COAT = 0x434F4154ULL,           // a layered material's coat: its rough reflection's direction
+        PURPOSE_SUBSURFACE = 0x53554253ULL      // plus twice the probe: where a subsurface material probes, and what it finds there
     };
 
         /// SplitMix64's finalizer.
