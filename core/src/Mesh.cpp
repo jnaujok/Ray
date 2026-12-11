@@ -549,6 +549,7 @@ namespace
                             }
 
             virtual int     MeshFaceOf( const CObjects *pMesh ) const { return ( pMesh == m_pMesh ) ? m_nFace : -1; }
+            virtual CObjects *ShadedWhole( void ) { return const_cast<CObjects *>( m_pMesh ); }
                 // One of the face's images at a point on it, sampled
                 // (bilinear, wrapping) through its corners' image coordinates:
                 // its base color image (sRGB, times its color factor), or its

@@ -16,6 +16,12 @@
             "distance": 4.0,
             "strength": 1.0
         },
+        "caustics": {
+            "photons": 1000000,
+            "bounces": 8,
+            "radius": 0.1,
+            "strength": 1.0
+        },
         "lightSampling": {
             "method": "weighted",
             "picks": 2
@@ -2951,14 +2957,19 @@
                     ]
                 },
                 {
-                    "type": "diffuse",
+                    "type": "subsurface",
                     "influence": 0.75,
                     "color": [
                         0.55,
                         0.25,
                         0.85
                     ],
-                    "diffuseCast": false
+                    "radius": [
+                        0.25,
+                        0.1,
+                        0.2
+                    ],
+                    "samples": 8
                 },
                 {
                     "type": "specular",

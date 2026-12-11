@@ -19,6 +19,21 @@ namespace IASLib
     class CObjectNode;
 }
 
+    // How a photon (Photons.h) leaves a mirror, metal or glass surface.
+struct SPhotonScatter
+{
+    BOOL                bRefract = FALSE;   // through the surface (glass), else off it (a mirror)
+    CColor              oTint = CColor( 1, 1, 1 );  // the share of each color that goes on
+    FLT                 nIndex = 1.0;       // glass's index of refraction
+    FLT                 nRoughness = 0.0;   // GGX roughness of the surface
+    BOOL                bMetal = FALSE;     // a conductor: oTint times its Fresnel reflectance
+    FLT                 anN[ 3 ] = { 0, 0, 0 };
+    FLT                 anK[ 3 ] = { 0, 0, 0 };
+    CColor              oAbsorb = CColor( 1, 1, 1 );  // glass's attenuationColor
+    FLT                 nAbsorbDistance = 0.0;        // and attenuationDistance (0: none)
+    FLT                 nAbbe = 0.0;        // glass's Abbe number (0: no dispersion)
+};
+
 class CMaterial
 {
     protected:
@@ -44,6 +59,13 @@ class CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect ) = 0;
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect ) = 0;
         virtual LPCSTR      ClassType( void ) { return "CMaterial"; };
+            // How a photon carrying caustic light leaves the surface at
+            // oPoint, for a mirror, a metal or glass: FALSE for every other
+            // material (a photon reaching it stays, if it is lit by light).
+        virtual BOOL        PhotonScatter( CVector &oPoint, CObjects *pObject, SPhotonScatter &oScatter )
+                            { (void)oPoint; (void)pObject; (void)oScatter; return FALSE; }
+            // Whether PhotonScatter ever answers: a material photons are sent toward.
+        virtual BOOL        ScattersPhotons( void ) { return FALSE; }
             // Whether a light along oToLight could add anything through the
             // GetColor that takes a light, with the same arguments: FALSE only
             // when that GetColor would give black for any light (a light

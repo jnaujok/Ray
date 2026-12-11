@@ -396,6 +396,11 @@ and the experiments on the LROC terrain, every asset public domain.*
 
 ## 2026-alpha-0.33: caustics and subsurface scattering
 
+*Done: both items shipped in 2026-alpha-0.33 (see `CHANGELOG.md`). `settings.caustics` sends
+photons from each light through the scene's mirrors, metals and glass into a photon map that matte
+surfaces gather from; the `subsurface` material spreads light under a surface by Burley's
+normalized diffusion, found with probe rays through the object.*
+
 1. **Real caustics, by photon mapping.** Today they are a projected `caustics` pattern. *L,
    changes images.*
 2. **Subsurface scattering.** Wax, skin, jade and marble that light shines into. *L, changes

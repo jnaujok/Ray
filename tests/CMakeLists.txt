@@ -285,6 +285,32 @@ add_test(NAME render_smoke
 set_tests_properties(render_smoke PROPERTIES TIMEOUT 300)
 add_test(NAME roundtrip_smoke_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/smoke_test.ray ${RENDER_DIR})
 
+# Caustics (a photon map: a glass ball focusing a lamp into its shadow, a gold
+# ring's arc) and subsurface scattering (a ball and a thin pane lit from
+# behind). Rendered small.
+add_test(NAME render_caustics
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/caustics_test.ray
+                 -DOUTPUT=${RENDER_DIR}/caustics_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/caustics_test.raw
+                 -DSIZE=160x120
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_caustics PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_caustics_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/caustics_test.ray ${RENDER_DIR})
+add_test(NAME render_subsurface
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/subsurface_test.ray
+                 -DOUTPUT=${RENDER_DIR}/subsurface_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/subsurface_test.raw
+                 -DSIZE=160x120
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_subsurface PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_subsurface_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/subsurface_test.ray ${RENDER_DIR})
+
 # Glowing objects: a neon ring and bolt, glowing letters and a lamp's glowing
 # ball light a wet street at night, in mist that scatters their light (halos),
 # with bloom. Rendered small.
@@ -738,7 +764,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 
@@ -747,7 +773,7 @@ endforeach()
 # objects keep what a ray hit for shading (meshes, csgs, lathes, patches,
 # moving objects, instances, a lens cutaway), glow, haze, motion and the adaptive
 # sampler, as engines of three, three and one threads.
-foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke)
+foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)

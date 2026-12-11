@@ -224,6 +224,19 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
 
   <img src="docs/images/tests/clouds_test.png" alt="Cumulus clouds over a green meadow with a red ball and a pale box, their shadows on the grass" width="320">
   <img src="docs/images/tests/smoke_test.png" alt="A column of smoke rising from a dark dish in a dark room, lit warm from the left and blue from the right" width="240">
+- **Caustics:** light that a glass ball focuses into its shadow, or a ring throws inside itself,
+  by photon mapping (`settings.caustics`): before the trace each light sends photons at the scene's
+  mirrors, metals and glass, follows them through reflections and refractions (rough, tinted,
+  absorbing and dispersive), and keeps them where they land on matte surfaces; each shaded point adds
+  those near it. The map is built the same way on every thread and engine.
+
+  <img src="docs/images/tests/caustics_test.png" alt="A glass ball and a gold ring on a pale floor, lit from behind; a bright spot of focused light inside the ball's shadow" width="320">
+- **Subsurface scattering:** the `subsurface` material lets light into a surface to spread under it
+  and come out nearby (Burley's normalized diffusion, sampled with probe rays through the object),
+  each color as far as its `radius`: wax, skin, marble, jade. Light behind a thin part glows
+  through, and shadow edges soften; a flat lit slab is exactly as bright as a matte one.
+
+  <img src="docs/images/tests/subsurface_test.png" alt="A tan matte ball beside a glossy tan subsurface ball and a thin green pane, lit from behind" width="320">
 - **Glowing objects:** any object can wear a `glow` material and give off light of its own, a lit
   panel or a glowing letter, whatever lights the scene. With `samples` it becomes a light: shadow
   rays are aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces), so a glowing
@@ -233,7 +246,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   soft glow round it on the film.
 
   <img src="docs/images/glow.png" alt="A night street: a blue neon ring round a yellow neon bolt and glowing pink letters RAY on a brick wall, a lamp's glowing ball on a post, a box and a mirror ball on a wet floor, halos in the mist and bloom round the lights" width="320">
-- **Materials:** ambient, diffuse, specular, reflective, transparent, metal, glow, glTF's metallic-roughness `pbr` and `layered`, mixed per object by
+- **Materials:** ambient, diffuse, specular, reflective, transparent, metal, glow, subsurface, glTF's metallic-roughness `pbr` and `layered`, mixed per object by
   influence. Transparent materials can absorb light by how far it travels inside (Beer–Lambert),
   so thick glass is deeper in color than thin, and a glass ball darker through its middle than at
   its rim. Glass and mirrors can be rough: frosted glass blurs what is behind it, and a brushed or
@@ -1031,6 +1044,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td><td align="center"><img src="docs/images/tests/polaroid_test.png" alt="render_polaroid" width="132"><br><code>render_polaroid</code></td><td align="center"><img src="docs/images/tests/animation_test.png" alt="render_animation (frame 6)" width="160"><br><code>render_animation (frame 6)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/clouds_test.png" alt="render_clouds (160x90)" width="160"><br><code>render_clouds (160x90)</code></td><td align="center"><img src="docs/images/tests/smoke_test.png" alt="render_smoke (160x120)" width="160"><br><code>render_smoke (160x120)</code></td><td align="center"><img src="docs/images/tests/showcase_tranquility.png" alt="render_showcase_tranquility (128x72)" width="256"><br><code>render_showcase_tranquility (128x72)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/caustics_test.png" alt="render_caustics (160x120)" width="160"><br><code>render_caustics (160x120)</code></td><td align="center"><img src="docs/images/tests/subsurface_test.png" alt="render_subsurface (160x120)" width="160"><br><code>render_subsurface (160x120)</code></td><td></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1176,8 +1190,9 @@ read and their trees built on every core, so the Maroon Bells loads twice as fas
 page for each version, and 0.30 animation (a keyframed camera and objects, a run of frames rendered
 by engines that read the scene once) and each engine's speed in the master, 0.31 dragging objects in
 the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
-haze's density as a texture, and `volumes`) and a Tranquility Base showcase. Next,
-0.33 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
+photon mapping and subsurface scattering. Next, the classic test models and Cornell boxes in 0.33.1,
+McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

@@ -10,6 +10,7 @@
     #include "Globals.h"
 
 #include "Scene.h"
+#include "SubsurfaceMaterial.h"
 #include "Light.h"
 #include "Sampling.h"
 #include "BumpMap.h"
@@ -293,9 +294,17 @@ BOOL CObjects::BumpFromJson( const IASLib::CJsonNode &oNode )
     return TRUE;
 }
 
+CMaterialList &CObjects::ShadingMaterials( const CRay &oRay )
+{
+        // A subsurface material's probe lights its point as white matte.
+    if ( RaySubsurface::Probing( oRay ) )
+        return RaySubsurface::White();
+    return ShadeMaterials();
+}
+
 CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oSmoothNormal )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // A bump map tilts the normal every material shades with. The smooth
@@ -329,6 +338,16 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
 
     if ( m_pBump )
         m_pBump->Perturb( *this, oIntersect, oNormal, oRay );
+
+        // A photon being followed for the caustics map (Photons.h) is kept
+        // or sent on here; nothing is shaded.
+    RayPhotons::SPath *pPhoton = RayPhotons::Armed();
+
+    if ( pPhoton )
+    {
+        RayPhotons::Scatter( *pPhoton, this, oRay, oIntersect, oNormal, oMaterials, oInfluenceAt );
+        return CColor( 0, 0, 0 );
+    }
 
         // A camera ray's first surface fills in its sample's passes.
     RayPasses::SSample *pPasses = RayPasses::Armed();
@@ -441,6 +460,9 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
     if ( oRay.GetBounce() < oScene.GetSettings().GetIndirectBounces() )
         IndirectShade( oScene, oRay, oIntersect, oNormal, oReturn );
 
+    if ( oScene.GetCaustics().Size() > 0 )
+        CausticShade( oScene, oRay, oIntersect, oNormal, oReturn );
+
         // Do the intersection/shadings that do NOT require light
         // i.e. reflections, transparency, etc.
 
@@ -477,7 +499,7 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
 void CObjects::PointLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight,
                                 CColor &oReturn )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bGather = oRay.IsGather();
@@ -710,7 +732,7 @@ void CObjects::PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect
 
 BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oIntersect, CVector &oNormal )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
     CMapPoint       oInfluenceAt( oIntersect, this );
 
     for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
@@ -728,7 +750,7 @@ BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oInters
 void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight, int nLight,
                                CColor &oReturn )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // An area light is shaded from several of its points, each with its
@@ -861,7 +883,7 @@ BOOL CObjects::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection,
 void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CObjects *pGlowing, int nGlowing,
                           CColor &oReturn )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bLit = FALSE;
@@ -951,7 +973,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
 void CObjects::EnvironmentShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal,
                                  const CEnvironment &oEnvironment, CColor &oReturn )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
         // The sky's light for the way the surface faces (worked out once,
@@ -1116,7 +1138,7 @@ static CVector CosineDirection( CVector &oUp, CVector &oFirst, CVector &oSecond,
 
 void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )
 {
-    CMaterialList  &oMaterials = ShadeMaterials();
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
         // Where a material's influence is read, if a texture drives it.
     CMapPoint       oInfluenceAt( oIntersect, this );
     BOOL            bDiffuse = FALSE;
@@ -1415,6 +1437,48 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
         // sends out E / pi; as a light straight along the normal that is a
         // light of E / pi.
     CColor  oLight( oIncoming * ( oSettings.GetIndirectStrength() / PI ) );
+
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+    {
+        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) == 0.0 || ! oMaterials[ nMaterial ]->LitBySky() )
+            continue;
+
+        CVector oMaterialNormal( oNormal );
+        CVector oMaterialToLight( oUp );
+        CVector oMaterialPoint( oIntersect );
+        CColor  oColor = oMaterials[ nMaterial ]->GetColor( oScene, oRay, oLight, oMaterialToLight, oMaterialPoint,
+                                                              oMaterialNormal, this );
+
+        oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
+    }
+}
+
+void CObjects::CausticShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )
+{
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
+    CMapPoint       oInfluenceAt( oIntersect, this );
+    BOOL            bDiffuse = FALSE;
+
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize() && ! bDiffuse; nMaterial++ )
+        bDiffuse = ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && oMaterials[ nMaterial ]->LitBySky() );
+    if ( ! bDiffuse )
+        return;
+
+    CVector oUp( oNormal );
+    CVector oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
+    CColor  oIrradiance = oScene.GetCaustics().Irradiance( oIntersect, oUp, oView );
+
+    if ( ! ( oIrradiance.GetR() > 0.0 || oIrradiance.GetG() > 0.0 || oIrradiance.GetB() > 0.0 ) )
+        return;
+    oUp.Normalize();
+    if ( oUp.Dot( oView ) > 0.0 )
+        oUp = oUp * -1.0;
+
+        // A light shades a diffuse surface with its light times the cosine,
+        // which is the irradiance the photons bring: a light of E along the
+        // normal. (Each photon carries a light's ShadeAt times its distance
+        // squared, so a caustic matches the light it came from.)
+    CColor  oLight( oIrradiance );
 
     for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
     {

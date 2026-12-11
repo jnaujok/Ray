@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.33 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.33">every version</a></span>
+    <h1>Version 0.33</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.33",
+    "date": "2026-12-11",
+    "summary": "Caustics and subsurface scattering. Caustics now come from a photon map: before the trace each light sends photons at the scene's mirrors, metals and glass, follows them through reflections and refractions, and keeps them where they land on matte surfaces, so a glass ball focuses a bright spot into its own shadow and a gold ring throws an arc inside itself. The new subsurface material lets light into a surface to spread under it and come out nearby (Burley's normalized diffusion, found with probe rays through the object), so a thin pane lit from behind glows and wax, jade and skin look soft. In the torture test the purple metaballs turn translucent and a million photons carry caustics. The full-size torture test took 21,106 CPU seconds, against 16,751 at 0.32, on a machine shared with a 4K render.",
+    "shots": [
+      {"src": "images/a0.33-caustics.jpg", "title": "Caustics", "cap": "caustics_test.ray at 640×480: a glass ball focuses a lamp behind it into a bright spot inside its shadow, and a gold ring throws a faint arc inside itself, from half a million photons."},
+      {"src": "../images/changelog/caustics.png", "wide": true, "title": "Without and with caustics", "cap": "caustics_test.ray at 320×240 with no photons and with half a million: the shadow ray can't find light through glass; the photon map can."},
+      {"src": "images/a0.33-subsurface.jpg", "title": "Subsurface scattering", "cap": "subsurface_test.ray at 640×480: a matte ball, a subsurface ball of the same color (red spreading furthest), and a thin green subsurface pane glowing with the light behind it."},
+      {"src": "../images/changelog/torture-caustics-full.png", "wide": true, "title": "The full-size torture test, 0.32 and 0.33", "cap": "Part of the full-size image at full size: the metaballs behind the mirror sphere are translucent now, their shading softened by light spreading under the surface. 21,106 CPU seconds."},
+      {"src": "../images/changelog/torture-caustics.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.32 and 0.33, three times its size."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
