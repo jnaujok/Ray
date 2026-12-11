@@ -70,7 +70,10 @@ over the lantern.
 
 ### Changed
 
-- **Roadmap:** 0.32 done.
+- **Roadmap:** 0.32 done, and 0.35.1 added: progressive refinement, the render traced coarse to
+  fine (every 16th pixel drawn as a block, then every 8th, 4th, 2nd and every pixel), for the
+  Unreal Engine renderer; the default only for a render shown in a visible window, while headless
+  renders keep today's top-down tiles.
 
 ## [2026-alpha-0.31] - 2026-12-11
 

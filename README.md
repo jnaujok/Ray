@@ -1177,7 +1177,7 @@ page for each version, and 0.30 animation (a keyframed camera and objects, a run
 by engines that read the scene once) and each engine's speed in the master, 0.31 dragging objects in
 the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase. Next,
-0.33 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
+0.33 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
