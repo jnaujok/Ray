@@ -10,6 +10,22 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- The Cornell box scenes, written by `tools/make_cornell_scenes.py` from Cornell's measured data:
+  `cornell_box.ray` (the standard box and its two blocks), `cornell_spheres.ray` (a mirror and a
+  glass sphere), `cornell_caustic.ray` (the glass sphere's caustic) and `naujok_box.ray` (the box
+  closed by a blue wall behind the camera, seen only in the light it throws and in the spheres),
+  each lit only by its glowing ceiling panel, with render tests at 64×64 and networked tests of
+  the caustic scene.
+
+### Changed
+
+- Caustics: a glowing object that lights the scene (a `glow` material with `samples`) now sends
+  caustic photons too, from points of its surface toward each mirror, metal and glass object, so a
+  glowing panel throws a glass ball's caustic as a lamp does. Scenes with no such object make the
+  same photon map as before; the torture test's render is unchanged.
+
 ## [2026-alpha-0.33] - 2026-12-11
 
 Caustics and subsurface scattering. Caustics now come from a photon map: before the trace each
