@@ -8,6 +8,14 @@
 #     other non-commercial uses, with credit.
 #   Spot the cow
 #     Keenan Crane, https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/ (CC0)
+#   The bust of Nefertiti
+#     The Neues Museum's 2008 scan (TrigonArt, for the Gipsformerei's replica),
+#     https://www.smb.museum/ (the bust of Nefertiti, the replica), as an OBJ:
+#     Staatliche Museen zu Berlin, CC BY-NC-SA 3.0 DE. A 234 MB download.
+#   The Revit sample house
+#     Autodesk's Revit sample project (rac_basic_sample_project), which ships
+#     inside Revit; as glTF from e-verse's collection of famous sample models,
+#     https://github.com/EverseDevelopment/3DModelsFamousSamples
 #
 # Run from the repository root: sh tools/fetch_classic_models.sh [--lucy]
 # Lucy (a 325 MB download, 28 million triangles) only with --lucy.
@@ -21,7 +29,7 @@ fetch() {
     # fetch URL FILE: download URL to FILE unless it is there already.
     if [ ! -s "$2" ]; then
         echo "fetching $2"
-        curl -fL --retry 3 -o "$2.part" "$1"
+        curl -fL --retry 8 --retry-all-errors --retry-delay 5 -C - -o "$2.part" "$1"
         mv "$2.part" "$2"
     fi
 }
@@ -42,6 +50,14 @@ fetch "$stanford/armadillo/Armadillo.ply.gz" Armadillo.ply.gz
 
 fetch https://www.cs.cmu.edu/~kmcrane/Projects/ModelRepository/spot.zip spot.zip
 [ -s spot.obj ] || { unzip -o -j -q spot.zip 'spot/spot_triangulated.obj' && mv spot_triangulated.obj spot.obj; }
+
+fetch https://www.smb.museum/fileadmin/website/Museen_und_Sammlungen/Aegyptisches_Museum_Papyrussammlung/02_Sammeln_Forschen/Sammlung/Nofretete/Scan/Nofretete_3D_Modell.zip nefertiti.zip
+if [ ! -s nefertiti.obj ]; then
+    obj=$(unzip -Z1 nefertiti.zip | grep -i '\.obj$' | head -1)
+    unzip -o -j -q nefertiti.zip "$obj" && mv "$(basename "$obj")" nefertiti.obj
+fi
+
+fetch https://s3.amazonaws.com/everse.assets/common3dmodels/GLTF/RevitHouse.gltf revit_house.gltf
 
 if [ "${1:-}" = "--lucy" ]; then
     fetch https://graphics.stanford.edu/data/3Dscanrep/lucy.tar.gz lucy.tar.gz

@@ -39,3 +39,6 @@ __pycache__/
 
 # Claude Code worktrees and local settings
 .claude/
+
+# Classic models fetched by tools/fetch_classic_models.sh (their licenses keep them out of git)
+/models/
