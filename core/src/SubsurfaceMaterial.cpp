@@ -38,13 +38,16 @@ namespace RaySubsurface
     {
         struct SWhite
         {
-            CMaterialList   oList;
+                // The list doesn't own its material: the material is kept here.
+            CDiffuseMaterial    oWhite;
+            CMaterialList       oList;
 
             SWhite( void ) : oList( 1 )
             {
-                CColor oWhite( 1.0, 1.0, 1.0 );
+                CColor oColor( 1.0, 1.0, 1.0 );
 
-                oList.Add( new CDiffuseMaterial( oWhite ), 1.0 );
+                oWhite.SetColor( oColor );
+                oList.Add( &oWhite, 1.0 );
             }
         };
         static thread_local SWhite s_oWhite;
