@@ -42,11 +42,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.29 | <img src="images/a0.29-torture.jpg" width="320" alt="Torture test at 0.29"> | Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces. |
 | alpha 0.30 | <img src="images/a0.30-torture.jpg" width="320" alt="Torture test at 0.30"> | Animation: the scene shows frame 12 of 24 with a half-frame shutter, and the soap bubble behind the mirror sphere, an animated object, rises and turns while it is open, smeared into a faint streak. |
 | alpha 0.32 | <img src="images/a0.32-torture.jpg" width="320" alt="Torture test at 0.32"> | Smoke rises from the glowing lantern on the checkered column: a volume of turbulent noise in an ellipsoid with soft edges, thinning as it climbs, lit orange by the lantern. |
+| alpha 0.33 | <img src="images/a0.33-torture.jpg" width="320" alt="Torture test at 0.33"> | The purple metaballs turn translucent (the subsurface material: light spreads under their surface), and a million photons carry caustics from the mirrors, metals and glass onto the floor and the teapot. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.33](versions/0.33.md) | 1 | 2026-12-11 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
@@ -83,7 +85,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
 | alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |
 | alpha 0.33.2 | Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |

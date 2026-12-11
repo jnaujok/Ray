@@ -277,6 +277,58 @@ def on_plane(point):
     return [point[0], point[1] + GROUND_SLOPE[0] * point[0] + GROUND_SLOPE[1] * point[2], point[2]]
 
 
+_TERRAIN = {}
+
+
+def ground_at(x, z, reach=0.0, glb=os.path.join('terrain', 'apollo11_inner.glb')):
+    """The height of the terrain mesh (not the fitted plane, which misses its
+    local rises and dips by up to 20 cm) at (x, z): the lowest of the point and
+    eight round it at reach, so something that wide sits down into the ground
+    instead of floating over a dip."""
+    if glb not in _TERRAIN:
+        with open(os.path.join(SCENES, glb), 'rb') as f:
+            data = f.read()
+        size = struct.unpack('<I', data[12:16])[0]
+        gltf = json.loads(data[20:20 + size])
+        blob = data[20 + size + 8:]
+
+        def accessor(index):
+            acc = gltf['accessors'][index]
+            view = gltf['bufferViews'][acc['bufferView']]
+            offset = view.get('byteOffset', 0) + acc.get('byteOffset', 0)
+            if acc['type'] == 'VEC3':
+                # glTF is right-handed and the scene left-handed: Ray negates z.
+                values = struct.unpack_from('<%df' % (acc['count'] * 3), blob, offset)
+                return [(values[i], values[i + 1], -values[i + 2]) for i in range(0, len(values), 3)]
+            return struct.unpack_from('<%dI' % acc['count'], blob, offset)
+        primitive = gltf['meshes'][0]['primitives'][0]
+        points = accessor(primitive['attributes']['POSITION'])
+        corners = accessor(primitive['indices'])
+        cells = {}
+        for t in range(0, len(corners), 3):
+            tri = [points[corners[t]], points[corners[t + 1]], points[corners[t + 2]]]
+            xs = [c[0] for c in tri]
+            zs = [c[2] for c in tri]
+            for cx in range(int(math.floor(min(xs) / 2)), int(math.floor(max(xs) / 2)) + 1):
+                for cz in range(int(math.floor(min(zs) / 2)), int(math.floor(max(zs) / 2)) + 1):
+                    cells.setdefault((cx, cz), []).append(tri)
+        _TERRAIN[glb] = cells
+    cells = _TERRAIN[glb]
+
+    def height(px, pz):
+        for a, b, c in cells.get((int(math.floor(px / 2)), int(math.floor(pz / 2))), []):
+            den = (b[2] - c[2]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[2] - c[2])
+            if den == 0:
+                continue
+            u = ((b[2] - c[2]) * (px - c[0]) + (c[0] - b[0]) * (pz - c[2])) / den
+            v = ((c[2] - a[2]) * (px - c[0]) + (a[0] - c[0]) * (pz - c[2])) / den
+            if u >= -1e-9 and v >= -1e-9 and u + v <= 1 + 1e-9:
+                return u * a[1] + v * b[1] + (1 - u - v) * c[1]
+        return on_plane([px, 0.0, pz])[1]
+    around = [(0.0, 0.0)] + ([(reach * math.cos(k * math.pi / 4), reach * math.sin(k * math.pi / 4)) for k in range(8)] if reach > 0 else [])
+    return [x, min(height(x + dx, z + dz) for dx, dz in around), z]
+
+
 def write_png(path, width, height, rows):
     """An 8-bit RGB PNG from rows of bytes, with only the standard library."""
     raw = b''.join(b'\x00' + bytes(row) for row in rows)
@@ -352,7 +404,7 @@ def showcase(sun, eagle, ground):
 
         # The flag, 7.5 m west-northwest of the LM: pole, crossbar and cloth, the
         # cloth a thin box with the 1969 flag on its faces, rippled by a bump.
-    pole = on_plane([-7.0, 0.0, 2.6])
+    pole = ground_at(-7.0, 2.6)
     top = [pole[0], pole[1] + 2.35, pole[2]]
     width, height = 1.52, 0.91
     flag_center = [pole[0] + width / 2 + 0.02, top[1] - 0.06 - height / 2, pole[2]]
@@ -379,14 +431,14 @@ def showcase(sun, eagle, ground):
         cloth]
 
         # An astronaut a step from the flag, facing it.
-    stand = on_plane([-6.2, 0.0, 1.2])
+    stand = ground_at(-6.2, 1.2, 0.25)
     for part in suit:
         objects.append(dict(part, translation=r6([stand[0], stand[1] + 0.93, stand[2]]), rotation=[0.0, -35.0, 0.0]))
 
         # The Passive Seismic Experiment, 17 m south-southwest: a gold drum with two
         # solar panels, and the Laser Ranging Retroreflector beside it, its 100
         # corner cubes a dark array tilted toward the Earth.
-    pse = on_plane([-4.5, 0.0, -11.0])
+    pse = ground_at(-4.5, -11.0, 0.2)
     objects += [
         {"type": "cylinder", "base": r6(pse), "top": r6([pse[0], pse[1] + 0.55, pse[2]]), "radius": 0.2, "capped": True,
          "color": [0.5, 0.5, 0.5], "materials": gold, "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.05, "octaves": 3, "seed": 33}, "depth": 0.01, "step": 0.003}}]
@@ -397,7 +449,7 @@ def showcase(sun, eagle, ground):
                                       {"type": "diffuse", "influence": 0.3, "color": [0.1, 0.12, 0.25],
                                        "texture": {"type": "checker", "colors": [[0.06, 0.08, 0.2], [0.14, 0.16, 0.32]], "size": 0.06, "solid": True}},
                                       {"type": "reflective", "influence": 0.25, "roughness": 0.05}]})
-    lrrr = on_plane([-1.5, 0.0, -12.5])
+    lrrr = ground_at(-1.5, -12.5, 0.3)
     objects += [
         {"type": "box", "center": r6([lrrr[0], lrrr[1] + 0.12, lrrr[2]]), "size": [0.5, 0.24, 0.5], "color": [0.5, 0.5, 0.5],
          "materials": anodized_gray},
@@ -412,7 +464,7 @@ def showcase(sun, eagle, ground):
     rock = paint('#7E7B76', 0.8)
     for (x, z, rx, ry, rz, turn_by, seed) in ((-2.6, -15.5, 0.32, 0.12, 0.24, 20, 41), (3.5, -9.0, 0.22, 0.09, 0.2, 75, 42),
                                              (-9.5, -7.0, 0.4, 0.15, 0.3, 140, 43), (1.2, -17.5, 0.18, 0.07, 0.14, 10, 44)):
-        at = on_plane([x, 0.0, z])
+        at = ground_at(x, z, 0.8 * max(rx, rz))
         objects.append({"type": "superquadric", "center": r6([at[0], at[1] + ry * 0.3, at[2]]), "radius": [rx, ry, rz], "e1": 1.6, "e2": 1.4,
                         "rotation": [0, turn_by, 0], "color": [0.5, 0.5, 0.5], "materials": rock,
                         "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.08, "octaves": 4, "seed": seed},

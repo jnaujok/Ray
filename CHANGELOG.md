@@ -10,6 +10,36 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33] - 2026-12-11
+
+Caustics and subsurface scattering. Caustics now come from a photon map: before the trace each
+light sends photons at the scene's mirrors, metals and glass, and they are kept where they land on
+matte surfaces, so a glass ball focuses a lamp into a bright spot inside its own shadow. And a new
+`subsurface` material lets light into a surface to spread under it: wax, jade, skin, a thin pane
+that glows with the light behind it. Scenes that use neither render byte for byte as before; of the
+reference renders the torture test changes (its purple metaballs turn translucent and a million
+photons carry caustics), the Tranquility Base showcase changes (its props are set on the real
+terrain), and caustics and subsurface tests are added. The torture test is meant to cost more: at
+160×120 it casts 6.4% more rays than 0.32 (the shadow rays from the subsurface probes' points) plus
+719,340 subsurface probe rays, and building its photon map takes about 53 CPU-seconds (10 seconds
+on 16 cores, with the machine shared).
+The full-size torture test took 21,106 CPU-seconds (57 minutes 30 seconds on 16 tasks, with the
+machine shared with a 4K render the whole time), against 16,751 CPU-seconds for 0.32.
+
+![The caustics test without and with caustics](docs/images/changelog/caustics.png)
+
+`caustics_test.ray` with no photons and with half a million. Look inside the glass ball's shadow:
+the light it focuses lands there as a bright spot, which no shadow ray can find through glass.
+
+![The full-size torture test at 0.32 and 0.33](docs/images/changelog/torture-caustics-full.png)
+
+A part of the full-size image at full size. Look at the purple metaballs behind the mirror sphere:
+light spreads under their surface now, so their shading is softer and their shadowed sides lighter.
+
+![The torture test's reference render at 0.32 and 0.33](docs/images/changelog/torture-caustics.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same metaballs.
+
 ### Added
 
 - Caustics by photon mapping (`settings.caustics`: `photons`, `bounces`, `radius`, `strength`).
@@ -33,6 +63,18 @@ Every change that alters rendered output shows its before and after images here.
 ### Changed
 
 - The wire version is 13: the pixels message carries the new `subsurface` ray count.
+- The torture test: its metaballs are `subsurface` (their diffuse material, same color, spreading
+  0.25, 0.1 and 0.2 in red, green and blue, 8 probes), and its settings send a million caustic
+  photons gathered within 0.1. Its reference render, preview and full-size image are regenerated,
+  and its ray counts recorded for 0.33.
+
+### Fixed
+
+- Tranquility Base's props floated over the terrain or sank into it by up to 37 cm: they were set
+  on a plane fitted to the site, which misses its local rises and dips. `tools/make_eagle_scenes.py`
+  now sets the flag, the astronaut, the seismometer, the laser reflector and the rocks on the
+  terrain mesh itself (its lowest point under each, with glTF's z turned round as Ray reads it), so
+  their shadows meet them. The showcase's reference render and preview are regenerated.
 
 ## [2026-alpha-0.32] - 2026-12-11
 
