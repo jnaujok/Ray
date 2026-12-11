@@ -60,6 +60,13 @@ properties on the right.
   as one color: this is a preview, not the render.
   - Drag to orbit, right-drag (or Shift-drag) to pan, and use the wheel to zoom. Click an object
     to select it: the tracer's own hit test picks what a render would show there.
+  - **Drag the selected object to move it.** It slides over the floor, level with the point you
+    grabbed, so it stays under the mouse; hold **Ctrl** to move it straight up or down instead
+    (press or let go of Ctrl mid-drag to switch). The status bar shows how far it has gone, and
+    letting go makes the move one change for undo. Whatever places the object moves: a center, a
+    position, a cylinder's ends, a triangle's corners, a sweep's or neon tube's path, a mesh's
+    vertices (or a model's `translation`), every part of a csg or `moving` object. A move the
+    scene refuses (an include of things other than meshes) is reported, and nothing changes.
   - **View > Wireframe Overlay** (W) draws every triangle's edges over the shading.
   - **View > Look Through Scene Camera** (C) shows what the scene's camera sees. With a real lens
     the field of view comes from its focal length and sensor, so it's close but not exact.
@@ -72,7 +79,10 @@ properties on the right.
   PNG** saves the finished image.
 - **Edit:** undo and redo (every change, back to the last open), add objects (sphere, box, plane,
   cylinder, cone, triangle, torus, disc, annulus, paraboloid, hyperboloid, superquadric, rounded box, implicit, blob, fractal, neon tube)
-  and lights (point, spot, directional, sphere, rectangle), add a sky,
+  a csg (a box with a hollow scooped out of it, ready to change) and a mesh (an octahedron, its
+  vertices and faces in the JSON), **Text...** (pick a TrueType font file, then type the text;
+  saving the scene as an archive takes the font into it) and lights (point, spot, directional,
+  sphere, rectangle), add a sky,
   duplicate and delete.
 - **File:** new, open (scene archives and JSON), save (a `.ray` archive with every file the scene
   uses, or plain `.json` with the files beside it), and **Import Model** (STL or OBJ), which adds
@@ -83,18 +93,18 @@ properties on the right.
 
 ## Not yet
 
-- Moving objects by dragging them in the view: positions are edited in the properties.
 - Textures, reflections and soft shadows in the shaded view (use Render).
-- Adding csgs, meshes and text from the menus: add another object and change its JSON.
+- Dragging lights: move them in the properties (their icons can't be picked yet).
+- Turning and scaling objects in the view: edit their `rotation` and size in the properties.
 
 ## How it's built
 
 | Part | Files | Toolkit |
 |------|-------|---------|
-| Document: loading, saving, editing parts as JSON, undo, templates | `logic/EditorDocument` | none |
+| Document: loading, saving, editing parts as JSON, moving objects, undo, templates | `logic/EditorDocument` | none |
 | Tessellation of objects, light and camera icons | `logic/Tessellator` | none |
 | The view's camera: orbit, pan, zoom, OpenGL matrices, the ray through a pixel | `logic/ViewCamera` | none |
-| The progressive render and picking | `logic/RenderJob` | none |
+| The progressive render, picking, and the planes a drag moves in | `logic/RenderJob` | none |
 | Window, tree, menus | `gui/MainFrame` | wxWidgets |
 | Property grid and JSON page | `gui/PropertyPanel` | wxWidgets (`wxPropertyGrid`) |
 | Shaded view | `gui/SceneCanvas` | wxWidgets (`wxGLCanvas`), OpenGL 1.x |

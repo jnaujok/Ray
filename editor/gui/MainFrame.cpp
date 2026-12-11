@@ -30,6 +30,7 @@ namespace
     enum
     {
         ID_IMPORT = wxID_HIGHEST + 1,
+        ID_ADD_TEXT,
         ID_EXPORT_OBJECT,
         ID_ADD_ENVIRONMENT,
         ID_ADD_HAZE,
@@ -111,6 +112,8 @@ CMainFrame::CMainFrame( void )
     pEdit->Append( wxID_UNDO, "&Undo\tCtrl+Z" );
     pEdit->Append( wxID_REDO, "&Redo\tCtrl+Y" );
     pEdit->AppendSeparator();
+    pAddObject->AppendSeparator();
+    pAddObject->Append( ID_ADD_TEXT, "&Text...", "Add 3D text in a TrueType font of your choosing" );
     pEdit->AppendSubMenu( pAddObject, "Add &Object" );
     pEdit->AppendSubMenu( pAddLight, "Add &Light" );
     pEdit->Append( ID_ADD_ENVIRONMENT, "Add &Environment (Sky)" );
@@ -156,6 +159,20 @@ CMainFrame::CMainFrame( void )
     {
         SelectPart( nObject >= 0 ? "objects/" + std::to_string( nObject ) : std::string() );
     };
+    m_pCanvas->m_fnMoved = [ this ]( int nObject, const RayEditor::SVec3 &oBy )
+    {
+        std::string strPart = "objects/" + std::to_string( nObject ), strError;
+
+        if ( ! m_oDocument.Move( strPart, oBy, strError ) )
+        {
+            ReportError( "Can't move it", strError );
+            Rebuild( false );
+            return;
+        }
+        Rebuild( false );
+        SelectPart( strPart );
+        SetStatusText( wxString::Format( "Moved by %.3f, %.3f, %.3f (Undo takes it back)", oBy.x, oBy.y, oBy.z ), 1 );
+    };
     m_pCanvas->m_fnLeftSceneCamera = [ this ]() { GetMenuBar()->Check( ID_SCENE_CAMERA, false ); };
     m_pCanvas->m_fnStatus = [ this ]( const wxString &strText ) { SetStatusText( strText, 1 ); };
     m_pProperties->m_fnChanged = [ this ]()
@@ -170,6 +187,7 @@ CMainFrame::CMainFrame( void )
     Bind( wxEVT_MENU, &CMainFrame::OnSaveAs, this, wxID_SAVEAS );
     Bind( wxEVT_MENU, &CMainFrame::OnImport, this, ID_IMPORT );
     Bind( wxEVT_MENU, &CMainFrame::OnExportObject, this, ID_EXPORT_OBJECT );
+    Bind( wxEVT_MENU, &CMainFrame::OnAddText, this, ID_ADD_TEXT );
     Bind( wxEVT_MENU, &CMainFrame::OnQuit, this, wxID_EXIT );
     Bind( wxEVT_MENU, &CMainFrame::OnUndo, this, wxID_UNDO );
     Bind( wxEVT_MENU, &CMainFrame::OnRedo, this, wxID_REDO );
@@ -200,7 +218,8 @@ CMainFrame::CMainFrame( void )
 
     Rebuild( true );
     UpdateTitle();
-    SetStatusText( "Drag to orbit, right-drag or Shift-drag to pan, wheel to zoom, click to select" );
+    SetStatusText( "Drag to orbit, right-drag or Shift-drag to pan, wheel to zoom, click to select; "
+                   "drag the selected object to move it (Ctrl: up and down)" );
 }
 
 void CMainFrame::OpenAtStart( const wxString &strPath )
@@ -428,6 +447,29 @@ void CMainFrame::OnImport( wxCommandEvent & )
     if ( ! m_oDocument.ImportModel( std::string( oDialog.GetPath().ToUTF8() ), strPart, strError ) )
     {
         ReportError( "Can't import " + oDialog.GetPath(), strError );
+        return;
+    }
+    Rebuild( false );
+    SelectPart( strPart );
+}
+
+void CMainFrame::OnAddText( wxCommandEvent & )
+{
+    wxFileDialog oDialog( this, "Choose a font for the text", wxEmptyString, wxEmptyString,
+                          "TrueType fonts (*.ttf)|*.ttf;*.TTF|All files|*", wxFD_OPEN | wxFD_FILE_MUST_EXIST );
+    std::string  strError, strPart;
+
+    if ( oDialog.ShowModal() != wxID_OK )
+        return;
+
+    wxString strText = wxGetTextFromUser( "The text (it can be changed later in its properties):", "Add Text", "Ray", this );
+
+    if ( strText.empty() )
+        return;
+    if ( ! m_oDocument.Add( "objects", CEditorDocument::NewTextJson( std::string( oDialog.GetPath().ToUTF8() ),
+                                                                     std::string( strText.ToUTF8() ) ), strPart, strError ) )
+    {
+        ReportError( "Can't add the text", strError );
         return;
     }
     Rebuild( false );

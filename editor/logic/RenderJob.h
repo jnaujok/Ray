@@ -99,6 +99,19 @@ namespace RayEditor
         /// The scene object (its number) under a pixel of the view, or -1:
         /// the tracer's own hit test, so it picks what a render shows there.
     int     PickObject( CScene &oScene, const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight );
+        /// The same, and where its ray meets the object (oPoint), for a
+        /// drag to start from.
+    int     PickObject( CScene &oScene, const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight, SVec3 &oPoint );
+
+        /// Where the ray through pixel (nX, nY) meets the plane a drag moves
+        /// an object in: level through oAnchor (bVertical false), so the
+        /// object slides over the floor, or upright through oAnchor and
+        /// facing the view (bVertical true), so it goes straight up or down
+        /// (oPoint then differs from oAnchor in y only). FALSE where the ray
+        /// misses the plane, runs nearly along it or meets it behind the eye
+        /// or further than nMaximum away.
+    bool    DragPoint( const CViewCamera &oView, double nX, double nY, int nWidth, int nHeight, const SVec3 &oAnchor,
+                       bool bVertical, double nMaximum, SVec3 &oPoint );
 }
 
 #endif // __RENDERJOB_H__

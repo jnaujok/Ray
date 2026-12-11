@@ -372,6 +372,10 @@ in `--stats-json`.*
 
 ## 2026-alpha-0.31: the editor's "Not yet" list
 
+*Done: both items shipped in 2026-alpha-0.31 (see `CHANGELOG.md`). Dragging the selected object
+moves it over the floor (or up and down with Ctrl), as one change for undo, through whatever places
+it in its JSON; the Add Object menu adds a csg, a mesh and text in a font you pick.*
+
 1. **Moving objects by dragging them in the view.** Positions are edited in the properties today.
    *M.*
 2. **Adding csgs, meshes and text from the menus.** Today another object is added and its JSON

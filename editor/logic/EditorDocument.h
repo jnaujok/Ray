@@ -17,6 +17,7 @@
 #ifndef __EDITORDOCUMENT_H__
 #define __EDITORDOCUMENT_H__
 
+#include "EditorMath.h"
 #include "Scene.h"
 
 #include <deque>
@@ -96,6 +97,13 @@ namespace RayEditor
                 /// to two units and standing on the floor at the origin.
             bool                        ImportModel( const std::string &strFile, std::string &strPart, std::string &strError );
 
+                /// Moves an object or light ("objects/N" or "lights/N") by
+                /// oBy, as one change: whatever places it (a center, a
+                /// position, corners, a path, a csg's parts) moves. FALSE,
+                /// with the reason, for what can't be moved this way (a
+                /// directional light).
+            bool                        Move( const std::string &strPart, const SVec3 &oBy, std::string &strError );
+
             bool                        CanUndo( void ) const { return ! m_apUndo.empty(); }
             bool                        CanRedo( void ) const { return ! m_apRedo.empty(); }
             bool                        Undo( void );
@@ -108,6 +116,8 @@ namespace RayEditor
             static std::string          NewPartJson( const std::string &strType, std::string &strList );
                 /// The types NewPartJson knows, objects then lights.
             static std::vector<std::string> ObjectTypes( void );
+                /// JSON text for new text in a font file (a TrueType font).
+            static std::string          NewTextJson( const std::string &strFont, const std::string &strText = "Ray" );
             static std::vector<std::string> LightTypes( void );
     };
 }

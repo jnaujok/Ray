@@ -536,7 +536,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
 - **Cross-platform scene editor:** `ray-editor`, built on wxWidgets for Windows, Linux and macOS:
   a scene tree, a property grid (and the JSON text) for every part of the scene, checked by the
   scene's own reader, a shaded OpenGL view with a wireframe overlay that you orbit, pan, zoom and
-  click to select in, a *Render* button that ray-traces the view progressively over it, undo and
+  click to select in (dragging the selected object moves it), a *Render* button that ray-traces the view progressively over it, undo and
   redo, and STL and OBJ import. See [`editor/README.md`](editor/README.md).
 - **Distributed rendering:** `rayengine` processes connect to the master over TCP and pull tiles of
   the image from its queue, trace them (camera rays, lens and sampling included) and send back the
@@ -895,9 +895,10 @@ the traced colors as they are, or scaled by the `hdr` or `reinhard` model's `exp
 tree on the left lists the settings, camera, environment, objects (with their materials) and
 lights; the panel on the right edits the selected one as a property grid or as JSON; the view in
 the middle shows the scene shaded with OpenGL. Drag to orbit, right-drag to pan, use the wheel to
-zoom and click an object to select it. *View > Wireframe Overlay* draws the triangles' edges,
+zoom and click an object to select it; drag the selected object to move it over the floor, or up and
+down with Ctrl. *View > Wireframe Overlay* draws the triangles' edges,
 *View > Look Through Scene Camera* shows what the camera sees, and *Render > Render View* (F5)
-ray-traces the view over it, a quick pass first. *Edit* adds objects, lights and a sky, and
+ray-traces the view over it, a quick pass first. *Edit* adds objects (csgs, meshes and text among them), lights and a sky, and
 *File > Import Model* brings in an STL or OBJ file. See [`editor/README.md`](editor/README.md).
 
 <img src="docs/images/editor.png" alt="ray-editor on Linux: the scene tree on the left, the textured teapot ray-traced in the view after Render, and the settings in the property grid on the right" width="720">
@@ -1161,8 +1162,9 @@ rather than for each thread, and 0.29.11.2 those records in a singly linked stac
 thread's fixed-size block heap, so a ray carries only a head pointer, and 0.29.12 a parallel scene build (meshes
 read and their trees built on every core, so the Maroon Bells loads twice as fast), and 0.29.13 a release gallery
 page for each version, and 0.30 animation (a keyframed camera and objects, a run of frames rendered
-by engines that read the scene once) and each engine's speed in the master. Next,
-0.31 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
+by engines that read the scene once) and each engine's speed in the master, and 0.31 dragging objects in
+the editor's view and adding csgs, meshes and text from its menus. Next,
+0.32 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog
