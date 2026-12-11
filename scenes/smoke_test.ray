@@ -1,0 +1,321 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 320,
+        "imageHeight": 240,
+        "imageFile": "smoke_test.out",
+        "colorDepth": 8,
+        "maximumDepth": 8,
+        "depthThreshold": 0.01
+    },
+    "background": [
+        0.02,
+        0.02,
+        0.03
+    ],
+    "volumes": [
+        {
+            "color": [
+                0,
+                0,
+                0
+            ],
+            "density": {
+                "texture": {
+                    "type": "noise",
+                    "scale": 0.6,
+                    "stretch": [
+                        1,
+                        2.5,
+                        1
+                    ],
+                    "turbulence": 0.8,
+                    "octaves": 5,
+                    "seed": 7
+                },
+                "scale": 5.0,
+                "offset": -1.6
+            },
+            "heightFalloff": 0.3,
+            "baseHeight": 0.3,
+            "step": 0.06,
+            "boundsMin": [
+                -0.9,
+                -2.2,
+                -0.9
+            ],
+            "boundsMax": [
+                0.9,
+                4.8,
+                0.9
+            ],
+            "scatter": 1,
+            "anisotropy": 0.3,
+            "steps": 3,
+            "depth": 1,
+            "shape": "ellipsoid",
+            "fade": 0.5
+        }
+    ],
+    "camera": {
+        "position": [
+            0,
+            2,
+            -6.5
+        ],
+        "lookAt": [
+            0,
+            1.9,
+            0
+        ],
+        "up": [
+            0,
+            1,
+            0
+        ],
+        "verticalAngle": 40,
+        "horizontalAngle": 51,
+        "aspectRatio": 1.333333,
+        "sampler": {
+            "type": "stratified",
+            "grid": 2,
+            "seed": 0
+        },
+        "colorModel": "srgb"
+    },
+    "objects": [
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                0
+            ],
+            "normal": [
+                0,
+                1,
+                0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1,
+                    "color": [
+                        0.01,
+                        0.01,
+                        0.01
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.6,
+                        0.6,
+                        0.6
+                    ],
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.25,
+                                0.25,
+                                0.25
+                            ],
+                            [
+                                0.6,
+                                0.58,
+                                0.55
+                            ]
+                        ],
+                        "size": 1,
+                        "solid": false
+                    }
+                }
+            ]
+        },
+        {
+            "type": "plane",
+            "position": [
+                0,
+                0,
+                4
+            ],
+            "normal": [
+                0,
+                0,
+                -1
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1,
+                    "color": [
+                        0.01,
+                        0.01,
+                        0.01
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.35,
+                        0.3,
+                        0.28
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "cylinder",
+            "base": [
+                0,
+                0,
+                0
+            ],
+            "top": [
+                0,
+                0.3,
+                0
+            ],
+            "radius": 0.45,
+            "capped": true,
+            "color": [
+                0.3,
+                0.3,
+                0.3
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1,
+                    "color": [
+                        0.02,
+                        0.02,
+                        0.02
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.25,
+                        0.22,
+                        0.2
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.3,
+                    "power": 30
+                }
+            ]
+        },
+        {
+            "type": "sphere",
+            "center": [
+                -2.2,
+                0.6,
+                1
+            ],
+            "radius": 0.6,
+            "color": [
+                0.2,
+                0.35,
+                0.8
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1,
+                    "color": [
+                        0.01,
+                        0.02,
+                        0.04
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.8,
+                    "color": [
+                        0.2,
+                        0.35,
+                        0.8
+                    ]
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.4,
+                    "power": 50
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "spot",
+            "position": [
+                -4,
+                5,
+                -1.5
+            ],
+            "direction": [
+                0.6,
+                -0.68,
+                0.22
+            ],
+            "color": [
+                2.2,
+                1.7,
+                1.1
+            ],
+            "angle": 18,
+            "falloff": 0
+        },
+        {
+            "type": "spot",
+            "position": [
+                4,
+                4.2,
+                1
+            ],
+            "direction": [
+                -0.75,
+                -0.45,
+                -0.1
+            ],
+            "color": [
+                0.5,
+                0.8,
+                1.6
+            ],
+            "angle": 14,
+            "falloff": 0
+        },
+        {
+            "type": "point",
+            "position": [
+                1.5,
+                3.5,
+                -4
+            ],
+            "color": [
+                0.12,
+                0.12,
+                0.14
+            ]
+        }
+    ]
+}

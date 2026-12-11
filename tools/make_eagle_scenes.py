@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write the LM-5 Eagle prefab and the AS11-40-5927 recreation.
+"""Write the LM-5 Eagle prefab, the AS11-40-5927 recreation and the Tranquility Base showcase.
 
     make_eagle_scenes.py
 
@@ -21,10 +21,20 @@ tools/solve_5927_view.py solves it from the footpads and the LM's shadow: the
 Hasselblad Data Camera, its 60 mm Biogon and Reseau plate, Ektachrome MS at f/11
 and 1/250 s. scenes/terrain/apollo11_bake.ray, the scene the surroundings are
 baked from, is written too. Scene axes: x east, y up, z north.
+
+scenes/showcase_tranquility.ray is the large showcase of the site (1280x720): the
+Eagle on the same terrain and sun, seen from 20 m to the south-southwest, with
+the flag (scenes/textures/flag_1969.png, drawn here: 50 stars, 13 stripes, the
+top hemmed over its crossbar), an astronaut saluting it, the seismometer with
+its two solar panels and the laser reflector, and rocks. A layout
+after the Apollo 11 traverse map, not a survey: things are where they read well
+from the camera, at about their real distances from the LM.
 """
 import json
 import math
 import os
+import struct
+import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(HERE, '..', 'scenes')
@@ -267,6 +277,159 @@ def on_plane(point):
     return [point[0], point[1] + GROUND_SLOPE[0] * point[0] + GROUND_SLOPE[1] * point[2], point[2]]
 
 
+def write_png(path, width, height, rows):
+    """An 8-bit RGB PNG from rows of bytes, with only the standard library."""
+    raw = b''.join(b'\x00' + bytes(row) for row in rows)
+
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data) & 0xffffffff)
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0)) +
+                chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b''))
+
+
+def star_contains(cx, cy, radius, x, y):
+    """Whether (x, y) is inside a five-pointed star centered at (cx, cy), point up."""
+    points = []
+    for k in range(10):
+        r = radius if k % 2 == 0 else radius * 0.382
+        a = math.radians(90 + 36 * k)
+        points.append((cx + r * math.cos(a), cy - r * math.sin(a)))
+    inside = False
+    j = len(points) - 1
+    for i in range(len(points)):
+        xi, yi = points[i]
+        xj, yj = points[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
+
+
+def write_flag(path, width=380, height=200):
+    """The flag of 1969: 13 stripes, a blue canton 7 stripes deep and 0.76 of the
+    height wide, 50 stars in rows of six and five, supersampled 3x3 a pixel."""
+    red, white, blue = (178, 34, 52), (240, 240, 236), (60, 59, 110)
+    canton_w, canton_h = 0.76 * height, 7.0 * height / 13.0
+    stars = []
+    for row in range(9):
+        cols = 6 if row % 2 == 0 else 5
+        for col in range(cols):
+            sx = canton_w * (1 + 2 * col + (0 if row % 2 == 0 else 1)) / 12.0
+            sy = canton_h * (1 + row) / 10.0
+            stars.append((sx, sy))
+    radius = 0.0616 * height / 2.0 * 1.0
+    rows = []
+    for y in range(height):
+        row = []
+        for x in range(width):
+            total = [0, 0, 0]
+            for sy in range(3):
+                for sx in range(3):
+                    px, py = x + (sx + 0.5) / 3.0, y + (sy + 0.5) / 3.0
+                    if px < canton_w and py < canton_h:
+                        color = blue
+                        for cx, cy in stars:
+                            if abs(px - cx) < radius and abs(py - cy) < radius and star_contains(cx, cy, radius, px, py):
+                                color = white
+                                break
+                    else:
+                        color = red if int(py * 13.0 / height) % 2 == 0 else white
+                    for c in range(3):
+                        total[c] += color[c]
+            row.extend(int(round(t / 9.0)) for t in total)
+        rows.append(row)
+    write_png(path, width, height, rows)
+
+
+def showcase(sun, eagle, ground):
+    """The Tranquility Base showcase: the Eagle, the flag, an astronaut, the experiments."""
+    with open(os.path.join(SCENES, 'as11_40_5903_test.ray')) as f:
+        suit = [o for o in json.load(f)['objects'] if o.get('file') == 'models/apollo/astronaut.glb'][:2]
+    anodized_gray = anodized('#B8BDC2')
+    gold = metal('#DFA53A', 0.65, 0.25)
+    objects = [ground, eagle]
+
+        # The flag, 7.5 m west-northwest of the LM: pole, crossbar and cloth, the
+        # cloth a thin box with the 1969 flag on its faces, rippled by a bump.
+    pole = on_plane([-7.0, 0.0, 2.6])
+    top = [pole[0], pole[1] + 2.35, pole[2]]
+    width, height = 1.52, 0.91
+    flag_center = [pole[0] + width / 2 + 0.02, top[1] - 0.06 - height / 2, pole[2]]
+    cloth = {"type": "box", "center": r6(flag_center), "size": [width, height, 0.008], "rotation": [0, -14, 0],
+             "color": [0.5, 0.5, 0.5],
+             "materials": [{"type": "ambient", "influence": 1.0, "color": [0.01, 0.01, 0.01]},
+                           {"type": "diffuse", "influence": 0.85, "color": [1, 1, 1],
+                            "texture": {"type": "image", "file": "textures/flag_1969.png"}}],
+             "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.35, "stretch": [0.4, 3, 1], "octaves": 2, "seed": 31},
+                      "depth": 0.04, "step": 0.01}}
+    # The box turns about its center; the crossbar and the hem stay with the
+    # pole, so the flag hangs from the crossbar at its near end.
+    turn = math.radians(14)
+    near_end = [flag_center[0] - width / 2 * math.cos(turn), top[1] - 0.04, flag_center[2] - width / 2 * math.sin(turn)]
+    far_end = [flag_center[0] + width / 2 * math.cos(turn), top[1] - 0.04, flag_center[2] + width / 2 * math.sin(turn)]
+    shift = [pole[0] - near_end[0], 0.0, pole[2] - near_end[2]]
+    cloth["center"] = r6([flag_center[0] + shift[0], flag_center[1], flag_center[2] + shift[2]])
+    far_end = [far_end[0] + shift[0], far_end[1], far_end[2] + shift[2]]
+    objects += [
+        {"type": "cylinder", "base": r6([pole[0], pole[1] - 0.3, pole[2]]), "top": r6(top), "radius": 0.016, "capped": True,
+         "color": [0.5, 0.5, 0.5], "materials": anodized_gray},
+        {"type": "cylinder", "base": r6([pole[0], top[1] - 0.04, pole[2]]), "top": r6(far_end), "radius": 0.01, "capped": True,
+         "color": [0.5, 0.5, 0.5], "materials": anodized_gray},
+        cloth]
+
+        # An astronaut a step from the flag, facing it.
+    stand = on_plane([-6.2, 0.0, 1.2])
+    for part in suit:
+        objects.append(dict(part, translation=r6([stand[0], stand[1] + 0.93, stand[2]]), rotation=[0.0, -35.0, 0.0]))
+
+        # The Passive Seismic Experiment, 17 m south-southwest: a gold drum with two
+        # solar panels, and the Laser Ranging Retroreflector beside it, its 100
+        # corner cubes a dark array tilted toward the Earth.
+    pse = on_plane([-4.5, 0.0, -11.0])
+    objects += [
+        {"type": "cylinder", "base": r6(pse), "top": r6([pse[0], pse[1] + 0.55, pse[2]]), "radius": 0.2, "capped": True,
+         "color": [0.5, 0.5, 0.5], "materials": gold, "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.05, "octaves": 3, "seed": 33}, "depth": 0.01, "step": 0.003}}]
+    for side in (-1, 1):
+        objects.append({"type": "box", "center": r6([pse[0] + side * 0.78, pse[1] + 0.42, pse[2]]), "size": [1.15, 0.02, 0.6],
+                        "rotation": [0, 0, side * -8], "color": [0.5, 0.5, 0.5],
+                        "materials": [{"type": "ambient", "influence": 1.0, "color": [0.005, 0.005, 0.01]},
+                                      {"type": "diffuse", "influence": 0.3, "color": [0.1, 0.12, 0.25],
+                                       "texture": {"type": "checker", "colors": [[0.06, 0.08, 0.2], [0.14, 0.16, 0.32]], "size": 0.06, "solid": True}},
+                                      {"type": "reflective", "influence": 0.25, "roughness": 0.05}]})
+    lrrr = on_plane([-1.5, 0.0, -12.5])
+    objects += [
+        {"type": "box", "center": r6([lrrr[0], lrrr[1] + 0.12, lrrr[2]]), "size": [0.5, 0.24, 0.5], "color": [0.5, 0.5, 0.5],
+         "materials": anodized_gray},
+        {"type": "box", "center": r6([lrrr[0], lrrr[1] + 0.33, lrrr[2] + 0.03]), "size": [0.46, 0.04, 0.46], "rotation": [-30, 0, 0],
+         "color": [0.5, 0.5, 0.5],
+         "materials": [{"type": "ambient", "influence": 1.0, "color": [0.005, 0.005, 0.005]},
+                       {"type": "diffuse", "influence": 0.2, "color": [0.15, 0.15, 0.16],
+                        "texture": {"type": "cells", "mode": "edges", "scale": 0.04, "colors": [[0.9, 0.9, 0.9], [0.05, 0.05, 0.06]]}},
+                       {"type": "reflective", "influence": 0.6}]}]
+
+        # Rocks, half sunk.
+    rock = paint('#7E7B76', 0.8)
+    for (x, z, rx, ry, rz, turn_by, seed) in ((-2.6, -15.5, 0.32, 0.12, 0.24, 20, 41), (3.5, -9.0, 0.22, 0.09, 0.2, 75, 42),
+                                             (-9.5, -7.0, 0.4, 0.15, 0.3, 140, 43), (1.2, -17.5, 0.18, 0.07, 0.14, 10, 44)):
+        at = on_plane([x, 0.0, z])
+        objects.append({"type": "superquadric", "center": r6([at[0], at[1] + ry * 0.3, at[2]]), "radius": [rx, ry, rz], "e1": 1.6, "e2": 1.4,
+                        "rotation": [0, turn_by, 0], "color": [0.5, 0.5, 0.5], "materials": rock,
+                        "bump": {"mode": "height", "texture": {"type": "noise", "scale": 0.08, "octaves": 4, "seed": seed},
+                                 "depth": 0.03, "step": 0.004}})
+
+    eye = on_plane([-1.0, 0.0, -21.0])
+    camera = {"position": r6([eye[0], eye[1] + 1.6, eye[2]]), "lookAt": r6(on_plane([-1.8, 1.9, 0.0])), "up": [0, 1, 0],
+              "verticalAngle": 31.0, "horizontalAngle": 51.6, "aspectRatio": 1.777778,
+              "sampler": {"type": "adaptive", "min": 16, "max": 100, "threshold": 0.006, "confidence": 0.95, "channels": "rgb"},
+              "colorModel": {"type": "film", "stock": "ektachrome-ms", "shutter": 0.004, "fStop": FILM_FSTOP},
+              "denoise": {"strength": 0.5, "levels": 4, "color": 0.25}}
+    scene = base_scene(1280, 720, camera, objects, [sun])
+    scene["settings"]["imageFile"] = "showcase_tranquility.out"
+    scene["environment"] = {"type": "image", "file": "terrain/apollo11_surroundings.hdr"}
+    return scene
+
+
 def main():
     prefab_mesh = {"type": "mesh", "name": "lm5_eagle", "file": "lm5_eagle.glb", "scale": 1.0, "rotation": [0, 0, 0],
                    "align": "none", "translation": [0, 0, 0], "smooth": True, "doubleSided": True,
@@ -321,7 +484,10 @@ def main():
     scene["environment"] = {"type": "image", "file": "terrain/apollo11_surroundings.hdr"}
     with open(os.path.join(SCENES, 'as11_40_5927_test.ray'), 'w') as f:
         json.dump(scene, f, indent=2)
-    print("wrote lm5_eagle.ray, terrain/apollo11_bake.ray and as11_40_5927_test.ray")
+    write_flag(os.path.join(SCENES, 'textures', 'flag_1969.png'))
+    with open(os.path.join(SCENES, 'showcase_tranquility.ray'), 'w') as f:
+        json.dump(showcase(sun, eagle, regolith_ground("terrain/apollo11_inner.glb", "terrain/apollo11_inner_albedo.png")), f, indent=2)
+    print("wrote lm5_eagle.ray, terrain/apollo11_bake.ray, as11_40_5927_test.ray, textures/flag_1969.png and showcase_tranquility.ray")
 
 
 if __name__ == '__main__':

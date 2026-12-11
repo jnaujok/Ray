@@ -383,6 +383,11 @@ it in its JSON; the Add Object menu adds a csg, a mesh and text in a font you pi
 
 ## 2026-alpha-0.32: uneven volumes and a Tranquility Base showcase
 
+*Done: both items shipped in 2026-alpha-0.32 (see `CHANGELOG.md`). A haze's density can be a
+texture, marched through a box or ellipsoid with soft edges, and a scene's `volumes` hold any number
+beside its haze (smoke, clouds); `showcase_tranquility.ray` puts the Eagle, the flag, an astronaut
+and the experiments on the LROC terrain, every asset public domain.*
+
 1. **Uneven volumes.** Smoke and clouds whose density is a texture, marched like the glass
    volumes. Today's haze is uniform or thins with height. *L, changes images (only in scenes that
    use them).*
@@ -467,6 +472,26 @@ it in its JSON; the Add Object menu adds a csg, a mesh and text in a font you pi
    grilles, and the Perspex column's bevelled top. The forum's pictures need a sign-in, so they
    come from Jeffrey once his forum account is approved; the full floor plan, when it comes, refines the room's layout. Like the
    console model, the panel pictures stay out of the repository. *M.*
+
+## 2026-alpha-0.35.1: progressive refinement, coarse to fine
+
+Added 2026-12-11 by Jeffrey, for the Unreal Engine renderer (0.36), so a user sees the whole
+picture at once, blurry, and watches it sharpen, rather than watching it fill in from the top.
+
+1. **Passes from coarse to fine.** Instead of finishing tiles top-down, the render first traces
+   one pixel in every 16×16 block and draws the block filled with that pixel's color, then one in
+   every 8×8 (only the pixels not traced yet: three of each four), then 4×4, 2×2 and finally every
+   pixel, each pass sharpening the picture already shown. A pass is handed out as tiles like
+   today, so threads and engines share it. Each pixel is traced once, with its full sampler, so
+   the last pass leaves the image byte for byte as a top-down render makes it (the sampler's
+   randomness is keyed to the pixel, not the order). *M.*
+2. **Showing the passes.** A callback in the core (what the 0.36 Unreal pass draws from) after
+   each pass with the current blocky image; `ray-editor`'s Render view shows the passes in place
+   of its quarter-size quick pass. *S to M.*
+3. **Only where someone is watching.** Progressive is the default only when the render goes to a
+   visible window (the editor's view, Unreal's viewport); headless renders (`raythrower`,
+   engines, batch and Movie Render Queue output) keep today's top-down tiles, and
+   `raythrower --progressive <file>` opts in, rewriting a preview image after each pass.
 
 ## 2026-alpha-0.36.1 to 0.36.5: Ray in Unreal Engine's Movie Render Queue
 

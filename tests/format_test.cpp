@@ -4316,6 +4316,109 @@ static void ScatterChecks( void )
                "a depth climbing out of the mist never reached is a very long way" );
     }
 
+        // Haze in a box: clear outside, its closed form over the stretch inside.
+    CScene oBox;
+
+    Check( oBox.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": 0.5, \"boundsMin\": [-1, 0, -1], \"boundsMax\": [1, 2, 1] }, \"lights\"" ) ) == 0 &&
+           oBox.GetHaze() && oBox.GetHaze()->IsBounded(), "haze in a box loads" );
+    if ( oBox.GetHaze() )
+    {
+        const CHaze *pBox = oBox.GetHaze();
+
+        Check( ABS( pBox->OpticalDepth( CVector( -5, 1, 0 ), CVector( 1, 0, 0 ), 100.0 ) - 1.0 ) < 1e-12,
+               "a ray through a box of haze gathers its density times the 2 units inside" );
+        Check( ABS( pBox->OpticalDepth( CVector( -5, 1, 0 ), CVector( 1, 0, 0 ), 4.5 ) - 0.25 ) < 1e-12,
+               "a ray ending inside the box gathers only up to its end" );
+        Check( pBox->OpticalDepth( CVector( -5, 3, 0 ), CVector( 1, 0, 0 ), 100.0 ) == 0.0, "a ray passing over the box gathers nothing" );
+        Check( pBox->DensityAt( CVector( 0, 1, 0 ) ) == 0.5 && pBox->DensityAt( CVector( 0, 3, 0 ) ) == 0.0, "the density is 0 outside the box" );
+        Check( ABS( pBox->DistanceForDepth( CVector( -5, 1, 0 ), CVector( 1, 0, 0 ), 0.5 ) - 5.0 ) < 1e-12,
+               "DistanceForDepth starts counting where the ray enters the box" );
+        Check( pBox->DistanceForDepth( CVector( -5, 1, 0 ), CVector( 1, 0, 0 ), 2.0 ) >= RAY_FAR_AWAY,
+               "a depth the box never holds is a very long way" );
+        Check( oBox.LightThrough( CVector( 0, 1, 0 ), CVector( 0, RAY_FAR_AWAY, 0 ) ) < 1.0 &&
+               ABS( oBox.LightThrough( CVector( 0, 1, 0 ), CVector( 0, RAY_FAR_AWAY, 0 ) ) - exp( -0.5 ) ) < 1e-12,
+               "sunlight is dimmed through haze in a box, which ends" );
+    }
+
+        // Smoke: a textured density, marched. A texture that is the same
+        // everywhere gives what the constant does; noise varies.
+    CScene oEven;
+
+    Check( oEven.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": { \"type\": \"checker\", \"colors\": [[0.4, 0.4, 0.4], [0.4, 0.4, 0.4]] }, "
+                                                  "\"step\": 0.25, \"boundsMin\": [-1, 0, -1], \"boundsMax\": [1, 2, 1] }, \"lights\"" ) ) == 0 &&
+           oEven.GetHaze() && oEven.GetHaze()->IsMarched(), "haze with a textured density loads" );
+    if ( oEven.GetHaze() )
+    {
+        const CHaze *pEven = oEven.GetHaze();
+
+        Check( ABS( pEven->OpticalDepth( CVector( -5, 1, 0.5 ), CVector( 1, 0, 0 ), 100.0, 0.3 ) - 0.8 ) < 1e-9,
+               "a textured density that is the same everywhere marches to the constant's depth" );
+        Check( ABS( pEven->DistanceForDepth( CVector( -5, 1, 0.5 ), CVector( 1, 0, 0 ), 0.4 ) - 5.0 ) < 1e-9,
+               "a marched DistanceForDepth finds where the depth is reached" );
+    }
+
+    CScene oSmoke;
+
+    Check( oSmoke.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": { \"type\": \"noise\", \"scale\": 0.5 }, "
+                                                   "\"boundsMin\": [-2, 0, -2], \"boundsMax\": [2, 4, 2] }, \"lights\"" ) ) == 0 &&
+           oSmoke.GetHaze(), "smoke loads" );
+    if ( oSmoke.GetHaze() )
+    {
+        const CHaze *pSmoke = oSmoke.GetHaze();
+        double       dLow = 1e9;
+        double       dHigh = -1e9;
+
+        for ( int nStep = 0; nStep < 40; nStep++ )
+        {
+            double dDensity = pSmoke->DensityAt( CVector( -1.9 + nStep * 0.095, 1.3, 0.4 ) );
+
+            dLow = (std::min)( dLow, dDensity );
+            dHigh = (std::max)( dHigh, dDensity );
+        }
+        Check( dLow >= 0.0 && dHigh > dLow + 0.05, "a noise density varies through the smoke" );
+
+        FLT nForward = pSmoke->OpticalDepth( CVector( -3, 1.3, 0.4 ), CVector( 1, 0, 0 ), 100.0 );
+        FLT nBack = pSmoke->OpticalDepth( CVector( 3, 1.3, 0.4 ), CVector( -1, 0, 0 ), 100.0 );
+
+        Check( nForward > 0.0 && ABS( nForward - nBack ) < 0.05 * nForward, "smoke is about as thick either way through" );
+    }
+
+    CScene oEndless;
+
+    Check( oEndless.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": { \"type\": \"noise\" } }, \"lights\"" ) ) != 0,
+           "a textured density without bounds is refused" );
+    Check( oEndless.FromJson( Minimal( "\"lights\"", "\"haze\": { \"density\": 0.1, \"boundsMin\": [0, 0, 0], \"boundsMax\": [1, 0, 1] }, \"lights\"" ) ) != 0,
+           "bounds with no height are refused" );
+
+        // Volumes: smoke and clouds beside the haze, each in its own box,
+        // dimming what is behind them and the light through them.
+    CScene oVolumes;
+
+    Check( oVolumes.FromJson( Minimal( "\"lights\"", "\"volumes\": [ { \"color\": [0, 0, 0], \"density\": 1, \"boundsMin\": [-1, 0, -1], \"boundsMax\": [1, 2, 1] }, "
+                                                     "{ \"density\": 0.5, \"boundsMin\": [3, 0, -1], \"boundsMax\": [4, 2, 1] } ], \"lights\"" ) ) == 0 &&
+           oVolumes.GetVolumes().size() == 2 && oVolumes.GetHaze() == NULL && oVolumes.HasAtmosphere(), "a scene with two volumes loads" );
+    if ( oVolumes.GetVolumes().size() == 2 )
+    {
+        CColor oSeen = oVolumes.ThroughAir( CColor( 1, 1, 1 ), CVector( -5, 1, 0 ), CVector( 1, 0, 0 ), 100.0 );
+        FLT    nThrough = oVolumes.LightThrough( CVector( -5, 1, 0 ), CVector( 100, 0, 0 ) );
+        double dBoth = exp( -2.0 ) * exp( -0.5 );
+
+        Check( ABS( nThrough - dBoth ) < 1e-12, "light through two volumes is dimmed by each" );
+        Check( ABS( oSeen.GetR() - ( exp( -2.0 ) * ( exp( -0.5 ) + ( 0.7 * ( 1.0 - exp( -0.5 ) ) ) ) ) ) < 1e-9,
+               "what is behind two volumes is seen through the far one, then the near one" );
+        Check( oVolumes.LightThrough( CVector( -5, 5, 0 ), CVector( 100, 0, 0 ) ) == 1.0, "light passing over the volumes isn't dimmed" );
+
+        std::string strSaved;
+        CScene      oAgain;
+
+        strSaved = oVolumes.ToJson();
+        Check( oAgain.FromJson( strSaved ) == 0 && oAgain.GetVolumes().size() == 2, "volumes are saved and read back" );
+    }
+    Check( oVolumes.FromJson( Minimal( "\"lights\"", "\"volumes\": [ { \"density\": 1 } ], \"lights\"" ) ) != 0,
+           "a volume without bounds is refused" );
+    Check( oVolumes.FromJson( Minimal( "\"lights\"", "\"volumes\": { \"density\": 1 }, \"lights\"" ) ) != 0,
+           "volumes that aren't an array are refused" );
+
         // Sunlight scattered along a ray leaving the scene through even
         // haze: every step weighs the same, so it is exact: scatter times the
         // sun's color over 4 (pi c times the phase, 1 / ( 4 pi )).

@@ -41,11 +41,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.28 | <img src="images/a0.28-torture.jpg" width="320" alt="Torture test at 0.28"> | Layered materials: the UV-grid ball under a clear coat, a velvet roll with a sheen, a soap bubble left of the teapot, and seven glTF spheres in their own materials on the mirror frame. |
 | alpha 0.29 | <img src="images/a0.29-torture.jpg" width="320" alt="Torture test at 0.29"> | Instancing: three small rings at the front left, silver, rainbow and copper, all copies of one ring mesh sharing its faces. |
 | alpha 0.30 | <img src="images/a0.30-torture.jpg" width="320" alt="Torture test at 0.30"> | Animation: the scene shows frame 12 of 24 with a half-frame shutter, and the soap bubble behind the mirror sphere, an animated object, rises and turns while it is open, smeared into a faint streak. |
+| alpha 0.32 | <img src="images/a0.32-torture.jpg" width="320" alt="Torture test at 0.32"> | Smoke rises from the glowing lantern on the checkered column: a volume of turbulent noise in an ellipsoid with soft edges, thinning as it climbs, lit orange by the lantern. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
 | [alpha 0.29](versions/0.29.md) | 17 | 2026-12-06 to 2026-12-10 |
@@ -81,11 +83,11 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.32 | Uneven volumes (smoke and clouds), and a Tranquility Base showcase scene | Planned |
 | alpha 0.33 | Real caustics by photon mapping, and subsurface scattering | Planned |
 | alpha 0.33.1 | The classic test models (Stanford bunny, dragon, Buddha, Lucy, teapot, Nefertiti and more) matched to their scanned originals, the Cornell box tests with the caustic, and the Naujok box | Planned |
 | alpha 0.33.2 | Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
 | alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
+| alpha 0.35.1 | Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture | Planned |
 | alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |

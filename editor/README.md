@@ -96,6 +96,7 @@ properties on the right.
 - Textures, reflections and soft shadows in the shaded view (use Render).
 - Dragging lights: move them in the properties (their icons can't be picked yet).
 - Turning and scaling objects in the view: edit their `rotation` and size in the properties.
+- Editing a scene's `volumes` (smoke, clouds): the editor keeps them, but they are changed in the scene file.
 
 ## How it's built
 

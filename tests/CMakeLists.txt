@@ -259,6 +259,32 @@ add_test(NAME render_haze
 set_tests_properties(render_haze PROPERTIES FIXTURES_SETUP render_haze TIMEOUT 300)
 add_test(NAME roundtrip_haze_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/haze_test.ray ${RENDER_DIR})
 
+# Uneven volumes: a bank of cumulus clouds (a noise density, marched) that
+# the sun lights and that shades the ground, and a column of smoke lit by two
+# spot lights. Rendered small.
+add_test(NAME render_clouds
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/clouds_test.ray
+                 -DOUTPUT=${RENDER_DIR}/clouds_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/clouds_test.raw
+                 -DSIZE=160x90
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_clouds PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_clouds_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/clouds_test.ray ${RENDER_DIR})
+add_test(NAME render_smoke
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/smoke_test.ray
+                 -DOUTPUT=${RENDER_DIR}/smoke_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/smoke_test.raw
+                 -DSIZE=160x120
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_smoke PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_smoke_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/smoke_test.ray ${RENDER_DIR})
+
 # Glowing objects: a neon ring and bolt, glowing letters and a lamp's glowing
 # ball light a wet street at night, in mist that scatters their light (halos),
 # with bloom. Rendered small.
@@ -687,10 +713,11 @@ set_tests_properties(render_animation PROPERTIES RESOURCE_LOCK ray_network PROCE
 add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
 
 # The model showcases (tools/make_model_showcases.py): public-domain glTF
-# models from the Khronos sample set in their own materials, written at
-# 1280x720 for the README and gallery, tested small with a 2x2 stratified
-# sampler.
-foreach(scene IN ITEMS lantern toycar chair helmet)
+# models from the Khronos sample set in their own materials, and Tranquility
+# Base (tools/make_eagle_scenes.py: the Eagle on the LROC terrain with the
+# flag, an astronaut and the experiments), written at 1280x720 for the README
+# and gallery, tested small with a 2x2 stratified sampler.
+foreach(scene IN ITEMS lantern toycar chair helmet tranquility)
     add_test(NAME render_showcase_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -711,7 +738,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 
@@ -720,7 +747,7 @@ endforeach()
 # objects keep what a ray hit for shading (meshes, csgs, lathes, patches,
 # moving objects, instances, a lens cutaway), glow, haze, motion and the adaptive
 # sampler, as engines of three, three and one threads.
-foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth)
+foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)

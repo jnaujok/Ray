@@ -39,6 +39,19 @@
 *   the haze's density and pi times the phase function, all along the   *
 *   ray, dimmed by the haze between.                                     *
 *                                                                        *
+*   Uneven haze: smoke and clouds. "density" can be a texture (see      *
+*   Maps.h), read at each point in scene space, so the haze billows     *
+*   and drifts; then the integral has no closed form and is marched,    *
+*   "step" scene units at a time (default 0.1), like a textured glass   *
+*   volume. "boundsMin" and "boundsMax" keep the haze inside a box (a   *
+*   textured density must have one, so a march has an end): a cloud     *
+*   bank, a smoke column, a fog pool, outside which the air is clear.    *
+*   Any haze may have bounds; a uniform one in a box keeps its closed    *
+*   form over the stretch of the ray inside. "shape" "ellipsoid" fills   *
+*   only the ellipsoid the box holds, and "fade" thins the density to    *
+*   nothing over that many units in from the edge, so a puff of smoke    *
+*   or a cloud has soft sides rather than a box's; either is marched.    *
+*                                                                        *
 *   Sunlight (a directional light) comes from outside the scene: in      *
 *   haze that is the same everywhere its path would never end, so it is  *
 *   not dimmed then; with a falloff it is dimmed over its whole path up  *
@@ -51,6 +64,7 @@
 
 #include "Globals.h"
 #include "Color.h"
+#include "Maps.h"
 #include "Vector.h"
 
 namespace IASLib
@@ -70,12 +84,38 @@ class CHaze
         FLT         m_nAnisotropy;
         int         m_nSteps;
         int         m_nScatterDepth;
+        CScalarMap  m_oDensity;         // the density, when it's a texture
+        FLT         m_nStep;            // how far apart a textured density is read
+        BOOL        m_bBounded;
+        CVector     m_oMin;
+        CVector     m_oMax;
+        BOOL        m_bEllipsoid;       // only the ellipsoid in the bounds
+        FLT         m_nFade;            // how far in from the edge the density thins
+
+            // How much of the density is left at a point in the bounds: 1,
+            // or less near the edge of a faded haze; 0 outside its shape.
+        FLT         ShapeAt( const CVector &oPoint ) const;
+
+            // The density's integral over nLength from oOrigin, ignoring the
+            // bounds: closed form for an untextured density, else marched,
+            // each step read nJitter (0 to 1) of the way through.
+        FLT         DepthAlong( const CVector &oOrigin, const CVector &oDirection, FLT nLength, FLT nJitter ) const;
 
     public:
                     CHaze( void );
 
         const CColor &GetColor( void ) const { return m_oColor; }
         FLT         GetDensity( void ) const { return m_nDensity; }
+            /// Whether the density is a texture (so the haze is marched).
+        BOOL        IsMarched( void ) const { return ( m_oDensity.IsMapped() || m_bEllipsoid || m_nFade > 0.0 ) ? TRUE : FALSE; }
+            /// Whether there is any haze at all.
+        BOOL        HasDensity( void ) const { return ( m_oDensity.IsMapped() || m_nDensity > 0.0 ) ? TRUE : FALSE; }
+        BOOL        IsBounded( void ) const { return m_bBounded; }
+        FLT         GetStep( void ) const { return m_nStep; }
+            /// The stretch nStart to nEnd of the ray from oOrigin along the
+            /// unit vector oDirection, up to nLength, that is in the haze's
+            /// bounds (all of it, with none); FALSE if none is.
+        BOOL        Clip( const CVector &oOrigin, const CVector &oDirection, FLT nLength, FLT &nStart, FLT &nEnd ) const;
         FLT         GetHeightFalloff( void ) const { return m_nHeightFalloff; }
         FLT         GetBaseHeight( void ) const { return m_nBaseHeight; }
         FLT         GetScatter( void ) const { return m_nScatter; }
@@ -98,9 +138,12 @@ class CHaze
 
             /// The integral of the density from oOrigin along the unit
             /// vector oDirection for nLength scene units.
-        FLT         OpticalDepth( const CVector &oOrigin, const CVector &oDirection, FLT nLength ) const;
+            /// nJitter (0 to 1) is where in each step a marched haze is read:
+            /// a ray's own sample, so a pixel's rays read between each
+            /// other's; it doesn't matter to an untextured haze.
+        FLT         OpticalDepth( const CVector &oOrigin, const CVector &oDirection, FLT nLength, FLT nJitter = 0.5 ) const;
             /// How much light gets through that path, 0 to 1.
-        FLT         Transmittance( const CVector &oOrigin, const CVector &oDirection, FLT nLength ) const;
+        FLT         Transmittance( const CVector &oOrigin, const CVector &oDirection, FLT nLength, FLT nJitter = 0.5 ) const;
             /// oColor seen through haze that lets nTransmittance through.
         CColor      Through( const CColor &oColor, FLT nTransmittance ) const;
 

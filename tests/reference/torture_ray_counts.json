@@ -1,5 +1,5 @@
 {
-  "release": "0.30",
+  "release": "0.32",
   "scene": "scenes/torture_test.ray",
   "size": "160x120",
   "rays": {
@@ -10,11 +10,11 @@
     "shadowSun": 559056,
     "shadowSky": 3159102,
     "shadowGlow": 430689,
-    "shadowHaze": 0,
+    "shadowHaze": 310244,
     "indirect": 4321336,
     "reflection": 2102915,
     "refraction": 764667,
     "other": 0,
-    "total": 17839051
+    "total": 18149295
   }
 }
