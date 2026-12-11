@@ -77,6 +77,7 @@
 #include "SceneJson.h"
 
 #include <stdint.h>
+#include <atomic>
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
@@ -117,7 +118,11 @@ namespace RayWire
         /// Reads one message. Returns false if the connection closed cleanly
         /// before a message began. Throws IASLib::CStreamException if the
         /// message is cut short or its length is not believable.
-    bool        ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload );
+        // pnHeard, if given, is set to the time (NowMs) whenever a part of the
+        // message arrives, so a large one (a model file) that takes longer
+        // than a heartbeat to cross keeps its line counted as alive.
+    bool        ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload,
+                              std::atomic<long long> *pnHeard = NULL );
 
         /// strName says which engine it is (its machine's name), for the
         /// master's status; up to RAY_WIRE_MAX_NAME bytes.
