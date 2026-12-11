@@ -11,6 +11,8 @@
 #include "WireProtocol.h"
 #include "Mesh.h"
 #include "Instance.h"
+#include "Animated.h"
+#include "Keyframes.h"
 #include "Cone.h"
 #include "Box.h"
 #include "Sphere.h"
@@ -9272,10 +9274,19 @@ static void MotionChecks( void )
                                      "{ \"type\": \"box\", \"center\": [0, 0, 0], \"size\": [2, 1, 1] }, "
                                      "{ \"type\": \"torus\", \"center\": [3, 0, 0], \"majorRadius\": 1, \"minorRadius\": 0.2 } ] }" ) ) == 0,
            "boxes and tori can turn" );
-    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
-                          "{ \"type\": \"moving\", \"move\": [1, 0, 0], \"objects\": [ { \"type\": \"mesh\", "
-                          "\"vertices\": [ [0, 0, 0], [1, 0, 0], [0, 1, 0] ], \"faces\": [ [0, 1, 2] ] } ] }" ),
-                 BAD_FILE, "can't move" );
+        // A mesh moves too, each step an instance of it.
+    Check( oAgain.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                     "{ \"type\": \"moving\", \"move\": [4, 0, 0], \"steps\": 2, \"objects\": [ { \"type\": \"mesh\", "
+                                     "\"vertices\": [ [0, 0, 0], [1, 0, 0], [0, 1, 0] ], \"faces\": [ [0, 1, 2] ] } ] }" ) ) == 0,
+           "a mesh can move" );
+    {
+        CMoving *pMesh = dynamic_cast<CMoving *>( oAgain.GetObjectAt( 0 ) );
+        CVector  oMinimum, oMaximum;
+
+        Check( pMesh && pMesh->GetBuiltSteps() == 2 && dynamic_cast<CInstance *>( pMesh->GetStep( 1 )[ 0 ] ) &&
+               pMesh->GetStep( 1 )[ 0 ]->GetBounds( oMinimum, oMaximum ) && ABS( oMinimum.GetX() - 3.0 ) < 0.01 &&
+               ABS( oMaximum.GetX() - 4.0 ) < 0.01, "and its last step is an instance where it moved to" );
+    }
     ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
                           "{ \"type\": \"moving\", \"move\": [1, 0, 0], \"steps\": 0, \"objects\": [ "
                           "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ] }" ),
@@ -9323,6 +9334,202 @@ static void MotionChecks( void )
     oLate.CreateRayAt( oCamera, 20.5, 20.5, 20, 20 );
     RayMotion::SetTime( 0.0 );
     Check( oLate.GetX() == oStill.GetX() + 1.0 && oLate.GetI() == oStill.GetI(), "halfway through, its rays start halfway along" );
+}
+
+    // Keyframes, the animation setting, animated objects and a keyed camera.
+static void AnimationChecks( void )
+{
+    RayKeys::CTrack oTrack( 1 );
+    FLT             anKey0[ 1 ] = { 0.0 }, anKey1[ 1 ] = { 8.0 }, anKey2[ 1 ] = { 8.0 };
+    FLT             nAt;
+
+    oTrack.Add( 0.0, anKey0, FALSE );
+    oTrack.Add( 4.0, anKey1, FALSE );
+    oTrack.At( 1.0, RayKeys::LINEAR, &nAt );
+    Check( nAt == 2.0, "a linear track goes straight between keys" );
+    oTrack.At( 1.0, RayKeys::SMOOTH, &nAt );
+    Check( ABS( nAt - 2.0 ) < 1e-12, "a smooth track through two keys is straight too" );
+    oTrack.At( 3.0, RayKeys::STEP, &nAt );
+    Check( nAt == 0.0, "a step track holds a key until the next" );
+    oTrack.At( -5.0, RayKeys::SMOOTH, &nAt );
+    Check( nAt == 0.0, "before the first key a track holds it" );
+    oTrack.At( 50.0, RayKeys::SMOOTH, &nAt );
+    Check( nAt == 8.0, "and after the last, that one" );
+
+    RayKeys::CTrack oEased( 1 );
+
+    oEased.Add( 0.0, anKey0, TRUE );
+    oEased.Add( 4.0, anKey1, TRUE );
+    oEased.At( 1.0, RayKeys::SMOOTH, &nAt );
+    Check( ABS( nAt - 8.0 * 0.15625 ) < 1e-12, "eased keys start and stop gently" );
+    oEased.At( 2.0, RayKeys::SMOOTH, &nAt );
+    Check( ABS( nAt - 4.0 ) < 1e-12, "and pass the middle halfway" );
+
+        // Three keys: a Catmull-Rom curve, held flat after the last.
+    RayKeys::CTrack oThree( 1 );
+
+    oThree.Add( 0.0, anKey0, FALSE );
+    oThree.Add( 4.0, anKey1, FALSE );
+    oThree.Add( 8.0, anKey2, FALSE );
+    oThree.At( 4.0, RayKeys::SMOOTH, &nAt );
+    Check( nAt == 8.0, "a smooth track passes through its keys" );
+    oThree.At( 2.0, RayKeys::SMOOTH, &nAt );
+    Check( nAt > 4.0 && nAt < 8.0, "and bends between them" );
+
+        // A scene with an animation: a sphere that moves 10 along x from
+        // frame 0 to 10, and a camera that rises.
+    const char *strAnimated =
+        "{\n"
+        "  \"format\": \"Ray scene\", \"version\": 3,\n"
+        "  \"settings\": { \"animation\": { \"start\": 0, \"end\": 10, \"fps\": 24 } },\n"
+        "  \"camera\": { \"position\": [0, 0, -10], \"lookAt\": [0, 0, 0], \"interpolation\": \"linear\", \"keys\": [\n"
+        "      { \"frame\": 0, \"position\": [0, 0, -10] }, { \"frame\": 10, \"position\": [0, 5, -10] } ] },\n"
+        "  \"prototypes\": [ { \"type\": \"mesh\", \"name\": \"tri\", \"vertices\": [ [0, 0, 0], [1, 0, 0], [0, 1, 0] ], \"faces\": [ [0, 1, 2] ] } ],\n"
+        "  \"objects\": [\n"
+        "    { \"type\": \"animated\", \"interpolation\": \"linear\", \"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ],\n"
+        "      \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] }, { \"frame\": 10, \"move\": [10, 0, 0], \"turn\": [0, 90, 0] } ] },\n"
+        "    { \"type\": \"animated\", \"pivot\": [0, 0, 0], \"objects\": [ { \"type\": \"instance\", \"of\": \"tri\", \"position\": [2, 0, 0] } ],\n"
+        "      \"keys\": [ { \"frame\": 0, \"turn\": [0, 0, 0] }, { \"frame\": 10, \"turn\": [0, 0, 90] } ] }\n"
+        "  ],\n"
+        "  \"lights\": [ { \"type\": \"point\", \"position\": [5, 5, -5], \"color\": [1, 1, 1] } ]\n"
+        "}\n";
+    CScene oScene;
+
+    Check( oScene.FromJson( strAnimated ) == 0, "an animated scene loads" );
+    Check( oScene.IsAnimated() && oScene.GetSettings().GetAnimation().bOn &&
+           oScene.GetSettings().GetAnimation().FrameCount() == 11, "it has an animation of 11 frames" );
+    Check( ! oScene.HasMotion(), "with its shutter shut it doesn't blur" );
+
+    CAnimated *pSphere = dynamic_cast<CAnimated *>( oScene.GetObjectAt( 0 ) );
+    CAnimated *pTriangle = dynamic_cast<CAnimated *>( oScene.GetObjectAt( 1 ) );
+
+    Check( pSphere && pTriangle, "animated objects read as such" );
+    Check( oScene.SetFrame( 5.0 ), "the scene steps to frame 5" );
+    if ( pSphere && pTriangle )
+    {
+        CVector oMinimum, oMaximum;
+
+        Check( pSphere->GetBuiltSteps() == 1 && pSphere->GetBounds( oMinimum, oMaximum ) &&
+               ABS( ( oMinimum.GetX() + oMaximum.GetX() ) * 0.5 - 5.0 ) < 1e-6, "at frame 5 the sphere is halfway along" );
+
+            // The triangle at x 2 to 3 turns 45 degrees about z, about the
+            // origin: its corner (2, 0, 0) goes to (1.414, 1.414, 0).
+        CObjects *pCopy = pTriangle->GetStep( 0 ).empty() ? NULL : pTriangle->GetStep( 0 )[ 0 ];
+
+        Check( pCopy && dynamic_cast<CInstance *>( pCopy ) && pCopy->GetBounds( oMinimum, oMaximum ) &&
+               oMinimum.GetY() > 1.3 && oMinimum.GetY() < 1.5, "an animated instance turns with its keys" );
+    }
+
+    CVector oCamera( oScene.GetCamera().GetPosition() );
+
+    Check( ABS( oCamera.GetY() - 2.5 ) < 1e-12, "the camera follows its keys" );
+
+        // Stepped there, it is the scene read at that frame.
+    std::string strStepped = oScene.ToJson();
+    CScene      oFresh;
+
+    Check( strStepped.find( "\"frame\": 5" ) != std::string::npos, "the scene saves the frame it is at" );
+    Check( oFresh.FromJson( strStepped ) == 0 && oFresh.ToJson() == strStepped, "and reads back at it" );
+    {
+        CRay    oRayA, oRayB;
+        CColor  oColorA, oColorB;
+
+        oScene.PrepareToTrace();
+        oFresh.PrepareToTrace();
+        oRayA.CreateRayAt( oScene, 40.5, 30.5, 80, 60 );
+        oRayB.CreateRayAt( oFresh, 40.5, 30.5, 80, 60 );
+        Check( oRayA.GetX() == oRayB.GetX() && oRayA.GetY() == oRayB.GetY() && oRayA.GetJ() == oRayB.GetJ(),
+               "a stepped camera aims as a fresh one does" );
+    }
+
+        // With the shutter open, animated objects blur over it, and the
+        // camera moves.
+    CScene oBlur;
+    std::string strBlur( strAnimated );
+
+    strBlur.replace( strBlur.find( "\"fps\": 24" ), 10, "\"fps\": 24, \"shutter\": 0.5" );
+    Check( oBlur.FromJson( strBlur ) == 0 && oBlur.HasMotion(), "an open shutter blurs the animation" );
+    if ( CAnimated *pBlur = dynamic_cast<CAnimated *>( oBlur.GetObjectAt( 0 ) ) )
+        Check( pBlur->GetBuiltSteps() == 16, "copied 16 times over it" );
+    Check( oBlur.SetFrame( 2.0 ) && ABS( CVector( oBlur.GetCamera().GetMove() ).GetY() - 0.25 ) < 1e-12,
+           "the camera moves half a frame's way over the shutter" );
+
+        // Mistakes.
+    std::string strBad( strAnimated );
+
+    strBad.replace( strBad.find( "{ \"frame\": 10, \"move\"" ), 13, "{ \"frame\": -1" );
+    ExpectError( strBad, BAD_FILE, "in order" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0]", "\"lookAt\": [0, 0, 0], \"move\": [1, 0, 0], \"keys\": [ { \"frame\": 0 } ]" ),
+                 BAD_FILE, "moves by them" );
+    ExpectError( Minimal( "\"lookAt\": [0, 0, 0] }", "\"lookAt\": [0, 0, 0] }, \"settings\": { \"animation\": { \"start\": 5, \"end\": 1 } }" ),
+                 BAD_FILE, "before start" );
+    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                          "{ \"type\": \"animated\", \"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ] }" ),
+                 BAD_FILE, "keys" );
+    ExpectError( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                          "{ \"type\": \"animated\", \"keys\": [ { \"frame\": 0 } ], \"objects\": [ { \"type\": \"instance\", \"of\": \"nothing\" } ] }" ),
+                 BAD_FILE, "no mesh" );
+
+        // The wire: a frame message, and an engine's name in its hello.
+    uint32_t    nTrace = 0, nTasks = 0;
+    double      dFrame = 0.0;
+    std::string strName;
+
+    Check( RayWire::DecodeFrame( RayWire::EncodeFrame( 7, 12.5 ), nTrace, dFrame ) && nTrace == 7 && dFrame == 12.5,
+           "a frame message reads back" );
+    Check( RayWire::DecodeHello( RayWire::EncodeHello( 3, "eratosthenes" ), nTasks, strName ) && nTasks == 3 && strName == "eratosthenes",
+           "a hello carries the engine's name" );
+
+        // Threads stepped from frame to frame trace what a fresh trace of
+        // each frame does.
+    CScene oFrames;
+
+    Check( oFrames.FromJson( strAnimated ) == 0, "the animated scene loads again" );
+    oFrames.GetSettings().SetImageWidth( 32 );
+    oFrames.GetSettings().SetImageHeight( 24 );
+
+    CThreadTaskMaster   oMaster;
+    std::string         strStepped0 = std::string( "animation_stepped.raw" );
+    std::string         strFresh0 = std::string( "animation_fresh.raw" );
+
+    oMaster.SpawnTasks( 3 );
+    oMaster.SetTileSize( 8 );
+    Check( oFrames.SetFrame( 0.0 ), "frame 0" );
+    {
+        CImageFile oImage( strStepped0.c_str(), 32, 24, FALSE );
+
+        Check( oMaster.TraceScene( oFrames, oImage ), "frame 0 traces" );
+    }
+    Check( oFrames.SetFrame( 7.0 ), "frame 7" );
+    oMaster.SetFrameStep( 7.0 );
+    {
+        CImageFile oImage( strStepped0.c_str(), 32, 24, FALSE );
+
+        Check( oMaster.TraceScene( oFrames, oImage ), "frame 7 traces, stepped" );
+    }
+
+    std::vector<CTaskMaster::SEngineStats> aoEngines = oMaster.GetEngineStats();
+
+    Check( aoEngines.size() == 1 && aoEngines[ 0 ].strName == "threads" && aoEngines[ 0 ].nTiles == 24 &&
+           aoEngines[ 0 ].nRays > 0, "the master counts its engine's tiles and rays" );
+    oMaster.EndTasks();
+
+    CScene              oSeven;
+    CThreadTaskMaster   oFreshMaster;
+    std::string         strSaved7 = oFrames.ToJson();
+
+    Check( oSeven.FromJson( strSaved7 ) == 0, "frame 7 reads" );
+    oFreshMaster.SpawnTasks( 2 );
+    {
+        CImageFile oImage( strFresh0.c_str(), 32, 24, FALSE );
+
+        Check( oFreshMaster.TraceScene( oSeven, oImage ), "frame 7 traces fresh" );
+    }
+    oFreshMaster.EndTasks();
+    Check( ReadFile( strStepped0 ) == ReadFile( strFresh0 ) && ReadFile( strFresh0 ).size() > 32 * 24,
+           "a stepped frame is the fresh one, byte for byte" );
+    remove( strStepped0.c_str() );
+    remove( strFresh0.c_str() );
 }
 
     // OpenEXR output, and the passes behind it.
@@ -10085,6 +10292,7 @@ int main( int argc, char **argv )
         ScatterChecks();
         BloomChecks();
         MotionChecks();
+        AnimationChecks();
         ExrChecks();
         LayeredChecks();
         PbrChecks();

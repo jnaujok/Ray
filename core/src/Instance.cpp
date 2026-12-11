@@ -2,6 +2,9 @@
 
 #include "Instance.h"
 #include "SceneJson.h"
+#include "Motion.h"
+
+#include "JSON/ObjectNode.h"
 
 DYNAMIC_IMPLEMENTS( CInstance, "instance" );
 
@@ -96,4 +99,65 @@ BOOL CInstance::FromJson( const IASLib::CJsonNode &oNode )
         m_bOwnMaterials = TRUE;
     }
     return TRUE;
+}
+
+BOOL CInstance::Place( const SPlacement &oPlace )
+{
+    if ( ! m_pPlace || m_pFaceSource == NULL )
+        return FALSE;
+
+        // A point of the geometry goes to Turn( Scale( p ) ) + Move, and
+        // then oPlace turns it about its pivot and moves it: the turns
+        // multiply, and the move is where oPlace takes the old one.
+    SPlace oNew( *m_pPlace );
+
+    for ( int nRow = 0; nRow < 3; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < 3; nColumn++ )
+        {
+            FLT nSum = 0.0;
+
+            for ( int nK = 0; nK < 3; nK++ )
+                nSum += oPlace.anTurn[ nRow ][ nK ] * m_pPlace->anTurn[ nK ][ nColumn ];
+            oNew.anTurn[ nRow ][ nColumn ] = nSum;
+        }
+    }
+    oNew.oMove = oPlace.Point( m_pPlace->oMove );
+    CopyOf( m_pFaceSource, oNew );
+    return TRUE;
+}
+
+CInstance *CInstance::PlacedCopy( CMesh *pFrom, const SPlacement &oPlace )
+{
+    CInstance *pFromInstance = dynamic_cast<CInstance *>( pFrom );
+    CInstance *pCopy = NULL;
+
+    if ( pFromInstance )
+    {
+        if ( pFromInstance->GetSource() == NULL )
+            return NULL;
+
+            // Its own settings and materials, by writing it and reading it
+            // back, then the same mesh.
+        IASLib::CObjectNode oNode;
+
+        oNode.put( "type", "instance" );
+        pFromInstance->ToJson( oNode );
+        pCopy = dynamic_cast<CInstance *>( CObjects::ReadJson( oNode, FALSE ) );
+        if ( pCopy == NULL )
+            return NULL;
+        pCopy->Resolve( pFromInstance->m_pFaceSource );
+    }
+    else
+    {
+        pCopy = new CInstance;
+        pCopy->m_strOf = pFrom->GetName();
+        pCopy->Resolve( pFrom );
+    }
+    if ( ! pCopy->Place( oPlace ) )
+    {
+        delete pCopy;
+        return NULL;
+    }
+    return pCopy;
 }

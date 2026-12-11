@@ -2,11 +2,14 @@
 *   CMoving                                                              *
 *                                                                        *
 *   Objects that move while the camera's shutter is open, for motion     *
-*   blur: "objects" (any but lights and meshes) turn by "turn" (degrees  *
+*   blur: "objects" (any but lights) turn by "turn" (degrees  *
 *   about x, then y, then z) about "pivot" and move by "move" between    *
 *   the shutter opening and closing. Where the scene gives them is where *
 *   they are when it opens. The turn grows evenly with time, so a turn   *
 *   about one axis spins at a steady rate.                               *
+*                                                                        *
+*   Meshes move too, each copy an instance of the mesh (Instance.h), and *
+*   so do instances.                                                     *
 *                                                                        *
 *   The objects are copied "steps" times (32 unless given), each copy    *
 *   placed where they are at the middle of its share of the shutter, and *
@@ -26,8 +29,13 @@
 #define __MOVING_H__
 
 #include "Objects.h"
+#include "Motion.h"
 
+#include <map>
+#include <string>
 #include <vector>
+
+class CMesh;
 
 class CMoving : public CObjects
 {
@@ -54,6 +62,15 @@ class CMoving : public CObjects
             // Makes the placed copies; FALSE (with RayJson::Fail) if an
             // object can't move so.
         BOOL                                    Build( void );
+            // How many steps to copy the objects into, and where they are
+            // at shutter time nTime (0 up to 1): a moving object's own
+            // motion, or an animated one's keys (Animated.h).
+        virtual int                             StepsToBuild( void ) const { return m_nSteps; }
+        virtual SPlacement                      PlacementAt( FLT nTime ) const;
+            // The copy of pObject placed by oPlace (a mesh's is an instance
+            // of it); NULL with RayJson::Fail if it can't move, or NULL
+            // with bPending for an instance whose mesh isn't found yet.
+        static CObjects                        *PlacedCopy( CObjects *pObject, const SPlacement &oPlace, int nIndex, BOOL &bPending );
             // The copies for the time this thread traces at.
         std::vector<CObjects *>                &Now( void );
             // The copy a point query goes to: the one the ray being shaded
@@ -74,6 +91,11 @@ class CMoving : public CObjects
         int                                     GetObjectCount( void ) const { return (int)m_apObjects.size(); }
         CObjects                               *GetObject( int nIndex ) { return m_apObjects[ (size_t)nIndex ]; }
         int                                     GetSteps( void ) const { return m_nSteps; }
+            /// How many steps it was copied into.
+        int                                     GetBuiltSteps( void ) const { return (int)m_aapSteps.size(); }
+            /// Points the instances among its objects at the meshes they
+            /// name (from the scene, by name), and copies them again.
+        BOOL                                    ResolveInstances( const std::map<std::string, CMesh *> &oMeshes, BOOL bStrict );
             /// The placed copies of step nStep (for tests).
         const std::vector<CObjects *>          &GetStep( int nStep ) const { return m_aapSteps[ (size_t)nStep ]; }
             /// Which step a shutter time (0 up to 1) falls in.

@@ -79,6 +79,7 @@ header p { color: var(--muted); font-size: 16px; }
 figure { margin: 0; display: grid; gap: 8px; align-content: start; min-width: 0; }
 figure.wide { grid-column: 1 / -1; }
 figure img { width: 100%; height: auto; border-radius: 4px; background: var(--panel); border: 1px solid var(--rule); cursor: zoom-in; }
+figure video { width: 100%; height: auto; border-radius: 4px; background: #000; border: 1px solid var(--rule); }
 figcaption { font-size: 13px; color: var(--muted); max-width: 70ch; }
 figcaption b { color: var(--ink); font-weight: 600; }
 a { color: var(--accent); text-underline-offset: 2px; }

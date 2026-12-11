@@ -15,6 +15,7 @@
 #define __THREADTASKMASTER_H__
 
 #include "TaskMaster.h"
+#include "TaskSlave.h"
 #include "SceneJson.h"
 
 #include <memory>
@@ -33,6 +34,9 @@ class CThreadTaskMaster : public CTaskMaster
 
         virtual BOOL    SceneToTask( int nTask, CScene &oScene );
         virtual BOOL    TileToTask( int nTask, uint32_t nTrace, const STile &oTile );
+            // The workers step their one copy to the frame together.
+        virtual BOOL    FrameToTask( int nTask, FLT nFrame );
+        std::shared_ptr<CFrameGate>         m_pGate;            // this trace's, once one is stepping
 
     public:
                         CThreadTaskMaster( void );

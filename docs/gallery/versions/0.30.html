@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.30 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.30">every version</a></span>
+    <h1>Version 0.30</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.30",
+    "date": "2026-12-10",
+    "summary": "Animation, and each engine's speed in the master. A scene can give a run of frames, the camera can move by keyframes and an animated object moves and turns other objects by keyframes of its own, along smooth curves that ease to a stop where a key asks, with a shutter that blurs what moves within a frame. raythrower --frames renders the frames into numbered files; engines read the scene once and step their own copy, and every frame comes out byte for byte as it does rendered alone. Meshes can move now, as instances. The master prints a table of each engine's tiles and rays a second. In the torture test the soap bubble rises and turns while the shutter is open. The full-size torture test took 15,551 CPU seconds and 1.82 billion rays, against 14,986 and 1.82 billion at 0.29.",
+    "shots": [
+      {"src": "images/a0.30-animation.mp4", "video": true, "poster": "images/a0.30-animation-poster.jpg", "wide": true, "title": "The animation test", "link": {"url": "images/a0.30-animation.mkv", "text": "Lossless 24-bit MKV (FFV1, 7 MB)"}, "cap": "Twenty-four frames at 1280×720, twelve a second, with a half-frame shutter, rendered with raythrower --frames in 91 seconds on 16 cores and joined by ffmpeg: the camera swings round on its keys while a red ball bounces, easing at the top, a blue box makes a whole turn and a gold pyramid, an instance of a mesh, circles and spins."},
+      {"src": "../images/changelog/animation-test.png", "wide": true, "title": "Frames of the animation test", "cap": "Frames 0, 6, 12 and 18 of the test scene at 160×120, as render_animation checks them: stepped frames byte for byte the same as frames rendered alone, by threads and by engines."},
+      {"src": "images/a0.30-torture-animated-full.png", "wide": true, "title": "The full-size torture test, 0.29.13 and 0.30", "cap": "Part of the full-size image at full size: the soap bubble behind the mirror sphere rises and turns between frames 11 and 13, and the scene shows frame 12 with a half-frame shutter, so it streaks upward. 15,551 CPU seconds."},
+      {"src": "images/a0.30-torture-animated.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.29.13 and 0.30."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

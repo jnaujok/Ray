@@ -10,7 +10,8 @@
 *   A connection opens with MESSAGE_HELLO from the engine: RAY_WIRE_     *
 *   MAGIC and RAY_WIRE_VERSION, so an engine of another version is       *
 *   turned away, then how many tracing tasks (threads) it runs, 32-bit   *
-*   each. The master counts each of them as a task of its own. Every     *
+*   each, then the engine's name (its machine's, up to 64 bytes, for the *
+*   master's status). The master counts each of them as a task of its own. Every     *
 *   request, tile and pixels message begins with the task it is for or   *
 *   from (32-bit, from 0), and the rest of it is as below. The engine    *
 *   pulls its work:                                                      *
@@ -28,6 +29,13 @@
 *                       every engine. Files of 4 KB or more go as data   *
 *                       messages, not in it. The engine reads it once,   *
 *                       and each of its tasks answers with a request.    *
+*       MESSAGE_FRAME   master: the scene the engine has steps to another *
+*                       frame of its animation (CScene::SetFrame): the  *
+*                       trace number, 32-bit, then the frame, a double. *
+*                       Sent instead of the scene when it differs from  *
+*                       the last only in its frame; the engine steps    *
+*                       its copy once none of its tasks traces it, and  *
+*                       each task answers with a request.               *
 *       MESSAGE_REQUEST engine: ready for a tile (no payload)            *
 *       MESSAGE_TILE    master: a tile to trace: the trace number, then  *
 *                       left, top, width and height, 32-bit each         *
@@ -72,7 +80,9 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)11)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine
+#define RAY_WIRE_VERSION        ((uint32_t)12)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name
+    // The longest name an engine's hello may carry.
+#define RAY_WIRE_MAX_NAME       ((size_t)64)
     // The most tasks one engine may run.
 #define RAY_WIRE_MAX_TASKS      ((uint32_t)4096)
 #define RAY_WIRE_DEFAULT_PORT   7997
@@ -106,10 +116,16 @@ namespace RayWire
         /// message is cut short or its length is not believable.
     bool        ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload );
 
-    std::string EncodeHello( uint32_t nTasks = 1 );
+        /// strName says which engine it is (its machine's name), for the
+        /// master's status; up to RAY_WIRE_MAX_NAME bytes.
+    std::string EncodeHello( uint32_t nTasks = 1, const std::string &strName = std::string() );
         /// False if the hello isn't from an engine of this version; nTasks
         /// gets how many tasks it runs (1 to RAY_WIRE_MAX_TASKS).
     bool        DecodeHello( const std::string &strPayload, uint32_t &nTasks );
+    bool        DecodeHello( const std::string &strPayload, uint32_t &nTasks, std::string &strName );
+        /// A frame message: the trace it starts and the frame to step to.
+    std::string EncodeFrame( uint32_t nTrace, double dFrame );
+    bool        DecodeFrame( const std::string &strPayload, uint32_t &nTrace, double &dFrame );
         /// A request, tile or pixels message for one of an engine's tasks:
         /// the task, then strPayload.
     std::string ForTask( uint32_t nTask, const std::string &strPayload );

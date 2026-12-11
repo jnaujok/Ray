@@ -49,6 +49,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         std::atomic<long long>      m_nLastHeardMs;
         std::atomic<bool>           m_bDropped;
         std::set<std::string>       m_oSent;    // the keys of the files the engine has (master's thread only)
+        std::string                 m_strName;  // its machine's name and address
 
         void Send( uint8_t nTag, const std::string &strPayload )
         {
@@ -78,6 +79,21 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         virtual ~CConnection( void ) {}
 
         void SetFirstTask( int nTask ) { m_nFirstTask = nTask; }
+        const std::string &GetName( void ) const { return m_strName; }
+
+            /// Steps the engine's scene, the last trace's, to nFrame for
+            /// trace nTrace, once for all its tasks. FALSE if it doesn't
+            /// have the last trace's scene.
+        bool SendFrame( uint32_t nTrace, FLT nFrame )
+        {
+            if ( m_nSceneTrace == nTrace )
+                return true;
+            if ( m_nSceneTrace + 1 != nTrace )
+                return false;
+            Send( MESSAGE_FRAME, RayWire::EncodeFrame( nTrace, (double)nFrame ) );
+            m_nSceneTrace = nTrace;
+            return true;
+        }
         int GetFirstTask( void ) const { return m_nFirstTask; }
         int GetTasks( void ) const { return m_nTasks; }
 
@@ -90,9 +106,26 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
 
             if ( ! RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
                 return false;
-            if ( nTag != MESSAGE_HELLO || ! RayWire::DecodeHello( strPayload, nTasks ) )
+            std::string strName;
+
+            if ( nTag != MESSAGE_HELLO || ! RayWire::DecodeHello( strPayload, nTasks, strName ) )
                 return false;
             m_nTasks = (int)nTasks;
+
+            std::string strAddress;
+
+            try
+            {
+                const char *strFrom = m_pSocket->GetAddressString( true, false );
+
+                strAddress = strFrom ? strFrom : "";
+            }
+            catch ( IASLib::CException & )
+            {
+            }
+            m_strName = strName.empty() ? strAddress : strAddress.empty() ? strName : strName + " (" + strAddress + ")";
+            if ( m_strName.empty() )
+                m_strName = "engine";
             return true;
         }
 
@@ -548,4 +581,42 @@ BOOL CSocketTaskMaster::TileToTask( int nTask, uint32_t nTrace, const STile &oTi
         return FALSE;
     }
     return TRUE;
+}
+
+BOOL CSocketTaskMaster::FrameToTask( int nTask, FLT nFrame )
+{
+    CConnection *pConnection = GetConnection( nTask );
+
+    if ( pConnection == NULL )
+        return FALSE;
+    try
+    {
+        return pConnection->SendFrame( m_nTrace, nFrame ) ? TRUE : FALSE;
+    }
+    catch ( IASLib::CException &oException )
+    {
+        m_strLastError = (const char *)oException.GetMessage();
+    }
+    return FALSE;
+}
+
+int CSocketTaskMaster::EngineOf( int nTask ) const
+{
+    CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nTask );
+
+    return pConnection ? pConnection->GetFirstTask() : 0;
+}
+
+std::string CSocketTaskMaster::EngineName( int nEngine ) const
+{
+    CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nEngine );
+
+    return pConnection ? pConnection->GetName() : std::string( "engine" );
+}
+
+int CSocketTaskMaster::EngineTasks( int nEngine ) const
+{
+    CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nEngine );
+
+    return pConnection ? pConnection->GetTasks() : 1;
 }

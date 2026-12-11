@@ -16,10 +16,31 @@
 #include <time.h>
 
 #include <memory>
+#include <string>
+#if ! defined( _WIN32 )
+#include <unistd.h>
+#endif
 #include <vector>
 
 namespace
 {
+        // This machine's name, for the master's status.
+    std::string MachineName( void )
+    {
+        char achName[ 256 ] = { 0 };
+
+#if defined( _WIN32 )
+        DWORD nSize = sizeof( achName );
+
+        if ( ! GetComputerNameA( achName, &nSize ) )
+            return std::string();
+#else
+        if ( gethostname( achName, sizeof( achName ) - 1 ) != 0 )
+            return std::string();
+#endif
+        return std::string( achName );
+    }
+
     long long NowMs( void )
     {
         return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -67,6 +88,8 @@ class CSocketTaskSlave::CWorker : public IASLib::CThread, public CTaskSlave
             std::shared_ptr<CScene>     pScene;     // FROM_MASTER_SCENE
             STile                       oTile;      // FROM_MASTER_TILE
             uint32_t                    nTrace = 0;
+            FLT                         nFrame = 0.0;   // FROM_MASTER_FRAME
+            std::shared_ptr<CFrameGate> pGate;
         };
 
     protected:
@@ -116,6 +139,11 @@ class CSocketTaskSlave::CWorker : public IASLib::CThread, public CTaskSlave
                 nTrace = oItem.nTrace;
                 m_bTracing = true;
                 m_oEngine.m_nBusy++;
+            }
+            else if ( oItem.nKind == FROM_MASTER_FRAME )
+            {
+                m_nFrame = oItem.nFrame;
+                m_pGate = oItem.pGate;
             }
             return oItem.nKind;
         }
@@ -249,7 +277,7 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
         IASLib::CThread::Millisleep( 250 );
     }
 
-    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks ) ) )
+    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks, MachineName() ) ) )
         return FALSE;
     m_nLastHeardMs = NowMs();
     CHeartbeat *pHeartbeat = new CHeartbeat( *this );
@@ -332,6 +360,19 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pSce
                 return FROM_MASTER_ERROR;
             }
             return FROM_MASTER_TILE;
+
+        case MESSAGE_FRAME:
+        {
+            double dFrame = 0.0;
+
+            if ( ! RayWire::DecodeFrame( strPayload, nTrace, dFrame ) )
+            {
+                m_strLastError = "A frame from the master could not be read";
+                return FROM_MASTER_ERROR;
+            }
+            m_nFrame = (FLT)dFrame;
+            return FROM_MASTER_FRAME;
+        }
 
         case MESSAGE_STOP:
             return FROM_MASTER_STOP;
@@ -424,6 +465,15 @@ BOOL CSocketTaskSlave::RunEngine( void )
         {
             oItem.nKind = FROM_MASTER_TILE;
             apWorkers[ m_nFromTask ]->Send( oItem );
+        }
+        else if ( nKind == FROM_MASTER_FRAME )
+        {
+                // Every task steps the one copy, together (CFrameGate).
+            oItem.nKind = FROM_MASTER_FRAME;
+            oItem.nFrame = m_nFrame;
+            oItem.pGate = std::make_shared<CFrameGate>( (int)apWorkers.size() );
+            for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
+                pWorker->Send( oItem );
         }
         else
         {

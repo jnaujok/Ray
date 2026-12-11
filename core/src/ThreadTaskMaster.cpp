@@ -17,6 +17,8 @@ namespace
         std::shared_ptr<CScene>             pScene;     // FROM_MASTER_SCENE: the one copy every worker traces
         STile                               oTile;      // FROM_MASTER_TILE
         uint32_t                            nTrace = 0;
+        FLT                                 nFrame = 0.0;   // FROM_MASTER_FRAME
+        std::shared_ptr<CFrameGate>         pGate;
     };
 }
 
@@ -70,6 +72,11 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
             {
                 oTile = oItem.oTile;
                 nTrace = oItem.nTrace;
+            }
+            else if ( oItem.nKind == FROM_MASTER_FRAME )
+            {
+                m_nFrame = oItem.nFrame;
+                m_pGate = oItem.pGate;
             }
             return oItem.nKind;
         }
@@ -137,6 +144,7 @@ BOOL CThreadTaskMaster::EndTasks( void )
     }
     m_apWorkers.clear();
     m_pScene.reset();
+    m_pGate.reset();
     m_nSceneTrace = 0;
     ForgetTasks();
     return TRUE;
@@ -174,6 +182,7 @@ BOOL CThreadTaskMaster::SceneToTask( int nTask, CScene &oScene )
         else
             pCopy->PrepareToTrace();
         m_pScene = pCopy;
+        m_pGate.reset();
         m_nSceneTrace = m_nTrace;
     }
 
@@ -195,6 +204,28 @@ BOOL CThreadTaskMaster::TileToTask( int nTask, uint32_t nTrace, const STile &oTi
     oItem.nKind = CTaskSlave::FROM_MASTER_TILE;
     oItem.oTile = oTile;
     oItem.nTrace = nTrace;
+    m_apWorkers[ (size_t)nTask ]->Send( oItem );
+    return TRUE;
+}
+
+BOOL CThreadTaskMaster::FrameToTask( int nTask, FLT nFrame )
+{
+    if ( ( nTask < 0 ) || ( nTask >= (int)m_apWorkers.size() ) || ! m_pScene )
+        return FALSE;
+        // The first task this trace makes the gate every live worker passes.
+    if ( m_nSceneTrace + 1 == m_nTrace )
+    {
+        m_pGate = std::make_shared<CFrameGate>( GetTaskCount() );
+        m_nSceneTrace = m_nTrace;
+    }
+    else if ( m_nSceneTrace != m_nTrace || ! m_pGate )
+        return FALSE;
+
+    SInbox oItem;
+
+    oItem.nKind = CTaskSlave::FROM_MASTER_FRAME;
+    oItem.nFrame = nFrame;
+    oItem.pGate = m_pGate;
     m_apWorkers[ (size_t)nTask ]->Send( oItem );
     return TRUE;
 }

@@ -71,6 +71,12 @@ CCamera::CCamera( const CCamera &oSource )
     m_oReseau = oSource.m_oReseau;
     m_bMirror = oSource.m_bMirror;
     m_nClearance = oSource.m_nClearance;
+    m_aoKeys = oSource.m_aoKeys;
+    m_nInterpolation = oSource.m_nInterpolation;
+    m_oBasePosition = oSource.m_oBasePosition;
+    m_oBaseLookAt = oSource.m_oBaseLookAt;
+    m_oBaseUp = oSource.m_oBaseUp;
+    m_nBaseAngle = oSource.m_nBaseAngle;
     m_pSampler.reset( oSource.m_pSampler ? oSource.m_pSampler->Clone() : NULL );
     m_pColorModel.reset( oSource.m_pColorModel ? oSource.m_pColorModel->Clone() : NULL );
     m_pLens.reset( oSource.m_pLens ? oSource.m_pLens->Clone() : NULL );
@@ -95,6 +101,12 @@ CCamera &CCamera::operator =( const CCamera &oSource )
     m_oReseau = oSource.m_oReseau;
     m_bMirror = oSource.m_bMirror;
     m_nClearance = oSource.m_nClearance;
+    m_aoKeys = oSource.m_aoKeys;
+    m_nInterpolation = oSource.m_nInterpolation;
+    m_oBasePosition = oSource.m_oBasePosition;
+    m_oBaseLookAt = oSource.m_oBaseLookAt;
+    m_oBaseUp = oSource.m_oBaseUp;
+    m_nBaseAngle = oSource.m_nBaseAngle;
     if ( this != &oSource )
     {
         m_pSampler.reset( oSource.m_pSampler ? oSource.m_pSampler->Clone() : NULL );
@@ -494,9 +506,32 @@ void CCamera::ToJson( IASLib::CObjectNode &oNode )
     RayJson::PutVector( oNode, "position", m_oPosition );
     RayJson::PutVector( oNode, "lookAt", m_oPointAt );
     RayJson::PutVector( oNode, "up", m_oUp );
-    if ( Moves() )
+    if ( Moves() && m_aoKeys.empty() )
         RayJson::PutVector( oNode, "move", m_oMove );
     RayJson::PutAngle( oNode, "verticalAngle", m_nVerticalAngle );
+    if ( ! m_aoKeys.empty() )
+    {
+        IASLib::CArrayNode *pKeys = oNode.putArray( "keys" );
+
+        for ( const SKey &oKey : m_aoKeys )
+        {
+            IASLib::CObjectNode *pKey = pKeys->addObject();
+
+            RayJson::PutNumber( *pKey, "frame", oKey.nFrame );
+            if ( oKey.bPosition )
+                RayJson::PutVector( *pKey, "position", oKey.oPosition );
+            if ( oKey.bLookAt )
+                RayJson::PutVector( *pKey, "lookAt", oKey.oLookAt );
+            if ( oKey.bUp )
+                RayJson::PutVector( *pKey, "up", oKey.oUp );
+            if ( oKey.bAngle )
+                RayJson::PutAngle( *pKey, "verticalAngle", oKey.nAngle );
+            if ( oKey.bEase )
+                RayJson::PutBool( *pKey, "ease", TRUE );
+        }
+        if ( m_nInterpolation != RayKeys::SMOOTH )
+            oNode.put( "interpolation", RayKeys::InterpolationName( m_nInterpolation ) );
+    }
     RayJson::PutAngle( oNode, "horizontalAngle", m_nHorizontalAngle );
     RayJson::PutNumber( oNode, "aspectRatio", m_nAspectRatio );
     PutModel( oNode, "sampler", GetSampler() );
@@ -535,7 +570,8 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
                                               "horizontalAngle", "aspectRatio",
                                               "sampler", "colorModel", "clamp", "dispersion", "lens",
                                               "body", "reseau", "projection", "bloom", "denoise", "move", "mirror",
-                                              "clearance", "filters", "spectrum", "whiteBalance", "filterCompensation", NULL };
+                                              "clearance", "filters", "spectrum", "whiteBalance", "filterCompensation", "keys",
+                                              "interpolation", NULL };
     CPixelSampler  *pSampler;
     CColorModel    *pColorModel;
     FLT             nClamp = 0.0;
@@ -557,6 +593,8 @@ BOOL CCamera::FromJson( const IASLib::CJsonNode &oNode )
 
     if ( ! ( m_nVerticalAngle > 0.0 ) || ! ( m_nVerticalAngle < PI ) )
         return RayJson::Fail( "verticalAngle must be between 0 and 180 degrees" );
+    if ( ! ReadKeys( oNode ) )
+        return FALSE;
     if ( nClamp < 0.0 || nClamp != nClamp )
         return RayJson::Fail( "clamp can't be negative (0 doesn't clamp)" );
     m_nClamp = nClamp;
@@ -757,4 +795,129 @@ CColor CCamera::ClampSample( const CColor &oColor ) const
             anChannel[ nIndex ] = m_nClamp;
     }
     return CColor( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
+}
+
+BOOL CCamera::ReadKeys( const IASLib::CJsonNode &oNode )
+{
+    static const char *const astrKeyFields[] = { "frame", "position", "lookAt", "up", "verticalAngle", "ease", NULL };
+    std::vector<SKey>        aoKeys;
+    std::string              strInterpolation = "smooth";
+    RayKeys::EInterpolation  nInterpolation = RayKeys::SMOOTH;
+    const IASLib::CJsonNode *pKeys = oNode.get( "keys" );
+
+    if ( ! RayJson::GetString( oNode, "interpolation", strInterpolation, FALSE ) )
+        return FALSE;
+    {
+        RayJson::CWhere oWhere( "interpolation" );
+
+        if ( ! RayKeys::ParseInterpolation( strInterpolation, nInterpolation ) )
+            return FALSE;
+    }
+    if ( pKeys )
+    {
+        RayJson::CWhere oWhere( "keys" );
+
+        if ( ! pKeys->isArray() || pKeys->size() < 1 )
+            return RayJson::Fail( "must be an array of keyframes" );
+        if ( oNode.get( "move" ) )
+            return RayJson::Fail( "a camera with keys moves by them: leave out \"move\"" );
+        for ( int nIndex = 0; nIndex < pKeys->size(); nIndex++ )
+        {
+            RayJson::CWhere          oElement( "", nIndex );
+            const IASLib::CJsonNode &oKeyNode = *pKeys->get( nIndex );
+            SKey                     oKey;
+
+            if ( ! oKeyNode.isObject() )
+                return RayJson::Fail( "a keyframe is an object" );
+            if ( ! RayJson::OnlyFields( oKeyNode, astrKeyFields ) ||
+                 ! RayJson::GetNumber( oKeyNode, "frame", oKey.nFrame, TRUE ) ||
+                 ! RayJson::GetVector( oKeyNode, "position", oKey.oPosition, FALSE ) ||
+                 ! RayJson::GetVector( oKeyNode, "lookAt", oKey.oLookAt, FALSE ) ||
+                 ! RayJson::GetVector( oKeyNode, "up", oKey.oUp, FALSE ) ||
+                 ! RayJson::GetAngle( oKeyNode, "verticalAngle", oKey.nAngle, FALSE ) ||
+                 ! RayJson::GetBool( oKeyNode, "ease", oKey.bEase, FALSE ) )
+                return FALSE;
+            oKey.bPosition = oKeyNode.get( "position" ) ? TRUE : FALSE;
+            oKey.bLookAt = oKeyNode.get( "lookAt" ) ? TRUE : FALSE;
+            oKey.bUp = oKeyNode.get( "up" ) ? TRUE : FALSE;
+            oKey.bAngle = oKeyNode.get( "verticalAngle" ) ? TRUE : FALSE;
+            if ( oKey.bAngle && ( ! ( oKey.nAngle > 0.0 ) || ! ( oKey.nAngle < PI ) ) )
+                return RayJson::Fail( "verticalAngle must be between 0 and 180 degrees" );
+            if ( ! isfinite( (double)oKey.nFrame ) || ( ! aoKeys.empty() && ! ( oKey.nFrame > aoKeys.back().nFrame ) ) )
+                return RayJson::Fail( "keyframes go in order of their frames, each after the last" );
+            aoKeys.push_back( oKey );
+        }
+    }
+    m_aoKeys = aoKeys;
+    m_nInterpolation = nInterpolation;
+    m_oBasePosition = m_oPosition;
+    m_oBaseLookAt = m_oPointAt;
+    m_oBaseUp = m_oUp;
+    m_nBaseAngle = m_nVerticalAngle;
+    if ( ! m_aoKeys.empty() )
+        m_oMove = CVector( 0.0, 0.0, 0.0 );
+    return TRUE;
+}
+
+void CCamera::SetFrame( FLT nFrame, FLT nShutter )
+{
+    if ( m_aoKeys.empty() )
+        return;
+
+    RayKeys::CTrack aoTracks[ 4 ] = { RayKeys::CTrack( 3 ), RayKeys::CTrack( 3 ), RayKeys::CTrack( 3 ), RayKeys::CTrack( 1 ) };
+
+    for ( const SKey &oKey : m_aoKeys )
+    {
+        CVector oPosition( oKey.oPosition ), oLookAt( oKey.oLookAt ), oUp( oKey.oUp );
+        FLT     anPosition[ 3 ] = { oPosition.GetX(), oPosition.GetY(), oPosition.GetZ() };
+        FLT     anLookAt[ 3 ] = { oLookAt.GetX(), oLookAt.GetY(), oLookAt.GetZ() };
+        FLT     anUp[ 3 ] = { oUp.GetX(), oUp.GetY(), oUp.GetZ() };
+
+        if ( oKey.bPosition )
+            aoTracks[ 0 ].Add( oKey.nFrame, anPosition, oKey.bEase );
+        if ( oKey.bLookAt )
+            aoTracks[ 1 ].Add( oKey.nFrame, anLookAt, oKey.bEase );
+        if ( oKey.bUp )
+            aoTracks[ 2 ].Add( oKey.nFrame, anUp, oKey.bEase );
+        if ( oKey.bAngle )
+            aoTracks[ 3 ].Add( oKey.nFrame, &oKey.nAngle, oKey.bEase );
+    }
+
+    FLT anValue[ 3 ];
+
+    m_oPosition = m_oBasePosition;
+    m_oPointAt = m_oBaseLookAt;
+    m_oUp = m_oBaseUp;
+    m_nVerticalAngle = m_nBaseAngle;
+    m_oMove = CVector( 0.0, 0.0, 0.0 );
+    if ( ! aoTracks[ 0 ].IsEmpty() )
+    {
+        aoTracks[ 0 ].At( nFrame, m_nInterpolation, anValue );
+        m_oPosition = CVector( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
+        if ( nShutter > 0.0 )
+        {
+            FLT     anLater[ 3 ];
+            CVector oNow( m_oPosition );
+
+            aoTracks[ 0 ].At( nFrame + nShutter, m_nInterpolation, anLater );
+            m_oMove = CVector( anLater[ 0 ] - oNow.GetX(), anLater[ 1 ] - oNow.GetY(), anLater[ 2 ] - oNow.GetZ() );
+        }
+    }
+    if ( ! aoTracks[ 1 ].IsEmpty() )
+    {
+        aoTracks[ 1 ].At( nFrame, m_nInterpolation, anValue );
+        m_oPointAt = CVector( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
+    }
+    if ( ! aoTracks[ 2 ].IsEmpty() )
+    {
+        aoTracks[ 2 ].At( nFrame, m_nInterpolation, anValue );
+        m_oUp = CVector( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
+    }
+    if ( ! aoTracks[ 3 ].IsEmpty() )
+    {
+        aoTracks[ 3 ].At( nFrame, m_nInterpolation, anValue );
+        if ( anValue[ 0 ] > 0.0 && anValue[ 0 ] < PI )
+            m_nVerticalAngle = anValue[ 0 ];
+    }
+    CalcRotate();
 }

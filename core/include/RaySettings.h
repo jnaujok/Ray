@@ -12,6 +12,7 @@
 *************************************************************************/
 
 #include "Globals.h"
+#include "Keyframes.h"
 
 #define MAXIMUM_INDIRECT_BOUNCES    8
 #define MAXIMUM_INDIRECT_SAMPLES    256
@@ -137,6 +138,8 @@ class CSettings
             // off by default; raythrower --exr turns it on), averaged over
             // the pixel's samples: the layers an OpenEXR file carries.
         BOOL            m_bPasses;
+            // The animation ("animation"; see Keyframes.h): off unless given.
+        RayKeys::SAnimation m_oAnimation;
 
     public:
         enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
@@ -147,6 +150,8 @@ class CSettings
         void            SetTextureFiltering( BOOL bFilter ) { m_bTextureFiltering = bFilter; }
         BOOL            GetPasses( void ) const { return m_bPasses; }
         void            SetPasses( BOOL bPasses ) { m_bPasses = bPasses; }
+        const RayKeys::SAnimation &GetAnimation( void ) const { return m_oAnimation; }
+        RayKeys::SAnimation &GetAnimation( void ) { return m_oAnimation; }
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
         int             GetIndirectObjects( void ) const { return m_nIndirectObjects; }
         void            SetIndirectMethod( int nMethod, int nObjects ) { m_nIndirectMethod = nMethod; m_nIndirectObjects = nObjects; }

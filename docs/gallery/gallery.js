@@ -45,10 +45,18 @@ const Gallery = (() => {
         const grid = el("div", { className: "shots" });
         for (const s of r.shots) {
           const src = base + s.src;
-          const img = el("img", { src, alt: `${s.title}: ${s.cap}`, loading: "lazy" });
-          img.addEventListener("click", () => openZoom(src, `${s.title}. ${s.cap}`));
+          let img;
+          if (s.video) {
+            // A film: plays in place, looping, with its controls.
+            img = el("video", { src, controls: true, loop: true, muted: true, playsInline: true, preload: "metadata" });
+            if (s.poster) img.poster = base + s.poster;
+            img.setAttribute("aria-label", `${s.title}: ${s.cap}`);
+          } else {
+            img = el("img", { src, alt: `${s.title}: ${s.cap}`, loading: "lazy" });
+            img.addEventListener("click", () => openZoom(src, `${s.title}. ${s.cap}`));
+          }
           const cap = [el("b", { textContent: s.title + ". " }), s.cap];
-          if (s.link) cap.push(" ", el("a", { href: s.link.url, textContent: s.link.text }));
+          if (s.link) cap.push(" ", el("a", { href: /^[a-z]+:/i.test(s.link.url) ? s.link.url : base + s.link.url, textContent: s.link.text }));
           grid.append(el("figure", { className: s.wide ? "wide" : "" }, [img, el("figcaption", {}, cap)]));
         }
         body.append(grid);

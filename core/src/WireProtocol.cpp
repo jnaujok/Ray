@@ -114,22 +114,55 @@ namespace RayWire
         return true;
     }
 
-    std::string EncodeHello( uint32_t nTasks )
+    std::string EncodeHello( uint32_t nTasks, const std::string &strName )
     {
         std::string strHello;
 
         PutUInt32( strHello, RAY_WIRE_MAGIC );
         PutUInt32( strHello, RAY_WIRE_VERSION );
         PutUInt32( strHello, nTasks );
+        strHello += strName.substr( 0, RAY_WIRE_MAX_NAME );
         return strHello;
     }
 
     bool DecodeHello( const std::string &strPayload, uint32_t &nTasks )
     {
-        if ( strPayload.size() != 12 || GetUInt32( strPayload, 0 ) != RAY_WIRE_MAGIC || GetUInt32( strPayload, 4 ) != RAY_WIRE_VERSION )
+        std::string strName;
+
+        return DecodeHello( strPayload, nTasks, strName );
+    }
+
+    bool DecodeHello( const std::string &strPayload, uint32_t &nTasks, std::string &strName )
+    {
+        if ( strPayload.size() < 12 || strPayload.size() > 12 + RAY_WIRE_MAX_NAME ||
+             GetUInt32( strPayload, 0 ) != RAY_WIRE_MAGIC || GetUInt32( strPayload, 4 ) != RAY_WIRE_VERSION )
             return false;
         nTasks = GetUInt32( strPayload, 8 );
+        strName = strPayload.substr( 12 );
+        for ( char &chName : strName )
+        {
+            if ( (unsigned char)chName < 32 || (unsigned char)chName > 126 )
+                chName = '?';
+        }
         return nTasks >= 1 && nTasks <= RAY_WIRE_MAX_TASKS;
+    }
+
+    std::string EncodeFrame( uint32_t nTrace, double dFrame )
+    {
+        std::string strFrame;
+
+        PutUInt32( strFrame, nTrace );
+        PutDouble( strFrame, dFrame );
+        return strFrame;
+    }
+
+    bool DecodeFrame( const std::string &strPayload, uint32_t &nTrace, double &dFrame )
+    {
+        if ( strPayload.size() != 12 )
+            return false;
+        nTrace = GetUInt32( strPayload, 0 );
+        dFrame = GetDouble( strPayload, 4 );
+        return dFrame == dFrame;
     }
 
     std::string ForTask( uint32_t nTask, const std::string &strPayload )

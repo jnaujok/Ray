@@ -23,6 +23,10 @@ raythrower <FileToTrace> [options]
 | `--hdr <file>` | Also write the linear, unclipped colors as a Radiance HDR (`.hdr`) file, for high dynamic range |
 | `--exr <file>` | Also write the linear colors as an OpenEXR (`.exr`) file: 32-bit float `R`, `G` and `B`, and layers of what each pixel's camera rays first meet, averaged over its samples: `albedo.R`, `.G`, `.B` (the surface's color, 0 to 1), `normal.X`, `.Y`, `.Z` (its normal, in the scene's coordinates) and `depth.Z` (how far from the camera; 1e10 where nothing was met). Works with threads and networked engines alike |
 | `--checkpoint <file>` | Keep every finished tile in this file as it comes in (flushed, its exact colors, passes and ray counts), and pick up from it if it is there: a render that crashes or is stopped, run again with the same file, traces only the tiles it lacks and comes out byte for byte as one traced in one go. A checkpoint of another scene (its JSON and files) or image size is refused, not used; delete it to start afresh. The file is deleted once every image is written |
+| `--frame <n>` | Render frame n of the scene's `animation` (its keyed camera and `animated` objects placed for that frame), into the files given |
+| `--frames <first>-<last>` | Render these frames, stepping by the animation's `step`, each into its own files: a run of `#` in a file name is replaced by the frame, padded to the run's length (`ray_####.png` gives `ray_0012.png`), and a name without one gets `_0001` before its extension. With neither option a scene renders its animation's `frame` (or, if its range holds more than one frame, every frame, numbered). The scene is read and sent to engines once: from the second frame on the master sends only the frame's number, each engine moves its own copy of the scene, and the checkpoint is per frame too |
+| `--skip-done` | With frames, leave out the frames whose files are all there already, to pick up a long run |
+| `--status <seconds>` | Every so many seconds print how far the trace is and each engine's tiles and rays a second |
 | `--stop-after <tiles>` | Stop the trace after this many tiles have come in, as if it crashed, leaving the checkpoint (to test `--checkpoint`) |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
 | `--spawn` | With `--listen`, start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
@@ -103,7 +107,16 @@ raythrower scenes/scan_test.ray --listen --spawn -N8 --engine-threads 4
 # Engines on other machines: start this, then `rayengine <this-host> -N16` on each of three
 # sixteen-core machines (-N counts tasks, and each engine thread is one)
 raythrower scenes/scan_test.ray --listen 7997 -N48
+
+# An animation's 24 frames as anim_0000.png to anim_0023.png, then a film of them
+raythrower scenes/animation_test.ray --frames 0-23 -o anim_####.raw --png anim_####.png
+ffmpeg -framerate 12 -i anim_%04d.png -pix_fmt yuv420p anim.mp4
 ```
+
+At the end of a render `raythrower` prints a table of what each engine did (the threads count as
+one engine named `threads`; a networked engine is named by its machine and address): its tasks,
+tiles, pixels and rays, the seconds it was busy, and its tiles and rays a second. `--stats-json`
+writes the same list as its `engines`.
 
 ## How it works
 
