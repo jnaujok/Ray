@@ -23,15 +23,75 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.33.1",
+    "date": "2026-12-11",
+    "summary": "The classic test models and the Cornell box. Ray reads Stanford PLY files, so the Stanford scans load as published: the bunny in red terracotta (Greg Turk's clay figurine), the Happy Buddha in rosewood, the armadillo in an action figure's tan plastic, and the dragon, whose figurine's material isn't recorded, in translucent jade. Spot the cow, Suzanne and the Utah teapot are in the repository and tested. The Cornell box is built from Cornell's measured data, with its blocks, with mirror and glass spheres, as the caustic test, and as the Naujok box, closed by a blue wall behind the camera. Glowing objects now send caustic photons, so the box's ceiling panel throws the glass sphere's caustic. Spot stands on the torture test's glass cube. The full-size torture test took 20,548 CPU seconds, against 21,106 at 0.33.",
+    "shots": [
+      {
+        "src": "images/a0.33.1-scans.jpg",
+        "wide": true,
+        "title": "The Stanford scans",
+        "cap": "classic_scans.ray at 1280×720: the Stanford bunny in terracotta, the dragon in jade (subsurface), the Happy Buddha in rosewood and the armadillo in tan plastic, read from the Stanford 3D Scanning Repository's PLY files (Stanford Computer Graphics Laboratory)."
+      },
+      {
+        "src": "images/a0.33.1-classic.jpg",
+        "wide": true,
+        "title": "Spot, Suzanne and the Utah teapot",
+        "cap": "classic_test.ray at 960×540: Spot the cow (Keenan Crane, public domain) in her own texture from a PLY file, Blender's Suzanne, and the Utah teapot as Newell's patches in white porcelain."
+      },
+      {
+        "src": "images/a0.33.1-cornell.jpg",
+        "wide": true,
+        "title": "The Cornell box and the Naujok box",
+        "cap": "The standard box with its blocks, the mirror and glass spheres, the caustic test and the Naujok box, at 384×384, each lit only by its glowing ceiling panel with two bounces of indirect light."
+      },
+      {
+        "src": "../images/changelog/torture-spot-full.png",
+        "wide": true,
+        "title": "The full-size torture test, 0.33 and 0.33.1",
+        "cap": "Part of the full-size image at full size: Spot the cow on the green glass cube. 20,548 CPU seconds."
+      },
+      {
+        "src": "../images/changelog/torture-spot.png",
+        "wide": true,
+        "title": "The torture test's reference render",
+        "cap": "The reference render (160×120, 25 rays a pixel) at 0.33 and 0.33.1, three times its size."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33",
     "date": "2026-12-11",
     "summary": "Caustics and subsurface scattering. Caustics now come from a photon map: before the trace each light sends photons at the scene's mirrors, metals and glass, follows them through reflections and refractions, and keeps them where they land on matte surfaces, so a glass ball focuses a bright spot into its own shadow and a gold ring throws an arc inside itself. The new subsurface material lets light into a surface to spread under it and come out nearby (Burley's normalized diffusion, found with probe rays through the object), so a thin pane lit from behind glows and wax, jade and skin look soft. In the torture test the purple metaballs turn translucent and a million photons carry caustics. The full-size torture test took 21,106 CPU seconds, against 16,751 at 0.32, on a machine shared with a 4K render.",
     "shots": [
-      {"src": "images/a0.33-caustics.jpg", "title": "Caustics", "cap": "caustics_test.ray at 640×480: a glass ball focuses a lamp behind it into a bright spot inside its shadow, and a gold ring throws a faint arc inside itself, from half a million photons."},
-      {"src": "../images/changelog/caustics.png", "wide": true, "title": "Without and with caustics", "cap": "caustics_test.ray at 320×240 with no photons and with half a million: the shadow ray can't find light through glass; the photon map can."},
-      {"src": "images/a0.33-subsurface.jpg", "title": "Subsurface scattering", "cap": "subsurface_test.ray at 640×480: a matte ball, a subsurface ball of the same color (red spreading furthest), and a thin green subsurface pane glowing with the light behind it."},
-      {"src": "../images/changelog/torture-caustics-full.png", "wide": true, "title": "The full-size torture test, 0.32 and 0.33", "cap": "Part of the full-size image at full size: the metaballs behind the mirror sphere are translucent now, their shading softened by light spreading under the surface. 21,106 CPU seconds."},
-      {"src": "../images/changelog/torture-caustics.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.32 and 0.33, three times its size."}
+      {
+        "src": "images/a0.33-caustics.jpg",
+        "title": "Caustics",
+        "cap": "caustics_test.ray at 640×480: a glass ball focuses a lamp behind it into a bright spot inside its shadow, and a gold ring throws a faint arc inside itself, from half a million photons."
+      },
+      {
+        "src": "../images/changelog/caustics.png",
+        "wide": true,
+        "title": "Without and with caustics",
+        "cap": "caustics_test.ray at 320×240 with no photons and with half a million: the shadow ray can't find light through glass; the photon map can."
+      },
+      {
+        "src": "images/a0.33-subsurface.jpg",
+        "title": "Subsurface scattering",
+        "cap": "subsurface_test.ray at 640×480: a matte ball, a subsurface ball of the same color (red spreading furthest), and a thin green subsurface pane glowing with the light behind it."
+      },
+      {
+        "src": "../images/changelog/torture-caustics-full.png",
+        "wide": true,
+        "title": "The full-size torture test, 0.32 and 0.33",
+        "cap": "Part of the full-size image at full size: the metaballs behind the mirror sphere are translucent now, their shading softened by light spreading under the surface. 21,106 CPU seconds."
+      },
+      {
+        "src": "../images/changelog/torture-caustics.png",
+        "wide": true,
+        "title": "The torture test's reference render",
+        "cap": "The reference render (160×120, 25 rays a pixel) at 0.32 and 0.33, three times its size."
+      }
     ]
   }
 ]

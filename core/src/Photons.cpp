@@ -404,7 +404,85 @@ namespace RayPhotons
     {
         CVector     oCenter;
         FLT         nRadius;
+        CObjects   *pObject;
     };
+
+        // Photons from a glowing object (a glow with samples) toward a target:
+        // each from a point of its surface seen from the target's middle (as
+        // the glow's shadow rays find it), carrying the light that point
+        // stands for at the target (its glow L times the solid angle w the
+        // point stands for, over pi, as CObjects::GlowShade lights a surface)
+        // as a lamp there would: times the distance squared, over the cone
+        // the target fills from it.
+    void FromGlow( CScene &oScene, CObjects *pGlowing, const STarget &oTarget, int nSource, int nTarget, int nFirst,
+                   int nLast, int nEach, FLT nStrength, int nBounces, std::vector<SPhoton> &aoRun )
+    {
+        CVector oCenter( oTarget.oCenter );
+
+        for ( int nPhoton = nFirst; nPhoton < nLast; nPhoton++ )
+        {
+            SPath   oPath;
+
+            oPath.paoKept = &aoRun;
+            oPath.nRandom = Mix( ( (uint64_t)nSource << 48 ) ^ ( (uint64_t)nTarget << 32 ) ^ (uint64_t)nPhoton ^ 0x50484F54ULL );
+
+            FLT     nWeight;
+            FLT     nReach;
+            CVector oToward;
+            FLT     nAimU = Next( oPath );
+            FLT     nAimV = Next( oPath );
+
+            if ( ! pGlowing->AimAt( oCenter, nAimU, nAimV, oToward, nWeight, nReach ) )
+                continue;
+
+            CVector oLong( oToward * nReach );
+            CRay    oFind;
+            CVector oPoint;
+
+            oFind.CreateRay( oLong, oCenter, 1.0, -1, -1 );
+                // The target itself (its middle is inside it) doesn't stand in the way.
+            if ( oScene.ClosestHit( oFind, oPoint, oTarget.pObject ) != pGlowing )
+                continue;
+            nWeight = pGlowing->AimWeight( oFind, oCenter, oToward, oPoint, nWeight );
+            if ( ! ( nWeight > 0.0 ) )
+                continue;
+
+            CColor  oGlow( oScene.GlowAt( oFind, pGlowing, oPoint ) );
+            CVector oAxis( oCenter - oPoint );
+            FLT     nDistance = oAxis.Magnitude();
+
+            if ( ! ( Brightness( oGlow ) > 0.0 ) || ! ( nDistance > oTarget.nRadius ) )
+                continue;
+
+            FLT     nSinEdge = oTarget.nRadius / nDistance;
+            FLT     nCosEdge = (FLT)sqrt( (double)( 1.0 - ( nSinEdge * nSinEdge ) ) );
+            FLT     nSolid = 2.0 * PI * ( 1.0 - nCosEdge );
+            FLT     nU = Next( oPath );
+            FLT     nV = Next( oPath );
+            CVector oFirst;
+            CVector oSecond;
+
+            oAxis = oAxis * ( 1.0 / nDistance );
+            RaySampling::Basis( oAxis, oFirst, oSecond );
+
+            FLT     nCos = 1.0 - ( nU * ( 1.0 - nCosEdge ) );
+            FLT     nSin = (FLT)sqrt( (double)(std::max)( (FLT)0.0, (FLT)( 1.0 - ( nCos * nCos ) ) ) );
+            FLT     nTurn = 2.0 * PI * nV;
+            CVector oWay1( oAxis * nCos );
+            CVector oWay2( oFirst * ( nSin * (FLT)cos( (double)nTurn ) ) );
+            CVector oWay3( oSecond * ( nSin * (FLT)sin( (double)nTurn ) ) );
+            CVector oWay12( oWay1 + oWay2 );
+            CVector oWay( oWay12 + oWay3 );
+                // Start a hair off the glowing surface, toward the target.
+            CVector oNudge( oWay * 1e-6 );
+            CVector oFrom( oPoint + oNudge );
+
+            oPath.oPower = oGlow * ( nStrength * ( nWeight / PI ) * nDistance * nDistance * nSolid / (FLT)nEach );
+            if ( ! ( Brightness( oPath.oPower ) > 0.0 ) )
+                continue;
+            Follow( oScene, oPath, oFrom, oWay, nBounces );
+        }
+    }
 
     void Build( CScene &oScene, CPhotonMap &oMap )
     {
@@ -414,7 +492,22 @@ namespace RayPhotons
         int                     nBounces = oSettings.GetCausticBounces();
         FLT                     nStrength = oSettings.GetCausticStrength();
 
-        if ( nPhotons <= 0 || oScene.GetLightCount() == 0 )
+            // The sources: the scene's lights, then its glowing objects that
+            // light it (a glow with samples).
+        std::vector<CObjects *> apGlows;
+        const std::vector<int> &anGlowing = oScene.GetGlowing();
+
+        for ( size_t nGlowing = 0; nGlowing < anGlowing.size(); nGlowing++ )
+        {
+            CObjects *pGlowing = oScene.GetObjectAt( anGlowing[ nGlowing ] );
+
+            if ( pGlowing != NULL && pGlowing->GlowSamples() > 0 )
+                apGlows.push_back( pGlowing );
+        }
+
+        int nSources = oScene.GetLightCount() + (int)apGlows.size();
+
+        if ( nPhotons <= 0 || nSources == 0 )
         {
             oMap.Build( aoKept, oSettings.GetCausticRadius() );
             return;
@@ -452,6 +545,7 @@ namespace RayPhotons
 
             oTarget.oCenter = oSum * 0.5;
             oTarget.nRadius = oSize.Magnitude() * 0.5;
+            oTarget.pObject = pObject;
             if ( oTarget.nRadius > 0.0 && oTarget.nRadius < 1e6 )
                 aoTargets.push_back( oTarget );
         }
@@ -472,7 +566,7 @@ namespace RayPhotons
             // same however many cores there are.
         const int   nRun = 4096;
         int         nRuns = ( nEach + nRun - 1 ) / nRun;
-        int         nJobs = oScene.GetLightCount() * (int)aoTargets.size() * nRuns;
+        int         nJobs = nSources * (int)aoTargets.size() * nRuns;
         std::vector<std::vector<SPhoton>> aaoRuns( (size_t)nJobs );
 
         RayParallel::For( nJobs, [&]( int nJob )
@@ -482,6 +576,13 @@ namespace RayPhotons
             int nFirst = ( nJob % nRuns ) * nRun;
             int nLast = (std::min)( nEach, nFirst + nRun );
             std::vector<SPhoton> &aoRun = aaoRuns[ (size_t)nJob ];
+            if ( nLight >= oScene.GetLightCount() )
+            {
+                FromGlow( oScene, apGlows[ (size_t)( nLight - oScene.GetLightCount() ) ], aoTargets[ (size_t)nTarget ],
+                          nLight, nTarget, nFirst, nLast, nEach, nStrength, nBounces, aoRun );
+                return;
+            }
+
             CLight *pLight = oScene.GetLight( nLight );
 
             if ( pLight == NULL )

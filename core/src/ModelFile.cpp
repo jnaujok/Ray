@@ -530,6 +530,363 @@ std::string UnescapeUri( const std::string &strUri )
     return strOut;
 }
 
+}
+
+namespace
+{
+        // A PLY property: its type's size in bytes and whether it is a float,
+        // signed or not; a list's count type too.
+    struct SPlyType
+    {
+        int     nSize = 0;
+        BOOL    bFloat = FALSE;
+        BOOL    bSigned = FALSE;
+    };
+
+    BOOL PlyType( const std::string &strName, SPlyType &oType )
+    {
+        static const struct { const char *pName; int nSize; BOOL bFloat; BOOL bSigned; } aoTypes[] =
+        {
+            { "char", 1, FALSE, TRUE }, { "int8", 1, FALSE, TRUE }, { "uchar", 1, FALSE, FALSE }, { "uint8", 1, FALSE, FALSE },
+            { "short", 2, FALSE, TRUE }, { "int16", 2, FALSE, TRUE }, { "ushort", 2, FALSE, FALSE }, { "uint16", 2, FALSE, FALSE },
+            { "int", 4, FALSE, TRUE }, { "int32", 4, FALSE, TRUE }, { "uint", 4, FALSE, FALSE }, { "uint32", 4, FALSE, FALSE },
+            { "float", 4, TRUE, TRUE }, { "float32", 4, TRUE, TRUE }, { "double", 8, TRUE, TRUE }, { "float64", 8, TRUE, TRUE },
+        };
+
+        for ( const auto &oEntry : aoTypes )
+        {
+            if ( strName == oEntry.pName )
+            {
+                oType.nSize = oEntry.nSize;
+                oType.bFloat = oEntry.bFloat;
+                oType.bSigned = oEntry.bSigned;
+                return TRUE;
+            }
+        }
+        return FALSE;
+    }
+
+    struct SPlyProperty
+    {
+        std::string strName;
+        SPlyType    oType;
+        BOOL        bList = FALSE;
+        SPlyType    oCount;
+    };
+
+    struct SPlyElement
+    {
+        std::string                 strName;
+        uint64_t                    nCount = 0;
+        std::vector<SPlyProperty>   aoProperties;
+    };
+
+        // Reads PLY numbers one after another, as text or binary.
+    class CPlyReader
+    {
+        public:
+            CPlyReader( const std::string &strData, size_t nAt, int nFormat ) : m_strData( strData ), m_nAt( nAt ), m_nFormat( nFormat ) {}
+
+            BOOL Number( const SPlyType &oType, double &dValue )
+            {
+                if ( m_nFormat == 0 )
+                {
+                    while ( m_nAt < m_strData.size() && isspace( (unsigned char)m_strData[ m_nAt ] ) )
+                        m_nAt++;
+                    if ( m_nAt >= m_strData.size() )
+                        return FALSE;
+
+                    const char *pStart = m_strData.c_str() + m_nAt;
+                    char       *pEnd = NULL;
+
+                    dValue = strtod( pStart, &pEnd );
+                    if ( pEnd == pStart )
+                        return FALSE;
+                    m_nAt += (size_t)( pEnd - pStart );
+                    return TRUE;
+                }
+                if ( m_nAt + (size_t)oType.nSize > m_strData.size() )
+                    return FALSE;
+
+                unsigned char   abBytes[ 8 ];
+                const unsigned char *pData = (const unsigned char *)m_strData.data() + m_nAt;
+
+                for ( int i = 0; i < oType.nSize; i++ )
+                    abBytes[ i ] = ( m_nFormat == 1 ) ? pData[ i ] : pData[ oType.nSize - 1 - i ];
+                m_nAt += (size_t)oType.nSize;
+
+                uint64_t nBits = 0;
+
+                for ( int i = oType.nSize - 1; i >= 0; i-- )
+                    nBits = ( nBits << 8 ) | abBytes[ i ];
+                if ( oType.bFloat )
+                {
+                    if ( oType.nSize == 4 )
+                    {
+                        uint32_t    nWord = (uint32_t)nBits;
+                        float       fValue;
+
+                        memcpy( &fValue, &nWord, sizeof( fValue ) );
+                        dValue = fValue;
+                    }
+                    else
+                        memcpy( &dValue, &nBits, sizeof( dValue ) );
+                }
+                else if ( oType.bSigned )
+                {
+                    int     nShift = 64 - ( 8 * oType.nSize );
+
+                    dValue = (double)( (int64_t)( nBits << nShift ) >> nShift );
+                }
+                else
+                    dValue = (double)nBits;
+                return TRUE;
+            }
+
+        private:
+            const std::string  &m_strData;
+            size_t              m_nAt;
+            int                 m_nFormat;      // 0 text, 1 little-endian, 2 big-endian
+    };
+}
+
+namespace ModelFile
+{
+
+BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError )
+{
+    oModel = SModel();
+    if ( strData.compare( 0, 3, "ply" ) != 0 )
+    {
+        strError = "isn't a PLY file (it doesn't start \"ply\")";
+        return FALSE;
+    }
+
+    size_t                      nEnd = strData.find( "end_header" );
+    int                         nFormat = -1;
+    std::vector<SPlyElement>    aoElements;
+
+    if ( nEnd == std::string::npos )
+    {
+        strError = "is a PLY file with no end_header";
+        return FALSE;
+    }
+
+    size_t      nLine = strData.find( '\n' );
+
+    while ( nLine != std::string::npos && nLine < nEnd )
+    {
+        size_t      nNext = strData.find( '\n', nLine + 1 );
+        std::string strLine = strData.substr( nLine + 1, ( nNext == std::string::npos ? strData.size() : nNext ) - nLine - 1 );
+        std::vector<std::string> astrWords;
+        size_t      nAt = 0;
+
+        while ( nAt < strLine.size() )
+        {
+            while ( nAt < strLine.size() && isspace( (unsigned char)strLine[ nAt ] ) )
+                nAt++;
+
+            size_t nStart = nAt;
+
+            while ( nAt < strLine.size() && ! isspace( (unsigned char)strLine[ nAt ] ) )
+                nAt++;
+            if ( nAt > nStart )
+                astrWords.push_back( strLine.substr( nStart, nAt - nStart ) );
+        }
+        nLine = nNext;
+        if ( astrWords.empty() )
+            continue;
+        if ( astrWords[ 0 ] == "format" && astrWords.size() >= 2 )
+        {
+            if ( astrWords[ 1 ] == "ascii" )
+                nFormat = 0;
+            else if ( astrWords[ 1 ] == "binary_little_endian" )
+                nFormat = 1;
+            else if ( astrWords[ 1 ] == "binary_big_endian" )
+                nFormat = 2;
+            else
+            {
+                strError = "is a PLY file of an unknown format \"" + astrWords[ 1 ] + "\"";
+                return FALSE;
+            }
+        }
+        else if ( astrWords[ 0 ] == "element" && astrWords.size() >= 3 )
+        {
+            SPlyElement oElement;
+
+            oElement.strName = astrWords[ 1 ];
+            oElement.nCount = strtoull( astrWords[ 2 ].c_str(), NULL, 10 );
+            aoElements.push_back( oElement );
+        }
+        else if ( astrWords[ 0 ] == "property" && ! aoElements.empty() )
+        {
+            SPlyProperty oProperty;
+            BOOL         bTyped;
+
+            if ( astrWords.size() >= 5 && astrWords[ 1 ] == "list" )
+            {
+                oProperty.bList = TRUE;
+                bTyped = PlyType( astrWords[ 2 ], oProperty.oCount ) && PlyType( astrWords[ 3 ], oProperty.oType );
+                oProperty.strName = astrWords[ 4 ];
+            }
+            else if ( astrWords.size() >= 3 )
+            {
+                bTyped = PlyType( astrWords[ 1 ], oProperty.oType );
+                oProperty.strName = astrWords[ 2 ];
+            }
+            else
+                bTyped = FALSE;
+            if ( ! bTyped )
+            {
+                strError = "is a PLY file with a property Ray can't read: \"" + strLine + "\"";
+                return FALSE;
+            }
+            aoElements.back().aoProperties.push_back( oProperty );
+        }
+    }
+    if ( nFormat < 0 )
+    {
+        strError = "is a PLY file with no format line";
+        return FALSE;
+    }
+
+    size_t nBody = strData.find( '\n', nEnd );
+
+    nBody = ( nBody == std::string::npos ) ? strData.size() : nBody + 1;
+
+    CPlyReader          oReader( strData, nBody, nFormat );
+    uint64_t            nVertices = 0;
+    std::vector<double> adValues;
+
+    for ( const SPlyElement &oElement : aoElements )
+    {
+        BOOL    bVertex = ( oElement.strName == "vertex" );
+        BOOL    bFace = ( oElement.strName == "face" );
+            // x, y, z, the normal, and texture coordinates under any of
+            // their usual names (u v, s t, texture_u texture_v).
+        int     anAt[ 8 ] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+        static const char *const astrAxes[ 14 ] = { "x", "y", "z", "nx", "ny", "nz", "u", "v",
+                                                    "s", "t", "texture_u", "texture_v", "texture_s", "texture_t" };
+        static const int anSlot[ 14 ] = { 0, 1, 2, 3, 4, 5, 6, 7, 6, 7, 6, 7, 6, 7 };
+
+        for ( size_t nProperty = 0; nProperty < oElement.aoProperties.size(); nProperty++ )
+        {
+            for ( int nAxis = 0; nAxis < 14; nAxis++ )
+            {
+                if ( ! oElement.aoProperties[ nProperty ].bList && oElement.aoProperties[ nProperty ].strName == astrAxes[ nAxis ] )
+                    anAt[ anSlot[ nAxis ] ] = (int)nProperty;
+            }
+        }
+        if ( bVertex && ( anAt[ 0 ] < 0 || anAt[ 1 ] < 0 || anAt[ 2 ] < 0 ) )
+        {
+            strError = "is a PLY file whose vertices have no x, y and z";
+            return FALSE;
+        }
+
+        BOOL    bNormals = bVertex && anAt[ 3 ] >= 0 && anAt[ 4 ] >= 0 && anAt[ 5 ] >= 0;
+        BOOL    bUVs = bVertex && anAt[ 6 ] >= 0 && anAt[ 7 ] >= 0;
+
+        if ( bVertex )
+        {
+            if ( oElement.nCount > 200000000ULL )
+            {
+                strError = "is a PLY file with too many vertices";
+                return FALSE;
+            }
+            nVertices = oElement.nCount;
+            oModel.aoVertices.reserve( (size_t)nVertices );
+            if ( bNormals )
+                oModel.aoNormals.reserve( (size_t)nVertices );
+            if ( bUVs )
+                oModel.anUVs.reserve( 2 * (size_t)nVertices );
+        }
+        adValues.resize( oElement.aoProperties.size() );
+        for ( uint64_t nItem = 0; nItem < oElement.nCount; nItem++ )
+        {
+            for ( size_t nProperty = 0; nProperty < oElement.aoProperties.size(); nProperty++ )
+            {
+                const SPlyProperty &oProperty = oElement.aoProperties[ nProperty ];
+
+                if ( ! oProperty.bList )
+                {
+                    if ( ! oReader.Number( oProperty.oType, adValues[ nProperty ] ) )
+                    {
+                        strError = "is a PLY file that ends inside its " + oElement.strName + " list";
+                        return FALSE;
+                    }
+                    continue;
+                }
+
+                double  dCount;
+
+                if ( ! oReader.Number( oProperty.oCount, dCount ) || dCount < 0.0 || dCount > 1e6 )
+                {
+                    strError = "is a PLY file with a bad list in its " + oElement.strName + " list";
+                    return FALSE;
+                }
+
+                int                 nCount = (int)dCount;
+                std::vector<int>    anCorners;
+
+                for ( int nCorner = 0; nCorner < nCount; nCorner++ )
+                {
+                    double dIndex;
+
+                    if ( ! oReader.Number( oProperty.oType, dIndex ) )
+                    {
+                        strError = "is a PLY file that ends inside its " + oElement.strName + " list";
+                        return FALSE;
+                    }
+                    anCorners.push_back( (int)dIndex );
+                }
+                if ( ! bFace || ( oProperty.strName != "vertex_indices" && oProperty.strName != "vertex_index" ) )
+                    continue;
+                for ( int nCorner : anCorners )
+                {
+                    if ( nCorner < 0 || (uint64_t)nCorner >= nVertices )
+                    {
+                        strError = "is a PLY file with a face naming a vertex it doesn't have";
+                        return FALSE;
+                    }
+                }
+                    // A polygon, fanned into triangles from its first corner.
+                for ( int nCorner = 2; nCorner < nCount; nCorner++ )
+                {
+                    oModel.anFaces.push_back( anCorners[ 0 ] );
+                    oModel.anFaces.push_back( anCorners[ (size_t)nCorner - 1 ] );
+                    oModel.anFaces.push_back( anCorners[ (size_t)nCorner ] );
+                }
+            }
+            if ( bVertex )
+            {
+                oModel.aoVertices.push_back( CVector( adValues[ (size_t)anAt[ 0 ] ], adValues[ (size_t)anAt[ 1 ] ], adValues[ (size_t)anAt[ 2 ] ] ) );
+                if ( bNormals )
+                {
+                    CVector oNormal( adValues[ (size_t)anAt[ 3 ] ], adValues[ (size_t)anAt[ 4 ] ], adValues[ (size_t)anAt[ 5 ] ] );
+
+                    oModel.aoNormals.push_back( oNormal );
+                }
+                if ( bUVs )
+                {
+                    oModel.anUVs.push_back( adValues[ (size_t)anAt[ 6 ] ] );
+                    oModel.anUVs.push_back( adValues[ (size_t)anAt[ 7 ] ] );
+                }
+            }
+        }
+    }
+    if ( oModel.anFaces.empty() )
+    {
+        strError = "has no faces";
+        return FALSE;
+    }
+    return TRUE;
+}
+
+}
+
+namespace ModelFile
+{
+
 BOOL Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError )
 {
     std::string strLower = Lower( strName );
@@ -543,6 +900,8 @@ BOOL Read( const std::string &strData, const std::string &strName, SModel &oMode
         return ReadStl( strData, oModel, strError );
     if ( EndsWith( strLower, ".obj" ) )
         return ReadObj( strData, oModel, strError );
+    if ( EndsWith( strLower, ".ply" ) || strData.compare( 0, 4, "ply\n" ) == 0 || strData.compare( 0, 5, "ply\r\n" ) == 0 )
+        return ReadPly( strData, oModel, strError );
 
         // Otherwise by the contents: a binary STL's size, an ASCII STL's
         // "solid", or else OBJ.

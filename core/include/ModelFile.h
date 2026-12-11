@@ -134,7 +134,7 @@ namespace ModelFile
     };
 
         /// Reads a model from a file's contents. strName (the file's name)
-        /// picks the format by its extension, ".stl" or ".obj"; any other
+        /// picks the format by its extension, ".stl", ".obj" or ".ply"; any other
         /// name is told apart by the contents. FALSE, with a reason in
         /// strError, if the file can't be read as a model.
     BOOL        Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError );
@@ -159,6 +159,12 @@ namespace ModelFile
         /// A URI with its %XX escapes decoded, as a file name.
     std::string UnescapeUri( const std::string &strUri );
     BOOL        ReadObj( const std::string &strData, SModel &oModel, std::string &strError );
+        /// Reads a Stanford PLY file (ASCII, or binary in either byte order):
+        /// its vertices' x, y and z (and nx, ny, nz, and u and v or s and t,
+        /// when it has them), and its
+        /// faces' vertex lists, each fanned into triangles. Other elements and
+        /// properties are skipped.
+    BOOL        ReadPly( const std::string &strData, SModel &oModel, std::string &strError );
         /// Whether a file is a Blender .blend file: by its "BLENDER" header,
         /// or (compressed) a .blend name.
     BOOL        IsBlend( const std::string &strData, const std::string &strName );

@@ -10,6 +10,70 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.1] - 2026-12-11
+
+The classic test models and the Cornell box. Ray reads Stanford PLY files, so the Stanford scans
+load as they were published; the freely licensed classics (Spot the cow, Suzanne, the Utah teapot)
+are in the repository and tested, and the Stanford bunny, dragon, Happy Buddha and armadillo are
+fetched by a script and shaded as the objects that were scanned. The Cornell box is built from
+Cornell's measured data: the standard box with its blocks, the mirror and glass spheres, the
+caustic test, and the Naujok box, closed by a blue wall behind the camera. Glowing objects now
+send caustic photons, so the box's own ceiling panel throws the glass sphere's caustic. Of the
+reference renders only the torture test changes (Spot stands on its glass cube), and new ones are
+added. At 160×120 the torture test casts 0.30% fewer rays than 0.33 (the cow hides some of the
+glass cube's refraction). The full-size torture test took 20,548 CPU-seconds (45 minutes 22 seconds
+on 16 tasks, with the machine shared with a 4K render), against 21,106 for 0.33.
+
+Tranquility Base's 4K showcase image (`docs/images/showcase/tranquility.jpg`, added to the brag
+gallery) is rendered with 0.33's fix, its props on the terrain: 127,992 CPU-seconds (3 hours 43
+minutes on 16 tasks, the machine shared).
+
+![The Cornell box, its spheres, its caustic and the Naujok box](docs/images/changelog/cornell-boxes.png)
+
+The four box scenes at 384×384. Look under the glass sphere for the caustic the ceiling panel
+throws, and at the Naujok box's ceiling and floor, cooled by the blue wall behind the camera.
+
+![The full-size torture test at 0.33 and 0.33.1](docs/images/changelog/torture-spot-full.png)
+
+A part of the full-size image at full size: Spot the cow on the green glass cube, read from her PLY
+file in her own texture.
+
+![The torture test's reference render at 0.33 and 0.33.1](docs/images/changelog/torture-spot.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the cow on the cube.
+
+### Added
+
+- The Cornell box scenes, written by `tools/make_cornell_scenes.py` from Cornell's measured data:
+  `cornell_box.ray` (the standard box and its two blocks), `cornell_spheres.ray` (a mirror and a
+  glass sphere), `cornell_caustic.ray` (the glass sphere's caustic) and `naujok_box.ray` (the box
+  closed by a blue wall behind the camera, seen only in the light it throws and in the spheres),
+  each lit only by its glowing ceiling panel, with render tests at 64×64 and networked tests of
+  the caustic scene.
+- Stanford PLY model files: a mesh's `file` can be a `.ply` (ASCII, or binary in either byte
+  order), its vertices' positions, normals and texture coordinates and its faces' corner lists
+  (fanned into triangles) read, other elements and properties skipped; told by its `.ply` name or
+  its `ply` first line.
+- The classic test models: `classic_test.ray` (tested at 160×90) holds the freely licensed ones,
+  kept in `scenes/models/`: Spot the cow (Keenan Crane, public domain; as a PLY with her texture
+  coordinates) in her own texture, Blender's Suzanne and the Utah teapot (Newell's patches) in the
+  Melitta pot's white glazed porcelain. `classic_scans.ray` holds the Stanford scans (the bunny,
+  the dragon, the Happy Buddha and the armadillo), which `tools/fetch_classic_models.sh` downloads
+  into `models/classic/` (not in git: they are free for non-commercial use, with credit to the
+  Stanford Computer Graphics Laboratory), each shaded as the scanned object was: the bunny red
+  terracotta, the Buddha polished rosewood, the armadillo an action figure's tan plastic; the
+  dragon figurine's material isn't recorded, so it is carved jade (`subsurface`).
+  `tools/make_classic_scenes.py` writes both. Lucy (325 MB) is fetched only with `--lucy`.
+- The torture test: Spot the cow stands on the green glass cube, read from her PLY file in her
+  texture. Its reference render, preview and full-size image are regenerated.
+
+### Changed
+
+- Caustics: a glowing object that lights the scene (a `glow` material with `samples`) now sends
+  caustic photons too, from points of its surface toward each mirror, metal and glass object, so a
+  glowing panel throws a glass ball's caustic as a lamp does. Scenes with no such object make the
+  same photon map as before; the torture test's render is unchanged.
+
 ## [2026-alpha-0.33] - 2026-12-11
 
 Caustics and subsurface scattering. Caustics now come from a photon map: before the trace each

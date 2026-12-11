@@ -311,6 +311,42 @@ add_test(NAME render_subsurface
 set_tests_properties(render_subsurface PROPERTIES TIMEOUT 300)
 add_test(NAME roundtrip_subsurface_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/subsurface_test.ray ${RENDER_DIR})
 
+# The Cornell box (Cornell's measured box, its two blocks, lit by its glowing
+# ceiling panel with two bounces of indirect light), with a mirror and a glass
+# sphere, the glass sphere's caustic from the panel's photons, and the Naujok box
+# (closed by a blue wall behind the camera), small and one ray a pixel: they
+# bounce light a lot.
+# The freely licensed classic test models: Spot the cow in her texture,
+# Blender's Suzanne and the Utah teapot (the Stanford scans aren't in the
+# repository; tools/fetch_classic_models.sh gets them for classic_scans.ray).
+add_test(NAME render_classic
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/classic_test.ray
+                 -DOUTPUT=${RENDER_DIR}/classic_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/classic_test.raw
+                 -DSIZE=160x90
+                 -DAA=stratified:grid=2
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_classic PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_classic_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/classic_test.ray ${RENDER_DIR})
+
+foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box)
+    add_test(NAME render_${box}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${box}.ray
+                     -DOUTPUT=${RENDER_DIR}/${box}.raw
+                     -DREFERENCE=${REFERENCE_DIR}/${box}.raw
+                     -DSIZE=64x64
+                     -DAA=stratified:grid=1
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+    set_tests_properties(render_${box} PROPERTIES TIMEOUT 300)
+    add_test(NAME roundtrip_${box} COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${box}.ray ${RENDER_DIR})
+endforeach()
+
 # Glowing objects: a neon ring and bolt, glowing letters and a lamp's glowing
 # ball light a wet street at night, in mist that scatters their light (halos),
 # with bloom. Rendered small.
@@ -776,6 +812,8 @@ endforeach()
 foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
+ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)
+ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1 ENGINE_THREADS 3)
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from

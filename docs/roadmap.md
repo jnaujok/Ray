@@ -408,6 +408,12 @@ normalized diffusion, found with probe rays through the object.*
 
 ## 2026-alpha-0.33.1: the classic test models and the Cornell box
 
+*Done in 2026-alpha-0.33.1 (see `CHANGELOG.md`). Ray reads PLY; `classic_test.ray` holds Spot,
+Suzanne and the Utah teapot and `classic_scans.ray` the Stanford bunny, dragon, Happy Buddha and
+armadillo (fetched by `tools/fetch_classic_models.sh`, Lucy with `--lucy`); `tools/make_cornell_scenes.py`
+writes the Cornell box, its spheres, its caustic and the Naujok box. Left out for their licenses:
+the Neues Museum's Nefertiti scan (CC BY-NC-SA) and Autodesk's Revit sample house.*
+
 1. **The famous sample models** (added 2026-12-08, from
    [e-verse's list](https://e-verse.com/learn/famous-3d-sample-models/)): the Stanford bunny,
    dragon, Happy Buddha, armadillo and Lucy, the Utah teapot, Blender's Suzanne, the cow, the
