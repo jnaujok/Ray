@@ -812,8 +812,8 @@ endforeach()
 foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
-ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray)
-ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray ENGINE_THREADS 3)
+ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)
+ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1 ENGINE_THREADS 3)
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from
