@@ -311,10 +311,14 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   scenes keep the name and the changes.
 
   <img src="docs/images/tests/materials_test.png" alt="Thirty spheres, one of each material preset: marbles, granites, stones, woods, gems and brushed metals" width="320">
-- **Model files and printed plastic:** a mesh can load an STL, OBJ, glTF 2.0 (`.gltf` or
+- **Model files and printed plastic:** a mesh can load an STL, OBJ, Stanford PLY, glTF 2.0 (`.gltf` or
   `.glb`, Draco-compressed or not) or Blender `.blend` `file` and place it with a
   `scale` (or `fitSize`), `rotation`, `align` and `translation`; the file goes into the saved scene
-  and, inside the scene, to networked engines. Colored STL files (the VisCAM/SolidView and
+  and, inside the scene, to networked engines. The classic test models (2026-alpha-0.33.1): Spot
+  the cow, Suzanne and the Utah teapot in `classic_test.ray`, and the Stanford bunny, dragon, Happy
+  Buddha and armadillo in `classic_scans.ray`, fetched by `tools/fetch_classic_models.sh` (their
+  license keeps them out of git); the Cornell box, with its blocks, spheres and caustic, and the
+  Naujok box are written by `tools/make_cornell_scenes.py`. Colored STL files (the VisCAM/SolidView and
   Materialise Magics conventions) give each face its color through the `faceColors` texture. The
   `layers` texture draws the rounded 0.1 mm layer lines of a 3D print, as a color and as a bump map;
   a model's textures are looked up in its file's own coordinates (millimeters for a printable
@@ -573,7 +577,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   core even for a scene of gigabytes.
 - **Local rendering:** the same master can trace with one thread per CPU instead, pulling tiles the
   same way; the threads share one copy of the scene.
-- **Models:** meshes load STL and OBJ files directly; [`tools/obj_to_ray.py`](tools/obj_to_ray.py)
+- **Models:** meshes load STL, OBJ and PLY files directly; [`tools/obj_to_ray.py`](tools/obj_to_ray.py)
   can still turn an OBJ model into an inline mesh. The sample scenes include the Utah teapot and
   3DBenchy.
 
@@ -1046,7 +1050,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/clouds_test.png" alt="render_clouds (160x90)" width="160"><br><code>render_clouds (160x90)</code></td><td align="center"><img src="docs/images/tests/smoke_test.png" alt="render_smoke (160x120)" width="160"><br><code>render_smoke (160x120)</code></td><td align="center"><img src="docs/images/tests/showcase_tranquility.png" alt="render_showcase_tranquility (128x72)" width="256"><br><code>render_showcase_tranquility (128x72)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/caustics_test.png" alt="render_caustics (160x120)" width="160"><br><code>render_caustics (160x120)</code></td><td align="center"><img src="docs/images/tests/subsurface_test.png" alt="render_subsurface (160x120)" width="160"><br><code>render_subsurface (160x120)</code></td><td></td></tr>
 <tr><td align="center"><img src="docs/images/tests/cornell_box.png" alt="render_cornell_box (64x64)" width="128"><br><code>render_cornell_box (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_spheres.png" alt="render_cornell_spheres (64x64)" width="128"><br><code>render_cornell_spheres (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_caustic.png" alt="render_cornell_caustic (64x64)" width="128"><br><code>render_cornell_caustic (64x64)</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/naujok_box.png" alt="render_naujok_box (64x64)" width="128"><br><code>render_naujok_box (64x64)</code></td><td></td><td></td></tr>
+<tr><td align="center"><img src="docs/images/tests/naujok_box.png" alt="render_naujok_box (64x64)" width="128"><br><code>render_naujok_box (64x64)</code></td><td align="center"><img src="docs/images/tests/classic_test.png" alt="render_classic (160x90)" width="160"><br><code>render_classic (160x90)</code></td><td></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,

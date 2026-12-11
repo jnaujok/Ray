@@ -3559,6 +3559,70 @@
                     "metal": "copper"
                 }
             ]
+        },
+        {
+            "type": "mesh",
+            "file": "models/spot.ply",
+            "rotation": [
+                0.0,
+                -145.0,
+                0.0
+            ],
+            "align": "bottom",
+            "translation": [
+                0.6,
+                1.2,
+                -5.3
+            ],
+            "smooth": true,
+            "doubleSided": false,
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "diffuse",
+                    "influence": 0.9,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "texture": {
+                        "type": "image",
+                        "file": "textures/spot_texture.png",
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
+                        "repeat": true,
+                        "srgb": true
+                    }
+                },
+                {
+                    "type": "specular",
+                    "influence": 0.25,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "power": 0.25,
+                    "indexOfRefraction": 1.5,
+                    "materialHighlight": false
+                }
+            ],
+            "scale": [
+                0.756734,
+                0.756734,
+                -0.756734
+            ]
         }
     ],
     "lights": [

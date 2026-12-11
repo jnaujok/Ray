@@ -316,6 +316,22 @@ add_test(NAME roundtrip_subsurface_test COMMAND format_test ${PROJECT_SOURCE_DIR
 # sphere, the glass sphere's caustic from the panel's photons, and the Naujok box
 # (closed by a blue wall behind the camera), small and one ray a pixel: they
 # bounce light a lot.
+# The freely licensed classic test models: Spot the cow in her texture,
+# Blender's Suzanne and the Utah teapot (the Stanford scans aren't in the
+# repository; tools/fetch_classic_models.sh gets them for classic_scans.ray).
+add_test(NAME render_classic
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/classic_test.ray
+                 -DOUTPUT=${RENDER_DIR}/classic_test.raw
+                 -DREFERENCE=${REFERENCE_DIR}/classic_test.raw
+                 -DSIZE=160x90
+                 -DAA=stratified:grid=2
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_classic PROPERTIES TIMEOUT 300)
+add_test(NAME roundtrip_classic_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/classic_test.ray ${RENDER_DIR})
+
 foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box)
     add_test(NAME render_${box}
              COMMAND ${CMAKE_COMMAND}

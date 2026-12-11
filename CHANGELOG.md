@@ -18,6 +18,22 @@ Every change that alters rendered output shows its before and after images here.
   closed by a blue wall behind the camera, seen only in the light it throws and in the spheres),
   each lit only by its glowing ceiling panel, with render tests at 64×64 and networked tests of
   the caustic scene.
+- Stanford PLY model files: a mesh's `file` can be a `.ply` (ASCII, or binary in either byte
+  order), its vertices' positions, normals and texture coordinates and its faces' corner lists
+  (fanned into triangles) read, other elements and properties skipped; told by its `.ply` name or
+  its `ply` first line.
+- The classic test models: `classic_test.ray` (tested at 160×90) holds the freely licensed ones,
+  kept in `scenes/models/`: Spot the cow (Keenan Crane, public domain; as a PLY with her texture
+  coordinates) in her own texture, Blender's Suzanne and the Utah teapot (Newell's patches) in the
+  Melitta pot's white glazed porcelain. `classic_scans.ray` holds the Stanford scans (the bunny,
+  the dragon, the Happy Buddha and the armadillo), which `tools/fetch_classic_models.sh` downloads
+  into `models/classic/` (not in git: they are free for non-commercial use, with credit to the
+  Stanford Computer Graphics Laboratory), each shaded as the scanned object was: the bunny red
+  terracotta, the Buddha polished rosewood, the armadillo an action figure's tan plastic; the
+  dragon figurine's material isn't recorded, so it is carved jade (`subsurface`).
+  `tools/make_classic_scenes.py` writes both. Lucy (325 MB) is fetched only with `--lucy`.
+- The torture test: Spot the cow stands on the green glass cube, read from her PLY file in her
+  texture. Its reference render, preview and full-size image are regenerated.
 
 ### Changed
 

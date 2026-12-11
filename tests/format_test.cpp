@@ -4658,6 +4658,55 @@ static void ModelChecks( void )
                strError.find( "no triangles" ) != std::string::npos, "an STL with no triangles is refused" );
     }
     {
+            // PLY: a quad (fanned into two triangles) as text, and the same
+            // as big-endian binary with a property to skip on each vertex.
+        ModelFile::SModel oModel;
+        std::string       strAscii = "ply\nformat ascii 1.0\ncomment a square\nelement vertex 4\nproperty float x\n"
+                                     "property float y\nproperty float z\nproperty float confidence\nelement face 1\n"
+                                     "property list uchar int vertex_indices\nend_header\n"
+                                     "0 0 0 1\n1 0 0 1\n1 1 0 1\n0 1 0 1\n4 0 1 2 3\n";
+
+        Check( ModelFile::Read( strAscii, "square.ply", oModel, strError ) == TRUE && oModel.anFaces.size() == 6 &&
+               oModel.aoVertices.size() == 4 && oModel.anFaces[ 3 ] == 0 && oModel.anFaces[ 5 ] == 3,
+               "an ASCII PLY reads, its quad fanned into two triangles" );
+
+        std::string strBinary = "ply\nformat binary_big_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\n"
+                                "property float z\nproperty uchar intensity\nelement face 1\nproperty list uchar int vertex_indices\n"
+                                "end_header\n";
+        auto Float = [&]( float fValue )
+        {
+            uint32_t nBits;
+
+            memcpy( &nBits, &fValue, sizeof( nBits ) );
+            for ( int i = 3; i >= 0; i-- )
+                strBinary += (char)( ( nBits >> ( 8 * i ) ) & 0xFF );
+        };
+        float afCorners[ 9 ] = { 0, 0, 0,  2, 0, 0,  0, 3, 0 };
+
+        for ( int nVertex = 0; nVertex < 3; nVertex++ )
+        {
+            Float( afCorners[ 3 * nVertex ] );
+            Float( afCorners[ 3 * nVertex + 1 ] );
+            Float( afCorners[ 3 * nVertex + 2 ] );
+            strBinary += (char)200;
+        }
+        strBinary += (char)3;
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            strBinary += std::string( 3, '\0' );
+            strBinary += (char)nCorner;
+        }
+        Check( ModelFile::Read( strBinary, "triangle.model", oModel, strError ) == TRUE && oModel.anFaces.size() == 3 &&
+               oModel.aoVertices.size() == 3 && oModel.aoVertices[ 2 ].GetY() == 3.0 && oModel.aoVertices[ 1 ].GetX() == 2.0,
+               "a big-endian binary PLY reads, by its contents whatever its name" );
+        Check( ModelFile::Read( strBinary.substr( 0, strBinary.size() - 2 ), "triangle.ply", oModel, strError ) == FALSE &&
+               strError.find( "ends inside" ) != std::string::npos, "a PLY cut short is refused" );
+        Check( ModelFile::Read( "ply\nformat ascii 1.0\nelement vertex 1\nproperty float x\nproperty float y\nproperty float z\n"
+                                "element face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n3 0 1 2\n",
+                                "bad.ply", oModel, strError ) == FALSE && strError.find( "doesn't have" ) != std::string::npos,
+               "a PLY face naming a vertex it doesn't have is refused" );
+    }
+    {
             // VisCAM and SolidView: bit 15 set, red in the high bits.
         ModelFile::SModel oModel;
         std::string       strStl = MakeStl( "colored", afSquare, { 0x8000u | ( 31u << 10 ) | ( 16u << 5 ), 0 } );

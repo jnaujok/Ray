@@ -71,6 +71,8 @@ when the binary format was dropped; they are in the repository's history.
 | `cornell_spheres.ray` | | The Cornell box with a mirror sphere and a glass sphere in place of the blocks, and the glass sphere's caustic from the panel's photons (`settings.caustics`) |
 | `cornell_caustic.ray` | | The caustic test: the glass sphere alone, focusing the ceiling panel's light into a bright spot on the floor |
 | `naujok_box.ray` | | The Naujok box: the Cornell box with the mirror and glass spheres, its floor, ceiling and side walls run back past the camera to a blue fourth wall that never shows directly, only in the light it throws back into the box and in the spheres |
+| `classic_test.ray` | | The freely licensed classic test models (2026-alpha-0.33.1, written by `tools/make_classic_scenes.py`) in a gray studio under a softbox: Spot the cow (`models/spot.ply`, Keenan Crane, public domain) in her texture (`textures/spot_texture.png`), Blender's Suzanne (`models/suzanne.obj`, subdivided twice) and the Utah teapot (`models/teapot.bpt`) in white glazed porcelain; 320×180, tested at 160×90 |
+| `classic_scans.ray` | | The Stanford scans, from `models/classic/` (run `tools/fetch_classic_models.sh` first; not in git, and not tested): the bunny in red terracotta, the dragon in carved jade (`subsurface`; the figurine's own material isn't recorded), the Happy Buddha in polished rosewood and the armadillo in an action figure's tan plastic, each mirrored in z into the scene's left hand; 640×360 |
 | `soft_test.ray` | | Rough materials and area lights: three glass panes before a striped poster, clear, lightly frosted (roughness 0.08) and heavily frosted (0.3), a mirror ball and a brushed gold one (0.12), a post and a red ball casting soft shadows from a rectangle light overhead and a sphere light to the right, with a 6×6 stratified sampler |
 | `csg_test.ray` | | Constructive solid geometry: a glass lens blank (two balls' intersection), a bowl (a ball with a smaller one and a turned box taken out, blue outside, white inside and clay at the cut rim, by `childMaterials`), a die (a rounded cube, itself the intersection of a cube and a ball, with six pips drilled in and painted black) and a hammered gold capsule (a cylinder and two balls, with a bump map), with a 3×3 stratified sampler |
 | `models_test.ray` | | Model files: a puzzle cube from a VisCAM-colored STL, a gem from a Magics-colored STL (four faces with their own colors, four with the model's), both shown by the `faceColors` texture, and a ring from an OBJ file of quads with texture coordinates and normals, wearing an image texture, each placed by `fitSize` or `scale`, `rotation`, `align` and `translation`, with a 2×2 stratified sampler |
@@ -658,7 +660,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `cone` | `base` and `top` (required): the centers of its ends; `baseRadius` (required); `topRadius` (default `0`, a point; more makes a truncated cone); `capped` (default `true`) |
 | `box` | `center` (required); `size` (required): one number for a cube, or `[x, y, z]`, each more than 0; `rotation` (default `[0, 0, 0]`): degrees about x, then y, then z |
 | `triangle` | `corners` (required): three points; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each corner; `uvs`: a `[u, v]` for each corner |
-| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL or OBJ file) and its placement: see *Model files* below |
+| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
 | `csg` | `operation` (required): `"union"`, `"intersection"` or `"difference"`; `objects` (required): two or more closed shapes; `childMaterials` (default `false`) |
 | `torus` | `center` (required); `majorRadius` (required): from the center to the middle of the tube; `minorRadius` (required): the tube's radius; `rotation` |
 | `disc` | `center` (required); `radius` (required); `innerRadius` (default `0`, less than `radius`): a hole in the middle; `rotation` |
@@ -967,6 +969,13 @@ scene each networked engine gets) the same way:
   SolidView (no `COLOR=`; a face whose attribute has bit 15 set has a color, blue in bits 0–4, green
   5–9, red 10–14). The colors show through the `faceColors` texture (below), on whichever materials
   should show them.
+- **PLY** (added in 2026-alpha-0.33.1), Stanford's polygon format: ASCII, or binary in either byte
+  order (`format`), told by a `.ply` name or its `ply` first line. The `vertex` element's `x`, `y`
+  and `z` (required), `nx`, `ny` and `nz` (kept, and the mesh smooth, when given) and `u` and `v`
+  (or `s` and `t`, `texture_u` and `texture_v`) become the mesh's points, normals and surface
+  coordinates; the `face` element's `vertex_indices` (or `vertex_index`) lists, of any length, are
+  fanned into triangles. Every other element and property (a scan's `confidence`, `intensity`,
+  colors) is read past and left out.
 - **OBJ**: `v`, `vt`, `vn` and `f` lines. A face can have any number of corners (it is split into
   a fan of triangles), each `v`, `v/vt`, `v//vn` or `v/vt/vn`, counted from 1 or, negative, back
   from the last one read. Texture coordinates are kept only if every corner has them, normals
