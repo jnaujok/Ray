@@ -70,13 +70,18 @@ torture test and a menu that loads one version's releases, opening on the newest
 
 Four scenes built round public-domain (CC0) models from the Khronos Group's
 [glTF Sample Assets](https://github.com/KhronosGroup/glTF-Sample-Assets), each arriving in its own
-glTF materials (`modelMaterials`), rendered at 3840×2160 (click for the full image). The scenes are
-`scenes/showcase_*.ray`, written by `tools/make_model_showcases.py`; the models and their credits
-are in [`scenes/models/README.md`](scenes/models/README.md).
+glTF materials (`modelMaterials`), and Tranquility Base (2026-alpha-0.32): the LM-5 Eagle on the
+Lunar Reconnaissance Orbiter's terrain of the Apollo 11 site, with the flag, an astronaut and the
+experiments, under the 15° sun of the first moonwalk, on Ektachrome. All are rendered at 3840×2160
+(click for the full image). The scenes are `scenes/showcase_*.ray`, written by
+`tools/make_model_showcases.py` and (Tranquility Base) `tools/make_eagle_scenes.py`; the models
+and their credits are in [`scenes/models/README.md`](scenes/models/README.md), the terrain's in
+[`scenes/terrain/README.md`](scenes/terrain/README.md).
 
 <table>
 <tr><td align="center"><a href="docs/images/showcase/lantern.jpg"><img src="docs/images/showcase/lantern.jpg" alt="Microsoft's Lantern at night by a brick wall, its glass glowing in a black haze, a pink and cyan neon sign mirrored in the puddles on wet cobbles" width="420"></a><br><b>Lantern</b> (<code>showcase_lantern.ray</code>)</td><td align="center"><a href="docs/images/showcase/toycar.jpg"><img src="docs/images/showcase/toycar.jpg" alt="The Toy Car on its red cloth in a gray studio, its clear-coated green paint mirroring the softbox, shot through the double Gauss at f/2.8 so the back of the car falls out of focus" width="420"></a><br><b>Toy Car</b> (<code>showcase_toycar.ray</code>)</td></tr>
 <tr><td align="center"><a href="docs/images/showcase/chair.jpg"><img src="docs/images/showcase/chair.jpg" alt="Wayfair's orange velvet chair in a low sunbeam from a window, its sheen bright toward its edges, with Microsoft's BoomBox glowing blue on the oak floor" width="420"></a><br><b>Sheen Chair</b> (<code>showcase_chair.ray</code>)</td><td align="center"><a href="docs/images/showcase/helmet.jpg"><img src="docs/images/showcase/helmet.jpg" alt="The SciFi Helmet on a black marble plinth, its normal-mapped metal lit by a softbox and two neon rings, cyan and magenta, behind it" width="420"></a><br><b>SciFi Helmet</b> (<code>showcase_helmet.ray</code>)</td></tr>
+<tr><td align="center" colspan="2"><a href="docs/images/showcase/tranquility.jpg"><img src="docs/images/showcase/tranquility.jpg" alt="The lunar module Eagle on the gray, cratered ground of Tranquility Base in low sunlight under a black sky, the flag and a saluting astronaut to its left, the seismometer and laser reflector in the foreground, long shadows to the west" width="848"></a><br><b>Tranquility Base</b> (<code>showcase_tranquility.ray</code>)</td></tr>
 </table>
 
 Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 --png lantern.png`
@@ -213,6 +218,12 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   and glowing things, beams through the mist, shadows that cut through it.
 
   <img src="docs/images/tests/haze_test.png" alt="An avenue of colored columns and balls fading into ground mist under a blue sky" width="320">
+- **Smoke and clouds:** a haze's density can be a texture, marched through a box or ellipsoid with
+  soft edges, and a scene's `volumes` hold any number of them beside its haze: a bank of cumulus
+  that the sun lights and that shades the ground below, a column of smoke caught in spot lights.
+
+  <img src="docs/images/tests/clouds_test.png" alt="Cumulus clouds over a green meadow with a red ball and a pale box, their shadows on the grass" width="320">
+  <img src="docs/images/tests/smoke_test.png" alt="A column of smoke rising from a dark dish in a dark room, lit warm from the left and blue from the right" width="240">
 - **Glowing objects:** any object can wear a `glow` material and give off light of its own, a lit
   panel or a glowing letter, whatever lights the scene. With `samples` it becomes a light: shadow
   rays are aimed at the shape itself (a ball's cone, a tube's length, a mesh's faces), so a glowing
@@ -768,7 +779,7 @@ gold tube, soft shadows from a sphere light, a rectangle light, a spot light wit
 that projects dappled caustics onto the teapot, and a low sun under drifting cloud shadows (its intensity a noise texture), and an
 HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, a
 light haze that thins with height, a cyan neon wave over the mirror frame and a glowing
-lantern on the checkered pillar that light the scene (the wave washes the frame behind it), filtered textures, so the floor's checks fade evenly toward the horizon, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
+lantern on the checkered pillar, smoke rising from it, that light the scene (the wave washes the frame behind it), filtered textures, so the floor's checks fade evenly toward the horizon, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
 dispersion) and clamped at 1.5. With the scene's own 5×5 stratified sampler (25 rays a pixel), its
 full 1024×768 takes about eight and a half minutes on an idle 16-core machine with a Release build:
 
@@ -1019,6 +1030,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/tube_test.png" alt="render_tube" width="240"><br><code>render_tube</code></td><td align="center"><img src="docs/images/tests/sensor_test.png" alt="render_sensor" width="240"><br><code>render_sensor</code></td><td align="center"><img src="docs/images/tests/polarizer_test.png" alt="render_polarizer" width="240"><br><code>render_polarizer</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/cloth_test.png" alt="render_cloth" width="240"><br><code>render_cloth</code></td><td align="center"><img src="docs/images/tests/polaroid_test.png" alt="render_polaroid" width="132"><br><code>render_polaroid</code></td><td align="center"><img src="docs/images/tests/animation_test.png" alt="render_animation (frame 6)" width="160"><br><code>render_animation (frame 6)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/clouds_test.png" alt="render_clouds (160x90)" width="160"><br><code>render_clouds (160x90)</code></td><td align="center"><img src="docs/images/tests/smoke_test.png" alt="render_smoke (160x120)" width="160"><br><code>render_smoke (160x120)</code></td><td align="center"><img src="docs/images/tests/showcase_tranquility.png" alt="render_showcase_tranquility (128x72)" width="256"><br><code>render_showcase_tranquility (128x72)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1162,9 +1174,10 @@ rather than for each thread, and 0.29.11.2 those records in a singly linked stac
 thread's fixed-size block heap, so a ray carries only a head pointer, and 0.29.12 a parallel scene build (meshes
 read and their trees built on every core, so the Maroon Bells loads twice as fast), and 0.29.13 a release gallery
 page for each version, and 0.30 animation (a keyframed camera and objects, a run of frames rendered
-by engines that read the scene once) and each engine's speed in the master, and 0.31 dragging objects in
-the editor's view and adding csgs, meshes and text from its menus. Next,
-0.32 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
+by engines that read the scene once) and each engine's speed in the master, 0.31 dragging objects in
+the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
+haze's density as a texture, and `volumes`) and a Tranquility Base showcase. Next,
+0.33 to 0.34, two items a release (with the classic test models and Cornell boxes in 0.33.1, McGuire archive scenes in 0.33.2 and an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

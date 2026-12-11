@@ -52,6 +52,50 @@
         "heightFalloff": 0.25,
         "baseHeight": 0.0
     },
+    "volumes": [
+        {
+            "color": [
+                0.3,
+                0.3,
+                0.32
+            ],
+            "density": {
+                "texture": {
+                    "type": "noise",
+                    "scale": 0.5,
+                    "stretch": [
+                        1,
+                        2.5,
+                        1
+                    ],
+                    "turbulence": 0.8,
+                    "octaves": 4,
+                    "seed": 5
+                },
+                "scale": 7.0,
+                "offset": -2.0
+            },
+            "heightFalloff": 0.35,
+            "baseHeight": 5.6,
+            "step": 0.08,
+            "boundsMin": [
+                -7.5,
+                3.8,
+                5.6
+            ],
+            "boundsMax": [
+                -5.7,
+                10.4,
+                7.4
+            ],
+            "shape": "ellipsoid",
+            "fade": 0.35,
+            "scatter": 0.8,
+            "anisotropy": 0.3,
+            "steps": 2,
+            "depth": 1
+        }
+    ],
     "camera": {
         "position": [
             0.0,

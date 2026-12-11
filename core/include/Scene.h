@@ -51,6 +51,9 @@ class CScene
         std::shared_ptr<const CEnvironment> m_pEnvironment;
             // The atmosphere the scene sits in, or NULL for clear air.
         std::shared_ptr<const CHaze>        m_pHaze;
+            // Smoke, clouds and other volumes, each a haze in a box of its
+            // own (Haze.h), on top of the atmosphere.
+        std::vector<std::shared_ptr<const CHaze>> m_apVolumes;
         std::string         m_strLoadError;
         int                 m_nOnlyObject;      // while saving one object: its number, else -1
 
@@ -153,7 +156,8 @@ class CScene
             /// oOrigin along the unit oDirection for nLength (the haze's
             /// "scatter": halos round lights and the beams of spot lights),
             /// with shadow rays for the lights it can't see.
-        CColor              ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector &oDirection, FLT nLength );
+        CColor              ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, const CVector &oOrigin, const CVector &oDirection,
+                                            FLT nLength );
             /// The numbers of the objects that may come within nDistance of
             /// oPoint (their bounding boxes do, by the tree), and every
             /// unbounded object (planes), in scene order.
@@ -230,6 +234,15 @@ class CScene
         FLT                 SkyPolarized( const RayPolarizer::SState &oPolarizer, const CVector &oDirection );
             /// The haze, or NULL if the air is clear.
         const CHaze        *GetHaze( void ) const { return m_pHaze.get(); }
+            /// The volumes (smoke, clouds) besides the haze.
+        const std::vector<std::shared_ptr<const CHaze>> &GetVolumes( void ) const { return m_apVolumes; }
+            /// Whether there is haze or any volume: whether the air isn't clear.
+        BOOL                HasAtmosphere( void ) const { return ( m_pHaze || ! m_apVolumes.empty() ) ? TRUE : FALSE; }
+            /// oColor seen from oOrigin along the unit vector oDirection,
+            /// nLength away, through the haze and the volumes between;
+            /// nJitter is where in each step a marched one is read.
+        CColor              ThroughAir( const CColor &oColor, const CVector &oOrigin, const CVector &oDirection, FLT nLength,
+                                        FLT nJitter = 0.5 ) const;
             /// How much of a light's light reaches oPoint along oToLight (the
             /// vector from the point to the light, as CLight::ToLight gives
             /// it) through the haze: 1 in clear air.

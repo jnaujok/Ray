@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.32 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.32">every version</a></span>
+    <h1>Version 0.32</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.32",
+    "date": "2026-12-11",
+    "summary": "Smoke and clouds, and Tranquility Base. A haze's density can now be a texture, so it billows and breaks into separate clouds, marched through a box or an ellipsoid with soft edges, and a scene's new volumes list holds any number of such hazes beside its atmosphere: cumulus the sun lights and that shade the ground, a smoke column in spot lights, a wisp rising from the torture test's lantern. And a large showcase of Tranquility Base: the LM-5 Eagle on the LROC terrain of the Apollo 11 site with the flag of 1969, an astronaut and the experiments, every asset public domain. The full-size torture test took 16,751 CPU seconds, against 15,551 at 0.30.",
+    "shots": [
+      {"src": "../images/showcase/tranquility.jpg", "wide": true, "title": "Tranquility Base", "cap": "showcase_tranquility.ray at 3840×2160: the Eagle on the Lunar Reconnaissance Orbiter's terrain of the Apollo 11 site under the 15° sun of the first moonwalk, the flag on its crossbar and an astronaut a step from it, the seismometer and the laser reflector in front, on Ektachrome MS at f/11 and 1/250 s."},
+      {"src": "images/a0.32-clouds.jpg", "title": "Clouds", "cap": "clouds_test.ray at 640×360: a bank of cumulus, a noise density stretched flat and cut off where it is thin, lit by the sun and dimming it, so the clouds' shadows dapple the meadow."},
+      {"src": "images/a0.32-smoke.jpg", "title": "Smoke", "cap": "smoke_test.ray at 640×480: a column of smoke, a turbulent noise density stretched upward, thinning as it rises and faded at its edges, in a warm spot light from the left and a blue one from the right."},
+      {"src": "../images/changelog/torture-smoke-full.png", "wide": true, "title": "The full-size torture test, 0.31 and 0.32", "cap": "Part of the full-size image at full size: smoke rises from the glowing lantern on the checkered column, lit orange near its base and thinning as it climbs. 16,751 CPU seconds."},
+      {"src": "../images/changelog/torture-smoke.png", "wide": true, "title": "The torture test's reference render", "cap": "The reference render (160×120, 25 rays a pixel) at 0.31 and 0.32, three times its size."}
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -10,6 +10,68 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.32] - 2026-12-11
+
+Smoke and clouds, and Tranquility Base. A haze's density can now be a texture, so it billows and
+breaks up, marched through a box or an ellipsoid with soft edges; and a scene's new `volumes` list
+holds any number of such hazes beside its atmosphere: a bank of cumulus the sun lights and that
+shades the ground, a column of smoke caught in spot lights, a wisp rising from a lantern. And a
+large showcase of Tranquility Base: the LM-5 Eagle on the Lunar Reconnaissance Orbiter's terrain of
+the Apollo 11 site, with the flag, an astronaut and the experiments. Scenes without volumes or a
+textured haze render byte for byte as before; of the reference renders only the torture test's
+changes (smoke rises from its glowing lantern), and clouds, smoke and Tranquility Base tests are
+added.
+The full-size torture test took 16,751 CPU-seconds (20 minutes 43 seconds on 16 tasks, with the
+machine shared with other work), against 15,551 CPU-seconds for 0.30 (0.31 left it unchanged); the
+smoke's march and its shadow rays toward the lights are most of the difference.
+
+![The full-size torture test at 0.31 and 0.32](docs/images/changelog/torture-smoke-full.png)
+
+A part of the full-size image at full size. Look above the checkered column at the left: smoke
+rises from the glowing lantern on top of it, lit orange by the lantern near its base and thinning
+as it climbs.
+
+![The torture test's reference render at 0.31 and 0.32](docs/images/changelog/torture-smoke.png)
+
+The reference render (160×120, 25 samples a pixel) at three times its size: the same wisp of smoke
+over the lantern.
+
+### Added
+
+- **Uneven haze: smoke and clouds.** A haze's `density` can be a texture (any texture, read in
+  scene space through a map's `scale` and `offset`), so it billows, drifts and breaks into separate
+  clouds; it is marched `step` units at a time (default 0.1), read at a place in each step that
+  differs from ray to ray of a pixel, like a textured glass volume. Shadow rays through it are
+  marched too, so clouds shade the ground and smoke what is behind it, and a haze that scatters
+  lights its smoke and clouds from the scene's lights.
+- **Bounds, shapes and soft edges for haze:** `boundsMin` and `boundsMax` keep a haze inside a box
+  (outside it the air is clear; a textured density must have them, so its march has an end),
+  `"shape": "ellipsoid"` fills only the ellipsoid in the box, and `fade` thins the density to
+  nothing over that many units in from the edge. A uniform haze in a box keeps its closed form over
+  the stretch of a ray inside it, and sunlight through a haze in a box is dimmed (its path ends).
+- **`volumes`:** any number of bounded hazes beside the scene's `haze`, each written as a haze is.
+  A ray is seen through each volume it crosses, the farthest first; light is dimmed by each, and
+  each that scatters adds its own light. `clouds_test.ray` (cumulus over a meadow, their shadows on
+  it) and `smoke_test.ray` (a smoke column in two spot lights) show them.
+- **The torture test** gains a wisp of smoke rising from its glowing lantern: a volume with a
+  turbulent noise density in an ellipsoid with soft edges, thinning as it climbs, scattering the
+  light of the lantern and the lamps (2 steps, camera rays only). It casts 1.74% more rays than 0.31
+  at 160×120, all of them the smoke's shadow rays toward the lights.
+- **A Tranquility Base showcase** (`showcase_tranquility.ray`, written by
+  `tools/make_eagle_scenes.py`, 1280×720): the Eagle prefab on the LROC terrain and baked
+  surroundings under the sun of AS11-40-5927, seen from 21 m south-southwest; the flag of 1969
+  (drawn by the script into `textures/flag_1969.png`: 50 stars, 13 stripes) on its crossbar, an
+  astronaut a step from it, the seismometer with its two solar panels, the laser reflector's tilted
+  array and rocks; the adaptive sampler, denoising and Ektachrome MS. Every asset it uses is public
+  domain (NASA, LROC) or the project's own. Rendered at 3840×2160 for the README's showcase.
+- `format_test` checks haze in a box (closed form, `DistanceForDepth`, dimmed sunlight), a marched
+  density against the constant, noise smoke, two volumes in front of each other, saving them, and
+  refusals (a textured density or a volume without bounds, flat bounds).
+
+### Changed
+
+- **Roadmap:** 0.32 done.
+
 ## [2026-alpha-0.31] - 2026-12-11
 
 The editor's "Not yet" list, two items shorter. In `ray-editor`'s view, dragging the selected

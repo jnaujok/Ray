@@ -383,6 +383,11 @@ it in its JSON; the Add Object menu adds a csg, a mesh and text in a font you pi
 
 ## 2026-alpha-0.32: uneven volumes and a Tranquility Base showcase
 
+*Done: both items shipped in 2026-alpha-0.32 (see `CHANGELOG.md`). A haze's density can be a
+texture, marched through a box or ellipsoid with soft edges, and a scene's `volumes` hold any number
+beside its haze (smoke, clouds); `showcase_tranquility.ray` puts the Eagle, the flag, an astronaut
+and the experiments on the LROC terrain, every asset public domain.*
+
 1. **Uneven volumes.** Smoke and clouds whose density is a texture, marched like the glass
    volumes. Today's haze is uniform or thins with height. *L, changes images (only in scenes that
    use them).*

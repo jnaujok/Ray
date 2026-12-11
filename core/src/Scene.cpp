@@ -619,7 +619,7 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
 #endif
         bRetVal = FALSE;
     }
-    if ( m_pHaze )
+    if ( HasAtmosphere() )
     {
             // What the ray saw, through the haze between: as far as the hit,
             // or RAY_FAR_AWAY for a ray that left the scene.
@@ -637,13 +637,36 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
 
                 nDistance = oPath.Magnitude();
             }
-            oPixel = m_pHaze->Through( oPixel, m_pHaze->Transmittance( oOrigin, oDirection, nDistance ) );
+
+            FLT  nJitter = 0.5;
+            BOOL bMarched = ( m_pHaze && m_pHaze->IsMarched() ) ? TRUE : FALSE;
+
+            for ( size_t nVolume = 0; nVolume < m_apVolumes.size() && ! bMarched; nVolume++ )
+                bMarched = m_apVolumes[ nVolume ]->IsMarched();
+                // A marched haze is read at a place in each step that
+                // differs from ray to ray of a pixel.
+            if ( bMarched )
+            {
+                FLT nOther;
+
+                oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + 0xFFFFFFULL, nJitter, nOther );
+                (void)nOther;
+            }
+            oPixel = ThroughAir( oPixel, oOrigin, oDirection, nDistance, nJitter );
                 // And the light of the scene's lamps the haze scatters toward
                 // the eye along the way (not for gathering rays, which want
                 // only what surfaces send back).
-            if ( m_pHaze->GetScatter() > 0.0 && ! oRay.IsGather() &&
-                 ( m_pHaze->GetScatterDepth() <= 0 || oRay.GetDepth() <= m_pHaze->GetScatterDepth() ) )
-                oPixel = oPixel + ScatteredAlong( oRay, oOrigin, oDirection, nDistance );
+            if ( ! oRay.IsGather() )
+            {
+                for ( size_t nVolume = 0; nVolume <= m_apVolumes.size(); nVolume++ )
+                {
+                    const CHaze *pHaze = ( nVolume == 0 ) ? m_pHaze.get() : m_apVolumes[ nVolume - 1 ].get();
+
+                    if ( pHaze && pHaze->GetScatter() > 0.0 &&
+                         ( pHaze->GetScatterDepth() <= 0 || oRay.GetDepth() <= pHaze->GetScatterDepth() ) )
+                        oPixel = oPixel + ScatteredAlong( oRay, pHaze, (uint64_t)nVolume, oOrigin, oDirection, nDistance );
+                }
+            }
         }
     }
     oResult = oPixel;
@@ -743,18 +766,64 @@ CColor CScene::GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit )
     return pObject->Shade( *this, oGlow, oHit );
 }
 
-CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector &oDirection, FLT nLength )
+CColor CScene::ThroughAir( const CColor &oColor, const CVector &oOrigin, const CVector &oDirection, FLT nLength, FLT nJitter ) const
+{
+    CColor oSeen( oColor );
+
+    if ( m_pHaze )
+        oSeen = m_pHaze->Through( oSeen, m_pHaze->Transmittance( oOrigin, oDirection, nLength, nJitter ) );
+    if ( m_apVolumes.empty() )
+        return oSeen;
+
+        // The volumes the ray goes through, farthest first, each over what
+        // is behind it.
+    std::vector<std::pair<FLT, size_t>> aoCrossed;
+
+    for ( size_t nVolume = 0; nVolume < m_apVolumes.size(); nVolume++ )
+    {
+        FLT nStart;
+        FLT nEnd;
+
+        if ( m_apVolumes[ nVolume ]->Clip( oOrigin, oDirection, nLength, nStart, nEnd ) )
+            aoCrossed.push_back( std::make_pair( nStart, nVolume ) );
+    }
+    std::sort( aoCrossed.begin(), aoCrossed.end(),
+               []( const std::pair<FLT, size_t> &oA, const std::pair<FLT, size_t> &oB )
+               { return oA.first > oB.first || ( oA.first == oB.first && oA.second < oB.second ); } );
+    for ( size_t nIndex = 0; nIndex < aoCrossed.size(); nIndex++ )
+    {
+        const CHaze *pVolume = m_apVolumes[ aoCrossed[ nIndex ].second ].get();
+
+        oSeen = pVolume->Through( oSeen, pVolume->Transmittance( oOrigin, oDirection, nLength, nJitter ) );
+    }
+    return oSeen;
+}
+
+CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, const CVector &oOrigin, const CVector &oDirection,
+                               FLT nLength )
 {
     CColor      oScattered( 0, 0, 0 );
-    const CHaze *pHaze = m_pHaze.get();
 
-    if ( pHaze == NULL || ! ( pHaze->GetScatter() > 0.0 ) || ! ( pHaze->GetDensity() > 0.0 ) || ! ( nLength > 0.0 ) )
+    if ( pHaze == NULL || ! ( pHaze->GetScatter() > 0.0 ) || ! pHaze->HasDensity() || ! ( nLength > 0.0 ) )
+        return oScattered;
+
+        // Haze in a box scatters only along the stretch of the ray inside
+        // it, and the air before it lets everything through.
+    FLT         nInside;
+    FLT         nOutside;
+
+    if ( ! pHaze->Clip( oOrigin, oDirection, nLength, nInside, nOutside ) )
         return oScattered;
 
     int         nSteps = pHaze->GetSteps();
     FLT         nScatter = pHaze->GetScatter();
-    CVector     oStart( oOrigin );
     CVector     oAlong( oDirection );
+    CVector     oSkip( oAlong * nInside );
+    CVector     oStart( oOrigin );
+
+    oStart = oStart + oSkip;
+
+    nLength = nOutside - nInside;
     int         nLights = m_oLights.GetSize();
     const std::vector<int> &anGlowing = GetGlowing();
     int         nSources = nLights + (int)anGlowing.size();
@@ -773,8 +842,8 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CVector &oOrigin, const CVector
             // One point of the unit square picks where along the ray each
             // step falls, another the point of an area light (or the
             // direction toward a glowing object) it is lit from.
-        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + (uint64_t)nSource, nFirstU, nFirstV );
-        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + ( (uint64_t)nSource << 24 ) + 0x10000ULL, nFirstA, nFirstB );
+        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + (uint64_t)nSource + ( nWhich << 48 ), nFirstU, nFirstV );
+        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAZE + ( (uint64_t)nSource << 24 ) + 0x10000ULL + ( nWhich << 48 ), nFirstA, nFirstB );
 
         if ( pLight )
         {
@@ -1007,21 +1076,30 @@ CColor CScene::Escaped( CVector &oDirection )
 
 FLT CScene::LightThrough( const CVector &oPoint, const CVector &oToLight )
 {
-    if ( ! m_pHaze )
+    if ( ! HasAtmosphere() )
         return 1.0;
 
     CVector oPath( oToLight );
     FLT     nDistance = oPath.Magnitude();
+    FLT     nThrough = 1.0;
 
     if ( ! ( nDistance > 0.0 ) )
         return 1.0;
-        // A directional light's vector is RAY_FAR_AWAY long: sunlight. In
-        // haze that is the same everywhere its path never ends, so it isn't
-        // dimmed (see Haze.h).
-    if ( nDistance >= RAY_FAR_AWAY * 0.5 && m_pHaze->GetHeightFalloff() <= 0.0 )
-        return 1.0;
     oPath = oPath * ( 1.0 / nDistance );
-    return m_pHaze->Transmittance( oPoint, oPath, nDistance );
+    for ( size_t nVolume = 0; nVolume <= m_apVolumes.size(); nVolume++ )
+    {
+        const CHaze *pHaze = ( nVolume == 0 ) ? m_pHaze.get() : m_apVolumes[ nVolume - 1 ].get();
+
+        if ( pHaze == NULL )
+            continue;
+            // A directional light's vector is RAY_FAR_AWAY long: sunlight. In
+            // haze that is the same everywhere its path never ends, so it isn't
+            // dimmed (see Haze.h).
+        if ( nDistance >= RAY_FAR_AWAY * 0.5 && pHaze->GetHeightFalloff() <= 0.0 && ! pHaze->IsBounded() )
+            continue;
+        nThrough *= pHaze->Transmittance( oPoint, oPath, nDistance );
+    }
+    return nThrough;
 }
 
 CLight  *CScene::GetLight( int nIndex )
@@ -1289,6 +1367,13 @@ IASLib::CObjectNode *CScene::ToJsonTree( void )
         m_pEnvironment->ToJson( *oRoot.putObject( "environment" ) );
     if ( m_pHaze )
         m_pHaze->ToJson( *oRoot.putObject( "haze" ) );
+    if ( ! m_apVolumes.empty() )
+    {
+        IASLib::CArrayNode *pVolumes = oRoot.putArray( "volumes" );
+
+        for ( size_t nVolume = 0; nVolume < m_apVolumes.size(); nVolume++ )
+            m_apVolumes[ nVolume ]->ToJson( *pVolumes->addObject() );
+    }
     m_oCamera.ToJson( *oRoot.putObject( "camera" ) );
 
         // Prototypes, if any, first, so the instances that copy them come
@@ -1707,7 +1792,7 @@ DWORD CScene::FromJson( const std::string &strText )
 
 DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
 {
-    static const char *const astrFields[] = { "format", "version", "settings", "background", "environment", "haze", "camera", "prototypes",
+    static const char *const astrFields[] = { "format", "version", "settings", "background", "environment", "haze", "volumes", "camera", "prototypes",
                                               "objects", "lights", NULL };
     const IASLib::CJsonNode            *pRoot = &oRoot;
     std::vector<CObjects *>             apPrototypes;
@@ -1718,6 +1803,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     CColor                              oBackground( 1, 1, 1 );
     std::shared_ptr<CEnvironment>       pEnvironment;
     std::shared_ptr<CHaze>              pHaze;
+    std::vector<std::shared_ptr<const CHaze>> apVolumes;
     std::string                         strFormat;
     int                                 nVersion = 0;
     BOOL                                bRead = FALSE;
@@ -1784,6 +1870,29 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
                 bHaze = pHaze->FromJson( *pHazeNode );
             }
 
+            const IASLib::CJsonNode *pVolumesNode = pRoot->get( "volumes" );
+
+            if ( bSettings && bCamera && bEnvironment && bHaze && pVolumesNode )
+            {
+                if ( ! pVolumesNode->isArray() )
+                {
+                    RayJson::CWhere oWhere( "volumes" );
+
+                    bHaze = RayJson::Fail( "must be an array of volumes" );
+                }
+                for ( int nVolume = 0; bHaze && nVolume < (int)pVolumesNode->size(); nVolume++ )
+                {
+                    RayJson::CWhere         oItem( "volumes", nVolume );
+                    std::shared_ptr<CHaze>  pVolume( new CHaze );
+
+                    bHaze = pVolume->FromJson( *pVolumesNode->get( nVolume ) );
+                    if ( bHaze && ! pVolume->IsBounded() )
+                        bHaze = RayJson::Fail( "a volume needs boundsMin and boundsMax" );
+                    if ( bHaze )
+                        apVolumes.push_back( pVolume );
+                }
+            }
+
             bRead = bSettings && bCamera && bEnvironment && bHaze &&
                     RayJson::GetColor( *pRoot, "background", oBackground, FALSE ) &&
                     ReadObjects( *pRoot, "prototypes", FALSE, apPrototypes ) &&
@@ -1838,6 +1947,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     m_oBackgroundColor = oBackground;
     m_pEnvironment = pEnvironment;
     m_pHaze = pHaze;
+    m_apVolumes = apVolumes;
     for ( size_t nIndex = 0; nIndex < apPrototypes.size(); nIndex++ )
         m_oPrototypes.Add( apPrototypes[ nIndex ] );
     for ( size_t nIndex = 0; nIndex < apObjects.size(); nIndex++ )

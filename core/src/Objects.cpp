@@ -502,7 +502,7 @@ void CObjects::PointLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect,
     if ( oScene.Intersect( oLightRay, this ) )
         return;
         // The light, through any haze, is the same for every material.
-    if ( oScene.GetHaze() != NULL )
+    if ( oScene.HasAtmosphere() )
         oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
     for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
     {
@@ -771,7 +771,7 @@ void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, 
 
         CColor  oLight( oShade * nShare );
 
-        if ( oScene.GetHaze() )
+        if ( oScene.HasAtmosphere() )
             oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
 
         for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
@@ -927,7 +927,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
         CVector oToLight( oHit - oIntersect );
         CColor  oLight( oGlow * ( nWeight / ( PI * (FLT)nSamples ) ) );
 
-        if ( oScene.GetHaze() )
+        if ( oScene.HasAtmosphere() )
             oLight = oLight * oScene.LightThrough( oIntersect, oToLight );
 
         for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
@@ -1084,13 +1084,11 @@ BOOL CObjects::GatherAlong( CScene &oScene, CRay &oRay, CVector &oFrom, CVector 
 
     oBounced = pHit->Shade( oScene, oGather, oHit );
 
-    const CHaze *pHaze = oScene.GetHaze();
-
-    if ( pHaze )
+    if ( oScene.HasAtmosphere() )
     {
         CVector oPath( oHit - oFrom );
 
-        oBounced = pHaze->Through( oBounced, pHaze->Transmittance( oFrom, oDirection, oPath.Magnitude() ) );
+        oBounced = oScene.ThroughAir( oBounced, oFrom, oDirection, oPath.Magnitude() );
     }
     oBounced = oScene.GetCamera().ClampSample( oBounced );
     return TRUE;
