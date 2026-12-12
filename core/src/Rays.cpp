@@ -53,6 +53,7 @@ CRay::CRay( void ) :
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_bPathDiffuse = FALSE;
     m_nConeWidth = 0.0;
     m_nConeSpread = 0.0;
     m_bAnyHit = FALSE;
@@ -179,6 +180,7 @@ void CRay::CopyRay( const CRay &oRay )
     m_nBounce = oRay.m_nBounce;
     m_bGather = oRay.m_bGather;
     m_bGlowOnly = oRay.m_bGlowOnly;
+    m_bPathDiffuse = oRay.m_bPathDiffuse;
     m_nConeWidth = oRay.m_nConeWidth;
     m_nConeSpread = oRay.m_nConeSpread;
     m_bAnyHit = oRay.m_bAnyHit;
@@ -237,6 +239,7 @@ void CRay::CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_bPathDiffuse = FALSE;
     m_nConeWidth = 0.0;
     m_nConeSpread = 0.0;
 }
@@ -316,6 +319,7 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_bPathDiffuse = FALSE;
 
         // The footprint starts at the camera and spreads by the angle one
         // pixel takes up at the middle of the image (a pinhole's view of
@@ -354,6 +358,7 @@ void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInf
     m_nBounce = 0;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_bPathDiffuse = FALSE;
     m_nConeWidth = 0.0;
     m_nConeSpread = 0.0;
 }
@@ -390,6 +395,7 @@ void CRay::InheritSample( const CRay &oParent, uint64_t nBranch )
     m_nBounce = oParent.m_nBounce;
     m_bGather = FALSE;
     m_bGlowOnly = FALSE;
+    m_bPathDiffuse = FALSE;
         // Its footprint starts as wide as its parent's had grown here.
     CVector oHere( m_nX, m_nY, m_nZ );
 

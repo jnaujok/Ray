@@ -10,6 +10,56 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.34] - 2026-12-12
+
+A path tracer, and faster trees. `settings.integrator` `"path"` (or `raythrower --integrator
+path`) traces any scene by following one random path a sample through every kind of surface: a
+reference to check Ray's own lighting (its gathering for bounced light and its photon map for
+caustics) against. The scene's and the meshes' bounding volume trees now test both children of a
+node at once, in the two lanes of an SSE2 or NEON register, and a ray plainly outside a mesh
+triangle is turned away before the triangle's angle test: every image is byte for byte the same,
+and mesh scenes take 10 to 16% less CPU. Reference renders: one added.
+
+### Added
+- The path integrator, `settings.integrator` (`scenes/README.md`): `{ "method": "path", "bounces":
+  8, "roulette": 3 }`. A matte surface is lit by the lights directly as before, then sends one ray
+  on in a direction spread by the cosine (`CObjects::PathBounce`), and whatever it meets is shaded
+  the same way, mirrors and glass included, so light bounced any number of times and caustics come
+  back along the paths. Paths end after `bounces` matte bounces, by Russian roulette from the
+  `roulette`-th. `indirect`, `caustics` and `ambient` materials are left out; a glowing object or
+  sky that lit a surface directly isn't counted again where its path meets it, and past the first
+  bounce area lights and glowing objects are lit from one point a surface. The paths' choices come
+  from each sample's own point (two new sampling purposes), so engines match threads byte for byte.
+- `raythrower --integrator whitted|path[:bounces=N,roulette=M]` traces a scene with either.
+- `scenes/cornell_path.ray` (written by `tools/make_cornell_scenes.py`): the Cornell box with the
+  mirror and glass spheres, path traced. Tests: `render_cornell_path` (a new reference render),
+  `network_cornell_path`, `roundtrip_cornell_path`.
+- `core/include/Simd.h`: `RaySimd::HitsTwoBoxes`, the slab test for two boxes at once (SSE2 on
+  x86-64, NEON on 64-bit ARM, plain code elsewhere), each lane making exactly the one-box test's
+  subtractions, divisions and choices, so it answers the same, entry point included.
+
+### Changed
+- The scene's tree (`CScene::ClosestHit`, `CScene::Intersect`) and the meshes' (`CMesh::Intersect`,
+  `CMesh::Occludes`) test a node's two children together when the node is reached and push only
+  those the ray passes through, with where it enters them; one whose entry is past the closest hit
+  by the time it comes off the stack is skipped, just as testing its box then would decide. The
+  objects and faces are tried in the same order as before.
+- `CTriangle::HitFace` (every mesh face) turns away a point more than 1% of the triangle's longest
+  edge outside one of its edges before summing the three angles (three square roots and three arc
+  cosines): from there the angles fall short of 2π by more than 3 × 10⁻⁴, far past the 10⁻⁶ the
+  test allows, so the answer is the one the angles would give.
+- Measured with `tools/bench.py` (16 threads, CPU seconds, 0.33.4 against 0.34 back to back, the same
+  MD5s): Benchy 9.15 → 7.68 s, the chessboard 112.9 → 102.2 s, AS11 49.4 → 43.0 s
+  (`docs/performance.md`). The full-size torture test (few meshes) is byte for byte 0.33.4's, in
+  20,402 CPU seconds against 20,955; its ray counts are unchanged.
+
+![The Cornell boxes: Ray's own lighting on the left, the path tracer at 1,024 samples a pixel on the right](docs/images/changelog/path-cornell.png)
+
+The path tracer's renders are new images, not changes: Ray's own are as before. Look at the ceiling
+and the shadows, where the path tracer brings more light bounced more than twice, and under the
+glass sphere, where the paths find its caustic without a photon map. 256×256: the box 2,832 and
+2,784 CPU seconds, the spheres 6,537 and 9,886, the Naujok box 4,805 and 6,597.
+
 ## [2026-alpha-0.33.4] - 2026-12-11
 
 Lens flare, traced from the lights through the lens's own glass. A lens's `flare` follows every

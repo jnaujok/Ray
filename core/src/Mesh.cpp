@@ -1,6 +1,7 @@
     #include "Globals.h"
 
 #include "Mesh.h"
+#include "Simd.h"
 #include "Parallel.h"
 #include "ModelFile.h"
 #include "SceneJson.h"
@@ -1763,10 +1764,15 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
 
         if ( oNode.nCount == 0 )
         {
-            FLT  nLeftEntry;
-            FLT  nRightEntry;
-            BOOL bLeft = NodeEntry( oGeometry.aoNodes[ (size_t)oNode.nLeft ], anOrigin, anDirection, nBest, nLeftEntry );
-            BOOL bRight = NodeEntry( oGeometry.aoNodes[ (size_t)oNode.nRight ], anOrigin, anDirection, nBest, nRightEntry );
+            const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
+            const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
+            FLT          anChild[ 2 ];
+            int          nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                        anOrigin, anDirection, nBest, anChild );
+            BOOL         bLeft = ( nHits & 1 ) ? TRUE : FALSE;
+            BOOL         bRight = ( nHits & 2 ) ? TRUE : FALSE;
+            FLT          nLeftEntry = anChild[ 0 ];
+            FLT          nRightEntry = anChild[ 1 ];
 
             if ( bLeft && bRight && nRightEntry < nLeftEntry )
             {
@@ -1836,17 +1842,29 @@ BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
     CVector oHit;
     FLT     nT;
 
+        // Each node's children are tested together when it is reached
+        // (RaySimd), and only those the ray passes through go on the stack:
+        // the faces are visited in the order testing each node as it comes
+        // off the stack visits them.
+    if ( ! HitsNode( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit ) )
+        return FALSE;
     anStack[ nStack++ ] = 0;
     while ( nStack > 0 )
     {
         const SNode &oNode = oGeometry.aoNodes[ (size_t)anStack[ --nStack ] ];
 
-        if ( ! HitsNode( oNode, anOrigin, anDirection, nLimit ) )
-            continue;
         if ( oNode.nCount == 0 )
         {
-            anStack[ nStack++ ] = oNode.nRight;
-            anStack[ nStack++ ] = oNode.nLeft;
+            const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
+            const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
+            FLT          anChild[ 2 ];
+            int          nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                        anOrigin, anDirection, nLimit, anChild );
+
+            if ( nHits & 2 )
+                anStack[ nStack++ ] = oNode.nRight;
+            if ( nHits & 1 )
+                anStack[ nStack++ ] = oNode.nLeft;
             continue;
         }
         for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )

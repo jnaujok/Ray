@@ -13,6 +13,7 @@
 #include "Light.h"
 #include "SceneJson.h"
 #include "Motion.h"
+#include <algorithm>
 
 
 CTriangle::CTriangle( void )
@@ -110,6 +111,56 @@ BOOL CTriangle::Intersect( CRay &oRay, CVector &oIntersect )
     return TRUE;
 }
 
+    // Whether oPoint lies beyond one of the triangle's edges by more than
+    // 1% of its longest edge, measured in the triangle's plane.
+static inline BOOL OutsideEdges( CVector &oCorner1, CVector &oCorner2, CVector &oCorner3, CVector &oPoint )
+{
+    const FLT anA[ 3 ] = { oCorner1.GetX(), oCorner1.GetY(), oCorner1.GetZ() };
+    const FLT anB[ 3 ] = { oCorner2.GetX(), oCorner2.GetY(), oCorner2.GetZ() };
+    const FLT anC[ 3 ] = { oCorner3.GetX(), oCorner3.GetY(), oCorner3.GetZ() };
+    const FLT anP[ 3 ] = { oPoint.GetX(), oPoint.GetY(), oPoint.GetZ() };
+    const FLT *apCorner[ 3 ] = { anA, anB, anC };
+    FLT       anEdge[ 3 ][ 3 ];
+    FLT       anLength2[ 3 ];
+
+    for ( int nEdge = 0; nEdge < 3; nEdge++ )
+    {
+        const FLT *pFrom = apCorner[ nEdge ];
+        const FLT *pTo = apCorner[ ( nEdge + 1 ) % 3 ];
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anEdge[ nEdge ][ nAxis ] = pTo[ nAxis ] - pFrom[ nAxis ];
+        anLength2[ nEdge ] = ( anEdge[ nEdge ][ 0 ] * anEdge[ nEdge ][ 0 ] ) + ( anEdge[ nEdge ][ 1 ] * anEdge[ nEdge ][ 1 ] ) +
+                             ( anEdge[ nEdge ][ 2 ] * anEdge[ nEdge ][ 2 ] );
+    }
+
+        // c = e1 x (C - A) = -( e1 x e3 ).
+    FLT anCross[ 3 ] = { -( ( anEdge[ 0 ][ 1 ] * anEdge[ 2 ][ 2 ] ) - ( anEdge[ 0 ][ 2 ] * anEdge[ 2 ][ 1 ] ) ),
+                         -( ( anEdge[ 0 ][ 2 ] * anEdge[ 2 ][ 0 ] ) - ( anEdge[ 0 ][ 0 ] * anEdge[ 2 ][ 2 ] ) ),
+                         -( ( anEdge[ 0 ][ 0 ] * anEdge[ 2 ][ 1 ] ) - ( anEdge[ 0 ][ 1 ] * anEdge[ 2 ][ 0 ] ) ) };
+    FLT nCross2 = ( anCross[ 0 ] * anCross[ 0 ] ) + ( anCross[ 1 ] * anCross[ 1 ] ) + ( anCross[ 2 ] * anCross[ 2 ] );
+    FLT nLongest2 = (std::max)( anLength2[ 0 ], (std::max)( anLength2[ 1 ], anLength2[ 2 ] ) );
+
+    if ( ! ( nCross2 > 0.0 ) || ! ( nLongest2 > 0.0 ) )
+        return FALSE;
+    for ( int nEdge = 0; nEdge < 3; nEdge++ )
+    {
+        const FLT *pFrom = apCorner[ nEdge ];
+        const FLT *e = anEdge[ nEdge ];
+            // The edge's outward normal, e x c.
+        FLT anOut[ 3 ] = { ( e[ 1 ] * anCross[ 2 ] ) - ( e[ 2 ] * anCross[ 1 ] ),
+                           ( e[ 2 ] * anCross[ 0 ] ) - ( e[ 0 ] * anCross[ 2 ] ),
+                           ( e[ 0 ] * anCross[ 1 ] ) - ( e[ 1 ] * anCross[ 0 ] ) };
+        FLT nBeyond = ( ( anP[ 0 ] - pFrom[ 0 ] ) * anOut[ 0 ] ) + ( ( anP[ 1 ] - pFrom[ 1 ] ) * anOut[ 1 ] ) +
+                      ( ( anP[ 2 ] - pFrom[ 2 ] ) * anOut[ 2 ] );
+
+            // beyond / ( |e| |c| ) > 0.01 |longest|, squared.
+        if ( nBeyond > 0.0 && ( nBeyond * nBeyond ) > 1e-4 * nLongest2 * anLength2[ nEdge ] * nCross2 )
+            return TRUE;
+    }
+    return FALSE;
+}
+
 BOOL CTriangle::HitFace( CVector oCorner1, CVector oCorner2, CVector oCorner3, CVector oNormal,
                          BOOL bDoubleSided, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit,
                          FLT &nT, CVector &oPoint )
@@ -153,6 +204,18 @@ BOOL CTriangle::HitFace( CVector oCorner1, CVector oCorner2, CVector oCorner3, C
         oPoint.Set( (anDirection[ 0 ] * nT) + anOrigin[ 0 ],
                     (anDirection[ 1 ] * nT) + anOrigin[ 1 ],
                     (anDirection[ 2 ] * nT) + anOrigin[ 2 ] );
+            // A point plainly outside the triangle is turned away before the
+            // angles are summed: one more than 1% of the longest edge beyond
+            // an edge's line. From such a point the corners all lie within
+            // a cone at most 2 atan( 100 ) wide, so the angles' sum falls
+            // short of 2 pi by more than 3e-4, far past the 1e-6 the sum is
+            // judged by and its rounding: the answer is the one the angles
+            // give, without the three square roots and arc cosines.
+            // (2026-alpha-0.34. Edge i's outward normal is the edge crossed
+            // with the face's normal c = e1 x e2, |e||c| long; a triangle
+            // with no area has c = 0 and is never turned away here.)
+        if ( OutsideEdges( oCorner1, oCorner2, oCorner3, oPoint ) )
+            return FALSE;
         nAngle = 0.0;
         oLine1 = oCorner1 - oPoint;
         oLine2 = oCorner2 - oPoint;

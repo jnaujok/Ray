@@ -457,10 +457,17 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
     if ( pEnvironment && pEnvironment->GetSamples() > 0 )
         EnvironmentShade( oScene, oRay, oIntersect, oNormal, *pEnvironment, oReturn );
 
-    if ( oRay.GetBounce() < oScene.GetSettings().GetIndirectBounces() )
+        // The path integrator follows one path a sample in place of
+        // gathering bounced light, and finds caustics along it in place of
+        // the photon map.
+    BOOL        bPath = oScene.GetSettings().IsPathTracing() && ! bGather;
+
+    if ( bPath )
+        PathBounce( oScene, oRay, oIntersect, oNormal, oReturn );
+    else if ( oRay.GetBounce() < oScene.GetSettings().GetIndirectBounces() )
         IndirectShade( oScene, oRay, oIntersect, oNormal, oReturn );
 
-    if ( oScene.GetCaustics().Size() > 0 )
+    if ( ! bPath && oScene.GetCaustics().Size() > 0 )
         CausticShade( oScene, oRay, oIntersect, oNormal, oReturn );
 
         // Do the intersection/shadings that do NOT require light
@@ -469,12 +476,16 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
         // A glowing object that lights the scene has already lit the surface
         // a gathering ray left from, directly: its glow isn't gathered again.
     BOOL        bGlowGathered = bGather && ( GlowSamples() == 0 );
+        // So too on a path, for one that left a matte surface; ambient, the
+        // stand-in for light bounced between surfaces, is left out of a path.
+    BOOL        bGlowSkipped = bPath && oRay.IsPathDiffuse() && ( GlowSamples() > 0 );
 
     nMaterial = 0;
     while ( nMaterial < oMaterials.GetSize() )
     {
         pMaterial = oMaterials[ nMaterial ];
-        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || ( bGlowGathered && pMaterial->Glows() ) ) )
+        if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! bGather || ( bGlowGathered && pMaterial->Glows() ) ) &&
+             ! ( bPath && ( pMaterial->StandsInForBounces() || ( bGlowSkipped && pMaterial->Glows() ) ) ) )
         {
                 // The ray's influence on its pixel, scaled by this material's
                 // share: a reflected or refracted ray made from it carries that
@@ -487,6 +498,9 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
             CVector oPoint( oIntersect );
 
             oMaterialRay.SetInfluence( oRay.GetInfluence() * ABS( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) ) );
+                // A ray a mirror or glass sends on, however the material
+                // makes it, didn't leave a matte surface: what it meets counts.
+            oMaterialRay.EndPathDiffuse();
             oColor = pMaterial->GetColor( oScene, oMaterialRay, oPoint, oMaterialNormal, this );
             oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
         }
@@ -747,6 +761,14 @@ BOOL CObjects::LitFromAny( CRay &oRay, const CVector &oToLight, CVector &oInters
     return FALSE;
 }
 
+    // How many points of an area light or glowing object a point is lit
+    // from: its samples, but one along a path past its first bounce (the
+    // path integrator), where the pixel's many paths share the work.
+static inline int PathLightSamples( const CRay &oRay, int nSamples )
+{
+    return ( oRay.IsPathDiffuse() && nSamples > 1 ) ? 1 : nSamples;
+}
+
 void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CLight *pLight, int nLight,
                                CColor &oReturn )
 {
@@ -757,7 +779,7 @@ void CObjects::AreaLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect, 
         // own shadow ray and an even share of its light. The points spread
         // from the one the ray's sample point picks, so over a pixel's rays
         // they cover the light evenly.
-    int     nSamples = pLight->GetSampleCount();
+    int     nSamples = PathLightSamples( oRay, pLight->GetSampleCount() );
     FLT     nShare = 1.0 / (FLT)nSamples;
     FLT     nFirstU;
     FLT     nFirstV;
@@ -899,7 +921,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
         // there. A direction standing for solid angle w that meets glow L
         // gives a light of L w / pi, shared among the samples: the light a
         // patch of the sky that bright would give.
-    int     nSamples = pGlowing->GlowSamples();
+    int     nSamples = PathLightSamples( oRay, pGlowing->GlowSamples() );
     FLT     nFirstU;
     FLT     nFirstV;
     CVector oUp( oNormal );
@@ -981,7 +1003,7 @@ void CObjects::EnvironmentShade( CScene &oScene, CRay &oRay, CVector &oIntersect
         // many shadow rays toward it, spread by the cosine over the half on
         // the side the ray came from. It goes to the diffuse materials as a
         // light straight along the normal.
-    int     nSamples = oEnvironment.GetSamples();
+    int     nSamples = PathLightSamples( oRay, oEnvironment.GetSamples() );
     int     nOpen = 0;
     FLT     nFirstU;
     FLT     nFirstV;
@@ -1134,6 +1156,122 @@ static CVector CosineDirection( CVector &oUp, CVector &oFirst, CVector &oSecond,
     CVector oPartway( oAcross1 + oAcross2 );
 
     return oPartway + oAlong;
+}
+
+void CObjects::PathBounce( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )
+{
+    CMaterialList  &oMaterials = ShadingMaterials( oRay );
+    CMapPoint       oInfluenceAt( oIntersect, this );
+    CSettings      &oSettings = oScene.GetSettings();
+    int             nBounce = oRay.GetBounce();
+    BOOL            bDiffuse = FALSE;
+    FLT             anAlbedo[ 3 ] = { 0.0, 0.0, 0.0 };
+
+    if ( nBounce >= oSettings.GetPathBounces() )
+        return;
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+    {
+        FLT nInfluence = oMaterials.InfluenceAt( nMaterial, oInfluenceAt );
+
+        if ( nInfluence == 0.0 || ! oMaterials[ nMaterial ]->LitBySky() )
+            continue;
+
+        CVector oPoint( oIntersect );
+        CColor  oAlbedo( oMaterials[ nMaterial ]->AlbedoAt( oPoint, this ) );
+
+        bDiffuse = TRUE;
+        anAlbedo[ 0 ] += ABS( oAlbedo.GetR() * nInfluence );
+        anAlbedo[ 1 ] += ABS( oAlbedo.GetG() * nInfluence );
+        anAlbedo[ 2 ] += ABS( oAlbedo.GetB() * nInfluence );
+    }
+    if ( ! bDiffuse )
+        return;
+
+        // Russian roulette: past the first bounces a path goes on with a
+        // chance of the surface's brightest albedo (at least 1 in 20, at
+        // most certain), and what it brings back is divided by that chance,
+        // so the light is the same on average.
+    FLT nCarry = 1.0;
+
+    if ( nBounce >= oSettings.GetPathRoulette() )
+    {
+        FLT nGoOn = (std::max)( anAlbedo[ 0 ], (std::max)( anAlbedo[ 1 ], anAlbedo[ 2 ] ) );
+        FLT nU;
+        FLT nV;
+
+        nGoOn = ( nGoOn > 1.0 ) ? 1.0 : ( nGoOn < 0.05 ) ? 0.05 : nGoOn;
+        oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_ROULETTE, nU, nV );
+        (void)nV;
+        if ( nU >= nGoOn )
+            return;
+        nCarry = 1.0 / nGoOn;
+    }
+
+    CVector oUp( oNormal );
+    CVector oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
+    CVector oFirst;
+    CVector oSecond;
+    FLT     nU;
+    FLT     nV;
+
+    oUp.Normalize();
+    if ( oUp.Dot( oView ) > 0.0 )
+        oUp = oUp * -1.0;
+    RaySampling::Basis( oUp, oFirst, oSecond );
+    oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_PATH, nU, nV );
+
+    CVector oDirection( CosineDirection( oUp, oFirst, oSecond, nU, nV ) );
+    FLT     nCos = oDirection.Dot( oUp );
+
+    if ( ! ( nCos > 1e-9 ) )
+        return;
+
+        // A closed object (a sphere, a box) may light itself from inside:
+        // the ray starts just off the surface and may meet it again.
+        // Anything else leaves itself out (a mesh only the face it leaves).
+    CVector     oFrom( oIntersect );
+    CObjects   *pDeny = this;
+
+    if ( IsClosed() )
+    {
+        FLT     nScale = 1.0 + ABS( oFrom.GetX() ) + ABS( oFrom.GetY() ) + ABS( oFrom.GetZ() );
+        CVector oNudge( oUp * ( 1e-7 * nScale ) );
+
+        oFrom = oFrom + oNudge;
+        pDeny = NULL;
+    }
+
+    CRay    oPath;
+    CColor  oIncoming( 0, 0, 0 );
+
+    oPath.CreateRay( oDirection, oFrom, oRay.GetInfluence(), oRay.GetPixelX(), oRay.GetPixelY() );
+    oPath.InheritSample( oRay, (uint64_t)RaySampling::PURPOSE_PATH );
+    oPath.SetT( 1e100 );
+    oPath.SetDepth( oRay.GetDepth() );
+    oPath.SetPathDiffuse( nBounce + 1 );
+    oScene.TraceRay( oPath, oIncoming, pDeny, CRayCounts::INDIRECT );
+
+        // Sampled by the cosine, the incoming light E = integral of L cos
+        // comes out as pi L: a diffuse surface sends back E / pi = L. Ray's
+        // materials take a light as what lights them along its direction
+        // and apply the cosine themselves, so they are given L / cos.
+    CColor  oLight( oIncoming * ( nCarry / nCos ) );
+
+    for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
+    {
+        FLT nInfluence = oMaterials.InfluenceAt( nMaterial, oInfluenceAt );
+
+        if ( nInfluence == 0.0 || ! oMaterials[ nMaterial ]->LitBySky() )
+            continue;
+
+        CVector oMaterialNormal( oNormal );
+        CVector oMaterialToLight( oDirection );
+        CVector oMaterialPoint( oIntersect );
+        CColor  oColor = oMaterials[ nMaterial ]->GetColor( oScene, oRay, oLight, oMaterialToLight, oMaterialPoint,
+                                                              oMaterialNormal, this );
+
+        oReturn = oReturn + ( oColor * nInfluence );
+    }
 }
 
 void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )

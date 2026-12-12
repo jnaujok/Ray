@@ -18,6 +18,7 @@
 #define MAXIMUM_INDIRECT_SAMPLES    256
 #define MAXIMUM_INDIRECT_OBJECTS    64
 #define MAXIMUM_LIGHT_PICKS         64
+#define MAXIMUM_PATH_BOUNCES        64
 #ifndef RAY_FAR_AWAY
 #define RAY_FAR_AWAY    1.0e6
 #endif
@@ -149,9 +150,34 @@ class CSettings
         BOOL            m_bPasses;
             // The animation ("animation"; see Keyframes.h): off unless given.
         RayKeys::SAnimation m_oAnimation;
+            // How light is gathered ("integrator"; see CObjects::PathBounce):
+            // INTEGRATOR_WHITTED, the default, is Ray's own (reflections and
+            // refraction followed, matte surfaces lit by the lights and by
+            // "indirect" gathering); INTEGRATOR_PATH follows one random path
+            // a sample through every kind of surface, for reference renders.
+            // A path ends after nPathBounces bounces off matte surfaces, and
+            // from nPathRoulette on each may end at random (Russian roulette).
+        int             m_nIntegrator;
+        int             m_nPathBounces;
+        int             m_nPathRoulette;
 
     public:
         enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
+        enum { INTEGRATOR_WHITTED = 0, INTEGRATOR_PATH = 1 };
+
+        int             GetIntegrator( void ) const { return m_nIntegrator; }
+        BOOL            IsPathTracing( void ) const { return ( m_nIntegrator == INTEGRATOR_PATH ) ? TRUE : FALSE; }
+        int             GetPathBounces( void ) const { return m_nPathBounces; }
+        int             GetPathRoulette( void ) const { return m_nPathRoulette; }
+        void            SetIntegrator( int nIntegrator, int nBounces, int nRoulette )
+                        {
+                            m_nIntegrator = nIntegrator;
+                            m_nPathBounces = nBounces;
+                            m_nPathRoulette = nRoulette;
+                        }
+            // Reads an "integrator" object (as in a scene's settings) into
+            // this; FALSE, with RayJson::Fail, if it is bad.
+        BOOL            IntegratorFromJson( const IASLib::CJsonNode &oNode );
 
         int             GetLightPicks( void ) const { return m_nLightPicks; }
         void            SetLightPicks( int nPicks ) { m_nLightPicks = nPicks; }
