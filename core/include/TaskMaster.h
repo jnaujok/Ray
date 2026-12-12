@@ -29,6 +29,7 @@
 #include "RayCounts.h"
 #include "Globals.h"
 #include "TileTracer.h"
+#include "LensFlare.h"
 #include "WorkQueue.h"
 
 #include <atomic>
@@ -112,6 +113,7 @@ class CTaskMaster
         long long               m_nResumedPixels;   // read back from the checkpoint by the last trace
         int                     m_nTileLimitMs;     // 0: tiles have no time limit
         int                     m_nTilesTimedOut;   // by the last trace
+        CLensFlare::SReport     m_oFlareReport;     // the last trace's flare pass
         BOOL                    m_bFrameStep;       // the next trace's scene is the last one's at another frame
         FLT                     m_nFrame;
         std::vector<SEngineStats> m_aoEngines;      // by engine number (EngineOf)
@@ -178,6 +180,8 @@ class CTaskMaster
         int                     GetTileLimit( void ) const { return m_nTileLimitMs; }
             /// How many tiles the last trace gave to another task in time.
         int                     GetTilesTimedOut( void ) const { return m_nTilesTimedOut; }
+            /// What the last trace's lens flare pass did (no sources: none).
+        const CLensFlare::SReport &GetFlareReport( void ) const { return m_oFlareReport; }
             /// How many pixels the last trace read from its checkpoint.
         long long               GetResumedPixels( void ) const { return m_nResumedPixels; }
             /// The number of rays cast from the camera by the last trace.

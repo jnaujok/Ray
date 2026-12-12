@@ -1236,15 +1236,10 @@ BOOL CLens::AsphereSag( const SSurface &oSurface, FLT nR2, FLT &nSag, FLT *pnSlo
     return TRUE;
 }
 
-BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect, FLT nStopRadius, int nChannel,
-                  std::vector<FLT> *panPath ) const
+BOOL CLens::Meet( int nIndex, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anHit[ 3 ], FLT anNormal[ 3 ] ) const
 {
     const SSurface &oSurface = m_aoSurfaces[ (size_t)nIndex ];
-    FLT             nBefore = IorAt( nIndex - 1, nChannel );
-    FLT             nAfter = IorAt( nIndex, nChannel );
     FLT             nVertex = m_anVertexZ[ (size_t)nIndex ];
-    FLT             anHit[ 3 ];
-    FLT             anNormal[ 3 ];
 
     if ( IsAspheric( oSurface ) )
     {
@@ -1388,6 +1383,21 @@ BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bFor
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anNormal[ nAxis ] = ( anHit[ nAxis ] - anCenter[ nAxis ] ) / oSurface.nRadius;
     }
+
+    return TRUE;
+}
+
+BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect, FLT nStopRadius, int nChannel,
+                  std::vector<FLT> *panPath ) const
+{
+    const SSurface &oSurface = m_aoSurfaces[ (size_t)nIndex ];
+    FLT             nBefore = IorAt( nIndex - 1, nChannel );
+    FLT             nAfter = IorAt( nIndex, nChannel );
+    FLT             anHit[ 3 ];
+    FLT             anNormal[ 3 ];
+
+    if ( ! Meet( nIndex, anOrigin, anDirection, anHit, anNormal ) )
+        return FALSE;
 
         // Past the surface's edge (or the stop's opening) is the barrel.
     if ( oSurface.bStop && m_bBladed )
@@ -2848,7 +2858,7 @@ std::string CLens::Describe( void ) const
     if ( m_nCoating != COATING_NONE )
     {
         snprintf( achBuffer, sizeof( achBuffer ), "; %s, T/%.2f%s", CoatingName( m_nCoating ),
-                  (double)( GetFNumber() / SQRT( m_nTransmission ) ), ( m_nGhosts > 0.0 ) ? ", with ghosts" : "" );
+                  (double)( GetFNumber() / SQRT( m_nTransmission ) ), ( m_nGhosts > 0.0 ) ? ", with ghosts" : m_oFlare.bOn ? ", with flare" : "" );
         strDescription += achBuffer;
     }
     if ( IsChromatic() )
@@ -2930,6 +2940,26 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
     }
     if ( m_nFilmRadius != 0.0 )
         RayJson::PutNumber( oNode, "filmRadius", m_nFilmRadius );
+    if ( m_oFlare.bOn )
+    {
+        static const SFlare     oDefault;
+        IASLib::CObjectNode    *pFlare = oNode.putObject( "flare" );
+
+        if ( ! m_oFlare.bGhosts )
+            RayJson::PutBool( *pFlare, "ghosts", FALSE );
+        if ( m_oFlare.nGrid != oDefault.nGrid )
+            pFlare->put( "grid", m_oFlare.nGrid );
+        if ( m_oFlare.nWavelengths != oDefault.nWavelengths )
+            pFlare->put( "wavelengths", m_oFlare.nWavelengths );
+        if ( m_oFlare.nStray != oDefault.nStray )
+            pFlare->put( "veil", m_oFlare.nStray );
+        if ( m_oFlare.nBarrel != oDefault.nBarrel )
+            RayJson::PutNumber( *pFlare, "barrel", m_oFlare.nBarrel );
+        if ( m_oFlare.nSheen != oDefault.nSheen )
+            RayJson::PutNumber( *pFlare, "gloss", m_oFlare.nSheen );
+        if ( m_oFlare.nSamples != oDefault.nSamples )
+            pFlare->put( "samples", m_oFlare.nSamples );
+    }
     if ( m_nCoating != COATING_NONE )
         oNode.put( "coating", CoatingName( m_nCoating ) );
     if ( m_nGhosts > 0.0 )
@@ -2964,7 +2994,7 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     static const char *const astrFields[] = { "prescription", "surfaces", "fNumber", "focusDistance", "sensorWidth",
                                               "millimetersPerUnit", "seed", "chromatic", "exitPupil", "blades", "bladeRounding",
                                               "bladeRotation", "coating", "ghosts", "attachment", "attachmentGap", "movements",
-                                              "extension", "filmRadius", NULL };
+                                              "extension", "filmRadius", "flare", NULL };
     static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", "conic", "aspheric",
                                                "cylinder", NULL };
     std::string             strPrescription;
@@ -3004,6 +3034,33 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
         return RayJson::Fail( "ghosts (the share of rays traced as ghosts) must be from 0 to 0.5" );
     if ( m_nGhosts > 0.0 && m_nCoating == COATING_NONE )
         return RayJson::Fail( "ghosts need a coating (uncoated, single or multi): with none nothing reflects" );
+    if ( oNode.get( "flare" ) )
+    {
+        static const char *const astrFlare[] = { "ghosts", "grid", "wavelengths", "veil", "barrel", "gloss", "samples", NULL };
+        const IASLib::CJsonNode *pFlare = oNode.get( "flare" );
+        RayJson::CWhere          oWhere( "flare" );
+        SFlare                   oFlare;
+
+        if ( ! pFlare->isObject() )
+            return RayJson::Fail( "flare must be an object (empty for the defaults)" );
+        if ( ! RayJson::OnlyFields( *pFlare, astrFlare ) ||
+             ! RayJson::GetBool( *pFlare, "ghosts", oFlare.bGhosts, FALSE ) ||
+             ! RayJson::GetInt( *pFlare, "grid", oFlare.nGrid, 0, 4096, FALSE ) ||
+             ! RayJson::GetInt( *pFlare, "wavelengths", oFlare.nWavelengths, 1, 64, FALSE ) ||
+             ! RayJson::GetInt( *pFlare, "veil", oFlare.nStray, 0, 2000000000, FALSE ) ||
+             ! RayJson::GetNumber( *pFlare, "barrel", oFlare.nBarrel, FALSE ) ||
+             ! RayJson::GetNumber( *pFlare, "gloss", oFlare.nSheen, FALSE ) ||
+             ! RayJson::GetInt( *pFlare, "samples", oFlare.nSamples, 1, 256, FALSE ) )
+            return FALSE;
+        if ( oFlare.nBarrel < 0.0 || oFlare.nBarrel > 1.0 )
+            return RayJson::Fail( "barrel (the black inside the barrel's reflectance) must be from 0 to 1" );
+        if ( oFlare.nSheen < 0.0 || oFlare.nSheen > 1.0 )
+            return RayJson::Fail( "gloss must be from 0 (matte) to 1 (smooth paint)" );
+        oFlare.bOn = TRUE;
+        m_oFlare = oFlare;
+    }
+    if ( m_oFlare.bOn && m_nGhosts > 0.0 )
+        return RayJson::Fail( "a lens takes ghosts (ghost rays from the camera) or flare (traced from the lights), not both" );
     if ( m_nBlades == 1 || m_nBlades == 2 )
         return RayJson::Fail( "blades must be 0 (a round opening) or from 3 to 64" );
     if ( m_nBladeRounding < 0.0 || m_nBladeRounding > 1.0 )

@@ -1081,6 +1081,13 @@ int main( int argc, char **argv )
 
             bTraced = pMaster->TraceScene( oScene, oImage );
             bAnyTraced = true;
+            if ( ! oOptions.bQuiet && pMaster->GetFlareReport().nSources > 0 )
+            {
+                const CLensFlare::SReport &oFlare = pMaster->GetFlareReport();
+
+                printf( "Lens flare: %d light point(s), %d ghost(s), %lld rays through the lens, %.1f s\n", oFlare.nSources,
+                        oFlare.nGhosts, oFlare.nRays, oFlare.dSeconds );
+            }
             if ( ! oOptions.bQuiet && pMaster->GetTilesTimedOut() > 0 )
                 printf( "%d tile(s) took too long and were traced by another engine\n", pMaster->GetTilesTimedOut() );
             if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )

@@ -93,6 +93,7 @@
 #include "Passes.h"
 #include "TileTracer.h"
 #include "LensElements.h"
+#include "LensFlare.h"
 #include "LayeredMaterial.h"
 #include "PbrMaterial.h"
 #include <map>
@@ -7649,6 +7650,170 @@ static void AsphereChecks( void )
                  BAD_FILE, "unknown coating \"gold\"" );
 }
 
+    // Lens flare traced from the lights (2026-alpha-0.33.4).
+static double FlareTotal( const std::vector<FLT> &anImage, int nChannel = -1 )
+{
+    double dTotal = 0.0;
+
+    for ( size_t nItem = 0; nItem < anImage.size(); nItem++ )
+        if ( nChannel < 0 || (int)( nItem % 3 ) == nChannel )
+            dTotal += anImage[ nItem ];
+    return dTotal;
+}
+
+static std::vector<FLT> FlareOf( int nCoating, const FLT anTravel[ 3 ], int nWidth, int nHeight, BOOL bGhosts, int nVeil,
+                                 CLensFlare::SReport *pReport = NULL )
+{
+    CLens               oLens;
+    CLens::SFlare       oFlare;
+    std::string         strError;
+    std::vector<FLT>    anImage( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
+
+    oLens.SetPrescription( "nikkor-105mm" );
+    oLens.SetFNumber( 5.6 );
+    oLens.SetCoating( nCoating );
+    oFlare.bOn = TRUE;
+    oFlare.bGhosts = bGhosts;
+    oFlare.nWavelengths = 6;
+    oFlare.nStray = nVeil;
+    oLens.SetFlare( oFlare );
+    if ( ! oLens.Prepare( 1e7, strError ) )
+        return anImage;
+
+    CLensFlare::SSource oSource;
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        oSource.anTravel[ nAxis ] = anTravel[ nAxis ];
+    oSource.oLight = CColor( 1.0, 1.0, 1.0 );
+    oSource.oToward = CVector( -anTravel[ 0 ], -anTravel[ 1 ], anTravel[ 2 ] );
+    oSource.nGlowing = -1;
+    CLensFlare::AddSources( oLens, std::vector<CLensFlare::SSource>( 1, oSource ), nWidth, nHeight, FALSE, anImage, pReport );
+    return anImage;
+}
+
+static void FlareChecks( void )
+{
+        // Coatings, worked out as thin films: bare glass of n 1.5 reflects
+        // 4% straight on; a quarter wave of MgF2 1.4% at 550 nm and more
+        // toward the violet; the multicoat well under 1% across the
+        // visible; and light from glass past the critical angle all of it.
+    Check( ABS( CLensFlare::Reflectance( CLens::COATING_UNCOATED, 1.0, 1.5, 1.0, 550.0 ) - 0.04 ) < 1e-9,
+           "flare: bare glass of n 1.5 reflects 4% straight on" );
+    Check( ABS( CLensFlare::Reflectance( CLens::COATING_SINGLE, 1.0, 1.5, 1.0, 550.0 ) - 0.01412 ) < 2e-4 &&
+           CLensFlare::Reflectance( CLens::COATING_SINGLE, 1.0, 1.5, 1.0, 420.0 ) >
+               CLensFlare::Reflectance( CLens::COATING_SINGLE, 1.0, 1.5, 1.0, 550.0 ),
+           "flare: a quarter wave of MgF2 reflects 1.4% at 550 nm, more in the violet" );
+
+    double dMost = 0.0;
+
+    for ( FLT nNanometers = 420.0; nNanometers <= 660.0; nNanometers += 20.0 )
+        for ( FLT nIndex = 1.5; nIndex <= 1.8; nIndex += 0.1 )
+            dMost = (std::max)( dMost, (double)CLensFlare::Reflectance( CLens::COATING_MULTI, 1.0, nIndex, 1.0, nNanometers ) );
+    Check( dMost < 0.01, "flare: the multicoat reflects under 1% from 420 to 660 nm on glass of n 1.5 to 1.8" );
+    Check( ABS( CLensFlare::Reflectance( CLens::COATING_SINGLE, 1.5, 1.0, 0.3, 550.0 ) - 1.0 ) < 1e-9,
+           "flare: past the critical angle, glass reflects everything" );
+    Check( CLensFlare::Reflectance( CLens::COATING_UNCOATED, 1.0, 1.5, 0.05, 550.0 ) > 0.7,
+           "flare: at grazing angles, glass reflects most of the light" );
+
+        // The direct spot: straight ahead lands in the middle; a light off
+        // to the right (its light traveling left) lands about f tan(a) to
+        // the right of it.
+    CLens       oLens;
+    std::string strError;
+
+    oLens.SetPrescription( "nikkor-105mm" );
+    Check( oLens.Prepare( 1e7, strError ), "flare: the Nikkor 105 mm prepares" );
+
+    FLT anAhead[ 3 ] = { 0.0, 0.0, 1.0 };
+    FLT nAngle = 0.05;
+    FLT anRight[ 3 ] = { -SIN( nAngle ), 0.0, COS( nAngle ) };
+    FLT nX = 0.0, nY = 0.0, nSideX = 0.0, nSideY = 0.0;
+
+    Check( CLensFlare::DirectSpot( oLens, anAhead, 360, 240, FALSE, nX, nY ) && ABS( nX - 180.0 ) < 0.05 && ABS( nY - 120.0 ) < 0.05,
+           "flare: a light straight ahead lands in the middle of the image" );
+    Check( CLensFlare::DirectSpot( oLens, anRight, 360, 240, FALSE, nSideX, nSideY ) &&
+           ABS( ( nSideX - 180.0 ) - ( oLens.GetFocalLength() * TAN( nAngle ) / 36.0 * 360.0 ) ) < 0.02 * 52.0 && ABS( nSideY - 120.0 ) < 0.05,
+           "flare: a light off to the right lands f tan(a) right of the middle" );
+    Check( CLensFlare::DirectSpot( oLens, anRight, 360, 240, TRUE, nX, nY ) && ABS( ( 360.0 - nX ) - nSideX ) < 1e-9,
+           "flare: a mirror body flips the spot" );
+
+        // Ghosts: an uncoated lens throws more than a single-coated one,
+        // and that more than a multicoated one; the same every time; and a
+        // light straight ahead throws a flare as round as the lens.
+    FLT                  anOff[ 3 ] = { -SIN( 0.04 ), SIN( 0.02 ), 0.0 };
+    CLensFlare::SReport  oReport;
+
+    anOff[ 2 ] = SQRT( 1.0 - ( anOff[ 0 ] * anOff[ 0 ] ) - ( anOff[ 1 ] * anOff[ 1 ] ) );
+
+    std::vector<FLT> anBare = FlareOf( CLens::COATING_UNCOATED, anOff, 120, 80, TRUE, 0, &oReport );
+    std::vector<FLT> anSingle = FlareOf( CLens::COATING_SINGLE, anOff, 120, 80, TRUE, 0 );
+    std::vector<FLT> anMulti = FlareOf( CLens::COATING_MULTI, anOff, 120, 80, TRUE, 0 );
+
+    Check( oReport.nSources == 1 && oReport.nGhosts > 0 && oReport.nRays > 0, "flare: the uncoated Nikkor traces ghosts" );
+    Check( FlareTotal( anMulti ) > 0.0 && FlareTotal( anSingle ) > 3.0 * FlareTotal( anMulti ) &&
+           FlareTotal( anBare ) > 3.0 * FlareTotal( anSingle ), "flare: uncoated ghosts outshine single-coated, and those multicoated" );
+    Check( FlareTotal( anSingle, 1 ) < FlareTotal( anSingle, 0 ) && FlareTotal( anSingle, 1 ) < FlareTotal( anSingle, 2 ),
+           "flare: a single coat's ghosts are purple (it reflects least in the green)" );
+    Check( FlareOf( CLens::COATING_SINGLE, anOff, 120, 80, TRUE, 0 ) == anSingle, "flare: ghosts come out the same every time" );
+    Check( FlareOf( CLens::COATING_NONE, anOff, 120, 80, TRUE, 2000 ) == std::vector<FLT>( 120 * 80 * 3, 0.0 ),
+           "flare: an ideal lens throws no flare" );
+
+    std::vector<FLT> anAheadFlare = FlareOf( CLens::COATING_UNCOATED, anAhead, 120, 80, TRUE, 0 );
+    double           dLeft = 0.0, dRight = 0.0, dCenter = 0.0, dTotal = FlareTotal( anAheadFlare );
+
+    for ( int nRow = 0; nRow < 80; nRow++ )
+        for ( int nColumn = 0; nColumn < 120; nColumn++ )
+        {
+            double dValue = anAheadFlare[ ( (size_t)nRow * 120 + (size_t)nColumn ) * 3 + 1 ];
+
+            ( nColumn < 60 ? dLeft : dRight ) += dValue;
+            dCenter += dValue * ( nColumn + 0.5 );
+        }
+    Check( dTotal > 0.0 && ABS( dLeft - dRight ) < 0.02 * ( dLeft + dRight ) && ABS( dCenter / ( dLeft + dRight ) - 60.0 ) < 0.5,
+           "flare: a light straight ahead throws a flare centered on the image" );
+
+        // The veil: stray light, spread wide, and the same every time.
+    std::vector<FLT> anVeil = FlareOf( CLens::COATING_UNCOATED, anOff, 120, 80, FALSE, 20000 );
+    int              nLit = 0;
+
+    for ( size_t nPixel = 1; nPixel < anVeil.size(); nPixel += 3 )
+        if ( anVeil[ nPixel ] > 0.0 )
+            nLit++;
+    Check( FlareTotal( anVeil ) > 0.0 && nLit > 120 * 80 / 2, "flare: the veil spreads over most of the image" );
+    Check( FlareOf( CLens::COATING_UNCOATED, anOff, 120, 80, FALSE, 20000 ) == anVeil, "flare: the veil comes out the same every time" );
+
+        // A light behind the camera throws nothing.
+    FLT anBehind[ 3 ] = { 0.0, 0.0, -1.0 };
+
+    Check( FlareTotal( FlareOf( CLens::COATING_UNCOATED, anBehind, 120, 80, TRUE, 2000 ) ) == 0.0, "flare: a light behind the camera throws none" );
+
+        // In the scene: it saves and reads back, and its fields are checked.
+    CScene oScene;
+    const char *strFlare = "{ \"prescription\": \"nikkor-105mm\", \"coating\": \"single\", \"flare\": { \"ghosts\": false, \"grid\": 64, "
+                           "\"wavelengths\": 8, \"veil\": 1000, \"barrel\": 0.1, \"gloss\": 0.5, \"samples\": 2 } }";
+
+    Check( oScene.FromJson( WithLens( strFlare ) ) == 0, "flare: a lens with a flare loads" );
+    {
+        const CLens::SFlare &oRead = oScene.GetCamera().GetLens()->GetFlare();
+
+        Check( oRead.bOn && ! oRead.bGhosts && oRead.nGrid == 64 && oRead.nWavelengths == 8 && oRead.nStray == 1000 &&
+               oRead.nBarrel == 0.1 && oRead.nSheen == 0.5 && oRead.nSamples == 2, "flare: its fields read as given" );
+    }
+
+    std::string strSaved = oScene.ToJson();
+    CScene      oAgain;
+
+    Check( oAgain.FromJson( strSaved ) == 0 && oAgain.ToJson() == strSaved, "flare: it saves and reads back the same" );
+    Check( oScene.FromJson( WithLens( "{ \"prescription\": \"nikkor-105mm\", \"flare\": {} }" ) ) == 0 &&
+           oScene.GetCamera().GetLens()->GetFlare().bOn, "flare: an empty flare takes the defaults" );
+    ExpectError( WithLens( "{ \"prescription\": \"nikkor-105mm\", \"coating\": \"single\", \"ghosts\": 0.2, \"flare\": {} }" ), BAD_FILE,
+                 "not both" );
+    ExpectError( WithLens( "{ \"prescription\": \"nikkor-105mm\", \"flare\": { \"barrel\": 2 } }" ), BAD_FILE,
+                 "barrel (the black inside the barrel's reflectance) must be from 0 to 1" );
+    ExpectError( WithLens( "{ \"prescription\": \"nikkor-105mm\", \"flare\": { \"glare\": 1 } }" ), BAD_FILE, "glare" );
+    ExpectError( WithLens( "{ \"prescription\": \"nikkor-105mm\", \"flare\": 1 }" ), BAD_FILE, "flare must be an object" );
+}
+
 static void LensElementsChecks( void )
 {
     const char *strObject = "{ \"type\": \"lensElements\", \"prescription\": \"double-gauss-50mm\", \"scale\": 1, \"rays\": 5 }";
@@ -10560,6 +10725,7 @@ int main( int argc, char **argv )
         LensElementsChecks();
         IrisChecks();
         AsphereChecks();
+        FlareChecks();
         AnamorphicChecks();
         MovementChecks();
         FilterChecks();

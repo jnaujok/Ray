@@ -452,6 +452,16 @@ the Neues Museum's Nefertiti scan (CC BY-NC-SA) and Autodesk's Revit sample hous
    Each scene's materials are translated to Ray's (the OBJ's MTL files, with Ray's own glass,
    metals and lights where the scene calls for them). *M.*
 
+## 2026-alpha-0.33.4: lens flare traced from the lights
+
+*Done in 2026-alpha-0.33.4 (see `CHANGELOG.md`).*
+
+1. **A physically real lens flare** (asked for 2026-12-11), shown on a real camera: every light
+   in front of the camera traced forward through the lens's own surfaces to the film, its ghosts
+   (each pair of reflecting surfaces, through thin-film coatings at a dozen wavelengths) and the
+   veiling glare scattered by the barrel and the iris, at the light's true strength. Shown on the
+   Nikon F2 with the 1971 Nikkor-P Auto 105 mm, uncoated, single-coated and multicoated. *L.*
+
 ## 2026-alpha-0.34: a path tracer and SIMD
 
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check

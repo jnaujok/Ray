@@ -44,12 +44,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.32 | <img src="images/a0.32-torture.jpg" width="320" alt="Torture test at 0.32"> | Smoke rises from the glowing lantern on the checkered column: a volume of turbulent noise in an ellipsoid with soft edges, thinning as it climbs, lit orange by the lantern. |
 | alpha 0.33 | <img src="images/a0.33-torture.jpg" width="320" alt="Torture test at 0.33"> | The purple metaballs turn translucent (the subsurface material: light spreads under their surface), and a million photons carry caustics from the mirrors, metals and glass onto the floor and the teapot. |
 | alpha 0.33.1 | <img src="images/a0.33.1-torture.jpg" width="320" alt="Torture test at 0.33.1"> | Spot the cow stands on the green glass cube, read from her PLY file in her own texture. |
+| alpha 0.33.4 | <img src="images/a0.33.4-torture.jpg" width="320" alt="Torture test at 0.33.4"> | The double Gauss is single-coated, and its lights' flare, traced through its glass, veils the picture faintly purple. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.33](versions/0.33.md) | 4 | 2026-12-11 |
+| [alpha 0.33](versions/0.33.md) | 5 | 2026-12-11 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |

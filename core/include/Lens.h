@@ -90,6 +90,8 @@ namespace IASLib
 
 class CLens
 {
+        friend class CFlarePass;
+        friend class CLensFlare;
     public:
             // Coatings: none (the lens is ideal: nothing reflects, the
             // default, as before), uncoated glass (Fresnel's 4 to 6%), a
@@ -207,6 +209,23 @@ class CLens
             }
         };
 
+            // Lens flare traced from the lights (see LensFlare.h): the most
+            // rays a side of each ghost's grid, wavelengths traced, photons for the
+            // veil from each light (0: none), the barrel's black (its
+            // diffuse reflectance) and its gloss (the share of the paint's
+            // Fresnel reflection kept), and how many points of an area
+            // light, the sun's disc or a glowing object are traced.
+        struct SFlare
+        {
+            BOOL                bOn = FALSE;
+            BOOL                bGhosts = TRUE;
+            int                 nGrid = 0;          // 0: as fine as the image needs, up to 512
+            int                 nWavelengths = 12;
+            int                 nStray = 200000;
+            FLT                 nBarrel = 0.04;
+            FLT                 nSheen = 0.0;       // the share of the paint's own Fresnel reflection kept (0: flocked)
+            int                 nSamples = 4;
+        };
     protected:
         std::string             m_strPrescription;  // the built-in lens's name, or empty
         std::vector<SSurface>   m_aoPrime;          // the lens's own surfaces
@@ -235,6 +254,7 @@ class CLens
             // of rays traced as ghosts (0: none).
         int                     m_nCoating;
         FLT                     m_nGhosts;
+        SFlare                  m_oFlare;
             // The surfaces that reflect, each pair of which makes a ghost
             // (worked out by Prepare), and the transmission of every surface
             // together at the d line (the T-stop is f / sqrt of it).
@@ -352,6 +372,11 @@ class CLens
             /// RayFor, from a point in the lens frame.
         BOOL                    RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
                                          int nChannel, FLT *pnWeight ) const;
+            /// Where a ray meets surface nIndex (its sphere, asphere,
+            /// cylinder or plane, whatever its aperture), and the normal
+            /// there (toward the scene at the vertex). FALSE if it misses.
+        BOOL                    Meet( int nIndex, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anHit[ 3 ],
+                                      FLT anNormal[ 3 ] ) const;
         BOOL                    Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect,
                                       FLT nStopRadius, int nChannel, std::vector<FLT> *panPath = NULL ) const;
             // Traces a ghost from the sensor: out to surface nFirst, back off
@@ -441,6 +466,10 @@ class CLens
             /// lights. 0 traces none.
         void                    SetCoating( int nCoating, FLT nGhosts = 0.0 )
                                 { m_nCoating = nCoating; m_nGhosts = nGhosts; m_bPrepared = FALSE; }
+            /// The flare traced from the lights (LensFlare.h); off unless
+            /// turned on.
+        void                    SetFlare( const SFlare &oFlare ) { m_oFlare = oFlare; }
+        const SFlare           &GetFlare( void ) const { return m_oFlare; }
         int                     GetCoating( void ) const { return m_nCoating; }
         FLT                     GetGhosts( void ) const { return m_nGhosts; }
             /// What share of the light surface nIndex reflects, at the

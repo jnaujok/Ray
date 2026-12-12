@@ -695,6 +695,18 @@ void CScene::PrepareToTrace( void )
     RayPhotons::Build( *this, m_oCaustics );
 }
 
+void CScene::PrepareForShadows( void )
+{
+    if ( ! m_bTreeBuilt )
+        BuildTree();
+    for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
+        m_oPrototypes[ nIndex ]->PrepareToTrace();
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+        m_oObjects[ nIndex ]->PrepareToTrace();
+    for ( int nIndex = 0; nIndex < m_oLights.GetSize(); nIndex++ )
+        m_oLights[ nIndex ]->PrepareToTrace();
+}
+
 BOOL CScene::HasMotion( void )
 {
     if ( GetCamera().Moves() )
