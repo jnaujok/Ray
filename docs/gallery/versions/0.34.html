@@ -25,7 +25,7 @@
   {
     "v": "2026-alpha-0.34",
     "date": "2026-12-12",
-    "summary": "A path tracer, and faster trees. The new path integrator (settings.integrator \"path\", or raythrower --integrator path) traces any scene by following one random path a sample through every kind of surface, so light bounced any number of times and light focused by mirrors and glass come out without Ray's gathering or photon map: a reference to check Ray's own lighting against. The scene's and the meshes' bounding volume trees now test both children of a node at once in the two lanes of an SSE2 or NEON register, and a ray plainly outside a mesh triangle is turned away before its angle test. Every image is byte for byte the same, and mesh scenes take 10 to 16% less CPU; the full-size torture test is unchanged at 20,402 CPU seconds, against 20,955 at 0.33.4.",
+    "summary": "A path tracer, and faster trees. The new path integrator (settings.integrator \"path\", or raythrower --integrator path) traces any scene by following one random path a sample through every kind of surface, so light bounced any number of times and light focused by mirrors and glass come out without Ray's gathering or photon map: a reference to check Ray's own lighting against. The scene's and the meshes' bounding volume trees now test both children of a node at once in the two lanes of an SSE2 or NEON register, and a ray plainly outside a mesh triangle is turned away before its angle test. Every image is byte for byte the same, and mesh scenes take 10 to 16% less CPU; the full-size torture test is unchanged at 19,784 CPU seconds, against 20,968 at 0.33.3.",
     "shots": [
       {
         "src": "../images/path/cornell_box.jpg",
@@ -42,8 +42,8 @@
       {
         "src": "../images/path/naujok_box.jpg",
         "wide": true,
-        "title": "The Naujok box",
-        "cap": "The box closed behind the camera by a blue wall that shows only in the light it throws and in the spheres. 4,805 and 6,597 CPU seconds."
+        "title": "The Naujok cube",
+        "cap": "The box closed into a cube by a blue wall at the camera, which shows only in the light it throws and in the spheres. 5,321 and 11,741 CPU seconds."
       }
     ]
   }
