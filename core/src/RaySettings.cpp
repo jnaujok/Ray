@@ -49,6 +49,9 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nLightPicks = 0;
     m_bTextureFiltering = FALSE;
     m_bPasses = FALSE;
+    m_nIntegrator = INTEGRATOR_WHITTED;
+    m_nPathBounces = 8;
+    m_nPathRoulette = 3;
 }
 
 
@@ -107,6 +110,14 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutBool( oNode, "passes", m_bPasses );
     if ( m_oAnimation.bOn )
         m_oAnimation.ToJson( *oNode.putObject( "animation" ) );
+    if ( m_nIntegrator == INTEGRATOR_PATH )
+    {
+        IASLib::CObjectNode *pIntegrator = oNode.putObject( "integrator" );
+
+        pIntegrator->put( "method", "path" );
+        pIntegrator->put( "bounces", m_nPathBounces );
+        pIntegrator->put( "roulette", m_nPathRoulette );
+    }
 
     IASLib::CObjectNode *pReserved = new IASLib::CObjectNode;
     if ( m_bGammaCorrect != oDefault.m_bGammaCorrect ) RayJson::PutBool( *pReserved, "gammaCorrect", m_bGammaCorrect );
@@ -141,7 +152,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "animation", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "animation", "integrator", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -239,6 +250,12 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
             return FALSE;
     }
 
+    const IASLib::CJsonNode *pIntegrator = oNode.get( "integrator" );
+
+    SetIntegrator( INTEGRATOR_WHITTED, 8, 3 );
+    if ( pIntegrator && ! IntegratorFromJson( *pIntegrator ) )
+        return FALSE;
+
     const IASLib::CJsonNode *pLights = oNode.get( "lightSampling" );
 
     m_nLightPicks = 0;
@@ -296,4 +313,32 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
          RayJson::GetNumber( *pReserved, "adaptiveFocalThreshold", m_nAdaptiveFocalThreshold, FALSE ) &&
          RayJson::GetBool( *pReserved, "fractalTurbulence", m_bFractalTurbulence, FALSE ) &&
          RayJson::GetNumber( *pReserved, "fractalSeed", m_nFractalSeed, FALSE );
+}
+
+BOOL CSettings::IntegratorFromJson( const IASLib::CJsonNode &oNode )
+{
+    static const char *const astrIntegrator[] = { "method", "bounces", "roulette", NULL };
+    RayJson::CWhere          oWhere( "integrator" );
+    std::string              strMethod = "whitted";
+    int                      nBounces = 8;
+    int                      nRoulette = 3;
+
+    if ( ! oNode.isObject() )
+        return RayJson::Fail( "must be an object" );
+    if ( ! RayJson::OnlyFields( oNode, astrIntegrator ) ||
+         ! RayJson::GetString( oNode, "method", strMethod, TRUE ) ||
+         ! RayJson::GetInt( oNode, "bounces", nBounces, 0, MAXIMUM_PATH_BOUNCES, FALSE ) ||
+         ! RayJson::GetInt( oNode, "roulette", nRoulette, 0, MAXIMUM_PATH_BOUNCES, FALSE ) )
+        return FALSE;
+    if ( strMethod == "path" )
+        SetIntegrator( INTEGRATOR_PATH, nBounces, nRoulette );
+    else if ( strMethod == "whitted" )
+    {
+        if ( oNode.get( "bounces" ) || oNode.get( "roulette" ) )
+            return RayJson::Fail( "bounces and roulette are only for the path method" );
+        SetIntegrator( INTEGRATOR_WHITTED, 8, 3 );
+    }
+    else
+        return RayJson::Fail( "unknown method \"" + strMethod + "\" (whitted or path)" );
+    return TRUE;
 }

@@ -332,7 +332,7 @@ add_test(NAME render_classic
 set_tests_properties(render_classic PROPERTIES TIMEOUT 300)
 add_test(NAME roundtrip_classic_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/classic_test.ray ${RENDER_DIR})
 
-foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box)
+foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box cornell_path)
     add_test(NAME render_${box}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -815,6 +815,8 @@ foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens
 endforeach()
 ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)
 ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1 ENGINE_THREADS 3)
+# The path integrator: one random path a sample, the same on engines as on threads.
+ray_network_test(cornell_path ${PROJECT_SOURCE_DIR}/scenes/cornell_path.ray AA stratified:grid=1 ENGINE_THREADS 3)
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from

@@ -86,6 +86,10 @@ class CMaterial
             // Reflections and refraction don't: light gathered from a surface
             // is what it scatters diffusely.
         virtual BOOL        Glows( void ) { return FALSE; }
+            // Whether its light without a light is a stand-in for the light
+            // bounced between surfaces (ambient), which the path integrator
+            // (CSettings::IsPathTracing) finds for itself and so leaves out.
+        virtual BOOL        StandsInForBounces( void ) { return FALSE; }
             // How many shadow rays a surface wearing it is lit with when it
             // glows as a light (a glow material's "samples"): 0 if it
             // doesn't light the scene directly.

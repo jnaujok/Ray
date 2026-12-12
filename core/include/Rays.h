@@ -101,6 +101,11 @@ class CRay
             // Whether any hit will do (a shadow ray), not the nearest: an
             // object made of pieces may stop at the first it finds.
         BOOL            m_bAnyHit;
+            // Whether the ray left a matte surface on a path (the path
+            // integrator, CObjects::PathBounce): that surface was already lit
+            // by the lights and glowing objects directly, so what it meets of
+            // them doesn't count again.
+        BOOL            m_bPathDiffuse;
             // The hit records: a stack, the newest on top, each record
             // pointing at the one before it. The records are blocks of this
             // thread's fixed-size heap, so a ray with none carries only a
@@ -153,6 +158,8 @@ class CRay
         void            SetGather( int nBounce ) { m_nBounce = nBounce; m_bGather = TRUE; }
         BOOL            IsGlowOnly( void ) const { return m_bGlowOnly; }
         void            SetGlowOnly( BOOL bGlowOnly ) { m_bGlowOnly = bGlowOnly; }
+        BOOL            IsPathDiffuse( void ) const { return m_bPathDiffuse; }
+        void            SetPathDiffuse( int nBounce ) { m_nBounce = nBounce; m_bPathDiffuse = TRUE; }
                         CRay( void );
                         CRay( const CRay &oSource );
         virtual        ~CRay( void );

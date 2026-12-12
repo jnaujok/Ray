@@ -154,6 +154,7 @@ places.
 | `indirect` | none (off) | Light bounced between surfaces, below |
 | `caustics` | none (off) | Light focused by mirrors, metals and glass, by photon mapping, below (2026-alpha-0.33) |
 | `lightSampling` | none (`"all"`) | Which lights each shaded point is lit from, below |
+| `integrator` | none (`"whitted"`) | How light is gathered: Ray's own, or a path tracer for reference renders, below (2026-alpha-0.34) |
 | `textureFiltering` | `false` | Whether `checker` and `image` textures average over each ray's footprint, below |
 | `animation` | none (a still) | The frames of an animation, below (2026-alpha-0.30) |
 | `passes` | `false` | Whether each tile also gathers every pixel's albedo, normal and depth (the layers of an OpenEXR file; `raythrower --exr` turns it on for its render, so a scene seldom needs it). Changes nothing in the image |
@@ -253,6 +254,30 @@ scenes with more lights than a point needs: the torture test (seven lights) trac
 Lights that can add nothing at a point (behind every material there that takes light, outside a
 spot's cone, on a mirror or glass) cast no shadow rays with either method. Haze scattering and the
 environment's sky light always use every light.
+
+**`settings.integrator`**: how light reaching a surface is found (since 2026-alpha-0.34).
+`{ "method": "whitted" }`, the default (and what leaving it out means), is Ray's own: mirrors,
+metals and glass send their reflected and refracted rays on, matte surfaces are lit by every light
+and glowing object directly, by `indirect` gathering for light bounced between surfaces, and by
+`caustics` for light focused by mirrors and glass. `{ "method": "path", "bounces": 8, "roulette": 3 }`
+is a path tracer, for reference renders to check the other against. Each camera sample follows one
+path: a matte surface is still lit by the lights directly, then sends one ray on in a random
+direction, spread by the cosine over the half above it, and whatever that ray meets (another matte
+surface, a mirror, glass, the sky) is shaded the same way, so light bounced any number of times and
+through any surfaces comes back along it. A path ends after `bounces` bounces off matte surfaces
+(default 8, up to 64); from the `roulette`-th on (default 3) each may end at random, with the
+chance of going on its surface's brightest albedo (from 1 in 20 to certain), and what comes back is
+divided by that chance. `indirect`, `caustics` and `ambient` materials (the stand-in for bounced
+light) are left out, since the paths find that light themselves: caustics come from paths that
+reach a glowing object through a mirror or glass (a point, spot or directional light, which no ray
+can meet, throws no caustic). A glowing object with `samples`, or the environment's sky with
+`samples`, already lit a matte surface directly and isn't counted again where a path leaving it
+meets it; past the first bounce they, and area lights, are lit from one point a surface instead of
+all their samples, since a pixel's many paths share the work. Haze adds its scattered light along
+every ray of a path, as it does for reflections. A path tracer needs many samples a pixel for a
+smooth image: a stratified sampler of 16 × 16 or more (`raythrower --aa stratified:grid=16`),
+or `raythrower --integrator path` to trace any scene this way. The paths' random choices come from
+each sample's own point, so threads and engines trace the same image.
 
 **`settings.textureFiltering`**: `true` has `checker` and `image` textures average their color
 over the patch of surface a ray covers, so fine checks and detailed images don't alias in the

@@ -22,6 +22,7 @@ class CAmbientMaterial : public CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
         virtual BOOL        Glows( void ) { return TRUE; }
+        virtual BOOL        StandsInForBounces( void ) { return TRUE; }
 };
 
 #endif

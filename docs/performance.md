@@ -80,6 +80,44 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Two boxes at once, and a cheaper triangle miss (2026-alpha-0.34)
+
+Two changes to the trees and the faces in them, both leaving every image byte for byte the same.
+
+- **SIMD box tests** (`core/include/Simd.h`). The scene's tree and the meshes' trees are binary;
+  each node's two children are now tested against the ray together, the left child in one lane of
+  a 128-bit register and the right in the other (SSE2 on x86-64, where every 64-bit build has it;
+  NEON on 64-bit ARM; plain code elsewhere). Each lane does the one-box test's arithmetic in the same
+  order: the same subtraction and division (not a multiplication by a reciprocal, which rounds
+  differently), and each choice as the plain test makes it, `MINPD`/`MAXPD` being exactly "a < b ? a
+  : b" and "a > b ? a : b" and NEON selecting by its comparisons. The trees used to test a node's box
+  when it came off the stack; now the children are tested when their parent is reached and go on
+  the stack with their entry distances, and a child whose entry is past the closest hit by the time
+  it comes off is skipped, which is exactly what its box test then would decide. The objects and
+  faces are tried in the same order.
+- **A cheaper miss for mesh faces.** `CTriangle::HitFace` still decides a hit as it did in 1997, by
+  summing the angles between the lines to the three corners (three normalizations, three arc
+  cosines) and accepting a point within 10⁻⁶ of 2π. Most points the plane test lets through are
+  plainly outside the face, so a point more than 1% of the longest edge outside one edge's line (the
+  edge's outward normal in the face's plane, all in squared lengths, no square roots) is turned away
+  first. From such a point the three corners lie within a cone narrower than 2 atan(100), so the
+  angles' sum falls short of 2π by more than 3 × 10⁻⁴, three hundred times the test's own tolerance:
+  the angles would have turned it away too. A face with no area is never turned away early.
+
+`tools/bench.py`, 16 threads, CPU seconds, 0.33.4 and 0.34 back to back at load 30 to 45 (the same
+MD5 in every row):
+
+| Case | 0.33.4 | box tests only | 0.34 |
+|---|---:|---:|---:|
+| Benchy | 9.15 | 8.43 | 7.68 (−16%) |
+| Chessboard 480×360 | 112.9 | 104.4 | 102.2 (−9%) |
+| AS11 256×256 | 49.4 | 47.5 | 43.0 (−13%) |
+
+The torture test, which has few meshes, is TORTURE_PERF. What's left in the trees: a four-wide tree
+(four children a node, tested in two registers or one AVX register) would halve the depth, and the
+faces' angle test itself could become a barycentric one, but that would change which rays graze a
+face's edge, so it would be a render change.
+
 ## Skipping shadow rays a light can't use (2026-alpha-0.23)
 
 A shaded point used to cast a shadow ray at every light, then let the materials find the light
