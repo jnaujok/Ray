@@ -25,9 +25,9 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 1. Connects to the master and sends a hello with the protocol version, how many tracing tasks
    (threads) it runs and its machine's name, which the master's table of engines shows. The
    master turns away an engine of a different version, so engines and masters must come from the
-   same release (version 12: the scene as SJSON with its large files beside it, then tiles of the
+   same release (version 14: the scene as SJSON with its large files beside it, then tiles of the
    image, each for one of the engine's tasks, frame messages and heartbeats).
-2. Receives the large files the scene uses (models, images, fonts) as raw data messages, keeping
+2. Receives the large files the scene uses (models, images, fonts) as raw data messages (each up to 2 GiB), keeping
    each for the connection's life by a hash of its bytes, so the master sends a file only once;
    then the scene, as SJSON, which names those files by their hashes. It reads the scene once,
    and each of its tasks asks for a tile. For the next frame of an animation the master sends
@@ -42,7 +42,9 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 4. Sends the master a heartbeat whenever it has sent nothing for the master's heartbeat interval
    (which the master's own heartbeats carry), from a thread of its own, so the master knows a busy
    engine from a hung one. While it waits for work it gives up on a master it hears nothing from
-   for six intervals (30 seconds by default), so an engine whose master has vanished exits.
+   for six intervals (30 seconds by default), so an engine whose master has vanished exits. Each 4 MB
+   of a large message as it arrives counts as hearing from the master, so an engine joining over a
+   slow link doesn't give up while a big model is still on its way.
 5. Exits when the master tells it to stop, or goes away. An engine can connect at any time, even
    in the middle of a render: it gets the scene and starts asking for tiles.
 

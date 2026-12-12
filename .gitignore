@@ -42,3 +42,6 @@ __pycache__/
 
 # Classic models fetched by tools/fetch_classic_models.sh (their licenses keep them out of git)
 /models/
+
+# Gallery files too large for git (over GitHub's 100 MB), published by tools/publish_gallery_web.sh
+/docs/gallery/large/

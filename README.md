@@ -316,7 +316,8 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   `scale` (or `fitSize`), `rotation`, `align` and `translation`; the file goes into the saved scene
   and, inside the scene, to networked engines. The classic test models (2026-alpha-0.33.1): Spot
   the cow, Suzanne and the Utah teapot in `classic_test.ray`, and the Stanford bunny, dragon, Happy
-  Buddha and armadillo in `classic_scans.ray`, the bust of Nefertiti in `classic_nefertiti.ray` and
+  Buddha and armadillo in `classic_scans.ray`, the bust of Nefertiti in `classic_nefertiti.ray` (turning a full circle, through a real lens, in
+  the 240-frame `classic_nefertiti_turntable.ray`, 2026-alpha-0.33.1.2) and
   Autodesk's Revit sample house in `classic_revit_house.ray` (2026-alpha-0.33.1.1), all fetched from
   their sources by `tools/fetch_classic_models.sh` (their licenses keep them out of git); the Cornell box, with its blocks, spheres and caustic, and the
   Naujok box are written by `tools/make_cornell_scenes.py`. Colored STL files (the VisCAM/SolidView and

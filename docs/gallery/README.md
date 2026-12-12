@@ -49,7 +49,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.33](versions/0.33.md) | 3 | 2026-12-11 |
+| [alpha 0.33](versions/0.33.md) | 4 | 2026-12-11 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
@@ -86,6 +86,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
+| alpha 0.33.3 | Cavity textures that follow the broad shape (height mode, with an averaging distance and a corner limit): the Stanford bunny worn and polished where hands held it, and the Naujok box as a cube | In progress |
 | alpha 0.33.2 | Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery | Planned |
 | alpha 0.34 | An optional path-tracing integrator and SIMD traversal of the scene's hierarchy | Planned |
 | alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
