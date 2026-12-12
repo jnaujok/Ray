@@ -464,10 +464,15 @@ the Neues Museum's Nefertiti scan (CC BY-NC-SA) and Autodesk's Revit sample hous
 
 ## 2026-alpha-0.34: a path tracer and SIMD
 
+*Done in 2026-alpha-0.34 (see `CHANGELOG.md`): `settings.integrator` `"path"` and `raythrower
+--integrator`; two-box SSE2/NEON tests in the scene's and meshes' trees, and an early miss in the
+mesh face test, every image unchanged.*
+
 1. **A path-tracing integrator as an option beside the present one.** Reference renders to check
    the present integrator against. *L.*
 2. **SIMD traversal of the bounding volume hierarchy and its box tests.** A broad speedup with no
    visible change. *L.*
+
 ## 2026-alpha-0.34.1: an XPBD cloth solver
 
 1. **Extended position-based dynamics for cloth** (added 2026-12-08; the plan is

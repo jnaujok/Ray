@@ -13,6 +13,7 @@
 
 #include "RaySettings.h"
 #include "Scene.h"
+#include "Simd.h"
 #include "Polarizer.h"
 #include "DirectionalLight.h"
 #include <string.h>
@@ -244,17 +245,29 @@ BOOL CScene::Intersect( CRay &oRay, CObjects *pIgnore )
     int anStack[ 128 ];
     int nStack = 0;
 
+        // Each node's children are tested together when it is reached
+        // (RaySimd), and only those the ray passes through go on the stack:
+        // the objects come in the order testing each node as it comes off
+        // the stack gives.
+    if ( ! RayHitsBox( m_aoTree[ 0 ].anMin, m_aoTree[ 0 ].anMax, anOrigin, anDirection, nLimit ) )
+        return FALSE;
     anStack[ nStack++ ] = 0;
     while ( nStack > 0 )
     {
         const STreeNode &oNode = m_aoTree[ (size_t)anStack[ --nStack ] ];
 
-        if ( ! RayHitsBox( oNode.anMin, oNode.anMax, anOrigin, anDirection, nLimit ) )
-            continue;
         if ( oNode.nCount == 0 )
         {
-            anStack[ nStack++ ] = oNode.nRight;
-            anStack[ nStack++ ] = oNode.nLeft;
+            const STreeNode &oLeft = m_aoTree[ (size_t)oNode.nLeft ];
+            const STreeNode &oRight = m_aoTree[ (size_t)oNode.nRight ];
+            FLT              anChild[ 2 ];
+            int              nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                            anOrigin, anDirection, nLimit, anChild );
+
+            if ( nHits & 2 )
+                anStack[ nStack++ ] = oNode.nRight;
+            if ( nHits & 1 )
+                anStack[ nStack++ ] = oNode.nLeft;
             continue;
         }
         for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )
@@ -317,19 +330,45 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
         FLT anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
         FLT anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
         int anStack[ 128 ];
+        FLT anEntry[ 128 ];     // where the ray enters each node on the stack
         int nStack = 0;
 
-        anStack[ nStack++ ] = 0;
+            // Each node's children are tested together when it is reached
+            // (RaySimd) and go on the stack with where the ray enters them;
+            // one whose entry is past the closest hit by the time it comes
+            // off is skipped, which is just what testing its box then against
+            // that hit would decide. The nodes come off in the same order.
+        if ( RayHitsBox( m_aoTree[ 0 ].anMin, m_aoTree[ 0 ].anMax, anOrigin, anDirection, nBest ) )
+        {
+            anStack[ nStack ] = 0;
+            anEntry[ nStack++ ] = 0.0;
+        }
         while ( nStack > 0 )
         {
-            const STreeNode &oNode = m_aoTree[ (size_t)anStack[ --nStack ] ];
-
-            if ( ! RayHitsBox( oNode.anMin, oNode.anMax, anOrigin, anDirection, nBest ) )
+            nStack--;
+            if ( anEntry[ nStack ] > nBest )
                 continue;
+
+            const STreeNode &oNode = m_aoTree[ (size_t)anStack[ nStack ] ];
+
             if ( oNode.nCount == 0 )
             {
-                anStack[ nStack++ ] = oNode.nRight;
-                anStack[ nStack++ ] = oNode.nLeft;
+                const STreeNode &oLeft = m_aoTree[ (size_t)oNode.nLeft ];
+                const STreeNode &oRight = m_aoTree[ (size_t)oNode.nRight ];
+                FLT              anChild[ 2 ];
+                int              nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                                anOrigin, anDirection, nBest, anChild );
+
+                if ( nHits & 2 )
+                {
+                    anStack[ nStack ] = oNode.nRight;
+                    anEntry[ nStack++ ] = anChild[ 1 ];
+                }
+                if ( nHits & 1 )
+                {
+                    anStack[ nStack ] = oNode.nLeft;
+                    anEntry[ nStack++ ] = anChild[ 0 ];
+                }
                 continue;
             }
             for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )
@@ -603,7 +642,13 @@ BOOL CScene::TraceRay( CRay &oRay, CColor &oResult, CObjects *pDeny, int nKind )
     {
         CVector oDirection( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
 
-        oPixel = Escaped( oDirection );
+            // A path leaving a matte surface (the path integrator) has
+            // already had the sky's light, when the environment lights
+            // surfaces itself (its samples): it isn't counted again.
+        if ( oRay.IsPathDiffuse() && m_pEnvironment && m_pEnvironment->GetSamples() > 0 )
+            oPixel.Set( 0, 0, 0 );
+        else
+            oPixel = Escaped( oDirection );
             // The sky through a polarizer, for the camera's own rays.
         if ( m_pEnvironment && oRay.GetDepth() == RayPolarizer::CAMERA_DEPTH && ! oRay.IsGather() )
         {

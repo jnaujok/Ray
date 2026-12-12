@@ -257,6 +257,13 @@ class CObjects
             // Adds the light bounced off other surfaces nearby (the scene's
             // "indirect" settings) to the point's diffuse materials.
         void                IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn );
+            // The path integrator's bounce (CSettings::IsPathTracing): one
+            // ray in a direction spread by the cosine over the half above
+            // the point, followed wherever it goes, and the light it brings
+            // back lighting the point's diffuse materials. The path ends
+            // after the settings' bounces, and maybe sooner by Russian
+            // roulette.
+        void                PathBounce( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn );
             // Caustic light from the scene's photon map (Photons.h).
         void                CausticShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn );
             // Traces one gathering ray from oFrom along the unit oDirection,

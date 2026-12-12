@@ -231,6 +231,13 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   those near it. The map is built the same way on every thread and engine.
 
   <img src="docs/images/tests/caustics_test.png" alt="A glass ball and a gold ring on a pale floor, lit from behind; a bright spot of focused light inside the ball's shadow" width="320">
+- **A path tracer for reference renders:** `settings.integrator` `"path"` (or `raythrower
+  --integrator path`) follows one random path a sample through every kind of surface instead of
+  gathering, so light bounced any number of times, light through glass and off mirrors onto matte
+  surfaces (caustics), and color bleeding all come out unbiased given enough samples: a reference to
+  check Ray's own lighting against (since 2026-alpha-0.34).
+
+  <img src="docs/images/tests/cornell_path.png" alt="The Cornell box with a mirror sphere and a glass sphere, path traced at one sample a pixel: grainy, with the glass sphere's caustic on the floor" width="160">
 - **Subsurface scattering:** the `subsurface` material lets light into a surface to spread under it
   and come out nearby (Burley's normalized diffusion, sampled with probe rays through the object),
   each color as far as its `radius`: wax, skin, marble, jade. Light behind a thin part glows
@@ -1060,7 +1067,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/clouds_test.png" alt="render_clouds (160x90)" width="160"><br><code>render_clouds (160x90)</code></td><td align="center"><img src="docs/images/tests/smoke_test.png" alt="render_smoke (160x120)" width="160"><br><code>render_smoke (160x120)</code></td><td align="center"><img src="docs/images/tests/showcase_tranquility.png" alt="render_showcase_tranquility (128x72)" width="256"><br><code>render_showcase_tranquility (128x72)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/caustics_test.png" alt="render_caustics (160x120)" width="160"><br><code>render_caustics (160x120)</code></td><td align="center"><img src="docs/images/tests/subsurface_test.png" alt="render_subsurface (160x120)" width="160"><br><code>render_subsurface (160x120)</code></td><td></td></tr>
 <tr><td align="center"><img src="docs/images/tests/cornell_box.png" alt="render_cornell_box (64x64)" width="128"><br><code>render_cornell_box (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_spheres.png" alt="render_cornell_spheres (64x64)" width="128"><br><code>render_cornell_spheres (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_caustic.png" alt="render_cornell_caustic (64x64)" width="128"><br><code>render_cornell_caustic (64x64)</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/naujok_box.png" alt="render_naujok_box (64x64)" width="128"><br><code>render_naujok_box (64x64)</code></td><td align="center"><img src="docs/images/tests/classic_test.png" alt="render_classic (160x90)" width="160"><br><code>render_classic (160x90)</code></td><td></td></tr>
+<tr><td align="center"><img src="docs/images/tests/naujok_box.png" alt="render_naujok_box (64x64)" width="128"><br><code>render_naujok_box (64x64)</code></td><td align="center"><img src="docs/images/tests/classic_test.png" alt="render_classic (160x90)" width="160"><br><code>render_classic (160x90)</code></td><td align="center"><img src="docs/images/tests/cornell_path.png" alt="render_cornell_path (64x64)" width="128"><br><code>render_cornell_path (64x64)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,

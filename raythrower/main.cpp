@@ -62,6 +62,7 @@ namespace
         std::string strEngine;
         std::string strSampler;         // Empty: what the scene says.
         std::string strColorModel;      // Empty: what the scene says.
+        std::string strIntegrator;      // Empty: what the scene says.
         std::string strSave;
         std::string strSaveJson;
         std::string strSaveObject;          // --save-object: which object
@@ -139,6 +140,12 @@ namespace
             printf( "                                %-9s %s%s\n", aoTypes[ nIndex ].strName, aoTypes[ nIndex ].strDescription,
                     ( nIndex == 0 ) ? " (default)" : "" );
 
+        printf( "  --integrator <method>       How light is gathered, instead of what the scene says:\n" );
+        printf( "                                whitted   Ray's own: reflections and refraction followed, matte\n" );
+        printf( "                                          surfaces lit by the lights and the scene's indirect gathering\n" );
+        printf( "                                path      one random path a sample through every kind of surface, for\n" );
+        printf( "                                          reference renders (settings: bounces, default 8; roulette, default 3)\n" );
+        printf( "                              Use many samples a pixel with path, e.g. --aa stratified:grid=16\n" );
         printf( "  --color <model>             How pixel colors become bytes, instead of what the\n" );
         printf( "                              scene says, with settings as for --aa:\n" );
 
@@ -379,6 +386,48 @@ namespace
         return bWritten;
     }
 
+        // Sets oSettings' integrator from "path:bounces=12,roulette=4" or
+        // "whitted"; FALSE, with why, if it is bad.
+    bool ApplyIntegrator( const std::string &strSpec, CSettings &oSettings, std::string &strError )
+    {
+        size_t              nColon = strSpec.find( ':' );
+        IASLib::CObjectNode oNode;
+        std::string         strRest = ( nColon == std::string::npos ) ? "" : strSpec.substr( nColon + 1 );
+
+        oNode.put( "method", strSpec.substr( 0, nColon ).c_str() );
+        while ( ! strRest.empty() )
+        {
+            size_t      nComma = strRest.find( ',' );
+            std::string strPair = strRest.substr( 0, nComma );
+            size_t      nEquals = strPair.find( '=' );
+            char       *pEnd = NULL;
+
+            strRest = ( nComma == std::string::npos ) ? "" : strRest.substr( nComma + 1 );
+            if ( nEquals == std::string::npos || nEquals == 0 )
+            {
+                strError = "settings are given as key=value, not \"" + strPair + "\"";
+                return false;
+            }
+
+            std::string strValue = strPair.substr( nEquals + 1 );
+            long        nValue = strtol( strValue.c_str(), &pEnd, 10 );
+
+            if ( strValue.empty() || *pEnd != '\0' )
+            {
+                strError = "\"" + strPair + "\" needs a whole number";
+                return false;
+            }
+            oNode.put( strPair.substr( 0, nEquals ), (int)nValue );
+        }
+        if ( ! oSettings.IntegratorFromJson( oNode ) )
+        {
+            strError = RayJson::GetError();
+            RayJson::ClearError();
+            return false;
+        }
+        return true;
+    }
+
     template <class T> T *MakeModel( const std::string &strSpec, std::string &strError )
     {
         size_t              nColon = strSpec.find( ':' );
@@ -526,6 +575,20 @@ namespace
                     return false;
                 }
                 oOptions.strSampler = strNext;
+                nCount++;
+            }
+            else if ( strArg == "--integrator" )
+            {
+                std::string strError;
+                CSettings   oTry;
+
+                if ( ! strNext || ! ApplyIntegrator( strNext, oTry, strError ) )
+                {
+                    fprintf( stderr, "%s needs whitted or path%s%s; see --help\n", strArg.c_str(),
+                             strError.empty() ? "" : ": ", strError.c_str() );
+                    return false;
+                }
+                oOptions.strIntegrator = strNext;
                 nCount++;
             }
             else if ( strArg == "--color" )
@@ -852,6 +915,11 @@ int main( int argc, char **argv )
     {
         std::string strError;
         oScene.GetCamera().SetSampler( MakeModel<CPixelSampler>( oOptions.strSampler, strError ) );
+    }
+    if ( ! oOptions.strIntegrator.empty() )
+    {
+        std::string strError;
+        ApplyIntegrator( oOptions.strIntegrator, oScene.GetSettings(), strError );
     }
     if ( ! oOptions.strColorModel.empty() )
     {

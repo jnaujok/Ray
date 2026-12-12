@@ -18,6 +18,9 @@ eye's red, green and blue: white 0.73 0.71 0.68, red 0.63 0.065 0.05 and green
     cornell_caustic.ray   the glass sphere alone, its caustic from a photon map
     naujok_box.ray        the box closed by a blue wall behind the camera, seen
                           only in the light it throws and in the spheres
+    cornell_path.ray      the spheres traced by the path integrator, a reference
+                          for the others (its caustic and bounced light found along
+                          random paths, not by a photon map and gathering)
 
 Run from the repository root: python3 tools/make_cornell_scenes.py
 """
@@ -115,11 +118,14 @@ GLASS = {"type": "sphere", "center": [3.7, 1.0, 1.9], "radius": 1.0, "color": [0
                        {"type": "transparent", "influence": 0.96, "color": [1.0, 1.0, 1.0], "indexOfRefraction": 1.5}]}
 
 
-def scene(name, objects, size, grid, caustics=None):
+def scene(name, objects, size, grid, caustics=None, path=False):
     settings = {"imageWidth": size, "imageHeight": size, "imageFile": name + ".out", "colorDepth": 8,
                 "maximumDepth": 16, "depthThreshold": 0.01,
                 "indirect": {"method": "objects", "bounces": 2, "samples": 16, "objects": 8, "distance": 20.0,
                              "strength": 1.0}}
+    if path:
+        del settings["indirect"]
+        settings["integrator"] = {"method": "path", "bounces": 8, "roulette": 3}
     if caustics:
         settings["caustics"] = caustics
     camera = dict(CAMERA)
@@ -148,7 +154,9 @@ def main():
     naujok = room(back) + [slab([-THICK, -THICK, back - THICK], [WIDTH + THICK, HEIGHT + THICK, back], BLUE),
                            MIRROR, GLASS]
     write(os.path.join(out, "naujok_box.ray"), scene("naujok_box", naujok, 128, 2, photons))
-    print("wrote cornell_box.ray, cornell_spheres.ray, cornell_caustic.ray and naujok_box.ray")
+    write(os.path.join(out, "cornell_path.ray"),
+          scene("cornell_path", room() + [MIRROR, GLASS], 128, 2, path=True))
+    print("wrote cornell_box.ray, cornell_spheres.ray, cornell_caustic.ray, naujok_box.ray and cornell_path.ray")
 
 
 if __name__ == "__main__":
