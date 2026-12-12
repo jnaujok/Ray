@@ -60,6 +60,11 @@ and the shadows, where the path tracer brings more light bounced more than twice
 glass sphere, where the paths find its caustic without a photon map. 256×256: the box 2,832 and
 2,784 CPU seconds, the spheres 6,537 and 9,886, the Naujok box 4,805 and 6,597.
 
+### Fixed
+
+- `render_anamorphic` may take 15 minutes (it timed out at 5 under the sanitizers on CI since 0.33.4
+  traced the Nikkor's flare through it).
+
 ## [2026-alpha-0.33.4] - 2026-12-11
 
 Lens flare, traced from the lights through the lens's own glass. A lens's `flare` follows every
