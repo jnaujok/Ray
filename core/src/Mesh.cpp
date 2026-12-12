@@ -1,6 +1,7 @@
     #include "Globals.h"
 
 #include "Mesh.h"
+#include "CavityTexture.h"
 #include "Parallel.h"
 #include "ModelFile.h"
 #include "SceneJson.h"
@@ -15,6 +16,9 @@
 #include "BumpMap.h"
 #include <mutex>
 #include <condition_variable>
+
+// Exact pi for the cavity texture's angles (M_PI isn't standard; MSVC lacks it by default).
+static const double s_dPi = 3.14159265358979323846;
 
 
 DYNAMIC_IMPLEMENTS( CMesh, "mesh" );
@@ -550,6 +554,54 @@ namespace
 
             virtual int     MeshFaceOf( const CObjects *pMesh ) const { return ( pMesh == m_pMesh ) ? m_nFace : -1; }
             virtual CObjects *ShadedWhole( void ) { return const_cast<CObjects *>( m_pMesh ); }
+                // How hollow the mesh is at a point on the face: its
+                // corners' cavities, blended by where the point is.
+            virtual BOOL    SurfaceCavity( CVector &oPoint, int nKind, FLT nDistance, FLT nCorner, FLT &nCavity )
+                            {
+                                const CMesh::SGeometry   &oGeometry = *m_pGeometry;
+                                const CMesh::SBroad      *pBroad = ( nKind == 0 ) ? NULL : oGeometry.FindBroad( nDistance, nCorner );
+                                const std::vector<float> &anValues = ( nKind == 0 ) ? oGeometry.anVertexCavity :
+                                                                     ! pBroad ? oGeometry.anVertexCavity :
+                                                                     ( nKind == 1 ) ? pBroad->anBend : pBroad->anDepth;
+
+                                if ( ( nKind != 0 && ! pBroad ) || anValues.empty() )
+                                    return FALSE;
+
+                                FLT anWeights[ 3 ];
+
+                                if ( ! Weights( oPoint, anWeights ) )
+                                    return FALSE;
+
+                                const int *pCorners = &oGeometry.anKept[ (size_t)m_nFace * 3 ];
+
+                                nCavity = 0.0;
+                                for ( int nCorner = 0; nCorner < 3; nCorner++ )
+                                    nCavity += anWeights[ nCorner ] * (FLT)anValues[ (size_t)pCorners[ nCorner ] ];
+                                return TRUE;
+                            }
+
+                // Where a point on the face is, as weights of its corners.
+            BOOL            Weights( CVector &oPoint, FLT anWeights[ 3 ] )
+                            {
+                                CVector oA = GetCorner( 0 ), oB = GetCorner( 1 ), oC = GetCorner( 2 );
+                                FLT     anAB[ 3 ] = { oB.GetX() - oA.GetX(), oB.GetY() - oA.GetY(), oB.GetZ() - oA.GetZ() };
+                                FLT     anAC[ 3 ] = { oC.GetX() - oA.GetX(), oC.GetY() - oA.GetY(), oC.GetZ() - oA.GetZ() };
+                                FLT     anAP[ 3 ] = { oPoint.GetX() - oA.GetX(), oPoint.GetY() - oA.GetY(), oPoint.GetZ() - oA.GetZ() };
+                                FLT     d00 = anAB[ 0 ] * anAB[ 0 ] + anAB[ 1 ] * anAB[ 1 ] + anAB[ 2 ] * anAB[ 2 ];
+                                FLT     d01 = anAB[ 0 ] * anAC[ 0 ] + anAB[ 1 ] * anAC[ 1 ] + anAB[ 2 ] * anAC[ 2 ];
+                                FLT     d11 = anAC[ 0 ] * anAC[ 0 ] + anAC[ 1 ] * anAC[ 1 ] + anAC[ 2 ] * anAC[ 2 ];
+                                FLT     d20 = anAP[ 0 ] * anAB[ 0 ] + anAP[ 1 ] * anAB[ 1 ] + anAP[ 2 ] * anAB[ 2 ];
+                                FLT     d21 = anAP[ 0 ] * anAC[ 0 ] + anAP[ 1 ] * anAC[ 1 ] + anAP[ 2 ] * anAC[ 2 ];
+                                FLT     nDenominator = d00 * d11 - d01 * d01;
+
+                                if ( nDenominator == 0.0 )
+                                    return FALSE;
+                                anWeights[ 1 ] = ( d11 * d20 - d01 * d21 ) / nDenominator;
+                                anWeights[ 2 ] = ( d00 * d21 - d01 * d20 ) / nDenominator;
+                                anWeights[ 0 ] = 1.0 - anWeights[ 1 ] - anWeights[ 2 ];
+                                return TRUE;
+                            }
+
                 // One of the face's images at a point on it, sampled
                 // (bilinear, wrapping) through its corners' image coordinates:
                 // its base color image (sRGB, times its color factor), or its
@@ -834,6 +886,7 @@ CMesh::CMesh( void ) :
     m_oTranslation( 0.0, 0.0, 0.0 ),
     m_bDoubleSided( FALSE ),
     m_bSmooth( FALSE ),
+    m_bCavityTexture( FALSE ),
     m_pFaceSource( NULL ),
     m_bOwnMaterials( TRUE )
 {
@@ -1027,6 +1080,228 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     g_oGeometries.insert( std::make_pair( nHash, std::weak_ptr<const SGeometry>( m_pGeometry ) ) );
     g_oBuilt.notify_all();
     return TRUE;
+}
+
+void CMesh::BuildCavity( SGeometry &oGeometry )
+{
+        // How hollow the surface is at each vertex, for the cavity texture.
+    size_t                     nVertices = oGeometry.aoVertices.size();
+    const std::vector<int>    &anKept = oGeometry.anKept;
+
+    oGeometry.anVertexCavity.clear();
+    if ( nVertices == 0 || anKept.empty() )
+        return;
+
+    std::vector<CVector> aoNormals;
+    FLT                  nSize, nEdge;
+
+    ShapeBasics( oGeometry, aoNormals, nSize, nEdge );
+
+    if ( nSize <= 0.0 )
+        return;
+
+        // How hollow: how far the vertices a vertex shares a face with stand
+        // out along its normal (its curvature, 2 d.n over |d| squared for
+        // each), in units of a hundredth of the model's size, so a groove
+        // reads the same however finely it was scanned; then smoothed over
+        // the faces a few times, so a scan's noise doesn't read as grooves.
+        // Outward bends count as 0.
+    std::vector<double> adSum( nVertices, 0.0 );
+    std::vector<int>    anCount( nVertices, 0 );
+
+    for ( size_t nFace = 0; nFace + 2 < anKept.size(); nFace += 3 )
+    {
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            size_t  nAt = (size_t)anKept[ nFace + (size_t)nCorner ];
+            CVector oAt = oGeometry.aoVertices[ nAt ];
+            CVector oNormal = aoNormals[ nAt ];
+
+            for ( int nOther = 1; nOther < 3; nOther++ )
+            {
+                CVector oOther = oGeometry.aoVertices[ (size_t)anKept[ nFace + (size_t)( ( nCorner + nOther ) % 3 ) ] ];
+                CVector oTo = oOther - oAt;
+                FLT     nLength2 = oTo.Dot( oTo );
+
+                if ( nLength2 <= 0.0 )
+                    continue;
+                adSum[ nAt ] += 2.0 * oTo.Dot( oNormal ) / nLength2;
+                anCount[ nAt ]++;
+            }
+        }
+    }
+
+    std::vector<double> adValue( nVertices, 0.0 );
+
+    for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+        adValue[ nIndex ] = anCount[ nIndex ] ? (std::max)( 0.0, adSum[ nIndex ] / anCount[ nIndex ] * nSize ) : 0.0;
+
+    for ( int nPass = 0; nPass < 4; nPass++ )
+    {
+        std::fill( adSum.begin(), adSum.end(), 0.0 );
+        std::fill( anCount.begin(), anCount.end(), 0 );
+        for ( size_t nFace = 0; nFace + 2 < anKept.size(); nFace += 3 )
+        {
+            size_t anAt[ 3 ] = { (size_t)anKept[ nFace ], (size_t)anKept[ nFace + 1 ], (size_t)anKept[ nFace + 2 ] };
+            double dMean = ( adValue[ anAt[ 0 ] ] + adValue[ anAt[ 1 ] ] + adValue[ anAt[ 2 ] ] ) / 3.0;
+
+            for ( int nCorner = 0; nCorner < 3; nCorner++ )
+            {
+                adSum[ anAt[ nCorner ] ] += dMean;
+                anCount[ anAt[ nCorner ] ]++;
+            }
+        }
+        for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+        {
+            if ( anCount[ nIndex ] )
+                adValue[ nIndex ] = 0.5 * adValue[ nIndex ] + 0.5 * adSum[ nIndex ] / anCount[ nIndex ];
+        }
+    }
+    oGeometry.anVertexCavity.resize( nVertices );
+    for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+        oGeometry.anVertexCavity[ nIndex ] = (float)adValue[ nIndex ];
+}
+
+void CMesh::ShapeBasics( const SGeometry &oGeometry, std::vector<CVector> &aoNormals, FLT &nSize, FLT &nEdge )
+{
+        // Each vertex's normal (the sum of its faces' normals), a hundredth
+        // of the model's size (its bounding box's diagonal), and its faces'
+        // mean edge.
+    size_t                  nVertices = oGeometry.aoVertices.size();
+    const std::vector<int> &anKept = oGeometry.anKept;
+    double                  dEdges = 0.0;
+    size_t                  nEdges = 0;
+
+    aoNormals.assign( nVertices, CVector( 0.0, 0.0, 0.0 ) );
+    nSize = nEdge = 0.0;
+    if ( nVertices == 0 )
+        return;
+    for ( size_t nFace = 0; nFace + 2 < anKept.size(); nFace += 3 )
+    {
+        CVector oNormal = oGeometry.aoFaceNormals[ nFace / 3 ];
+
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            CVector &oSum = aoNormals[ (size_t)anKept[ nFace + (size_t)nCorner ] ];
+            CVector  oFrom = oGeometry.aoVertices[ (size_t)anKept[ nFace + (size_t)nCorner ] ];
+            CVector  oTo = oGeometry.aoVertices[ (size_t)anKept[ nFace + (size_t)( ( nCorner + 1 ) % 3 ) ] ];
+
+            oSum = oSum + oNormal;
+            dEdges += ( oTo - oFrom ).Magnitude();
+            nEdges++;
+        }
+    }
+    for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+        aoNormals[ nIndex ].Normalize();
+
+    CVector oLow = oGeometry.aoVertices[ 0 ], oHigh = oGeometry.aoVertices[ 0 ];
+
+    for ( size_t nIndex = 1; nIndex < nVertices; nIndex++ )
+    {
+        CVector oVertex = oGeometry.aoVertices[ nIndex ];
+
+        oLow.Set( (std::min)( oLow.GetX(), oVertex.GetX() ), (std::min)( oLow.GetY(), oVertex.GetY() ), (std::min)( oLow.GetZ(), oVertex.GetZ() ) );
+        oHigh.Set( (std::max)( oHigh.GetX(), oVertex.GetX() ), (std::max)( oHigh.GetY(), oVertex.GetY() ), (std::max)( oHigh.GetZ(), oVertex.GetZ() ) );
+    }
+    nSize = ( oHigh - oLow ).Magnitude() / 100.0;
+    nEdge = nEdges ? (FLT)( dEdges / nEdges ) : 0.0;
+}
+
+void CMesh::BuildBroad( SGeometry &oGeometry, SBroad &oBroad )
+{
+        // The surface's broad shape, for the cavity texture's facing and
+        // height modes: its vertices and normals smoothed over the faces
+        // until they reach oBroad.nDistance hundredths of the model's size
+        // (each pass spreads them about an edge, so as many passes as the
+        // square of that reach in edges, 1 to 400). A vertex takes in only
+        // the faces whose normals are within oBroad.nCorner degrees of its
+        // own, so the average stops at a sharp corner instead of going
+        // around it. Then how far each vertex's normal turns from its broad
+        // one (degrees), and how far it lies below its broad surface along
+        // that normal (hundredths of the model's size).
+    size_t                  nVertices = oGeometry.aoVertices.size();
+    const std::vector<int> &anKept = oGeometry.anKept;
+    std::vector<CVector>    aoNormals;
+    FLT                     nSize, nEdge;
+
+    oBroad.anBend.clear();
+    oBroad.anDepth.clear();
+    ShapeBasics( oGeometry, aoNormals, nSize, nEdge );
+    if ( nSize <= 0.0 || nEdge <= 0.0 || anKept.empty() )
+        return;
+
+    double dReach = oBroad.nDistance * nSize / nEdge;
+    int    nPasses = (int)(std::min)( 400.0, (std::max)( 1.0, floor( dReach * dReach + 0.5 ) ) );
+    double dCorner = cos( (std::min)( 180.0, (std::max)( 0.0, (double)oBroad.nCorner ) ) * s_dPi / 180.0 );
+    BOOL   bAll = ( oBroad.nCorner >= 180.0 ) ? TRUE : FALSE;
+
+        // Which faces each vertex takes in (all of them, unless a corner
+        // stops it), as a mask over its faces in order.
+    std::vector<unsigned char> abTakes( anKept.size(), 1 );
+
+    if ( ! bAll )
+    {
+        for ( size_t nAt = 0; nAt < anKept.size(); nAt++ )
+        {
+            CVector oFace = oGeometry.aoFaceNormals[ nAt / 3 ];
+
+            abTakes[ nAt ] = ( oFace.Dot( aoNormals[ (size_t)anKept[ nAt ] ] ) >= dCorner ) ? 1 : 0;
+        }
+    }
+
+    std::vector<CVector> aoBroad( aoNormals ), aoSums( nVertices );
+    std::vector<CVector> aoLevel( oGeometry.aoVertices ), aoLevelSums( nVertices );
+    std::vector<int>     anCount( nVertices );
+
+    for ( int nPass = 0; nPass < nPasses; nPass++ )
+    {
+        std::fill( aoLevelSums.begin(), aoLevelSums.end(), CVector( 0.0, 0.0, 0.0 ) );
+        std::fill( aoSums.begin(), aoSums.end(), CVector( 0.0, 0.0, 0.0 ) );
+        std::fill( anCount.begin(), anCount.end(), 0 );
+        for ( size_t nFace = 0; nFace + 2 < anKept.size(); nFace += 3 )
+        {
+            size_t  anAt[ 3 ] = { (size_t)anKept[ nFace ], (size_t)anKept[ nFace + 1 ], (size_t)anKept[ nFace + 2 ] };
+            CVector oCentroid = aoLevel[ anAt[ 0 ] ] + aoLevel[ anAt[ 1 ] ];
+            CVector oMean = aoBroad[ anAt[ 0 ] ] + aoBroad[ anAt[ 1 ] ];
+
+            oCentroid = oCentroid + aoLevel[ anAt[ 2 ] ];
+            oMean = oMean + aoBroad[ anAt[ 2 ] ];
+            for ( int nCorner = 0; nCorner < 3; nCorner++ )
+            {
+                if ( ! abTakes[ nFace + (size_t)nCorner ] )
+                    continue;
+
+                CVector &oLevelSum = aoLevelSums[ anAt[ nCorner ] ];
+                CVector &oSum = aoSums[ anAt[ nCorner ] ];
+
+                oLevelSum = oLevelSum + oCentroid;
+                oSum = oSum + oMean;
+                anCount[ anAt[ nCorner ] ]++;
+            }
+        }
+        for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+        {
+            if ( ! anCount[ nIndex ] )
+                continue;
+            aoLevel[ nIndex ] = aoLevelSums[ nIndex ] * ( 1.0 / ( 3.0 * anCount[ nIndex ] ) );
+            if ( aoSums[ nIndex ].Magnitude() > 0.0 )
+            {
+                aoBroad[ nIndex ] = aoSums[ nIndex ];
+                aoBroad[ nIndex ].Normalize();
+            }
+        }
+    }
+    oBroad.anBend.resize( nVertices );
+    oBroad.anDepth.resize( nVertices );
+    for ( size_t nIndex = 0; nIndex < nVertices; nIndex++ )
+    {
+        FLT     nCos = aoNormals[ nIndex ].Dot( aoBroad[ nIndex ] );
+        CVector oVertex = oGeometry.aoVertices[ nIndex ];
+        CVector oDown = aoLevel[ nIndex ] - oVertex;
+
+        oBroad.anBend[ nIndex ] = (float)( acos( (std::max)( -1.0, (std::min)( 1.0, nCos ) ) ) * 180.0 / s_dPi );
+        oBroad.anDepth[ nIndex ] = (float)( oDown.Dot( aoBroad[ nIndex ] ) / nSize );
+    }
 }
 
 void CMesh::Build( SGeometry &oGeometry )
@@ -2573,6 +2848,56 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
     return TRUE;
 }
 
+namespace
+{
+        // The cavity textures in a node, or anything in it: whether one
+        // reads the surface's curvature, and the distance and corner of each
+        // that reads its broad shape.
+    void FindCavities( const IASLib::CJsonNode &oNode, BOOL &bCurvature, std::vector< std::pair<FLT, FLT> > &aoBroad )
+    {
+        if ( oNode.isArray() )
+        {
+            for ( int nIndex = 0; nIndex < (int)oNode.size(); nIndex++ )
+            {
+                if ( oNode.get( nIndex ) )
+                    FindCavities( *oNode.get( nIndex ), bCurvature, aoBroad );
+            }
+            return;
+        }
+
+        const IASLib::CObjectNode *pObject = dynamic_cast<const IASLib::CObjectNode *>( &oNode );
+
+        if ( ! pObject )
+            return;
+
+        const IASLib::CJsonNode *pType = oNode.get( "type" );
+
+        if ( pType && pType->isTextual() && pType->textString() == "cavity" )
+        {
+            const IASLib::CJsonNode *pMode = oNode.get( "mode" );
+            std::string              strMode = ( pMode && pMode->isTextual() ) ? pMode->textString() : std::string( "cavity" );
+
+            if ( strMode == "cavity" )
+                bCurvature = TRUE;
+            else
+            {
+                const IASLib::CJsonNode *pDistance = oNode.get( "distance" );
+                const IASLib::CJsonNode *pCorner = oNode.get( "corner" );
+                std::pair<FLT, FLT>      oKey( ( pDistance && pDistance->isNumber() ) ? (FLT)pDistance->doubleValue() : CCavityTexture::DEFAULT_DISTANCE,
+                                               ( pCorner && pCorner->isNumber() ) ? (FLT)pCorner->doubleValue() : CCavityTexture::DEFAULT_CORNER );
+
+                if ( std::find( aoBroad.begin(), aoBroad.end(), oKey ) == aoBroad.end() )
+                    aoBroad.push_back( oKey );
+            }
+        }
+        for ( int nField = 0; nField < pObject->size(); nField++ )
+        {
+            if ( pObject->fieldValue( nField ) )
+                FindCavities( *pObject->fieldValue( nField ), bCurvature, aoBroad );
+        }
+    }
+}
+
 BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
@@ -2597,6 +2922,12 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
          ! m_oMaterials.FromJson( oNode, "materials" ) ||
          ! BumpFromJson( oNode ) )
         return FALSE;
+    m_bCavityTexture = FALSE;
+    m_aoBroadKeys.clear();
+    if ( oNode.get( "materials" ) )
+        FindCavities( *oNode.get( "materials" ), m_bCavityTexture, m_aoBroadKeys );
+    if ( oNode.get( "materialMap" ) )
+        FindCavities( *oNode.get( "materialMap" ), m_bCavityTexture, m_aoBroadKeys );
     if ( bGivenNormals && ! bSmooth )
         return RayJson::Fail( "normals are only used by smooth shading, so \"smooth\" can't be false with them" );
 
@@ -2747,6 +3078,31 @@ void CMesh::PrepareToTrace( void )
 {
     if ( GlowSamples() > 0 )
         SumAreas();
+    if ( ( m_bCavityTexture || ! m_aoBroadKeys.empty() ) && m_pGeometry )
+    {
+            // Built once for each geometry, however many meshes share it.
+        static std::mutex           s_oShapeLock;
+        std::lock_guard<std::mutex> oLock( s_oShapeLock );
+        SGeometry                  &oGeometry = const_cast<SGeometry &>( *m_pGeometry );
+
+        if ( m_bCavityTexture && ! oGeometry.bCavityBuilt )
+        {
+            BuildCavity( oGeometry );
+            oGeometry.bCavityBuilt = TRUE;
+        }
+        for ( size_t nKey = 0; nKey < m_aoBroadKeys.size(); nKey++ )
+        {
+            if ( oGeometry.FindBroad( m_aoBroadKeys[ nKey ].first, m_aoBroadKeys[ nKey ].second ) )
+                continue;
+
+            SBroad oBroad;
+
+            oBroad.nDistance = m_aoBroadKeys[ nKey ].first;
+            oBroad.nCorner = m_aoBroadKeys[ nKey ].second;
+            BuildBroad( oGeometry, oBroad );
+            oGeometry.aoBroad.push_back( std::move( oBroad ) );
+        }
+    }
 }
 
 BOOL CMesh::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FLT &nWeight, FLT &nReach )

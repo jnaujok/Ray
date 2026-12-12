@@ -72,6 +72,7 @@ set(RAY_CORE_SOURCES
     core/src/Camera.cpp
     core/src/CausticsTexture.cpp
     core/src/CombineTexture.cpp
+    core/src/CavityTexture.cpp
     core/src/CellsTexture.cpp
     core/src/CheckerTexture.cpp
     core/src/CenterSampler.cpp
