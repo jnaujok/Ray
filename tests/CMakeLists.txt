@@ -756,9 +756,9 @@ foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers
     set_tests_properties(render_${scene} PROPERTIES FIXTURES_SETUP render_${scene} TIMEOUT 300)
     add_test(NAME roundtrip_${scene}_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ${RENDER_DIR})
 endforeach()
-# The anamorphic Kowa traces the Nikkor's flare through both lenses: over five minutes under the
-# sanitizers on the CI runners.
-set_tests_properties(render_anamorphic PROPERTIES TIMEOUT 900)
+# The anamorphic Kowa traces the Nikkor's flare through both lenses, and the AS11 photograph and the
+# lens cutaways are heavy: each can take over five minutes under the sanitizers on loaded CI runners.
+set_tests_properties(render_anamorphic render_as11_40_5927 render_lens_cutaway PROPERTIES TIMEOUT 900)
 
 # Animation (tools/make_animation_scene.py): a ball bouncing across a floor, a
 # box turning and an instanced pyramid circling, with a keyed camera and the

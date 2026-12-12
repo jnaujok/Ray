@@ -62,7 +62,8 @@ glass sphere, where the paths find its caustic without a photon map. 256×256: t
 
 ### Fixed
 
-- `render_anamorphic` may take 15 minutes (it timed out at 5 under the sanitizers on CI since 0.33.4
+- `render_anamorphic`, `render_as11_40_5927` and `render_lens_cutaway` may take 15 minutes: they timed
+  out at 5 under the sanitizers on loaded CI runners (`render_anamorphic` on every run since 0.33.4
   traced the Nikkor's flare through it).
 
 ## [2026-alpha-0.33.4] - 2026-12-11
