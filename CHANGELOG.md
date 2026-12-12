@@ -121,8 +121,11 @@ Spot in the full-size torture test: a faint dust settles in her creases, a sligh
 ball, and the box's light is bluer.
 
 The reference renders of `classic_test`, `naujok_box` and `torture_test` are regenerated, along with
-the README's previews. The full-size torture test took 20,809 CPU-seconds, against 20,548 at 0.33.1,
-with other work loading the machine. It costs no more rays (`ray_cost`: +0.00%).
+the README's previews. Without 0.33.4's flare, the full-size torture test took 20,809 CPU-seconds,
+against 20,548 at 0.33.1, with other work loading the machine; that render is the gallery's 0.33.3
+torture test. 0.33.3 merged after 0.33.4, so `docs/images/torture_test.png` is rendered again with
+both the flare and the dust: 20,968 CPU-seconds, against 20,955 at 0.33.4. It costs no more rays
+(`ray_cost`: +0.00%).
 
 ## [2026-alpha-0.33.1.2] - 2026-12-11
 
