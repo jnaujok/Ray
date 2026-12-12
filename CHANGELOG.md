@@ -74,6 +74,59 @@ tasks, the machine shared with another project's tests), against 20,548 for 0.33
 itself took 55 seconds. At 160×120 the torture test casts the same rays as
 0.33.1 (the flare's own rays through the lens aren't the scene's).
 
+## [2026-alpha-0.33.3] - 2026-12-11
+
+A cavity texture for a mesh's grooves and hollows, worked out from the mesh's own shape, which gives
+the Stanford bunny the look of Greg Turk's real figurine: dark terracotta with dried white slip in
+its grooves, its tops darkened and polished by the oil of many hands. Suzanne gets grime in
+`classic_test.ray` and Spot gets dust in the torture test. The Naujok box is closed into a cube.
+
+### Added
+- The `cavity` texture (`scenes/README.md`): `texture` or `surface` everywhere, blending to `color`
+  in a mesh's hollows. Three ways to find them:
+  - `"mode": "cavity"` (the default): the mesh's curvature at each vertex, smoothed, in units where
+    1 is a groove whose radius is a hundredth of the model's size.
+  - `"mode": "facing"`: as wear would, where a normal turns more than `angle` degrees from the
+    mesh's broad shape.
+  - `"mode": "height"`: how far a point lies below the surface's local average, in hundredths of
+    the model's size, so a crease's floor is its deepest point.
+- `distance` (hundredths of the model's size, default 2) sets how far the facing and height modes
+  average, and `corner` (degrees, default 180: none) stops the average at a sharp corner rather
+  than letting it go around.
+- `worn` multiplies a color into the most exposed surface (in height mode, what stands above the
+  average), and `noise` with `jitter` raggeds the edge. A mesh works this out once, before tracing,
+  only when a material uses a cavity texture, once for each `distance` and `corner` asked for.
+- Because number settings are maps, a height-mode cavity texture can drive a bump's depth or a
+  sheen's sharpness too. The bunny uses that to polish its oiled tops: the sand-grain bump is cut
+  to 15% there, the sheen sharpens, and the slip in its hollows has no sheen.
+
+![The bunny before and after](docs/images/changelog/bunny-terracotta.png)
+
+The bunny in `classic_scans.ray` (1280×720, 2,282 CPU-seconds), 0.33.1 against 0.33.3: white slip
+in the grooves (height mode at distance 1, the split a third of the way down its range of heights),
+darker clay, and polished tops.
+
+![Spot in the torture test](docs/images/changelog/torture-cavity.png)
+
+Spot in the full-size torture test: a faint dust settles in her creases, a slight change at this size.
+
+### Changed
+- **The Naujok box is a cube:** the blue fourth wall closes the box across its open side, and the
+  camera stands in that wall's plane behind an 80-degree lens. Before, the walls ran 8.6 m back
+  past the camera to the blue wall.
+
+![The Naujok box before and after](docs/images/changelog/naujok-cube.png)
+
+`naujok_box.ray` at 384×384 (3,147 CPU-seconds): the blue wall now shows close up in the mirror
+ball, and the box's light is bluer.
+
+The reference renders of `classic_test`, `naujok_box` and `torture_test` are regenerated, along with
+the README's previews. Without 0.33.4's flare, the full-size torture test took 20,809 CPU-seconds,
+against 20,548 at 0.33.1, with other work loading the machine; that render is the gallery's 0.33.3
+torture test. 0.33.3 merged after 0.33.4, so `docs/images/torture_test.png` is rendered again with
+both the flare and the dust: 20,968 CPU-seconds, against 20,955 at 0.33.4. It costs no more rays
+(`ray_cost`: +0.00%).
+
 ## [2026-alpha-0.33.1.2] - 2026-12-11
 
 The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, seen

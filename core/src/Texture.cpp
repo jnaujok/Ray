@@ -8,6 +8,7 @@
 #include "WoodTexture.h"
 #include "LayersTexture.h"
 #include "FaceColorTexture.h"
+#include "CavityTexture.h"
 #include "CellsTexture.h"
 #include "CausticsTexture.h"
 #include "CombineTexture.h"
@@ -25,6 +26,7 @@ namespace
     CTexture *CreateNoise( void )   { return new CNoiseTexture; }
     CTexture *CreateLayers( void )  { return new CLayersTexture; }
     CTexture *CreateFaceColors( void ) { return new CFaceColorTexture; }
+    CTexture *CreateCavity( void ) { return new CCavityTexture; }
     CTexture *CreateCells( void )   { return new CCellsTexture; }
     CTexture *CreateCaustics( void ) { return new CCausticsTexture; }
     CTexture *CreateCombine( void ) { return new CCombineTexture; }
@@ -42,6 +44,7 @@ namespace
         { "cells",   "solid cellular noise: flecks, spots or cell edges",     CreateCells },
         { "caustics", "the web of light that waves focus under water",        CreateCaustics },
         { "combine", "two or more textures multiplied or added together",     CreateCombine },
+        { "cavity",  "another color in a mesh's grooves and hollows",         CreateCavity },
     };
 }
 

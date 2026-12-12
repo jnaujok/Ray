@@ -60,6 +60,47 @@
     ]
   },
   {
+    "v": "2026-alpha-0.33.3",
+    "date": "2026-12-11",
+    "summary": "A cavity texture for a mesh's grooves and hollows, worked out from the mesh's own shape (its curvature, how a point faces the broad shape, or how far it lies below the local average, with a distance to average over and a corner that stops the average). It gives the Stanford bunny the look of Greg Turk's real figurine: dark terracotta with dried white slip in its grooves, its tops darkened and polished by the oil of many hands. Suzanne gets grime and Spot in the torture test gets dust. The Naujok box is closed into a cube. The full-size torture test took 20,809 CPU seconds, against 20,548 at 0.33.1.",
+    "shots": [
+      {
+        "src": "images/a0.33.3-bunny.jpg",
+        "title": "The terracotta bunny",
+        "cap": "The bunny from classic_scans.ray on its own at 1080×1080: a height-mode cavity texture at distance 1 leaves white slip a third of the way down its range of heights, and the same height map polishes the oiled tops, sharpening the sheen and flattening the sand-grain bump. 1,362 CPU seconds."
+      },
+      {
+        "src": "images/a0.33.3-scans.jpg",
+        "wide": true,
+        "title": "The Stanford scans",
+        "cap": "classic_scans.ray at 1280×720, the bunny now in its slip. 2,282 CPU seconds."
+      },
+      {
+        "src": "../images/changelog/bunny-terracotta.png",
+        "wide": true,
+        "title": "The bunny, before and after",
+        "cap": "0.33.1 on the left, 0.33.3 on the right."
+      },
+      {
+        "src": "images/a0.33.3-naujok-box.jpg",
+        "title": "The Naujok box as a cube",
+        "cap": "naujok_box.ray at 384×384: the blue fourth wall closes the box at the camera's plane, seen only in the light it throws and in the spheres. 3,147 CPU seconds."
+      },
+      {
+        "src": "../images/changelog/naujok-cube.png",
+        "wide": true,
+        "title": "The Naujok box, before and after",
+        "cap": "The long room of 0.33.1 on the left, the cube on the right: the blue wall shows close up in the mirror ball."
+      },
+      {
+        "src": "../images/changelog/torture-cavity.png",
+        "wide": true,
+        "title": "Spot's dust",
+        "cap": "Spot in the full-size torture test, 0.33.1 against 0.33.3: a faint dust in her creases."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33.1.2",
     "date": "2026-12-11",
     "summary": "The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, through a real lens, so her face is sharp and the backdrop just begins to soften. pico-dev rendered it with Eratosthenes joining as a second engine. Sending her 846 MB model to an engine found two limits in the wire, both fixed: a message may now be up to 2 GiB (wire version 14), and an engine counts each part of a large message as hearing from the master, so one joining over a slow link no longer gives up. No reference render changes.",

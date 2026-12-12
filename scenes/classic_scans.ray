@@ -133,21 +133,120 @@
           "type": "ambient",
           "influence": 1.0,
           "color": [
-            0.08,
             0.05,
-            0.03
+            0.03,
+            0.018
           ]
         },
         {
           "type": "diffuse",
-          "influence": 0.9,
+          "influence": 0.92,
           "color": [
             1.0,
             1.0,
             1.0
           ],
           "texture": {
-            "preset": "terracotta"
+            "type": "cavity",
+            "mode": "height",
+            "distance": 1.0,
+            "texture": {
+              "type": "noise",
+              "colors": [
+                [
+                  0.41,
+                  0.19,
+                  0.1
+                ],
+                [
+                  0.5,
+                  0.25,
+                  0.14
+                ]
+              ],
+              "scale": 0.08,
+              "turbulence": 0.0,
+              "octaves": 4,
+              "seed": 7
+            },
+            "color": [
+              0.8,
+              0.75,
+              0.66
+            ],
+            "amount": 0.9,
+            "worn": [
+              0.62,
+              0.56,
+              0.52
+            ],
+            "noise": {
+              "type": "noise",
+              "scale": 0.05,
+              "turbulence": 0.0,
+              "octaves": 4,
+              "seed": 11
+            },
+            "jitter": 0.03,
+            "low": 0.0216,
+            "high": 0.0676,
+            "wornTo": 0.06
+          }
+        },
+        {
+          "type": "specular",
+          "influence": {
+            "type": "cavity",
+            "mode": "height",
+            "distance": 1.0,
+            "surface": [
+              0.5,
+              0.5,
+              0.5
+            ],
+            "color": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "amount": 1.0,
+            "worn": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "low": 0.0216,
+            "high": 0.0676,
+            "wornTo": 0.06
+          },
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "power": {
+            "type": "cavity",
+            "mode": "height",
+            "distance": 1.0,
+            "surface": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "color": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "amount": 0.0,
+            "worn": [
+              0.15,
+              0.15,
+              0.15
+            ],
+            "low": 0.0216,
+            "high": 0.0676,
+            "wornTo": 0.06
           }
         }
       ],
@@ -155,7 +254,41 @@
         8.349443,
         8.349443,
         -8.349443
-      ]
+      ],
+      "bump": {
+        "texture": {
+          "type": "noise",
+          "scale": 0.005,
+          "turbulence": 0.0,
+          "octaves": 2,
+          "seed": 5
+        },
+        "depth": {
+          "type": "cavity",
+          "mode": "height",
+          "distance": 1.0,
+          "surface": [
+            0.0015,
+            0.0015,
+            0.0015
+          ],
+          "color": [
+            0.0015,
+            0.0015,
+            0.0015
+          ],
+          "amount": 0.0,
+          "worn": [
+            0.15,
+            0.15,
+            0.15
+          ],
+          "low": 0.0216,
+          "high": 0.0676,
+          "wornTo": 0.06
+        },
+        "step": 0.0005
+      }
     },
     {
       "type": "mesh",

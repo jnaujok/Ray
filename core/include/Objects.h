@@ -125,6 +125,18 @@ class CObjects
             // image as linear color, and the metallicRoughness and normal
             // images as their plain values (0 to 1).
         virtual BOOL        SurfaceImage( CVector &oPoint, int nMap, CColor &oColor ) { (void)oPoint; (void)nMap; (void)oColor; return FALSE; }
+            // How hollow the surface is at a point on it, for the cavity
+            // texture. nKind 0: 0 where it is flat or rounded outward, about
+            // 1 in a groove whose radius is a hundredth of the model's size,
+            // more in a tighter one. 1: how many degrees its normal turns
+            // from the normal of the surface's broad shape. 2: how far it lies
+            // below the surface's local average (negative above it), in
+            // hundredths of the model's size. Kinds 1 and 2 use the broad
+            // shape averaged over nDistance hundredths of the model's size,
+            // stopped by corners sharper than nCorner degrees. FALSE if the
+            // surface doesn't know (only a mesh does).
+        virtual BOOL        SurfaceCavity( CVector &oPoint, int nKind, FLT nDistance, FLT nCorner, FLT &nCavity )
+                            { (void)oPoint; (void)nKind; (void)nDistance; (void)nCorner; (void)nCavity; return FALSE; }
             // A scene point in the space the object's textures are looked up
             // in: the point itself, unless the object has a texture frame.
         virtual CVector     TextureSpace( const CVector &oPoint ) const

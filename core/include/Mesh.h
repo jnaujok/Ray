@@ -116,6 +116,8 @@ class CMesh : public CObjects
         std::string             GltfFolder( void ) const;
         BOOL                    m_bDoubleSided;
         BOOL                    m_bSmooth;
+        BOOL                    m_bCavityTexture;       // a material reads its curvature: PrepareToTrace builds it
+        std::vector< std::pair<FLT, FLT> > m_aoBroadKeys;  // the broad shapes (distance, corner) its materials read
         CColor                  m_oColor;
 
     public:
@@ -138,6 +140,17 @@ class CMesh : public CObjects
             // through a stand-in CTriangle made for it when it is hit. Every
             // mesh given the same geometry (each thread's copy of a scene)
             // shares one, so it is built and held once.
+            // A surface's broad shape (BuildBroad): how far each vertex's
+            // normal turns from it (degrees) and how far below it each
+            // vertex lies (hundredths of the model's size).
+        struct SBroad
+        {
+            FLT                         nDistance = 0.0;
+            FLT                         nCorner = 0.0;
+            std::vector<float>          anBend;
+            std::vector<float>          anDepth;
+        };
+
         struct SGeometry
         {
                 // What SetGeometry was given.
@@ -165,6 +178,23 @@ class CMesh : public CObjects
             std::vector<int>            anKept;             // three vertex indices each
             std::vector<CVector>        aoFaceNormals;      // each face's unit normal
             std::vector<CVector>        aoVertexNormals;    // what a smooth face blends, one a vertex (empty if not smooth)
+                // For the cavity texture, built by PrepareToTrace for a mesh
+                // that uses one: how hollow the surface is at each vertex
+                // (BuildCavity), and its broad shapes (BuildBroad), one for
+                // each distance and corner a texture asks for.
+            std::vector<float>          anVertexCavity;
+            BOOL                        bCavityBuilt = FALSE;
+            std::vector<SBroad>         aoBroad;
+
+            const SBroad               *FindBroad( FLT nDistance, FLT nCorner ) const
+                                        {
+                                            for ( size_t nAt = 0; nAt < aoBroad.size(); nAt++ )
+                                            {
+                                                if ( aoBroad[ nAt ].nDistance == nDistance && aoBroad[ nAt ].nCorner == nCorner )
+                                                    return &aoBroad[ nAt ];
+                                            }
+                                            return NULL;
+                                        }
             std::vector<FLT>            anCornerUVs;        // six a face (u, v at each corner), or empty
             std::vector<CColor>         aoFaceColors;       // one a face, or empty
             std::vector<unsigned char>  abFaceHasColor;
@@ -253,6 +283,9 @@ class CMesh : public CObjects
         BOOL                    HitsBox( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit );
             // Builds a geometry's faces, normals, coordinates and tree.
         static void             Build( SGeometry &oGeometry );
+        static void             ShapeBasics( const SGeometry &oGeometry, std::vector<CVector> &aoNormals, FLT &nSize, FLT &nEdge );
+        static void             BuildCavity( SGeometry &oGeometry );
+        static void             BuildBroad( SGeometry &oGeometry, SBroad &oBroad );
         static void             MapUVs( SGeometry &oGeometry );
             // Builds the tree, each box nMargin larger than its faces: a
             // large mesh's on every core, unless bParallel is FALSE.
