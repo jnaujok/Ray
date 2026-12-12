@@ -130,6 +130,10 @@ class CCamera : public CObjects
         FLT         GetHorizontalAngle( void ) { return m_nHorizontalAngle; }
         FLT         GetVerticalAngle( void ) { return m_nVerticalAngle; }
         CVector     GetPosition( void ) { return m_oPosition; }
+            /// The way the camera looks, and its right and top (unit).
+        CVector     GetForward( void ) const { return m_oForward; }
+        CVector     GetRight( void ) const { return m_oRight; }
+        CVector     GetTop( void ) const { return m_oTop; }
         CVector     PointAt( void ) { return m_oPointAt; }
             /// How far the camera moves over the shutter ("move"), and
             /// whether it moves at all.

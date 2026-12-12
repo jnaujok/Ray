@@ -6,6 +6,7 @@
 #include "ColorModel.h"
 #include "ImageFile.h"
 #include "TaskMaster.h"
+#include "LensFlare.h"
 #include "Passes.h"
 #include "Color.h"
 #include "Threading/Thread.h"
@@ -299,7 +300,11 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         oSettings.SetPasses( TRUE );
     const CFilters                  &oFilters = oScene.GetCamera().GetFilters();
 
-    if ( ( oBloom.IsOn() || oDenoise.IsOn() || oFilters.NeedsWholeImage() ) && nWidth > 0 && nHeight > 0 )
+    const CLens                    *pFlareLens = oScene.GetCamera().GetLens();
+    BOOL                            bFlare = ( pFlareLens && pFlareLens->GetFlare().bOn && ! oScene.GetCamera().IsPanorama() ) ? TRUE : FALSE;
+
+    m_oFlareReport = CLensFlare::SReport();
+    if ( ( oBloom.IsOn() || oDenoise.IsOn() || oFilters.NeedsWholeImage() || bFlare ) && nWidth > 0 && nHeight > 0 )
         anWhole.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
     if ( oDenoise.IsOn() && nWidth > 0 && nHeight > 0 )
         anPasses.assign( (size_t)nWidth * (size_t)nHeight * RayPasses::VALUES, 0.0 );
@@ -785,6 +790,9 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             // again.
         if ( oDenoise.IsOn() )
             oDenoise.Apply( anWhole, anPasses, nWidth, nHeight, oScene.GetCamera().GetExposure() );
+            // The lens's flare, traced from the lights onto the whole image.
+        if ( bFlare )
+            CLensFlare::Add( oScene, nWidth, nHeight, anWhole, &m_oFlareReport );
             // Filters over the lens spread the light first, then the lens
             // and film's own glow.
         oFilters.Apply( anWhole, nWidth, nHeight );

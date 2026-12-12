@@ -23,6 +23,43 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.33.4",
+    "date": "2026-12-11",
+    "summary": "Lens flare, traced from the lights through the lens's own glass. Every light in front of the camera is followed forward through the real lens to the film once the picture is made: a ghost for every pair of surfaces that reflect, through coatings worked out as thin films at twelve wavelengths, and the veiling glare of light scattered by the barrel and the iris, each at the strength the light really has. The new Nikon F2 body carries the 1971 Nikkor-P Auto 105 mm f/2.5 to show it. The torture test's lens is single-coated and veiled faintly purple by its lights' flare: 20,955 CPU seconds, against 20,548 at 0.33.1.",
+    "shots": [
+      {
+        "src": "../images/historic/flare-nikkor.jpg",
+        "wide": true,
+        "title": "Three coatings into the sun",
+        "cap": "The Nikon F2's Nikkor 105 mm at f/5.6, Spot the cow at sunset: uncoated (its ghosts and glare wash out the frame), single-coated as made in 1971 (a purple veil and the seven-bladed iris's ghost round the sun) and multicoated as the 1973 Nikkor-P.C (nearly clean)."
+      },
+      {
+        "src": "../images/flare/flare_single.jpg",
+        "wide": true,
+        "title": "Single-coated, as made",
+        "cap": "flare_single.ray at 1200×800: the flare of four points of the sun's disc, 152 ghosts and 200,000 stray photons each. 2,738 CPU seconds, about 1,950 of them the flare."
+      },
+      {
+        "src": "../images/flare/flare_outside.jpg",
+        "wide": true,
+        "title": "The sun just outside the frame",
+        "cap": "The same lens turned so the sun is just out of the picture: no ghost of the sun lands in it, but the light it sends into the lens still veils it."
+      },
+      {
+        "src": "../images/flare/flare_noflare.jpg",
+        "wide": true,
+        "title": "No flare",
+        "cap": "The picture as Ray made it before: the sun in the frame and no light lost inside the lens."
+      },
+      {
+        "src": "../images/changelog/torture-flare.png",
+        "wide": true,
+        "title": "The full-size torture test, 0.33.1 and 0.33.4",
+        "cap": "The double Gauss single-coated: its lights are out of the frame, so their flare is a faint purple veil. 20,955 CPU seconds."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33.1.2",
     "date": "2026-12-11",
     "summary": "The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, through a real lens, so her face is sharp and the backdrop just begins to soften. pico-dev rendered it with Eratosthenes joining as a second engine. Sending her 846 MB model to an engine found two limits in the wire, both fixed: a message may now be up to 2 GiB (wire version 14), and an engine counts each part of a large message as hearing from the master, so one joining over a slow link no longer gives up. No reference render changes.",

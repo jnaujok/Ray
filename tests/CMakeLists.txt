@@ -732,7 +732,8 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # and objects that move and turn over the shutter (motion blur); and a rock field
 # drawn from one shared mesh by instances; and historic lenses: hexagonal
 # bokeh through a six-bladed iris (the Helios 44-2) and the Petzval's swirl;
-# and the ghosts of an uncoated Speed Panchro; and the anamorphic Kowa 2x in
+# and the ghosts of an uncoated Speed Panchro, and the flare of the single-coated
+# Nikkor 105 mm traced from the sun (ghosts and veiling glare); and the anamorphic Kowa 2x in
 # front of it (tall oval bokeh, the picture unsqueezed) and the Planar f/0.7
 # behind the Kollmorgen 0.73x adapter; and camera movements and bodies; and
 # filters (a red filter on black-and-white film, a star filter over lamps of
@@ -743,7 +744,7 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # lake whose glare and sky it darkens); and cloth (a tablecloth over a table,
 # silk over a ball and a flag in a gusting wind, worked out as the scene loads); and a Polaroid (a
 # birthday table through the SX-70 on its integral film, the print forty years old).
-foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid)
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -800,7 +801,7 @@ endforeach()
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
                        patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
-                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
+                       chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
 

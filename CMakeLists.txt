@@ -100,6 +100,7 @@ set(RAY_CORE_SOURCES
     core/src/SensorColorModel.cpp
     core/src/LayersTexture.cpp
     core/src/Lens.cpp
+    core/src/LensFlare.cpp
     core/src/Light.cpp
     core/src/LightArray.cpp
     core/src/MarbleTexture.cpp

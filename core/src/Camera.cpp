@@ -310,6 +310,9 @@ namespace
           "planar-50mm-f0.7", 22.0, 1.4, FALSE, 2.5, FALSE },
         { "leica-m3", "Leica M3 (1954): 24 x 36 mm on 35 mm film, a rangefinder (no mirror), with the 1958 Summicron 35 mm",
           "summicron-35mm", 36.0, 8.0, FALSE, 0.0, FALSE },
+        { "nikon-f2", "Nikon F2 (1971): 24 x 36 mm on 35 mm film, a single-lens reflex, with the Nikkor-P Auto 105 mm f/2.5 "
+          "redesigned that year (a Xenotar type, single-coated; multicoated as the Nikkor-P.C from 1973)",
+          "nikkor-105mm", 36.0, 8.0, FALSE, 0.0, FALSE },
         { "view-4x5", "4 x 5 inch view camera, 120 mm across the sheet, on a bellows with the Zeiss Protar 200 mm",
           "zeiss-protar-200mm", 120.0, 22.0, FALSE, 0.0, FALSE },
         { "view-8x10", "8 x 10 inch view camera, 245 mm across the sheet, with the Cooke Series XV at 312 mm",

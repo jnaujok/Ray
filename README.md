@@ -444,7 +444,12 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   its patent, the Noctilux f/0.95 and Canon's K35 55 and 85 mm. A lens can be coated (uncoated
   glass, a single MgF₂ layer with its purple-and-amber reflections, or a modern multicoat), and
   with `ghosts` a share of its rays are traced as reflections off two of its surfaces, so a bright
-  light throws flare across the frame, as uncoated lenses did. Surfaces can be cylinders, and an
+  light throws flare across the frame, as uncoated lenses did. A lens's `flare` (2026-alpha-0.33.4)
+  traces it the other way, from the lights once the picture is made: every pair of reflecting
+  surfaces throws a ghost, traced on a grid over the front element at a dozen wavelengths through
+  thin-film coatings, and stray light scattered by the barrel and the iris veils the frame, at the
+  brightness the light really has. The Nikon F2 body carries the single-coated Nikkor-P 105 mm of
+  1971 to show it. Surfaces can be cylinders, and an
   afocal attachment can go in front of a lens: the Kowa-style 2× anamorphic, whose picture comes
   out unsqueezed (its out-of-focus lights tall ovals), and the Kollmorgen 0.73× adapter that made
   the Planar f/0.7 about 36.5 mm for *Barry Lyndon*.
@@ -502,6 +507,8 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   <img src="docs/images/historic/anamorphic.jpg" alt="Through the Speed Panchro behind a 2x anamorphic attachment, 2.39 to 1: a red-and-white ball in focus at 1 m before rows of lamps, each blurred into a tall oval" width="720">
 
   <img src="docs/images/historic/flare.jpg" alt="A bright lamp through the Speed Panchro, uncoated and with a single coating: the uncoated lens throws a wide flare across the frame opposite the lamp, the coated one far less" width="720">
+
+  <img src="docs/images/historic/flare-nikkor.jpg" alt="Spot the cow in a meadow at sunset through the Nikon F2's Nikkor 105 mm, the sun in the frame: uncoated, single-coated as made and multicoated, the flare's ghosts and veil fading with each better coating" width="720">
 
   <img src="docs/images/historic/bokeh.jpg" alt="A red-and-white ball in focus before rows of out-of-focus lamps, each blurred into a hexagon by the Helios 44-2's six-bladed iris at f/2.8" width="720">
 
@@ -1044,6 +1051,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/gltf_materials_test.png" alt="render_gltf_materials" width="280"><br><code>render_gltf_materials</code></td><td align="center"><img src="docs/images/tests/showcase_lantern.png" alt="render_showcase_lantern (128x72)" width="256"><br><code>render_showcase_lantern (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_toycar.png" alt="render_showcase_toycar (128x72)" width="256"><br><code>render_showcase_toycar (128x72)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/showcase_chair.png" alt="render_showcase_chair (128x72)" width="256"><br><code>render_showcase_chair (128x72)</code></td><td align="center"><img src="docs/images/tests/showcase_helmet.png" alt="render_showcase_helmet (128x72)" width="256"><br><code>render_showcase_helmet (128x72)</code></td><td align="center"><img src="docs/images/tests/instances_test.png" alt="render_instances" width="240"><br><code>render_instances</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/bokeh_test.png" alt="render_bokeh" width="240"><br><code>render_bokeh</code></td><td align="center"><img src="docs/images/tests/swirl_test.png" alt="render_swirl" width="240"><br><code>render_swirl</code></td><td align="center"><img src="docs/images/tests/flare_test.png" alt="render_flare" width="240"><br><code>render_flare</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/flare_nikkor_test.png" alt="render_flare_nikkor" width="240"><br><code>render_flare_nikkor</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/anamorphic_test.png" alt="render_anamorphic" width="240"><br><code>render_anamorphic</code></td><td align="center"><img src="docs/images/tests/kollmorgen_test.png" alt="render_kollmorgen" width="240"><br><code>render_kollmorgen</code></td><td align="center"><img src="docs/images/tests/tilt_test.png" alt="render_tilt" width="200"><br><code>render_tilt</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/rise_test.png" alt="render_rise" width="128"><br><code>render_rise</code></td><td align="center"><img src="docs/images/tests/daguerreotype_test.png" alt="render_daguerreotype" width="209"><br><code>render_daguerreotype</code></td><td align="center"><img src="docs/images/tests/filters_test.png" alt="render_filters" width="240"><br><code>render_filters</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/lamps_test.png" alt="render_lamps" width="240"><br><code>render_lamps</code></td><td align="center"><img src="docs/images/tests/spectral_test.png" alt="render_spectral" width="240"><br><code>render_spectral</code></td><td align="center"><img src="docs/images/tests/emulsions_test.png" alt="render_emulsions" width="240"><br><code>render_emulsions</code></td></tr>
@@ -1200,7 +1208,7 @@ by engines that read the scene once) and each engine's speed in the master, 0.31
 the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
-the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

@@ -10,6 +10,70 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.4] - 2026-12-11
+
+Lens flare, traced from the lights through the lens's own glass. A lens's `flare` follows every
+light (and glowing object) in front of the camera forward through the real prescription to the
+film once the picture is made: a ghost for every pair of surfaces that reflect, and the veiling
+glare of light scattered by the barrel, the rings round the elements and the iris. The new Nikon F2
+body carries the 1971 Nikkor-P Auto 105 mm f/2.5, single-coated as it was made, to show it. The
+torture test's double Gauss is now single-coated and throws its lights' flare. Reference renders
+change for the torture test only, and one is added.
+
+### Added
+- The lens's `flare` (`scenes/README.md`): `CLensFlare` (`core/src/LensFlare.cpp`) traces each light
+  through the lens's surfaces in the lens's frame.
+  - **Ghosts:** for each pair of reflecting surfaces, a coarse grid finds the part of the front
+    element whose light lands near the frame, then a fine grid (about a ray to every two pixels of
+    it, up to `grid`) is traced over it and each cell laid on the image as two triangles carrying
+    its light: smooth ghosts in the iris's shape, bright where they fold into caustics. A ghost the
+    glass spreads into a spectrum is also drawn between its wavelengths, so its colors blend.
+  - **Coatings as thin films:** each surface's reflectance is worked out with the characteristic
+    matrices of its layers at the angle the light meets it, both polarizations, with total internal
+    reflection: bare glass, a quarter wave of MgF₂ at 550 nm, or a three-layer quarter-half-quarter
+    multicoat at 510 nm whose inner layer suits each glass (under 0.1% from 480 to 560 nm). Twelve
+    wavelengths across the visible (`wavelengths`), each with every glass's own index.
+  - **Veil:** `veil` photons from each light point, split at every surface into what passes and
+    what reflects, scatter off the black barrel (`barrel`, and optionally the paint's `gloss`), the
+    rings and the iris's blades; what reaches the film other than directly or as a two-bounce ghost
+    is gathered on coarse grids and spread over the image. Each run of photons follows one path's
+    chances at every wavelength.
+  - Each light is shadowed through the scene at points over the front element, and the flare is
+    set against the light the lens brings to the film directly and the lens's exposure, so it sits
+    in the picture at the strength the light really has. It goes in before the camera's filters,
+    bloom and color model, and engines need nothing new: the master adds it.
+  - `raythrower` reports the flare's light points, ghosts, rays and time.
+- The `"nikon-f2"` camera body: 24 × 36 mm with the Nikkor-P Auto 105 mm f/2.5 of 1971.
+- `tools/make_flare_scenes.py` writes the `flare_nikkor_test.ray` test scene (Spot the cow in a
+  meadow at sunset, the sun in the frame) and, with `--gallery`, the gallery's five versions.
+- Tests: `render_flare_nikkor`, `network_flare_nikkor`, `roundtrip_flare_nikkor_test`, and
+  `format_test`'s flare checks (coatings against known reflectances, where a light's direct spot
+  lands, uncoated over single over multicoated, repeatable ghosts and veil, the JSON fields).
+
+### Changed
+- `CLens::Meet`, the meeting of a ray with one surface, is split out of `CLens::Step` (the same
+  arithmetic, so images are unchanged) for the flare to use.
+- The torture test's lens is single-coated with a light `flare` (eight wavelengths, one point a
+  light, 100,000 veil photons).
+
+![The Nikkor 105 mm into the sun: no flare, single-coated, and the sun just outside the frame](docs/images/changelog/flare-nikkor.png)
+
+The Nikkor scene at 1200×800 with no flare traced (as before), with the single-coated lens's flare
+(its purple veil and the iris's seven-sided ghost round the sun), and turned so the sun is just
+outside the frame. The three coatings side by side are in the README (`docs/images/historic/flare-nikkor.jpg`):
+uncoated, the lens's ghosts and glare wash out the whole frame, as such lenses did into the sun;
+multicoated, it is nearly clean. The single-coated image took 2,738 CPU-seconds, about 1,950 of
+them the flare, against 794 with none.
+
+![The full-size torture test at 0.33.1 and 0.33.4](docs/images/changelog/torture-flare.png)
+
+The full-size torture test at 0.33.1 and 0.33.4. Its lights are out of the frame, so the single
+coat's flare is a faint purple veil over the whole picture (look at the sky and the dark checks),
+with no ghost of a light's own shape. It took 20,955 CPU-seconds (37 minutes 35 seconds on 16
+tasks, the machine shared with another project's tests), against 20,548 for 0.33.1; the flare
+itself took 55 seconds. At 160×120 the torture test casts the same rays as
+0.33.1 (the flare's own rays through the lens aren't the scene's).
+
 ## [2026-alpha-0.33.1.2] - 2026-12-11
 
 The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, seen

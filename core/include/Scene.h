@@ -128,6 +128,10 @@ class CScene
             /// caches), so that several threads can then trace this one scene
             /// at once without writing to it.
         void                PrepareToTrace( void );
+            /// Ready for shadow rays alone (the tree and every object, not
+            /// the caustics' photons): for a pass on the master, such as a
+            /// lens's flare, after the tasks have traced.
+        void                PrepareForShadows( void );
         virtual BOOL        Intersect( CRay &oRay, CObjects *pIgnore = NULL );
             /// The object the ray hits first (and sets the ray's t and the
             /// point), or NULL, using the tree; pDeny is skipped as in
