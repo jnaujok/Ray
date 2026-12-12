@@ -26,6 +26,7 @@
 #include "SensorColorModel.h"
 #include "RegolithMaterial.h"
 #include "CombineTexture.h"
+#include "CavityTexture.h"
 #include "SrgbColorModel.h"
 #include "Camera.h"
 #include "AdaptiveSampler.h"
@@ -682,6 +683,190 @@ static void CombineTextureChecks( void )
                  BAD_FILE, "size" );
 }
 #undef FLAT_TEXTURE
+
+    // A mesh folded along z through x = 0: a valley (its middle row of
+    // vertices lower) when dDepth > 0, a ridge when it is < 0, seen from +y.
+static std::string FoldedMesh( double dDepth )
+{
+    char acVertices[ 512 ];
+
+    snprintf( acVertices, sizeof( acVertices ),
+              "\"type\": \"mesh\", \"vertices\": [[-1, %g, -1], [0, 0, -1], [1, %g, -1], [-1, %g, 0], [0, 0, 0], [1, %g, 0], "
+              "[-1, %g, 1], [0, 0, 1], [1, %g, 1]], "
+              "\"faces\": [[0, 3, 4], [0, 4, 1], [1, 4, 5], [1, 5, 2], [3, 6, 7], [3, 7, 4], [4, 7, 8], [4, 8, 5]], "
+              "\"materials\": [ { \"type\": \"diffuse\", \"texture\": { \"type\": \"cavity\" } }, "
+              "{ \"type\": \"ambient\", \"texture\": { \"type\": \"cavity\", \"mode\": \"height\" } } ]",
+              dDepth, dDepth, dDepth, dDepth, dDepth, dDepth );
+    return acVertices;
+}
+
+static void CavityTextureChecks( void )
+{
+    FLT nValley = -1.0, nRidge = -1.0, nUp = 0.0;
+
+    for ( int nPass = 0; nPass < 2; nPass++ )
+    {
+        CScene oScene;
+
+        Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                                         FoldedMesh( nPass == 0 ? 0.6 : -0.6 ).c_str() ) ) == 0, "a folded mesh loads" );
+
+        CMesh *pMesh = dynamic_cast<CMesh *>( oScene.GetObjectAt( 0 ) );
+
+        Check( pMesh != NULL, "the folded mesh is a mesh" );
+        if ( ! pMesh )
+            return;
+        pMesh->PrepareToTrace();
+
+        std::unique_ptr<CObjects> pFace( pMesh->MakePart( 0 ) );
+        CVector                   oMiddle( 0.0, 0.0, -0.5 );      // on face 0's edge along the fold
+        CVector                   oNormal;
+        FLT                       nCavity = -1.0;
+
+        pFace->SurfaceNormal( oMiddle, oNormal );
+        nUp = oNormal.GetY();
+        Check( pFace->SurfaceCavity( oMiddle, 0, 0.0, 0.0, nCavity ) == TRUE, "a mesh face knows how hollow it is" );
+        ( nPass == 0 ? nValley : nRidge ) = nCavity;
+    }
+    if ( nUp < 0.0 )
+        std::swap( nValley, nRidge );       // the faces face down: the valley is a ridge from where they face
+        // Bent through about 60 degrees over the model's whole width: a little
+        // hollow (a groove a hundredth of its size would read 1).
+    Check( nValley > 0.003, "a valley's fold is hollow" );
+    {
+            // The fold turns its normals 31 degrees each way; the broad
+            // shape's normal there is straight up.
+        CScene oFolded;
+
+        Check( oFolded.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                                          FoldedMesh( 0.6 ).c_str() ) ) == 0, "the folded mesh loads again" );
+
+        CMesh *pFolded = dynamic_cast<CMesh *>( oFolded.GetObjectAt( 0 ) );
+        FLT    nBend = -1.0;
+
+        if ( pFolded )
+        {
+            std::unique_ptr<CObjects> pBefore( pFolded->MakePart( 0 ) );
+            CVector                   oEdge( 1.0, 0.6, -1.0 );
+
+            Check( pBefore->SurfaceCavity( oEdge, 1, 2.0, 180.0, nBend ) == FALSE, "a mesh has no shape data until it is prepared" );
+            pFolded->PrepareToTrace();
+
+            std::unique_ptr<CObjects> pAfter( pFolded->MakePart( 3 ) );     // corners (0, 0, -1), (1, d, 0) and (1, d, -1)
+            CVector                   oCorner( 1.0, 0.6, -1.0 );
+
+            Check( pAfter->SurfaceCavity( oCorner, 1, 2.0, 180.0, nBend ) && nBend > 5.0 && nBend < 60.0,
+                   "a folded mesh's normals turn from its broad shape's" );
+
+                // Its fold lies below its average surface, its rim above.
+            FLT     nFold = 0.0, nRim = 0.0;
+            CVector oFold( 0.0, 0.0, -1.0 ), oRim( 1.0, 0.6, -1.0 );
+
+            Check( pAfter->SurfaceCavity( oFold, 2, 2.0, 180.0, nFold ) && pAfter->SurfaceCavity( oRim, 2, 2.0, 180.0, nRim ) &&
+                   ( nUp > 0.0 ? ( nFold > 0.0 && nRim < 0.0 ) : ( nFold < 0.0 && nRim > 0.0 ) ),
+                   "a valley's floor lies below its average surface and its rim above" );
+
+                // A corner sharper than 20 degrees stops the average: the
+                // faces around the fold's middle vertex turn 31 degrees from
+                // its normal, so it averages nothing and lies on its own
+                // surface.
+            std::string strSharp = FoldedMesh( 0.6 );
+
+            strSharp.replace( strSharp.find( "\"mode\": \"height\"" ), strlen( "\"mode\": \"height\"" ),
+                              "\"mode\": \"height\", \"corner\": 20" );
+
+            CScene oSharp;
+            FLT    nSharp = -1.0;
+
+            Check( oSharp.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", strSharp.c_str() ) ) == 0,
+                   "a folded mesh with a corner loads" );
+
+            CMesh *pSharp = dynamic_cast<CMesh *>( oSharp.GetObjectAt( 0 ) );
+
+            if ( pSharp )
+            {
+                pSharp->PrepareToTrace();
+
+                std::unique_ptr<CObjects> pPart( pSharp->MakePart( 2 ) );       // corners (0, 0, -1), (0, 0, 0) and (1, d, 0)
+                CVector                   oCenter( 0.0, 0.0, 0.0 );       // the middle vertex, its faces evenly either side
+
+                Check( pPart->SurfaceCavity( oCenter, 2, 2.0, 20.0, nSharp ) &&
+                       ABS( nSharp ) < 1e-9, "a sharp corner stops the average" );
+            }
+        }
+    }
+    Check( nRidge < nValley / 4.0, "a ridge's fold is much less so" );
+
+        // The texture: the surface's color on flat ground, its own color deep in a hollow.
+    CScene oScene;
+
+    Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                                     FoldedMesh( nUp < 0.0 ? -0.6 : 0.6 ).c_str() ) ) == 0, "the valley loads" );
+
+    CMesh                     *pMesh = dynamic_cast<CMesh *>( oScene.GetObjectAt( 0 ) );
+
+    if ( pMesh )
+        pMesh->PrepareToTrace();
+
+    std::unique_ptr<CObjects>  pFace( pMesh ? pMesh->MakePart( 0 ) : NULL );
+    std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse(
+        "{ \"type\": \"cavity\", \"surface\": [0.5, 0.25, 0.125], \"color\": [1, 1, 1], \"low\": 0, \"high\": 0.002 }" ) );
+    CCavityTexture oCavity;
+
+    Check( pNode && oCavity.FromJson( *pNode ), "a cavity texture reads" );
+
+    STexturePoint oAt;
+
+    oAt.oPoint = CVector( 0.0, 0.0, -0.5 );
+    oAt.nU = oAt.nV = 0.0;
+    oAt.bHasUV = FALSE;
+    oAt.bHasColor = FALSE;
+
+    CColor oFree = oCavity.ColorAt( oAt );
+
+    Check( oFree.GetR() == 0.5 && oFree.GetG() == 0.25 && oFree.GetB() == 0.125, "a cavity texture off a mesh is its surface" );
+    oAt.pSurface = pFace.get();
+    oAt.oHit = CVector( 0.0, 0.0, -0.5 );
+
+    CColor oDeep = oCavity.ColorAt( oAt );
+
+    Check( oDeep.GetR() == 1.0 && oDeep.GetG() == 1.0 && oDeep.GetB() == 1.0, "a cavity texture is its color deep in a hollow" );
+
+        // Round trips and errors.
+    const char *astrKinds[] =
+    {
+        "{ \"type\": \"cavity\", \"texture\": { \"preset\": \"terracotta\" }, \"color\": [0.8, 0.75, 0.66], \"low\": 0.04, \"high\": 0.4, \"amount\": 0.9 }",
+        "{ \"type\": \"cavity\", \"surface\": [0.6, 0.6, 0.62], \"color\": [0.2, 0.18, 0.16], \"low\": 0.01, \"high\": 0.08 }",
+        "{ \"type\": \"cavity\", \"mode\": \"facing\", \"surface\": [0.5, 0.2, 0.1], \"angle\": 25, \"softness\": 6 }",
+        "{ \"type\": \"cavity\", \"mode\": \"facing\", \"surface\": [0.5, 0.2, 0.1], \"noise\": { \"type\": \"noise\", \"scale\": 0.05 }, \"jitter\": 6 }",
+        "{ \"type\": \"cavity\", \"mode\": \"facing\", \"surface\": [0.5, 0.2, 0.1], \"worn\": [0.6, 0.55, 0.5], \"wornTo\": 4 }",
+        "{ \"type\": \"cavity\", \"mode\": \"height\", \"surface\": [0.5, 0.2, 0.1], \"low\": 0, \"high\": 0.5, \"worn\": [0.6, 0.55, 0.5] }",
+        "{ \"type\": \"cavity\", \"mode\": \"height\", \"distance\": 4, \"corner\": 60, \"low\": 0, \"high\": 0.5 }",
+    };
+    for ( size_t nIndex = 0; nIndex < sizeof( astrKinds ) / sizeof( astrKinds[ 0 ] ); nIndex++ )
+    {
+        CScene oFirst, oAgain;
+
+        Check( oFirst.FromJson( WithTexture( astrKinds[ nIndex ] ) ) == 0, "a cavity texture loads" );
+
+        std::string strSaved = oFirst.ToJson();
+
+        Check( oAgain.FromJson( strSaved ) == 0 && oAgain.ToJson() == strSaved, "a cavity texture reads back as it was saved" );
+    }
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"surface\": [1, 1, 1], \"texture\": { \"type\": \"noise\" } }" ), BAD_FILE,
+                 "give \"texture\" or \"surface\", not both" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"amount\": 2 }" ), BAD_FILE, "amount must be from 0 to 1" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"low\": 1, \"high\": 0.5 }" ), BAD_FILE, "high must not be less than low" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"size\": 2 }" ), BAD_FILE, "size" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"distance\": 3 }" ), BAD_FILE, "distance and corner are for" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"mode\": \"height\", \"corner\": 200 }" ), BAD_FILE, "corner from 0 to 180" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"wornTo\": 3 }" ), BAD_FILE, "wornTo goes with worn" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"jitter\": 3 }" ), BAD_FILE, "noise and jitter go together" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"mode\": \"worn\" }" ), BAD_FILE, "mode must be \"cavity\", \"facing\" or \"height\"" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"mode\": \"facing\", \"low\": 0.1 }" ), BAD_FILE, "low and high are for" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"angle\": 20 }" ), BAD_FILE, "angle and softness are for" );
+    ExpectError( WithTexture( "{ \"type\": \"cavity\", \"mode\": \"facing\", \"angle\": 200 }" ), BAD_FILE, "angle must be from 0 to 180" );
+}
 
 static void TextureChecks( const char *strScenes )
 {
@@ -10734,6 +10919,7 @@ int main( int argc, char **argv )
         PanoramaChecks();
         RegolithBounceChecks();
         CombineTextureChecks();
+        CavityTextureChecks();
         GlowChecks();
         NeonChecks();
         ScatterChecks();

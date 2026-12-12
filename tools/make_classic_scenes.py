@@ -121,8 +121,12 @@ def main():
                                         "offset": [0.0, 0.0], "repeat": True, "srgb": True}},
                            {"type": "specular", "influence": 0.25, "color": [1.0, 1.0, 1.0], "power": 0.25,
                             "indexOfRefraction": 1.5, "materialHighlight": False}])
-    suzanne = mesh("models/suzanne.obj", 1.3, 0.0, 1.0, turn=195.0, mirror=False,
-                   materials=glossy([0.6, 0.6, 0.62], specular=0.3, power=0.25))
+    # Suzanne in gray with darker grime in her hollows (a cavity texture).
+    suzanne_finish = glossy([0.6, 0.6, 0.62], specular=0.3, power=0.25)
+    suzanne_finish[1]["color"] = [1.0, 1.0, 1.0]
+    suzanne_finish[1]["texture"] = {"type": "cavity", "surface": [0.6, 0.6, 0.62], "color": [0.2, 0.18, 0.16],
+                                    "low": 0.01, "high": 0.08, "amount": 0.8}
+    suzanne = mesh("models/suzanne.obj", 1.3, 0.0, 1.0, turn=195.0, mirror=False, materials=suzanne_finish)
     teapot = {"type": "bezier", "file": "models/teapot.bpt", "scale": 0.24, "rotation": [-90.0, -30.0, 0.0],
               "center": [1.95, 0.0, 0.5], "color": [0.5, 0.5, 0.5],
               "materials": glossy([0.86, 0.86, 0.84], specular=0.6, power=0.15, reflect=0.06)}
@@ -130,10 +134,42 @@ def main():
                                     0.0, -8.5, [0.0, 0.7, 0.6], 22.0))
 
     base = "../models/classic/"
+    # Greg Turk's figurine is a darker terracotta with dried white slip left in
+    # its hollows: a cavity texture, "height", white below the surface's local
+    # average (averaged over a hundredth of the model's size; about 33% of the
+    # way down its range of heights) and darkened above it by the oil of many
+    # hands, its edge ragged by noise; the clay is mottled, matte and rough at
+    # the scale of its sand. The oiled tops are polished: the same height map
+    # flattens the sand there and sharpens a sheen, which leaves the slip in
+    # the hollows.
+    slip = {"low": 0.0216, "high": 0.0676, "wornTo": 0.06}
+
+    def worn(value, polished, hollows=None):
+        """A height-mode cavity map: value, times polished on the oiled tops,
+        and hollows (if given) in the white slip."""
+        return dict({"type": "cavity", "mode": "height", "distance": 1.0, "surface": [value] * 3,
+                     "color": [value if hollows is None else hollows] * 3,
+                     "amount": 0.0 if hollows is None else 1.0, "worn": [polished] * 3}, **slip)
+
     bunny = mesh(base + "bunny.ply", 1.3, -2.7, 0.5, turn=-20.0,
-                 materials=[{"type": "ambient", "influence": 1.0, "color": [0.08, 0.05, 0.03]},
-                            {"type": "diffuse", "influence": 0.9, "color": [1.0, 1.0, 1.0],
-                             "texture": {"preset": "terracotta"}}])
+                 materials=[{"type": "ambient", "influence": 1.0, "color": [0.05, 0.03, 0.018]},
+                            {"type": "diffuse", "influence": 0.92, "color": [1.0, 1.0, 1.0],
+                             "texture": dict({"type": "cavity", "mode": "height", "distance": 1.0,
+                                              "texture": {"type": "noise", "colors": [[0.41, 0.19, 0.1], [0.5, 0.25, 0.14]],
+                                                          "scale": 0.08, "turbulence": 0.0, "octaves": 4, "seed": 7},
+                                              "color": [0.8, 0.75, 0.66], "amount": 0.9,
+                                              "worn": [0.62, 0.56, 0.52],
+                                              "noise": {"type": "noise", "scale": 0.05, "turbulence": 0.0, "octaves": 4,
+                                                        "seed": 11},
+                                              "jitter": 0.03}, **slip)},
+                            # The sheen: rough (1) on the clay, 0.15 on the oiled
+                            # tops, none in the slip.
+                            {"type": "specular", "influence": worn(0.5, 1.0, hollows=0.0), "color": [1.0, 1.0, 1.0],
+                             "power": worn(1.0, 0.15)}],
+                 # Sand-grain roughness: fine noise as a bump, its depth cut to
+                 # 15% on the oiled tops.
+                 bump={"texture": {"type": "noise", "scale": 0.005, "turbulence": 0.0, "octaves": 2, "seed": 5},
+                       "depth": worn(0.0015, 0.15), "step": 0.0005})
     dragon = mesh(base + "dragon.ply", 1.9, -0.9, 0.9, turn=-30.0,
                   materials=[{"type": "subsurface", "influence": 0.92, "color": [0.32, 0.62, 0.4],
                               "radius": [0.05, 0.12, 0.06], "samples": 8},

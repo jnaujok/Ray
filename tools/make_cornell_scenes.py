@@ -16,8 +16,8 @@ eye's red, green and blue: white 0.73 0.71 0.68, red 0.63 0.065 0.05 and green
     cornell_box.ray       the standard box with its two blocks
     cornell_spheres.ray   a mirror sphere and a glass sphere instead of the blocks
     cornell_caustic.ray   the glass sphere alone, its caustic from a photon map
-    naujok_box.ray        the box closed by a blue wall behind the camera, seen
-                          only in the light it throws and in the spheres
+    naujok_box.ray        the box closed into a cube by a blue wall at the camera,
+                          seen only in the light it throws and in the spheres
 
 Run from the repository root: python3 tools/make_cornell_scenes.py
 """
@@ -79,12 +79,12 @@ def room(front=0.0):
     ]
 
 
-def lamp():
+def lamp(z=LIGHT_Z):
     """The ceiling light: a glowing panel just under the ceiling that lights the box as its own
     shape (a `glow` material with samples), so it is both seen and the only light."""
     y = HEIGHT - 0.01
     x0, x1 = LIGHT_X - LIGHT_W / 2.0, LIGHT_X + LIGHT_W / 2.0
-    z0, z1 = LIGHT_Z - LIGHT_D / 2.0, LIGHT_Z + LIGHT_D / 2.0
+    z0, z1 = z - LIGHT_D / 2.0, z + LIGHT_D / 2.0
     return {"type": "mesh", "vertices": [r6([x0, y, z0]), r6([x1, y, z0]), r6([x1, y, z1]), r6([x0, y, z1])],
             "faces": [[0, 1, 2], [0, 2, 3]], "color": [0.5, 0.5, 0.5],
             "materials": [{"type": "glow", "influence": 1.0, "color": LIGHT_COLOR,
@@ -115,7 +115,7 @@ GLASS = {"type": "sphere", "center": [3.7, 1.0, 1.9], "radius": 1.0, "color": [0
                        {"type": "transparent", "influence": 0.96, "color": [1.0, 1.0, 1.0], "indexOfRefraction": 1.5}]}
 
 
-def scene(name, objects, size, grid, caustics=None):
+def scene(name, objects, size, grid, caustics=None, camera_at=None):
     settings = {"imageWidth": size, "imageHeight": size, "imageFile": name + ".out", "colorDepth": 8,
                 "maximumDepth": 16, "depthThreshold": 0.01,
                 "indirect": {"method": "objects", "bounces": 2, "samples": 16, "objects": 8, "distance": 20.0,
@@ -123,6 +123,8 @@ def scene(name, objects, size, grid, caustics=None):
     if caustics:
         settings["caustics"] = caustics
     camera = dict(CAMERA)
+    if camera_at:
+        camera.update(camera_at)
     camera["sampler"] = {"type": "stratified", "grid": grid, "seed": 0}
     camera["colorModel"] = "clip"
     return {"format": "Ray scene", "version": 3, "settings": settings, "background": [0.0, 0.0, 0.0],
@@ -143,11 +145,14 @@ def main():
           scene("cornell_spheres", room() + [MIRROR, GLASS], 128, 2, photons))
     write(os.path.join(out, "cornell_caustic.ray"),
           scene("cornell_caustic", room() + [dict(GLASS, center=[3.3, 1.0, 1.7])], 128, 2, photons))
-    # The Naujok box: the room runs back past the camera to a blue wall.
-    back = -8.6
-    naujok = room(back) + [slab([-THICK, -THICK, back - THICK], [WIDTH + THICK, HEIGHT + THICK, back], BLUE),
-                           MIRROR, GLASS]
-    write(os.path.join(out, "naujok_box.ray"), scene("naujok_box", naujok, 128, 2, photons))
+    # The Naujok box: the box closed into a cube by a blue wall across its
+    # open side, the camera standing in that wall's plane, just inside it, with
+    # a lens wide enough (80 degrees) to frame the room as the standard view
+    # frames it from 8 m out.
+    naujok = room() + [slab([-THICK, -THICK, -THICK], [WIDTH + THICK, HEIGHT + THICK, 0.0], BLUE), MIRROR, GLASS]
+    inside = {"position": [2.78, 2.73, 0.01], "lookAt": [2.78, 2.73, DEPTH],
+              "verticalAngle": 80.0, "horizontalAngle": 80.0}
+    write(os.path.join(out, "naujok_box.ray"), scene("naujok_box", naujok, 128, 2, photons, camera_at=inside))
     print("wrote cornell_box.ray, cornell_spheres.ray, cornell_caustic.ray and naujok_box.ray")
 
 

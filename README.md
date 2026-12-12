@@ -277,7 +277,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   or progressive, WebP lossless or lossy, PPM, or Ray raw, told apart by their contents and read by
   Ray's own integer-only decoders, which match libjpeg-turbo and libwebp pixel for pixel on the test
   images) laid over the surface, or a solid noise texture: marble, wood, or plain noise and turbulence (granite, stone,
-  clouds), made from Perlin gradient noise and a ramp of colors. Spheres, planes, cylinders, cones, and boxes have surface coordinates of their own; triangles and meshes take
+  clouds), made from Perlin gradient noise and a ramp of colors. A `cavity` texture gives a mesh's
+  grooves and hollows another color, worked out from the mesh's own curvature (the Stanford
+  bunny's white slip in its terracotta, Suzanne's grime). Spheres, planes, cylinders, cones, and boxes have surface coordinates of their own; triangles and meshes take
   `uvs`, and a mesh without them can use a UV map (planar, cylindrical, spherical, or box
   projection) to work them out. Networked engines get the images inside the scene, so they need no
   files. With `settings.textureFiltering`, checkers and images average over the patch of surface
@@ -1208,7 +1210,8 @@ by engines that read the scene once) and each engine's speed in the master, 0.31
 the editor's view and adding csgs, meshes and text from its menus, and 0.32 smoke and clouds (a
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
-the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm. Next, McGuire archive scenes in 0.33.2, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

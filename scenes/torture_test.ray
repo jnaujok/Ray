@@ -3597,18 +3597,29 @@
                         1.0
                     ],
                     "texture": {
-                        "type": "image",
-                        "file": "textures/spot_texture.png",
-                        "scale": [
-                            1.0,
-                            1.0
+                        "type": "cavity",
+                        "texture": {
+                            "type": "image",
+                            "file": "textures/spot_texture.png",
+                            "scale": [
+                                1.0,
+                                1.0
+                            ],
+                            "offset": [
+                                0.0,
+                                0.0
+                            ],
+                            "repeat": true,
+                            "srgb": true
+                        },
+                        "color": [
+                            0.22,
+                            0.17,
+                            0.12
                         ],
-                        "offset": [
-                            0.0,
-                            0.0
-                        ],
-                        "repeat": true,
-                        "srgb": true
+                        "low": 0.1,
+                        "high": 0.6,
+                        "amount": 0.7
                     }
                 },
                 {
