@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.1.2] - 2026-12-11
+
+The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, seen
+through a real lens, rendered by pico-dev with Eratosthenes joining as a second engine. Sending her
+846 MB model to an engine found two limits in the wire, both fixed. No reference render changes.
+
+### Added
+- `classic_nefertiti_turntable.ray`: the bust on an `animated` object turning 360° about its own
+  axis over 240 frames (frames 0 to 239, 24 a second), seen through the Nikkor 105 mm lens at f/11
+  focused on the front of the bust, so her face is sharp and the backdrop just begins to soften,
+  with a 4×4 stratified sampler. `tools/make_classic_scenes.py` writes it beside
+  `classic_nefertiti.ray`.
+
+![Four frames of the turntable](docs/images/changelog/nefertiti-turntable.png)
+
+Frames 0, 60, 120 and 160 of the film (0°, 90°, 180° and 240°). The film is in the
+[gallery](https://naujok.com/jeff/ray/), as an H.264 MP4 and a lossless FFV1 MKV. Each 720×960
+frame took about 76 seconds on pico-dev's 16 cores and Eratosthenes' 32 (Eratosthenes traced
+85% of the tiles), about 5 hours for the 240. The lossless film is 118 MB, over GitHub's limit,
+so it stays out of git: `tools/publish_gallery_web.sh` publishes whatever is in the untracked
+`docs/gallery/large/`.
+
+### Changed
+- **Wire version 14:** a message may be up to 2 GiB (it was 256 MB), so a scene carrying a model
+  as large as Nefertiti's (an 846 MB OBJ) reaches its engines.
+
+### Fixed
+- An engine joining over a slow link gave up ("the master stopped answering") while a large scene
+  was still arriving, because nothing counted as hearing from the master until the whole message
+  was in. An engine now reads a message in 4 MB parts and counts each part as hearing from the
+  master.
+- The brag gallery shows films as well as stills.
+
 ## [2026-alpha-0.33.1.1] - 2026-12-11
 
 The last two classic models: the bust of Nefertiti and Autodesk's Revit sample house. Neither file

@@ -8,6 +8,8 @@
 #include "JSON/ArrayNode.h"
 #include "JSON/ObjectNode.h"
 
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <string.h>
 #include <vector>
@@ -94,7 +96,7 @@ namespace RayWire
         oStream.Flush();
     }
 
-    bool ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload )
+    bool ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload, std::atomic<long long> *pnHeard )
     {
         char    chTag;
 
@@ -109,8 +111,20 @@ namespace RayWire
             throw IASLib::CStreamException( "Message is larger than the protocol allows" );
 
         strPayload.assign( nLength, '\0' );
-        if ( nLength )
-            oStream.GetExact( &strPayload[ 0 ], (int)nLength );
+
+            // In parts of 4 MB, saying after each that the peer is there.
+        const uint32_t nPart = 4u * 1024u * 1024u;
+
+        for ( uint32_t nAt = 0; nAt < nLength; )
+        {
+            uint32_t nSize = (std::min)( nPart, nLength - nAt );
+
+            oStream.GetExact( &strPayload[ nAt ], (int)nSize );
+            nAt += nSize;
+            if ( pnHeard )
+                *pnHeard = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::steady_clock::now().time_since_epoch() ).count();
+        }
         return true;
     }
 

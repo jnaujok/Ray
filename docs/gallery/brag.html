@@ -33,6 +33,7 @@ a { color: var(--accent); }
 figure { margin: 0; display: grid; gap: 14px; }
 figure a.shot { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--rule); background: var(--panel); }
 figure img { display: block; width: 100%; height: auto; }
+figure video.shot { display: block; width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--rule); background: var(--panel); }
 figcaption { display: grid; gap: 6px; }
 figcaption p { color: var(--muted); }
 .meta { font-family: var(--mono); font-size: 12px; color: var(--muted); }
@@ -80,6 +81,10 @@ const SHOTS = [
   { src: "images/a0.33.1.1-nefertiti.jpg", title: "The bust of Nefertiti",
     cap: "The Neues Museum's own 2008 scan of the bust (Staatliche Museen zu Berlin, CC BY-NC-SA 3.0 DE), 6.4 million triangles in its photographed paint, on a dark plinth.",
     meta: "960 x 1280, 2,155 CPU-seconds, 2026-alpha-0.33.1.1" },
+  { src: "images/a0.33.1.2-nefertiti-turntable.mp4", video: true, poster: "images/a0.33.1.2-nefertiti-turntable-poster.jpg",
+    title: "Nefertiti on the turntable",
+    cap: "The bust turning a full circle in ten seconds, through a Nikkor 105 mm at f/11 focused on her face, rendered by two machines as one: pico-dev and Eratosthenes.",
+    meta: "720 x 960, 240 frames at 24 a second, about 5 hours on 48 cores, 2026-alpha-0.33.1.2" },
   { src: "images/a0.33.1-scans.jpg", title: "The Stanford scans",
     cap: "The bunny in terracotta, the dragon in subsurface jade, the Happy Buddha in rosewood and the armadillo in tan plastic, from the Stanford 3D Scanning Repository's own files.",
     meta: "1280 x 720, 2026-alpha-0.33.1" },
@@ -91,8 +96,14 @@ const main = document.getElementById("shots");
 for (const s of SHOTS) {
   const f = document.createElement("figure");
   const a = document.createElement("a"); a.className = "shot"; a.href = s.src; a.target = "_blank"; a.rel = "noopener";
-  const img = document.createElement("img"); img.src = s.src; img.alt = s.title; img.loading = "lazy";
-  a.appendChild(img); f.appendChild(a);
+  if (s.video) {
+    const v = document.createElement("video"); v.src = s.src; v.poster = s.poster; v.controls = true;
+    v.loop = true; v.muted = true; v.playsInline = true; v.preload = "metadata"; v.className = "shot";
+    v.setAttribute("aria-label", s.title); f.appendChild(v);
+  } else {
+    const img = document.createElement("img"); img.src = s.src; img.alt = s.title; img.loading = "lazy";
+    a.appendChild(img); f.appendChild(a);
+  }
   const c = document.createElement("figcaption");
   const h = document.createElement("h2"); h.textContent = s.title; c.appendChild(h);
   const p = document.createElement("p"); p.textContent = s.cap; c.appendChild(p);

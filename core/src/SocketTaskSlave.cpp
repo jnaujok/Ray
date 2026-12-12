@@ -305,7 +305,7 @@ CTaskSlave::EMessage CSocketTaskSlave::FromMaster( std::shared_ptr<CScene> &pSce
 
         try
         {
-            bGot = RayWire::ReceiveFrame( *m_pIn, nTag, strPayload );
+            bGot = RayWire::ReceiveFrame( *m_pIn, nTag, strPayload, &m_nLastHeardMs );
         }
         catch ( IASLib::CException &oException )
         {

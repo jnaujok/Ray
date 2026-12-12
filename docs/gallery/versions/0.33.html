@@ -23,6 +23,27 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.33.1.2",
+    "date": "2026-12-11",
+    "summary": "The bust of Nefertiti turning a full circle on her plinth: ten seconds at 24 frames a second, through a real lens, so her face is sharp and the backdrop just begins to soften. pico-dev rendered it with Eratosthenes joining as a second engine. Sending her 846 MB model to an engine found two limits in the wire, both fixed: a message may now be up to 2 GiB (wire version 14), and an engine counts each part of a large message as hearing from the master, so one joining over a slow link no longer gives up. No reference render changes.",
+    "shots": [
+      {
+        "src": "images/a0.33.1.2-nefertiti-turntable.mp4",
+        "video": true,
+        "poster": "images/a0.33.1.2-nefertiti-turntable-poster.jpg",
+        "title": "Nefertiti on the turntable",
+        "link": {"url": "https://naujok.com/jeff/ray/images/large/a0.33.1.2-nefertiti-turntable.mkv", "text": "Lossless 24-bit MKV (FFV1, 118 MB)"},
+        "cap": "classic_nefertiti_turntable.ray: 240 frames at 720×960, 24 a second, through the Nikkor 105 mm at f/11 focused on her face, with a 4×4 stratified sampler, joined by ffmpeg. About 76 seconds a frame on pico-dev's 16 cores and Eratosthenes' 32, about 5 hours in all."
+      },
+      {
+        "src": "../images/changelog/nefertiti-turntable.png",
+        "wide": true,
+        "title": "Four frames",
+        "cap": "Frames 0, 60, 120 and 160: the bust turned 0°, 90°, 180° and 240°."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33.1.1",
     "date": "2026-12-11",
     "summary": "The last two classic models: the bust of Nefertiti, from the Neues Museum's own 2008 scan, and Autodesk's Revit sample house. tools/fetch_classic_models.sh downloads both from their sources, so anyone can render the same images; the models themselves stay out of git. No reference render changes.",

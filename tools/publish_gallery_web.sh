@@ -1,6 +1,7 @@
 #!/bin/sh
 # Copies the release gallery (docs/gallery/index.html, gallery.css, gallery.js,
-# the version pages in versions/ and every image they use) to Naujok.com's web
+# the version pages in versions/ and every image they use, and anything in the
+# untracked docs/gallery/large/) to Naujok.com's web
 # volume, at https://naujok.com/jeff/ray/, and the brag gallery
 # (docs/gallery/brag.html) at https://naujok.com/jeff/ray/brag/.
 #
@@ -35,6 +36,12 @@ while read -r path; do
     mkdir -p "$(dirname "$dst")"
     cp "$src" "$dst"
 done
+# Files too large for git (a lossless film), kept only on the machine that
+# publishes, in docs/gallery/large/; the pages link them at images/large/.
+if [ -d "$ROOT/docs/gallery/large" ]; then
+    mkdir -p "$STAGE/ray/images/large"
+    cp "$ROOT"/docs/gallery/large/* "$STAGE/ray/images/large/"
+fi
 tar -C "$STAGE" -czf - ray | ssh "$HOST" \
     'kubectl -n naujok-web exec -i deploy/naujok-web -c apache -- sh -c "rm -rf /var/www/html/jeff/ray.new && mkdir -p /var/www/html/jeff/ray.new && tar -xzf - -C /var/www/html/jeff/ray.new --no-same-owner && chown -R www-data:www-data /var/www/html/jeff/ray.new && rm -rf /var/www/html/jeff/ray.old && { [ ! -d /var/www/html/jeff/ray ] || mv /var/www/html/jeff/ray /var/www/html/jeff/ray.old; } && mv /var/www/html/jeff/ray.new/ray /var/www/html/jeff/ray && rm -rf /var/www/html/jeff/ray.new /var/www/html/jeff/ray.old"' 2>&1 | grep -v 'level=warning' || true
 echo "published https://naujok.com/jeff/ray/ and https://naujok.com/jeff/ray/brag/"
