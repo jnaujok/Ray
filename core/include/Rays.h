@@ -160,6 +160,7 @@ class CRay
         void            SetGlowOnly( BOOL bGlowOnly ) { m_bGlowOnly = bGlowOnly; }
         BOOL            IsPathDiffuse( void ) const { return m_bPathDiffuse; }
         void            SetPathDiffuse( int nBounce ) { m_nBounce = nBounce; m_bPathDiffuse = TRUE; }
+        void            EndPathDiffuse( void ) { m_bPathDiffuse = FALSE; }
                         CRay( void );
                         CRay( const CRay &oSource );
         virtual        ~CRay( void );
