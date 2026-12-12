@@ -79,6 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
+  { v: "0.34", releases: 1, from: "2026-12-12", to: "2026-12-12" },
   { v: "0.33", releases: 5, from: "2026-12-11", to: "2026-12-11" },
   { v: "0.32", releases: 1, from: "2026-12-11", to: "2026-12-11" },
   { v: "0.31", releases: 1, from: "2026-12-11", to: "2026-12-11" },
@@ -155,7 +156,6 @@ const TORTURE = [
 const PLANNED = [
   { v: "0.33.3", what: "Cavity textures that follow the broad shape (height mode, with an averaging distance and a corner limit): the Stanford bunny worn and polished where hands held it, and the Naujok box as a cube", state: "In progress" },
   { v: "0.33.2", what: "Scenes from McGuire's Computer Graphics Archive (Sponza, San Miguel, Bistro, the breakfast room and more) rendered at 2K for the gallery", state: "Planned" },
-  { v: "0.34", what: "An optional path-tracing integrator and SIMD traversal of the scene's hierarchy", state: "Planned" },
   { v: "0.34.1", what: "An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds", state: "Planned" },
   { v: "0.35", what: "The 1963 console's panels and the control room revamp, from Tony Farrell's research", state: "Planned" },
   { v: "0.35.1", what: "Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture", state: "Planned" },

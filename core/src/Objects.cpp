@@ -498,6 +498,9 @@ CColor CObjects::BaseShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVe
             CVector oPoint( oIntersect );
 
             oMaterialRay.SetInfluence( oRay.GetInfluence() * ABS( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) ) );
+                // A ray a mirror or glass sends on, however the material
+                // makes it, didn't leave a matte surface: what it meets counts.
+            oMaterialRay.EndPathDiffuse();
             oColor = pMaterial->GetColor( oScene, oMaterialRay, oPoint, oMaterialNormal, this );
             oReturn = oReturn + ( oColor * oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) );
         }

@@ -113,7 +113,8 @@ MD5 in every row):
 | Chessboard 480×360 | 112.9 | 104.4 | 102.2 (−9%) |
 | AS11 256×256 | 49.4 | 47.5 | 43.0 (−13%) |
 
-The torture test, which has few meshes, is TORTURE_PERF. What's left in the trees: a four-wide tree
+The full-size torture test, which has few meshes, came out byte for byte as 0.33.4's in 20,402 CPU
+seconds against 20,955 (load varied between the two). What's left in the trees: a four-wide tree
 (four children a node, tested in two registers or one AVX register) would halve the depth, and the
 faces' angle test itself could become a barycentric one, but that would change which rays graze a
 face's edge, so it would be a render change.

@@ -50,12 +50,15 @@ and mesh scenes take 10 to 16% less CPU. Reference renders: one added.
   test allows, so the answer is the one the angles would give.
 - Measured with `tools/bench.py` (16 threads, CPU seconds, 0.33.4 against 0.34 back to back, the same
   MD5s): Benchy 9.15 → 7.68 s, the chessboard 112.9 → 102.2 s, AS11 49.4 → 43.0 s
-  (`docs/performance.md`). TORTURE_TIMING
+  (`docs/performance.md`). The full-size torture test (few meshes) is byte for byte 0.33.4's, in
+  20,402 CPU seconds against 20,955; its ray counts are unchanged.
 
-![The Cornell boxes: Ray's own lighting on the left, the path tracer on the right](docs/images/changelog/path-cornell.png)
+![The Cornell boxes: Ray's own lighting on the left, the path tracer at 1,024 samples a pixel on the right](docs/images/changelog/path-cornell.png)
 
-Look at the ceiling and the shadows: the path tracer brings more light bounced more than twice, and
-finds the glass sphere's caustic on the floor without a photon map.
+The path tracer's renders are new images, not changes: Ray's own are as before. Look at the ceiling
+and the shadows, where the path tracer brings more light bounced more than twice, and under the
+glass sphere, where the paths find its caustic without a photon map. 256×256: the box 2,832 and
+2,784 CPU seconds, the spheres 6,537 and 9,886, the Naujok box 4,805 and 6,597.
 
 ## [2026-alpha-0.33.4] - 2026-12-11
 
