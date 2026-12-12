@@ -598,3 +598,31 @@ tools/make_gallery_md.py [docs/gallery]
 ```
 
 Run it after adding a release to the gallery.
+
+## `fetch_mcguire_models.sh` and `make_mcguire_scenes.py`
+
+Showcase scenes from Morgan McGuire's [Computer Graphics Archive](https://casual-effects.com/data)
+(2026-alpha-0.33.2). The archive's scenes are not in git: only Ray's renders go in the gallery,
+each credited as its license asks. `fetch_mcguire_models.sh` downloads them from the archive into
+`models/mcguire/<scene>/` (all of them, or the ones named), and `make_mcguire_scenes.py` writes
+`scenes/mcguire_<scene>.ray`:
+
+```sh
+sh tools/fetch_mcguire_models.sh
+python3 tools/make_mcguire_scenes.py [--size 1920x1080] [breakfast_room sponza ...]
+raythrower scenes/mcguire_sponza.ray --png sponza.png
+```
+
+Ray reads OBJ geometry, texture coordinates and normals itself, but not MTL materials, so the
+script splits each scene's OBJ by its `usemtl` lines into one OBJ a material
+(`models/mcguire/<scene>/ray/`, still OBJ; `mcguire_obj.py` does the splitting and reads the MTL
+files), and each part becomes a mesh. Its materials come from its MTL entry (`Kd` or `map_Kd` as
+a `pbr` color, `Ns` and `Ks` as its roughness, a black `Kd` under a bright `Ks` as a metal, `Ke` as
+a `glow` that lights the scene, a low `d` as glass, `map_bump` as a height bump map), or are chosen
+by hand for the parts the MTL says too little about: chrome and gold, glass, car paint under a clear
+coat, skin. The OBJ files are right-handed and Ray's scenes left-handed, so every scene is mirrored
+in z. Ray has no alpha cut-outs, so parts drawn through an alpha mask (Sponza's plants, thorns and
+chains) are left out. A scene's split is redone only when its OBJ is newer than it.
+
+The fetch script also downloads scenes no showcase uses yet (Erato, the Mori knob, the conference
+room, the bedroom, Lost Empire, Sibenik, the hairball, the road bike, Serapis) for later ones.

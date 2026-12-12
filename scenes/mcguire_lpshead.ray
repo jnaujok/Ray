@@ -1,0 +1,234 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1440,
+    "imageHeight": 1920,
+    "imageFile": "mcguire_lpshead.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      -0.35,
+      0.0,
+      -0.95
+    ],
+    "lookAt": [
+      0.0,
+      -0.08,
+      0.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 24.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "defaultMat",
+      "file": "../models/mcguire/lpshead/ray/defaultMat.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": false,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "subsurface",
+          "influence": 0.9,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "radius": [
+            0.0036,
+            0.0014,
+            0.0007
+          ],
+          "samples": 8,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/lpshead/lambertian.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        },
+        {
+          "type": "specular",
+          "influence": 0.3,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "power": 0.35,
+          "indexOfRefraction": 1.4,
+          "materialHighlight": false
+        }
+      ],
+      "creaseAngle": 85.0,
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/lpshead/bump.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.0015,
+        "step": 0.0002
+      }
+    },
+    {
+      "type": "plane",
+      "name": "backdrop",
+      "position": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "normal": [
+        0.0,
+        0.0,
+        -1.0
+      ],
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.05,
+            0.05,
+            0.055
+          ]
+        }
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "type": "rectangleLight",
+      "position": [
+        -0.9,
+        0.5,
+        -0.8
+      ],
+      "color": [
+        3.2,
+        3.0,
+        2.8
+      ],
+      "edge1": [
+        0.5,
+        0.0,
+        -0.5
+      ],
+      "edge2": [
+        0.0,
+        0.6,
+        0.0
+      ],
+      "samples": 9
+    },
+    {
+      "type": "rectangleLight",
+      "position": [
+        0.9,
+        0.0,
+        -0.4
+      ],
+      "color": [
+        0.5,
+        0.55,
+        0.65
+      ],
+      "edge1": [
+        0.3,
+        0.0,
+        0.4
+      ],
+      "edge2": [
+        0.0,
+        0.5,
+        0.0
+      ],
+      "samples": 4
+    },
+    {
+      "type": "rectangleLight",
+      "position": [
+        0.4,
+        0.6,
+        0.6
+      ],
+      "color": [
+        1.6,
+        1.6,
+        1.7
+      ],
+      "edge1": [
+        0.4,
+        0.0,
+        0.0
+      ],
+      "edge2": [
+        0.0,
+        0.0,
+        0.3
+      ],
+      "samples": 4
+    }
+  ]
+}

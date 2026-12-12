@@ -1,0 +1,574 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "imageFile": "mcguire_breakfast_room.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true,
+    "indirect": {
+      "method": "hemisphere",
+      "bounces": 2,
+      "samples": 2,
+      "distance": 30.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      -6.0,
+      3.3,
+      -3.6
+    ],
+    "lookAt": [
+      0.5,
+      0.4,
+      2.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 58.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "Material_005.001",
+      "file": "../models/mcguire/breakfast_room/ray/Material_005.001.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Artwork",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Artwork.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8165,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/breakfast_room/picture3.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Black_Rubber",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Black_Rubber.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.03,
+            0.03,
+            0.03
+          ],
+          "metallic": 0.0,
+          "roughness": 0.7,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Ceramic",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Ceramic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.92,
+            0.92,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.08,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Ceramic_001",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Ceramic_001.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.92,
+            0.92,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.08,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Chrome",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Chrome.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "metal",
+          "metal": "chromium",
+          "roughness": 0.05
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Floor_Tiles",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Floor_Tiles.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.25,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/breakfast_room/tiles.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Frosted_Glass",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Frosted_Glass.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "transparent",
+          "influence": 0.92,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "indexOfRefraction": 1.5,
+          "roughness": 0.25
+        },
+        {
+          "type": "reflective",
+          "influence": 0.06,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "type": "specular",
+          "influence": 0.4,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "power": 0.08,
+          "indexOfRefraction": 1.5,
+          "materialHighlight": false
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Gold_Paint",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Gold_Paint.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "metal",
+          "metal": "gold",
+          "roughness": 0.2
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Material_002",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Material_002.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3162,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Paint___Black_Satin",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Paint___Black_Satin.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Paint___White_Gloss",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Paint___White_Gloss.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5345,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:Paint___White_Matt",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_Paint___White_Matt.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.85,
+            0.85,
+            0.83
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:White_Marble",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_White_Marble.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "preset": "carrara-marble"
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "breakfast_room:White_Plastic",
+      "file": "../models/mcguire/breakfast_room/ray/breakfast_room_White_Plastic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.85,
+            0.85,
+            0.83
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5
+        }
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "type": "directional",
+      "direction": [
+        -0.7,
+        -0.45,
+        0.25
+      ],
+      "color": [
+        4.0,
+        3.8,
+        3.4
+      ],
+      "angle": 0.53,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.22,
+      0.42,
+      0.85
+    ],
+    "horizon": [
+      0.85,
+      0.9,
+      1.0
+    ],
+    "ground": [
+      0.35,
+      0.32,
+      0.28
+    ],
+    "exponent": 0.5,
+    "intensity": 1.0,
+    "samples": 4
+  }
+}

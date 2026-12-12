@@ -1,0 +1,772 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "imageFile": "mcguire_fireplace_room.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true,
+    "indirect": {
+      "method": "hemisphere",
+      "bounces": 2,
+      "samples": 2,
+      "distance": 20.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      4.6,
+      1.6,
+      3.3
+    ],
+    "lookAt": [
+      1.0,
+      0.8,
+      0.5
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 55.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:BottleCap",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_BottleCap.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.46,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Branches",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Branches.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.16,
+            0.08,
+            0.02
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:BrushedStainlessSteel",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_BrushedStainlessSteel.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.935,
+            0.858,
+            0.605
+          ],
+          "metallic": 1.0,
+          "roughness": 0.2673,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Dirt",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Dirt.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.05,
+            0.04
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:FireplaceGlass",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_FireplaceGlass.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Floor",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Floor.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/fireplace_room/textures/wood.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Glass",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Glass.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.55,
+            0.55,
+            0.55
+          ],
+          "metallic": 1.0,
+          "roughness": 0.0223,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Leaves",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Leaves.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.9853,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/fireplace_room/textures/leaf.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:MattePaint",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_MattePaint.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.9,
+            0.9,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Mirror",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Mirror.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Painting",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Painting.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/fireplace_room/textures/picture8.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:PaintingBack",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_PaintingBack.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.26,
+            0.25,
+            0.14
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Paneling",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Paneling.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.9,
+            0.9,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5345,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:PlantPot",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_PlantPot.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Sofa",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Sofa.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.9,
+            0.9,
+            0.88
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:SofaLegs",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_SofaLegs.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:TableWood",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_TableWood.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.9853,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/fireplace_room/textures/wood5.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Transluscent",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Transluscent.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.3,
+            0.3,
+            0.3
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:Walls",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_Walls.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.17,
+            0.132,
+            0.1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:initialShadingGroup",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_initialShadingGroup.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "grey_and_white_room:lambert2SG_light",
+      "file": "../models/mcguire/fireplace_room/ray/grey_and_white_room_lambert2SG_light.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 4.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "lambert3SG",
+      "file": "../models/mcguire/fireplace_room/ray/lambert3SG.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 4.0,
+          "samples": 8
+        }
+      ]
+    }
+  ],
+  "lights": []
+}

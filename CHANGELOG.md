@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.2] - 2026-12-11
+
+Showcase scenes from Morgan McGuire's Computer Graphics Archive, rendered by Ray as it is: no
+engine code changes. Eight of the archive's scenes, Bitterli's breakfast room, Salle de Bain,
+living room and fireplace room, Crytek Sponza, the BMW, the sports car and the LPS head, rendered
+at 1920×1080 (the head 1440×1920) for the galleries, each credited as its license asks:
+
+> Models downloaded from Morgan McGuire's Computer Graphics Archive https://casual-effects.com/data
+
+The scenes are not in git; a script downloads them from the archive, so anyone can render the same
+images. No reference render changes, and the torture test is the same as at 0.33.4.
+
+### Added
+- `tools/fetch_mcguire_models.sh` downloads the archive's scenes into `models/mcguire/` (not in
+  git), resuming and retrying a download the server drops; the eight showcases' and nine more for
+  later showcases.
+- `tools/make_mcguire_scenes.py` (with `tools/mcguire_obj.py`) writes `scenes/mcguire_*.ray`. Ray
+  reads OBJ geometry, texture coordinates and normals but not MTL materials, so each OBJ is split by
+  material into OBJs Ray reads, and each part wears Ray materials translated from its MTL entry
+  (color or texture, roughness from `Ns` and `Ks`, metals, emitters as lights, glass, height bump
+  maps) or chosen by hand where the MTL says too little: chrome and gold, glass, car paint under a
+  clear coat, Sponza's stone with its height maps, and skin as `subsurface`.
+- The eight scenes (`scenes/README.md`):
+  - **The breakfast room** (Wig42, CC BY 3.0): low sun through the blinds striping the table and
+    the wall.
+  - **La Salle de Bain** (Nacimus Ait Cherif, CC BY 3.0), lit by its own window panel.
+  - **The living room** (Jay, "The White Room", CC BY 3.0) and **the fireplace room** (Wig42,
+    CC BY 3.0), lit by their window panels and two bounces of light.
+  - **Crytek Sponza** (Frank Meinl, Crytek, CC BY 3.0): the sun falling into the atrium. The plants,
+    thorns and chains are drawn through alpha masks, which Ray doesn't have, so they are left out.
+  - **The BMW** (Mike Pan and Morgan McGuire, CC0) and **the sports car** (Yasutoshi Mori,
+    CC BY 4.0) in a studio of glowing softboxes, in metallic paint under a clear coat.
+  - **The LPS head** (I-R Entertainment, CC BY 3.0): Lee Perry-Smith's scan as skin, light
+    spreading a few millimetres under it, its 6000 × 6000 height map as a bump map.
+
+MCGUIRE_IMAGES
+
 ## [2026-alpha-0.33.4] - 2026-12-11
 
 Lens flare, traced from the lights through the lens's own glass. A lens's `flare` follows every
