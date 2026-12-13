@@ -89,6 +89,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
+| alpha 0.33.5 | Alpha cut-outs: leaves and plants cut from their textures' masks (MTL `map_d`, glTF `MASK`), in surfaces and shadows, so San Miguel and Bistro can be rendered | Planned |
 | alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
 | alpha 0.35.1 | Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture | Planned |

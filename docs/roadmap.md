@@ -469,6 +469,23 @@ cut-outs in Ray.*
    veiling glare scattered by the barrel and the iris, at the light's true strength. Shown on the
    Nikon F2 with the 1971 Nikkor-P Auto 105 mm, uncoated, single-coated and multicoated. *L.*
 
+## 2026-alpha-0.33.5: alpha cut-outs for foliage
+
+Added 2026-12-12 by Jeffrey (the plan is [issue #56](https://github.com/jnaujok/Ray/issues/56)),
+so the McGuire scenes 0.33.2 left out can be rendered: San Miguel 2.0 and Amazon Lumberyard
+Bistro model their leaves, fronds and plants as flat cards with a texture whose alpha (or an MTL
+`map_d` mask) says where the leaf is, and Ray draws the whole card today.
+
+1. **Masks from OBJ/MTL and glTF.** `map_d`, or the alpha of `map_Kd` when there is no `map_d`,
+   and glTF's `alphaMode: MASK` with its `alphaCutoff`, written into a new cut-out setting of the
+   scene's materials (blended transparency stays out). *S to M.*
+2. **The alpha test in the mesh's face test and every any-hit ray.** A hit whose texel falls below
+   the cutoff is rejected and traversal goes on behind it, through the BVH and 0.34's SIMD box
+   tests, for camera, shadow, bounce, photon and subsurface rays, under both integrators, so leaves
+   cast leaf-shaped shadows. *M, changes images (only in scenes with a mask).* Done when San
+   Miguel and Bistro render at 1920×1080 with their foliage cut out and go into the gallery with
+   their credits.
+
 ## 2026-alpha-0.34: a path tracer and SIMD
 
 *Done in 2026-alpha-0.34 (see `CHANGELOG.md`): `settings.integrator` `"path"` and `raythrower
