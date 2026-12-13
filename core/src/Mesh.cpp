@@ -781,6 +781,35 @@ namespace
             Mix( nHash, Bits( oGeometry.anGivenImageUVs[ nIndex ] ) );
         for ( size_t nIndex = 0; nIndex < oGeometry.aoGivenFactor.size(); nIndex++ )
             MixColor( nHash, oGeometry.aoGivenFactor[ nIndex ] );
+            // Cut-outs: the mesh's, and the parts' glTF alpha modes. Nothing
+            // is mixed in for a mesh without either, so its hash is as it was.
+        if ( oGeometry.pCutout )
+        {
+            const CMesh::SCutout &oCut = *oGeometry.pCutout;
+
+            Mix( nHash, (uint64_t)(uintptr_t)( oCut.pImage ? oCut.pImage->GetImage() : NULL ) );
+            Mix( nHash, (uint64_t)(int64_t)oCut.nChannel );
+            Mix( nHash, Bits( oCut.nCutoff ) );
+            if ( oCut.pImage )
+            {
+                Mix( nHash, Bits( oCut.pImage->GetScale( 0 ) ) );
+                Mix( nHash, Bits( oCut.pImage->GetScale( 1 ) ) );
+                Mix( nHash, Bits( oCut.pImage->GetOffset( 0 ) ) );
+                Mix( nHash, Bits( oCut.pImage->GetOffset( 1 ) ) );
+                Mix( nHash, (uint64_t)( oCut.pImage->GetRepeat() ? 1 : 0 ) );
+            }
+        }
+        for ( size_t nIndex = 0; nIndex < oGeometry.aoPartMaterials.size(); nIndex++ )
+        {
+            const ModelFile::SMaterial &oMaterial = oGeometry.aoPartMaterials[ nIndex ];
+
+            if ( oMaterial.nAlphaMode != 0 )
+            {
+                Mix( nHash, (uint64_t)(int64_t)oMaterial.nAlphaMode );
+                Mix( nHash, Bits( oMaterial.nAlphaCutoff ) );
+                Mix( nHash, Bits( oMaterial.nBaseAlpha ) );
+            }
+        }
         return nHash;
     }
 
@@ -821,11 +850,36 @@ namespace
             return FALSE;
         for ( size_t nIndex = 0; nIndex < oA.aoPartMaterials.size(); nIndex++ )
         {
+            const ModelFile::SMaterial &oFirst = oA.aoPartMaterials[ nIndex ];
+            const ModelFile::SMaterial &oSecond = oB.aoPartMaterials[ nIndex ];
+
             for ( int nMap = 0; nMap < ModelFile::MAP_COUNT; nMap++ )
             {
-                if ( oA.aoPartMaterials[ nIndex ].anImage[ nMap ] != oB.aoPartMaterials[ nIndex ].anImage[ nMap ] )
+                if ( oFirst.anImage[ nMap ] != oSecond.anImage[ nMap ] )
                     return FALSE;
             }
+            if ( oFirst.nAlphaMode != oSecond.nAlphaMode || Bits( oFirst.nAlphaCutoff ) != Bits( oSecond.nAlphaCutoff ) ||
+                 Bits( oFirst.nBaseAlpha ) != Bits( oSecond.nBaseAlpha ) )
+                return FALSE;
+        }
+        if ( ( oA.pCutout != NULL ) != ( oB.pCutout != NULL ) )
+            return FALSE;
+        if ( oA.pCutout )
+        {
+            const CMesh::SCutout &oFirst = *oA.pCutout;
+            const CMesh::SCutout &oSecond = *oB.pCutout;
+            const CImageTexture  *pFirst = oFirst.pImage.get();
+            const CImageTexture  *pSecond = oSecond.pImage.get();
+
+            if ( oFirst.nChannel != oSecond.nChannel || Bits( oFirst.nCutoff ) != Bits( oSecond.nCutoff ) ||
+                 ( pFirst != NULL ) != ( pSecond != NULL ) )
+                return FALSE;
+            if ( pFirst && ( pFirst->GetImage() != pSecond->GetImage() || pFirst->GetRepeat() != pSecond->GetRepeat() ||
+                             Bits( pFirst->GetScale( 0 ) ) != Bits( pSecond->GetScale( 0 ) ) ||
+                             Bits( pFirst->GetScale( 1 ) ) != Bits( pSecond->GetScale( 1 ) ) ||
+                             Bits( pFirst->GetOffset( 0 ) ) != Bits( pSecond->GetOffset( 0 ) ) ||
+                             Bits( pFirst->GetOffset( 1 ) ) != Bits( pSecond->GetOffset( 1 ) ) ) )
+                return FALSE;
         }
         for ( size_t nIndex = 0; nIndex < oA.anGivenImageUVs.size(); nIndex++ )
         {
@@ -1007,6 +1061,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     pGeometry->bSmooth = bSmooth;
     pGeometry->bDoubleSided = bDoubleSided;
     pGeometry->oUVMap = m_oUVMap;
+    pGeometry->pCutout = m_pCutout;
     if ( pModel )
     {
         size_t nFaces = anFaces.size() / 3;
@@ -1395,6 +1450,103 @@ void CMesh::Build( SGeometry &oGeometry )
 
     if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
         MapUVs( oGeometry );
+
+        // Which faces a cut-out masks: every face, by the mesh's own surface
+        // coordinates, for the mesh's "cutout"; else a glTF part's faces
+        // whose material masks them by its base color's alpha.
+    size_t nKeptFaces = oGeometry.aoFaceNormals.size();
+    BOOL   bAnyCut = FALSE;
+
+    if ( oGeometry.pCutout && oGeometry.pCutout->pImage && oGeometry.anCornerUVs.size() == nKeptFaces * 6 )
+    {
+        oGeometry.anFaceCut.assign( nKeptFaces, (unsigned char)CUT_MESH );
+        bAnyCut = ( nKeptFaces > 0 ) ? TRUE : FALSE;
+    }
+    else if ( ! oGeometry.aoPartMaterials.empty() && oGeometry.anFacePart.size() == nKeptFaces )
+    {
+        oGeometry.anFaceCut.assign( nKeptFaces, (unsigned char)CUT_NONE );
+        for ( size_t nFace = 0; nFace < nKeptFaces; nFace++ )
+        {
+            int nPart = oGeometry.anFacePart[ nFace ];
+
+            if ( nPart < 0 || (size_t)nPart >= oGeometry.aoPartMaterials.size() )
+                continue;
+
+            const ModelFile::SMaterial &oMaterial = oGeometry.aoPartMaterials[ (size_t)nPart ];
+            int                         nImage = ( oGeometry.anFaceImage.size() == nKeptFaces ) ? oGeometry.anFaceImage[ nFace ] : -1;
+            BOOL                        bAlphaImage = ( nImage >= 0 && (size_t)nImage < oGeometry.apImages.size() &&
+                                                        oGeometry.apImages[ (size_t)nImage ] &&
+                                                        ! oGeometry.apImages[ (size_t)nImage ]->anAlpha.empty() ) ? TRUE : FALSE;
+            FLT                         nCutoff = ( oMaterial.nAlphaMode == 1 ) ? oMaterial.nAlphaCutoff : 0.5;
+
+            if ( oMaterial.nAlphaMode != 0 && ( bAlphaImage || oMaterial.nBaseAlpha < nCutoff ) )
+            {
+                oGeometry.anFaceCut[ nFace ] = (unsigned char)CUT_MODEL;
+                bAnyCut = TRUE;
+            }
+        }
+    }
+    if ( ! bAnyCut )
+        oGeometry.anFaceCut.clear();
+    oGeometry.anFaceCut.shrink_to_fit();
+}
+
+BOOL CMesh::CutAway( const SGeometry &oGeometry, int nFace, const CVector &oPoint )
+{
+    int nCut = oGeometry.anFaceCut[ (size_t)nFace ];
+
+    if ( nCut == CUT_NONE )
+        return FALSE;
+
+        // Where the point is on the face, as weights of its corners.
+    size_t   nAt = (size_t)nFace * 3;
+    CVector &oA = const_cast<CVector &>( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt ] ] );
+    CVector &oB = const_cast<CVector &>( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt + 1 ] ] );
+    CVector &oC = const_cast<CVector &>( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt + 2 ] ] );
+    CVector &oP = const_cast<CVector &>( oPoint );
+    FLT      anE0[ 3 ] = { oB.GetX() - oA.GetX(), oB.GetY() - oA.GetY(), oB.GetZ() - oA.GetZ() };
+    FLT      anE1[ 3 ] = { oC.GetX() - oA.GetX(), oC.GetY() - oA.GetY(), oC.GetZ() - oA.GetZ() };
+    FLT      anE2[ 3 ] = { oP.GetX() - oA.GetX(), oP.GetY() - oA.GetY(), oP.GetZ() - oA.GetZ() };
+    FLT      n00 = anE0[ 0 ] * anE0[ 0 ] + anE0[ 1 ] * anE0[ 1 ] + anE0[ 2 ] * anE0[ 2 ];
+    FLT      n01 = anE0[ 0 ] * anE1[ 0 ] + anE0[ 1 ] * anE1[ 1 ] + anE0[ 2 ] * anE1[ 2 ];
+    FLT      n11 = anE1[ 0 ] * anE1[ 0 ] + anE1[ 1 ] * anE1[ 1 ] + anE1[ 2 ] * anE1[ 2 ];
+    FLT      n20 = anE2[ 0 ] * anE0[ 0 ] + anE2[ 1 ] * anE0[ 1 ] + anE2[ 2 ] * anE0[ 2 ];
+    FLT      n21 = anE2[ 0 ] * anE1[ 0 ] + anE2[ 1 ] * anE1[ 1 ] + anE2[ 2 ] * anE1[ 2 ];
+    FLT      nDenom = n00 * n11 - n01 * n01;
+
+    if ( ! ( nDenom > 0.0 ) )
+        return FALSE;
+
+    FLT nWB = ( n11 * n20 - n01 * n21 ) / nDenom;
+    FLT nWC = ( n00 * n21 - n01 * n20 ) / nDenom;
+    FLT nWA = 1.0 - nWB - nWC;
+
+    if ( nCut == CUT_MESH )
+    {
+        const FLT     *pUV = &oGeometry.anCornerUVs[ (size_t)nFace * 6 ];
+        const SCutout &oCut = *oGeometry.pCutout;
+        FLT            nU = nWA * pUV[ 0 ] + nWB * pUV[ 2 ] + nWC * pUV[ 4 ];
+        FLT            nV = nWA * pUV[ 1 ] + nWB * pUV[ 3 ] + nWC * pUV[ 5 ];
+
+        return ( oCut.pImage->ChannelAt( nU, nV, oCut.nChannel ) < oCut.nCutoff ) ? TRUE : FALSE;
+    }
+
+        // A glTF part: its base color image's alpha (image coordinates with v
+        // down the image) times its base color factor's.
+    const ModelFile::SMaterial &oMaterial = oGeometry.aoPartMaterials[ (size_t)oGeometry.anFacePart[ (size_t)nFace ] ];
+    FLT                         nCutoff = ( oMaterial.nAlphaMode == 1 ) ? oMaterial.nAlphaCutoff : 0.5;
+    int                         nImage = oGeometry.anFaceImage.empty() ? -1 : oGeometry.anFaceImage[ (size_t)nFace ];
+    FLT                         nAlpha = oMaterial.nBaseAlpha;
+
+    if ( nImage >= 0 && (size_t)nImage < oGeometry.apImages.size() && oGeometry.apImages[ (size_t)nImage ] )
+    {
+        const FLT *pUV = &oGeometry.anFaceImageUVs[ (size_t)nFace * 6 ];
+        FLT        nU = nWA * pUV[ 0 ] + nWB * pUV[ 2 ] + nWC * pUV[ 4 ];
+        FLT        nV = nWA * pUV[ 1 ] + nWB * pUV[ 3 ] + nWC * pUV[ 5 ];
+
+        nAlpha *= CImageTexture::SampleChannel( *oGeometry.apImages[ (size_t)nImage ], nU, 1.0 - nV, CImageTexture::CHANNEL_ALPHA, TRUE );
+    }
+    return ( nAlpha < nCutoff ) ? TRUE : FALSE;
 }
 
 void CMesh::MapUVs( SGeometry &oGeometry )
@@ -1981,9 +2133,15 @@ static inline BOOL HitKeptFace( const CMesh::SGeometry &oGeometry, int nFace, co
 {
     size_t nAt = (size_t)nFace * 3;
 
-    return CTriangle::HitFace( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt ] ], oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt + 1 ] ],
+    if ( ! CTriangle::HitFace( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt ] ], oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt + 1 ] ],
                                oGeometry.aoVertices[ (size_t)oGeometry.anKept[ nAt + 2 ] ], oGeometry.aoFaceNormals[ (size_t)nFace ],
-                               oGeometry.bDoubleSided, anOrigin, anDirection, nLimit, nT, oPoint );
+                               oGeometry.bDoubleSided, anOrigin, anDirection, nLimit, nT, oPoint ) )
+        return FALSE;
+        // A face an alpha cut-out masks isn't there where the mask is below
+        // its cutoff: the ray goes on to whatever is behind it.
+    if ( ! oGeometry.anFaceCut.empty() && CMesh::CutAway( oGeometry, nFace, oPoint ) )
+        return FALSE;
+    return TRUE;
 }
 
 BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect )
@@ -2623,6 +2781,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
             RayJson::PutNumber( oNode, "creaseAngle", m_nCreaseAngle );
         RayJson::PutBool( oNode, "doubleSided", m_bDoubleSided );
         UVMapToJson( oNode );
+        CutoutToJson( oNode );
         RayJson::PutColor( oNode, "color", m_oColor );
         m_oMaterials.ToJson( *oNode.putArray( "materials" ) );
         BumpToJson( oNode );
@@ -2645,6 +2804,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
             RayJson::AddVector( *pNormals, oGeometry.aoGivenNormals[ nIndex ] );
     }
     UVMapToJson( oNode );
+    CutoutToJson( oNode );
     if ( ! oGeometry.anUVs.empty() )
     {
         IASLib::CArrayNode *pUVs = oNode.putArray( "uvs" );
@@ -2920,7 +3080,7 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
                                               "file", "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", NULL };
+                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "cutout", NULL };
     static const char *const astrModelOnly[] = { "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
                                                  "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", NULL };
     static const char *const astrInlineOnly[] = { "vertices", "faces", "normals", "uvs", NULL };
@@ -2962,10 +3122,19 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
             return RayJson::Fail( std::string( "a mesh takes its geometry from a \"file\" or from \"vertices\" and \"faces\", so not \"" ) +
                                   astrInlineOnly[ nField ] + "\" with a file" );
     }
-    if ( ! ReadUVMap( oNode, FALSE ) )
+    if ( ! ReadUVMap( oNode, FALSE ) || ! ReadCutout( oNode ) )
         return FALSE;
     if ( bFromFile )
-        return ModelFromJson( oNode, bSmooth, bDoubleSided );
+    {
+        if ( ! ModelFromJson( oNode, bSmooth, bDoubleSided ) )
+            return FALSE;
+        if ( m_pCutout && ! HasCutout() && GetFaceCount() > 0 )
+        {
+            RayJson::CWhere oWhere( "cutout" );
+            return RayJson::Fail( "needs surface coordinates: the model's own, or a \"uvMap\"" );
+        }
+        return TRUE;
+    }
 
     const IASLib::CJsonNode *pVertices = RayJson::Field( oNode, "vertices", TRUE );
     const IASLib::CJsonNode *pFaces = RayJson::Field( oNode, "faces", TRUE );
@@ -3060,7 +3229,67 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
         }
     }
 
-    return SetGeometry( aoVertices, anFaces, bSmooth, bDoubleSided, aoNormals, anUVs );
+    if ( ! SetGeometry( aoVertices, anFaces, bSmooth, bDoubleSided, aoNormals, anUVs ) )
+        return FALSE;
+    if ( m_pCutout && ! HasCutout() && GetFaceCount() > 0 )
+    {
+        RayJson::CWhere oWhere( "cutout" );
+        return RayJson::Fail( "needs surface coordinates: \"uvs\" or a \"uvMap\"" );
+    }
+    return TRUE;
+}
+
+BOOL CMesh::ReadCutout( const IASLib::CJsonNode &oNode )
+{
+    const IASLib::CJsonNode *pCut = oNode.get( "cutout" );
+
+    m_pCutout.reset();
+    if ( pCut == NULL )
+        return TRUE;
+
+    static const char *const astrCutFields[] = { "image", "channel", "cutoff", NULL };
+    RayJson::CWhere          oWhere( "cutout" );
+    std::shared_ptr<SCutout> pCutout = std::make_shared<SCutout>();
+    std::string              strChannel = "alpha";
+    const IASLib::CJsonNode *pImage = RayJson::Field( *pCut, "image", TRUE );
+
+    if ( ! RayJson::OnlyFields( *pCut, astrCutFields ) || pImage == NULL ||
+         ! RayJson::GetString( *pCut, "channel", strChannel, FALSE ) ||
+         ! RayJson::GetNumber( *pCut, "cutoff", pCutout->nCutoff, FALSE ) )
+        return FALSE;
+    if ( ! ( pCutout->nCutoff >= 0.0 && pCutout->nCutoff <= 1.0 ) )
+        return RayJson::Fail( "cutoff must be from 0 to 1" );
+    pCutout->nChannel = CImageTexture::ChannelByName( strChannel );
+    if ( pCutout->nChannel < 0 )
+        return RayJson::Fail( "unknown channel \"" + strChannel + "\" (alpha, luminance, red, green or blue)" );
+
+    std::shared_ptr<CImageTexture> pTexture = std::make_shared<CImageTexture>();
+
+    {
+        RayJson::CWhere oImageWhere( "image" );
+
+        if ( ! pImage->isObject() )
+            return RayJson::Fail( "must be an image, as an image texture gives one (\"file\", and \"scale\", \"offset\", \"repeat\")" );
+        if ( ! pTexture->FromJson( *pImage ) )
+            return FALSE;
+    }
+    if ( pCutout->nChannel == CImageTexture::CHANNEL_ALPHA && ! pTexture->HasAlpha() )
+        return RayJson::Fail( "the image has no alpha: name another \"channel\" (luminance, for a black and white mask)" );
+    pCutout->pImage = pTexture;
+    m_pCutout = pCutout;
+    return TRUE;
+}
+
+void CMesh::CutoutToJson( IASLib::CObjectNode &oNode ) const
+{
+    if ( ! m_pCutout || ! m_pCutout->pImage )
+        return;
+
+    IASLib::CObjectNode *pCut = oNode.putObject( "cutout" );
+
+    m_pCutout->pImage->ToJson( *pCut->putObject( "image" ) );
+    pCut->put( "channel", CImageTexture::ChannelName( m_pCutout->nChannel ) );
+    RayJson::PutNumber( *pCut, "cutoff", m_pCutout->nCutoff );
 }
 
 void CMesh::SumAreas( void )

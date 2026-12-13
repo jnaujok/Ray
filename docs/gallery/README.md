@@ -52,7 +52,7 @@ in a browser, or through GitHub Pages).
 | Version | Releases | Dates |
 |---|---:|---|
 | [alpha 0.34](versions/0.34.md) | 1 | 2026-12-12 |
-| [alpha 0.33](versions/0.33.md) | 7 | 2026-12-11 to 2026-12-12 |
+| [alpha 0.33](versions/0.33.md) | 8 | 2026-12-11 to 2026-12-13 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
 | [alpha 0.30](versions/0.30.md) | 1 | 2026-12-10 |
@@ -89,7 +89,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.33.5 | Alpha cut-outs: leaves and plants cut from their textures' masks (MTL `map_d`, glTF `MASK`), in surfaces and shadows, so San Miguel and Bistro can be rendered | Planned |
 | alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
 | alpha 0.35.1 | Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture | Planned |

@@ -6,8 +6,9 @@
 *   alpha and RGBA, at 1, 2, 4, 8 or 16 bits a channel, interlaced or    *
 *   not. The pixels come out as 8-bit RGB: low bit depths are scaled up  *
 *   to the full 0-255 range, 16-bit channels are rounded to 8 bits, and  *
-*   alpha is dropped (the color is taken as it is, not blended with any  *
-*   background).                                                         *
+*   the color is taken as it is, not blended with any background. Alpha  *
+*   (an alpha channel, or tRNS transparency) comes out on its own, 8     *
+*   bits a pixel, for callers that ask (alpha cut-outs).                 *
 *                                                                        *
 *   The compressed data is inflated by a small decoder of our own (the   *
 *   deflate format of RFC 1951 inside the zlib wrapper of RFC 1950), so  *
@@ -33,9 +34,10 @@ class CPngImage
 
             /// Decodes a PNG file's contents to 8-bit RGB pixels, top row
             /// first. FALSE, with why in strError, if it isn't a PNG Ray can
-            /// read or it is damaged.
+            /// read or it is damaged. With panAlpha, its alpha too, a byte a
+            /// pixel, or empty for an image with no transparency.
         static BOOL     Decode( const std::string &strData, int &nWidth, int &nHeight, std::vector<BYTE> &anPixels,
-                                std::string &strError );
+                                std::string &strError, std::vector<BYTE> *panAlpha = NULL );
 
             /// Inflates a zlib stream (checking its header and checksum).
             /// FALSE, with why in strError, if it is damaged or would

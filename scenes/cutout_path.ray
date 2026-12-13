@@ -1,0 +1,344 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": {
+        "imageWidth": 320,
+        "imageHeight": 240,
+        "imageFile": "cutout_path.out",
+        "colorDepth": 8,
+        "maximumDepth": 16,
+        "depthThreshold": 0.01,
+        "integrator": {
+            "method": "path",
+            "bounces": 4,
+            "roulette": 3
+        }
+    },
+    "background": [
+        0.55,
+        0.7,
+        0.9
+    ],
+    "camera": {
+        "position": [
+            0.0,
+            2.8,
+            -5.0
+        ],
+        "lookAt": [
+            0.0,
+            0.6,
+            0.6
+        ],
+        "up": [
+            0.0,
+            1.0,
+            0.0
+        ],
+        "verticalAngle": 38.0,
+        "horizontalAngle": 49.0,
+        "aspectRatio": 1.333333,
+        "sampler": {
+            "type": "stratified",
+            "grid": 2,
+            "seed": 0
+        },
+        "colorModel": "clip"
+    },
+    "objects": [
+        {
+            "type": "mesh",
+            "vertices": [
+                [
+                    -2.1,
+                    0.3,
+                    0.6
+                ],
+                [
+                    -0.3,
+                    0.3,
+                    0.6
+                ],
+                [
+                    -0.3,
+                    2.3,
+                    1.2
+                ],
+                [
+                    -2.1,
+                    2.3,
+                    1.2
+                ]
+            ],
+            "faces": [
+                [
+                    0,
+                    1,
+                    2
+                ],
+                [
+                    0,
+                    2,
+                    3
+                ]
+            ],
+            "uvs": [
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    1.0,
+                    0.0
+                ],
+                [
+                    1.0,
+                    1.0
+                ],
+                [
+                    0.0,
+                    1.0
+                ]
+            ],
+            "doubleSided": true,
+            "cutout": {
+                "image": {
+                    "file": "textures/leaf.png",
+                    "scale": [
+                        1.0,
+                        1.0
+                    ],
+                    "offset": [
+                        0.0,
+                        0.0
+                    ],
+                    "repeat": false
+                },
+                "channel": "alpha",
+                "cutoff": 0.5
+            },
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.12,
+                        0.12,
+                        0.12
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.9,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "image",
+                        "file": "textures/leaf.png",
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "offset": [
+                            0.0,
+                            0.0
+                        ],
+                        "repeat": false,
+                        "srgb": true
+                    }
+                }
+            ]
+        },
+        {
+            "type": "mesh",
+            "vertices": [
+                [
+                    0.3,
+                    0.2,
+                    0.2
+                ],
+                [
+                    2.0,
+                    0.2,
+                    0.9
+                ],
+                [
+                    2.0,
+                    1.9,
+                    0.9
+                ],
+                [
+                    0.3,
+                    1.9,
+                    0.2
+                ]
+            ],
+            "faces": [
+                [
+                    0,
+                    1,
+                    2
+                ],
+                [
+                    0,
+                    2,
+                    3
+                ]
+            ],
+            "uvs": [
+                [
+                    0.0,
+                    0.0
+                ],
+                [
+                    1.0,
+                    0.0
+                ],
+                [
+                    1.0,
+                    1.0
+                ],
+                [
+                    0.0,
+                    1.0
+                ]
+            ],
+            "doubleSided": true,
+            "cutout": {
+                "image": {
+                    "file": "textures/lattice.png",
+                    "scale": [
+                        1.0,
+                        1.0
+                    ],
+                    "offset": [
+                        0.0,
+                        0.0
+                    ],
+                    "repeat": false
+                },
+                "channel": "luminance",
+                "cutoff": 0.5
+            },
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.12,
+                        0.12,
+                        0.12
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.9,
+                    "color": [
+                        0.8,
+                        0.25,
+                        0.18
+                    ],
+                    "diffuseCast": false
+                }
+            ]
+        },
+        {
+            "type": "plane",
+            "position": [
+                0.0,
+                0.0,
+                0.0
+            ],
+            "normal": [
+                0.0,
+                1.0,
+                0.0
+            ],
+            "color": [
+                0.5,
+                0.5,
+                0.5
+            ],
+            "materials": [
+                {
+                    "type": "ambient",
+                    "influence": 1.0,
+                    "color": [
+                        0.1,
+                        0.1,
+                        0.1
+                    ]
+                },
+                {
+                    "type": "diffuse",
+                    "influence": 0.85,
+                    "color": [
+                        1.0,
+                        1.0,
+                        1.0
+                    ],
+                    "diffuseCast": false,
+                    "texture": {
+                        "type": "checker",
+                        "colors": [
+                            [
+                                0.25,
+                                0.25,
+                                0.28
+                            ],
+                            [
+                                0.85,
+                                0.83,
+                                0.78
+                            ]
+                        ],
+                        "size": 0.5,
+                        "solid": false
+                    }
+                }
+            ]
+        }
+    ],
+    "lights": [
+        {
+            "type": "directional",
+            "direction": [
+                0.3,
+                -0.75,
+                -0.6
+            ],
+            "color": [
+                0.95,
+                0.92,
+                0.85
+            ]
+        },
+        {
+            "type": "point",
+            "position": [
+                -1.0,
+                3.0,
+                -4.5
+            ],
+            "color": [
+                0.35,
+                0.35,
+                0.36
+            ]
+        }
+    ]
+}

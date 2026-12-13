@@ -690,6 +690,24 @@ namespace
 
         Color( pPbr, "baseColorFactor", oOut.oBaseFactor );
         Scalar( pPbr, "metallicFactor", oOut.nMetallic );
+
+            // Alpha cut-outs: MASK cuts below alphaCutoff; BLEND (partial
+            // transparency, which Ray doesn't do yet) is cut as MASK at 0.5.
+        const IASLib::CJsonNode *pAlphaMode = pMaterial->get( "alphaMode" );
+        const IASLib::CJsonNode *pBaseFactor = pPbr ? pPbr->get( "baseColorFactor" ) : NULL;
+
+        if ( pAlphaMode && pAlphaMode->isTextual() )
+        {
+            if ( pAlphaMode->textString() == "MASK" )
+            {
+                oOut.nAlphaMode = 1;
+                Scalar( pMaterial, "alphaCutoff", oOut.nAlphaCutoff );
+            }
+            else if ( pAlphaMode->textString() == "BLEND" )
+                oOut.nAlphaMode = 2;
+        }
+        if ( pBaseFactor && pBaseFactor->isArray() && pBaseFactor->size() >= 4 && pBaseFactor->get( 3 )->isNumber() )
+            oOut.nBaseAlpha = (FLT)pBaseFactor->get( 3 )->doubleValue();
         Scalar( pPbr, "roughnessFactor", oOut.nRoughness );
         Color( pMaterial, "emissiveFactor", oOut.oEmissive );
 

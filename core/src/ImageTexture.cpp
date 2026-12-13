@@ -175,7 +175,7 @@ BOOL CImageTexture::ParseImage( const std::string &strData, const std::string &s
         BOOL        bRead;
 
         if ( CPngImage::IsPng( strData ) )
-            bRead = CPngImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy );
+            bRead = CPngImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy, &oImage.anAlpha );
         else if ( CJpegImage::IsJpeg( strData ) )
             bRead = CJpegImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy );
         else
@@ -247,6 +247,101 @@ BOOL CImageTexture::ParseImage( const std::string &strData, const std::string &s
 
     strError = "\"" + strPath + "\" isn't a PNG, PPM or Ray raw image";
     return FALSE;
+}
+
+const char *CImageTexture::ChannelName( int nChannel )
+{
+    static const char *const astrNames[ CHANNEL_COUNT ] = { "alpha", "luminance", "red", "green", "blue" };
+
+    return ( nChannel >= 0 && nChannel < CHANNEL_COUNT ) ? astrNames[ nChannel ] : "alpha";
+}
+
+int CImageTexture::ChannelByName( const std::string &strName )
+{
+    for ( int nChannel = 0; nChannel < CHANNEL_COUNT; nChannel++ )
+    {
+        if ( strName == ChannelName( nChannel ) )
+            return nChannel;
+    }
+    return -1;
+}
+
+namespace
+{
+        // One channel of pixel (nX, nY), 0 to 255.
+    inline int ChannelByte( const CImageTexture::SImage &oImage, int nX, int nY, int nChannel, BOOL bRepeat )
+    {
+        int nWidth = oImage.nWidth;
+        int nHeight = oImage.nHeight;
+
+        if ( bRepeat )
+        {
+            nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
+            nY = ( ( nY % nHeight ) + nHeight ) % nHeight;
+        }
+        else
+        {
+            nX = ( nX < 0 ) ? 0 : ( nX >= nWidth ) ? nWidth - 1 : nX;
+            nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
+        }
+
+        size_t nAt = ( (size_t)nY * (size_t)nWidth ) + (size_t)nX;
+
+        switch ( nChannel )
+        {
+            case CImageTexture::CHANNEL_ALPHA:
+                return oImage.anAlpha.empty() ? 255 : oImage.anAlpha[ nAt ];
+            case CImageTexture::CHANNEL_LUMINANCE:
+            {
+                const unsigned char *pPixel = &oImage.anPixels[ nAt * 3 ];
+
+                    // Rec. 709 weights, in ten-thousandths, rounded: integer
+                    // only, so engines match threads.
+                return (int)( ( 2126u * pPixel[ 0 ] + 7152u * pPixel[ 1 ] + 722u * pPixel[ 2 ] + 5000u ) / 10000u );
+            }
+            case CImageTexture::CHANNEL_RED:
+            case CImageTexture::CHANNEL_GREEN:
+            case CImageTexture::CHANNEL_BLUE:
+                return oImage.anPixels[ nAt * 3 + (size_t)( nChannel - CImageTexture::CHANNEL_RED ) ];
+            default:
+                return 255;
+        }
+    }
+}
+
+FLT CImageTexture::SampleChannel( const SImage &oImage, FLT nU, FLT nV, int nChannel, BOOL bRepeat )
+{
+    if ( oImage.nWidth < 1 || oImage.nHeight < 1 )
+        return 1.0;
+    if ( nChannel == CHANNEL_ALPHA && oImage.anAlpha.empty() )
+        return 1.0;
+
+    FLT nX = ( nU * oImage.nWidth ) - 0.5;
+    FLT nY = ( ( 1.0 - nV ) * oImage.nHeight ) - 0.5;
+
+        // Far outside the image (a broken coordinate): its nearest edge.
+    if ( ! ( nX > -1e9 && nX < 1e9 && nY > -1e9 && nY < 1e9 ) )
+        return 1.0;
+
+    FLT nX0 = (FLT)floor( (double)nX );
+    FLT nY0 = (FLT)floor( (double)nY );
+    FLT nFX = nX - nX0;
+    FLT nFY = nY - nY0;
+    int nPX = (int)nX0;
+    int nPY = (int)nY0;
+    FLT nUpper = ( ChannelByte( oImage, nPX, nPY, nChannel, bRepeat ) * ( 1.0 - nFX ) ) +
+                 ( ChannelByte( oImage, nPX + 1, nPY, nChannel, bRepeat ) * nFX );
+    FLT nLower = ( ChannelByte( oImage, nPX, nPY + 1, nChannel, bRepeat ) * ( 1.0 - nFX ) ) +
+                 ( ChannelByte( oImage, nPX + 1, nPY + 1, nChannel, bRepeat ) * nFX );
+
+    return ( ( nUpper * ( 1.0 - nFY ) ) + ( nLower * nFY ) ) / 255.0;
+}
+
+FLT CImageTexture::ChannelAt( FLT nU, FLT nV, int nChannel ) const
+{
+    if ( ! m_pImage )
+        return 1.0;
+    return SampleChannel( *m_pImage, nU * m_anScale[ 0 ] + m_anOffset[ 0 ], nV * m_anScale[ 1 ] + m_anOffset[ 1 ], nChannel, m_bRepeat );
 }
 
 CColor CImageTexture::Pixel( int nX, int nY ) const
@@ -504,6 +599,8 @@ void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const
             oNode.put( "width", m_pImage->nWidth );
             oNode.put( "height", m_pImage->nHeight );
             RayJson::PutBinary( oNode, "pixels", m_pImage->anPixels );
+            if ( ! m_pImage->anAlpha.empty() )
+                RayJson::PutBinary( oNode, "alpha", m_pImage->anAlpha );
         }
     }
     oNode.putArray( "scale" )->add( (double)m_anScale[ 0 ] )->add( (double)m_anScale[ 1 ] );
@@ -514,7 +611,7 @@ void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const
 
 BOOL CImageTexture::FromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrFields[] = { "file", "width", "height", "pixels", "data", "scale", "offset", "repeat", "srgb", NULL };
+    static const char *const astrFields[] = { "file", "width", "height", "pixels", "alpha", "data", "scale", "offset", "repeat", "srgb", NULL };
     std::shared_ptr<SImage> pImage( new SImage );
     std::shared_ptr<const SImage> pShared;
 
@@ -566,7 +663,19 @@ BOOL CImageTexture::FromJson( const IASLib::CJsonNode &oNode )
              pImage->anPixels.size() != (size_t)pImage->nWidth * (size_t)pImage->nHeight * 3 )
             return RayJson::Fail( "pixels must be width x height RGB bytes, in base64" );
 
-        SImageKey                    oKey = KeyOf( (const char *)pImage->anPixels.data(), pImage->anPixels.size(), pImage->nWidth );
+        const IASLib::CJsonNode *pAlpha = oNode.get( "alpha" );
+
+        if ( pAlpha && ( ! RayJson::BinaryValue( *pAlpha, pImage->anAlpha ) ||
+                         pImage->anAlpha.size() != (size_t)pImage->nWidth * (size_t)pImage->nHeight ) )
+            return RayJson::Fail( "alpha must be width x height bytes, in base64" );
+
+            // Keyed by the pixels, and the alpha too where there is one (its
+            // bytes appended, so its key differs from the same pixels' alone).
+        std::string strKey( (const char *)pImage->anPixels.data(), pImage->anPixels.size() );
+
+        strKey.append( (const char *)pImage->anAlpha.data(), pImage->anAlpha.size() );
+
+        SImageKey                    oKey = KeyOf( strKey.data(), strKey.size(), pImage->nWidth );
         std::lock_guard<std::mutex>  oLock( s_oCacheLock );
 
         pShared = Find( s_oImages, oKey );

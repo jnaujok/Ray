@@ -1,0 +1,6569 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "imageFile": "mcguire_bistro.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true,
+    "indirect": {
+      "method": "hemisphere",
+      "bounces": 1,
+      "samples": 2,
+      "distance": 40.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      9.0,
+      1.7,
+      -11.0
+    ],
+    "lookAt": [
+      -2.0,
+      3.2,
+      1.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 55.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "Antenna_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/Antenna_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Metal_Clean_01/Metal_Clean_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Antenna_Plastic",
+      "file": "../models/mcguire/bistro/ray_exterior/Antenna_Plastic.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Plastic_02/Plastic_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Antenna_Plastic_Blue",
+      "file": "../models/mcguire/bistro/ray_exterior/Antenna_Plastic_Blue.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Plastic_02/Plastic_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Ashtray",
+      "file": "../models/mcguire/bistro/ray_exterior/Ashtray.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_Ashtray_01/Paris_Ashtray_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Awnings_Beams",
+      "file": "../models/mcguire/bistro/ray_exterior/Awnings_Beams.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroAwning_01/Paris_BistroAwning_Beams_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Awnings_Fabric",
+      "file": "../models/mcguire/bistro/ray_exterior/Awnings_Fabric.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.2085,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroAwning_01/Paris_BistroAwning_Fabric_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroAwning_01/Paris_BistroAwning_Fabric_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Awnings_Hotel_Fabric",
+      "file": "../models/mcguire/bistro/ray_exterior/Awnings_Hotel_Fabric.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroAwning_02/Paris_BistroAwning_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroAwning_02/Paris_BistroAwning_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Balcony_Concrete",
+      "file": "../models/mcguire/bistro/ray_exterior/Balcony_Concrete.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_Doors_04A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Balcony_Green_Wood",
+      "file": "../models/mcguire/bistro/ray_exterior/Balcony_Green_Wood.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_Doors_03A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Balcony_Ornaments",
+      "file": "../models/mcguire/bistro/ray_exterior/Balcony_Ornaments.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_MainBalcony_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_MainBalcony_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Balcony_Trims",
+      "file": "../models/mcguire/bistro/ray_exterior/Balcony_Trims.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_MainBalcony_02A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MainBalcony_01/Paris_MainBalcony_02A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Banner_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/Banner_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Metal_Chrome_01/Metal_Chrome_01_banner_metal_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Metal_Chrome_01/Metal_Chrome_01_banner_metal_Diff.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "alpha",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Bistro_Sign_Letters",
+      "file": "../models/mcguire/bistro/ray_exterior/Bistro_Sign_Letters.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            0.625
+          ],
+          "intensity": 0.8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Bistro_Sign_Main",
+      "file": "../models/mcguire/bistro/ray_exterior/Bistro_Sign_Main.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroFrontBanner_01/Paris_BistroFrontBanner_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Bollards",
+      "file": "../models/mcguire/bistro/ray_exterior/Bollards.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_Bollard_01/Paris_Bollard_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Chimneys_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/Chimneys_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Grain_Metal_01/Grain_Metal_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Concrete",
+      "file": "../models/mcguire/bistro/ray_exterior/Concrete.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_02/Concrete_Smooth_02_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Concrete2",
+      "file": "../models/mcguire/bistro/ray_exterior/Concrete2.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_01/Concrete_Smooth_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Concrete3",
+      "file": "../models/mcguire/bistro/ray_exterior/Concrete3.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/concrete_smooth_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Concrete_Striped",
+      "file": "../models/mcguire/bistro/ray_exterior/Concrete_Striped.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Grooved_02/Concrete_Grooved_02_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Grooved_02/Concrete_Grooved_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "ElectricBox",
+      "file": "../models/mcguire/bistro/ray_exterior/ElectricBox.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3015,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ElectricBox_01/Paris_ElectricBox_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Bux_Hedges46",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Bux_Hedges46.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8165,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Buxus/buxus_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Buxus/buxus_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      },
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Buxus/buxus_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Flowers",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Flowers.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_flowers_01a/Paris_Foliage_01a_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_flowers_01a/Paris_Foliage_01a_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Ivy_branches",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Ivy_branches.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_ivy_01a/Paris_ivy_branch_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Ivy_leaf_a",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Ivy_leaf_a.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_ivy_01a/Paris_ivy_leaf_a_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_ivy_01a/Paris_ivy_leaf_a_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      },
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_ivy_01a/Paris_ivy_leaf_a_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Leaves",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Leaves.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Italian_Cypress/Italian_Cypress_Leaves_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Italian_Cypress/Italian_Cypress_Leaves_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      },
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Italian_Cypress/Italian_Cypress_Leaves_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Linde_Tree_Large_Green_Leaves",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Linde_Tree_Large_Green_Leaves.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/linden/Leaves_A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/linden/Leaves_A_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Linde_Tree_Large_Orange_Leaves",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Linde_Tree_Large_Orange_Leaves.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/linden/Leaves_B_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/linden/Leaves_B_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Linde_Tree_Large_Trunk",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Linde_Tree_Large_Trunk.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/linden/Linden_Bark_A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Paris_Flowers",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Paris_Flowers.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_flowers_01a/Paris_flowers_01a_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Natural/Paris_flowers_01a/Paris_flowers_01a_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Foliage_Trunk",
+      "file": "../models/mcguire/bistro/ray_exterior/Foliage_Trunk.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Natural/Italian_Cypress/Italian_Cypress_Bark_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Lantern",
+      "file": "../models/mcguire/bistro/ray_exterior/Lantern.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_Lantern_01/Paris_Lantern_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Awning_Beams",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Awning_Beams.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_BistroAwning_Beams_01B_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Awning_Fabric_Cyan",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Awning_Fabric_Cyan.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_BistroAwning_Fabric_Cyan_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Awning_Fabric_Red",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Awning_Fabric_Red.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/paris_bistroawning_fabric_01a_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Bistro_Main_Door",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Bistro_Main_Door.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Bistro_main_door_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Black_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Black_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.03,
+            0.03,
+            0.03
+          ],
+          "metallic": 1.0,
+          "roughness": 0.45,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Book_Covers",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Book_Covers.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Books_Covers_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Boulangerie",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Boulangerie.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Boulangeria_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Brick_Large_Beige_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Brick_Large_Beige_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/brick_large_03_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Brick_Large_03/Brick_Large_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Brick_Large_White",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Brick_Large_White.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/brick_large_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/brick_large_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Brick_Small_Red",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Brick_Small_Red.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/brick_small_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/brick_small_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Brick_Small_Red_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Brick_Small_Red_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Brick_Small_03_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Brick_Small_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Bronze_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Bronze_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Metal_Clean_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Building_Details",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Building_Details.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_Building_09_Details_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/paris_building_09_details_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/concrete_smooth_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/concrete_smooth_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete1",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete1.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Bistro_Main_Door_Concrete_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Grooved",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Grooved.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/concrete_grooved_02_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Plaster",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Plaster.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Plaster1_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Plaster1_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Smooth",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Smooth.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Concrete_Smooth_03/Concrete_Smooth_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Smooth_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Smooth_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/concrete_smooth_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_White",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_White.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Plaster_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Plaster_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Concrete_Yellow",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Concrete_Yellow.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Plaster_01A_yellow_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Plaster_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Curtains",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Curtains.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            0.8333333333333334
+          ],
+          "intensity": 0.03
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/BuildingTextures/Windows_curtains_diff.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "alpha",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Details_Dark",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Details_Dark.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_Building_09_Details_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Doors",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Doors.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_Doors_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Focus",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Focus.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/paris_bistroexteriorspotlight_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Focus_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Focus_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 2.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Focus_Ornament",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Focus_Ornament.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/bistro_woodpanelornament_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/bistro_woodpanelornament_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Forge_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Forge_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_Building01_Window_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Paris_Building01_Window_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      },
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/BuildingTextures/Paris_Building01_Window_01_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Frosted_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Frosted_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Glass_Clean",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Glass_Clean.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.04,
+            0.045,
+            0.05
+          ],
+          "metallic": 0.0,
+          "roughness": 0.05,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Glass_Dirty",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Glass_Dirty.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.05,
+            0.055,
+            0.06
+          ],
+          "metallic": 0.0,
+          "roughness": 0.15,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Glass_Exterior",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Glass_Exterior.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.04,
+            0.045,
+            0.05
+          ],
+          "metallic": 0.0,
+          "roughness": 0.05,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Grain_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Grain_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/grain_metal_01_black_metal_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Light_Bulb",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Light_Bulb.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            0.8571428571428571,
+            0.8571428571428571
+          ],
+          "intensity": 3.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.1562,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Metal_Chrome_01_tint_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Metal_Pipe",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Metal_Pipe.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/grain_metal_01_black_metal_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Grain_Metal_01/Grain_Metal_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Plastic",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Plastic.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Plastic_01_Planters_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Rollup_Door",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Rollup_Door.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.1961,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Metal_RollDoor_01/Metal_RollDoor_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/OtherTextures/Tiling/Metal_RollDoor_01/Metal_RollDoor_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Roofing_Metal_01",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Roofing_Metal_01.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/roofing_metal_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Roofing_Shingle_Green",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Roofing_Shingle_Green.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Roofing_Shingle_03_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Roofing_Shingle_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Roofing_Shingle_Grey",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Roofing_Shingle_Grey.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Roofing_Shingle_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Roofing_Shingle_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Room_Interior",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Room_Interior.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.05,
+            0.045,
+            0.04
+          ],
+          "metallic": 0.0,
+          "roughness": 0.9,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Side_Letters",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Side_Letters.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_BistroSideBanner_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/BuildingTextures/Paris_BistroSideBanner_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Trim_Cornice",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Trim_Cornice.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Trim_cornice_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Trim_cornice_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Brown",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Brown.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/wood_base_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Painted3",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Painted3.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Wood_Painted_02_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Wood_Painted_02_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Painted_Cyan",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Painted_Cyan.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/wood_painted_flat_cyan_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Painted_Green",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Painted_Green.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/wood_painted_flat_grey_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Painted_Green_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Painted_Green_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Wood_Painted_04_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MASTER_Wood_Polished",
+      "file": "../models/mcguire/bistro/ray_exterior/MASTER_Wood_Polished.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/wood_base_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MenuSign_01",
+      "file": "../models/mcguire/bistro/ray_exterior/MenuSign_01.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MenuSign_01/Paris_MenuSign_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MenuSign_02_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/MenuSign_02_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3347,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Glass_Dirty_01/Glass_Dirty_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MenuSign_02_Mesh",
+      "file": "../models/mcguire/bistro/ray_exterior/MenuSign_02_Mesh.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.3347,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_MenuSign_01/Paris_MenuSign_01B_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "NapkinHolder",
+      "file": "../models/mcguire/bistro/ray_exterior/NapkinHolder.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_NapkinHolder_01/Paris_Napkinholder_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_Chair_01",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_Chair_01.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_Chair_01/Paris_Chair_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_LiquorBottle_01_Caps",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_LiquorBottle_01_Caps.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_LiquorBottle_01/Paris_LiquorBottle_01_Cap_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_LiquorBottle_01_Glass_Wine",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_LiquorBottle_01_Glass_Wine.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Colors/Grey_30.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_LiquorBottle_01_Labels",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_LiquorBottle_01_Labels.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_LiquorBottle_01/Paris_LiquorBottle_labels_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_LiquorBottle_01/Paris_LiquorBottle_labels_01_Diff.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StreetSign_01",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StreetSign_01.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetSign_01/Paris_StreetSign_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetSign_01/Paris_StreetSign_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_Streetpivot",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_Streetpivot.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.1562,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetPivot/Paris_StreetPivot_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_Blue_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_Blue_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            0.16666666666666666,
+            0.3333333333333333,
+            1.0
+          ],
+          "intensity": 3.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_Green_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_Green_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            0.25,
+            1.0,
+            0.5
+          ],
+          "intensity": 2.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_Orange_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_Orange_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            0.5,
+            0.05
+          ],
+          "intensity": 2.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_Pink_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_Pink_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            0.1,
+            0.5
+          ],
+          "intensity": 2.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_Red_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_Red_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            0.03333333333333333,
+            0.06666666666666667
+          ],
+          "intensity": 3.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_StringLights_01_White_Color",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_StringLights_01_White_Color.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            0.9
+          ],
+          "intensity": 10.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_Table_Terrace",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_Table_Terrace.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Bistro/Paris_Table_01/Paris_Table_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Paris_TrafficSign_A",
+      "file": "../models/mcguire/bistro/ray_exterior/Paris_TrafficSign_A.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_TrafficSign_01/Paris_TrafficSign_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Brick_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Brick_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Brick_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Brick_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobble_Leaves_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobble_Leaves_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_01_b_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_01_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_01_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.1961,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_01_b_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_01_b_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_02",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_02.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_03_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_03_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_Big_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_Big_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_Big_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_Big_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_Small_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_Small_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_Small_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Pavement_Cobblestone_Small_01_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_Wet_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_Wet_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Cobble_02B_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Cobble_02B_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Cobblestone_Wet_Leaves_BLENDSHADER",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Cobblestone_Wet_Leaves_BLENDSHADER.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8165,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Cobble_02B_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Curbstones",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Curbstones.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_Curbstones_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Ground_Wet",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Ground_Wet.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Ground_Wet_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Pavement_Manhole_Cover",
+      "file": "../models/mcguire/bistro/ray_exterior/Pavement_Manhole_Cover.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/BuildingTextures/Paris_manholecover_01b_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/BuildingTextures/Paris_manholecover_01b_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Plantpots",
+      "file": "../models/mcguire/bistro/ray_exterior/Plantpots.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_PlantPot_01/Paris_PlantPot_01A_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_PlantPot_01/Paris_PlantPot_01A_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Plaster",
+      "file": "../models/mcguire/bistro/ray_exterior/Plaster.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/OtherTextures/Tiling/Brick_Large_01/Brick_Large_01_Diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Shopsign_Bakery",
+      "file": "../models/mcguire/bistro/ray_exterior/Shopsign_Bakery.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_bakery_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_bakery_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Shopsign_Book_Store",
+      "file": "../models/mcguire/bistro/ray_exterior/Shopsign_Book_Store.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_bookshop_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "bump": {
+        "texture": {
+          "type": "image",
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_bookshop_ddna.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true,
+          "srgb": false
+        },
+        "mode": "height",
+        "depth": 0.004,
+        "step": 0.002
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Shopsign_Pharmacy",
+      "file": "../models/mcguire/bistro/ray_exterior/Shopsign_Pharmacy.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_pharmacy_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Shopsign_Ties_Shop",
+      "file": "../models/mcguire/bistro/ray_exterior/Shopsign_Ties_Shop.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_ShopSign_01/Paris_ShopSign_ties shop_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Sidewalkbarrier",
+      "file": "../models/mcguire/bistro/ray_exterior/Sidewalkbarrier.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_SidewalkBarrier_01/Paris_SidewalkBarrier_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Spotlight_Emissive",
+      "file": "../models/mcguire/bistro/ray_exterior/Spotlight_Emissive.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroExteriorSpotLight_01/Paris_BistroExteriorSpotLight_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Spotlight_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/Spotlight_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 2.0
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Spotlight_Main",
+      "file": "../models/mcguire/bistro/ray_exterior/Spotlight_Main.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_BistroExteriorSpotLight_01/Paris_BistroExteriorSpotLight_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Streetlight_Chains",
+      "file": "../models/mcguire/bistro/ray_exterior/Streetlight_Chains.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetLight_01/Street_decals_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetLight_01/Street_decals_mask.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "luminance",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Streetlight_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/Streetlight_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "transparent",
+          "influence": 0.92,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "indexOfRefraction": 1.5
+        },
+        {
+          "type": "reflective",
+          "influence": 0.06,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        {
+          "type": "specular",
+          "influence": 0.4,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "power": 0.08,
+          "indexOfRefraction": 1.5,
+          "materialHighlight": false
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetLight_01/Paris_StreetLight_Glass_01_diff.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "alpha",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Streetlight_Metal",
+      "file": "../models/mcguire/bistro/ray_exterior/Streetlight_Metal.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.03,
+            0.035,
+            0.03
+          ],
+          "metallic": 1.0,
+          "roughness": 0.45,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Streetlight_Support_Bulb",
+      "file": "../models/mcguire/bistro/ray_exterior/Streetlight_Support_Bulb.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetLight_01/Paris_StreetLight_Glass_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ],
+      "cutout": {
+        "image": {
+          "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StreetLight_01/Paris_StreetLight_Glass_01_diff.png",
+          "scale": [
+            1.0,
+            1.0
+          ],
+          "offset": [
+            0.0,
+            0.0
+          ],
+          "repeat": true
+        },
+        "channel": "alpha",
+        "cutoff": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "Stringlights",
+      "file": "../models/mcguire/bistro/ray_exterior/Stringlights.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_StringLights_01/Paris_StringLights_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Trashcan",
+      "file": "../models/mcguire/bistro/ray_exterior/Trashcan.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_TrashCan_01/Paris_TrashCan_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Vespa",
+      "file": "../models/mcguire/bistro/ray_exterior/Vespa.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_VespaScooter_01/Paris_VespaScooter_01_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Vespa_Headlight",
+      "file": "../models/mcguire/bistro/ray_exterior/Vespa_Headlight.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Vespa_Odometer",
+      "file": "../models/mcguire/bistro/ray_exterior/Vespa_Odometer.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/bistro/PropTextures/Street/Paris_VespaScooter_01/Paris_VespaScooter_01_odometer_diff.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Vespa_Odometer_Glass",
+      "file": "../models/mcguire/bistro/ray_exterior/Vespa_Odometer_Glass.obj",
+      "scale": [
+        0.01,
+        0.01,
+        -0.01
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.14,
+          "ior": 1.5
+        }
+      ]
+    }
+  ],
+  "lights": [
+    {
+      "type": "directional",
+      "direction": [
+        0.2,
+        -0.9,
+        0.4
+      ],
+      "color": [
+        4.2,
+        4.0,
+        3.6
+      ],
+      "angle": 0.53,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.22,
+      0.42,
+      0.85
+    ],
+    "horizon": [
+      0.85,
+      0.9,
+      1.0
+    ],
+    "ground": [
+      0.35,
+      0.32,
+      0.28
+    ],
+    "exponent": 0.5,
+    "intensity": 1.1,
+    "samples": 4
+  }
+}

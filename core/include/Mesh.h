@@ -21,6 +21,14 @@
 *   leaving one face (shadows, reflections) skip only that face, so a    *
 *   mesh shadows and reflects itself.                                    *
 *                                                                        *
+*   An alpha cut-out ("cutout": an image, the channel to read and a      *
+*   cutoff) masks the faces by their surface coordinates: where the mask *
+*   is below the cutoff a face isn't there, so every ray (camera,        *
+*   shadow, bounce, photon) passes on to what is behind it, and a leaf   *
+*   drawn on a flat card renders and casts its shadow as a leaf. A glTF  *
+*   model's materials with "alphaMode": "MASK" cut their faces the same  *
+*   way, by their base color's alpha. Faces without a mask pay nothing.  *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #ifndef __MESH_H__
@@ -53,6 +61,17 @@ class CMesh : public CObjects
             // to m_nFitSize across), turned (degrees about x, then y, then
             // z), aligned, then moved by m_oTranslation.
         enum EAlign { ALIGN_NONE, ALIGN_CENTER, ALIGN_BOTTOM };
+
+            // An alpha cut-out: where the image's channel, at a face's
+            // surface coordinates, is below the cutoff, the face isn't there.
+        struct SCutout
+        {
+            std::shared_ptr<const CImageTexture> pImage;
+            int                 nChannel = CImageTexture::CHANNEL_ALPHA;
+            FLT                 nCutoff = 0.5;
+        };
+            // What a kept face's cut-out comes from (SGeometry::anFaceCut).
+        enum ECut { CUT_NONE = 0, CUT_MESH = 1, CUT_MODEL = 2 };
 
     protected:
         SUVMap                  m_oUVMap;
@@ -117,6 +136,9 @@ class CMesh : public CObjects
         BOOL                    m_bDoubleSided;
         BOOL                    m_bSmooth;
         BOOL                    m_bCavityTexture;       // a material reads its curvature: PrepareToTrace builds it
+        std::shared_ptr<const SCutout> m_pCutout;       // the "cutout", or NULL
+        BOOL                    ReadCutout( const IASLib::CJsonNode &oNode );
+        void                    CutoutToJson( IASLib::CObjectNode &oNode ) const;
         std::vector< std::pair<FLT, FLT> > m_aoBroadKeys;  // the broad shapes (distance, corner) its materials read
         CColor                  m_oColor;
 
@@ -173,6 +195,7 @@ class CMesh : public CObjects
             BOOL                        bSmooth;
             BOOL                        bDoubleSided;
             SUVMap                      oUVMap;
+            std::shared_ptr<const SCutout> pCutout;         // the mesh's cut-out, or NULL
 
                 // The faces kept (those with a surface), in order.
             std::vector<int>            anKept;             // three vertex indices each
@@ -202,6 +225,9 @@ class CMesh : public CObjects
             std::vector<int>            anFaceImage;        // one a kept face, or empty
             std::vector<CColor>         aoFaceFactor;
             std::vector<FLT>            anFaceImageUVs;     // six a kept face
+                // Each kept face's cut-out (ECut), or empty when no face has
+                // one, so a mesh without a mask tests nothing more.
+            std::vector<unsigned char>  anFaceCut;
             CVector                     oMinimum;           // the bounding box
             CVector                     oMaximum;
             FLT                         nMargin = 0.0;      // how much larger the boxes are than their faces
@@ -357,6 +383,13 @@ class CMesh : public CObjects
             /// Whether the faces have surface coordinates (from "uvs", a
             /// model file's, or a UV map).
         BOOL                    HasUVs( void ) const { return m_pGeometry && ! m_pGeometry->anUVs.empty(); }
+            /// Sets the alpha cut-out (NULL for none); it takes effect at
+            /// the next SetGeometry.
+        void                    SetCutout( const std::shared_ptr<const SCutout> &pCutout ) { m_pCutout = pCutout; }
+        BOOL                    HasCutout( void ) const { return m_pGeometry && ! m_pGeometry->anFaceCut.empty(); }
+            /// Whether face nFace is cut away at oPoint, a point on it in the
+            /// geometry's own frame.
+        static BOOL             CutAway( const SGeometry &oGeometry, int nFace, const CVector &oPoint );
             /// Sets the UV map, used when there are no uvs; it takes effect
             /// at the next SetGeometry.
         void                    SetUVMap( const SUVMap &oMap ) { m_oUVMap = oMap; }

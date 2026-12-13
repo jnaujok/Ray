@@ -490,8 +490,10 @@ BOOL CPngImage::IsPng( const std::string &strData )
 }
 
 BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, std::vector<BYTE> &anPixels,
-                        std::string &strError )
+                        std::string &strError, std::vector<BYTE> *panAlpha )
 {
+    if ( panAlpha )
+        panAlpha->clear();
     if ( ! IsPng( strData ) )
     {
         strError = "isn't a PNG image";
@@ -510,6 +512,7 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
     int                 nInterlace = 0;
     std::vector<BYTE>   anPalette;
     std::vector<BYTE>   anCompressed;
+    std::vector<BYTE>   anTransparency;     // tRNS: palette alphas, or the transparent color's samples
 
     while ( ! bEnd )
     {
@@ -588,6 +591,8 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
             }
             anPalette.assign( pChunk, pChunk + nLength );
         }
+        else if ( memcmp( pType, "tRNS", 4 ) == 0 )
+            anTransparency.assign( pChunk, pChunk + nLength );
         else if ( memcmp( pType, "IDAT", 4 ) == 0 )
             anCompressed.insert( anCompressed.end(), pChunk, pChunk + nLength );
         else if ( memcmp( pType, "IEND", 4 ) == 0 )
@@ -647,6 +652,27 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
     nWidth = (int)nImageWidth;
     nHeight = (int)nImageHeight;
     anPixels.assign( (size_t)nImageWidth * (size_t)nImageHeight * 3, 0 );
+
+        // Alpha, for callers that want it: from an alpha channel, a palette's
+        // tRNS alphas, or a tRNS color key (a gray or RGB value that is
+        // transparent). An image with none of them is opaque and gets none.
+    BOOL                bAlphaChannel = ( nColorType == 4 || nColorType == 6 ) ? TRUE : FALSE;
+    BOOL                bKey = ( ( nColorType == 0 && anTransparency.size() == 2 ) ||
+                                 ( nColorType == 2 && anTransparency.size() == 6 ) ) ? TRUE : FALSE;
+    BOOL                bPaletteAlpha = ( nColorType == 3 && ! anTransparency.empty() ) ? TRUE : FALSE;
+    unsigned            anKey[ 3 ] = { 0, 0, 0 };
+    BYTE               *pAlpha = NULL;
+
+    if ( bKey )
+    {
+        for ( int nChannel = 0; nChannel < ( ( nColorType == 2 ) ? 3 : 1 ); nChannel++ )
+            anKey[ nChannel ] = ( (unsigned)anTransparency[ (size_t)nChannel * 2 ] << 8 ) | anTransparency[ (size_t)nChannel * 2 + 1 ];
+    }
+    if ( panAlpha && ( bAlphaChannel || bKey || bPaletteAlpha ) )
+    {
+        panAlpha->assign( (size_t)nImageWidth * (size_t)nImageHeight, 255 );
+        pAlpha = panAlpha->data();
+    }
 
     size_t              nOffset = 0;
     std::vector<BYTE>   anPrevious;
@@ -726,6 +752,8 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
                         return FALSE;
                     }
                     memcpy( pOut, &anPalette[ anSample[ 0 ] * 3 ], 3 );
+                    if ( pAlpha && anSample[ 0 ] < anTransparency.size() )
+                        pAlpha[ nY * nImageWidth + nX ] = anTransparency[ anSample[ 0 ] ];
                     continue;
                 }
 
@@ -748,6 +776,21 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
                 if ( nColorChannels == 1 )
                     anByte[ 1 ] = anByte[ 2 ] = anByte[ 0 ];
                 memcpy( pOut, anByte, 3 );
+                if ( pAlpha )
+                {
+                    BYTE nAlpha = 255;
+
+                    if ( bAlphaChannel )
+                    {
+                        unsigned nValue = anSample[ nColorChannels ];
+
+                        nAlpha = ( nDepth == 16 ) ? (BYTE)( ( nValue * 255u + 32767u ) / 65535u ) : (BYTE)nValue;
+                    }
+                    else if ( anSample[ 0 ] == anKey[ 0 ] && ( nColorChannels == 1 ||
+                              ( anSample[ 1 ] == anKey[ 1 ] && anSample[ 2 ] == anKey[ 2 ] ) ) )
+                        nAlpha = 0;
+                    pAlpha[ nY * nImageWidth + nX ] = nAlpha;
+                }
             }
             anPrevious.assign( pRow, pRow + nRowBytes );
         }
