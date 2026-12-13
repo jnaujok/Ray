@@ -430,6 +430,13 @@ the Neues Museum's Nefertiti scan (CC BY-NC-SA) and Autodesk's Revit sample hous
 
 ## 2026-alpha-0.33.2: scenes from McGuire's Computer Graphics Archive
 
+*Done in 2026-alpha-0.33.2 (see `CHANGELOG.md`) for eight scenes: the breakfast room, Salle de
+Bain, living room, fireplace room, Crytek Sponza, the BMW, the sports car and the LPS head, at
+1920×1080, with no engine changes. The rest of the list below (San Miguel, Bistro, Rungholt and
+the others, some fetched by `tools/fetch_mcguire_models.sh` already) is left for later showcases;
+the scenes that lean on alpha-masked foliage (San Miguel, Bistro, the trees) wait for alpha
+cut-outs in Ray.*
+
 1. **Reference scenes rendered by Ray** (added 2026-12-08), from Morgan McGuire's
    [Computer Graphics Archive](https://casual-effects.com/data) (OBJ and PNG). The scenes are not
    added to the repository: only Ray's renders, at 2K, go into the gallery as showcase images, each

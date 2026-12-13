@@ -49,7 +49,7 @@ footer { color: var(--muted); font-size: 13px; border-top: 1px solid var(--rule)
        The <a href="index.html">release gallery</a> has every release's pictures and what changed.</p>
   </header>
   <main class="wrap" id="shots"></main>
-  <footer>The glTF models are from the Khronos Group's glTF Sample Assets; the Maroon Bells terrain and imagery are from USGS 3DEP and USDA NAIP.
+  <footer>The glTF models are from the Khronos Group's glTF Sample Assets; the Maroon Bells terrain and imagery are from USGS 3DEP and USDA NAIP; the 2026-alpha-0.33.2 scenes were downloaded from Morgan McGuire's Computer Graphics Archive, https://casual-effects.com/data, each under the license shown with it.
     Source: <a href="https://github.com/jnaujok/Ray">github.com/jnaujok/Ray</a>.</footer>
 </div>
 <script>
@@ -97,6 +97,30 @@ const SHOTS = [
   { src: "../images/flare/flare_single.jpg", title: "Into the sun on a Nikon F2",
     cap: "Spot the cow at sunset through the 1971 single-coated Nikkor-P 105 mm at f/5.6: its flare traced from the sun through the lens's own glass, a purple veil and the seven-bladed iris's ghost round the sun.",
     meta: "1200 x 800, 2,738 CPU-seconds, 2026-alpha-0.33.4" },
+  { src: "../images/mcguire/breakfast_room.jpg", title: "The breakfast room, in low sun",
+    cap: "Bitterli's breakfast room (Wig42, CC BY 3.0) from McGuire's Computer Graphics Archive: the sun through the blinds striping the table, the chairs and the wall.",
+    meta: "1920 x 1080, 16 rays a pixel, 8,904 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/salle_de_bain.jpg", title: "La Salle de Bain",
+    cap: "Nacimus Ait Cherif's bathroom (CC BY 3.0), lit by its own window: a wood vanity, a bowl sink and a sunken bath.",
+    meta: "1920 x 1080, 17,822 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/living_room.jpg", title: "The white living room",
+    cap: "Jay's \"White Room\" (CC BY 3.0), lit by its windows and two bounces of light.",
+    meta: "1920 x 1080, 87,678 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/fireplace_room.jpg", title: "The fireplace room",
+    cap: "Wig42's fireplace room (CC BY 3.0): dark walls, arched windows and a polished floor.",
+    meta: "1920 x 1080, 47,441 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/sponza.jpg", title: "Sunlight in Sponza",
+    cap: "Frank Meinl's Crytek Sponza (CC BY 3.0): the sun falling into the atrium between the curtains.",
+    meta: "1920 x 1080, 17,645 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/bmw.jpg", title: "The BMW",
+    cap: "Mike Pan's BMW (CC0) in blue metallic paint under a clear coat, in a studio of glowing softboxes.",
+    meta: "1920 x 1080, 13,245 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/sports_car.jpg", title: "The sports car",
+    cap: "Yasutoshi Mori's sports car (CC BY 4.0) in red metallic paint under a clear coat.",
+    meta: "1920 x 1080, 19,021 CPU-seconds, 2026-alpha-0.33.2" },
+  { src: "../images/mcguire/lpshead.jpg", title: "The LPS head, as skin",
+    cap: "Lee Perry-Smith's scanned head (I-R Entertainment, CC BY 3.0): light spreading a few millimetres under the skin, its 6000 x 6000 height map as bumps.",
+    meta: "1440 x 1920, 10,403 CPU-seconds, 2026-alpha-0.33.2" },
 ];
 const main = document.getElementById("shots");
 for (const s of SHOTS) {

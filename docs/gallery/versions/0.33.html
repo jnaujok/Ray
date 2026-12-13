@@ -23,6 +23,61 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.33.2",
+    "date": "2026-12-12",
+    "summary": "Showcase scenes from Morgan McGuire's Computer Graphics Archive (https://casual-effects.com/data), rendered by Ray as it is, with no engine changes: Bitterli's breakfast room, Salle de Bain, living room and fireplace room, Crytek Sponza, the BMW, the sports car and the LPS head, at 1920 x 1080 with 16 rays a pixel and the denoiser. Ray reads the archive's OBJ files but not their MTL materials, so a script splits each by material and dresses every part in Ray's own materials. The scenes stay out of git; tools/fetch_mcguire_models.sh downloads them from the archive. Models downloaded from Morgan McGuire's Computer Graphics Archive.",
+    "shots": [
+      {
+        "src": "../images/mcguire/breakfast_room.jpg",
+        "wide": true,
+        "title": "The breakfast room",
+        "cap": "Bitterli's breakfast room (Wig42, CC BY 3.0): low sun through the blinds striping the table, the chairs and the wall. 8,904 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/salle_de_bain.jpg",
+        "wide": true,
+        "title": "La Salle de Bain",
+        "cap": "Nacimus Ait Cherif's bathroom (CC BY 3.0), lit by its own window panel: the wood vanity, the bowl sink and the sunken bath. 17,822 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/living_room.jpg",
+        "wide": true,
+        "title": "The living room",
+        "cap": "Jay's \"White Room\" (CC BY 3.0), lit by its four window panels and two bounces of light. 87,678 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/fireplace_room.jpg",
+        "wide": true,
+        "title": "The fireplace room",
+        "cap": "Wig42's fireplace room (CC BY 3.0): dark walls, arched windows and a polished floor. 47,441 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/sponza.jpg",
+        "wide": true,
+        "title": "Crytek Sponza",
+        "cap": "Frank Meinl's Sponza for Crytek (CC BY 3.0): the sun falling into the atrium between the curtains. Its plants and chains are drawn through alpha masks Ray doesn't have, so they are left out. 17,645 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/bmw.jpg",
+        "wide": true,
+        "title": "The BMW",
+        "cap": "Mike Pan's BMW, prepared by Morgan McGuire (CC0): blue metallic paint under a clear coat, in a studio of glowing softboxes. 13,245 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/sports_car.jpg",
+        "wide": true,
+        "title": "The sports car",
+        "cap": "Yasutoshi Mori's sports car (CC BY 4.0) in red metallic paint under a clear coat. 19,021 CPU-seconds."
+      },
+      {
+        "src": "../images/mcguire/lpshead.jpg",
+        "wide": false,
+        "title": "The LPS head",
+        "cap": "Lee Perry-Smith's scanned head (I-R Entertainment, CC BY 3.0) as skin: light spreading a few millimetres under the surface, its 6000 x 6000 height map as bumps. 1440 x 1920, 10,403 CPU-seconds."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.33.4",
     "date": "2026-12-11",
     "summary": "Lens flare, traced from the lights through the lens's own glass. Every light in front of the camera is followed forward through the real lens to the film once the picture is made: a ghost for every pair of surfaces that reflect, through coatings worked out as thin films at twelve wavelengths, and the veiling glare of light scattered by the barrel and the iris, each at the strength the light really has. The new Nikon F2 body carries the 1971 Nikkor-P Auto 105 mm f/2.5 to show it. The torture test's lens is single-coated and veiled faintly purple by its lights' flare: 20,955 CPU seconds, against 20,548 at 0.33.1.",
@@ -110,7 +165,10 @@
         "video": true,
         "poster": "images/a0.33.1.2-nefertiti-turntable-poster.jpg",
         "title": "Nefertiti on the turntable",
-        "link": {"url": "https://naujok.com/jeff/ray/images/large/a0.33.1.2-nefertiti-turntable.mkv", "text": "Lossless 24-bit MKV (FFV1, 118 MB)"},
+        "link": {
+          "url": "https://naujok.com/jeff/ray/images/large/a0.33.1.2-nefertiti-turntable.mkv",
+          "text": "Lossless 24-bit MKV (FFV1, 118 MB)"
+        },
         "cap": "classic_nefertiti_turntable.ray: 240 frames at 720×960, 24 a second, through the Nikkor 105 mm at f/11 focused on her face, with a 4×4 stratified sampler, joined by ffmpeg. About 76 seconds a frame on pico-dev's 16 cores and Eratosthenes' 32, about 5 hours in all."
       },
       {

@@ -1,0 +1,519 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "imageFile": "mcguire_salle_de_bain.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true,
+    "indirect": {
+      "method": "hemisphere",
+      "bounces": 2,
+      "samples": 2,
+      "distance": 80.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      7.0,
+      13.0,
+      -19.0
+    ],
+    "lookAt": [
+      -3.0,
+      7.0,
+      8.0
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 58.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "Bin",
+      "file": "../models/mcguire/salle_de_bain/ray/Bin.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.99,
+            0.99,
+            0.99
+          ],
+          "metallic": 1.0,
+          "roughness": 0.044,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "BlackWoodLacquer",
+      "file": "../models/mcguire/salle_de_bain/ray/BlackWoodLacquer.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0785,
+            0.0785,
+            0.0785
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Ceramic",
+      "file": "../models/mcguire/salle_de_bain/ray/Ceramic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "DarkBorder",
+      "file": "../models/mcguire/salle_de_bain/ray/DarkBorder.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "DarkPlastic",
+      "file": "../models/mcguire/salle_de_bain/ray/DarkPlastic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Label",
+      "file": "../models/mcguire/salle_de_bain/ray/Label.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/salle_de_bain/textures/Label_BaseColor.png",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Light",
+      "file": "../models/mcguire/salle_de_bain/ray/Light.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 10.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Mirror",
+      "file": "../models/mcguire/salle_de_bain/ray/Mirror.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 1.0,
+          "roughness": 0.02,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Plastic",
+      "file": "../models/mcguire/salle_de_bain/ray/Plastic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.01,
+            0.01,
+            0.01
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Towel",
+      "file": "../models/mcguire/salle_de_bain/ray/Towel.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8165,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Trims",
+      "file": "../models/mcguire/salle_de_bain/ray/Trims.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Wall",
+      "file": "../models/mcguire/salle_de_bain/ray/Wall.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.98,
+            0.98,
+            0.98
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Wood",
+      "file": "../models/mcguire/salle_de_bain/ray/Wood.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5345,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/salle_de_bain/textures/Wood_BaseColor.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "WoodFloor",
+      "file": "../models/mcguire/salle_de_bain/ray/WoodFloor.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5345,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/salle_de_bain/textures/WoodFloor_BaseColor.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    }
+  ],
+  "lights": []
+}

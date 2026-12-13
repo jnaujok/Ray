@@ -1,0 +1,1538 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1920,
+    "imageHeight": 1080,
+    "imageFile": "mcguire_living_room.out",
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "textureFiltering": true,
+    "indirect": {
+      "method": "hemisphere",
+      "bounces": 2,
+      "samples": 2,
+      "distance": 20.0,
+      "strength": 1.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "camera": {
+    "position": [
+      2.5,
+      1.6,
+      -6.5
+    ],
+    "lookAt": [
+      -1.0,
+      0.8,
+      -2.5
+    ],
+    "up": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "verticalAngle": 55.0,
+    "sampler": {
+      "type": "stratified",
+      "grid": 4,
+      "seed": 0
+    },
+    "colorModel": "reinhard",
+    "denoise": {
+      "strength": 1.0,
+      "levels": 4,
+      "color": 0.25
+    },
+    "clamp": 6.0
+  },
+  "objects": [
+    {
+      "type": "mesh",
+      "name": "Apple",
+      "file": "../models/mcguire/living_room/ray/Apple.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4714,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/apple.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "BackLight",
+      "file": "../models/mcguire/living_room/ray/BackLight.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 2.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "BlackMarble",
+      "file": "../models/mcguire/living_room/ray/BlackMarble.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "BlackWroughtIron",
+      "file": "../models/mcguire/living_room/ray/BlackWroughtIron.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.08,
+            0.06,
+            0.055
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "BlindMaterial",
+      "file": "../models/mcguire/living_room/ray/BlindMaterial.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": false,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8165,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Books",
+      "file": "../models/mcguire/living_room/ray/Books.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/book-spines.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "CandleHolders",
+      "file": "../models/mcguire/living_room/ray/CandleHolders.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.343,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Carpet",
+      "file": "../models/mcguire/living_room/ray/Carpet.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/carpet-text3b.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "CeilingLampshade",
+      "file": "../models/mcguire/living_room/ray/CeilingLampshade.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/Shade-paper.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Ceramic",
+      "file": "../models/mcguire/living_room/ray/Ceramic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.3,
+            0.3,
+            0.3
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4472,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Cushion",
+      "file": "../models/mcguire/living_room/ray/Cushion.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/cushion-green-circles.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Cushion1",
+      "file": "../models/mcguire/living_room/ray/Cushion1.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/cushion-stripe-purple.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Cushion3",
+      "file": "../models/mcguire/living_room/ray/Cushion3.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/cushion-purple-yellow-stripe.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Default",
+      "file": "../models/mcguire/living_room/ray/Default.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "DullSteel",
+      "file": "../models/mcguire/living_room/ray/DullSteel.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Floor",
+      "file": "../models/mcguire/living_room/ray/Floor.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5345,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/wood4.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "LampStand",
+      "file": "../models/mcguire/living_room/ray/LampStand.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.9,
+            0.9,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "LampshaderOuter",
+      "file": "../models/mcguire/living_room/ray/LampshaderOuter.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/shade-stripes.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "LargePicture",
+      "file": "../models/mcguire/living_room/ray/LargePicture.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/pic5wide.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "LeftLight",
+      "file": "../models/mcguire/living_room/ray/LeftLight.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 5.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "LoveLettersBack",
+      "file": "../models/mcguire/living_room/ray/LoveLettersBack.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.1,
+            0.02,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Magazine",
+      "file": "../models/mcguire/living_room/ray/Magazine.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/magazine.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "MiddleLight",
+      "file": "../models/mcguire/living_room/ray/MiddleLight.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 5.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Picture",
+      "file": "../models/mcguire/living_room/ray/Picture.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/picture11-vert.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Picture1",
+      "file": "../models/mcguire/living_room/ray/Picture1.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/photo1.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Picture2",
+      "file": "../models/mcguire/living_room/ray/Picture2.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/photo3.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Picture4",
+      "file": "../models/mcguire/living_room/ray/Picture4.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/photo2.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Picture5",
+      "file": "../models/mcguire/living_room/ray/Picture5.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.04,
+          "ior": 1.5,
+          "texture": {
+            "type": "image",
+            "file": "../models/mcguire/living_room/textures/photo4.jpg",
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "repeat": true,
+            "srgb": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RadiatorKnobOuter",
+      "file": "../models/mcguire/living_room/ray/RadiatorKnobOuter.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.8,
+            0.01,
+            0.01
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RadiatorPanelsEnamel",
+      "file": "../models/mcguire/living_room/ray/RadiatorPanelsEnamel.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5774,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RadioInside",
+      "file": "../models/mcguire/living_room/ray/RadioInside.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RadioPlastic",
+      "file": "../models/mcguire/living_room/ray/RadioPlastic.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.65,
+            0.57,
+            0.4
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RadioSurround",
+      "file": "../models/mcguire/living_room/ray/RadioSurround.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.2,
+            0.1,
+            0.01
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "RightLight",
+      "file": "../models/mcguire/living_room/ray/RightLight.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "glow",
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "intensity": 5.0,
+          "samples": 8
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "SmallPictureFrame",
+      "file": "../models/mcguire/living_room/ray/SmallPictureFrame.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5774,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "SofaLeather",
+      "file": "../models/mcguire/living_room/ray/SofaLeather.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.9,
+            0.9,
+            0.9
+          ],
+          "metallic": 0.0,
+          "roughness": 0.4082,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "TableGlossy",
+      "file": "../models/mcguire/living_room/ray/TableGlossy.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.99,
+            0.99,
+            0.99
+          ],
+          "metallic": 0.0,
+          "roughness": 0.35,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Trim",
+      "file": "../models/mcguire/living_room/ray/Trim.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "TvBevel",
+      "file": "../models/mcguire/living_room/ray/TvBevel.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "metallic": 0.0,
+          "roughness": 0.5,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "TvScreen",
+      "file": "../models/mcguire/living_room/ray/TvScreen.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.01,
+            0.01,
+            0.01
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "Walls",
+      "file": "../models/mcguire/living_room/ray/Walls.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.6,
+            0.6,
+            0.6
+          ],
+          "metallic": 0.0,
+          "roughness": 0.8,
+          "ior": 1.5
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "WhitePaint",
+      "file": "../models/mcguire/living_room/ray/WhitePaint.obj",
+      "scale": [
+        1.0,
+        1.0,
+        -1.0
+      ],
+      "smooth": true,
+      "doubleSided": true,
+      "color": [
+        0.5,
+        0.5,
+        0.5
+      ],
+      "materials": [
+        {
+          "type": "pbr",
+          "color": [
+            0.95,
+            0.95,
+            0.95
+          ],
+          "metallic": 0.0,
+          "roughness": 0.6325,
+          "ior": 1.5
+        }
+      ]
+    }
+  ],
+  "lights": []
+}
