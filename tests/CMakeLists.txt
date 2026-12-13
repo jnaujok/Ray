@@ -332,7 +332,7 @@ add_test(NAME render_classic
 set_tests_properties(render_classic PROPERTIES TIMEOUT 300)
 add_test(NAME roundtrip_classic_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/classic_test.ray ${RENDER_DIR})
 
-foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box)
+foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box cornell_path)
     add_test(NAME render_${box}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -756,6 +756,9 @@ foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers
     set_tests_properties(render_${scene} PROPERTIES FIXTURES_SETUP render_${scene} TIMEOUT 300)
     add_test(NAME roundtrip_${scene}_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ${RENDER_DIR})
 endforeach()
+# The anamorphic Kowa traces the Nikkor's flare through both lenses, and the AS11 photograph and the
+# lens cutaways are heavy: each can take over five minutes under the sanitizers on loaded CI runners.
+set_tests_properties(render_anamorphic render_as11_40_5927 render_lens_cutaway PROPERTIES TIMEOUT 900)
 
 # Animation (tools/make_animation_scene.py): a ball bouncing across a floor, a
 # box turning and an instanced pyramid circling, with a keyed camera and the
@@ -815,6 +818,8 @@ foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens
 endforeach()
 ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)
 ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1 ENGINE_THREADS 3)
+# The path integrator: one random path a sample, the same on engines as on threads.
+ray_network_test(cornell_path ${PROJECT_SOURCE_DIR}/scenes/cornell_path.ray AA stratified:grid=1 ENGINE_THREADS 3)
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from
