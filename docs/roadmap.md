@@ -574,3 +574,76 @@ into an image sequence.
   an actor. *L.*
 - **0.36.5: denoising and multi-layer EXR.** Open Image Denoise on the beauty, albedo and normal
   buffers, and each AOV as its own MRQ pass, so MRQ writes multi-layer EXRs for compositing. *M.*
+
+## 2026-alpha-0.37.1 to 0.37.5: SIMD, the primary speed track
+
+Added 2026-12-13 by Jeffrey, building on 0.34's two-box SSE2/NEON tests (the plan is
+[issue #59](https://github.com/jnaujok/Ray/issues/59)). Aimed at 2 to 4 times less CPU on mesh
+scenes on every machine Ray runs on, with every image byte for byte the same: the lanes hold
+doubles (2 in SSE2 and NEON, 4 in AVX2, 8 in AVX-512), each making exactly the scalar code's
+operations. Kernels are written once against a lane type and built for each width; CPUID picks
+the widest at run time, `raythrower --simd sse2|avx2|avx512|off` forces one, and CI requires the
+same MD5s from every width as from `off`.
+
+- **0.37.1: lanes and dispatch.** `RaySimd::Lanes<N>` over SSE2, AVX2, AVX-512 and NEON with a
+  plain fallback, run-time dispatch, `--simd`, 0.34's two-box test rebuilt on it, and unit tests
+  comparing every lane kernel with the scalar code bit for bit. *S to M.*
+- **0.37.2: wide trees.** The scene's, meshes' and instances' trees collapsed into 4- and 8-wide
+  nodes with their children's boxes side by side, so one pass tests them all; objects and faces
+  are still tried in today's order, so the closest hit is the same hit. *L.*
+- **0.37.3: triangles four or eight at a time.** Mesh leaves hold blocks of triangles; the plane
+  hit and 0.34's early edge rejection run across a block, and only survivors go on to today's
+  angle test. (A watertight test would be faster but **changes images**; only on request.) *M to L.*
+- **0.37.4: ray packets.** Neighbouring pixels' primary rays, and shadow rays toward the same light,
+  traced together through the wide trees, each ray keeping its own hits; incoherent bounces stay
+  single rays. *L.*
+- **0.37.5: hot shading loops.** Textures' octaves, spectral mode's wavelength loops, the color
+  models and the denoiser vectorized where the scalar order can be kept, and the measurements in
+  `docs/performance.md`. *M.*
+
+## 2026-alpha-0.38.1 to 0.39.4: an NVIDIA GPU backend, path tracer first
+
+Added 2026-12-13 by Jeffrey (the plan is [issue #60](https://github.com/jnaujok/Ray/issues/60)):
+an optional CUDA backend on OptiX's hardware ray cores, for previews (0.35.1), the Unreal pass
+(0.36) and fast renders, with the CPU renderer staying the reference. Built for the least code
+written twice:
+
+- **Shared host-and-device code** (`core/shared/`, a `RAY_HD` macro): math templated on the scalar
+  (doubles on the CPU, so its images stay byte for byte, floats on the GPU), and every material's
+  evaluation and sampling, the procedural textures, the analytic shapes' intersections, light
+  sampling, the cameras and real lenses, the samplers and the color pipeline as plain functions
+  over plain structs. The CPU classes keep their JSON, editor and network roles and call them.
+- **A backend-neutral scene snapshot** of flat arrays (0.37's triangle blocks among them), also
+  what 0.36's Unreal pass fills each frame.
+- **A backend interface** both tracers implement, `settings.device` and `raythrower --device
+  cpu|cuda|auto`; the GPU can also join a render as a tile engine beside the CPU threads.
+- **One test suite** rendering each reference scene on both backends and comparing with
+  tolerances (mean error, PSNR, a cap on outlying pixels), run on pico-dev before each GPU release;
+  CI, without a GPU, builds the shared code and the CUDA sources.
+
+Built off by default (`-DRAY_CUDA=ON`). Developed on pico-dev's GPU (an RTX 3050 Laptop, 4 GB, by
+`nvidia-smi`; OptiX 9.0 suits its R580 driver); a scene that won't fit in the card's memory renders
+on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
+
+- **0.38.1: shared code and the snapshot.** The shared headers, the snapshot and the backend
+  interface, with the first materials, shapes and lights moved in; no GPU code yet, every image
+  unchanged. *L.*
+- **0.38.2: the path tracer's first light on the GPU.** The OptiX pipeline, triangle meshes and
+  instances on the hardware tree, the shared materials, pinhole and thin-lens cameras, `--device`;
+  done when `cornell_path` matches the CPU within tolerance. *L.*
+- **0.38.3: materials, textures and lights.** The rest of the materials and textures, image
+  textures, alpha cut-outs, every light type, sky and environment. *L.*
+- **0.38.4: shapes, lenses and media.** Analytic shapes as custom intersection programs over the
+  shared code (CSG, blobs and implicit surfaces last), the real lens systems, haze and volumes,
+  the color pipeline. *L.*
+- **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
+  tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
+- **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and
+  reflection and refraction as an explicit stack in place of recursion, with the adaptive sampler.
+  *L.*
+- **0.39.2: gathered bounce light and ambient.** *M to L.*
+- **0.39.3: photon mapped caustics.** Photons traced on the GPU and gathered from a hash grid with
+  the CPU's own gather kernel. *L.*
+- **0.39.4: the rest, and parity.** Subsurface scattering, glow and neon, lens flare, and a table of
+  which backend renders which feature; under `auto`, a scene using a CPU-only feature renders on
+  the CPU. *L.*

@@ -93,3 +93,6 @@ in a browser, or through GitHub Pages).
 | alpha 0.35 | The 1963 console's panels and the control room revamp, from Tony Farrell's research | Planned |
 | alpha 0.35.1 | Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture | Planned |
 | alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |
+| alpha 0.37.1–0.37.5 | SIMD speed: wide trees, triangles and rays four or eight at a time (SSE2, AVX2, AVX-512, NEON), every image unchanged | Planned |
+| alpha 0.38.1–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer | Planned |
+| alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |
