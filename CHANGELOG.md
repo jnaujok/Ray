@@ -20,7 +20,8 @@ at 1920×1080 (the head 1440×1920) for the galleries, each credited as its lice
 > Models downloaded from Morgan McGuire's Computer Graphics Archive https://casual-effects.com/data
 
 The scenes are not in git; a script downloads them from the archive, so anyone can render the same
-images. No reference render changes, and the torture test is the same as at 0.33.4.
+images. No reference render changes and no torture test of its own: the engine is the one 0.33.4
+shipped (the renders were made with it), and the torture test is 0.34's.
 
 ### Added
 - `tools/fetch_mcguire_models.sh` downloads the archive's scenes into `models/mcguire/` (not in
@@ -45,7 +46,12 @@ images. No reference render changes, and the torture test is the same as at 0.33
   - **The LPS head** (I-R Entertainment, CC BY 3.0): Lee Perry-Smith's scan as skin, light
     spreading a few millimetres under it, its 6000 × 6000 height map as a bump map.
 
-MCGUIRE_IMAGES
+![The eight McGuire archive showcases: the breakfast room, Salle de Bain, living room, fireplace room, Crytek Sponza, the BMW, the sports car and the LPS head](docs/images/changelog/mcguire-showcases.jpg)
+
+The full renders are in `docs/images/mcguire/`, each with 16 rays a pixel (a 4×4 stratified
+sampler), Ray's denoiser and `reinhard` tone mapping, on pico-dev's 16 cores: the breakfast room
+8,904 CPU-seconds, Salle de Bain 17,822, the living room 87,678, the fireplace room 47,441, Sponza
+17,645, the BMW 13,245, the sports car 19,021 and the head 10,403.
 
 ## [2026-alpha-0.34] - 2026-12-12
 
