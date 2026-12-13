@@ -10843,6 +10843,206 @@ static void SubsurfaceChecks( void )
                  BAD_FILE, "samples" );
 }
 
+    // Whether a ray along +z through (dX, dY) meets the scene's first object
+    // (a mesh), and whether that ray, as a shadow ray, is stopped by it.
+static void CutoutRays( CScene &oScene, double dX, double dY, bool &bHit, bool &bShadow )
+{
+    CObjects *pMesh = oScene.GetObjectAt( 0 );
+    CRay      oRay;
+    CVector   oPoint;
+
+    bHit = bShadow = false;
+    if ( ! pMesh )
+        return;
+    oRay.Set( dX, dY, -5.0, 0.0, 0.0, 1.0, 1e100, 1.0, 0, 0 );
+    bHit = pMesh->Intersect( oRay, oPoint ) ? true : false;
+    oRay.Set( dX, dY, -5.0, 0.0, 0.0, 1.0, 1e100, 1.0, 0, 0 );
+    bShadow = pMesh->Occludes( oRay, NULL ) ? true : false;
+}
+
+static void CutoutChecks( void )
+{
+    std::string strError;
+
+        // PNG alpha: an alpha channel, and tRNS transparency.
+    {
+        std::string       strPng = MakePng( 4, 4, 4, 8, false, "", SampleGrayAlpha );
+        int               nW = 0, nH = 0;
+        std::vector<BYTE> anPixels, anAlpha;
+
+        Check( CPngImage::Decode( strPng, nW, nH, anPixels, strError, &anAlpha ) && anAlpha.size() == 16 && anAlpha[ 5 ] == 0x40,
+               "a PNG's alpha channel is read when asked for" );
+        Check( CPngImage::Decode( MakePng( 7, 6, 2, 8, false, "", SampleRgb8 ), nW, nH, anPixels, strError, &anAlpha ) && anAlpha.empty(),
+               "an opaque PNG gives no alpha" );
+
+        std::string strPalette( (const char *)s_anPalette, sizeof( s_anPalette ) );
+        std::string strIndexed = MakePng( 6, 6, 3, 8, false, strPalette, SamplePalette8 );
+        size_t      nData = strIndexed.find( "IDAT" ) - 4;
+
+            // Every palette entry transparent but the first.
+        std::string strAlphas( strPalette.size() / 3, '\0' );
+
+        strAlphas[ 0 ] = (char)255;
+        strIndexed.insert( nData, PngChunk( "tRNS", strAlphas ) );
+        Check( CPngImage::Decode( strIndexed, nW, nH, anPixels, strError, &anAlpha ) && anAlpha.size() == 36,
+               "a palette PNG's tRNS gives its pixels alpha" );
+
+        bool bMatches = anAlpha.size() == 36;
+
+        for ( int nAt = 0; bMatches && nAt < 36; nAt++ )
+            bMatches = anAlpha[ (size_t)nAt ] == ( ( SamplePalette8( nAt % 6, nAt / 6, 0 ) == 0 ) ? 255 : 0 );
+        Check( bMatches, "each palette pixel takes its entry's tRNS alpha" );
+    }
+
+        // A mesh's cutout: a square from (-1, -1) to (1, 1) at z = 0, its
+        // mask two pixels wide, the left cut away (alpha 0) and the right
+        // solid (alpha 255), not repeated. A ray at x = -0.5 (u = 0.25, the
+        // left pixel's middle) passes through, also as a shadow ray; one at
+        // x = 0.5 is stopped.
+    std::string strPixels( 6, (char)200 );
+    std::string strAlpha;
+
+    strAlpha += (char)0;
+    strAlpha += (char)255;
+
+    std::string strSquare = "\"type\": \"mesh\", \"doubleSided\": true, \"vertices\": [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], "
+                            "\"faces\": [[0, 1, 2], [0, 2, 3]], \"uvs\": [[0, 0], [1, 0], [1, 1], [0, 1]]";
+    std::string strImage = "\"image\": { \"width\": 2, \"height\": 1, \"pixels\": \"" + Base64( strPixels ) + "\", \"alpha\": \"" +
+                           Base64( strAlpha ) + "\", \"repeat\": false }";
+    std::string strCut = strSquare + ", \"cutout\": { " + strImage + " }";
+    CScene      oScene;
+    bool        bHit, bShadow;
+
+    Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", strCut.c_str() ) ) == 0,
+           "a mesh with a cutout loads" );
+    CutoutRays( oScene, -0.5, 0.0, bHit, bShadow );
+    Check( ! bHit && ! bShadow, "a ray through a cut-away texel misses the mesh, and a shadow ray passes" );
+    CutoutRays( oScene, 0.5, 0.0, bHit, bShadow );
+    Check( bHit && bShadow, "a ray through a solid texel hits the mesh, and a shadow ray is stopped" );
+    {
+        CMesh *pMesh = dynamic_cast<CMesh *>( oScene.GetObjectAt( 0 ) );
+
+        Check( pMesh && pMesh->HasCutout(), "a mesh with a cutout masks its faces" );
+    }
+
+        // The cutoff decides: at 0 nothing is cut; the luminance of a gray
+        // mask cuts by its brightness.
+    std::string strNone = strSquare + ", \"cutout\": { " + strImage + ", \"cutoff\": 0 }";
+
+    Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", strNone.c_str() ) ) == 0,
+           "a cutout with cutoff 0 loads" );
+    CutoutRays( oScene, -0.5, 0.0, bHit, bShadow );
+    Check( bHit && bShadow, "a cutoff of 0 cuts nothing" );
+
+    std::string strGray;
+
+    strGray += std::string( 3, (char)20 );
+    strGray += std::string( 3, (char)240 );
+
+    std::string strLuma = strSquare + ", \"cutout\": { \"image\": { \"width\": 2, \"height\": 1, \"pixels\": \"" + Base64( strGray ) +
+                          "\", \"repeat\": false }, \"channel\": \"luminance\", \"cutoff\": 0.5 }";
+
+    Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", strLuma.c_str() ) ) == 0,
+           "a luminance cutout loads" );
+    CutoutRays( oScene, -0.5, 0.0, bHit, bShadow );
+    Check( ! bHit && ! bShadow, "a dark texel of a luminance mask is cut away" );
+    CutoutRays( oScene, 0.5, 0.0, bHit, bShadow );
+    Check( bHit && bShadow, "a bright texel of a luminance mask is solid" );
+
+        // The scene's own JSON keeps the cutout (sent to an engine, with its
+        // pixels and alpha).
+    {
+        CScene oCopy;
+
+        Check( oScene.FromJson( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1", strCut.c_str() ) ) == 0,
+               "the alpha cutout scene loads again" );
+
+        std::string strSaved;
+
+        {
+            RayJson::CEmbedData oEmbed;
+
+            strSaved = oScene.ToJson();
+        }
+        Check( strSaved.find( "\"cutout\"" ) != std::string::npos && strSaved.find( "\"alpha\"" ) != std::string::npos,
+               "a task's copy of the scene carries the cutout and its alpha" );
+        Check( oCopy.FromJson( strSaved ) == 0, "a task's copy with a cutout loads" );
+        CutoutRays( oCopy, -0.5, 0.0, bHit, bShadow );
+        Check( ! bHit && ! bShadow, "a task's copy cuts the same texels away" );
+        CutoutRays( oCopy, 0.5, 0.0, bHit, bShadow );
+        Check( bHit && bShadow, "a task's copy keeps the same texels solid" );
+    }
+
+        // Mistakes are reported.
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          ( strSquare + ", \"cutout\": { \"image\": { \"width\": 2, \"height\": 1, \"pixels\": \"" + Base64( strGray ) +
+                            "\" } }" ).c_str() ),
+                 BAD_FILE, "the image has no alpha" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          ( strSquare + ", \"cutout\": { " + strImage + ", \"channel\": \"purple\" }" ).c_str() ),
+                 BAD_FILE, "unknown channel" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          ( strSquare + ", \"cutout\": { " + strImage + ", \"cutoff\": 2 }" ).c_str() ),
+                 BAD_FILE, "cutoff must be from 0 to 1" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          "\"type\": \"mesh\", \"vertices\": [[0, 0, 0], [1, 0, 0], [0, 1, 0]], \"faces\": [[0, 1, 2]], \"cutout\": { "
+                          "\"image\": { \"width\": 2, \"height\": 1, \"pixels\": \"yMjIyMjI\", \"alpha\": \"AP8=\" } }" ),
+                 BAD_FILE, "needs surface coordinates" );
+
+        // A glTF material with "alphaMode": "MASK": one triangle at z = 0,
+        // (0, 0) (1, 0) (0, 1), its base color image two pixels wide (left
+        // alpha 0, right 255) laid on by its texture coordinates.
+    {
+        std::string strBinary;
+        const float afCorners[ 3 ][ 3 ] = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 } };
+        const float afCoords[ 3 ][ 2 ] = { { 0, 0 }, { 1, 0 }, { 0, 1 } };
+
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                PutFloat( strBinary, afCorners[ nCorner ][ nAxis ] );
+        }
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            PutFloat( strBinary, afCoords[ nCorner ][ 0 ] );
+            PutFloat( strBinary, afCoords[ nCorner ][ 1 ] );
+        }
+
+        std::string strPng = MakePng( 2, 1, 6, 8, false, "", []( int nX, int, int nChannel ) -> unsigned
+                                      { return ( nChannel == 3 ) ? ( nX ? 255u : 0u ) : 200u; } );
+
+        for ( const char *strMode : { "\"alphaMode\":\"MASK\",", "", "\"alphaMode\":\"MASK\",\"alphaCutoff\":0," } )
+        {
+            char achJson[ 4096 ];
+
+            snprintf( achJson, sizeof( achJson ),
+                      "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"mesh\":0}],"
+                      "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},\"material\":0}]}],"
+                      "\"materials\":[{\"name\":\"leaf\",%s\"pbrMetallicRoughness\":{\"baseColorTexture\":{\"index\":0}}}],"
+                      "\"textures\":[{\"source\":0}],\"images\":[{\"uri\":\"data:image/png;base64,%s\"}],"
+                      "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+                      "{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"}],"
+                      "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24}],"
+                      "\"buffers\":[{\"byteLength\":60}]}", strMode, ToBase64( strPng ).c_str() );
+
+            std::string strScene = ModelScene( "leaf.glb", MakeGlb( achJson, strBinary ), "\"doubleSided\": true" );
+            CScene      oLeaf;
+            bool        bCut, bCutShadow, bSolid, bSolidShadow;
+
+            Check( oLeaf.FromJson( strScene ) == 0, "a glTF leaf loads" );
+            CutoutRays( oLeaf, 0.25, 0.1, bCut, bCutShadow );
+            CutoutRays( oLeaf, 0.75, 0.1, bSolid, bSolidShadow );
+            if ( strMode[ 0 ] == '\0' )
+                Check( bCut && bSolid, "a glTF material without alphaMode is opaque, whatever its image's alpha" );
+            else if ( strstr( strMode, "alphaCutoff" ) )
+                Check( bCut && bSolid, "a glTF MASK with alphaCutoff 0 cuts nothing" );
+            else
+                Check( ! bCut && ! bCutShadow && bSolid && bSolidShadow,
+                       "a glTF MASK material cuts its faces where its base color's alpha is below the cutoff, for shadows too" );
+        }
+    }
+}
+
 int main( int argc, char **argv )
 {
     if ( argc >= 4 && strcmp( argv[ 1 ], "--engines" ) == 0 )
@@ -10931,6 +11131,7 @@ int main( int argc, char **argv )
         PbrChecks();
         CausticsChecks();
         SubsurfaceChecks();
+        CutoutChecks();
     }
 
     if ( g_nFailures == 0 )

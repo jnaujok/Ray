@@ -97,6 +97,12 @@ namespace ModelFile
         FLT                 nIridescence = 0.0;
         FLT                 nIridescenceIOR = 1.3;
         FLT                 nIridescenceThickness = 400.0;
+            // alphaMode: 0 OPAQUE, 1 MASK (cut away below nAlphaCutoff), 2
+            // BLEND (cut as MASK at 0.5 for now); and the base color
+            // factor's alpha, which multiplies the image's.
+        int                 nAlphaMode = 0;
+        FLT                 nAlphaCutoff = 0.5;
+        FLT                 nBaseAlpha = 1.0;
     };
 
     struct SModel

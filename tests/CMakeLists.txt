@@ -347,6 +347,23 @@ foreach(box IN ITEMS cornell_box cornell_spheres cornell_caustic naujok_box corn
     add_test(NAME roundtrip_${box} COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${box}.ray ${RENDER_DIR})
 endforeach()
 
+# Alpha cut-outs: a leaf (an RGBA image's alpha) and a lattice (a gray mask's
+# luminance) on flat cards over a checkered floor, lit by a low sun; the cards
+# and their shadows are cut out. With Ray's usual integrator and the path one.
+foreach(scene IN ITEMS cutout_test cutout_path)
+    add_test(NAME render_${scene}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${scene}.ray
+                     -DOUTPUT=${RENDER_DIR}/${scene}.raw
+                     -DREFERENCE=${REFERENCE_DIR}/${scene}.raw
+                     -DSIZE=160x120
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+    set_tests_properties(render_${scene} PROPERTIES TIMEOUT 300)
+    add_test(NAME roundtrip_${scene} COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}.ray ${RENDER_DIR})
+endforeach()
+
 # Glowing objects: a neon ring and bolt, glowing letters and a lamp's glowing
 # ball light a wet street at night, in mist that scatters their light (halos),
 # with bloom. Rendered small.
@@ -820,6 +837,8 @@ ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ra
 ray_network_test(threaded_cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1 ENGINE_THREADS 3)
 # The path integrator: one random path a sample, the same on engines as on threads.
 ray_network_test(cornell_path ${PROJECT_SOURCE_DIR}/scenes/cornell_path.ray AA stratified:grid=1 ENGINE_THREADS 3)
+# Alpha cut-outs: the masks reach engines with the scene, and cut the same texels.
+ray_network_test(cutout ${PROJECT_SOURCE_DIR}/scenes/cutout_test.ray ENGINE_THREADS 3)
 ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA adaptive ENGINE_THREADS 3)
 
 # The passes an OpenEXR file carries (albedo, normal, depth) come back from

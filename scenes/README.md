@@ -71,6 +71,8 @@ when the binary format was dropped; they are in the repository's history.
 | `cornell_spheres.ray` | | The Cornell box with a mirror sphere and a glass sphere in place of the blocks, and the glass sphere's caustic from the panel's photons (`settings.caustics`) |
 | `cornell_caustic.ray` | | The caustic test: the glass sphere alone, focusing the ceiling panel's light into a bright spot on the floor |
 | `naujok_box.ray` | | The Naujok box: the Cornell box with the mirror and glass spheres, closed into a cube by a blue fourth wall across its open side, with the camera standing in that wall's plane, just inside it, behind an 80-degree lens (since 2026-alpha-0.33.3; before, the walls ran on back past the camera). The blue wall never shows directly, only in the light it throws back into the box and in the spheres |
+| `cutout_test.ray` | | Alpha cut-outs (2026-alpha-0.33.5, written by `tools/make_cutout_scenes.py` with its two masks): a leaf (`textures/leaf.png`, cut out by its alpha) and a red lattice card (`textures/lattice.png`, a gray mask with round holes, cut out by its `luminance`) on flat cards over a checkered floor, lit by a low sun behind them and a dim lamp by the camera, so both cards and their shadows are cut out; 320×240, tested at 160×120 |
+| `cutout_path.ray` | | The same with the path integrator (`settings.integrator` `"path"`, 4 bounces); 320×240, tested at 160×120 |
 | `classic_test.ray` | | The freely licensed classic test models (2026-alpha-0.33.1, written by `tools/make_classic_scenes.py`) in a gray studio under a softbox: Spot the cow (`models/spot.ply`, Keenan Crane, public domain) in her texture (`textures/spot_texture.png`), Blender's Suzanne (`models/suzanne.obj`, subdivided twice, with grime in her creases from a `cavity` texture) and the Utah teapot (`models/teapot.bpt`) in white glazed porcelain; 320×180, tested at 160×90 |
 | `classic_scans.ray` | | The Stanford scans, from `models/classic/` (run `tools/fetch_classic_models.sh` first; not in git, and not tested): the bunny in mottled dark terracotta with white slip in its hollows (a `height` cavity texture: white below the surface's local average, darkened above it where hands wore it, with a ragged edge), polished on those oiled tops (more height-mode cavity maps sharpen its sheen and cut its sand-grain bump there, and the slip has no sheen) and sand-grain bump, the dragon in carved jade (`subsurface`; the figurine's own material isn't recorded), the Happy Buddha in polished rosewood and the armadillo in an action figure's tan plastic, each mirrored in z into the scene's left hand; 640×360 |
 | `classic_nefertiti.ray` | | The bust of Nefertiti (2026-alpha-0.33.1.1), the Neues Museum's 2008 scan from `models/classic/` (run `tools/fetch_classic_models.sh` first; CC BY-NC-SA, not in git, and not tested): 3.2 million vertices in the scan's own photographed colors, on a dark plinth before a dark backdrop, turned from the OBJ's z-up millimetres and mirrored in x; 480×640 |
@@ -80,10 +82,12 @@ when the binary format was dropped; they are in the repository's history.
 | `mcguire_salle_de_bain.ray` | | The Salle de Bain (Nacimus Ait Cherif, CC BY 3.0): a wood vanity with bowl sinks and a sunken bath, lit by the archive's own window panel (a `glow` with `samples`) and two bounces |
 | `mcguire_living_room.ray` | | The living room (Jay, "The White Room", CC BY 3.0): white sofas, a paper lantern and a fireplace, lit by the archive's four window panels and two bounces |
 | `mcguire_fireplace_room.ray` | | The fireplace room (Wig42, CC BY 3.0): dark walls, arched windows (the archive's light panels), a round wooden table and a white sofa, two bounces |
-| `mcguire_sponza.ray` | | Crytek Sponza (Frank Meinl, Crytek, CC BY 3.0), in metres: the sun falling into the atrium onto the floor between the curtains, the archive's height maps as bump maps; the plants, thorns and chains, drawn through alpha masks Ray doesn't have, are left out |
+| `mcguire_sponza.ray` | | Crytek Sponza (Frank Meinl, Crytek, CC BY 3.0), in metres: the sun falling into the atrium onto the floor between the curtains, the archive's height maps as bump maps; the plants, thorns and chains, drawn through alpha masks Ray didn't have in 0.33.2, are left out (as rendered then) |
 | `mcguire_bmw.ray` | | The BMW (Mike Pan and Morgan McGuire, CC0), in metres: deep blue metallic paint under a clear `coat` (`layered`), chrome and glass, in a studio of glowing softboxes on a dark glossy floor |
 | `mcguire_sports_car.ray` | | The sports car (Yasutoshi Mori, CC BY 4.0): red metallic paint under a clear coat, carbon and tinted glass, in the same studio |
 | `mcguire_lpshead.ray` | | The LPS head (I-R Entertainment, Lee Perry-Smith's scan, CC BY 3.0): skin as `subsurface` over the scan's photographed color, its 16-bit height map (6000 × 6000) as a bump map, smoothed by `creaseAngle` (the OBJ has no normals), under a softbox key, a cool fill and a rim light |
+| `mcguire_bistro.ray` | | Amazon Lumberyard Bistro, the exterior (Amazon Lumberyard, CC BY 4.0; 2026-alpha-0.33.5), in metres: a Paris street corner in the midday sun, the bistro's red awnings, its lamp post and planters. Its trees, hedges, ivy, flowers and chains are leaf cards cut out by their masks (a mesh's `cutout`, from the MTL's `map_d` or `map_Kd` alpha), so they shade the street as leaves; one bounce of light |
+| `mcguire_san_miguel.ray` | | San Miguel 2.0 (Guillermo M. Leal Llaguno, CC BY 3.0; 2026-alpha-0.33.5), in metres: the hacienda's courtyard tables under its trees, the arcade beside them, the sun nearly overhead. Ten million triangles; the leaves of 95 of its 287 materials are cut out by their textures' alpha, so their shadows fall on the tables and tiles as leaves; one bounce of light |
 | `soft_test.ray` | | Rough materials and area lights: three glass panes before a striped poster, clear, lightly frosted (roughness 0.08) and heavily frosted (0.3), a mirror ball and a brushed gold one (0.12), a post and a red ball casting soft shadows from a rectangle light overhead and a sphere light to the right, with a 6×6 stratified sampler |
 | `csg_test.ray` | | Constructive solid geometry: a glass lens blank (two balls' intersection), a bowl (a ball with a smaller one and a turned box taken out, blue outside, white inside and clay at the cut rim, by `childMaterials`), a die (a rounded cube, itself the intersection of a cube and a ball, with six pips drilled in and painted black) and a hammered gold capsule (a cylinder and two balls, with a bump map), with a 3×3 stratified sampler |
 | `models_test.ray` | | Model files: a puzzle cube from a VisCAM-colored STL, a gem from a Magics-colored STL (four faces with their own colors, four with the model's), both shown by the `faceColors` texture, and a ring from an OBJ file of quads with texture coordinates and normals, wearing an image texture, each placed by `fitSize` or `scale`, `rotation`, `align` and `translation`, with a 2×2 stratified sampler |
@@ -697,7 +701,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `cone` | `base` and `top` (required): the centers of its ends; `baseRadius` (required); `topRadius` (default `0`, a point; more makes a truncated cone); `capped` (default `true`) |
 | `box` | `center` (required); `size` (required): one number for a cube, or `[x, y, z]`, each more than 0; `rotation` (default `[0, 0, 0]`): degrees about x, then y, then z |
 | `triangle` | `corners` (required): three points; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each corner; `uvs`: a `[u, v]` for each corner |
-| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
+| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below); `cutout`: an alpha cut-out (below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
 | `csg` | `operation` (required): `"union"`, `"intersection"` or `"difference"`; `objects` (required): two or more closed shapes; `childMaterials` (default `false`) |
 | `torus` | `center` (required); `majorRadius` (required): from the center to the middle of the tube; `minorRadius` (required): the tube's radius; `rotation` |
 | `disc` | `center` (required); `radius` (required); `innerRadius` (default `0`, less than `radius`): a hole in the middle; `rotation` |
@@ -1080,6 +1084,32 @@ by these fields, in this order:
 | `gltfMaterial` | | glTF only: read just the primitives whose material has this `name`, so one part of a model (a visor) can wear different materials from the rest |
 | `modelMaterials` | `false` | glTF only (added in 2026-alpha-0.28): dress each part the `materialMap` doesn't name in the model's own material, so a model arrives looking as its author made it (see below) |
 
+**Alpha cut-outs** (a mesh's `cutout`, added in 2026-alpha-0.33.5). Leaves, fronds, grilles and
+lace are often modelled as flat cards with a picture of the leaf on them and a mask saying where the
+leaf is. A mesh's `cutout` names that mask, and where the mask is below its cutoff the mesh isn't
+there: every ray (the camera's, shadow rays, bounced light, photons, the path integrator's) passes
+through to what is behind it, so a leaf renders, and casts its shadow, as a leaf and not as a square.
+The mask is read through the mesh's surface coordinates (its `uvs`, a model file's, or a `uvMap`;
+a cut-out without them is refused), blended bilinearly from its full-size image, never a mipmap, so
+whether a ray hits doesn't depend on how far away the face is.
+
+| Field | Default | |
+|-------|---------|---|
+| `image` | (required) | The mask, written as an `image` texture is (`file`, and `scale`, `offset` and `repeat`, which place it as they place a texture; `srgb` is ignored) |
+| `channel` | `"alpha"` | What to read: `"alpha"` (a PNG's alpha channel or its tRNS transparency; an image without either is refused), `"luminance"` (a black and white mask: Rec. 709 luminance of its pixels as stored), or `"red"`, `"green"` or `"blue"` |
+| `cutoff` | `0.5` | 0 to 1: where the channel is below it, the face is cut away (0 cuts nothing) |
+
+```json
+{ "type": "mesh", "file": "models/fern.obj",
+  "cutout": { "image": { "file": "textures/fern.png" }, "channel": "alpha", "cutoff": 0.5 },
+  "materials": [ { "type": "diffuse", "texture": { "type": "image", "file": "textures/fern.png", "srgb": true } } ] }
+```
+
+The cut-out is part of the mesh's shape, so instances of the mesh are cut the same way, and a mask
+reaches networked engines with the scene. Only faces with a mask pay for looking it up. Partial
+transparency (a mask between 0 and 1 seen as see-through, or a material's `d` below 1) isn't done:
+a texel is either there or not.
+
 **A glTF model's own materials** (`modelMaterials`, added in 2026-alpha-0.28). Each part the
 `materialMap` doesn't name wears what its glTF material says, built as Ray materials when the model
 is loaded (and not saved: the scene keeps only `"modelMaterials": true`):
@@ -1105,7 +1135,11 @@ is loaded (and not saved: the scene keeps only `"modelMaterials": true`):
 
 The images are read through the base color texture's coordinates (usually `TEXCOORD_0`), and with
 glTF's default sampler (bilinear, repeating); `KHR_texture_transform`, the extensions' own images,
-alpha (`alphaMode`, `alphaCutoff`), `occlusionTexture` and transmission are not read. A part named in
+`occlusionTexture` and transmission are not read. Since 2026-alpha-0.33.5, `"alphaMode": "MASK"`
+cuts a part's faces away where its base color's alpha (the `baseColorTexture`'s alpha, a PNG's,
+times the `baseColorFactor`'s fourth number) is below its `alphaCutoff` (default 0.5), with or
+without `modelMaterials`, as a mesh's `cutout` does; `"BLEND"` (partial transparency, which Ray
+doesn't do yet) is cut the same way at 0.5. A part named in
 the `materialMap` wears the entry's materials instead, so one part can be dressed by hand.
 
 `smooth`, `doubleSided`, `uvMap`, `materials` and `bump` work as for any mesh. Textures and bump

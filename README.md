@@ -332,7 +332,12 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   Naujok box are written by `tools/make_cornell_scenes.py`. Eight showcase scenes from Morgan McGuire's
   Computer Graphics Archive (2026-alpha-0.33.2: the breakfast room, Salle de Bain, living room, fireplace room,
   Crytek Sponza, the BMW, the sports car and the LPS head) are written by `tools/make_mcguire_scenes.py`
-  from the archive's OBJ files, which `tools/fetch_mcguire_models.sh` downloads (not in git). Colored STL files (the VisCAM/SolidView and
+  from the archive's OBJ files, which `tools/fetch_mcguire_models.sh` downloads (not in git). Leaves and other
+  cards drawn through a mask are cut out (a mesh's `cutout`, 2026-alpha-0.33.5): an image's alpha or
+  a black and white mask says where the face is, and every ray, shadow rays too, passes through the
+  rest, so a leaf renders and casts its shadow as a leaf (`cutout_test.ray`); glTF's
+  `"alphaMode": "MASK"` cuts the same way. That brought in San Miguel and the Amazon Lumberyard
+  Bistro, whose foliage is all such cards. Colored STL files (the VisCAM/SolidView and
   Materialise Magics conventions) give each face its color through the `faceColors` texture. The
   `layers` texture draws the rounded 0.1 mm layer lines of a 3D print, as a color and as a bump map;
   a model's textures are looked up in its file's own coordinates (millimeters for a printable
@@ -1073,6 +1078,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/caustics_test.png" alt="render_caustics (160x120)" width="160"><br><code>render_caustics (160x120)</code></td><td align="center"><img src="docs/images/tests/subsurface_test.png" alt="render_subsurface (160x120)" width="160"><br><code>render_subsurface (160x120)</code></td><td></td></tr>
 <tr><td align="center"><img src="docs/images/tests/cornell_box.png" alt="render_cornell_box (64x64)" width="128"><br><code>render_cornell_box (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_spheres.png" alt="render_cornell_spheres (64x64)" width="128"><br><code>render_cornell_spheres (64x64)</code></td><td align="center"><img src="docs/images/tests/cornell_caustic.png" alt="render_cornell_caustic (64x64)" width="128"><br><code>render_cornell_caustic (64x64)</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/naujok_box.png" alt="render_naujok_box (64x64)" width="128"><br><code>render_naujok_box (64x64)</code></td><td align="center"><img src="docs/images/tests/classic_test.png" alt="render_classic (160x90)" width="160"><br><code>render_classic (160x90)</code></td><td align="center"><img src="docs/images/tests/cornell_path.png" alt="render_cornell_path (64x64)" width="128"><br><code>render_cornell_path (64x64)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/cutout_test.png" alt="render_cutout_test (160x120)" width="160"><br><code>render_cutout_test (160x120)</code></td><td align="center"><img src="docs/images/tests/cutout_path.png" alt="render_cutout_path (160x120)" width="160"><br><code>render_cutout_path (160x120)</code></td></tr>
 </table>
 
 **Samplers** (`--aa`): corner anti-aliasing on four scenes, and the `box`, `random`,
@@ -1221,7 +1227,7 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is. Next, 0.34 (with an XPBD cloth solver in 0.34.1), the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro). Next, an XPBD cloth solver in 0.34.1, the 1963 console's panels and control room in 0.35, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5; see the [roadmap](docs/roadmap.md).
 
 ## Changelog

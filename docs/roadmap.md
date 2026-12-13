@@ -471,6 +471,11 @@ cut-outs in Ray.*
 
 ## 2026-alpha-0.33.5: alpha cut-outs for foliage
 
+*Done in 2026-alpha-0.33.5 (see `CHANGELOG.md`): a mesh's `cutout` (an image's alpha, luminance or
+one color channel, and a cutoff) and glTF's `alphaMode` `MASK`, tested in the mesh's face test, so
+every ray passes through a cut-away texel; `tools/make_mcguire_scenes.py` writes them from the MTL's
+`map_d` or `map_Kd` alpha. San Miguel and the Bistro exterior are in the gallery.*
+
 Added 2026-12-12 by Jeffrey (the plan is [issue #56](https://github.com/jnaujok/Ray/issues/56)),
 so the McGuire scenes 0.33.2 left out can be rendered: San Miguel 2.0 and Amazon Lumberyard
 Bistro model their leaves, fronds and plants as flat cards with a texture whose alpha (or an MTL

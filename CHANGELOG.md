@@ -10,6 +10,60 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.33.5] - 2026-12-13
+
+Alpha cut-outs, so leaves are leaves. Plants in game and archive scenes are flat cards with a
+picture of a leaf and a mask saying where the leaf is; Ray drew the whole card. Now a mesh's
+`cutout` names the mask, and where it is below its cutoff the mesh isn't there, for every ray: the
+camera's, shadow rays, bounced light, photons and the path integrator's. Leaves render, and cast
+their shadows, as leaves. With it, the two McGuire archive scenes 0.33.2 couldn't show, San Miguel
+2.0 and the Amazon Lumberyard Bistro, are rendered at 1920×1080 for the galleries:
+
+> Models downloaded from Morgan McGuire's Computer Graphics Archive https://casual-effects.com/data
+
+Every existing reference render and the torture test are unchanged byte for byte, and the torture
+test's ray counts too: a mesh without a mask doesn't look for one. The feature isn't added to the
+torture test this time, since the release's plan
+([issue #56](https://github.com/jnaujok/Ray/issues/56)) asked for the torture render to stay as it
+was.
+
+### Added
+- A mesh's `cutout` (`scenes/README.md`, *Alpha cut-outs*): an `image` (placed as an image texture
+  is), the `channel` to read (`alpha`, `luminance`, `red`, `green` or `blue`) and a `cutoff`
+  (default 0.5). The mask is read through the mesh's surface coordinates, bilinearly from the
+  full-size image, in the mesh's face test, so the BVH and its SIMD box tests go on to what is
+  behind a cut-away texel. It is part of the mesh's shape (shared by its instances) and goes to
+  networked engines with the scene.
+- glTF's `"alphaMode": "MASK"` with its `alphaCutoff` cuts a part where its base color's alpha is
+  below the cutoff (`"BLEND"` is cut at 0.5; partial transparency is still to come).
+- The PNG decoder reads alpha: gray and alpha, RGBA, and `tRNS` transparency for palette, gray and
+  RGB images. An image's alpha also goes to engines in an embedded scene. Opaque images decode as
+  before.
+- `cutout_test.ray` and `cutout_path.ray` (written by `tools/make_cutout_scenes.py`, with the masks
+  `textures/leaf.png` and `textures/lattice.png`): a leaf cut out by its alpha and a lattice card
+  cut out by its luminance over a checkered floor, under both integrators. Reference renders: two
+  added, with the README's previews and a networked test. `format_test` checks that a ray through a
+  cut-away texel misses and one through a solid texel hits, for hits and shadow rays, an embedded
+  copy, glTF masks and the error messages.
+- `tools/make_mcguire_scenes.py` gives every part whose MTL has a `map_d` mask, or a `map_Kd` PNG
+  with transparent texels, a `cutout`; `tools/fetch_mcguire_models.sh` downloads San Miguel and the
+  Bistro (its exterior, interior and three texture archives).
+- Two showcase scenes, rendered at 1920×1080 with 16 rays a pixel, the denoiser and `reinhard`, on
+  pico-dev's 16 cores (`docs/images/mcguire/`):
+  - **The Bistro** (Amazon Lumberyard, CC BY 4.0; materials remastered by Morgan McGuire): a Paris
+    street corner at midday, its trees, hedges, ivy and flowers cut out of 15 of its 132 materials.
+    27,739 CPU-seconds.
+  - **San Miguel** (Guillermo M. Leal Llaguno, CC BY 3.0): the hacienda's courtyard tables under
+    the trees, ten million triangles, the leaves of 95 of its 287 materials cut out. 22,009
+    CPU-seconds.
+
+![Before and after: a leaf card and a lattice card drawn whole, then cut out by their masks, with their shadows](docs/images/changelog/alpha-cutouts.png)
+
+`cutout_test.ray` at 640×480 without its cut-outs (left, as 0.34 draws the cards) and with them
+(right): look at the leaf's outline and the round holes, in the cards and in their shadows.
+
+![San Miguel and the Bistro](docs/images/changelog/mcguire-cutouts.jpg)
+
 ## [2026-alpha-0.33.2] - 2026-12-12
 
 Showcase scenes from Morgan McGuire's Computer Graphics Archive, rendered by Ray as it is: no

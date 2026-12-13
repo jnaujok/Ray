@@ -43,7 +43,18 @@ class CImageTexture : public CTexture
             int                         nWidth;
             int                         nHeight;
             std::vector<unsigned char>  anPixels;   // RGB, top row first
+            std::vector<unsigned char>  anAlpha;    // a byte a pixel (PNG alpha or tRNS), or empty: opaque
         };
+
+            /// The channels an alpha cut-out (a mesh's "cutout") can read.
+        enum EChannel { CHANNEL_ALPHA, CHANNEL_LUMINANCE, CHANNEL_RED, CHANNEL_GREEN, CHANNEL_BLUE, CHANNEL_COUNT };
+        static const char      *ChannelName( int nChannel );
+        static int              ChannelByName( const std::string &strName );     // -1 for a name it doesn't know
+            /// One channel of an image, 0 to 1, blended bilinearly at (nU,
+            /// nV) (v = 0 the bottom row), repeated beyond the image or with
+            /// its edge pixels stretched. Alpha is 1 in an image without it;
+            /// luminance is Rec. 709's, of the bytes as they are.
+        static FLT              SampleChannel( const SImage &oImage, FLT nU, FLT nV, int nChannel, BOOL bRepeat );
 
             /// The image halved again and again, in linear color (after the
             /// sRGB curve, for an sRGB texture): level 1 is half the size of
@@ -99,6 +110,15 @@ class CImageTexture : public CTexture
         static std::shared_ptr<const SImage> SharedImage( const std::string &strData, const std::string &strName, std::string &strError );
 
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;
+            /// One channel at surface coordinates (u, v), after the
+            /// texture's scale and offset, from the full-size image (never a
+            /// mipmap, so a cut-out doesn't depend on how wide a ray is).
+        FLT                     ChannelAt( FLT nU, FLT nV, int nChannel ) const;
+        const SImage           *GetImage( void ) const { return m_pImage.get(); }
+        BOOL                    HasAlpha( void ) const { return m_pImage && ! m_pImage->anAlpha.empty(); }
+        FLT                     GetScale( int nAxis ) const { return m_anScale[ nAxis ]; }
+        FLT                     GetOffset( int nAxis ) const { return m_anOffset[ nAxis ]; }
+        BOOL                    GetRepeat( void ) const { return m_bRepeat; }
         virtual void            ToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            FromJson( const IASLib::CJsonNode &oNode );
 };

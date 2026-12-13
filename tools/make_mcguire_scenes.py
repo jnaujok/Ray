@@ -14,10 +14,11 @@ Each scene's OBJ is split by material into models/mcguire/<scene>/ray/ (Ray
 reads OBJ geometry, texture coordinates and normals, but not MTL materials), and
 scenes/mcguire_<scene>.ray brings the pieces in as meshes, each wearing Ray
 materials translated from its MTL entry, or chosen by hand where the MTL says
-too little (glass, metals, lamps). Ray has no alpha cut-outs, so parts drawn
-through an alpha mask (Sponza's plants and chains) are left out, and glass
+too little (glass, metals, lamps). Parts drawn through an alpha mask (an MTL
+map_d, or a map_Kd with an alpha channel) get Ray's alpha cut-out (a mesh's
+"cutout"), so leaves render as leaves and cast leaf-shaped shadows. Glass
 throws shadows as if it were opaque, so window panes that sunlight comes in
-through are left out too.
+through are left out.
 
 Licenses and credits, as the archive gives them, are in SCENES below and shown
 beside each render in the gallery.
@@ -78,6 +79,40 @@ def glow(color, intensity, samples=0):
     if samples:
         g["samples"] = samples
     return [g]
+
+
+def _alpha_cuts(path):
+    """Whether a PNG has transparency (an alpha channel or tRNS) that cuts
+    anything away (some alpha below one half), so an image whose alpha is all
+    opaque doesn't make its faces pay for the test."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+    with Image.open(path) as im:
+        if im.mode in ("RGBA", "LA") or (im.mode == "P" and "transparency" in im.info):
+            alpha = im.convert("RGBA").getchannel("A")
+            return alpha.getextrema()[0] < 128
+    return False
+
+
+def cutout_for(entry, mtl_dir, cutoff=0.5):
+    """The mesh "cutout" for an MTL entry, or None: its map_d (read by its
+    alpha if it has one, else by its luminance, as a black and white mask), or
+    else its map_Kd's alpha where that cuts anything away."""
+    mask = mcguire_obj.texture_path(mtl_dir, entry.get("map_d"))
+    channel = None
+    if mask and mask.lower().endswith(".png"):
+        channel = "alpha" if _alpha_cuts(mask) else "luminance"
+    else:
+        mask = mcguire_obj.texture_path(mtl_dir, entry.get("map_Kd"))
+        if mask and mask.lower().endswith(".png") and _alpha_cuts(mask):
+            channel = "alpha"
+    if not channel:
+        return None
+    rel = os.path.relpath(mask, SCENES_DIR).replace(os.sep, "/")
+    return {"image": {"file": rel, "scale": [1.0, 1.0], "offset": [0.0, 0.0], "repeat": True},
+            "channel": channel, "cutoff": cutoff}
 
 
 def translate(entry, mtl_dir, lamp_samples=8, bump_depth=0.01, bump_step=0.002):
@@ -170,6 +205,30 @@ SCENES = {
         "credit": "Yasutoshi Mori (2015); converted to OBJ by Jamie Lesser",
         "license": "CC BY 4.0",
     },
+    "san_miguel": {
+        "title": "San Miguel",
+        "obj": "san_miguel/san-miguel.obj",
+        "credit": "Guillermo M. Leal Llaguno (Evolución Visual), after a hacienda in San Miguel de Allende; "
+                  "2017 version by Morgan McGuire, Guedis Cardenas, Michael Mara (Williams College) and "
+                  "Nicholas Hull (NVIDIA)",
+        "license": "CC BY 3.0",
+    },
+    "bistro": {
+        "title": "Amazon Lumberyard Bistro (exterior)",
+        "obj": "bistro/Exterior/exterior.obj",
+        "split": "bistro/ray_exterior",
+        "credit": "Amazon Lumberyard (2017), released in NVIDIA's Open Research Content Archive; materials "
+                  "remastered by Morgan McGuire",
+        "license": "CC BY 4.0",
+    },
+    "bistro_interior": {
+        "title": "Amazon Lumberyard Bistro (interior)",
+        "obj": "bistro/Interior/interior.obj",
+        "split": "bistro/ray_interior",
+        "credit": "Amazon Lumberyard (2017), released in NVIDIA's Open Research Content Archive; materials "
+                  "remastered by Morgan McGuire",
+        "license": "CC BY 4.0",
+    },
     "lpshead": {
         "title": "The LPS head",
         "obj": "lpshead/head.OBJ",
@@ -181,17 +240,19 @@ SCENES = {
 
 
 def meshes(name, transform, overrides=None, drop=(), smooth=True, double_sided=True, bumps=True,
-           lamp_samples=8, bump_depth=0.01, bump_step=0.002, extra=None):
+           lamp_samples=8, bump_depth=0.01, bump_step=0.002, extra=None, cutouts=False):
     """One mesh a material of the scene's OBJ, with its translated materials.
 
     transform: the meshes' scale, rotation and translation fields.
     overrides: {material name: Ray materials list, or (materials, bump)}; names
     are matched exactly, then as a lowercase substring.
     drop: material names (or lowercase substrings) left out.
+    cutouts: give parts drawn through an alpha mask their cut-out (off for the
+    scenes 0.33.2 rendered before Ray had them, so they stay as they were).
     """
     spec = SCENES[name]
     obj = os.path.join(MODELS, spec["obj"])
-    out_dir = os.path.join(MODELS, name, "ray")
+    out_dir = os.path.join(MODELS, spec["split"]) if "split" in spec else os.path.join(MODELS, name, "ray")
     info, mtllib, _ = mcguire_obj.split_obj(obj, out_dir)
     mtl_dir = os.path.dirname(obj)
     mtl = mcguire_obj.read_mtl(os.path.join(mtl_dir, mtllib)) if mtllib else {}
@@ -218,8 +279,9 @@ def meshes(name, transform, overrides=None, drop=(), smooth=True, double_sided=T
             chosen, bump = translate(mtl.get(material, {}), mtl_dir, lamp_samples, bump_depth, bump_step)
         elif isinstance(chosen, tuple):
             chosen, bump = chosen
+        rel_dir = spec["split"] if "split" in spec else "%s/ray" % name
         mesh = {"type": "mesh", "name": material,
-                "file": "%s/%s/ray/%s" % (REL, name, file)}
+                "file": "%s/%s/%s" % (REL, rel_dir, file)}
         mesh.update(transform)
         mesh.update({"smooth": bool(smooth and has_normals), "doubleSided": double_sided,
                      "color": [0.5, 0.5, 0.5], "materials": chosen})
@@ -227,6 +289,10 @@ def meshes(name, transform, overrides=None, drop=(), smooth=True, double_sided=T
             mesh.update(extra)
         if bump and bumps and has_uvs:
             mesh["bump"] = bump
+        if cutouts and has_uvs:
+            cut = cutout_for(mtl.get(material, {}), mtl_dir)
+            if cut:
+                mesh["cutout"] = cut
         objects.append(mesh)
     return objects
 
@@ -434,6 +500,51 @@ def lpshead(size):
     return scene("lpshead", size, cam, objects, lights)
 
 
+def bistro(size):
+    # Centimetres: made metres, mirrored in z. A Paris street corner at
+    # midday: the plane trees, the cypresses in their tubs, the hedges and
+    # the flowers in the window boxes are leaf cards cut out by their map_d
+    # masks, so they render, and shade the street, as leaves.
+    k = 0.01
+    t = {"scale": [k, k, -k]}
+    clear = glass()
+    objects = meshes("bistro", t, lamp_samples=0, cutouts=True, bump_depth=0.004, bump_step=0.002, overrides={
+        "MASTER_Glass_Dirty": [pbr([0.05, 0.055, 0.06], roughness=0.15)],
+        "MASTER_Glass_Clean": [pbr([0.04, 0.045, 0.05], roughness=0.05)],
+        "MASTER_Glass_Exterior": [pbr([0.04, 0.045, 0.05], roughness=0.05)],
+        "MASTER_Frosted_Glass": [pbr([0.6, 0.6, 0.6], roughness=0.5)],
+        "Streetlight_Glass": clear,
+        "Streetlight_Metal": [pbr([0.03, 0.035, 0.03], roughness=0.45, metallic=1.0)],
+        "MASTER_Black_Metal": [pbr([0.03, 0.03, 0.03], roughness=0.45, metallic=1.0)],
+        "MASTER_Room_Interior": [pbr([0.05, 0.045, 0.04], roughness=0.9)],
+    })
+    cam = camera(size, BISTRO_CAMERA[0], BISTRO_CAMERA[1], BISTRO_CAMERA[2], color_model="reinhard", extra=DENOISE)
+    return scene("bistro", size, cam, objects, [sun(BISTRO_SUN, (4.2, 4.0, 3.6))],
+                 environment=sky(1.1, 4),
+                 indirect={"method": "hemisphere", "bounces": 1, "samples": 2, "distance": 40.0, "strength": 1.0})
+
+
+BISTRO_CAMERA = ([9.0, 1.7, -11.0], [-2.0, 3.2, 1.0], 55.0)
+BISTRO_SUN = [0.2, -0.9, 0.4]
+
+
+def san_miguel(size):
+    # Metres, mirrored in z. The courtyard of a Mexican hacienda in the
+    # afternoon: the trees' leaves and the potted plants are cards cut out by
+    # their masks, so the sun throws leaf-shaped shadows across the tables.
+    t = {"scale": [1.0, 1.0, -1.0]}
+    objects = meshes("san_miguel", t, lamp_samples=0, cutouts=True, bump_depth=0.004, bump_step=0.002, overrides={})
+    cam = camera(size, SAN_MIGUEL_CAMERA[0], SAN_MIGUEL_CAMERA[1], SAN_MIGUEL_CAMERA[2], color_model="reinhard",
+                 extra=DENOISE)
+    return scene("san_miguel", size, cam, objects, [sun(SAN_MIGUEL_SUN, (4.4, 4.1, 3.6))],
+                 environment=sky(1.1, 4),
+                 indirect={"method": "hemisphere", "bounces": 1, "samples": 2, "distance": 40.0, "strength": 1.0})
+
+
+SAN_MIGUEL_CAMERA = ([24.0, 1.6, -1.5], [10.0, 1.8, -5.0], 65.0)
+SAN_MIGUEL_SUN = [0.1, -0.95, 0.2]
+
+
 PORTRAIT = {"lpshead"}
 
 BUILDERS = {
@@ -445,6 +556,8 @@ BUILDERS = {
     "sports_car": sports_car,
     "sponza": sponza,
     "lpshead": lpshead,
+    "bistro": bistro,
+    "san_miguel": san_miguel,
 }
 
 

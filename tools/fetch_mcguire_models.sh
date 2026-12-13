@@ -19,7 +19,7 @@ base=https://casual-effects.com/g3d/data10
 dest=models/mcguire
 mkdir -p "$dest"
 
-# name  archive path  zip file
+# name  archive path  zip file  [file on the server, when it differs]
 scenes='
 bmw            research/model/bmw             bmw.zip
 breakfast_room research/model/breakfast_room  breakfast_room.zip
@@ -38,21 +38,34 @@ lost_empire    research/model/lost_empire     lost-empire.zip
 sibenik        research/model/sibenik         sibenik.zip
 hairball       research/model/hairball        hairball.zip
 road_bike      research/model/roadBike        roadBike.zip
+san_miguel     research/model/San_Miguel      San_Miguel.zip
+bistro         research/model/bistro          Exterior.zip
+bistro         research/model/bistro          Interior.zip
+bistro         research/model/bistro          BuildingTextures.zip BuildingTextures
+bistro         research/model/bistro          OtherTextures.zip OtherTextures
+bistro         research/model/bistro          PropTextures.zip PropTextures
 '
 
-echo "$scenes" | while read -r name path zip; do
+echo "$scenes" | while read -r name path zip remote; do
     [ -n "$name" ] || continue
     if [ $# -gt 0 ]; then
         case " $* " in *" $name "*) ;; *) continue ;; esac
     fi
     if [ ! -s "$dest/$zip.done" ]; then
         echo "fetching $name ($zip)"
-        curl -fL --retry 8 --retry-all-errors --retry-delay 5 -C - -o "$dest/$zip.part" "$base/$path/$zip"
+        curl -fL --retry 8 --retry-all-errors --retry-delay 5 -C - -o "$dest/$zip.part" "$base/$path/${remote:-$zip}"
         mv "$dest/$zip.part" "$dest/$zip"
         echo ok > "$dest/$zip.done"
     fi
-    if [ ! -d "$dest/$name" ]; then
-        mkdir -p "$dest/$name"
-        unzip -o -q "$dest/$zip" -d "$dest/$name"
+    # A scene in several zips (the Bistro) unzips each into a folder of the
+    # zip's own name inside the scene's folder, as the archive asks.
+    out="$dest/$name"
+    if [ "$(echo "$scenes" | grep -c "^$name ")" -gt 1 ]; then
+        out="$dest/$name/${zip%.zip}"
+    fi
+    if [ ! -s "$out/.unzipped" ]; then
+        mkdir -p "$out"
+        unzip -o -q "$dest/$zip" -d "$out"
+        echo ok > "$out/.unzipped"
     fi
 done
