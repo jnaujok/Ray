@@ -533,7 +533,16 @@ and the console close up are in the gallery. The reference pictures stay out of 
    come from Jeffrey once his forum account is approved; the full floor plan, when it comes, refines the room's layout. Like the
    console model, the panel pictures stay out of the repository. *M.*
 
-## 2026-alpha-0.35.1: progressive refinement, coarse to fine
+## 2026-alpha-0.35.1: a lighter CI
+
+*Done in 2026-alpha-0.35.1 (see `CHANGELOG.md`), added 2026-12-14 by Jeffrey:* CI renders six
+scenes that between them use most of Ray (`RAY_CI_RENDERS` in `tests/CMakeLists.txt`, the torture
+test at 160×120 among them) and every test that renders nothing; the other render tests are
+labelled `extended` and run on pico-dev before each merge (`ctest --preset extended`).
+
+## 2026-alpha-0.35.2: progressive refinement, coarse to fine
+
+*Moved from 0.35.1 on 2026-12-14, when 0.35.1 went to the lighter CI.*
 
 Added 2026-12-11 by Jeffrey, for the Unreal Engine renderer (0.36), so a user sees the whole
 picture at once, blurry, and watches it sharpen, rather than watching it fill in from the top.
@@ -609,7 +618,7 @@ same MD5s from every width as from `off`.
 ## 2026-alpha-0.38.1 to 0.39.4: an NVIDIA GPU backend, path tracer first
 
 Added 2026-12-13 by Jeffrey (the plan is [issue #60](https://github.com/jnaujok/Ray/issues/60)):
-an optional CUDA backend on OptiX's hardware ray cores, for previews (0.35.1), the Unreal pass
+an optional CUDA backend on OptiX's hardware ray cores, for previews (0.35.2), the Unreal pass
 (0.36) and fast renders, with the CPU renderer staying the reference. Built for the least code
 written twice:
 

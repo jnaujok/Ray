@@ -56,6 +56,22 @@
       "execution": { "jobs": 8 }
     },
     {
+      "name": "ci",
+      "displayName": "What CI runs: every test but the extended renders",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true },
+      "filter": { "exclude": { "label": "extended" } },
+      "execution": { "jobs": 8 }
+    },
+    {
+      "name": "extended",
+      "displayName": "The extended renders CI leaves out (run on pico-dev before a merge)",
+      "configurePreset": "release",
+      "output": { "outputOnFailure": true },
+      "filter": { "include": { "label": "extended" } },
+      "execution": { "jobs": 16 }
+    },
+    {
       "name": "asan-fast",
       "displayName": "The fast tests under the sanitizers",
       "configurePreset": "asan",
