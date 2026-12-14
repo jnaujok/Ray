@@ -24,6 +24,7 @@
 #include "Serialization/JsonWriter.h"
 #include "StaticMeshResources.h"
 #include "Math/SHMath.h"
+#include "RayCameraComponent.h"
 #include "RayMaterials.h"
 
 namespace
@@ -527,7 +528,7 @@ void FRaySceneExtractor::CaptureOpen(UWorld* InWorld, const FMinimalViewInfo& In
 }
 
 bool FRaySceneExtractor::BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InView, int32 InFrame, const FRaySceneOptions& InOptions,
-	FString& OutJson, FString& OutError)
+	FString& OutJson, FString& OutError, const URayCameraComponent* InRayCamera)
 {
 	TMap<TPair<const UPrimitiveComponent*, int32>, FPlacement> Close;
 	TMap<TPair<const UPrimitiveComponent*, int32>, const UStaticMesh*> Meshes;
@@ -566,7 +567,11 @@ bool FRaySceneExtractor::BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InV
 	SetVector(Camera, TEXT("lookAt"), Position + ToRayDirection(Turn.GetUnitAxis(EAxis::X)));
 	SetVector(Camera, TEXT("up"), ToRayDirection(Turn.GetUnitAxis(EAxis::Z)));
 	Camera->SetNumberField(TEXT("verticalAngle"), Vertical);
-	Camera->SetStringField(TEXT("colorModel"), TEXT("srgb"));
+		// A Ray Camera on the camera: Ray's body, lens, medium and filters.
+	if (!InRayCamera || !InRayCamera->WriteRayCamera(Camera, InOptions.Width))
+	{
+		Camera->SetStringField(TEXT("colorModel"), TEXT("srgb"));
+	}
 	if (bHaveOpen && !InView.Location.Equals(OpenView.Location, 0.01))
 	{
 		SetVector(Camera, TEXT("move"), ToRayPoint(InView.Location) - Position);

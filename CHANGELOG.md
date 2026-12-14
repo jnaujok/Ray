@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.6] - 2026-12-14
+
+The Ray Camera, the last step of 0.36 (added by Jeffrey): a component on an Unreal Cine Camera has
+the Ray pass see through one of Ray's own camera bodies, real lenses and films, picked from
+RayCore's catalogs, with focus and aperture following the Cine Camera so Sequencer's focus pulls
+carry over. This finishes 2026-alpha-0.36, Ray in Unreal Engine 5's Movie Render Queue, tagged
+`2026-alpha-0.36`. No reference render changes, so there is no torture render.
+
+![Unreal's Cine Camera, and the Ray Camera with a Summicron on Kodachrome and as the BBC's Pye Mk III](docs/images/unreal/ray_camera.jpg)
+
+The test level at 720×480: Unreal's own render through its Cine Camera (35 mm, f/2.8, 36 × 24 mm),
+the Ray Camera with Leica's Summicron 35 mm at f/2.8 on Kodachrome 25 (72 seconds), and as the
+BBC's Pye Mk III (89 seconds). Look at the framing, which the real 35 mm lens matches, its falloff
+toward the corners, Kodachrome's colors, and the image orthicon's dark halos round the bright floor.
+
+### Added
+- **`URayCameraComponent`** (Ray Camera, `RayCameraComponent.h`): Body, Lens, Attachment,
+  Follow Cine Camera (focus distance and aperture from the Cine Camera's current ones, else F
+  Number and Focus Distance), Blades, Coating, Ghosts, Flare, Medium (the body's own or sRGB, a film
+  stock, a sensor or a camera tube) with Film Stock, Sensor, Tube and Exposure Stops, and Filters.
+  Each name list is filled from RayCore's catalogs. The pass finds the component on the camera the
+  shot is cut to and writes it into Ray's camera: `body`, a `lens` (prescription, attachment,
+  fNumber, focusDistance in meters, the Cine Camera's filmback width as `sensorWidth` without a
+  body, blades, coating, ghosts, flare), the medium as the color model at its own exposure
+  (shutter moved by Exposure Stops), and `filters`.
+- **RayCore's interface version 4: catalogs.** `ray_catalog_count`, `ray_catalog_name` and
+  `ray_catalog_description` for `RAY_CATALOG_BODIES`, `_LENSES`, `_ATTACHMENTS`, `_FILM_STOCKS`,
+  `_SENSORS`, `_TUBES` and `_FILTERS` (16 bodies, 38 lenses, 2 attachments, 19 stocks, 2
+  sensors, 3 tubes, 63 filters); `raycore_frames` checks every entry is named and described.
+- `tests/make_mrq_level_test.py` puts a Ray Camera on the cine camera (`RAY_TEST_LOOK`: the
+  Summicron on Kodachrome, a Helios-44-2 on Kodachrome, or the Pye Mk III; `RAY_TEST_STOPS`,
+  `RAY_TEST_FILMBACK=full` for 35 mm on 36 × 24 mm), and `test_mrq.sh` renders through it.
+
 ## [2026-alpha-0.36.5] - 2026-12-14
 
 Open Image Denoise and multi-layer EXRs, the last step of Ray as a Movie Render Queue pass in

@@ -7,6 +7,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformProcess.h"
 #include "ImagePixelData.h"
+#include "RayCameraComponent.h"
 #include "RaySceneExtractor.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -235,8 +236,16 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		Options.ExposureEV100 = ExposureEV100;
 		Options.LightSamples = LightSamples;
 		Options.SkySamples = SkySamples;
+			// The camera the shot is cut to, and a Ray Camera on it.
+		const URayCameraComponent* RayCamera = nullptr;
+		APlayerController* Controller = GetPipeline()->GetWorld()->GetFirstPlayerController();
+
+		if (Controller && Controller->PlayerCameraManager && Controller->PlayerCameraManager->GetViewTarget())
+		{
+			RayCamera = Controller->PlayerCameraManager->GetViewTarget()->FindComponentByClass<URayCameraComponent>();
+		}
 		if (!Extractor->BuildFrame(GetPipeline()->GetWorld(), CurrentView(InSampleState), InSampleState.OutputState.OutputFrameNumber,
-			Options, Json, Problems))
+			Options, Json, Problems, RayCamera))
 		{
 			UE_LOG(LogRayRenderer, Error, TEXT("Ray couldn't build frame %d's scene. %s"), InSampleState.OutputState.OutputFrameNumber, *Problems);
 			GetPipeline()->Shutdown(true);

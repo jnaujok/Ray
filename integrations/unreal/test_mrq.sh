@@ -193,3 +193,36 @@ if all(ray):
 print("MRQ level test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK
+
+# A Ray Camera on the cine camera (0.36.6): Leica's Summicron 35 mm on
+# Kodachrome 25 in place of Unreal's ideal lens, on a 36 x 24 mm filmback.
+LOOK=$HOST/Saved/RayLookTest
+rm -rf "$LOOK"
+RAY_TEST_OUTPUT=$LOOK RAY_TEST_WIDTH=240 RAY_TEST_HEIGHT=160 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
+RAY_TEST_LOOK=summicron RAY_TEST_STOPS=2 RAY_TEST_FILMBACK=full \
+    "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
+    -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_look_test.log" 2>&1
+"$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
+    -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
+    -nosplash -windowed -resx=240 -resy=160 -stdout > "$HOST/Saved/render_mrq_look_test.log" 2>&1
+python3 - "$LOOK" "$HOST/Saved/RayRenderer" <<'CHECK'
+import glob, os, sys
+from PIL import Image, ImageStat
+out = sys.argv[1]
+failures = 0
+def check(ok, what):
+    global failures
+    print(("ok: " if ok else "FAILED: ") + what)
+    failures += 0 if ok else 1
+found = sorted(glob.glob(f"{out}/Ray.*0000.png"))
+check(len(found) == 1, "the Ray pass rendered through the Ray Camera")
+if found:
+    image = Image.open(found[0]).convert("RGB")
+    def mean(box):
+        return sum(ImageStat.Stat(image.crop(box)).mean) / 3
+    middle, corner = mean((100, 60, 140, 100)), mean((0, 140, 20, 160))
+    check(middle > 30 and corner < middle * 0.6,
+          f"the real lens frames it, its corners falling off (middle {middle:.0f}, corner {corner:.0f} of 255)")
+print("MRQ Ray Camera test " + ("FAILED" if failures else "passed"))
+sys.exit(1 if failures else 0)
+CHECK

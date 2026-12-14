@@ -1,7 +1,13 @@
 #include "Globals.h"
 
 #include "RayCoreApi.h"
+#include "Camera.h"
 #include "Denoise.h"
+#include "FilmColorModel.h"
+#include "Filters.h"
+#include "Lens.h"
+#include "SensorColorModel.h"
+#include "TubeColorModel.h"
 #include "FrameRenderer.h"
 #include "Scene.h"
 
@@ -39,6 +45,74 @@ namespace
         oFrame.seconds = oOutput.dSeconds;
     }
 
+        // A catalog's entry: its name and description, or FALSE past the end.
+    template <typename T>
+    BOOL Entry( const T *pTable, int nCount, int nIndex, const char *&strName, const char *&strDescription )
+    {
+        if ( ! pTable || nIndex < 0 || nIndex >= nCount )
+            return FALSE;
+        strName = pTable[ nIndex ].strName;
+        strDescription = pTable[ nIndex ].strDescription;
+        return TRUE;
+    }
+
+    BOOL CatalogEntry( int nCatalog, int nIndex, int &nCount, const char *&strName, const char *&strDescription )
+    {
+        nCount = 0;
+        strName = strDescription = NULL;
+        switch ( nCatalog )
+        {
+            case RAY_CATALOG_BODIES:
+            {
+                const CCamera::SBody *pTable = CCamera::GetBodies( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_LENSES:
+            {
+                const CLens::SPrescription *pTable = CLens::GetPrescriptions( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_ATTACHMENTS:
+            {
+                const CLens::SAttachment *pTable = CLens::GetAttachments( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_FILM_STOCKS:
+            {
+                const CFilmColorModel::SStock *pTable = CFilmColorModel::GetStocks( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_SENSORS:
+            {
+                const CSensorColorModel::SSensor *pTable = CSensorColorModel::GetSensors( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_TUBES:
+            {
+                const CTubeColorModel::STube *pTable = CTubeColorModel::GetTubes( nCount );
+
+                return Entry( pTable, nCount, nIndex, strName, strDescription );
+            }
+            case RAY_CATALOG_FILTERS:
+            {
+                const CFilters::SShape *pTable = CFilters::GetShapes( nCount );
+
+                if ( ! pTable || nIndex < 0 || nIndex >= nCount )
+                    return FALSE;
+                strName = pTable[ nIndex ].strName;
+                strDescription = pTable[ nIndex ].strNote;
+                return TRUE;
+            }
+            default:
+                return FALSE;
+        }
+    }
+
     BOOL HasScene( RayRenderer *pRenderer )
     {
         if ( pRenderer->pScene )
@@ -64,6 +138,31 @@ RAYCORE_API const char *ray_version( void )
 RAYCORE_API int ray_has_oidn( void )
 {
     return CDenoise::HasOidn() ? 1 : 0;
+}
+
+RAYCORE_API int ray_catalog_count( int nCatalog )
+{
+    int         nCount = 0;
+    const char *strName, *strDescription;
+
+    CatalogEntry( nCatalog, 0, nCount, strName, strDescription );
+    return nCount;
+}
+
+RAYCORE_API const char *ray_catalog_name( int nCatalog, int nIndex )
+{
+    int         nCount = 0;
+    const char *strName = NULL, *strDescription = NULL;
+
+    return CatalogEntry( nCatalog, nIndex, nCount, strName, strDescription ) ? strName : NULL;
+}
+
+RAYCORE_API const char *ray_catalog_description( int nCatalog, int nIndex )
+{
+    int         nCount = 0;
+    const char *strName = NULL, *strDescription = NULL;
+
+    return CatalogEntry( nCatalog, nIndex, nCount, strName, strDescription ) ? strDescription : NULL;
 }
 
 RAYCORE_API void ray_frame_settings_init( RayFrameSettings *pSettings )

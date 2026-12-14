@@ -607,7 +607,7 @@ into an image sequence.
   (`RAY_OIDN`, the camera's denoise `method` `"oidn"`) on the beauty with the albedo and normal
   buffers, in RayCore and the plugin, and each AOV as its own MRQ pass, so MRQ writes multi-layer
   EXRs for compositing. *M.*
-- **0.36.6: Ray's cameras in Unreal.** (Added 2026-12-14 by Jeffrey.) A Ray Camera component on
+- **0.36.6: Ray's cameras in Unreal.** *Done in 2026-alpha-0.36.6.* (Added 2026-12-14 by Jeffrey.) A Ray Camera component on
   a Cine Camera actor picks one of Ray's camera bodies (the Hasselblads, the Mitchell BNC and the
   other historic bodies), real lenses (the Apollo Zeiss prescriptions, the historic lenses,
   anamorphic and other attachments) and film stocks, sensors or camera tubes, with filters and
