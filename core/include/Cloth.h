@@ -28,6 +28,20 @@
 *   are saved with it when asked (raythrower --bake); a scene that gives *
 *   them skips the simulation.                                           *
 *                                                                        *
+*   solver picks how the springs are solved. "pbd" (the default, as in   *
+*   0.29.8) pulls each spring part of the way by its stiffness, and bends *
+*   the sheet with springs to the mass beyond the next. "xpbd" (0.34.1)  *
+*   gives each thread and each bend a compliance in physical units and a *
+*   Lagrange multiplier, so the cloth is as stiff whatever its steps and *
+*   iterations: each step is cut into iterations substeps, each solving  *
+*   every constraint once. Its threads are distance constraints          *
+*   (stretchCompliance, shearCompliance, in m/N; a squeezed one is that  *
+*   divided by compress), and it bends across each edge of the mesh by   *
+*   the angle between the two triangles ("dihedral") or by Bergou's      *
+*   isometric bending ("isometric"), with bendCompliance the inverse of  *
+*   the cloth's bending rigidity (1/(N m)), neither of which resists a   *
+*   squeeze in the plane, so a hanging hem buckles into folds.           *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 
@@ -77,6 +91,12 @@ class CCloth : public CMesh
         FLT                     m_nFriction;        // 0 to 1
         BOOL                    m_bSelfCollision;
         BOOL                    m_bSmooth;
+        std::string             m_strSolver;        // "pbd" or "xpbd"
+        std::string             m_strBending;       // xpbd: "dihedral" or "isometric"
+        FLT                     m_nStretchCompliance;   // xpbd: m/N
+        FLT                     m_nShearCompliance;     // xpbd: m/N
+        FLT                     m_nBendCompliance;      // xpbd: 1/(N m)
+        FLT                     m_nRumple;              // xpbd: m off flat at the start
             // The masses' places once baked (empty until then), across x
             // then along z.
         std::vector<CVector>    m_aoBaked;
@@ -84,6 +104,9 @@ class CCloth : public CMesh
 
             // The mesh from m_aoBaked.
         BOOL                    BuildMesh( void );
+            // The triangles of the mesh, three grid indices each (each
+            // square split along alternate diagonals).
+        void                    Triangles( std::vector<int> &anFaces ) const;
 
     public:
                                 DYNAMIC_OBJECTS( CCloth );
