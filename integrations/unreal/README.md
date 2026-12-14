@@ -16,6 +16,7 @@ It is built in steps (the plan is [issue #22](https://github.com/jnaujok/Ray/iss
 | 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Done |
 | 0.36.4 | Lights, sky and materials | Done |
 | 0.36.5 | Open Image Denoise and multi-layer EXR | Done |
+| 0.36.6 | The Ray Camera: Ray's camera bodies, real lenses and films on Unreal's cameras | Done |
 
 ![Unreal's own render and Ray's of the same level, through the Movie Render Queue](../../docs/images/unreal/mrq_lit.jpg)
 
@@ -102,6 +103,37 @@ With Scene Source set to Level, on each output frame the pass reads the world MR
   shutter's close) aren't carried over; lights' IES profiles and light functions are left out. Each frame's scene is saved as `frame.ray` beside the meshes while the shot
   renders, to look at with `raythrower` or `ray-editor`.
 
+## The Ray Camera
+
+![Unreal's Cine Camera, and the Ray Camera with a Summicron on Kodachrome and as the BBC's Pye Mk III](../../docs/images/unreal/ray_camera.jpg)
+
+*The test level at 720×480: Unreal's own render through its Cine Camera (35 mm at f/2.8 on a 36 ×
+24 mm filmback), then the Ray pass with a Ray Camera on that Cine Camera, Leica's 1958 Summicron 35
+mm traced element by element at f/2.8 on Kodachrome 25 (two stops over its own exposure), which
+frames as the Cine Camera does but with the real lens's falloff and Kodachrome's colors, and the
+BBC's Pye Mk III studio camera of 1963, its image orthicon on 405 lines behind a Cooke Ortal 50
+mm, with the tube's dark halos round the bright floor.*
+
+Add a **Ray Camera** component to a Cine Camera actor (or any camera a shot cuts to), and the Ray
+pass sees through Ray's own camera instead of an ideal pinhole into linear light. Its choices are
+filled from RayCore's catalogs (`ray_catalog_*`), so they are always what the staged RayCore has:
+
+| Setting | What it does |
+|---------|--------------|
+| Body | One of Ray's camera bodies: the Apollo Hasselblads (HEC, HDC with its Réseau plate, SWC), the Mitchell BNC (and the *Barry Lyndon* one), the Leica M3, the Nikon F2, the 4×5 and 8×10 view cameras, the Giroux daguerreotype, the studio image orthicon, the Pye Mk III and the Polaroids. It brings its lens, film format and medium unless they're set below |
+| Lens, Attachment | A lens prescription traced surface by surface (the Zeiss Apollo lenses, the historic and cine lenses: Speed Panchro, Super Baltar, Helios, the Noctiluxes, the Planar f/0.7, the K35s, …), and an afocal attachment (the Kowa 2× anamorphic, the Kollmorgen 0.73×). With no body, the film is the Cine Camera's filmback width |
+| Follow Cine Camera, F Number, Focus Distance | Focus distance and aperture follow the Cine Camera's current ones (so Sequencer's focus pulls and iris moves carry over), or are set here |
+| Blades, Coating, Ghosts, Flare | The iris's blades (the shape of out-of-focus highlights stopped down), the glass's coating (none, uncoated, single, multi), the share of rays traced as ghosts, and lens flare traced from the lights through the glass |
+| Medium, Film Stock, Sensor, Tube, Exposure Stops | Record on a film stock or plate (Ektachrome, Kodachrome 25, Velvia, Tri-X, Polaroid, daguerreotype, collodion, …), a digital sensor (CCD, CMOS) or a camera tube (image orthicon, vidicon, Plumbicon), each with its own exposure (its f-stop, not the lens's, so opening the lens only changes the depth of field), moved by Exposure Stops. Default: the body's medium, or with no body plain sRGB |
+| Filters | Kodak Wratten gelatins and Schott glasses over the lens, in order |
+
+A real lens frames by its own focal length on the film, not by the Cine Camera's field of view: give
+the Cine Camera the same focal length and filmback to frame alike (as the test does with 35 mm on 36
+× 24 mm). The medium's look (grain, halation, the stock's or tube's colors) reaches MRQ's output
+with the pass's **Apply Ray Color Model** on; without it the pass writes linear light through the
+real lens. Exposure Stops moves a chosen medium's exposure; a body's own medium keeps the body's
+exposure.
+
 The beauty pass is named `Ray`, so `{render_pass}` in the file name format gives `Ray.0001.png`.
 Each frame's noise is seeded by its output frame number (`ray_renderer_set_seed`), so a shot
 renders the same every time and the noise doesn't sit still from frame to frame. Ray renders each
@@ -147,7 +179,8 @@ the sphere sliding) and renders it with Ray and Unreal's own deferred pass in th
 checks that Ray sees what Unreal does: the sky over each column of the image must end within a
 pixel or so of where Unreal's does (0.98 pixels off on average at 320×240), the picture must be as
 bright as Unreal's at the same manual exposure (within 12%; 75.4 against 77.7 of 255), the red
-plastic, blue and gold materials must come over, and frame 2 must show the motion. With Open Image Denoise on (4 rays a pixel), Ray's floor must come out as smooth as
+plastic, blue and gold materials must come over, and frame 2 must show the motion. A third run puts a Ray Camera (the Summicron 35 mm on Kodachrome 25) on the cine camera
+and checks that the real lens renders, its corners falling off. With Open Image Denoise on (4 rays a pixel), Ray's floor must come out as smooth as
 Unreal's, and MRQ's multi-layer EXRs must hold the AOVs as 32-bit float layers. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
 It isn't in CI (the runners have no Unreal Engine); run it before merging a change here.
 

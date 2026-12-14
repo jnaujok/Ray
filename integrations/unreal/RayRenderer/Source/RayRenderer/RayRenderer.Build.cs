@@ -20,6 +20,8 @@ public class RayRenderer : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"CinematicCamera",
+			"Json",
 			"MovieRenderPipelineCore",
 		});
 		PrivateDependencyModuleNames.AddRange(new string[]

@@ -43,7 +43,7 @@
 #endif
 
     /* The interface's version: a program built against another refuses to run. */
-#define RAYCORE_API_VERSION 3
+#define RAYCORE_API_VERSION 4
 
 #ifdef __cplusplus
 extern "C" {
@@ -96,6 +96,23 @@ RAYCORE_API int                 ray_api_version( void );
 RAYCORE_API const char         *ray_version( void );
     /* 1 if this build has Open Image Denoise. */
 RAYCORE_API int                 ray_has_oidn( void );
+
+    /* Ray's catalogs, by the names a scene's camera takes them by: camera
+       bodies ("body"), lens prescriptions ("lens": "prescription"),
+       afocal attachments ("attachment"), film stocks ("colorModel" film
+       "stock"), sensors, camera tubes, and filters ("filters"). */
+#define RAY_CATALOG_BODIES          0
+#define RAY_CATALOG_LENSES          1
+#define RAY_CATALOG_ATTACHMENTS     2
+#define RAY_CATALOG_FILM_STOCKS     3
+#define RAY_CATALOG_SENSORS         4
+#define RAY_CATALOG_TUBES           5
+#define RAY_CATALOG_FILTERS         6
+    /* How many entries a catalog has (0 for an unknown one). */
+RAYCORE_API int                 ray_catalog_count( int catalog );
+    /* An entry's name and a line describing it; NULL past the end. */
+RAYCORE_API const char         *ray_catalog_name( int catalog, int index );
+RAYCORE_API const char         *ray_catalog_description( int catalog, int index );
 
     /* Every setting the scene's own (size, sampler, depth, denoiser), no AOVs,
        top-down. Overrides stay on the scene for the frames after. */

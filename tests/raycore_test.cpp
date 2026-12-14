@@ -101,6 +101,23 @@ int main( int argc, char **argv )
     int nHeight = atoi( argv[ 4 ] );
 
     Check( ray_api_version() == RAYCORE_API_VERSION, "the library's interface is this header's" );
+
+        // The catalogs: every one has entries, each named and described.
+    {
+        bool bCatalogs = true;
+
+        for ( int nCatalog = RAY_CATALOG_BODIES; nCatalog <= RAY_CATALOG_FILTERS; nCatalog++ )
+        {
+            int nCount = ray_catalog_count( nCatalog );
+
+            bCatalogs = bCatalogs && nCount > 0 && ray_catalog_name( nCatalog, nCount ) == NULL;
+            for ( int nIndex = 0; nIndex < nCount; nIndex++ )
+                bCatalogs = bCatalogs && ray_catalog_name( nCatalog, nIndex ) && *ray_catalog_name( nCatalog, nIndex ) &&
+                            ray_catalog_description( nCatalog, nIndex );
+            printf( "  catalog %d: %d entries, the first %s\n", nCatalog, nCount, nCount ? ray_catalog_name( nCatalog, 0 ) : "-" );
+        }
+        Check( bCatalogs && ray_catalog_count( 99 ) == 0, "Ray's catalogs of bodies, lenses, attachments, films, sensors, tubes and filters list" );
+    }
     printf( "  Ray %s\n", ray_version() );
 
     RayRenderer *pRenderer = ray_renderer_create( 0 );

@@ -34,12 +34,16 @@ UNREAL_PASS = os.environ.get("RAY_TEST_UNREAL", "0") == "1"
 EV100 = float(os.environ.get("RAY_TEST_EV100", "2.0"))
 DENOISE = os.environ.get("RAY_TEST_DENOISE", "0") == "1"   # Open Image Denoise
 EXR = os.environ.get("RAY_TEST_EXR", "0") == "1"           # a multi-layer EXR beside the PNGs
+LOOK = os.environ.get("RAY_TEST_LOOK", "")                 # a Ray Camera on the cine camera: "summicron", "helios" or "pye"
+STOPS = float(os.environ.get("RAY_TEST_STOPS", "0"))       # its medium's exposure, in stops more than its own
 FOLDER = "/Game/RayTest"
 
 CAMERA_LOCATION = unreal.Vector(-520.0, -260.0, 230.0)
 CAMERA_ROTATION = unreal.Rotator(roll=0.0, pitch=-14.0, yaw=24.0)
 FOCAL_LENGTH = 24.0
 SENSOR = (24.0, 18.0)   # 4:3, so the image isn't letterboxed
+if os.environ.get("RAY_TEST_FILMBACK", "") == "full":
+    FOCAL_LENGTH, SENSOR = 35.0, (36.0, 24.0)    # full frame, 3:2 (render at 3:2)
 BOX_LOCATION = unreal.Vector(0.0, 0.0, 110.0)
 BOX_ROTATION = unreal.Rotator(roll=10.0, pitch=20.0, yaw=35.0)
 BOX_SCALE = unreal.Vector(1.5, 0.8, 1.2)
@@ -142,6 +146,40 @@ filmback.sensor_width = SENSOR[0]
 filmback.sensor_height = SENSOR[1]
 lens.filmback = filmback
 lens.current_focal_length = FOCAL_LENGTH
+focus = lens.focus_settings
+focus.focus_method = unreal.CameraFocusMethod.MANUAL
+focus.manual_focus_distance = 580.0      # the box, in centimeters
+lens.focus_settings = focus
+lens.current_aperture = 2.0
+
+if LOOK:
+    # A Ray Camera component on the cine camera: Ray's own lens and medium.
+    subobjects = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
+    root = subobjects.k2_gather_subobject_data_for_instance(camera)[0]
+    handle, reason = subobjects.add_new_subobject(unreal.AddNewSubobjectParams(parent_handle=root, new_class=unreal.RayCameraComponent))
+    if not reason.is_empty():
+        raise RuntimeError(f"couldn't add the Ray Camera: {reason}")
+    ray_camera = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(unreal.SubobjectDataBlueprintFunctionLibrary.get_data(handle))
+    ray_camera.set_editor_property("exposure_stops", STOPS)
+    if LOOK == "summicron":
+        # Leica's 1958 Summicron 35 mm wide open on Kodachrome 25, on the cine camera's own 36 x 24 mm
+        # filmback at 35 mm (RAY_TEST_FILMBACK=full), so both frame alike.
+        ray_camera.set_editor_property("lens", "summicron-35mm")
+        ray_camera.set_editor_property("medium", unreal.RayMedium.FILM)
+        ray_camera.set_editor_property("film_stock", "kodachrome-25")
+        ray_camera.set_editor_property("blades", 10)
+        lens.current_aperture = 2.8      # a stop down from wide open, as the Summicron vignettes at f/2
+    elif LOOK == "helios":
+        # The Soviet Helios-44-2 58 mm wide open (its swirling bokeh) on Kodachrome 25.
+        ray_camera.set_editor_property("lens", "helios-44-2-58mm")
+        ray_camera.set_editor_property("medium", unreal.RayMedium.FILM)
+        ray_camera.set_editor_property("film_stock", "kodachrome-25")
+        ray_camera.set_editor_property("blades", 8)
+    elif LOOK == "pye":
+        # The BBC's Pye Mk III studio camera of 1963: its image orthicon on 405 lines behind a Cooke Ortal.
+        ray_camera.set_editor_property("body", "pye-mk3")
+    else:
+        raise RuntimeError(f"unknown look {LOOK}")
 levels.save_current_level()
 
 sequence = assets.create_asset("LevelSeq", FOLDER, unreal.LevelSequence, unreal.LevelSequenceFactoryNew())

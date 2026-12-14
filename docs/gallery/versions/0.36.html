@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.36.6",
+    "date": "2026-12-14",
+    "summary": "The Ray Camera, finishing 0.36 (Ray in Unreal Engine 5's Movie Render Queue). A component on an Unreal Cine Camera has the Ray pass see through one of Ray's own camera bodies (the Apollo Hasselblads, the Mitchell BNC, the Leica M3, the view cameras, the Polaroids, the BBC's Pye Mk III), real lenses traced element by element (the Zeiss Apollo lenses, Speed Panchro, Super Baltar, Helios, the Noctiluxes, the K35s and more) with anamorphic attachments, coatings, ghosts and flare, and films, sensors or camera tubes with Wratten filters, each list filled from RayCore's new catalogs. Focus distance and aperture follow the Cine Camera, so Sequencer's focus pulls carry over. No reference render changes, so there is no torture render.",
+    "shots": [
+      {
+        "src": "../images/unreal/ray_camera.jpg",
+        "wide": true,
+        "title": "Ray's cameras on Unreal's",
+        "cap": "The test level at 720×480: Unreal's own render through its Cine Camera (35 mm, f/2.8), then the Ray Camera with Leica's Summicron 35 mm at f/2.8 on Kodachrome 25, framing as the Cine Camera does with the real lens's falloff, and as the BBC's Pye Mk III, its image orthicon on 405 lines with dark halos round the bright floor."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.36.5",
     "date": "2026-12-14",
     "summary": "Open Image Denoise and multi-layer EXRs, finishing Ray as a Movie Render Queue pass in Unreal Engine 5. The camera's denoise takes a method: \"oidn\" denoises with Intel's Open Image Denoise 2.5.1 (the RAY_OIDN build option downloads its release, pinned by SHA-256), a neural network that cleans a path-traced image of 4 rays a pixel, on the colors with the albedo and normal passes beside them. RayCore's interface (version 3) and the Unreal plugin's Denoiser setting choose it, and the plugin stages its CPU libraries beside RayCore. With MRQ's multi-layer EXR output, the pass's albedo, normal and depth are 32-bit float layers beside the beauty, ready for compositing. Scenes without the new method render byte for byte as before, so there is no torture render.",

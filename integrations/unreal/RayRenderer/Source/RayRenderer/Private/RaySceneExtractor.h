@@ -50,6 +50,7 @@ struct FRaySceneOptions
 };
 
 class FRayMaterials;
+class URayCameraComponent;
 
 class FRaySceneExtractor
 {
@@ -63,7 +64,7 @@ public:
 
 	/** Where everything is when it closes (the last), and the frame's scene as Ray JSON. */
 	bool BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InView, int32 InFrame, const FRaySceneOptions& InOptions,
-		FString& OutJson, FString& OutError);
+		FString& OutJson, FString& OutError, const URayCameraComponent* InRayCamera = nullptr);
 
 	/** How many meshes and instances the last frame had, its lights, and the exposure it used. */
 	int32 GetMeshCount() const { return MeshParts.Num(); }
