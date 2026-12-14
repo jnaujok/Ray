@@ -7596,6 +7596,54 @@ static double ClothDrop( const char *strFields )
     return 2.0 - nLowest;
 }
 
+    // How many of a cloth's spans (its threads and its triangles' shared
+    // diagonals) cut into a table top (a disk of radius 0.4, 4 cm thick,
+    // its top at y = 0) it was dropped over.
+static int ClothSpansInTable( const char *strFields )
+{
+    CScene oTable;
+
+    if ( oTable.FromJson( Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 } ]",
+                                   ( std::string( "{ \"type\": \"cylinder\", \"base\": [0, -0.04, 0], \"top\": [0, 0, 0], \"radius\": 0.4, "
+                                                  "\"capped\": true }, { \"type\": \"cloth\", \"size\": [1.2, 1.2], \"grid\": [24, 24], "
+                                                  "\"position\": [0, 0.08, 0], \"rotation\": [0, 20, 0], \"time\": 1.5, \"solver\": \"xpbd\"" ) +
+                                     strFields + " } ]" ).c_str() ) ) != 0 || FirstCloth( oTable ) == NULL || ! FirstCloth( oTable )->IsBaked() )
+        return -1;
+
+    const std::vector<CVector> &aoAt = FirstCloth( oTable )->GetBaked();
+    int                         nIn = 0;
+    auto Inside = [ & ]( int nA, int nB )
+    {
+        CVector a( aoAt[ (size_t)nA ] ), b( aoAt[ (size_t)nB ] );
+
+        for ( int k = 1; k < 32; k++ )
+        {
+            double u = k / 32.0;
+            double x = (double)a.GetX() + u * ( (double)b.GetX() - (double)a.GetX() );
+            double y = (double)a.GetY() + u * ( (double)b.GetY() - (double)a.GetY() );
+            double z = (double)a.GetZ() + u * ( (double)b.GetZ() - (double)a.GetZ() );
+
+            if ( y < 0.0 && y > -0.04 && x * x + z * z < 0.4 * 0.4 )
+                return 1;
+        }
+        return 0;
+    };
+
+    for ( int j = 0; j < 24; j++ )
+        for ( int i = 0; i < 24; i++ )
+        {
+            int a = j * 24 + i;
+
+            if ( i + 1 < 24 )
+                nIn += Inside( a, a + 1 );
+            if ( j + 1 < 24 )
+                nIn += Inside( a, a + 24 );
+            if ( i + 1 < 24 && j + 1 < 24 )
+                nIn += ( ( i + j ) & 1 ) ? Inside( a + 1, a + 24 ) : Inside( a, a + 25 );
+        }
+    return nIn;
+}
+
 static void ClothChecks( void )
 {
     ClothSolverChecks( "" );
@@ -7611,18 +7659,28 @@ static void ClothChecks( void )
     Check( nFour > 0.9 && nFour < 1.2 && ABS( nFour - nSixteen ) < 0.01, "an XPBD cloth stretches as far whatever its iterations" );
     Check( nLoose > nSixteen + 0.01, "an XPBD cloth with more compliance stretches further" );
 
+        // Dropped over a table's sharp rim, the cloth's spans between its
+        // masses cut across the rim unless they are lifted clear of it.
+    int nCutting = ClothSpansInTable( ", \"edgeContacts\": false" );
+    int nLifted = ClothSpansInTable( "" );
+
+    Check( nCutting > 0, "a cloth's spans cut across a sharp rim without edge contacts" );
+    Check( nLifted == 0, "an XPBD cloth's spans stay clear of a sharp rim" );
+
         // Its fields are read, saved and checked.
     CScene oFields;
 
     Check( oFields.FromJson( ClothScene( "\"size\": [1, 1], \"grid\": [4, 4], \"time\": 0.1, \"solver\": \"xpbd\", \"bending\": \"isometric\", "
-                                         "\"stretchCompliance\": 0.002, \"shearCompliance\": 50, \"bendCompliance\": 2000, \"rumple\": 0.003" ) ) == 0,
+                                         "\"stretchCompliance\": 0.002, \"shearCompliance\": 50, \"bendCompliance\": 2000, \"rumple\": 0.003, "
+                                         "\"edgeContacts\": false" ) ) == 0,
            "an XPBD cloth loads" );
     {
         std::string strSaved = oFields.ToJson();
 
         Check( strSaved.find( "\"solver\": \"xpbd\"" ) != std::string::npos && strSaved.find( "\"bending\": \"isometric\"" ) != std::string::npos &&
                strSaved.find( "\"stretchCompliance\": 0.002" ) != std::string::npos && strSaved.find( "\"shearCompliance\": 50" ) != std::string::npos &&
-               strSaved.find( "\"bendCompliance\": 2000" ) != std::string::npos && strSaved.find( "\"rumple\": 0.003" ) != std::string::npos,
+               strSaved.find( "\"bendCompliance\": 2000" ) != std::string::npos && strSaved.find( "\"rumple\": 0.003" ) != std::string::npos &&
+               strSaved.find( "\"edgeContacts\": false" ) != std::string::npos,
                "an XPBD cloth saves its fields" );
     }
     ExpectError( ClothScene( "\"size\": [1, 1], \"solver\": \"fem\"" ), BAD_FILE, "solver must be" );

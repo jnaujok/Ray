@@ -30,6 +30,7 @@
 #include "Scene.h"
 #include "SceneJson.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <unordered_map>
@@ -186,6 +187,7 @@ CCloth::CCloth( void ) :
     m_nShearCompliance( 1.0e3 ),
     m_nBendCompliance( 1.0e4 ),
     m_nRumple( 0.001 ),
+    m_bEdgeContacts( TRUE ),
     m_bBakedGiven( FALSE )
 {
     m_anSize[ 0 ] = m_anSize[ 1 ] = 1.0;
@@ -650,6 +652,140 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
         }
     };
 
+        // xpbd: a span of cloth between two masses (a thread, or the
+        // diagonal a square's triangles share) that cuts through one of the
+        // scene's objects, as one whose ends rest on either side of a sharp
+        // edge does. Where it goes in and comes out, the object's faces are
+        // taken as flat; the span is lifted along the line halfway between
+        // their normals until no point of it is nearer either face than
+        // thickness, and its masses' last places move with it, so the lift
+        // adds no speed.
+    auto SceneNormal = [ & ]( CRay &oRay, const CVector &oHit, CObjects *pHit, const SV3 &oDirection ) -> SV3
+    {
+        SV3                         oNormal = oDirection * -1.0;
+        BOOL                        bFlip = FALSE;
+        CVector                     oSurface;
+        CVector                     oPoint( oHit );
+        CShadingRay                 oShading( oRay );
+        int                         nFace = -1;
+        CObjects                   *pPart = pHit->HitPart( oRay, bFlip, nFace );
+        std::unique_ptr<CObjects>   pFace( ( nFace >= 0 ) ? pPart->MakePart( nFace ) : std::unique_ptr<CObjects>() );
+
+        if ( pFace )
+            pPart = pFace.get();
+        if ( pPart->SurfaceNormal( oPoint, oSurface ) )
+        {
+            SV3    oGiven = FromVector( oSurface );
+            double nGiven = Length( oGiven );
+
+            if ( nGiven > 0.0 )
+                oNormal = oGiven * ( ( Dot( oGiven, oDirection ) > 0.0 ) ? -1.0 / nGiven : 1.0 / nGiven );
+        }
+        return oNormal;
+    };
+        // The first surface from a toward b, nearer than b: its point and
+        // its normal facing a.
+    auto CrossesAt = [ & ]( const SV3 &a, const SV3 &b, SV3 &oAt, SV3 &oNormal ) -> BOOL
+    {
+        SV3    oSpan = b - a;
+        double nSpan = Length( oSpan );
+
+        if ( ! ( nSpan > 0.0 ) )
+            return FALSE;
+
+        CRay    oRay;
+        CVector oHit;
+        CVector oAlong = ToVector( oSpan );
+        CVector oFrom = ToVector( a );
+
+        oRay.CreateRay( oAlong, oFrom, 1.0, 0, 0 );
+
+        CObjects *pHit = pScene->ClosestHit( oRay, oHit, this );
+
+        if ( pHit == NULL )
+            return FALSE;
+        oAt = FromVector( oHit );
+        if ( ! ( Length( oAt - a ) < nSpan ) )
+            return FALSE;
+        oNormal = SceneNormal( oRay, oHit, pHit, oSpan * ( 1.0 / nSpan ) );
+        return TRUE;
+    };
+    auto LiftSpan = [ & ]( int nA, int nB )
+    {
+        if ( abPinned[ (size_t)nA ] && abPinned[ (size_t)nB ] )
+            return;
+
+        const SV3 a = aoAt[ (size_t)nA ];
+        const SV3 b = aoAt[ (size_t)nB ];
+        SV3       oIn, oInNormal, oOut, oOutNormal;
+
+        if ( ! CrossesAt( a, b, oIn, oInNormal ) || ! CrossesAt( b, a, oOut, oOutNormal ) )
+            return;
+
+        SV3    oUp = oInNormal + oOutNormal;
+        double nUp = Length( oUp );
+
+        if ( ! ( nUp > 1e-6 ) )
+            return;
+        oUp = oUp * ( 1.0 / nUp );
+
+        double nRise = (std::min)( Dot( oUp, oInNormal ), Dot( oUp, oOutNormal ) );
+
+        if ( ! ( nRise > 0.1 ) )
+            return;
+
+            // How far the span's points are off each face: d1 and d2, each
+            // a straight line along the span; its point nearest the edge is
+            // where the larger of the two is least.
+        double nIn0 = Dot( a - oIn, oInNormal ), nIn1 = Dot( b - oIn, oInNormal );
+        double nOut0 = Dot( a - oOut, oOutNormal ), nOut1 = Dot( b - oOut, oOutNormal );
+        double nLeast = (std::min)( (std::max)( nIn0, nOut0 ), (std::max)( nIn1, nOut1 ) );
+        double nSlope = ( nIn1 - nIn0 ) - ( nOut1 - nOut0 );
+
+        if ( nSlope != 0.0 )
+        {
+            double u = ( nOut0 - nIn0 ) / nSlope;
+
+            if ( u > 0.0 && u < 1.0 )
+                nLeast = (std::min)( nLeast, nIn0 + u * ( nIn1 - nIn0 ) );
+        }
+        if ( ! ( nLeast < m_nThickness ) )
+            return;
+
+        double nLift = (std::min)( ( m_nThickness - nLeast ) / nRise, Length( b - a ) );
+        SV3    oLift = oUp * nLift;
+
+        for ( int n : { nA, nB } )
+        {
+            if ( abPinned[ (size_t)n ] )
+                continue;
+            aoAt[ (size_t)n ] += oLift;
+            aoLast[ (size_t)n ] += oLift;
+        }
+    };
+    auto LiftSpans = [ & ]( void )
+    {
+        for ( int j = 0; j < nZ; j++ )
+        {
+            for ( int i = 0; i < nX; i++ )
+            {
+                int a = j * nX + i;
+
+                if ( i + 1 < nX )
+                    LiftSpan( a, a + 1 );
+                if ( j + 1 < nZ )
+                    LiftSpan( a, a + nX );
+                if ( i + 1 < nX && j + 1 < nZ )
+                {
+                    if ( ( i + j ) & 1 )
+                        LiftSpan( a + 1, a + nX );
+                    else
+                        LiftSpan( a, a + nX + 1 );
+                }
+            }
+        }
+    };
+
     for ( int nTick = 0; nTick < nSteps; nTick++ )
     {
         const double nNow = nTick * nStep;
@@ -919,6 +1055,15 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
                 aoAt[ (size_t)n ] = FromVector( oHit ) + oNormal * m_nThickness;
                 aoLast[ (size_t)n ] = aoAt[ (size_t)n ] - oAlongSurface * nDt;
             }
+
+                // xpbd: the cloth between the masses. Only the masses are
+                // kept off the scene's objects, so a thread or a triangle's
+                // diagonal whose ends rest on either side of a sharp edge
+                // (a table's rim) cuts across it, and the edge shows through
+                // the cloth. Each such span is lifted clear, thickness off
+                // both faces it crosses, without speeding it up.
+            if ( bXpbd && m_bEdgeContacts )
+                LiftSpans();
         }
     }
 
@@ -997,6 +1142,8 @@ void CCloth::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutBool( oNode, "selfCollision", m_bSelfCollision );
     if ( ! m_bSmooth )
         RayJson::PutBool( oNode, "smooth", m_bSmooth );
+    if ( ! m_bEdgeContacts )
+        RayJson::PutBool( oNode, "edgeContacts", m_bEdgeContacts );
     if ( m_strSolver != "pbd" )
         oNode.put( "solver", m_strSolver.c_str() );
     if ( m_strBending != "dihedral" )
@@ -1025,7 +1172,7 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "size", "grid", "position", "rotation", "pins", "pinEdge", "density", "stretch", "shear", "bend",
                                               "strainLimit", "compress", "gravity", "wind", "gust", "gustScale", "drag", "damping", "time", "step",
-                                              "iterations", "thickness", "friction", "selfCollision", "smooth", "solver", "bending",
+                                              "iterations", "thickness", "friction", "selfCollision", "smooth", "edgeContacts", "solver", "bending",
                                               "stretchCompliance", "shearCompliance", "bendCompliance", "rumple", "color", "materials", "bump",
                                               "baked", NULL };
     double anSize[ 2 ] = { m_anSize[ 0 ], m_anSize[ 1 ] };
@@ -1056,6 +1203,7 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "friction", m_nFriction, FALSE ) ||
          ! RayJson::GetBool( oNode, "selfCollision", m_bSelfCollision, FALSE ) ||
          ! RayJson::GetBool( oNode, "smooth", m_bSmooth, FALSE ) ||
+         ! RayJson::GetBool( oNode, "edgeContacts", m_bEdgeContacts, FALSE ) ||
          ! RayJson::GetString( oNode, "solver", m_strSolver, FALSE ) ||
          ! RayJson::GetString( oNode, "bending", m_strBending, FALSE ) ||
          ! RayJson::GetNumber( oNode, "stretchCompliance", m_nStretchCompliance, FALSE ) ||

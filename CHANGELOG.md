@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.34.2] - 2026-12-14
+
+A fix for 0.34.1's cloth: the gallery's gingham tablecloth was too thin at the cafe table's sharp
+rim, and the dark wood showed through in slits and specks along the front edge. The XPBD solver
+kept only the cloth's masses thickness off the table, so the flat triangles between a mass on the
+top and one on the side cut straight across the corner. It now keeps the spans between the masses
+clear too. The cloth test and the torture test's napkin carry their baked shapes, so no reference
+render changes and there is no torture render.
+
+![The tablecloth's front rim, before and after](docs/images/changelog/tablecloth_rim_0_34_2.png)
+
+Look at the front edge of the table top: 0.34.1's cloth (left) shows a brown slit of the rim and
+dark specks where the table's corner pokes through; 0.34.2's (right) wraps the rim. With the table
+top painted bright green, 312 green pixels showed through 0.34.1's cloth at 1600×1200 and none
+through 0.34.2's. The gallery's tablecloth is rendered again (1920×1440 shrunk to 1600×1200, 25
+rays a pixel, 2,021 CPU seconds in all, about 83 of them working out the cloth); the cloth falls a
+little differently, since it is chaotic.
+
+### Fixed
+- **A sharp edge showed through XPBD cloth** (`core/src/Cloth.cpp`). After each step's contacts,
+  every span between two masses (each thread, and the diagonal a square's two triangles share) is
+  traced from one end to the other; one that goes into an object is traced back for where it comes
+  out, the faces there are taken as flat, and the span is lifted along the line halfway between
+  their normals until no point of it is nearer either face than the cloth's `thickness`. Its
+  masses' last places move with it, so the lift adds no speed. It costs about 7% more time to work
+  out the gallery's tablecloth.
+
+### Added
+- **`edgeContacts`** (cloth, default `true`; XPBD only): `false` keeps only the masses off the
+  scene's objects, as 0.34.1 did. The 0.29.8 spring solver is unchanged and still bakes byte for
+  byte as before. `format_test` drops a 24-mass cloth over a sharp-edged disk: 90 of its spans cut
+  into the disk without edge contacts, none with them.
+
 ## [2026-alpha-0.36.6] - 2026-12-14
 
 The Ray Camera, the last step of 0.36 (added by Jeffrey): a component on an Unreal Cine Camera has
