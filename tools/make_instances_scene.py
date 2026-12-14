@@ -88,7 +88,8 @@ def scene():
         {"type": "ambient", "influence": 1.0, "color": [0.06, 0.04, 0.02]},
         {"type": "diffuse", "influence": 0.9, "color": [1.0, 1.0, 1.0],
          "texture": {"type": "layers", "colors": [[0.72, 0.5, 0.3], [0.86, 0.66, 0.42]], "scale": 0.07,
-                     "origin": [0.0, 0.0, 0.0], "turbulence": 0.3, "octaves": 3, "seed": 2, "axis": [0.0, 1.0, 0.0]}},
+                     "origin": [0.0, 0.0, 0.0], "turbulence": 0.3, "octaves": 3, "seed": 2, "axis": [0.0, 1.0, 0.0],
+                     "space": "model"}},
     ]
     gold = [{"type": "metal", "metal": "gold"}]
 

@@ -25,6 +25,7 @@
 #include "TubeColorModel.h"
 #include "SensorColorModel.h"
 #include "RegolithMaterial.h"
+#include "PrintedMaterial.h"
 #include "CombineTexture.h"
 #include "CavityTexture.h"
 #include "SrgbColorModel.h"
@@ -5076,11 +5077,79 @@ static void ModelChecks( void )
         oAt.nU = oAt.nV = 0.0;
         oAt.bHasUV = FALSE;
         oAt.bHasColor = FALSE;
-        oAt.oPoint.Set( 3.0, -2.0, 0.05 );
+        oAt.oPoint.Set( 3.0, 0.1, -2.0 );
         oMiddle = oLayers.ColorAt( oAt );
-        oAt.oPoint.Set( 3.0, -2.0, 0.2 );
+        oAt.oPoint.Set( 3.0, 0.4, -2.0 );
         oSeam = oLayers.ColorAt( oAt );
-        Check( Near( oMiddle.GetR(), 1.0 ) && Near( oSeam.GetR(), 0.7 ), "the default layers are 0.1 apart along z, light gray darkening to the seams" );
+        Check( Near( oMiddle.GetR(), 1.0 ) && Near( oSeam.GetR(), 0.7 ), "the default layers are 0.2 apart along y, light gray darkening to the seams" );
+
+            // In the scene's space (the default) the layers are found from
+            // the hit point, not the object's texture space; "model" keeps
+            // texture space. "layerHeight" is "scale" by a clearer name.
+        {
+            std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( "{ \"type\": \"layers\", \"layerHeight\": 0.5 }" ) );
+            CLayersTexture  oScene;
+            CSphere         oBall;
+            STexturePoint   oHit;
+
+            Check( pNode && oScene.FromJson( *pNode ), "layers read a layerHeight" );
+            oHit.nU = oHit.nV = 0.0;
+            oHit.bHasUV = oHit.bHasColor = FALSE;
+            oHit.pSurface = &oBall;
+            oHit.oHit.Set( 0.0, 0.25, 0.0 );       // the middle of a 0.5 layer
+            oHit.oPoint.Set( 0.0, 0.0, 0.0 );      // a seam, in texture space
+            Check( Near( oScene.ColorAt( oHit ).GetR(), 1.0 ), "scene-space layers follow the hit point" );
+
+            pNode.reset( RayJson::Parse( "{ \"type\": \"layers\", \"layerHeight\": 0.5, \"space\": \"model\" }" ) );
+            CLayersTexture  oModel;
+
+            Check( pNode && oModel.FromJson( *pNode ) && Near( oModel.ColorAt( oHit ).GetR(), 0.7 ), "model-space layers follow texture space" );
+
+            IASLib::CObjectNode oSaved;
+            CLayersTexture      oBack;
+
+            oModel.ToJson( oSaved );
+            Check( oBack.FromJson( oSaved ) && Near( oBack.ColorAt( oHit ).GetR(), 0.7 ), "a layers texture's space reads back as saved" );
+            ExpectError( Minimal( "\"radius\": 1", "\"radius\": 1, \"materials\": [ { \"type\": \"diffuse\", \"texture\": { \"type\": \"layers\", \"space\": \"world\" } } ]" ),
+                         BAD_FILE, "space must be \"scene\" or \"model\"" );
+            ExpectError( Minimal( "\"radius\": 1", "\"radius\": 1, \"materials\": [ { \"type\": \"diffuse\", \"texture\": { \"type\": \"layers\", \"scale\": 1, \"layerHeight\": 1 } } ]" ),
+                         BAD_FILE, "a \"layerHeight\" or a \"scale\", not both" );
+        }
+
+            // The printed material: layers of plastic on any object, their
+            // rounded beads tilting the normal.
+        {
+            Check( Near( CPrintedMaterial::BeadSlope( 0.5 ), 0.0 ) && Near( CPrintedMaterial::BeadSlope( 0.0 ), 4.0 ) &&
+                   Near( CPrintedMaterial::BeadSlope( 1.0 ), -4.0 ), "a bead is flat in its middle and steepest at its seams" );
+
+            std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( "{ \"type\": \"printed\", \"color\": [0.5, 0.5, 0.5] }" ) );
+            CPrintedMaterial    oPrinted;
+            CSphere             oBall;
+            CVector             oSide( 1.0, 0.0, 0.0 );
+            CVector             oMiddle( 1.0, 0.1, 0.0 );
+            CVector             oNearSeam( 1.0, 0.01, 0.0 );
+            CVector             oUp( 0.0, 1.0, 0.0 );
+
+            Check( pNode && oPrinted.FromJson( *pNode ), "a printed material reads" );
+
+            CVector oFlat( oPrinted.Tilted( oMiddle, oSide, &oBall ) );
+            CVector oTilt( oPrinted.Tilted( oNearSeam, oSide, &oBall ) );
+            CVector oTop( oPrinted.Tilted( oNearSeam, oUp, &oBall ) );
+
+            Check( Near( oFlat.GetX(), 1.0 ) && Near( oFlat.GetY(), 0.0 ), "a wall is untilted in the middle of a layer" );
+            Check( oTilt.GetY() < -0.1 && Near( oTilt.Magnitude(), 1.0 ), "near a seam the bead tilts a wall's normal along the layers' axis" );
+            Check( Near( oTop.GetY(), 1.0 ), "a face square to the axis lies in one layer and isn't tilted" );
+
+            IASLib::CObjectNode oSaved;
+            CPrintedMaterial    oBack;
+
+            oPrinted.ToJson( oSaved );
+            Check( oBack.FromJson( oSaved ) && Near( oBack.Tilted( oNearSeam, oSide, &oBall ).GetY(), oTilt.GetY() ),
+                   "a printed material reads back as saved" );
+            ExpectError( WithMaterials( "[ { \"type\": \"printed\", \"layerHeight\": 0 } ]" ), BAD_FILE, "layerHeight must be positive" );
+            ExpectError( WithMaterials( "[ { \"type\": \"printed\", \"space\": \"world\" } ]" ), BAD_FILE, "space must be \"scene\" or \"model\"" );
+            ExpectError( WithMaterials( "[ { \"type\": \"printed\", \"axis\": [0, 0, 0] } ]" ), BAD_FILE, "axis can't be [0, 0, 0]" );
+        }
 
         std::unique_ptr<CTexture> pRead( CTexture::Create( "layers" ) );
         IASLib::CObjectNode       oNode;
