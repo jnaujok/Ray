@@ -376,8 +376,9 @@ flat-shaded height field. `--gallery DIR` also writes into `DIR` the release's s
 made with the 0.29 cameras, lenses, filters and emulsions in the manner of a famous picture
 (`deep_focus`, `candlelight`, `moonrise`, `boulevard`, `tintype`, `helios`, `night_street`,
 `studio`, `studio_d` (a junkyard on the BBC's Studio D floor in 1963, through the Pye Mk III on
-405 lines), `control_room` (Brachacki's 1963 control room, laid out from Tony Farrell's measurements of the
-set, written only with `--console DIR`: its console is Vargr's model, below), and the lake on Kodachrome without and with the polarizer, `colorado` and
+405 lines), `control_room_vargr` (0.29.7's control room, laid out from Tony Farrell's measurements of the
+set, written only with `--console DIR`: its console is Vargr's model, below; since 0.35 the
+control room is `make_control_room.py`'s), and the lake on Kodachrome without and with the polarizer, `colorado` and
 `colorado_polarizer`), and the polarizer comparison (`polarizer_none`, `polarizer_0`,
 `polarizer_90`); `--size W` sets their width (default 960). Figures are plain mannequins, and
 mountains are height fields of ridged noise split into forest, rock and snow by height. It needs
@@ -387,11 +388,35 @@ only Python 3:
 tools/make_historic_showcases.py
 ```
 
+## `make_control_room.py`
+
+Writes the 1963 control room showcases (2026-alpha-0.35) into `OUT_DIR`, built from Tony
+Farrell's research on the TARDIS Builders forum (his blueprints of the BBC's set, with the
+principal control dimensions from Chris Petts), with no outside model: the console at his
+dimensions (84 in across its corners, 42 in high, the plinth, skirt, rim, six sloping panels, the
+dividing fins, the collar and the Perspex column with the column's workings inside), every control
+on the six panels where his panel drawings put it and at their sizes (ping-pong lamps under chrome
+hoods, red Wipac lamps in ring surrounds, the main levers with scalloped knobs, rows of secondary
+levers, chrome levers, slide switches, the fast return switch, the red box, the meters with their
+scales, the radiation meter, ventilation grilles, toggles and pointer knobs, black styrene strips
+and domed screws) in the BBC's TX23 pale moss green, and the room from his floor plan (the fault
+locator's bays with their downlighters and the scanner, the two columns, both hexagonal floor
+plates, the canopy, the photo blow-up wall, the 3D roundel walls, the partitions and the doors).
+`control_room` is the set on 405 lines through the Pye Mk III, `control_room_color` the same set
+in color on Ektachrome, and `console_panels` the console close up over panels 4, 5 and 6;
+`--size W` sets their width (default 960), `--quick` one ray a pixel for checking a layout. The
+expanded metal and perforated grilles are two small pictures it draws beside the scenes. It needs
+only Python 3:
+
+```sh
+tools/make_control_room.py OUT_DIR
+```
+
 ## `assemble_vargr_console.py`
 
 Sets together the 1963 parts of Vargr's "Sixties Tardis Console"
 (https://www.thingiverse.com/thing:3025272, CC BY-NC) as OBJ files in Ray's frame, at full size
-(the model is made for 5.5-inch figures, 1:12.74), for the control room showcase. The model is
+(the model is made for 5.5-inch figures, 1:12.74), for 0.29.7's control room showcase. The model is
 not part of Ray and not in the repository: download its STL files yourself, and keep what you
 render with it non-commercial and credited to Vargr. It needs only Python 3:
 
