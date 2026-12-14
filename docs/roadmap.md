@@ -515,6 +515,11 @@ mesh face test, every image unchanged.*
 
 ## 2026-alpha-0.35: the 1963 console's panels and the control room
 
+*Done in 2026-alpha-0.35 (see `CHANGELOG.md`): `tools/make_control_room.py` builds the console at
+Farrell's dimensions with every control of its six panels where his drawings put them, in color,
+and the room from his floor plan, with no outside model; the control room on 405 lines, in color
+and the console close up are in the gallery. The reference pictures stay out of the repository.*
+
 1. **The 1963 console's panels and the control room revamp** (moved from 0.29.9 on 2026-12-08,
    while the forum's pictures can't be fetched). Proper colors and textures for the six control panels of
    the control room showcase's console, from Tony Farrell's research on the

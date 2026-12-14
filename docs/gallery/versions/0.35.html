@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.35 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.35">every version</a></span>
+    <h1>Version 0.35</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.35",
+    "date": "2026-12-13",
+    "summary": "The 1963 console's panels and the control room, rebuilt from Tony Farrell's research on the TARDIS Builders forum (his blueprints of the BBC's set, the principal control dimensions courtesy of Chris Petts). A new script, tools/make_control_room.py, builds the console at his dimensions with every control of its six panels where his drawings put it, at their sizes and in color, with ping-pong lamps under chrome hoods, red Wipac lamps in ring surrounds, the main levers with scalloped bakelite knobs, rows of secondary levers, chrome levers, the fast return switch, the red box, the meters with their scales, the radiation meter, grilles, toggles and knobs on brushed plates, all on TX23 pale moss green; and the room from his floor plan, with the fault locator's bays with their downlighters and the scanner, the two columns, the floor plates, the canopy, the photo blow-up wall and the 3D roundel walls. Vargr's model is no longer needed. No engine code changed, and every reference render and the torture test are unchanged.",
+    "shots": [
+      {
+        "src": "../images/control_room/console_panels.jpg",
+        "wide": true,
+        "title": "The console, close up",
+        "cap": "Panels 4, 5 and 6 in color on Ektachrome. Panel 5's radiation meter and its lettered temperature and pressure meters, the red Wipac cone, panel 6's main lever and lamps, panel 4's meters and copper rings, the Perspex column behind. 1920×1280, 36 rays a pixel, 5,015 CPU seconds."
+      },
+      {
+        "src": "../images/control_room/control_room_color.jpg",
+        "wide": true,
+        "title": "The control room in color",
+        "cap": "Farrell's floor plan. The console on its metal floor plate, the fault locator's bays behind it with their round downlighters and the raised scanner, the two columns, the photo blow-up wall and the canopy over the pale floor plate. 1920×1440, 25 rays a pixel, 1,473 CPU seconds."
+      },
+      {
+        "src": "../images/control_room/control_room.jpg",
+        "title": "As viewers saw it",
+        "cap": "The same room on 405 lines through the BBC's Pye Mk III and its image orthicon. 960×720, 25 rays a pixel, 1,279 CPU seconds."
+      },
+      {
+        "src": "../images/changelog/control_room_0_35.png",
+        "wide": true,
+        "title": "0.29.7 and 0.35",
+        "cap": "The control room of 0.29.7, around Vargr's colorless model (left), and 0.35's, built from Farrell's blueprints (right)."
+      }
+    ]
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -871,7 +871,7 @@ SHOWCASES = {
     "night_street": (night_street, 2.39, 8),
     "studio": (studio, 4.0 / 3.0, 5),
     "studio_d": (studio_d, 4.0 / 3.0, 5),
-    "control_room": (control_room, 4.0 / 3.0, 5),
+    "control_room_vargr": (control_room, 4.0 / 3.0, 5),
 }
 
 
@@ -896,7 +896,7 @@ def main():
     out = [(scenes, "polarizer_test", lake("polarizer_test", (240, 160), 3, 90.0, smooth=False, detail=0.3))]
     if gallery:
         for name, (make, aspect, grid) in SHOWCASES.items():
-            if name == "control_room" and CONSOLE is None:
+            if name == "control_room_vargr" and CONSOLE is None:
                 continue
             out.append((gallery, name, make(name, (width, int(round(width / aspect))), grid)))
         size = (width, int(round(width * 4.0 / 5.0)))

@@ -10,6 +10,63 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.35] - 2026-12-13
+
+The 1963 console's panels and the control room, rebuilt. The control room showcase of 0.29.7 was
+laid out from Tony Farrell's measurements of the set around Vargr's model of the console, which
+has no colors and is not part of Ray. With the reference pictures from the TARDIS Builders forum
+now in hand (Farrell's "50th anniversary blueprints", drawn from the BBC's set plan for "An
+Unearthly Child", the principal control dimensions courtesy of Chris Petts), the console, all six
+of its panels and the room are built by a new script, `tools/make_control_room.py`, with nothing
+outside Ray. No engine code changes: every reference render and the torture test are unchanged.
+
+![Before and after: the 0.29.7 control room and 0.35's, both on 405 lines](docs/images/changelog/control_room_0_35.png)
+
+Look at the console (its fins, collar and column, and the panels' controls now standing out at
+their real sizes), the fault locator's bays behind it with their round downlighters and the raised
+scanner, and the columns, floor plates and canopy of Farrell's floor plan.
+
+Render times with a Release build on pico-dev's 16 threads: `control_room` 960×720 at 25 rays a
+pixel, 1,279 CPU seconds; `control_room_color` 1920×1440 at 25, 1,473; `console_panels` 1920×1280
+at 36, 5,015.
+
+![The control room in color](docs/images/control_room/control_room_color.jpg)
+
+![The console close up](docs/images/control_room/console_panels.jpg)
+
+### Added
+- **`tools/make_control_room.py`** writes `control_room` (the room on 405 lines through the Pye
+  Mk III and its image orthicon, as viewers saw it), `control_room_color` (the same set in color,
+  on Ektachrome) and `console_panels` (the console close up over panels 4, 5 and 6, in color):
+  - the console at Farrell's dimensions: 84 in across its corners and 42 in high, the hexagonal
+    plinth 34 in across its flats with its corner fins and the recess in its face, the flared
+    skirt, the 3 in rim, six panels rising 9 in to the bevelled collar, the dividing fins between
+    them, and the Perspex column, 22 in across and 16 in tall, with the column's workings inside
+    (the pole, its frames and mirrored triangles, the ribbed balls and the lamp under them);
+  - every control on the six panels where Farrell's panel drawings put it and at their sizes, in
+    the BBC's TX23 pale moss green: the 1.5 in ping-pong lamps lit under their chrome hoods, the
+    red Wipac lamps (the domed one on panel 6, the ribbed cone on panel 5) and the arrowhead,
+    triangle and fan inserts in their 4.75 in ring surrounds, the main levers (a slotted housing,
+    the slice of a 10 in circle, on its plate, with a 2.375 in scalloped bakelite knob, red topped
+    on panel 6), the secondary levers in their rows with red and yellow balls, the chrome levers,
+    the slide switches on their finger plates, the fast return switch, the red box, the meters
+    with their scales (panel 5's external temperature and pressure scales lettered), panel 5's
+    radiation meter, the copper rings, the expanded metal and perforated grilles, toggles and
+    pointer knobs on brushed plates, black styrene strips and domed black screws;
+  - the room from Farrell's floor plan of the set: the fault locator's bays across the back,
+    10 ft tall, with lamps on their back panels, Perspex screens in their frames and round louvred
+    downlighters, the scanner raised in the middle bay, the two columns, the metal hexagonal floor
+    plate under the console and the pale one under the canopy, the canopy hung over it with its
+    round light, the photo blow-up wall down the left, the 3D roundel walls (25 in roundels lit from
+    behind) at the left front and the right, the partitions and the doors to the living quarters,
+    and the main doors' wall.
+
+### Changed
+- `tools/make_historic_showcases.py` names 0.29.7's control room (still written only with
+  `--console`, around Vargr's model) `control_room_vargr`; the control room is now
+  `make_control_room.py`'s.
+- The gallery has a page for version 0.35, and the brag gallery the console close up.
+
 ## [2026-alpha-0.33.5] - 2026-12-13
 
 Alpha cut-outs, so leaves are leaves. Plants in game and archive scenes are flat cards with a
