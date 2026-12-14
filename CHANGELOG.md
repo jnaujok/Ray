@@ -10,6 +10,52 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.4] - 2026-12-14
+
+Lights, sky and materials: the Ray pass in Unreal's Movie Render Queue now brings over the level's
+directional, point, spot and rect lights in photometric units, its sky light's captured sky, and the
+meshes' materials, baked by Unreal's own material baker into Ray's metallic-roughness `pbr` with
+texture maps, emissive glow and normal maps, all at the level's exposure. Rendered beside Unreal's
+deferred pass at the same manual exposure, Ray's picture of the test level is as bright (75.4
+against 77.7 of 255 on average), with the same red plastic, gold and blue. No reference render
+changes, so there is no torture render.
+
+![Unreal's own render and Ray's of the same lit, materialed level](docs/images/unreal/mrq_lit.jpg)
+
+The test level at 640×480: Unreal's deferred pass (left) and Ray's (right, 64 rays a pixel, 33
+seconds a frame on 16 threads), the sun, a warm point light, a spot on the cone and the sky light at
+EV100 2. Look at the materials and the light: the red plastic box, the blue cone, the gold ball with
+the box mirrored in it, the glowing cube, and the shadows. Ray also traces the glowing cube and the
+gold ball reflected in the floor, which Unreal's raster leaves out.
+
+### Added
+- **Lights** (`FRaySceneExtractor::Lights`): directional lights in lux (their source angle as
+  Ray's `angle`, with Light Samples), and point, spot and rect lights in candelas
+  (`ULocalLightComponent::GetUnitsConversionFactor`) as Ray lights of that strength at 1 m with
+  `inverseSquare` attenuation: `point`, or `sphereLight` with a source radius; `spot` with its outer
+  angle, the inner as its falloff, and its radius; `rectangleLight` of its width and height facing
+  its way. Color and temperature carry over.
+- **The sky light** as Ray's `sky` environment: zenith, horizon and ground colors from the sky
+  light's captured irradiance harmonics, lighting with Sky Samples shadow rays.
+- **Exposure:** Ray's lights, sky and emissive surfaces are scaled by the exposure, a pixel being
+  luminance / (1.2 × 2^EV100) as in Unreal's manual exposure. Auto Exposure (on) puts a white
+  surface square to the brightest light at about 0.7; off, Exposure EV100 is used.
+- **Materials** (`RayMaterials.cpp`): each material baked once a shot by Unreal's `MaterialBaking`
+  module over UV 0 (base color, metallic, roughness, normal, emissive; a constant property bakes to
+  one value) into PPM textures, and worn as a Ray `pbr` with texture maps, a `glow` for emissive and
+  a normal-map `bump` (green turned over for DirectX's convention). Meshes are written one PLY a
+  section, so each material slot wears its own, and a component's override materials are used.
+  Without the baker, a material instance's BaseColor/Color, Metallic and Roughness parameters.
+- Settings: Translate Lights, Translate Materials, Material Bake Size, Auto Exposure, Exposure
+  EV100, Light Samples, Sky Samples. Default Lighting now lights only a level with no lights.
+- The test level has red plastic, gold, blue, glowing and floor material instances (one material
+  with BaseColor, Metallic, Roughness and Emissive parameters), a warm point light, a spot light and
+  a post process volume fixing Unreal's exposure; `test_mrq.sh` checks the brightness against
+  Unreal's at the same exposure and each object's color.
+
+### Fixed
+- `test_mrq.sh` copies the freshly staged RayCore beside the plugin's binaries itself: a
+  module-only build didn't always, so the test could run an older library.
 ## [2026-alpha-0.35.3] - 2026-12-14
 
 A fix for `ray-editor`: a scene named on its command line opens again. No rendering changes.

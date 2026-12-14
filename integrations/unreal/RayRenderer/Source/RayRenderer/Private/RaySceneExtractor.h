@@ -8,9 +8,19 @@
 // Static meshes (and each instance of an instanced static mesh) are written
 // once a shot, from LOD 0, as binary PLY files in Ray's space, and placed as
 // Ray instances each frame; skeletal meshes are skinned on the CPU and
-// written each frame. Where something moved between MRQ's first and last
-// temporal sample of the frame, it goes in a Ray `moving` object, so Ray
-// blurs it over the shutter; a moving camera gets the camera's `move`.
+// written each frame, one file for each of a mesh's sections, so each can
+// wear its own material (RayMaterials.h). Where something moved between
+// MRQ's first and last temporal sample of the frame, it goes in a Ray
+// `moving` object, so Ray blurs it over the shutter; a moving camera gets
+// the camera's `move`.
+//
+// Lights go over in photometric units: a directional light's lux, a point,
+// spot or rect light's candelas (as a Ray light of that strength at 1 m,
+// falling off with the square of distance), and the sky light's captured
+// sky as Ray's sky. Ray has no exposure of its own, so every light, the sky
+// and emissive surfaces are scaled by Unreal's: a pixel is luminance (cd/m2)
+// times 1 / (1.2 x 2^EV100), and a white diffuse surface's luminance is its
+// illuminance / pi.
 
 #pragma once
 
@@ -28,7 +38,18 @@ struct FRaySceneOptions
 	int32 Height = 0;
 	bool bDefaultLighting = true;
 	int32 MaxDepth = 6;
+	bool bLights = true;
+	bool bMaterials = true;
+	/** Exposure; with bAutoExposure, picked so a white surface square to the brightest light is about 0.7. */
+	bool bAutoExposure = true;
+	double ExposureEV100 = 10.0;
+	int32 LightSamples = 4;
+	int32 SkySamples = 8;
+	double SkyScale = 1.0;
+	int32 MaterialBakeSize = 256;
 };
+
+class FRayMaterials;
 
 class FRaySceneExtractor
 {
@@ -44,8 +65,10 @@ public:
 	bool BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InView, int32 InFrame, const FRaySceneOptions& InOptions,
 		FString& OutJson, FString& OutError);
 
-	/** How many meshes and instances the last frame had. */
-	int32 GetMeshCount() const { return MeshFiles.Num(); }
+	/** How many meshes and instances the last frame had, its lights, and the exposure it used. */
+	int32 GetMeshCount() const { return MeshParts.Num(); }
+	int32 GetLightCount() const { return LastLightCount; }
+	double GetExposureEV100() const { return LastEV100; }
 	int32 GetInstanceCount() const { return LastInstanceCount; }
 	const FString& GetCacheDir() const { return CacheDir; }
 
@@ -62,22 +85,38 @@ private:
 	{
 		FTransform Transform;
 	};
+	struct FMeshPart
+	{
+		FString File;
+		FString Name;
+		int32 MaterialIndex = 0;
+	};
 
 	/** Every visible mesh's placements in the world now, keyed by component and instance. */
 	void Gather(UWorld* InWorld, TMap<TPair<const UPrimitiveComponent*, int32>, FPlacement>& OutPlacements,
 		TMap<TPair<const UPrimitiveComponent*, int32>, const UStaticMesh*>* OutMeshes,
 		TArray<const USkinnedMeshComponent*>* OutSkinned) const;
 
-	/** The PLY file of a static mesh's LOD 0, written the first time; empty if it can't be read. */
-	FString MeshFile(const UStaticMesh* InMesh, FString& OutError);
-	/** A skinned mesh's vertices as they are now, written as this frame's PLY. */
-	FString SkinnedFile(const USkinnedMeshComponent* InComponent, int32 InFrame, int32 InIndex);
+	/** A static mesh's LOD 0, a PLY file for each section, written the first time; empty if it can't be read. */
+	const TArray<FMeshPart>& MeshFiles(const UStaticMesh* InMesh, FString& OutError);
+	/** A skinned mesh's vertices as they are now, a PLY for each section, written for this frame. */
+	TArray<FMeshPart> SkinnedFiles(const USkinnedMeshComponent* InComponent, int32 InFrame, int32 InIndex);
+	/** Writes one PLY a section (triangles InFirst[n] on, InCount[n] of them). */
+	TArray<FMeshPart> WriteParts(const FString& InStem, const TArray<FVector3f>& InPositions, const TArray<FVector3f>& InNormals,
+		const TArray<FVector2f>& InUVs, const TArray<uint32>& InIndices, const TArray<FIntVector>& InSections, FString& OutError);
+
+	/** The level's lights as Ray's, and the sky; the exposure scale they need. */
+	void Lights(UWorld* InWorld, const FRaySceneOptions& InOptions, const FVector& InCameraAt, TArray<TSharedPtr<FJsonValue>>& OutLights,
+		TSharedPtr<FJsonObject>& OutSky, double& OutScale);
 
 	static bool WritePly(const FString& InPath, const TArray<FVector3f>& InPositions, const TArray<FVector3f>& InNormals,
 		const TArray<FVector2f>& InUVs, const TArray<uint32>& InIndices);
 
 	FString CacheDir;
-	TMap<const UStaticMesh*, FString> MeshFiles;
+	TMap<const UStaticMesh*, TArray<FMeshPart>> MeshParts;
+	TSharedPtr<FRayMaterials> Materials;
+	int32 LastLightCount = 0;
+	double LastEV100 = 0.0;
 	TSet<const UStaticMesh*> Unreadable;
 	TMap<TPair<const UPrimitiveComponent*, int32>, FPlacement> Open;
 	FMinimalViewInfo OpenView;

@@ -13,19 +13,20 @@ It is built in steps (the plan is [issue #22](https://github.com/jnaujok/Ray/iss
 |---------|------|-------|
 | 0.36.1 | RayCore, the core as a shared library with a C interface | Done |
 | 0.36.2 | This plugin: the pass, its settings, and frames into MRQ's outputs | Done |
-| 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Done: in a plain grey under a sun of Ray's own |
-| 0.36.4 | Lights, sky and materials | Planned |
+| 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Done |
+| 0.36.4 | Lights, sky and materials | Done |
 | 0.36.5 | Open Image Denoise and multi-layer EXR | Planned |
 
-![Unreal's own render and Ray's of the same level, through the Movie Render Queue](../../docs/images/unreal/mrq_level.jpg)
+![Unreal's own render and Ray's of the same level, through the Movie Render Queue](../../docs/images/unreal/mrq_lit.jpg)
 
 *A test level rendered by the Movie Render Queue with Unreal's own deferred pass (left) and the Ray
-pass (right) in the same job, 640×480, 36 rays a pixel for Ray. Ray builds its scene from the level
-as each frame is evaluated: the box (scaled unevenly and turned about all three axes), the cone,
-the sphere and the floor from their meshes, seen from the cine camera. In frame 2 the camera
-dollies in and the sphere slides behind the box while the shutter is open (MRQ's four temporal
-samples), and Ray blurs both. Until 0.36.4, Ray ignores Unreal's lights and materials: everything is
-a plain grey under a sun and sky of its own.*
+pass (right) in the same job, 640×480, 64 rays a pixel for Ray (33 seconds a frame on 16 threads).
+Ray builds its scene from the level as each frame is evaluated: the meshes, the cine camera, the
+sun (10 lux), a warm point light, a spot light on the cone and the sky light, and the materials
+(red plastic, gold, blue, an emissive cube, the floor) baked by Unreal's material baker, all at
+the level's own exposure (EV100 2). Ray traces what Unreal's raster leaves out: the glowing cube
+and the gold ball reflected in the floor. In frame 2 the camera dollies in and the sphere slides
+behind the box while the shutter is open (MRQ's four temporal samples), and Ray blurs both.*
 
 ![The Ray pass and its AOV passes, written by the Movie Render Queue](../../docs/images/unreal/mrq_passes.jpg)
 
@@ -41,7 +42,11 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 |---------|:-------:|--------------|
 | Scene Source | Level | **Level**: Ray's scene is built from the level as each frame is evaluated (below). **Ray Scene File**: a Ray scene, with its own camera |
 | Scene File | | The Ray scene (`.ray`) to render with Ray Scene File; relative paths are from the project's folder |
-| Default Lighting | on | With Level: a sun and a pale sky of Ray's own. Until Unreal's lights are translated (0.36.4), nothing else lights the level in Ray |
+| Default Lighting | on | With Level: a sun and a pale sky of Ray's own when nothing in the level gives light (or Translate Lights is off) |
+| Translate Lights, Translate Materials | on, on | Bring over the level's lights and sky light, and the meshes' materials (off: a plain grey) |
+| Material Bake Size | 256 | Pixels a side materials are baked at |
+| Auto Exposure, Exposure EV100 | on, 10 | Ray has no exposure of its own, so every light, the sky and emissive surfaces are scaled by one: auto puts a white surface square to the brightest light at about 0.7; off, a pixel is luminance / (1.2 × 2^EV100), Unreal's manual exposure |
+| Light Samples, Sky Samples | 4, 8 | Shadow rays a point sends to each area light (rect lights, and lights with a source radius or angle), and to the sky light's sky (0: the sky is only seen) |
 | Samples Per Pixel | 16 | Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler |
 | Max Bounces | 0 | The deepest a ray is traced (and, path tracing, a path's bounces); 0 keeps the scene's |
 | Denoise, Denoise Strength | off, 0.5 | Ray's own edge-avoiding denoiser, guided by albedo, normal and depth |
@@ -72,10 +77,29 @@ With Scene Source set to Level, on each output frame the pass reads the world MR
   `moving` object, moving and turning from where it was to where it is, and a camera that moved gets
   the camera's `move`, so Ray blurs them over its own shutter. Set the Anti-aliasing setting's
   Temporal Sample Count above 1 for blur; with 1, nothing moves within a frame.
-- **Not yet.** Lights, the sky and materials (0.36.4): every mesh is a plain grey, double-sided,
-  under Default Lighting's sun and sky. A camera's turn while the shutter is open, its depth of
-  field, and deformation within a frame (skinned meshes are posed as at the shutter's close) aren't
-  carried over yet. Each frame's scene is saved as `frame.ray` beside the meshes while the shot
+- **Lights.** Directional lights in lux (with their source angle as Ray's `angle`, for soft
+  shadows), point, spot and rect lights in candelas (Unreal's units converted), as Ray lights of
+  that strength at 1 m falling off with the square of distance: a point light with a source radius
+  becomes a `sphereLight`, a spot keeps its cones (outer angle, and the inner one as its falloff)
+  and radius, a rect light becomes a `rectangleLight` of its size facing its way. Color and
+  temperature carry over. The sky light becomes Ray's `sky`, its zenith, horizon and ground colors
+  read from the sky light's captured irradiance, lighting the scene with Sky Samples shadow rays.
+  Ray's lights are given as what a surface square to them receives, so every light, the sky and
+  emissive materials are scaled by the exposure: a pixel is luminance × 1 / (1.2 × 2^EV100), a white
+  diffuse surface's luminance its illuminance / π.
+- **Materials.** Each material a mesh section wears is baked once a shot by Unreal's own material
+  baker (the `MaterialBaking` module, editor builds) over UV 0: base color, metallic, roughness,
+  a tangent-space normal and emissive, into textures in the shot's folder (a property the graph
+  keeps constant bakes to one value). It becomes a Ray `pbr` (glTF's metallic-roughness model, which
+  Unreal's default lit shading also follows) with those as texture maps, a `glow` for emissive, and
+  a normal-map `bump` (green turned over: Unreal's maps are DirectX's). Each mesh section is its own
+  PLY, so each slot wears its own material, and a component's override materials are used. Without
+  the baker (a cooked game), a material instance's BaseColor (or Color), Metallic and Roughness
+  parameters are read instead.
+- **Not yet.** Masked and translucent materials come over as opaque; world-position or
+  vertex-color driven graphs bake only as UV 0 shows them; a camera's turn while the shutter is
+  open, its depth of field, and deformation within a frame (skinned meshes are posed as at the
+  shutter's close) aren't carried over; lights' IES profiles and light functions are left out. Each frame's scene is saved as `frame.ray` beside the meshes while the shot
   renders, to look at with `raythrower` or `ray-editor`.
 
 The beauty pass is named `Ray`, so `{render_pass}` in the file name format gives `Ray.0001.png`.
@@ -118,8 +142,9 @@ from it only by their own noise, and the AOV passes must be there. Then it makes
 (`tests/make_mrq_level_test.py`: the box, sphere, cone and floor above, a cine camera dollying in,
 the sphere sliding) and renders it with Ray and Unreal's own deferred pass in the same job, and
 checks that Ray sees what Unreal does: the sky over each column of the image must end within a
-pixel or so of where Unreal's does (0.94 pixels off on average at 320×240), and frame 2 must show
-the motion. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
+pixel or so of where Unreal's does (0.98 pixels off on average at 320×240), the picture must be as
+bright as Unreal's at the same manual exposure (within 12%; 75.4 against 77.7 of 255), the red
+plastic, blue and gold materials must come over, and frame 2 must show the motion. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
 It isn't in CI (the runners have no Unreal Engine); run it before merging a change here.
 
 Never commit Unreal assets (levels, sequences, configs): the test makes its own each run.

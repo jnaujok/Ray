@@ -2,9 +2,14 @@
 # level for the Ray pass to render from the level itself (0.36.3), never
 # committed:
 #   /Game/RayTest/LevelMap     a box (Unreal's basic cube, scaled unevenly and
-#                              turned about all three axes), a sphere, a cone
-#                              and a floor, a cine camera, a directional light
-#                              and a sky light (for Unreal's own render)
+#                              turned about all three axes) in red plastic, a
+#                              gold sphere, a blue cone, a small glowing cube
+#                              and a floor, a cine camera, a directional light,
+#                              a warm point light, a spot light and a sky
+#                              light, and a post process volume fixing the
+#                              exposure at EV100 (so Ray's can be the same)
+#   /Game/RayTest/LevelMaterial and its instances: base color, metallic,
+#                              roughness and emissive parameters
 #   /Game/RayTest/LevelSeq     FRAMES frames at 24 fps cutting to the camera;
 #                              the sphere holds still to frame 1, then slides
 #                              (so frame 2 blurs) and the camera dollies in
@@ -24,6 +29,7 @@ HEIGHT = int(os.environ.get("RAY_TEST_HEIGHT", "240"))
 FRAMES = int(os.environ.get("RAY_TEST_FRAMES", "3"))
 SAMPLES = int(os.environ.get("RAY_TEST_SAMPLES", "4"))
 UNREAL_PASS = os.environ.get("RAY_TEST_UNREAL", "0") == "1"
+EV100 = float(os.environ.get("RAY_TEST_EV100", "2.0"))
 FOLDER = "/Game/RayTest"
 
 CAMERA_LOCATION = unreal.Vector(-520.0, -260.0, 230.0)
@@ -39,7 +45,7 @@ library = unreal.EditorAssetLibrary
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 
-for name in ("LevelMap", "LevelSeq", "LevelConfig"):
+for name in ("LevelMap", "LevelSeq", "LevelConfig", "LevelMaterial", "Red", "Gold", "Blue", "Glow", "Floor"):
     if library.does_asset_exist(f"{FOLDER}/{name}"):
         library.delete_asset(f"{FOLDER}/{name}")
 
@@ -57,12 +63,73 @@ def shape(path, location, rotation=unreal.Rotator(), scale=unreal.Vector(1, 1, 1
     return actor
 
 
+# A material with the usual parameters, and instances of it.
+mel = unreal.MaterialEditingLibrary
+material = assets.create_asset("LevelMaterial", FOLDER, unreal.Material, unreal.MaterialFactoryNew())
+for kind, name, prop, y in ((unreal.MaterialExpressionVectorParameter, "BaseColor", unreal.MaterialProperty.MP_BASE_COLOR, 0),
+                            (unreal.MaterialExpressionScalarParameter, "Metallic", unreal.MaterialProperty.MP_METALLIC, 150),
+                            (unreal.MaterialExpressionScalarParameter, "Roughness", unreal.MaterialProperty.MP_ROUGHNESS, 300),
+                            (unreal.MaterialExpressionVectorParameter, "Emissive", unreal.MaterialProperty.MP_EMISSIVE_COLOR, 450)):
+    node = mel.create_material_expression(material, kind, -400, y)
+    node.set_editor_property("parameter_name", name)
+    if kind == unreal.MaterialExpressionScalarParameter:
+        node.set_editor_property("default_value", 0.5 if name == "Roughness" else 0.0)
+    else:
+        node.set_editor_property("default_value", unreal.LinearColor(0.5, 0.5, 0.5, 1.0) if name == "BaseColor" else unreal.LinearColor(0, 0, 0, 1))
+    mel.connect_material_property(node, "", prop)
+mel.recompile_material(material)
+library.save_loaded_asset(material)
+
+
+def instance(name, color, metallic=0.0, roughness=0.5, emissive=(0.0, 0.0, 0.0)):
+    made = assets.create_asset(name, FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    made.set_editor_property("parent", material)
+    mel.set_material_instance_vector_parameter_value(made, "BaseColor", unreal.LinearColor(*color, 1.0))
+    mel.set_material_instance_scalar_parameter_value(made, "Metallic", metallic)
+    mel.set_material_instance_scalar_parameter_value(made, "Roughness", roughness)
+    mel.set_material_instance_vector_parameter_value(made, "Emissive", unreal.LinearColor(*emissive, 1.0))
+    library.save_loaded_asset(made)
+    return made
+
+
+red = instance("Red", (0.6, 0.04, 0.03), roughness=0.35)
+gold = instance("Gold", (1.0, 0.78, 0.34), metallic=1.0, roughness=0.25)
+blue = instance("Blue", (0.05, 0.15, 0.55), roughness=0.6)
+glow = instance("Glow", (0.0, 0.0, 0.0), emissive=(40.0, 25.0, 6.0))
+floor = instance("Floor", (0.55, 0.55, 0.5), roughness=0.8)
+
 box = shape("/Engine/BasicShapes/Cube.Cube", BOX_LOCATION, BOX_ROTATION, BOX_SCALE)
 sphere = shape("/Engine/BasicShapes/Sphere.Sphere", unreal.Vector(60.0, 230.0, 60.0))
-shape("/Engine/BasicShapes/Cone.Cone", unreal.Vector(220.0, -200.0, 75.0), scale=unreal.Vector(1.0, 1.0, 1.5))
-shape("/Engine/BasicShapes/Plane.Plane", unreal.Vector(0.0, 0.0, 0.0), scale=unreal.Vector(12.0, 12.0, 1.0))
-actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500), unreal.Rotator(roll=0, pitch=-45, yaw=-35))
+cone = shape("/Engine/BasicShapes/Cone.Cone", unreal.Vector(220.0, -200.0, 75.0), scale=unreal.Vector(1.0, 1.0, 1.5))
+ground = shape("/Engine/BasicShapes/Plane.Plane", unreal.Vector(0.0, 0.0, 0.0), scale=unreal.Vector(12.0, 12.0, 1.0))
+lamp = shape("/Engine/BasicShapes/Cube.Cube", unreal.Vector(-120.0, 120.0, 20.0), scale=unreal.Vector(0.2, 0.2, 0.2))
+for actor, worn in ((box, red), (sphere, gold), (cone, blue), (ground, floor), (lamp, glow)):
+    actor.static_mesh_component.set_material(0, worn)
+
+sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 500), unreal.Rotator(roll=0, pitch=-45, yaw=-35))
+sun.light_component.set_intensity(10.0)                                   # lux
+warm = actors.spawn_actor_from_class(unreal.PointLight, unreal.Vector(-150.0, 150.0, 120.0))
+warm.point_light_component.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+warm.point_light_component.set_intensity(6.0)
+warm.point_light_component.set_light_color(unreal.LinearColor(1.0, 0.6, 0.3, 1.0))
+spot = actors.spawn_actor_from_class(unreal.SpotLight, unreal.Vector(220.0, -200.0, 420.0), unreal.Rotator(roll=0, pitch=-90, yaw=0))
+spot.spot_light_component.set_editor_property("intensity_units", unreal.LightUnits.CANDELAS)
+spot.spot_light_component.set_intensity(60.0)
+spot.spot_light_component.set_outer_cone_angle(18.0)
+spot.spot_light_component.set_inner_cone_angle(12.0)
 actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 600))
+
+# Unreal's exposure fixed at EV100 (no eye adaptation), as Ray's will be.
+volume = actors.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
+volume.set_editor_property("unbound", True)
+post = volume.settings
+post.set_editor_property("override_auto_exposure_method", True)
+post.set_editor_property("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL)
+post.set_editor_property("override_auto_exposure_apply_physical_camera_exposure", True)
+post.set_editor_property("auto_exposure_apply_physical_camera_exposure", False)
+post.set_editor_property("override_auto_exposure_bias", True)
+post.set_editor_property("auto_exposure_bias", -EV100)
+volume.settings = post
 
 camera = actors.spawn_actor_from_class(unreal.CineCameraActor, CAMERA_LOCATION, CAMERA_ROTATION)
 lens = camera.get_cine_camera_component()
@@ -130,6 +197,10 @@ ray.set_editor_property("scene_source", unreal.RaySceneSource.LEVEL)
 ray.samples_per_pixel = SAMPLES
 ray.set_editor_property("apply_ray_color_model", True)
 ray.set_editor_property("export_ao_vs", True)
+ray.set_editor_property("auto_exposure", False)
+ray.set_editor_property("exposure_ev100", EV100)
+ray.set_editor_property("light_samples", 8)
+ray.set_editor_property("sky_samples", 16)
 if UNREAL_PASS:
     config.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
 config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)

@@ -598,10 +598,11 @@ into an image sequence.
   into Ray's left-handed y-up meters, meshes written once a shot and only placed each frame (Ray
   shares their trees), MRQ's camera, and motion blur from MRQ's first and last temporal samples.
   Tested against Unreal's own render of the same level. *L.*
-- **0.36.4: lights, sky and materials.** Unreal's directional, point, spot and rect lights and its
-  sky light mapped to Ray's, materials' base color, metallic, roughness, normal and emissive
-  translated, and an optional override to put Ray's own materials (spectral glass, subsurface) on
-  an actor. *L.*
+- **0.36.4: lights, sky and materials.** *Done in 2026-alpha-0.36.4:* Unreal's directional, point,
+  spot and rect lights in photometric units and its sky light's captured sky mapped to Ray's, at
+  Unreal's exposure, and materials' base color, metallic, roughness, normal and emissive baked by
+  Unreal's material baker into Ray's `pbr`. Still to come: an override putting Ray's own materials
+  (spectral glass, subsurface) on an actor. *L.*
 - **0.36.5: denoising and multi-layer EXR.** Open Image Denoise on the beauty, albedo and normal
   buffers, and each AOV as its own MRQ pass, so MRQ writes multi-layer EXRs for compositing. *M.*
 

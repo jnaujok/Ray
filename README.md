@@ -608,9 +608,10 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   adds Ray as a render pass in Unreal Engine 5's Movie Render Queue: each frame of a Sequencer shot
   is rendered by Ray and written by MRQ's own image and video outputs, with albedo, normal and depth
   passes beside it. Ray builds its scene from the level as each frame is evaluated (meshes, instances,
-  the camera, motion blur); lights and materials come next.
+  the camera, motion blur, the lights and sky light in photometric units at Unreal's exposure, and
+  materials baked by Unreal's material baker into Ray's metallic-roughness model).
 
-  <img src="docs/images/unreal/mrq_level.jpg" alt="A test level rendered by Unreal's own pass and by Ray in the same Movie Render Queue job: the same box, cone, sphere and floor, Ray in plain grey" width="640">
+  <img src="docs/images/unreal/mrq_lit.jpg" alt="A test level rendered by Unreal's own pass and by Ray in the same Movie Render Queue job: the same red box, blue cone, gold sphere, glowing cube and lights" width="640">
 - **Checkpoint and resume:** `--checkpoint <file>` keeps every finished tile in a file as it comes
   in; a render that crashes or is stopped picks up from it when run again with the same scene, and
   the image comes out byte for byte as one traced in one go.
@@ -1318,8 +1319,8 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches, and 0.36.1 the core as a library, RayCore, with a C interface that renders a frame into memory, and 0.36.2 the Ray Path Tracer plugin, Ray as a render pass in Unreal Engine 5's Movie Render Queue, and 0.36.3 the Unreal level as Ray's scene each frame, with motion blur. Next, the rest of that pass in
-0.36.4 and 0.36.5 (lights, sky and materials, then denoising and multi-layer EXR), then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches, and 0.36.1 the core as a library, RayCore, with a C interface that renders a frame into memory, and 0.36.2 the Ray Path Tracer plugin, Ray as a render pass in Unreal Engine 5's Movie Render Queue, and 0.36.3 the Unreal level as Ray's scene each frame, with motion blur, and 0.36.4 its lights, sky light and materials. Next, the last of that pass in
+0.36.5 (denoising and multi-layer EXR), then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

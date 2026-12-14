@@ -30,6 +30,12 @@ public class RayRenderer : ModuleRules
 			"RenderCore",
 		});
 
+		if (Target.bBuildEditor)
+		{
+				// Unreal's material baker, for materials (editor builds).
+			PrivateDependencyModuleNames.AddRange(new string[] { "MaterialBaking", "MeshDescription" });
+		}
+
 		string RayCoreDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "ThirdParty", "RayCore"));
 		PublicIncludePaths.Add(Path.Combine(RayCoreDir, "include"));
 
