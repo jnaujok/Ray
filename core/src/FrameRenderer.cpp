@@ -120,6 +120,8 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         CDenoise oDenoise( oScene.GetCamera().GetDenoise() );
 
         oDenoise.Set( (FLT)(std::min)( oSettings.nDenoise, 1.0 ), oDenoise.GetLevels(), oDenoise.GetColor() );
+        if ( oSettings.nDenoiseMethod >= 0 )
+            oDenoise.SetMethod( oSettings.nDenoiseMethod );
         oScene.GetCamera().SetDenoise( oDenoise );
     }
     oSceneSettings.SetNoiseSeed( m_nSeedFrame, m_nSeedSample );
@@ -141,7 +143,7 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
     std::string strSettings = std::to_string( nWidth ) + "x" + std::to_string( nHeight ) + ( oSettings.bAovs ? " aovs " : " " ) +
                               std::to_string( m_nSeedFrame ) + "/" + std::to_string( m_nSeedSample ) + " " +
                               std::to_string( oSettings.nSamples ) + " " + std::to_string( oSettings.nMaxBounces ) + " " +
-                              std::to_string( oSettings.nDenoise );
+                              std::to_string( oSettings.nDenoise ) + " " + std::to_string( oSettings.nDenoiseMethod );
 
         // Threads lost to an earlier frame (a scene they couldn't read)
         // are started again.

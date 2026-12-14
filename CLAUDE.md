@@ -35,7 +35,10 @@ is the same objects as a shared library for programs that drive Ray themselves (
 Render Queue pass); it exports only the C interface in `core/include/RayCoreApi.h` (bump
 `RAYCORE_API_VERSION` for any change to it), built on `CFrameRenderer`. With it on, `ray_core` and
 IASLib compile position-independent with hidden symbols. Update `RAY_RELEASE` in `CMakeLists.txt`
-each release (what `ray_version` returns). The core includes no toolkit
+each release (what `ray_version` returns). `RAY_OIDN` (off by default; on in CI's Linux GCC and
+Windows jobs and when staging RayCore for Unreal) downloads Open Image Denoise's release binaries,
+pinned by SHA-256 in `CMakeLists.txt`; code using it is inside `RAY_HAVE_OIDN` and must fall back
+to Ray's own denoiser without it. The core includes no toolkit
 headers. The 1997 MFC scene editor (`Ray.exe`) was retired in 2026-alpha-0.21.2; its last version
 is the `mfc-editor-final` tag, and the core no longer has its `RAY_GUI` tree-view and dialog code.
 
@@ -84,6 +87,16 @@ ctest --preset full             # every test
     nothing all stay in CI. Don't grow the list: a new feature goes into the torture test, and its
     own render test is extended. A change merges only when all CI jobs pass and the extended
     renders pass locally.
+  - **No macOS on GitHub but in a release** (Jeffrey, 2026-12-14): `build.yml` (pull requests and
+    pushes) builds Linux and Windows only. During development, cross-compile for macOS on pico-dev
+    to catch errors before merging: `tools/cross_macos.sh` (osxcross in Docker, Apple silicon and
+    Intel, with Open Image Denoise, into `build-macos-arm64/` and `build-macos-x86_64/`). Run `tools/cross_windows.sh` too (MinGW-w64, with Open
+    Image Denoise, into `build-windows/`; under wine it checks a render against Linux's byte for
+    byte), so a Windows error is caught before GitHub's slower MSVC job. GitHub builds macOS only in a full release (`release.yml`, all
+    three platforms), which runs only by hand when Jeffrey asks for one.
+  - **Tags and releases** (Jeffrey, 2026-12-14): tag each minor release (`2026-alpha-0.36`, on the
+    merge of the last step of its chain), not each patch step (0.36.x). A tag no longer starts the
+    release workflow.
   - Tests that take minutes get `LABELS slow`. Keep new tests small: a render test needs only an
     image big enough to show its feature, and a networked test compares engines with threads at
     `RAY_NETWORK_SIZE` (`ray_network_test` in `tests/CMakeLists.txt`), never at full size.

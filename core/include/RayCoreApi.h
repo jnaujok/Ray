@@ -43,13 +43,18 @@
 #endif
 
     /* The interface's version: a program built against another refuses to run. */
-#define RAYCORE_API_VERSION 2
+#define RAYCORE_API_VERSION 3
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 typedef struct RayRenderer RayRenderer;
+
+    /* Denoisers: Ray's own edge-avoiding wavelet filter, or Intel's Open
+       Image Denoise (in a build with it, ray_has_oidn; else Ray's own). */
+#define RAY_DENOISER_RAY    0
+#define RAY_DENOISER_OIDN   1
 
     /* A rendered frame. Rows from the top, left to right. */
 typedef struct RayFrame
@@ -78,7 +83,8 @@ typedef struct RayFrameSettings
     int             aovs;           /* 1: also albedo, normal and depth */
     int             samples;        /* camera rays a pixel (a stratified grid); 0: the scene's sampler */
     int             max_bounces;    /* the deepest a ray is traced; 0: the scene's */
-    double          denoise;        /* Ray's denoiser, 0 (off) to 1; less than 0: the scene's */
+    double          denoise;        /* the denoiser's strength, 0 (off) to 1; less than 0: the scene's */
+    int             denoiser;       /* with denoise: RAY_DENOISER_RAY or RAY_DENOISER_OIDN; -1: the scene's */
     int             progressive;    /* coarsest block (16 is usual); 0: top-down tiles */
     RayPassCallback on_pass;
     void           *user;
@@ -88,6 +94,8 @@ typedef struct RayFrameSettings
 RAYCORE_API int                 ray_api_version( void );
     /* Ray's version, such as "2026-alpha-0.36.1". */
 RAYCORE_API const char         *ray_version( void );
+    /* 1 if this build has Open Image Denoise. */
+RAYCORE_API int                 ray_has_oidn( void );
 
     /* Every setting the scene's own (size, sampler, depth, denoiser), no AOVs,
        top-down. Overrides stay on the scene for the frames after. */

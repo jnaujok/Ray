@@ -21,6 +21,12 @@
 *   each other. "strength" (0 to 1; default 0, off) mixes the result     *
 *   with the traced image.                                               *
 *                                                                        *
+*   "method": "oidn" (2026-alpha-0.36.5) uses Intel's Open Image Denoise *
+*   instead (its RT filter, a neural network, on the colors with the     *
+*   albedo and normal passes beside them), in a build with RAY_OIDN;     *
+*   elsewhere it falls back to the wavelet filter. "strength" mixes it   *
+*   in the same way; "levels" and "color" are the wavelet's only.        *
+*                                                                        *
 *   It needs the whole image and its passes, so the master turns the     *
 *   scene's passes on and applies it once every tile is in, before the   *
 *   bloom: networked engines and threads give the same image.            *
@@ -42,13 +48,28 @@ namespace IASLib
 
 class CDenoise
 {
+    public:
+        enum EMethod { METHOD_WAVELET = 0, METHOD_OIDN = 1 };
+
     protected:
         FLT                 m_nStrength;
         int                 m_nLevels;
         FLT                 m_nColor;
+        int                 m_nMethod;
+
+            // The wavelet filter.
+        void                Wavelet( std::vector<FLT> &anColors, const std::vector<double> &anPasses,
+                                     int nWidth, int nHeight, FLT nExposure ) const;
+            // Open Image Denoise; FALSE if this build hasn't it or it failed.
+        BOOL                Oidn( std::vector<FLT> &anColors, const std::vector<double> &anPasses, int nWidth, int nHeight ) const;
 
     public:
-                            CDenoise( void ) : m_nStrength( 0.0 ), m_nLevels( 4 ), m_nColor( 0.25 ) {}
+                            CDenoise( void ) : m_nStrength( 0.0 ), m_nLevels( 4 ), m_nColor( 0.25 ), m_nMethod( METHOD_WAVELET ) {}
+
+        int                 GetMethod( void ) const { return m_nMethod; }
+        void                SetMethod( int nMethod ) { m_nMethod = ( nMethod == METHOD_OIDN ) ? METHOD_OIDN : METHOD_WAVELET; }
+            /// Whether this build has Open Image Denoise (RAY_OIDN).
+        static BOOL         HasOidn( void );
 
         BOOL                IsOn( void ) const { return ( m_nStrength > 0.0 ) ? TRUE : FALSE; }
         FLT                 GetStrength( void ) const { return m_nStrength; }

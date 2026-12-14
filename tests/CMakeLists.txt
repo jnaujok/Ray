@@ -14,6 +14,11 @@ if(RAY_BUILD_LIBRARY)
     if(WIN32)
         add_custom_command(TARGET raycore_test POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:RayCore> $<TARGET_FILE_DIR:raycore_test>)
+        if(RAY_OIDN)
+            # Open Image Denoise's DLLs, for every test program here.
+            add_custom_command(TARGET raycore_test POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RAY_OIDN_RUNTIME} $<TARGET_FILE_DIR:raycore_test>)
+        endif()
     endif()
 endif()
 

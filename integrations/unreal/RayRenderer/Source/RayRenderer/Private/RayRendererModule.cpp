@@ -19,9 +19,12 @@ void FRayRendererModule::StartupModule()
 	TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("RayRenderer"));
 	if (Plugin.IsValid())
 	{
-		const FString Path = FPaths::Combine(Plugin->GetBaseDir(), TEXT("Binaries/Win64/RayCore.dll"));
+		const FString Dir = FPaths::Combine(Plugin->GetBaseDir(), TEXT("Binaries/Win64"));
 
-		RayCoreHandle = FPlatformProcess::GetDllHandle(*Path);
+			// Open Image Denoise's DLLs are beside it.
+		FPlatformProcess::PushDllDirectory(*Dir);
+		RayCoreHandle = FPlatformProcess::GetDllHandle(*FPaths::Combine(Dir, TEXT("RayCore.dll")));
+		FPlatformProcess::PopDllDirectory(*Dir);
 	}
 	if (!RayCoreHandle)
 	{
@@ -39,7 +42,8 @@ void FRayRendererModule::StartupModule()
 		return;
 	}
 	bRayCoreLoaded = true;
-	UE_LOG(LogRayRenderer, Log, TEXT("Ray %s (RayCore interface %d) is ready."), UTF8_TO_TCHAR(ray_version()), Version);
+	UE_LOG(LogRayRenderer, Log, TEXT("Ray %s (RayCore interface %d) is ready%s."), UTF8_TO_TCHAR(ray_version()), Version,
+		ray_has_oidn() ? TEXT(", with Open Image Denoise") : TEXT(""));
 }
 
 void FRayRendererModule::ShutdownModule()

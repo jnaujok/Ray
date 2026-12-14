@@ -17,7 +17,9 @@
 #                              samples, a PNG output, and with
 #                              RAY_TEST_UNREAL=1 Unreal's own deferred pass too
 # Settings from the environment, as make_mrq_test.py: RAY_TEST_OUTPUT,
-# RAY_TEST_WIDTH, RAY_TEST_HEIGHT, RAY_TEST_FRAMES, RAY_TEST_SAMPLES.
+# RAY_TEST_WIDTH, RAY_TEST_HEIGHT, RAY_TEST_FRAMES, RAY_TEST_SAMPLES; and
+# RAY_TEST_EV100 (the exposure, 2), RAY_TEST_DENOISE=1 (Open Image Denoise)
+# and RAY_TEST_EXR=1 (a multi-layer EXR output too).
 # The camera and the box are where test_mrq.sh's check expects them
 # (LEVEL_* below, repeated there).
 import os
@@ -30,6 +32,8 @@ FRAMES = int(os.environ.get("RAY_TEST_FRAMES", "3"))
 SAMPLES = int(os.environ.get("RAY_TEST_SAMPLES", "4"))
 UNREAL_PASS = os.environ.get("RAY_TEST_UNREAL", "0") == "1"
 EV100 = float(os.environ.get("RAY_TEST_EV100", "2.0"))
+DENOISE = os.environ.get("RAY_TEST_DENOISE", "0") == "1"   # Open Image Denoise
+EXR = os.environ.get("RAY_TEST_EXR", "0") == "1"           # a multi-layer EXR beside the PNGs
 FOLDER = "/Game/RayTest"
 
 CAMERA_LOCATION = unreal.Vector(-520.0, -260.0, 230.0)
@@ -201,8 +205,13 @@ ray.set_editor_property("auto_exposure", False)
 ray.set_editor_property("exposure_ev100", EV100)
 ray.set_editor_property("light_samples", 8)
 ray.set_editor_property("sky_samples", 16)
+ray.set_editor_property("denoise", DENOISE)
+ray.set_editor_property("denoiser", unreal.RayDenoiser.OPEN_IMAGE_DENOISE)
 if UNREAL_PASS:
     config.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
 config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)
+if EXR:
+    exr = config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_EXR)
+    exr.set_editor_property("multilayer", True)
 library.save_loaded_asset(config)
 unreal.log(f"Ray level test made: {WIDTH}x{HEIGHT}, {FRAMES} frames, {SAMPLES} samples, Unreal's pass {UNREAL_PASS}, into {OUTPUT}")

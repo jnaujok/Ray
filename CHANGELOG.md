@@ -10,6 +10,63 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.5] - 2026-12-14
+
+Open Image Denoise and multi-layer EXRs, the last step of Ray as a Movie Render Queue pass in
+Unreal Engine 5 ([issue #22](https://github.com/jnaujok/Ray/issues/22)). The camera's `denoise`
+takes a `method`: `"oidn"` denoises with Intel's Open Image Denoise 2.5.1 (a build option,
+`RAY_OIDN`, that downloads its release), which cleans a path-traced image of 4 rays a pixel; RayCore
+and the Unreal plugin carry it, and the pass's AOVs go into MRQ's multi-layer EXRs as 32-bit float
+layers for compositing. Scenes without the new method render byte for byte as before, so no
+reference render changes and there is no torture render.
+
+![A path-traced Cornell box at 4 rays a pixel, as traced, with Ray's own denoiser, and with Open Image Denoise](docs/images/changelog/oidn_cornell_path.jpg)
+
+`cornell_path.ray` at 400×400 with a 2×2 stratified sampler (4 rays a pixel, path traced): as
+traced, with Ray's own wavelet denoiser, and with Open Image Denoise (both at strength 1). Look at
+the walls and ceiling: the wavelet filter smooths the light but leaves the fireflies, while Open
+Image Denoise leaves clean walls, soft shadows and sharp edges.
+
+### Added
+- **Open Image Denoise** (`RAY_OIDN`, off by default): CMake downloads Open Image Denoise 2.5.1's
+  release for the platform (Linux x86-64, Windows x64, macOS arm64 and x86-64), pinned by SHA-256,
+  and links it; the camera's `"denoise": { "method": "oidn" }` then runs its RT filter on the whole
+  image with the albedo and normal passes, in place of Ray's wavelet filter (`strength` mixes it in
+  the same way). A build without it falls back to the wavelet filter, so scenes load everywhere.
+  `CDenoise::GetMethod`, `SetMethod` and `HasOidn`.
+- **RayCore's interface version 3:** `RayFrameSettings.denoiser` (`RAY_DENOISER_RAY` or
+  `RAY_DENOISER_OIDN`, -1 for the scene's) and `ray_has_oidn()`. RayCore looks for its libraries
+  beside itself (`$ORIGIN` on Linux, `@loader_path` on macOS). `raycore_frames` checks that Open
+  Image Denoise denoises its own way where the build has it, and that Ray's own stands in where not.
+- **The Unreal plugin's Denoiser** setting (Open Image Denoise, the default, or Ray's own);
+  Denoise Strength now defaults to 1. `stage_raycore.sh` builds RayCore with Open Image Denoise and
+  stages its CPU libraries beside RayCore (its GPU devices are left out), and `Build.cs` copies
+  everything staged beside the plugin's binaries; on Windows the module loads RayCore with its
+  folder on the DLL search path.
+- **Multi-layer EXRs:** with MRQ's EXR output set to Multilayer, the Ray pass's AOVs
+  (`Ray_Albedo`, `Ray_Normal`, `Ray_Depth`) are 32-bit float layers of one file beside the beauty.
+  `test_mrq.sh` renders the level test denoised (4 rays a pixel) with an EXR output and checks that
+  Ray's floor is as smooth as Unreal's and that the EXRs hold the AOV layers as floats.
+- CI builds with `RAY_OIDN` on the Linux (GCC) and Windows (MSVC) jobs; on Windows Open Image
+  Denoise's DLLs are copied beside the programs and the tests.
+- **No macOS jobs in pull request CI:** macOS runners are few and their builds slow, so
+  `build.yml` builds and tests on Linux and Windows only; macOS is checked by cross-compiling on
+  pico-dev during development with the new `tools/cross_macos.sh` (osxcross in Docker, for Apple
+  silicon and Intel, with Open Image Denoise; nothing signed or run).
+- The oldest macOS Ray builds for is 10.15 (`CMAKE_OSX_DEPLOYMENT_TARGET`, which `std::filesystem`
+  needs); an Intel build aimed lower and failed, as the cross-build found.
+- `tools/cross_windows.sh` and `cmake/mingw-w64.cmake`: a Windows (x86-64) cross-build with
+  MinGW-w64 and Open Image Denoise on pico-dev; under wine its `raythrower` renders `scan_test`
+  byte for byte as the Linux build does.
+- Open Image Denoise is found also when cross-compiling (`NO_CMAKE_FIND_ROOT_PATH`).
+- **Releases are made by hand:** `release.yml` (Linux, macOS and Windows, the packages and the
+  GitHub Release) no longer starts on a tag, only when run (`gh workflow run release.yml -f
+  tag=<tag>`); tags now mark minor releases (2026-alpha-0.36), not each patch step.
+
+### Changed
+- The roadmap gains 0.36.6, Ray's cameras in Unreal: a Ray Camera component on a Cine Camera
+  picking Ray's camera bodies, real lenses and film stocks (added by Jeffrey on 2026-12-14).
+
 ## [2026-alpha-0.36.4] - 2026-12-14
 
 Lights, sky and materials: the Ray pass in Unreal's Movie Render Queue now brings over the level's

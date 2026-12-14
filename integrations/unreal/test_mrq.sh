@@ -51,7 +51,7 @@ PROJECT
 # A module-only build doesn't always copy a changed RayCore beside the
 # plugin's binaries; copy it.
 mkdir -p "$HERE/RayRenderer/Binaries/Linux"
-cp "$HERE/RayRenderer/Source/ThirdParty/RayCore/lib/Linux/libRayCore.so" "$HERE/RayRenderer/Binaries/Linux/"
+cp -P "$HERE"/RayRenderer/Source/ThirdParty/RayCore/lib/Linux/* "$HERE/RayRenderer/Binaries/Linux/"
 
 rm -rf "$OUT"
 RAY_TEST_SCENE=$SCENE RAY_TEST_OUTPUT=$OUT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 \
@@ -94,13 +94,14 @@ CHECK
 LEVEL=$HOST/Saved/RayLevelTest
 rm -rf "$LEVEL"
 RAY_TEST_OUTPUT=$LEVEL RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=1 \
+RAY_TEST_DENOISE=1 RAY_TEST_EXR=1 \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
     -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_level_test.log" 2>&1
 "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
     -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
     -nosplash -windowed -resx=320 -resy=240 -stdout > "$HOST/Saved/render_mrq_level_test.log" 2>&1
-python3 - "$LEVEL" <<'CHECK'
-import glob, sys
+python3 - "$LEVEL" "$HOST/Saved/Logs/RayHost.log" <<'CHECK'
+import glob, os, struct, sys
 from PIL import Image
 out = sys.argv[1]
 failures = 0
@@ -145,6 +146,47 @@ if all(unreal) and all(ray):
     check(red[0] > 2 * red[1] and red[0] > 2 * red[2], f"the box's top is red plastic {red}")
     check(cone[2] > cone[0] and cone[2] > cone[1], f"the cone is blue {cone}")
     check(gold[0] > gold[1] > gold[2], f"the sphere is gold {gold}")
+if all(unreal) and all(ray):
+    # Open Image Denoise: 4 rays a pixel come out as smooth as Unreal's
+    # floor (neighbouring pixels' differences, on the floor in front).
+    def rough(image):
+        px = image.load()
+        total = 0
+        for y in range(190, 235):
+            for x in range(20, 300):
+                total += sum(abs(a - b) for a, b in zip(px[x, y], px[x + 1, y]))
+        return total / (45 * 280 * 3)
+    check("with Open Image Denoise" in open(sys.argv[2], errors="replace").read(), "RayCore has Open Image Denoise")
+    check(rough(ray[0]) < 1.5 * rough(unreal[0]) + 1.0,
+          f"denoised, Ray's floor is as smooth as Unreal's ({rough(ray[0]):.2f} and {rough(unreal[0]):.2f} between neighbours)")
+def exr_channels(path):
+    """The channels in an OpenEXR file's header, with their pixel types (2: 32-bit float)."""
+    with open(path, "rb") as f:
+        if f.read(4) != b"\x76\x2f\x31\x01":
+            return []
+        f.read(4)
+        while True:
+            name = b""
+            while (c := f.read(1)) not in (b"\0", b""):
+                name += c
+            if not name:
+                return []
+            kind = b""
+            while (c := f.read(1)) not in (b"\0", b""):
+                kind += c
+            data = f.read(struct.unpack("<i", f.read(4))[0])
+            if kind == b"chlist":
+                channels, i = [], 0
+                while data[i] != 0:
+                    j = data.index(b"\0", i)
+                    channels.append((data[i:j].decode(), struct.unpack("<i", data[j + 1:j + 5])[0]))
+                    i = j + 17
+                return channels
+exrs = sorted(os.path.join(out, name) for name in os.listdir(out) if name.endswith(".exr"))
+channels = dict(exr_channels(exrs[0])) if exrs else {}
+check(len(exrs) == 3 and all(f"{layer}.{c}" in channels for layer in ("Ray_Albedo", "Ray_Normal", "Ray_Depth") for c in "RGB")
+      and channels.get("Ray_Depth.R") == 2,
+      f"MRQ wrote multi-layer EXRs, the AOVs as 32-bit float layers beside the beauty ({len(exrs)} files, {len(channels)} channels)")
 if all(ray):
     moved = sum(sum(abs(a - b) for a, b in zip(p, q)) for p, q in zip(ray[0].getdata(), ray[2].getdata())) / (320 * 240 * 3)
     check(moved > 2.0, f"the dolly and the sliding sphere change frame 2 (mean difference {moved:.1f} of 255)")

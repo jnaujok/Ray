@@ -39,24 +39,33 @@ public class RayRenderer : ModuleRules
 		string RayCoreDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "ThirdParty", "RayCore"));
 		PublicIncludePaths.Add(Path.Combine(RayCoreDir, "include"));
 
+		string Platform = Target.Platform == UnrealTargetPlatform.Win64 ? "Win64" : Target.Platform == UnrealTargetPlatform.Mac ? "Mac" : "Linux";
+		string LibDir = Path.Combine(RayCoreDir, "lib", Platform);
+
 		if (Target.Platform == UnrealTargetPlatform.Win64)
 		{
-			string LibDir = Path.Combine(RayCoreDir, "lib", "Win64");
 			PublicAdditionalLibraries.Add(Path.Combine(LibDir, "RayCore.lib"));
 			PublicDelayLoadDLLs.Add("RayCore.dll");
-			RuntimeDependencies.Add("$(BinaryOutputDir)/RayCore.dll", Path.Combine(LibDir, "RayCore.dll"));
 		}
 		else if (Target.Platform == UnrealTargetPlatform.Linux)
 		{
-			string LibDir = Path.Combine(RayCoreDir, "lib", "Linux");
 			PublicAdditionalLibraries.Add(Path.Combine(LibDir, "libRayCore.so"));
-			RuntimeDependencies.Add("$(BinaryOutputDir)/libRayCore.so", Path.Combine(LibDir, "libRayCore.so"));
 		}
 		else if (Target.Platform == UnrealTargetPlatform.Mac)
 		{
-			string LibDir = Path.Combine(RayCoreDir, "lib", "Mac");
 			PublicAdditionalLibraries.Add(Path.Combine(LibDir, "libRayCore.dylib"));
-			RuntimeDependencies.Add("$(BinaryOutputDir)/libRayCore.dylib", Path.Combine(LibDir, "libRayCore.dylib"));
+		}
+			// RayCore and what it loads (Open Image Denoise's libraries),
+			// beside the plugin's binaries.
+		if (Directory.Exists(LibDir))
+		{
+			foreach (string File in Directory.GetFiles(LibDir))
+			{
+				if (!File.EndsWith(".lib"))
+				{
+					RuntimeDependencies.Add("$(BinaryOutputDir)/" + Path.GetFileName(File), File);
+				}
+			}
 		}
 	}
 }
