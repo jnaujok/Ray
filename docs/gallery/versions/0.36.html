@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.36.2",
+    "date": "2026-12-14",
+    "summary": "Ray in Unreal Engine's Movie Render Queue. The Ray Path Tracer plugin adds Ray as a render pass in Unreal Engine 5's Movie Render Queue: as MRQ steps through a Sequencer shot, the pass has Ray render each output frame through RayCore, blocking until it is done, and hands the pixels to MRQ's output builder, so MRQ's own PNG, EXR and video writers write them, with albedo, normal and depth passes beside the beauty when asked. Samples a pixel, bounces, Ray's denoiser, Ray's color model and the AOVs are settings in the MRQ window, and each frame's noise is seeded by its frame number. For now it renders a Ray scene file with that scene's own camera; the level becomes the scene in 0.36.3. Built and tested headless against Unreal Engine 5.5.1 on pico-dev: a three-frame shot through MRQ comes out with frame 0 byte for byte raythrower's image. No reference render changes, so there is no torture render.",
+    "shots": [
+      {
+        "src": "../images/unreal/mrq_passes.jpg",
+        "wide": true,
+        "title": "Through the Movie Render Queue",
+        "cap": "scenes/scan_test.ray at 480×360, 16 rays a pixel, rendered by Ray inside Unreal Engine 5.5.1's Movie Render Queue and written by MRQ's PNG writer: the beauty pass through Ray's color model, then the Ray_Albedo, Ray_Normal and Ray_Depth passes (depth scaled for display)."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.36.1",
     "date": "2026-12-14",
     "summary": "The core as a library, the first step of Ray as a Movie Render Queue pass in Unreal Engine 5. RayCore is a shared library (libRayCore.so, RayCore.dll) made from the same objects as raythrower, exporting only a small C interface, so Unreal's build tool can link it with nothing else of Ray's. It loads a scene, steps it to a frame and renders the frame into memory on a pool of threads that serve every frame, blocking until it is done: linear RGBA floats, the color model's bytes (byte for byte what raythrower writes), and on request each pixel's albedo, world normal and depth. A frame and sample number seed the noise (the settings' noiseFrame and noiseSample), so every frame of a sequence has noise of its own and renders the same every time, and a progressive frame calls back after each pass for Unreal's preview. A new CI test renders through the C interface alone and matches raythrower byte for byte. Nothing in the renderer's output changes, so there is no torture render.",

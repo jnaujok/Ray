@@ -10,6 +10,51 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.2] - 2026-12-14
+
+Ray in Unreal Engine's Movie Render Queue: the **Ray Path Tracer** plugin
+([`integrations/unreal/RayRenderer/`](integrations/unreal/README.md)) adds Ray as a render pass
+in Unreal Engine 5's Movie Render Queue. As MRQ steps through a Sequencer shot, the pass has Ray
+render each output frame through RayCore (0.36.1), blocking until it is done, and hands the pixels
+to MRQ's output builder, so MRQ's own PNG, EXR and video writers write them. For now it renders a
+Ray scene file with that scene's own camera (the level becomes the scene in 0.36.3). Built and
+tested headless against Unreal Engine 5.5.1 on pico-dev: a three-frame shot through MRQ comes out
+with frame 0 byte for byte `raythrower`'s image. No reference render changes, so there is no
+torture render.
+
+![The Ray pass and its AOV passes, written by the Movie Render Queue](docs/images/unreal/mrq_passes.jpg)
+
+`scenes/scan_test.ray` at 480×360, 16 rays a pixel, rendered through the Movie Render Queue with
+its AOVs: the beauty pass through Ray's color model, then albedo, world normal and depth (shown
+scaled for display).
+
+### Added
+- **The Ray Path Tracer plugin** (`integrations/unreal/RayRenderer/`): `RayRenderer.uplugin`
+  (depends on MovieRenderPipeline), `RayRenderer.Build.cs` linking RayCore from
+  `Source/ThirdParty/RayCore/` (copied beside the plugin's binaries; delay-loaded on Windows), and
+  `UMoviePipelineRayRenderPass`, a `UMoviePipelineRenderPass` with settings in the MRQ window:
+  Scene File, Samples Per Pixel, Max Bounces, Denoise and its strength, Apply Ray Color Model,
+  Export AOVs and Threads. `SetupImpl` starts a RayCore renderer and loads the scene,
+  `RenderSample_GameThreadImpl` renders on the last of MRQ's samples for each output frame (not
+  on warm-up frames), seeded by the output frame number, and sends `TImagePixelData<FLinearColor>`
+  with a payload for each pass (`Ray`, and with AOVs `Ray_Albedo`, `Ray_Normal`, `Ray_Depth`) to
+  `OutputBuilder`; `TeardownImpl` frees it. The module checks RayCore's interface version at start.
+  With Apply Ray Color Model, the beauty is the color model's bytes as linear light, chosen by
+  inverting MRQ's own 8-bit sRGB table so its PNG writer gives back the same bytes.
+- `integrations/unreal/stage_raycore.sh` (builds RayCore and stages it into the plugin) and
+  `test_mrq.sh` (makes a host project, builds the plugin, makes a level, a three-frame sequence and
+  an MRQ config with `tests/make_mrq_test.py`, renders headless, and checks the frames against
+  `raythrower`). Not in CI, which has no Unreal Engine; run before merging a change to the plugin.
+  Neither the staged library, Unreal's build output nor the host project is committed.
+- **RayCore's interface version 2:** `RayFrameSettings` has `samples` (a stratified grid, the
+  square nearest), `max_bounces` and `denoise` (less than 0 keeps the scene's), overriding the
+  scene's own (`SFrameSettings` in C++); an override stays on the scene for the frames after.
+  `raycore_frames` checks that 4 samples a pixel are `raythrower --aa stratified:grid=2`'s image
+  byte for byte and stay, and that bounces and the denoiser change the image.
+
+### Changed
+- `RAYCORE_API_VERSION` is 2; `ray_frame_settings_init` sets `denoise` to -1 (the scene's).
+
 ## [2026-alpha-0.36.1] - 2026-12-14
 
 The core as a library, the first step of Ray as a Movie Render Queue pass in Unreal Engine 5

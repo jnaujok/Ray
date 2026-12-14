@@ -55,6 +55,14 @@ struct SFrameSettings
     int                 nHeight = 0;
         // Also gather albedo, normal and depth.
     BOOL                bAovs = FALSE;
+        // Overrides of the scene's own (0, or less than 0 for nDenoise,
+        // keeps the scene's; an override stays on the scene for the frames
+        // after): camera rays a pixel (a stratified grid, the square
+        // nearest), the deepest a ray is traced (and, path tracing, the
+        // bounces a path makes), and the denoiser's strength (0 off, up to 1).
+    int                 nSamples = 0;
+    int                 nMaxBounces = 0;
+    double              nDenoise = -1.0;
         // Trace coarse to fine (CTaskMaster::SetProgressive's step: 16 is
         // usual; 0, the default, is top-down tiles), calling fnPass after
         // each pass with the picture so far (beauty and bytes; the step

@@ -604,6 +604,13 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   `raythrower` writes), and on request each pixel's albedo, world normal and depth. A frame and
   sample number seed the noise (`ray_renderer_set_seed`), so every frame of a sequence has noise
   of its own and renders the same every time, and a progressive frame calls back after each pass.
+- **Unreal Engine's Movie Render Queue:** the [Ray Path Tracer plugin](integrations/unreal/README.md)
+  adds Ray as a render pass in Unreal Engine 5's Movie Render Queue: each frame of a Sequencer shot
+  is rendered by Ray and written by MRQ's own image and video outputs, with albedo, normal and depth
+  passes beside it. For now it renders a Ray scene file with its own camera; the level becomes the
+  scene next.
+
+  <img src="docs/images/unreal/mrq_passes.jpg" alt="A Ray scene rendered through the Movie Render Queue: the beauty pass and its albedo, normal and depth passes" width="640">
 - **Checkpoint and resume:** `--checkpoint <file>` keeps every finished tile in a file as it comes
   in; a render that crashes or is stopped picks up from it when run again with the same scene, and
   the image comes out byte for byte as one traced in one go.
@@ -800,6 +807,7 @@ ray_frame_settings_init( &settings );
 settings.width = 1920;
 settings.height = 1080;
 settings.aovs = 1;                                         /* albedo, normal and depth too */
+settings.samples = 16;                                     /* 4x4 stratified; 0 keeps the scene's sampler */
 
 const RayFrame *frame = ray_renderer_render_frame( renderer, &settings );   /* blocks */
 if ( frame )
@@ -809,7 +817,8 @@ else
 ray_renderer_destroy( renderer );
 ```
 
-A frame's buffers stay until the next frame. The threads start once and serve every frame, and a
+`samples`, `max_bounces` and `denoise` override the scene's own sampler, trace depth and
+denoiser (and stay on it for the frames after). A frame's buffers stay until the next frame. The threads start once and serve every frame, and a
 frame stepped to with `ray_renderer_set_frame` sends them only the step. Seed 0, 0 is the scene's
 own noise; any other frame and sample give noise of their own (the scene's `noiseFrame` and
 `noiseSample` settings), the same every time. `raycore_test` checks all of it through the C
@@ -1189,6 +1198,7 @@ at its default exposure looks like `srgb` here: what it adds is the `--hdr` file
 | [`core/`](core) | The ray tracer: scene, objects, materials, serialization, task masters, TCP transport, and `RayCore`'s C interface (`RayCoreApi.h`) and frame renderer |
 | [`raythrower/`](raythrower) | Command-line master |
 | [`rayengine/`](rayengine) | Networked tracing task |
+| [`integrations/unreal/`](integrations/unreal) | The Ray Path Tracer plugin for Unreal Engine 5's Movie Render Queue (`RayRenderer/`), the script that stages RayCore into it, and its headless test |
 | [`editor/`](editor) | `ray-editor`, the cross-platform scene editor: `logic/` (no toolkit: the document, tessellation, the view's camera, the progressive render) and `gui/` (wxWidgets) |
 | [`scenes/`](scenes) | Sample `.ray` scenes: the 1997 test scenes, as JSON, and newer ones (the Utah teapot, lenses, textures, models); `scenes/textures/` holds texture images, `scenes/models/` model files, among them 3DBenchy (CC0), `scenes/terrain/` the LROC terrain of Tranquility Base and its albedo (public domain), and `scenes/fonts/` fonts, Lato Bold (SIL Open Font License; see [NOTICE](NOTICE)) |
 | [`tools/`](tools) | `obj_to_ray.py`, which turns OBJ models into meshes; `render_previews.py`, which makes the README's expected-output images; `check_image.py`, which checks PNG and HDR output; `make_textures.py`, which makes the brick textures and the sky; `make_models.py`, which makes the small model files; `make_lens_cutaways.py`, which writes the lens cutaway scenes; `make_lm5_eagle.py` and `make_eagle_scenes.py`, which make the LM-5 Eagle model, its prefab and the AS11-40-5927 scene; `solve_5927_view.py` and `compare_5927.py`, which solve that scene's view and measure it against the photograph; `geotiff_terrain.py`, `geotiff_albedo.py` and `hdr_rle.py`, which make terrain meshes and their albedo textures and pack baked panoramas; `make_icon.py`, which draws the icon's PNG; `make_gallery_md.py`, which writes the release gallery's Markdown page (see [`tools/README.md`](tools/README.md)) |
@@ -1308,8 +1318,8 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches, and 0.36.1 the core as a library, RayCore, with a C interface that renders a frame into memory (the first step of Ray as a Movie Render Queue pass in Unreal Engine 5). Next, the rest of that pass in
-0.36.2 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches, and 0.36.1 the core as a library, RayCore, with a C interface that renders a frame into memory, and 0.36.2 the Ray Path Tracer plugin, Ray as a render pass in Unreal Engine 5's Movie Render Queue. Next, the rest of that pass in
+0.36.3 to 0.36.5 (the level as the scene, its lights and materials, denoising and multi-layer EXR), then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 
