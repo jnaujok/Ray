@@ -63,7 +63,10 @@ RAYCORE_API const char *ray_version( void )
 RAYCORE_API void ray_frame_settings_init( RayFrameSettings *pSettings )
 {
     if ( pSettings )
+    {
         *pSettings = RayFrameSettings();
+        pSettings->denoise = -1.0;
+    }
 }
 
 RAYCORE_API RayRenderer *ray_renderer_create( int nThreads )
@@ -154,6 +157,9 @@ RAYCORE_API const RayFrame *ray_renderer_render_frame( RayRenderer *pRenderer, c
     oSettings.nHeight = oIn.height;
     oSettings.bAovs = oIn.aovs ? TRUE : FALSE;
     oSettings.nProgressive = oIn.progressive;
+    oSettings.nSamples = oIn.samples;
+    oSettings.nMaxBounces = oIn.max_bounces;
+    oSettings.nDenoise = oIn.denoise;
     if ( oIn.on_pass )
     {
         RayPassCallback fnPass = oIn.on_pass;

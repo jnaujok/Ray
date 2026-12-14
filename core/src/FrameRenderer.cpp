@@ -4,8 +4,12 @@
 #include "ImageFile.h"
 #include "Passes.h"
 #include "Scene.h"
+#include "StratifiedSampler.h"
+
+#include <math.h>
 #include "ThreadTaskMaster.h"
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -98,6 +102,26 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
     if ( oSettings.nHeight > 0 )
         oSceneSettings.SetImageHeight( oSettings.nHeight );
     oSceneSettings.SetPasses( oSettings.bAovs );
+    if ( oSettings.nSamples > 0 )
+    {
+        int nGrid = (int)floor( sqrt( (double)oSettings.nSamples ) + 0.5 );
+
+        oScene.GetCamera().SetSampler( new CStratifiedSampler( (std::max)( nGrid, 1 ) ) );
+    }
+    if ( oSettings.nMaxBounces > 0 )
+    {
+        oSceneSettings.SetMaximumDepth( oSettings.nMaxBounces );
+        if ( oSceneSettings.IsPathTracing() )
+            oSceneSettings.SetIntegrator( CSettings::INTEGRATOR_PATH, oSettings.nMaxBounces,
+                                          (std::min)( oSceneSettings.GetPathRoulette(), oSettings.nMaxBounces ) );
+    }
+    if ( oSettings.nDenoise >= 0.0 )
+    {
+        CDenoise oDenoise( oScene.GetCamera().GetDenoise() );
+
+        oDenoise.Set( (FLT)(std::min)( oSettings.nDenoise, 1.0 ), oDenoise.GetLevels(), oDenoise.GetColor() );
+        oScene.GetCamera().SetDenoise( oDenoise );
+    }
     oSceneSettings.SetNoiseSeed( m_nSeedFrame, m_nSeedSample );
 
     int nWidth = oSceneSettings.GetImageWidth();
@@ -115,7 +139,9 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         // What the threads must have the same as last frame for a frame
         // step to do: the scene, and every setting this sets.
     std::string strSettings = std::to_string( nWidth ) + "x" + std::to_string( nHeight ) + ( oSettings.bAovs ? " aovs " : " " ) +
-                              std::to_string( m_nSeedFrame ) + "/" + std::to_string( m_nSeedSample );
+                              std::to_string( m_nSeedFrame ) + "/" + std::to_string( m_nSeedSample ) + " " +
+                              std::to_string( oSettings.nSamples ) + " " + std::to_string( oSettings.nMaxBounces ) + " " +
+                              std::to_string( oSettings.nDenoise );
 
         // Threads lost to an earlier frame (a scene they couldn't read)
         // are started again.
