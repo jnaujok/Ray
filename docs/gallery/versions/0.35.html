@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.35.3",
+    "date": "2026-12-14",
+    "summary": "A fix for ray-editor: a scene named on its command line (ray-editor scene.ray) opens again, instead of the editor quitting with \"Unexpected parameter\". No rendering changes, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every reference render and the torture test are byte for byte as in 0.35.2."
+  },
+  {
     "v": "2026-alpha-0.35.2",
     "date": "2026-12-14",
     "summary": "Progressive refinement, for a render someone watches: the editor's Render view now, Unreal Engine's viewport in 0.36. Instead of filling in from the top, the trace casts one pixel in every 16×16 block first and draws the whole block in its color, then the pixels of the 8×8 grid not traced yet, then 4×4, 2×2 and the rest, so the whole picture shows at once, blurry, and sharpens pass by pass. The passes go out as sparse tiles to threads and engines alike, each pass waiting for the one two before it so fast tasks don't run ahead at the top, and each pixel is traced once with its full sampler, so the finished image is byte for byte a top-down render's. Headless renders stay top-down; raythrower --progressive <file> opts in, rewriting a preview PNG after each pass. No reference render changes.",

@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.35.3] - 2026-12-14
+
+A fix for `ray-editor`: a scene named on its command line opens again. No rendering changes.
+
+### Fixed
+- **`ray-editor scene.ray` quit with "Unexpected parameter"** instead of opening the scene, as the
+  README and `editor/README.md` say it does: the editor emptied wxWidgets' command-line parser to
+  take the file itself, but a parser with no parameters declared refuses any. It now declares the
+  scene as its one optional parameter (`editor/gui/EditorApp.cpp`); an unknown option still gets
+  the usage line, now `ray-editor [scene]`. Checked on pico-dev in a nested X server (Xephyr), with
+  0.35.2's progressive Render View on the torture test stepping through its five passes.
+
 ## [2026-alpha-0.36.3] - 2026-12-14
 
 The level as Ray's scene: the Ray Path Tracer pass in Unreal's Movie Render Queue now builds Ray's
