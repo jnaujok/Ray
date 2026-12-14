@@ -46,13 +46,14 @@ in a browser, or through GitHub Pages).
 | alpha 0.33.1 | <img src="images/a0.33.1-torture.jpg" width="320" alt="Torture test at 0.33.1"> | Spot the cow stands on the green glass cube, read from her PLY file in her own texture. |
 | alpha 0.33.3 | <img src="images/a0.33.3-torture.jpg" width="320" alt="Torture test at 0.33.3"> | A faint dust settles in Spot's creases: a cavity texture, worked out from her mesh's own curvature. |
 | alpha 0.33.4 | <img src="images/a0.33.4-torture.jpg" width="320" alt="Torture test at 0.33.4"> | The double Gauss is single-coated, and its lights' flare, traced through its glass, veils the picture faintly purple. |
+| alpha 0.34.1 | <img src="images/a0.34.1-torture.jpg" width="320" alt="Torture test at 0.34.1"> | A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
 | [alpha 0.35](versions/0.35.md) | 2 | 2026-12-13 to 2026-12-14 |
-| [alpha 0.34](versions/0.34.md) | 1 | 2026-12-12 |
+| [alpha 0.34](versions/0.34.md) | 2 | 2026-12-12 to 2026-12-14 |
 | [alpha 0.33](versions/0.33.md) | 8 | 2026-12-11 to 2026-12-13 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
@@ -90,7 +91,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.34.1 | An XPBD cloth solver: compliant constraints and dihedral bending, so cloth bunches into folds | Planned |
 | alpha 0.35.2 | Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture | Planned |
 | alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |
 | alpha 0.37.1–0.37.5 | SIMD speed: wide trees, triangles and rays four or eight at a time (SSE2, AVX2, AVX-512, NEON), every image unchanged | Planned |

@@ -7432,11 +7432,12 @@ static CCloth *FirstCloth( CScene &oScene )
     return NULL;
 }
 
-static void ClothChecks( void )
+static void ClothSolverChecks( const std::string &strSolver )
 {
         // Dropped on a ball: it drapes below the ball's middle and never
         // comes inside it.
-    const char *strDrop = "\"size\": [3, 3], \"grid\": [24, 24], \"position\": [0, 1.2, 0], \"time\": 1.5";
+    std::string strDropFields = "\"size\": [3, 3], \"grid\": [24, 24], \"position\": [0, 1.2, 0], \"time\": 1.5" + strSolver;
+    const char *strDrop = strDropFields.c_str();
     CScene      oDrop;
 
     Check( oDrop.FromJson( ClothScene( strDrop ) ) == 0, "a cloth dropped on a ball loads" );
@@ -7508,8 +7509,8 @@ static void ClothChecks( void )
         // past the strain limit.
     CScene oHang;
 
-    Check( oHang.FromJson( ClothScene( "\"size\": [1, 1], \"grid\": [11, 11], \"position\": [3, 2, 0], \"rotation\": [90, 0, 0], "
-                                       "\"pinEdge\": \"back\", \"pins\": [[10, 10]], \"density\": 2, \"strainLimit\": 0.05, \"time\": 1" ) ) == 0,
+    Check( oHang.FromJson( ClothScene( ( "\"size\": [1, 1], \"grid\": [11, 11], \"position\": [3, 2, 0], \"rotation\": [90, 0, 0], "
+                                         "\"pinEdge\": \"back\", \"pins\": [[10, 10]], \"density\": 2, \"strainLimit\": 0.05, \"time\": 1" + strSolver ).c_str() ) ) == 0,
            "a hanging cloth loads" );
 
     CCloth *pHang = FirstCloth( oHang );
@@ -7545,6 +7546,63 @@ static void ClothChecks( void )
     }
     else
         Check( FALSE, "a hanging cloth bakes" );
+}
+
+    // How far below its pinned edge a cloth hung from it, its far corners
+    // free, comes to rest.
+static double ClothDrop( const char *strFields )
+{
+    CScene oHang;
+
+    if ( oHang.FromJson( ClothScene( ( std::string( "\"size\": [1, 1], \"grid\": [16, 16], \"position\": [3, 2, 0], \"pinEdge\": \"back\", "
+                                                    "\"density\": 0.15, \"time\": 3, \"damping\": 2, \"selfCollision\": false, " ) +
+                                       strFields ).c_str() ) ) != 0 || FirstCloth( oHang ) == NULL || ! FirstCloth( oHang )->IsBaked() )
+        return 1e9;
+
+    const std::vector<CVector> &aoAt = FirstCloth( oHang )->GetBaked();
+    double                      nLowest = 1e9;
+
+    for ( const CVector &oAt : aoAt )
+    {
+        CVector o( oAt );
+
+        nLowest = ( (double)o.GetY() < nLowest ) ? (double)o.GetY() : nLowest;
+    }
+    return 2.0 - nLowest;
+}
+
+static void ClothChecks( void )
+{
+    ClothSolverChecks( "" );
+    ClothSolverChecks( ", \"solver\": \"xpbd\"" );
+    ClothSolverChecks( ", \"solver\": \"xpbd\", \"bending\": \"isometric\"" );
+
+        // XPBD's stiffness is in physical units: a cloth stretches about
+        // as far whatever its iterations, and a looser one further.
+    double nFour = ClothDrop( "\"solver\": \"xpbd\", \"iterations\": 4, \"stretchCompliance\": 0.02" );
+    double nSixteen = ClothDrop( "\"solver\": \"xpbd\", \"iterations\": 16, \"stretchCompliance\": 0.02" );
+    double nLoose = ClothDrop( "\"solver\": \"xpbd\", \"iterations\": 16, \"stretchCompliance\": 0.2, \"strainLimit\": 10" );
+
+    Check( nFour > 0.9 && nFour < 1.2 && ABS( nFour - nSixteen ) < 0.01, "an XPBD cloth stretches as far whatever its iterations" );
+    Check( nLoose > nSixteen + 0.01, "an XPBD cloth with more compliance stretches further" );
+
+        // Its fields are read, saved and checked.
+    CScene oFields;
+
+    Check( oFields.FromJson( ClothScene( "\"size\": [1, 1], \"grid\": [4, 4], \"time\": 0.1, \"solver\": \"xpbd\", \"bending\": \"isometric\", "
+                                         "\"stretchCompliance\": 0.002, \"shearCompliance\": 50, \"bendCompliance\": 2000, \"rumple\": 0.003" ) ) == 0,
+           "an XPBD cloth loads" );
+    {
+        std::string strSaved = oFields.ToJson();
+
+        Check( strSaved.find( "\"solver\": \"xpbd\"" ) != std::string::npos && strSaved.find( "\"bending\": \"isometric\"" ) != std::string::npos &&
+               strSaved.find( "\"stretchCompliance\": 0.002" ) != std::string::npos && strSaved.find( "\"shearCompliance\": 50" ) != std::string::npos &&
+               strSaved.find( "\"bendCompliance\": 2000" ) != std::string::npos && strSaved.find( "\"rumple\": 0.003" ) != std::string::npos,
+               "an XPBD cloth saves its fields" );
+    }
+    ExpectError( ClothScene( "\"size\": [1, 1], \"solver\": \"fem\"" ), BAD_FILE, "solver must be" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"bending\": \"springs\"" ), BAD_FILE, "bending must be" );
+    ExpectError( ClothScene( "\"size\": [1, 1], \"bendCompliance\": -1" ), BAD_FILE, "must be at least 0" );
 
     ExpectError( ClothScene( "\"size\": [1, 1], \"grid\": [1, 5]" ), BAD_FILE, "grid must be from 2 to 1000" );
     ExpectError( ClothScene( "\"size\": [1, 0]" ), BAD_FILE, "size must be more than 0" );

@@ -9,6 +9,16 @@
 *   any step. Everything runs in a fixed order with no randomness, so    *
 *   the same scene bakes the same cloth on every machine.                *
 *                                                                        *
+*   The "xpbd" solver (extended position-based dynamics, Macklin, Müller *
+*   and Chentanez 2016) cuts each step into substeps of one Gauss-Seidel *
+*   pass each ("small steps", Macklin et al. 2019): every constraint C   *
+*   with compliance a moves its masses by dl = (-C - a~l) / (sum of      *
+*   w|grad C|^2 + a~), a~ = a/h^2, so its stiffness is in physical units *
+*   whatever the substep. Bending is the signed angle across each edge   *
+*   of the mesh (Bridson, Marino and Fedkiw 2003), as atan2, so a flat   *
+*   sheet has no 0/0 at rest, or Bergou et al.'s (2006) isometric        *
+*   bending, a linear constraint per edge from cotangent weights.        *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 
@@ -170,6 +180,12 @@ CCloth::CCloth( void ) :
     m_nFriction( 0.5 ),
     m_bSelfCollision( TRUE ),
     m_bSmooth( TRUE ),
+    m_strSolver( "pbd" ),
+    m_strBending( "dihedral" ),
+    m_nStretchCompliance( 1.0e-3 ),
+    m_nShearCompliance( 1.0e3 ),
+    m_nBendCompliance( 1.0e4 ),
+    m_nRumple( 0.001 ),
     m_bBakedGiven( FALSE )
 {
     m_anSize[ 0 ] = m_anSize[ 1 ] = 1.0;
@@ -200,13 +216,12 @@ void CCloth::SetSaveBaked( BOOL bSave )
 }
 
 
-BOOL CCloth::BuildMesh( void )
+void CCloth::Triangles( std::vector<int> &anFaces ) const
 {
-    int                  nX = m_anGrid[ 0 ];
-    int                  nZ = m_anGrid[ 1 ];
-    std::vector<int>     anFaces;
-    std::vector<FLT>     anUVs;
+    int nX = m_anGrid[ 0 ];
+    int nZ = m_anGrid[ 1 ];
 
+    anFaces.clear();
     anFaces.reserve( (size_t)( nX - 1 ) * ( nZ - 1 ) * 6 );
     for ( int j = 0; j + 1 < nZ; j++ )
     {
@@ -228,6 +243,16 @@ BOOL CCloth::BuildMesh( void )
             }
         }
     }
+}
+
+BOOL CCloth::BuildMesh( void )
+{
+    int                  nX = m_anGrid[ 0 ];
+    int                  nZ = m_anGrid[ 1 ];
+    std::vector<int>     anFaces;
+    std::vector<FLT>     anUVs;
+
+    Triangles( anFaces );
     anUVs.reserve( (size_t)nX * nZ * 2 );
     for ( int j = 0; j < nZ; j++ )
     {
@@ -313,6 +338,117 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
 
     const double nMass = m_nDensity * m_anSize[ 0 ] * m_anSize[ 1 ] / nCount;
     const double nStep = m_nStep;
+    const BOOL   bXpbd = ( m_strSolver == "xpbd" );
+    const int    nSubsteps = bXpbd ? m_nIterations : 1;
+        // The time a velocity is measured over: a substep for xpbd.
+    const double nDt = nStep / nSubsteps;
+
+        // xpbd: the hinges, each edge two triangles share (its ends, then
+        // the triangles' third corners), in a fixed order, with their
+        // compliance and, for isometric bending, cotangent weights.
+    struct SHinge
+    {
+        int     anAt[ 4 ];
+        double  nCompliance;
+        double  anK[ 4 ];
+    };
+    std::vector<SHinge>  aoHinges;
+    std::vector<double>  anLinkCompliance;
+
+    if ( bXpbd )
+    {
+        std::vector<int>                     anFaces;
+        std::unordered_map< uint64_t, int >  oEdges;
+
+        Triangles( anFaces );
+        for ( size_t f = 0; f < anFaces.size() / 3; f++ )
+        {
+            for ( int e = 0; e < 3; e++ )
+            {
+                int      a = anFaces[ f * 3 + e ], b = anFaces[ f * 3 + ( e + 1 ) % 3 ], c = anFaces[ f * 3 + ( e + 2 ) % 3 ];
+                uint64_t nKey = ( (uint64_t)(std::min)( a, b ) << 32 ) | (uint64_t)(std::max)( a, b );
+                auto     itEdge = oEdges.find( nKey );
+
+                if ( itEdge == oEdges.end() )
+                {
+                    oEdges[ nKey ] = (int)( f * 3 + e );
+                    continue;
+                }
+
+                    // The first triangle's edge runs a to b; its third corner
+                    // is c, and the second's is d.
+                int     nFirst = itEdge->second;
+                SHinge  oHinge;
+
+                oHinge.anAt[ 0 ] = anFaces[ (size_t)nFirst ];
+                oHinge.anAt[ 1 ] = anFaces[ (size_t)( nFirst - nFirst % 3 + ( nFirst % 3 + 1 ) % 3 ) ];
+                oHinge.anAt[ 2 ] = anFaces[ (size_t)( nFirst - nFirst % 3 + ( nFirst % 3 + 2 ) % 3 ) ];
+                oHinge.anAt[ 3 ] = c;
+
+                const SV3 &x0 = aoAt[ (size_t)oHinge.anAt[ 0 ] ];
+                const SV3 &x1 = aoAt[ (size_t)oHinge.anAt[ 1 ] ];
+                const SV3 &x2 = aoAt[ (size_t)oHinge.anAt[ 2 ] ];
+                const SV3 &x3 = aoAt[ (size_t)oHinge.anAt[ 3 ] ];
+                double     nAreas = 0.5 * ( Length( Cross( x1 - x0, x2 - x0 ) ) + Length( Cross( x1 - x0, x3 - x0 ) ) );
+                double     nEdge = Length( x1 - x0 );
+
+                if ( ! ( nAreas > 0.0 ) || ! ( nEdge > 0.0 ) )
+                    continue;
+                    // A hinge's energy is (3 B |e|^2 / (A1 + A2)) theta^2 / 2
+                    // (Grinspun et al. 2003), B the bending rigidity;
+                    // isometric bending's is (3 B / (A1 + A2)) |K x|^2 / 2.
+                if ( m_strBending == "isometric" )
+                {
+                    auto Cot = []( const SV3 &u, const SV3 &v ) -> double
+                    {
+                        double nCross = Length( Cross( u, v ) );
+
+                        return ( nCross > 0.0 ) ? Dot( u, v ) / nCross : 0.0;
+                    };
+                    SV3    e0 = x1 - x0, e1 = x2 - x0, e2 = x3 - x0, e3 = x2 - x1, e4 = x3 - x1;
+                    double c01 = Cot( e0, e1 ), c02 = Cot( e0, e2 ), c03 = Cot( e0 * -1.0, e3 ), c04 = Cot( e0 * -1.0, e4 );
+
+                    oHinge.anK[ 0 ] = c03 + c04;
+                    oHinge.anK[ 1 ] = c01 + c02;
+                    oHinge.anK[ 2 ] = -c01 - c03;
+                    oHinge.anK[ 3 ] = -c02 - c04;
+                    oHinge.nCompliance = m_nBendCompliance * nAreas / 3.0;
+                }
+                else
+                {
+                    for ( int k = 0; k < 4; k++ )
+                        oHinge.anK[ k ] = 0.0;
+                    oHinge.nCompliance = m_nBendCompliance * nAreas / ( 3.0 * nEdge * nEdge );
+                }
+                aoHinges.push_back( oHinge );
+            }
+        }
+        anLinkCompliance.resize( aoLinks.size() );
+        for ( size_t n = 0; n < aoLinks.size(); n++ )
+            anLinkCompliance[ n ] = ( aoLinks[ n ].nKind == 0 ) ? m_nStretchCompliance : m_nShearCompliance;
+
+            // A real sheet is never quite flat, and a perfectly flat one
+            // squeezed at its edge stays unbuckled, so each mass starts a
+            // little off the plane (by up to rumple, the same on every
+            // machine), the rest lengths and angles staying flat.
+        if ( m_nRumple > 0.0 )
+        {
+            FLT anUp[ 3 ] = { 0.0, 1.0, 0.0 };
+
+            CLocalShape::RotateXYZ( anUp, oTurn.GetX() * nToRadians, oTurn.GetY() * nToRadians, oTurn.GetZ() * nToRadians );
+
+            SV3 oUp( (double)anUp[ 0 ], (double)anUp[ 1 ], (double)anUp[ 2 ] );
+
+            for ( int j = 0; j < nZ; j++ )
+                for ( int i = 0; i < nX; i++ )
+                {
+                    double nOff = (double)( Hash( i, j, 0, 7u ) & 0xffffu ) / 32767.5 - 1.0;
+
+                    if ( ! abPinned[ (size_t)( j * nX + i ) ] )
+                        aoAt[ (size_t)( j * nX + i ) ] += oUp * ( m_nRumple * nOff );
+                }
+        }
+    }
     const int    nSteps = (int)std::ceil( m_nTime / nStep - 1e-9 );
         // A stiffness is the share of its stretch a spring takes back in
         // each 1/300 s; each pass of a step pulls it part of the way, so
@@ -326,18 +462,192 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
     const SV3    oGravity = FromVector( m_oGravity );
     const SV3    oWind = FromVector( m_oWind );
     const double nWindSpeed = Length( oWind );
-    const double nKeep = ( m_nDamping * nStep < 1.0 ) ? 1.0 - m_nDamping * nStep : 0.0;
+    const double nKeep = ( m_nDamping * nDt < 1.0 ) ? 1.0 - m_nDamping * nDt : 0.0;
     const double nSelf = 0.6 * ( ( nDX < nDZ ) ? nDX : nDZ );
     const double nSelfDistance = ( nSelf > 2.0 * m_nThickness ) ? nSelf : 2.0 * m_nThickness;
 
     std::vector<SV3>  aoLast( aoAt );
     std::vector<SV3>  aoForce( (size_t)nCount );
     std::vector<SV3>  aoStart( (size_t)nCount );
+    std::vector<SV3>  aoSolved( bXpbd ? (size_t)nCount : 0 );
     std::unordered_map< uint64_t, std::vector<int> > oCells;
 
     auto CellKey = [ & ]( int64_t nCX, int64_t nCY, int64_t nCZ ) -> uint64_t
     {
         return ( (uint64_t)( nCX & 0x1fffff ) << 42 ) | ( (uint64_t)( nCY & 0x1fffff ) << 21 ) | (uint64_t)( nCZ & 0x1fffff );
+    };
+
+        // xpbd: one substep, a prediction from the masses' speeds and the
+        // forces on them, then every constraint once in a fixed order,
+        // forward and backward on alternate substeps (symmetric
+        // Gauss-Seidel), so the solve doesn't drift the cloth one way.
+    std::vector<double> anLambda( aoLinks.size() + aoHinges.size() * 3 );
+    const double        nTilde = 1.0 / ( nDt * nDt );
+    const double        nInverse = 1.0 / nMass;
+        // xpbd: the surface each mass last came to rest on (a point on it
+        // and its normal), held as a constraint in every substep until the
+        // mass leaves it, so the solve and the scene's objects don't fight.
+    std::vector<SV3>    aoTouch( bXpbd ? (size_t)nCount : 0 );
+    std::vector<SV3>    aoTouchNormal( bXpbd ? (size_t)nCount : 0 );
+    std::vector<char>   abTouch( bXpbd ? (size_t)nCount : 0, 0 );
+    auto XpbdSubstep = [ & ]( BOOL bBackward )
+    {
+        for ( int n = 0; n < nCount; n++ )
+        {
+            if ( abPinned[ (size_t)n ] )
+                continue;
+
+            SV3 oAccel = oGravity + aoForce[ (size_t)n ] * nInverse;
+            SV3 oNext = aoAt[ (size_t)n ] + ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * nKeep + oAccel * ( nDt * nDt );
+
+            aoLast[ (size_t)n ] = aoAt[ (size_t)n ];
+            aoAt[ (size_t)n ] = oNext;
+        }
+        for ( double &nLambda : anLambda )
+            nLambda = 0.0;
+
+            // The threads: C = |b - a| - rest.
+        for ( size_t nOrder = 0; nOrder < aoLinks.size(); nOrder++ )
+        {
+            size_t       nLink = bBackward ? aoLinks.size() - 1 - nOrder : nOrder;
+            const SLink &oLink = aoLinks[ nLink ];
+            double       nWA = abPinned[ (size_t)oLink.nA ] ? 0.0 : nInverse;
+            double       nWB = abPinned[ (size_t)oLink.nB ] ? 0.0 : nInverse;
+
+            if ( nWA + nWB == 0.0 )
+                continue;
+
+            SV3    oSpan = aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ];
+            double nLength = Length( oSpan );
+
+            if ( ! ( nLength > 0.0 ) )
+                continue;
+
+            double nC = nLength - oLink.nRest;
+            double nAlpha = anLinkCompliance[ nLink ];
+
+                // A squeezed thread gives way by compress.
+            if ( nC < 0.0 )
+            {
+                if ( ! ( m_nCompress > 0.0 ) )
+                    continue;
+                nAlpha /= m_nCompress;
+            }
+            nAlpha *= nTilde;
+
+            double nDelta = ( -nC - nAlpha * anLambda[ nLink ] ) / ( nWA + nWB + nAlpha );
+            SV3    oFix = oSpan * ( nDelta / nLength );
+
+            anLambda[ nLink ] += nDelta;
+            aoAt[ (size_t)oLink.nA ] -= oFix * nWA;
+            aoAt[ (size_t)oLink.nB ] += oFix * nWB;
+        }
+
+            // The bends.
+        for ( size_t nOrder = 0; nOrder < aoHinges.size(); nOrder++ )
+        {
+            size_t        nHinge = bBackward ? aoHinges.size() - 1 - nOrder : nOrder;
+            const SHinge &oHinge = aoHinges[ nHinge ];
+            double        anW[ 4 ];
+            double        nAlpha = oHinge.nCompliance * nTilde;
+            double       *pLambda = &anLambda[ aoLinks.size() + nHinge * 3 ];
+
+            for ( int k = 0; k < 4; k++ )
+                anW[ k ] = abPinned[ (size_t)oHinge.anAt[ k ] ] ? 0.0 : nInverse;
+            if ( anW[ 0 ] + anW[ 1 ] + anW[ 2 ] + anW[ 3 ] == 0.0 )
+                continue;
+            if ( m_strBending == "isometric" )
+            {
+                    // C = sum of K x, a vector, whose gradient for each
+                    // mass is K times the identity.
+                SV3    oC;
+                double nSum = nAlpha;
+
+                for ( int k = 0; k < 4; k++ )
+                {
+                    oC += aoAt[ (size_t)oHinge.anAt[ k ] ] * oHinge.anK[ k ];
+                    nSum += anW[ k ] * oHinge.anK[ k ] * oHinge.anK[ k ];
+                }
+                if ( ! ( nSum > 0.0 ) )
+                    continue;
+
+                SV3 oDelta = ( oC * -1.0 - SV3( pLambda[ 0 ], pLambda[ 1 ], pLambda[ 2 ] ) * nAlpha ) * ( 1.0 / nSum );
+
+                pLambda[ 0 ] += oDelta.x;
+                pLambda[ 1 ] += oDelta.y;
+                pLambda[ 2 ] += oDelta.z;
+                for ( int k = 0; k < 4; k++ )
+                    aoAt[ (size_t)oHinge.anAt[ k ] ] += oDelta * ( anW[ k ] * oHinge.anK[ k ] );
+                continue;
+            }
+
+                // C = the signed angle between the triangles (flat at
+                // rest), with Bridson et al.'s gradients.
+            const SV3 &xa = aoAt[ (size_t)oHinge.anAt[ 0 ] ];
+            const SV3 &xb = aoAt[ (size_t)oHinge.anAt[ 1 ] ];
+            const SV3 &xc = aoAt[ (size_t)oHinge.anAt[ 2 ] ];
+            const SV3 &xd = aoAt[ (size_t)oHinge.anAt[ 3 ] ];
+            SV3        oEdge = xb - xa;
+            SV3        oN1 = Cross( xa - xc, xb - xc );
+            SV3        oN2 = Cross( xb - xd, xa - xd );
+            double     nEdge = Length( oEdge );
+            double     nN1 = Dot( oN1, oN1 );
+            double     nN2 = Dot( oN2, oN2 );
+
+            if ( ! ( nEdge > 0.0 ) || ! ( nN1 > 1e-30 ) || ! ( nN2 > 1e-30 ) )
+                continue;
+
+            double nAngle = std::atan2( Dot( Cross( oN1, oN2 ), oEdge ) / nEdge, Dot( oN1, oN2 ) );
+            SV3    oS1 = oN1 * ( 1.0 / nN1 );
+            SV3    oS2 = oN2 * ( 1.0 / nN2 );
+            SV3    aoGrad[ 4 ];
+
+                // The angle's gradient (the negative of Bridson's u).
+            aoGrad[ 0 ] = ( oS1 * ( Dot( xc - xb, oEdge ) / nEdge ) + oS2 * ( Dot( xd - xb, oEdge ) / nEdge ) ) * -1.0;
+            aoGrad[ 1 ] = oS1 * ( Dot( xc - xa, oEdge ) / nEdge ) + oS2 * ( Dot( xd - xa, oEdge ) / nEdge );
+            aoGrad[ 2 ] = oS1 * -nEdge;
+            aoGrad[ 3 ] = oS2 * -nEdge;
+
+            double nSum = nAlpha;
+
+            for ( int k = 0; k < 4; k++ )
+                nSum += anW[ k ] * Dot( aoGrad[ k ], aoGrad[ k ] );
+            if ( ! ( nSum > 0.0 ) )
+                continue;
+
+            double nDelta = ( -nAngle - nAlpha * pLambda[ 0 ] ) / nSum;
+
+            pLambda[ 0 ] += nDelta;
+            for ( int k = 0; k < 4; k++ )
+                aoAt[ (size_t)oHinge.anAt[ k ] ] += aoGrad[ k ] * ( anW[ k ] * nDelta );
+        }
+
+            // The surfaces the masses rest on: a mass that went in is put
+            // back out along the normal by as far as it went, d, and its
+            // slide along the surface this substep is held when shorter
+            // than friction times d and cut by that much when not (Coulomb
+            // friction, as Macklin et al. 2014), so a weight pulling cloth
+            // over an edge holds it there.
+        for ( int n = 0; n < nCount; n++ )
+        {
+            if ( ! abTouch[ (size_t)n ] )
+                continue;
+
+            const SV3 &oNormal = aoTouchNormal[ (size_t)n ];
+            double     nIn = m_nThickness - Dot( aoAt[ (size_t)n ] - aoTouch[ (size_t)n ], oNormal );
+
+            if ( ! ( nIn > 0.0 ) )
+                continue;
+
+            SV3    oAt = aoAt[ (size_t)n ] + oNormal * nIn;
+            SV3    oMoved = oAt - aoLast[ (size_t)n ];
+            SV3    oSlide = oMoved - oNormal * Dot( oMoved, oNormal );
+            double nSlide = Length( oSlide );
+            double nHold = m_nFriction * nIn;
+
+            oAt -= ( nSlide > nHold ) ? oSlide * ( nHold / nSlide ) : oSlide;
+            aoAt[ (size_t)n ] = oAt;
+        }
     };
 
     for ( int nTick = 0; nTick < nSteps; nTick++ )
@@ -367,7 +677,7 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
 
                     SV3 oNormal = oArea * ( 1.0 / nArea );
                     SV3 oVelocity = ( ( p0 - aoLast[ (size_t)anTri[ t ][ 0 ] ] ) + ( p1 - aoLast[ (size_t)anTri[ t ][ 1 ] ] ) +
-                                      ( p2 - aoLast[ (size_t)anTri[ t ][ 2 ] ] ) ) * ( 1.0 / ( 3.0 * nStep ) );
+                                      ( p2 - aoLast[ (size_t)anTri[ t ][ 2 ] ] ) ) * ( 1.0 / ( 3.0 * nDt ) );
                     SV3 oAir = oWind;
 
                     if ( m_nGust > 0.0 && nWindSpeed > 0.0 )
@@ -390,45 +700,62 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
             }
         }
 
-            // Verlet steps.
-        for ( int n = 0; n < nCount; n++ )
+        if ( ! bXpbd )
         {
-            aoStart[ (size_t)n ] = aoAt[ (size_t)n ];
-            if ( abPinned[ (size_t)n ] )
-                continue;
-
-            SV3 oAccel = oGravity + aoForce[ (size_t)n ] * ( 1.0 / nMass );
-            SV3 oNext = aoAt[ (size_t)n ] + ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * nKeep + oAccel * ( nStep * nStep );
-
-            aoLast[ (size_t)n ] = aoAt[ (size_t)n ];
-            aoAt[ (size_t)n ] = oNext;
-        }
-
-            // The springs.
-        for ( int nPass = 0; nPass < m_nIterations; nPass++ )
-        {
-            for ( const SLink &oLink : aoLinks )
+                // Verlet steps.
+            for ( int n = 0; n < nCount; n++ )
             {
-                double nWA = abPinned[ (size_t)oLink.nA ] ? 0.0 : 1.0;
-                double nWB = abPinned[ (size_t)oLink.nB ] ? 0.0 : 1.0;
-
-                if ( nWA + nWB == 0.0 )
+                aoStart[ (size_t)n ] = aoAt[ (size_t)n ];
+                if ( abPinned[ (size_t)n ] )
                     continue;
 
-                SV3    oSpan = aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ];
-                double nLength = Length( oSpan );
+                SV3 oAccel = oGravity + aoForce[ (size_t)n ] * ( 1.0 / nMass );
+                SV3 oNext = aoAt[ (size_t)n ] + ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * nKeep + oAccel * ( nStep * nStep );
 
-                if ( ! ( nLength > 0.0 ) )
-                    continue;
-
-                    // Cloth gives way to a squeeze, buckling into folds rather than pushing back.
-                double nPullNow = anPull[ oLink.nKind ] * ( ( nLength < oLink.nRest && oLink.nKind != 2 ) ? m_nCompress : 1.0 );
-                SV3 oFix = oSpan * ( nPullNow * ( nLength - oLink.nRest ) / ( nLength * ( nWA + nWB ) ) );
-
-                aoAt[ (size_t)oLink.nA ] += oFix * nWA;
-                aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
+                aoLast[ (size_t)n ] = aoAt[ (size_t)n ];
+                aoAt[ (size_t)n ] = oNext;
             }
+
+                // The springs.
+            for ( int nPass = 0; nPass < m_nIterations; nPass++ )
+            {
+                for ( const SLink &oLink : aoLinks )
+                {
+                    double nWA = abPinned[ (size_t)oLink.nA ] ? 0.0 : 1.0;
+                    double nWB = abPinned[ (size_t)oLink.nB ] ? 0.0 : 1.0;
+
+                    if ( nWA + nWB == 0.0 )
+                        continue;
+
+                    SV3    oSpan = aoAt[ (size_t)oLink.nB ] - aoAt[ (size_t)oLink.nA ];
+                    double nLength = Length( oSpan );
+
+                    if ( ! ( nLength > 0.0 ) )
+                        continue;
+
+                        // Cloth gives way to a squeeze, buckling into folds rather than pushing back.
+                    double nPullNow = anPull[ oLink.nKind ] * ( ( nLength < oLink.nRest && oLink.nKind != 2 ) ? m_nCompress : 1.0 );
+                    SV3 oFix = oSpan * ( nPullNow * ( nLength - oLink.nRest ) / ( nLength * ( nWA + nWB ) ) );
+
+                    aoAt[ (size_t)oLink.nA ] += oFix * nWA;
+                    aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
+                }
+            }
+
         }
+        else
+        {
+            for ( int n = 0; n < nCount; n++ )
+                aoStart[ (size_t)n ] = aoAt[ (size_t)n ];
+            for ( int nSub = 0; nSub < nSubsteps; nSub++ )
+                XpbdSubstep( ( ( nTick * nSubsteps + nSub ) & 1 ) ? TRUE : FALSE );
+        }
+
+            // xpbd measures speeds over a substep, so what the passes below
+            // move a mass is added to its speed as over a whole step (as
+            // pbd does), not eight times that.
+        if ( bXpbd )
+            aoSolved = aoAt;
 
             // Masses closer than they may come, pushed apart.
         if ( m_bSelfCollision )
@@ -496,6 +823,19 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
             aoAt[ (size_t)oLink.nB ] -= oFix * nWB;
         }
 
+        if ( bXpbd )
+        {
+            const double nShare = 1.0 - nDt / nStep;
+
+                // A mass that has left its surface lets go of it.
+            for ( int n = 0; n < nCount; n++ )
+                if ( abTouch[ (size_t)n ] && Dot( aoAt[ (size_t)n ] - aoTouch[ (size_t)n ], aoTouchNormal[ (size_t)n ] ) > 2.0 * m_nThickness )
+                    abTouch[ (size_t)n ] = 0;
+
+            for ( int n = 0; n < nCount; n++ )
+                aoLast[ (size_t)n ] += ( aoAt[ (size_t)n ] - aoSolved[ (size_t)n ] ) * nShare;
+        }
+
             // The scene's objects: a mass whose move this step crosses a
             // surface stops thickness short of it, and keeps only what is
             // left of its speed along it after friction. (These rays bake
@@ -550,12 +890,34 @@ BOOL CCloth::Bake( CScene *pScene, std::string &strError )
                         oNormal = oGiven * ( ( Dot( oGiven, oDirection ) > 0.0 ) ? -1.0 / nGiven : 1.0 / nGiven );
                 }
 
-                SV3 oVelocity = ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * ( 1.0 / nStep );
+                SV3 oVelocity = ( aoAt[ (size_t)n ] - aoLast[ (size_t)n ] ) * ( 1.0 / nDt );
                 SV3 oAcross = oNormal * Dot( oVelocity, oNormal );
+
+                if ( bXpbd )
+                {
+                        // Pushed out along the normal as far as it went in, with
+                        // no speed into the surface, and held there (with
+                        // friction) from the next substep on. (Put back where
+                        // its path crossed, as pbd does, the whole substep's
+                        // solve would be undone, and its stiff threads would
+                        // shake.)
+                    SV3    oSurface = FromVector( oHit );
+                    double nIn = m_nThickness - Dot( aoAt[ (size_t)n ] - oSurface, oNormal );
+
+                    if ( nIn > 0.0 )
+                        aoAt[ (size_t)n ] += oNormal * nIn;
+                    if ( Dot( oVelocity, oNormal ) < 0.0 )
+                        aoLast[ (size_t)n ] = aoAt[ (size_t)n ] - ( oVelocity - oAcross ) * nDt;
+                    aoTouch[ (size_t)n ] = oSurface;
+                    aoTouchNormal[ (size_t)n ] = oNormal;
+                    abTouch[ (size_t)n ] = 1;
+                    continue;
+                }
+
                 SV3 oAlongSurface = ( oVelocity - oAcross ) * ( 1.0 - m_nFriction );
 
                 aoAt[ (size_t)n ] = FromVector( oHit ) + oNormal * m_nThickness;
-                aoLast[ (size_t)n ] = aoAt[ (size_t)n ] - oAlongSurface * nStep;
+                aoLast[ (size_t)n ] = aoAt[ (size_t)n ] - oAlongSurface * nDt;
             }
         }
     }
@@ -635,6 +997,18 @@ void CCloth::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutBool( oNode, "selfCollision", m_bSelfCollision );
     if ( ! m_bSmooth )
         RayJson::PutBool( oNode, "smooth", m_bSmooth );
+    if ( m_strSolver != "pbd" )
+        oNode.put( "solver", m_strSolver.c_str() );
+    if ( m_strBending != "dihedral" )
+        oNode.put( "bending", m_strBending.c_str() );
+    if ( m_nStretchCompliance != 1.0e-3 )
+        RayJson::PutNumber( oNode, "stretchCompliance", m_nStretchCompliance );
+    if ( m_nShearCompliance != 1.0e3 )
+        RayJson::PutNumber( oNode, "shearCompliance", m_nShearCompliance );
+    if ( m_nBendCompliance != 1.0e4 )
+        RayJson::PutNumber( oNode, "bendCompliance", m_nBendCompliance );
+    if ( m_nRumple != 0.001 )
+        RayJson::PutNumber( oNode, "rumple", m_nRumple );
     RayJson::PutColor( oNode, "color", m_oColor );
     m_oMaterials.ToJson( *oNode.putArray( "materials" ) );
     BumpToJson( oNode );
@@ -651,7 +1025,8 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "size", "grid", "position", "rotation", "pins", "pinEdge", "density", "stretch", "shear", "bend",
                                               "strainLimit", "compress", "gravity", "wind", "gust", "gustScale", "drag", "damping", "time", "step",
-                                              "iterations", "thickness", "friction", "selfCollision", "smooth", "color", "materials", "bump",
+                                              "iterations", "thickness", "friction", "selfCollision", "smooth", "solver", "bending",
+                                              "stretchCompliance", "shearCompliance", "bendCompliance", "rumple", "color", "materials", "bump",
                                               "baked", NULL };
     double anSize[ 2 ] = { m_anSize[ 0 ], m_anSize[ 1 ] };
     double anGrid[ 2 ] = { (double)m_anGrid[ 0 ], (double)m_anGrid[ 1 ] };
@@ -681,6 +1056,12 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "friction", m_nFriction, FALSE ) ||
          ! RayJson::GetBool( oNode, "selfCollision", m_bSelfCollision, FALSE ) ||
          ! RayJson::GetBool( oNode, "smooth", m_bSmooth, FALSE ) ||
+         ! RayJson::GetString( oNode, "solver", m_strSolver, FALSE ) ||
+         ! RayJson::GetString( oNode, "bending", m_strBending, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "stretchCompliance", m_nStretchCompliance, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "shearCompliance", m_nShearCompliance, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "bendCompliance", m_nBendCompliance, FALSE ) ||
+         ! RayJson::GetNumber( oNode, "rumple", m_nRumple, FALSE ) ||
          ! RayJson::GetColor( oNode, "color", m_oColor, FALSE ) ||
          ! m_oMaterials.FromJson( oNode, "materials" ) ||
          ! BumpFromJson( oNode ) )
@@ -713,6 +1094,12 @@ BOOL CCloth::FromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( "thickness must be at least 0" );
     if ( m_nFriction < 0.0 || m_nFriction > 1.0 )
         return RayJson::Fail( "friction must be from 0 to 1" );
+    if ( m_strSolver != "pbd" && m_strSolver != "xpbd" )
+        return RayJson::Fail( "solver must be \"pbd\" or \"xpbd\"" );
+    if ( m_strBending != "dihedral" && m_strBending != "isometric" )
+        return RayJson::Fail( "bending must be \"dihedral\" or \"isometric\"" );
+    if ( m_nStretchCompliance < 0.0 || m_nShearCompliance < 0.0 || m_nBendCompliance < 0.0 || m_nRumple < 0.0 )
+        return RayJson::Fail( "stretchCompliance, shearCompliance, bendCompliance and rumple must be at least 0" );
 
     m_aoPins.clear();
 

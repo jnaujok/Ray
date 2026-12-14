@@ -3,13 +3,22 @@
 
 A checked tablecloth dropped over a round table, a sheet of silk settled over
 a ball on the floor, and a flag pinned along its hoist to a pole, flying in a
-gusting wind. Every cloth is worked out when the scene loads.
+gusting wind. Every cloth is worked out when the scene loads, by the XPBD
+solver (--solver pbd for 0.29.8's springs, as the scene was until 0.34.1).
+Bake the written scene (raythrower --bake) before committing it: cloth is
+chaotic, and different compilers work it out differently.
 
-    tools/make_cloth_scene.py [--size W H] [--grid N] [--out FILE]
+    tools/make_cloth_scene.py [--size W H] [--grid N] [--solver xpbd|pbd] [--out FILE]
     tools/make_cloth_scene.py --satin [--size W H] --out FILE
 
 --satin writes the gallery's satin instead: a dark blue satin sheet (a pbr base
 with a blue sheen) dropped tilted through turbulent air over a ball.
+
+--tablecloth writes the gallery's tablecloth of 0.34.1: a gingham tablecloth,
+100 masses across, dropped by the XPBD solver over a round cafe table, lit low
+from one side so its folds show.
+
+    tools/make_cloth_scene.py --tablecloth [--size W H] [--solver xpbd|pbd] --out FILE
 """
 
 import argparse
@@ -25,7 +34,7 @@ def diffuse(color, influence=0.85, texture=None):
     return [{"type": "ambient", "influence": 1.0, "color": [0.03, 0.03, 0.03]}, material]
 
 
-def scene(width, height, grid):
+def scene(width, height, grid, solver="xpbd"):
     objects = [
         {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
          "materials": diffuse([0.75, 0.72, 0.66], 0.85,
@@ -64,6 +73,13 @@ def scene(width, height, grid):
          "materials": diffuse([1.0, 1.0, 1.0], 0.85,
                               {"type": "checker", "colors": [[0.1, 0.25, 0.6], [0.95, 0.85, 0.2]], "size": 0.15})},
     ]
+    if solver != "pbd":
+        for item in objects:
+            if item["type"] == "cloth":
+                item["solver"] = solver
+                    # The silk's bend, made for the springs, isn't the
+                    # solver's; it is lighter than the tablecloth.
+                item.pop("bend", None)
     return {
         "format": "Ray scene",
         "version": 3,
@@ -116,15 +132,64 @@ def satin_scene(width, height):
     }
 
 
+def tablecloth_scene(width, height, solver="xpbd"):
+    cloth = {"type": "cloth", "name": "tablecloth", "size": [1.8, 1.8], "grid": [100, 100], "position": [0.0, 0.86, 0.0],
+             "rotation": [0.0, 20.0, 0.0], "time": 3.0, "thickness": 0.005, "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([1.0, 1.0, 1.0], 0.85,
+                                  {"type": "checker", "colors": [[0.72, 0.12, 0.1], [0.96, 0.94, 0.9]], "size": 0.045})}
+    if solver != "pbd":
+        cloth["solver"] = solver
+    return {
+        "format": "Ray scene",
+        "version": 3,
+        "settings": {"imageWidth": width, "imageHeight": height, "imageFile": "tablecloth.out", "colorDepth": 8,
+                     "maximumDepth": 6, "depthThreshold": 0.01},
+        "background": [0.0, 0.0, 0.0],
+        "camera": {"position": [0.35, 1.45, -2.75], "lookAt": [0.0, 0.55, 0.0], "up": [0, 1, 0], "verticalAngle": 36.0,
+                   "horizontalAngle": 36.0 * width / height, "aspectRatio": width / height,
+                   "sampler": {"type": "stratified", "grid": 5, "seed": 0}, "colorModel": "srgb"},
+        "objects": [
+                # A wooden floor and a pale wall behind.
+            {"type": "plane", "position": [0, 0, 0], "normal": [0, 1, 0], "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([0.62, 0.42, 0.26], 0.8,
+                                  {"type": "checker", "colors": [[0.5, 0.33, 0.2], [0.58, 0.39, 0.24]], "size": 0.15, "solid": True})},
+            {"type": "plane", "position": [0, 0, 2.2], "normal": [0, 0, -1], "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([0.8, 0.76, 0.68], 0.85)},
+                # The cafe table: a round top on a pedestal.
+            {"type": "cylinder", "base": [0, 0.73, 0], "top": [0, 0.76, 0], "radius": 0.55, "capped": True, "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([0.4, 0.25, 0.13], 0.8)},
+            {"type": "cylinder", "base": [0, 0, 0], "top": [0, 0.73, 0], "radius": 0.05, "capped": True, "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([0.15, 0.15, 0.15], 0.8)},
+            {"type": "cylinder", "base": [0, 0, 0], "top": [0, 0.03, 0], "radius": 0.28, "capped": True, "color": [0.5, 0.5, 0.5],
+             "materials": diffuse([0.15, 0.15, 0.15], 0.8)},
+            cloth,
+        ],
+        "lights": [
+                # Low window light from the left, so the folds throw shade, and a soft fill.
+            {"type": "rectangleLight", "position": [-3.6, 0.9, -2.4], "color": [1.1, 1.02, 0.9], "edge1": [0.0, 1.2, 0.0],
+             "edge2": [0.3, 0.0, 1.4], "samples": 16},
+            {"type": "rectangleLight", "position": [1.2, 2.6, -2.2], "color": [0.22, 0.24, 0.3], "edge1": [1.2, 0.0, 0.0],
+             "edge2": [0.0, 0.0, 1.2], "samples": 8},
+        ],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--size", nargs=2, type=int, default=[160, 120], metavar=("W", "H"))
     parser.add_argument("--grid", type=int, default=36, help="masses across each cloth (default 36)")
+    parser.add_argument("--solver", choices=["xpbd", "pbd"], default="xpbd", help="the cloths' solver (default xpbd)")
+    parser.add_argument("--tablecloth", action="store_true", help="write the gallery's gingham tablecloth (0.34.1) instead")
     parser.add_argument("--satin", action="store_true", help="write the gallery's satin sheet over a ball instead")
     parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "scenes", "cloth_test.ray"))
     args = parser.parse_args()
     with open(args.out, "w") as handle:
-        built = satin_scene(*args.size) if args.satin else scene(args.size[0], args.size[1], args.grid)
+        if args.satin:
+            built = satin_scene(*args.size)
+        elif args.tablecloth:
+            built = tablecloth_scene(args.size[0], args.size[1], args.solver)
+        else:
+            built = scene(args.size[0], args.size[1], args.grid, args.solver)
         json.dump(built, handle, indent=4)
         handle.write("\n")
     return 0

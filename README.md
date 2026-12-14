@@ -129,7 +129,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   as the scene loads: it falls under gravity, blows in a gusting wind, hangs from pins, drapes over
   the scene's other objects and folds onto itself, and its last shape becomes a smooth mesh any
   material dresses. It bakes the same on every machine and goes to engines already baked;
-  `raythrower --bake` saves it baked (2026-alpha-0.29.8).
+  `raythrower --bake` saves it baked (2026-alpha-0.29.8). An XPBD solver (`"solver": "xpbd"`,
+  2026-alpha-0.34.1) gives its threads and bends physical compliances and bends it by the angle
+  across each edge, so a tablecloth's hem bunches into vertical folds instead of hanging in arches.
 
   <img src="docs/images/tests/cloth_test.png" alt="A checked tablecloth draped over a round table, gold silk over a blue ball and a flag flying from a pole" width="320">
 - **Landscapes from real data:** `tools/cog.py` reads the tiles it needs from cloud-optimized
@@ -1242,7 +1244,7 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally. Next, an XPBD cloth solver in 0.34.1, progressive coarse-to-fine rendering in 0.35.2, and Ray as a Movie Render Queue pass in
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches. Next, progressive coarse-to-fine rendering in 0.35.2, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog

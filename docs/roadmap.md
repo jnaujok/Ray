@@ -504,6 +504,12 @@ mesh face test, every image unchanged.*
 
 ## 2026-alpha-0.34.1: an XPBD cloth solver
 
+*Done in 2026-alpha-0.34.1 (see `CHANGELOG.md`): `"solver": "xpbd"` with compliances for the
+threads and bends, dihedral (signed, by `atan2`) or isometric bending, substeps solved forward and
+backward in turn, surface contacts held in every substep with Coulomb friction, and a hashed rumple
+so a squeezed sheet buckles; the cloth test and a napkin in the torture test use it. Graph-colored
+batches weren't needed: the solve stays on one thread, in a fixed order.*
+
 1. **Extended position-based dynamics for cloth** (added 2026-12-08; the plan is
    [issue #34](https://github.com/jnaujok/Ray/issues/34)), a second solver beside 0.29.8's:
    each constraint has a compliance (its stiffness in physical units) and a Lagrange multiplier,
