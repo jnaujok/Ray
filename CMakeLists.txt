@@ -12,6 +12,7 @@ endif()
 option(RAY_BUILD_TESTS "Build the regression tests" ON)
 option(RAY_BUILD_EDITOR "Build the cross-platform wxWidgets scene editor (ray-editor)" OFF)
 option(RAY_USE_CCACHE  "Compile through ccache when it is installed" ON)
+option(RAY_BUILD_LIBRARY "Build RayCore, the core as a shared library with a C interface (for Unreal Engine)" ON)
 
 # ccache keeps compiled objects between builds, so rebuilding a tree (or a
 # second build directory) after a small change takes seconds.
@@ -191,6 +192,7 @@ set(RAY_CORE_SOURCES
     core/src/TaskSlave.cpp
     core/src/ThreadTaskMaster.cpp
     core/src/TileTracer.cpp
+    core/src/FrameRenderer.cpp
     core/src/Transform.cpp
     core/src/TransparentMaterial.cpp
     core/src/Triangle.cpp
@@ -207,6 +209,33 @@ if(MSVC)
     target_compile_options(ray_core PRIVATE /W3)
 else()
     target_compile_options(ray_core PRIVATE -Wall)
+endif()
+
+# ---------------------------------------------------------------------------
+# RayCore: the core as a shared library (libRayCore.so, libRayCore.dylib,
+# RayCore.dll), for programs that drive Ray themselves, such as Unreal
+# Engine's Movie Render Queue pass. It is made from ray_core's own objects,
+# so the classes that register themselves are all in it, and exports only the
+# C interface in core/include/RayCoreApi.h (IASLib goes inside it). The
+# objects are compiled position-independent with hidden symbols for it, which
+# changes no arithmetic: the programs' images stay byte for byte the same.
+# ---------------------------------------------------------------------------
+set(RAY_RELEASE "2026-alpha-0.36.1")
+if(RAY_BUILD_LIBRARY)
+    set_target_properties(ray_core IASLib PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+    add_library(RayCore SHARED $<TARGET_OBJECTS:ray_core> core/src/RayCoreApi.cpp)
+    target_include_directories(RayCore PUBLIC core/include)
+    target_link_libraries(RayCore PRIVATE IASLib::IASLib)
+    target_compile_definitions(RayCore PRIVATE RAYCORE_BUILDING RAY_RELEASE="${RAY_RELEASE}")
+    set_target_properties(RayCore PROPERTIES
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+    if(MSVC)
+        target_compile_definitions(RayCore PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------

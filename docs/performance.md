@@ -80,6 +80,23 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The core as a shared library (2026-alpha-0.36.1)
+
+`RayCore` is linked from `ray_core`'s own objects, so building it compiles `ray_core` and IASLib
+position-independent (`-fPIC`) with hidden symbols, and the programs use those same objects. Hidden
+symbols keep calls inside the library direct (no lookup through the symbol table, no semantic
+interposition stopping inlining), and nothing reorders arithmetic. `tools/bench.py`, two runs each,
+back to back on pico-dev's 16 threads (load about 1 before, 5 after):
+
+| Case | Before, CPU s | After, CPU s | MD5 |
+|------|-------------:|------------:|-----|
+| torture (240×180, adaptive) | 1,317.1 | 1,328.8 | `0c86dbf5…` both |
+| benchy | 6.94 | 7.42 | `9cac2cf9…` both |
+| chess (480×360) | 91.60 | 91.31 | `62f9568f…` both |
+
+Every image is byte for byte the same; the differences are within what the load moved them by
+(benchy takes under a second of wall time, so its CPU time is mostly starting threads).
+
 ## Progressive passes, and the image file's seeks (2026-alpha-0.35.2)
 
 A progressive trace (`CTaskMaster::SetProgressive`) traces each pixel once, as a top-down one does,

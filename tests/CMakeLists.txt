@@ -7,6 +7,16 @@ add_executable(compare_images compare_images.cpp)
 add_executable(format_test format_test.cpp)
 target_link_libraries(format_test PRIVATE ray_core)
 
+# RayCore, the core as a shared library, through its C interface only.
+if(RAY_BUILD_LIBRARY)
+    add_executable(raycore_test raycore_test.cpp)
+    target_link_libraries(raycore_test PRIVATE RayCore)
+    if(WIN32)
+        add_custom_command(TARGET raycore_test POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:RayCore> $<TARGET_FILE_DIR:raycore_test>)
+    endif()
+endif()
+
 # The scene editor's logic, without a display.
 add_executable(editor_test editor_test.cpp)
 target_link_libraries(editor_test PRIVATE ray_editor_logic ray_core)
@@ -979,6 +989,21 @@ endif()
 
 # raythrower --spawn starts the rayengine next to it.
 add_dependencies(raythrower rayengine)
+
+# RayCore: the library's frames are raythrower's, byte for byte, with AOVs,
+# progressive passes, seeds and frame steps (not a render test: CI runs it).
+if(RAY_BUILD_LIBRARY)
+    add_test(NAME raycore_frames
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DRAYCORE_TEST=$<TARGET_FILE:raycore_test>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/scan_test.ray
+                     -DSIZE=80x60
+                     -DNOISY=${PROJECT_SOURCE_DIR}/scenes/cornell_path.ray
+                     -DANIMATED=${PROJECT_SOURCE_DIR}/scenes/animation_test.ray
+                     -DOUTPUT=${RENDER_DIR}/raycore
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RayCoreTest.cmake)
+endif()
 
 # CI renders only a handful of scenes that between them use most of Ray: RAY_CI_RENDERS. Every
 # other render (render_*, network_*, ray_counts_*, checkpoint_*) is labelled "extended" and runs

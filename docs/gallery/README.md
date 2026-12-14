@@ -52,6 +52,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.36](versions/0.36.md) | 1 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 3 | 2026-12-13 to 2026-12-14 |
 | [alpha 0.34](versions/0.34.md) | 2 | 2026-12-12 to 2026-12-14 |
 | [alpha 0.33](versions/0.33.md) | 8 | 2026-12-11 to 2026-12-13 |
@@ -91,7 +92,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.36.1–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps | Planned |
+| alpha 0.36.2–0.36.5 | Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue: the plugin, each frame's scene, lights and materials, denoising and multi-layer EXR (0.36.1, the core as a library, is out) | Planned |
 | alpha 0.37.1–0.37.5 | SIMD speed: wide trees, triangles and rays four or eight at a time (SSE2, AVX2, AVX-512, NEON), every image unchanged | Planned |
 | alpha 0.38.1–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer | Planned |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |

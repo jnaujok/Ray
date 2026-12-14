@@ -2,6 +2,7 @@
 
 #include "StratifiedSampler.h"
 #include "Rays.h"
+#include "Sampling.h"
 #include "Color.h"
 #include "SceneJson.h"
 
@@ -60,7 +61,7 @@ BOOL CStratifiedSampler::NextRay( CScene &oScene, CRay &oRay )
 
     int         nX = m_nLeft + ( m_nPixel % m_nWidth );
     int         nY = m_nTop + ( m_nPixel / m_nWidth );
-    uint64_t    nKey = Mix( (uint64_t)(uint32_t)m_nSeed );
+    uint64_t    nKey = RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) );
 
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nX );
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nY );

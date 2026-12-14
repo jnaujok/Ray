@@ -312,7 +312,7 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
 
     m_nSampleU = nImageX - nPixelX;
     m_nSampleV = nImageY - nPixelY;
-    m_nSampleKey = RaySampling::Mix( RaySampling::Mix( (uint64_t)(int64_t)nPixelX ) ^ (uint64_t)(int64_t)nPixelY );
+    m_nSampleKey = RaySampling::Seeded( RaySampling::Mix( RaySampling::Mix( (uint64_t)(int64_t)nPixelX ) ^ (uint64_t)(int64_t)nPixelY ) );
     m_nSampleIndex = 0;
     m_nSampleCount = 0;
     m_nChannel = nChannel;

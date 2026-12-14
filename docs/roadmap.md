@@ -581,9 +581,12 @@ evaluated frame synchronously and deterministically and hands the pixels to MRQ'
 (EXR, PNG, video). Done when Ray appears as a pass in the MRQ settings and renders a Sequencer shot
 into an image sequence.
 
-- **0.36.1: the core as a library.** The core split from the command line and file handling so
-  Unreal's build tool can link it, a blocking `RenderFrame` call, a linear RGBA float frame with
-  albedo, world normal and depth buffers beside it, and seeds set per frame and sample. *L.*
+- **0.36.1: the core as a library.** *Done in 2026-alpha-0.36.1:* `RayCore`, a shared library
+  from the core's own objects exporting only a C interface (`core/include/RayCoreApi.h`), so
+  Unreal's build tool links it with nothing else of Ray's; a blocking `ray_renderer_render_frame`
+  (`CFrameRenderer::RenderFrame` inside Ray) on threads that serve every frame; a linear RGBA float
+  frame with albedo, world normal and depth buffers beside it and the color model's bytes; and
+  seeds set per frame and sample (`noiseFrame`, `noiseSample`). *L.*
 - **0.36.2: the plugin scaffold.** `integrations/unreal/RayRenderer/` (a `.uplugin` depending on
   MovieRenderPipelineCore, its `Build.cs`), a `UMoviePipelineRayRenderPass` with samples a pixel,
   bounces, denoising and AOV settings in the MRQ window, and Ray's frame handed to MRQ's output

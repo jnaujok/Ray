@@ -1,0 +1,234 @@
+// RayCore, the core as a shared library, through its C interface only (it
+// includes nothing of Ray's but RayCoreApi.h, and links nothing but RayCore):
+//
+//   raycore_test <scene> <raythrower's PPM of it> <width> <height> <noisy scene> <animated scene>
+//
+// The frame's bytes must be raythrower's, byte for byte; AOVs must leave
+// them alone and come back sensible; the same frame twice, and a progressive
+// frame, must match; seeds 0, 0 must be the scene's own noise, the same seed
+// the same noise and another seed other noise; and a frame stepped to must
+// be the frame loaded at.
+
+#include "RayCoreApi.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <string>
+#include <vector>
+
+namespace
+{
+    int g_nFailures = 0;
+
+    void Check( bool bOK, const char *strWhat )
+    {
+        printf( "%s: %s\n", bOK ? "ok" : "FAILED", strWhat );
+        if ( ! bOK )
+            g_nFailures++;
+    }
+
+    bool ReadPpm( const char *strPath, int &nWidth, int &nHeight, std::vector<unsigned char> &abPixels )
+    {
+        FILE   *pFile = fopen( strPath, "rb" );
+        int     nMax = 0;
+
+        if ( ! pFile )
+            return false;
+        bool bOK = fscanf( pFile, "P6 %d %d %d", &nWidth, &nHeight, &nMax ) == 3 && nMax == 255 && fgetc( pFile ) != EOF;
+
+        if ( bOK )
+        {
+            abPixels.resize( (size_t)nWidth * (size_t)nHeight * 3 );
+            bOK = fread( abPixels.data(), 1, abPixels.size(), pFile ) == abPixels.size();
+        }
+        fclose( pFile );
+        return bOK;
+    }
+
+    std::vector<unsigned char> Bytes( const RayFrame *pFrame )
+    {
+        if ( ! pFrame || ! pFrame->display )
+            return std::vector<unsigned char>();
+        return std::vector<unsigned char>( pFrame->display, pFrame->display + (size_t)pFrame->width * (size_t)pFrame->height * 3 );
+    }
+
+    std::vector<unsigned char> Render( RayRenderer *pRenderer, int nWidth, int nHeight, int bAovs = 0 )
+    {
+        RayFrameSettings oSettings;
+
+        ray_frame_settings_init( &oSettings );
+        oSettings.width = nWidth;
+        oSettings.height = nHeight;
+        oSettings.aovs = bAovs;
+
+        const RayFrame *pFrame = ray_renderer_render_frame( pRenderer, &oSettings );
+
+        if ( ! pFrame )
+            printf( "  render failed: %s\n", ray_renderer_last_error( pRenderer ) );
+        return Bytes( pFrame );
+    }
+
+    struct SPasses
+    {
+        int nCalls = 0;
+        int nLastStep = 0;
+    };
+
+    void OnPass( void *pUser, const RayFrame *pFrame, int nStep )
+    {
+        SPasses *pPasses = static_cast<SPasses *>( pUser );
+
+        if ( pFrame && pFrame->beauty && pFrame->display )
+            pPasses->nCalls++;
+        pPasses->nLastStep = nStep;
+    }
+}
+
+int main( int argc, char **argv )
+{
+    if ( argc != 7 )
+    {
+        fprintf( stderr, "usage: raycore_test <scene> <ppm> <width> <height> <noisy scene> <animated scene>\n" );
+        return 2;
+    }
+
+    int nWidth = atoi( argv[ 3 ] );
+    int nHeight = atoi( argv[ 4 ] );
+
+    Check( ray_api_version() == RAYCORE_API_VERSION, "the library's interface is this header's" );
+    printf( "  Ray %s\n", ray_version() );
+
+    RayRenderer *pRenderer = ray_renderer_create( 0 );
+
+    Check( pRenderer != NULL, "a renderer starts" );
+    if ( ! pRenderer )
+        return 1;
+    Check( ray_renderer_render_frame( pRenderer, NULL ) == NULL && strlen( ray_renderer_last_error( pRenderer ) ) > 0,
+           "a frame with no scene fails, saying why" );
+    Check( ! ray_renderer_load_scene_json( pRenderer, "{ \"version\": 3, \"nonsense\": 1 }", strlen( "{ \"version\": 3, \"nonsense\": 1 }" ) ), "a bad scene is refused" );
+
+        // The scene, as raythrower renders it.
+    Check( ray_renderer_load_scene_file( pRenderer, argv[ 1 ] ) != 0, "the scene loads" );
+
+    std::vector<unsigned char>  abExpected;
+    int                         nPpmWidth = 0, nPpmHeight = 0;
+
+    Check( ReadPpm( argv[ 2 ], nPpmWidth, nPpmHeight, abExpected ) && nPpmWidth == nWidth && nPpmHeight == nHeight,
+           "raythrower's image reads" );
+
+    std::vector<unsigned char> abFrame = Render( pRenderer, nWidth, nHeight );
+
+    Check( ! abFrame.empty() && abFrame == abExpected, "the frame's bytes are raythrower's, byte for byte" );
+    Check( Render( pRenderer, nWidth, nHeight ) == abExpected, "the same frame again is the same" );
+
+        // AOVs.
+    {
+        RayFrameSettings oSettings;
+
+        ray_frame_settings_init( &oSettings );
+        oSettings.width = nWidth;
+        oSettings.height = nHeight;
+        oSettings.aovs = 1;
+
+        const RayFrame *pFrame = ray_renderer_render_frame( pRenderer, &oSettings );
+
+        Check( pFrame && Bytes( pFrame ) == abExpected, "AOVs leave the image alone" );
+        if ( pFrame )
+        {
+            size_t  nPixels = (size_t)pFrame->width * (size_t)pFrame->height;
+            bool    bBuffers = pFrame->albedo && pFrame->normal && pFrame->depth && pFrame->beauty;
+            size_t  nHits = 0;
+            bool    bNormals = true, bAlpha = true, bFinite = true;
+
+            for ( size_t nPixel = 0; bBuffers && nPixel < nPixels; nPixel++ )
+            {
+                for ( int nValue = 0; nValue < 4; nValue++ )
+                    bFinite = bFinite && isfinite( pFrame->beauty[ nPixel * 4 + nValue ] );
+                bAlpha = bAlpha && pFrame->beauty[ nPixel * 4 + 3 ] == 1.0f;
+                if ( pFrame->depth[ nPixel ] < 1e9f )
+                {
+                    const float *pNormal = &pFrame->normal[ nPixel * 3 ];
+                    double       nLength = sqrt( (double)pNormal[ 0 ] * pNormal[ 0 ] + (double)pNormal[ 1 ] * pNormal[ 1 ] +
+                                                 (double)pNormal[ 2 ] * pNormal[ 2 ] );
+
+                    nHits++;
+                        // Averaged over a pixel's samples, an edge's normal can be shorter.
+                    bNormals = bNormals && pFrame->depth[ nPixel ] > 0.0f && nLength <= 1.001;
+                }
+            }
+            Check( bBuffers, "albedo, normal and depth come back" );
+            Check( nHits > nPixels / 4, "most pixels have a depth" );
+            Check( bNormals, "normals are at most unit length and depths positive" );
+            Check( bAlpha && bFinite, "beauty is finite RGBA with alpha 1" );
+            Check( pFrame->rays >= pFrame->camera_rays && pFrame->camera_rays >= (uint64_t)nPixels, "the rays are counted" );
+        }
+    }
+
+        // Progressive.
+    {
+        RayFrameSettings    oSettings;
+        SPasses             oPasses;
+
+        ray_frame_settings_init( &oSettings );
+        oSettings.width = nWidth;
+        oSettings.height = nHeight;
+        oSettings.progressive = 16;
+        oSettings.on_pass = OnPass;
+        oSettings.user = &oPasses;
+
+        const RayFrame *pFrame = ray_renderer_render_frame( pRenderer, &oSettings );
+
+        Check( pFrame && Bytes( pFrame ) == abExpected, "a progressive frame ends as the top-down one" );
+        Check( oPasses.nCalls == 5 && oPasses.nLastStep == 1, "each of its five passes is shown, every pixel last" );
+    }
+
+        // Seeds.
+    Check( ray_renderer_load_scene_file( pRenderer, argv[ 5 ] ) != 0, "the noisy scene loads" );
+    {
+        int nW = 48, nH = 36;
+        std::vector<unsigned char> abOwn = Render( pRenderer, nW, nH );
+
+        ray_renderer_set_seed( pRenderer, 0, 0 );
+        Check( ! abOwn.empty() && Render( pRenderer, nW, nH ) == abOwn, "seed 0, 0 is the scene's own noise" );
+        ray_renderer_set_seed( pRenderer, 5, 0 );
+
+        std::vector<unsigned char> abFive = Render( pRenderer, nW, nH );
+
+        Check( ! abFive.empty() && abFive != abOwn, "frame 5's noise is its own" );
+        Check( Render( pRenderer, nW, nH ) == abFive, "frame 5 again is the same" );
+        ray_renderer_set_seed( pRenderer, 5, 1 );
+        Check( Render( pRenderer, nW, nH ) != abFive, "frame 5's second sample is another" );
+        ray_renderer_set_seed( pRenderer, 0, 0 );
+    }
+
+        // Frames.
+    {
+        int nW = 64, nH = 48;
+
+        Check( ray_renderer_load_scene_file( pRenderer, argv[ 6 ] ) != 0, "the animated scene loads" );
+        Check( ray_renderer_set_frame( pRenderer, 0.0 ) != 0, "it goes to frame 0" );
+
+        std::vector<unsigned char> abFirst = Render( pRenderer, nW, nH );
+
+        Check( ray_renderer_set_frame( pRenderer, 6.0 ) != 0, "it steps to frame 6" );
+
+        std::vector<unsigned char> abStepped = Render( pRenderer, nW, nH );
+        RayRenderer *pFresh = ray_renderer_create( 2 );
+
+        Check( pFresh && ray_renderer_load_scene_file( pFresh, argv[ 6 ] ) && ray_renderer_set_frame( pFresh, 6.0 ),
+               "another renderer loads it at frame 6" );
+
+        std::vector<unsigned char> abLoaded = pFresh ? Render( pFresh, nW, nH ) : std::vector<unsigned char>();
+
+        Check( ! abStepped.empty() && abStepped == abLoaded, "a stepped frame is the frame loaded at" );
+        Check( abFirst != abStepped, "and frame 6 is not frame 0" );
+        ray_renderer_destroy( pFresh );
+    }
+
+    ray_renderer_destroy( pRenderer );
+    printf( "%s\n", g_nFailures ? "RayCore test FAILED" : "RayCore test passed" );
+    return g_nFailures ? 1 : 0;
+}

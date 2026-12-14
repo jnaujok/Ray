@@ -13,6 +13,7 @@
 #include "PixelWriter.h"
 #include "RayCountMap.h"
 #include "Rays.h"
+#include "Sampling.h"
 #include "SceneJson.h"
 
 #include <math.h>
@@ -169,7 +170,7 @@ void CAdaptiveSampler::StartPixel( void )
     {
         int         nX = m_nLeft + ( m_nPixel % m_nWidth );
         int         nY = m_nTop + ( m_nPixel / m_nWidth );
-        uint64_t    nKey = Mix( Mix( Mix( (uint64_t)(uint32_t)m_nSeed ) ^ (uint64_t)(uint32_t)nX ) ^ (uint64_t)(uint32_t)nY );
+        uint64_t    nKey = Mix( Mix( RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) ) ^ (uint64_t)(uint32_t)nX ) ^ (uint64_t)(uint32_t)nY );
 
         m_adShift[ 0 ] = Unit( nKey );
         m_adShift[ 1 ] = Unit( Mix( nKey ) );

@@ -170,6 +170,7 @@ places.
 | `textureFiltering` | `false` | Whether `checker` and `image` textures average over each ray's footprint, below |
 | `animation` | none (a still) | The frames of an animation, below (2026-alpha-0.30) |
 | `passes` | `false` | Whether each tile also gathers every pixel's albedo, normal and depth (the layers of an OpenEXR file; `raythrower --exr` turns it on for its render, so a scene seldom needs it). Changes nothing in the image |
+| `noiseFrame`, `noiseSample` | `0`, `0` | A noise seed: which frame and sample of a sequence this render is (0 to 2147483647 each), so each has noise of its own (where the sampler's rays fall in a pixel, where they cross the lens, and every area light, rough reflection and gathered-light sample after them) and the same frame and sample always render the same. Both 0 is the scene's own noise, as before; RayCore's `ray_renderer_set_seed` sets them. The photon map and lens flare don't change with it |
 | `reserved1997` | | Settings the 1997 code defined but never implemented (anti-aliasing, caustics, focal blur, haze, and so on), kept so nothing is lost. Only the ones that differ from their defaults are written. The tracer ignores them. |
 
 **`settings.animation`** (2026-alpha-0.30): a scene whose camera has `keys`, or that holds
@@ -1541,7 +1542,8 @@ same image, and networked engines give exactly the same as threads.
   object (2026-alpha-0.29.8), and the settings' `animation`, the camera's `keys` and `interpolation` and the
   `animated` object (2026-alpha-0.30), and the scene's `volumes` and the haze's textured `density`,
   `boundsMin`, `boundsMax`, `shape`, `fade` and `step` (2026-alpha-0.32), and the settings'
-  `caustics` and the `subsurface` material (2026-alpha-0.33).
+  `caustics` and the `subsurface` material (2026-alpha-0.33), and the settings' `noiseFrame` and
+  `noiseSample` (2026-alpha-0.36.1).
 
 `renders/` holds output files from 1997. `scan_test.raw` there is a partial trace from that time
 (a few scan lines over black), not a reference image.

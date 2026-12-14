@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.36 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.36">every version</a></span>
+    <h1>Version 0.36</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.36.1",
+    "date": "2026-12-14",
+    "summary": "The core as a library, the first step of Ray as a Movie Render Queue pass in Unreal Engine 5. RayCore is a shared library (libRayCore.so, RayCore.dll) made from the same objects as raythrower, exporting only a small C interface, so Unreal's build tool can link it with nothing else of Ray's. It loads a scene, steps it to a frame and renders the frame into memory on a pool of threads that serve every frame, blocking until it is done: linear RGBA floats, the color model's bytes (byte for byte what raythrower writes), and on request each pixel's albedo, world normal and depth. A frame and sample number seed the noise (the settings' noiseFrame and noiseSample), so every frame of a sequence has noise of its own and renders the same every time, and a progressive frame calls back after each pass for Unreal's preview. A new CI test renders through the C interface alone and matches raythrower byte for byte. Nothing in the renderer's output changes, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every reference render and the torture test are byte for byte as in 0.35.2."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

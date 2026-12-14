@@ -148,6 +148,13 @@ class CSettings
             // off by default; raythrower --exr turns it on), averaged over
             // the pixel's samples: the layers an OpenEXR file carries.
         BOOL            m_bPasses;
+            // The noise seed ("noiseFrame" and "noiseSample", 0 to
+            // 2147483647, both 0 by default: no seed): which frame and which
+            // sample of a sequence this render is, so each has noise of its
+            // own (where samplers, lenses, area lights and gathered light
+            // fall) and the same frame and sample always renders the same.
+        int             m_nNoiseFrame;
+        int             m_nNoiseSample;
             // The animation ("animation"; see Keyframes.h): off unless given.
         RayKeys::SAnimation m_oAnimation;
             // How light is gathered ("integrator"; see CObjects::PathBounce):
@@ -185,6 +192,15 @@ class CSettings
         void            SetTextureFiltering( BOOL bFilter ) { m_bTextureFiltering = bFilter; }
         BOOL            GetPasses( void ) const { return m_bPasses; }
         void            SetPasses( BOOL bPasses ) { m_bPasses = bPasses; }
+        int             GetNoiseFrame( void ) const { return m_nNoiseFrame; }
+        int             GetNoiseSample( void ) const { return m_nNoiseSample; }
+            /// Sets the noise seed (see m_nNoiseFrame); negative numbers are
+            /// taken as 0.
+        void            SetNoiseSeed( int nFrame, int nSample )
+                        { m_nNoiseFrame = ( nFrame > 0 ) ? nFrame : 0; m_nNoiseSample = ( nSample > 0 ) ? nSample : 0; }
+            /// The key RaySampling::ArmNoiseSeed takes for the noise seed: 0
+            /// when both are 0, never 0 otherwise.
+        uint64_t        NoiseKey( void ) const;
         const RayKeys::SAnimation &GetAnimation( void ) const { return m_oAnimation; }
         RayKeys::SAnimation &GetAnimation( void ) { return m_oAnimation; }
         int             GetIndirectMethod( void ) const { return m_nIndirectMethod; }
