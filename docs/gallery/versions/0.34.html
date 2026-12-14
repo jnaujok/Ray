@@ -23,6 +23,24 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.34.2",
+    "date": "2026-12-14",
+    "summary": "A fix for 0.34.1's cloth: the gingham tablecloth was too thin at the cafe table's sharp rim, and the dark wood showed through along the front edge. The XPBD solver kept only the cloth's masses off the table, so the flat triangles between a mass on the top and one on the side cut across the corner. Now every span between two masses is traced too, and one that cuts into an object is lifted clear by the cloth's thickness, without speeding it up (a new cloth field, edgeContacts, on by default). The gallery's tablecloth is rendered again; no reference render changes.",
+    "shots": [
+      {
+        "src": "../images/changelog/tablecloth_rim_0_34_2.png",
+        "wide": true,
+        "title": "The rim, before and after",
+        "cap": "0.34.1's cloth (left) shows a brown slit of the table's rim and dark specks where its corner pokes through; 0.34.2's (right) wraps the rim. With the table top painted green, 312 green pixels showed through before and none after."
+      },
+      {
+        "src": "../images/cloth/tablecloth.jpg",
+        "title": "Gingham on a cafe table, again",
+        "cap": "The tablecloth worked out with edge contacts, 100 masses across. 1920×1440 at 25 rays a pixel, 2,021 CPU seconds in all, about 83 of them working out the cloth."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.34.1",
     "date": "2026-12-14",
     "summary": "A better cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches (issue #34). A cloth's new \"solver\": \"xpbd\" works it out by extended position-based dynamics: every thread and bend has a compliance in physical units, so the cloth is as stiff whatever its steps, and the sheet bends by the angle across each edge of its mesh, which doesn't resist a squeeze in its plane as 0.29.8's bend springs did. Resting contacts hold through every substep with Coulomb friction, so the skirt's weight can't drag the cloth off the table. The old solver stays the default, so other scenes bake as before; the cloth test and a new napkin in the torture test use the new one. Full-size torture test: 19,813 CPU seconds, 2.04 billion rays.",
@@ -34,7 +52,7 @@
         "cap": "0.29.8's springs (left) hang the skirt in smooth arches between the corners; the XPBD solver (right) lets it fall straight from the table's edge and gather into vertical folds. 72 masses across, 1280×960 at 25 rays a pixel."
       },
       {
-        "src": "../images/cloth/tablecloth.jpg",
+        "src": "images/a0.34.1-tablecloth.jpg",
         "title": "Gingham on a cafe table",
         "cap": "A gingham tablecloth 100 masses across dropped over a round cafe table, lit low from a window on the left so its folds throw shade. 1920×1440 at 25 rays a pixel, 1,886 CPU seconds, and 65 to work out the cloth."
       }

@@ -97,6 +97,7 @@ class CCloth : public CMesh
         FLT                     m_nShearCompliance;     // xpbd: m/N
         FLT                     m_nBendCompliance;      // xpbd: 1/(N m)
         FLT                     m_nRumple;              // xpbd: m off flat at the start
+        BOOL                    m_bEdgeContacts;        // xpbd: spans between masses kept off sharp edges
             // The masses' places once baked (empty until then), across x
             // then along z.
         std::vector<CVector>    m_aoBaked;

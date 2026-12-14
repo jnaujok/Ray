@@ -510,6 +510,10 @@ backward in turn, surface contacts held in every substep with Coulomb friction, 
 so a squeezed sheet buckles; the cloth test and a napkin in the torture test use it. Graph-colored
 batches weren't needed: the solve stays on one thread, in a fixed order.*
 
+*Fixed in 2026-alpha-0.34.2 (Jeffrey spotted it in the gallery's tablecloth): the table's sharp rim
+showed through, since only the masses were kept off it; the spans between them are now lifted
+clear too (`edgeContacts`).*
+
 1. **Extended position-based dynamics for cloth** (added 2026-12-08; the plan is
    [issue #34](https://github.com/jnaujok/Ray/issues/34)), a second solver beside 0.29.8's:
    each constraint has a compliance (its stiffness in physical units) and a Lagrange multiplier,

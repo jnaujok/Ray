@@ -54,7 +54,7 @@ in a browser, or through GitHub Pages).
 |---|---:|---|
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
-| [alpha 0.34](versions/0.34.md) | 2 | 2026-12-12 to 2026-12-14 |
+| [alpha 0.34](versions/0.34.md) | 3 | 2026-12-12 to 2026-12-14 |
 | [alpha 0.33](versions/0.33.md) | 8 | 2026-12-11 to 2026-12-13 |
 | [alpha 0.32](versions/0.32.md) | 1 | 2026-12-11 |
 | [alpha 0.31](versions/0.31.md) | 1 | 2026-12-11 |
