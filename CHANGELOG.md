@@ -10,6 +10,46 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.3] - 2026-12-14
+
+The level as Ray's scene: the Ray Path Tracer pass in Unreal's Movie Render Queue now builds Ray's
+scene from the level as MRQ evaluates each frame, with its static, instanced and skinned meshes,
+MRQ's camera, and motion blur from MRQ's temporal samples. Rendered beside Unreal's own deferred
+pass in the same job, Ray's picture of a test level lines up with Unreal's to under a pixel. Lights
+and materials come in 0.36.4; until then every mesh is a plain grey under a sun of Ray's own. No
+reference render changes, so there is no torture render.
+
+![Unreal's own render and Ray's of the same level](docs/images/unreal/mrq_level.jpg)
+
+A test level through the Movie Render Queue at 640×480: Unreal's deferred pass (left) and the Ray
+pass (right, 36 rays a pixel, 3.2 seconds a frame on 16 threads). Look at the outlines: the
+unevenly scaled, three-ways-turned box, the cone, the sphere and the floor's far edge sit in the
+same places. In frame 2 the camera dollies in and the sphere slides behind the box while the
+shutter is open, and Ray blurs both.
+
+### Added
+- **The level as the scene** (Scene Source: Level, the default; `RaySceneExtractor.cpp`): every
+  visible static mesh component and instanced static mesh instance from its mesh's LOD 0
+  (positions, normals, UV 0), written once a shot as a binary PLY in Ray's space and placed as a
+  Ray `instance` each frame (scale, rotation, position); skinned meshes skinned on the CPU and
+  written each frame; MRQ's view location and rotation and the camera's field of view. Unreal's
+  left-handed z-up centimeters become Ray's left-handed y-up meters by Ray (x, y, z) = Unreal
+  (y, z, x) / 100, which keeps handedness and winding. Hidden, editor-only and hidden-in-game
+  components are left out.
+- **Motion blur from MRQ's sub-frames:** placements noted on the first temporal sample of each
+  frame and again on the last; a mesh that moved goes in a `moving` object (its move, and its turn
+  about where it was), and a camera that moved gets the camera's `move`.
+- **Default Lighting** (on): a sun and a pale sky of Ray's own, while Unreal's lights aren't
+  translated; meshes wear a plain grey, double-sided.
+- Each frame's scene is kept as `frame.ray` beside the meshes while a shot renders.
+- `tests/make_mrq_level_test.py` and a second check in `test_mrq.sh`: a level (a box, a sphere, a
+  cone, a floor, a dollying cine camera, a sliding sphere) rendered by Ray and Unreal's deferred
+  pass in one job; the sky's edge over each column must be within a pixel or so of Unreal's, and the
+  motion must show.
+
+### Changed
+- The Ray pass's Scene File is used only with Scene Source: Ray Scene File.
+
 ## [2026-alpha-0.36.2] - 2026-12-14
 
 Ray in Unreal Engine's Movie Render Queue: the **Ray Path Tracer** plugin

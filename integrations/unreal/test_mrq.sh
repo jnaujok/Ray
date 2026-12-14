@@ -12,7 +12,12 @@
 # scenes/scan_test.ray at 160x120 (4 rays a pixel, Ray's color model, AOVs)
 # and compares: frame 0 must be raythrower's image byte for byte (2x2
 # stratified grid), frames 1 and 2 must differ from it only by their own
-# noise, and the AOV passes must be there. Needs Python 3 with Pillow.
+# noise, and the AOV passes must be there. Then it renders a level
+# (tests/make_mrq_level_test.py: a box, a sphere, a cone and a floor, a cine
+# camera dollying in, the sphere sliding) through Ray and Unreal's own
+# deferred pass together, and checks that Ray sees what Unreal does: the sky
+# over each column of the image ends within a few pixels of where Unreal's
+# does. Needs Python 3 with Pillow, and a GPU for Unreal's pass.
 set -eu
 ENGINE=${1:-$HOME/UnrealEngine}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -77,5 +82,53 @@ for name in ("Ray_Albedo", "Ray_Normal", "Ray_Depth"):
     except OSError:
         check(False, f"the {name} pass was written")
 print("MRQ test " + ("FAILED" if failures else "passed"))
+sys.exit(1 if failures else 0)
+CHECK
+
+LEVEL=$HOST/Saved/RayLevelTest
+rm -rf "$LEVEL"
+RAY_TEST_OUTPUT=$LEVEL RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=1 \
+    "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
+    -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_level_test.log" 2>&1
+"$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
+    -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
+    -nosplash -windowed -resx=320 -resy=240 -stdout > "$HOST/Saved/render_mrq_level_test.log" 2>&1
+python3 - "$LEVEL" <<'CHECK'
+import glob, sys
+from PIL import Image
+out = sys.argv[1]
+failures = 0
+def check(ok, what):
+    global failures
+    print(("ok: " if ok else "FAILED: ") + what)
+    failures += 0 if ok else 1
+def frame(prefix, n):
+    found = sorted(glob.glob(f"{out}/{prefix}.*{n:04d}.png"))
+    return Image.open(found[0]).convert("RGB") if found else None
+def sky(image):
+    """How far down each column the sky (black in Unreal's level, no surface in Ray's albedo) reaches."""
+    w, h = image.size
+    px = image.load()
+    heights = []
+    for x in range(w):
+        y = 0
+        while y < h and max(px[x, y]) <= 4:
+            y += 1
+        heights.append(y)
+    return heights
+unreal = [frame("FinalImage", n) for n in range(3)]
+ray = [frame("Ray", n) for n in range(3)]
+albedo = [frame("Ray_Albedo", n) for n in range(3)]
+check(all(unreal) and all(ray) and all(albedo), "Unreal's and Ray's passes wrote three frames each")
+if all(unreal) and all(albedo):
+    off = [abs(a - b) for a, b in zip(sky(unreal[0]), sky(albedo[0]))]
+    mean = sum(off) / len(off)
+    within = sum(1 for d in off if d <= 4) / len(off)
+    check(mean < 1.5 and within > 0.98, f"Ray sees the level as Unreal does (the sky's edge {mean:.2f} pixels off on average, "
+          f"{within * 100:.1f}% of columns within 4)")
+if all(ray):
+    moved = sum(sum(abs(a - b) for a, b in zip(p, q)) for p, q in zip(ray[0].getdata(), ray[2].getdata())) / (320 * 240 * 3)
+    check(moved > 2.0, f"the dolly and the sliding sphere change frame 2 (mean difference {moved:.1f} of 255)")
+print("MRQ level test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK

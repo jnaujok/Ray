@@ -20,6 +20,17 @@
 #include "MoviePipelineRayRenderPass.generated.h"
 
 struct RayRenderer;
+class FRaySceneExtractor;
+
+/** What the Ray pass renders. */
+UENUM(BlueprintType)
+enum class ERaySceneSource : uint8
+{
+	/** The level, as each frame of the shot is evaluated: its meshes, instances and camera. */
+	Level UMETA(DisplayName = "Level"),
+	/** A Ray scene file, with its own camera. */
+	RaySceneFile UMETA(DisplayName = "Ray Scene File"),
+};
 
 UCLASS(BlueprintType, meta = (DisplayName = "Ray Path Tracer"))
 class RAYRENDERER_API UMoviePipelineRayRenderPass : public UMoviePipelineRenderPass
@@ -42,9 +53,21 @@ protected:
 	virtual void RenderSample_GameThreadImpl(const FMoviePipelineRenderPassMetrics& InSampleState) override;
 
 public:
+	/** Render the level, as each frame is evaluated, or a Ray scene file. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")
+	ERaySceneSource SceneSource = ERaySceneSource::Level;
+
 	/** The Ray scene to render (a .ray file), with its own camera; relative paths are from the project's folder. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (FilePathFilter = "Ray scene (*.ray)|*.ray"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray",
+		meta = (FilePathFilter = "Ray scene (*.ray)|*.ray", EditCondition = "SceneSource == ERaySceneSource::RaySceneFile"))
 	FFilePath SceneFile;
+
+	/**
+	 * Light the level with a sun and a pale sky of Ray's own. Until Unreal's lights are translated (0.36.4), the level
+	 * has no other light in Ray, and its meshes wear a plain grey.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
+	bool bDefaultLighting = true;
 
 	/** Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (ClampMin = "0", UIMin = "0", UIMax = "1024"))
@@ -83,7 +106,11 @@ private:
 	void SendPass(const FMoviePipelineRenderPassMetrics& InSampleState, const FMoviePipelinePassIdentifier& InPass, int32 InSortingOrder,
 		const float* InValues, int32 InChannels, int32 InWidth, int32 InHeight, const uint8* InDisplay = nullptr);
 
+	/** The camera MRQ is rendering from, at this sample. */
+	struct FMinimalViewInfo CurrentView(const FMoviePipelineRenderPassMetrics& InSampleState) const;
+
 	RayRenderer* Renderer = nullptr;
+	TSharedPtr<FRaySceneExtractor> Extractor;
 	FMoviePipelinePassIdentifier BeautyPass;
 	FMoviePipelinePassIdentifier AlbedoPass;
 	FMoviePipelinePassIdentifier NormalPass;

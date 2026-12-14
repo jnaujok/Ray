@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.36.3",
+    "date": "2026-12-14",
+    "summary": "The level as Ray's scene. The Ray Path Tracer pass in Unreal's Movie Render Queue now builds Ray's scene from the level as MRQ evaluates each frame: every visible static mesh, instanced mesh and skinned mesh, written once a shot as a binary PLY in Ray's space and placed each frame as a Ray instance (Ray shares their trees), MRQ's camera, and motion blur from MRQ's temporal samples (a mesh that moved during the frame goes in a Ray moving object; a moving camera gets the camera's move). Unreal's left-handed z-up centimeters become Ray's left-handed y-up meters by a cyclic swap of the axes, which keeps handedness and winding. Rendered beside Unreal's own deferred pass in the same job, Ray's picture of a test level lines up with Unreal's to under a pixel. Lights and materials come in 0.36.4; until then every mesh is a plain grey under a sun of Ray's own. No reference render changes, so there is no torture render.",
+    "shots": [
+      {
+        "src": "../images/unreal/mrq_level.jpg",
+        "wide": true,
+        "title": "Unreal and Ray, one level",
+        "cap": "A test level through the Movie Render Queue at 640×480: Unreal's deferred pass (left) and the Ray pass (right, 36 rays a pixel, 3.2 seconds a frame). The unevenly scaled, three-ways-turned box, the cone, the sphere and the floor's far edge sit in the same places. In frame 2 the camera dollies in and the sphere slides behind the box while the shutter is open, and Ray blurs both."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.36.2",
     "date": "2026-12-14",
     "summary": "Ray in Unreal Engine's Movie Render Queue. The Ray Path Tracer plugin adds Ray as a render pass in Unreal Engine 5's Movie Render Queue: as MRQ steps through a Sequencer shot, the pass has Ray render each output frame through RayCore, blocking until it is done, and hands the pixels to MRQ's output builder, so MRQ's own PNG, EXR and video writers write them, with albedo, normal and depth passes beside the beauty when asked. Samples a pixel, bounces, Ray's denoiser, Ray's color model and the AOVs are settings in the MRQ window, and each frame's noise is seeded by its frame number. For now it renders a Ray scene file with that scene's own camera; the level becomes the scene in 0.36.3. Built and tested headless against Unreal Engine 5.5.1 on pico-dev: a three-frame shot through MRQ comes out with frame 0 byte for byte raythrower's image. No reference render changes, so there is no torture render.",

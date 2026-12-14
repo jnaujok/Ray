@@ -48,6 +48,7 @@ output.output_directory = unreal.DirectoryPath(OUTPUT)
 output.file_name_format = "{render_pass}.{frame_number}"
 output.override_existing_output = True
 ray = config.find_or_add_setting_by_class(unreal.MoviePipelineRayRenderPass)
+ray.set_editor_property("scene_source", unreal.RaySceneSource.RAY_SCENE_FILE)
 ray.scene_file = unreal.FilePath(SCENE)
 ray.samples_per_pixel = SAMPLES
 ray.set_editor_property("apply_ray_color_model", os.environ.get("RAY_TEST_COLOR_MODEL", "1") == "1")
