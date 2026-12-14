@@ -3,9 +3,12 @@
 
 A checked tablecloth dropped over a round table, a sheet of silk settled over
 a ball on the floor, and a flag pinned along its hoist to a pole, flying in a
-gusting wind. Every cloth is worked out when the scene loads.
+gusting wind. Every cloth is worked out when the scene loads, by the XPBD
+solver (--solver pbd for 0.29.8's springs, as the scene was until 0.34.1).
+Bake the written scene (raythrower --bake) before committing it: cloth is
+chaotic, and different compilers work it out differently.
 
-    tools/make_cloth_scene.py [--size W H] [--grid N] [--out FILE]
+    tools/make_cloth_scene.py [--size W H] [--grid N] [--solver xpbd|pbd] [--out FILE]
     tools/make_cloth_scene.py --satin [--size W H] --out FILE
 
 --satin writes the gallery's satin instead: a dark blue satin sheet (a pbr base
@@ -25,7 +28,7 @@ def diffuse(color, influence=0.85, texture=None):
     return [{"type": "ambient", "influence": 1.0, "color": [0.03, 0.03, 0.03]}, material]
 
 
-def scene(width, height, grid):
+def scene(width, height, grid, solver="xpbd"):
     objects = [
         {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
          "materials": diffuse([0.75, 0.72, 0.66], 0.85,
@@ -64,6 +67,13 @@ def scene(width, height, grid):
          "materials": diffuse([1.0, 1.0, 1.0], 0.85,
                               {"type": "checker", "colors": [[0.1, 0.25, 0.6], [0.95, 0.85, 0.2]], "size": 0.15})},
     ]
+    if solver != "pbd":
+        for item in objects:
+            if item["type"] == "cloth":
+                item["solver"] = solver
+                    # The silk's bend, made for the springs, isn't the
+                    # solver's; it is lighter than the tablecloth.
+                item.pop("bend", None)
     return {
         "format": "Ray scene",
         "version": 3,
@@ -120,11 +130,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--size", nargs=2, type=int, default=[160, 120], metavar=("W", "H"))
     parser.add_argument("--grid", type=int, default=36, help="masses across each cloth (default 36)")
+    parser.add_argument("--solver", choices=["xpbd", "pbd"], default="xpbd", help="the cloths' solver (default xpbd)")
     parser.add_argument("--satin", action="store_true", help="write the gallery's satin sheet over a ball instead")
     parser.add_argument("--out", default=os.path.join(os.path.dirname(__file__), "..", "scenes", "cloth_test.ray"))
     args = parser.parse_args()
     with open(args.out, "w") as handle:
-        built = satin_scene(*args.size) if args.satin else scene(args.size[0], args.size[1], args.grid)
+        built = satin_scene(*args.size) if args.satin else scene(args.size[0], args.size[1], args.grid, args.solver)
         json.dump(built, handle, indent=4)
         handle.write("\n")
     return 0
