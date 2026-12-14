@@ -63,6 +63,10 @@ struct SFrameSettings
     int                 nSamples = 0;
     int                 nMaxBounces = 0;
     double              nDenoise = -1.0;
+        // With nDenoise: the denoiser, CDenoise::METHOD_WAVELET (Ray's own)
+        // or METHOD_OIDN (Open Image Denoise, where the build has it;
+        // otherwise Ray's own); -1 keeps the scene's.
+    int                 nDenoiseMethod = -1;
         // Trace coarse to fine (CTaskMaster::SetProgressive's step: 16 is
         // usual; 0, the default, is top-down tiles), calling fnPass after
         // each pass with the picture so far (beauty and bytes; the step

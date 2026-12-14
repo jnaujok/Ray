@@ -13,6 +13,13 @@
 #include "SceneJson.h"
 
 #include <math.h>
+#include <algorithm>
+#include <mutex>
+#include <string>
+
+#if defined( RAY_HAVE_OIDN )
+#include <OpenImageDenoise/oidn.hpp>
+#endif
 
 namespace
 {
@@ -32,6 +39,71 @@ namespace
     }
 }
 
+BOOL CDenoise::HasOidn( void )
+{
+#if defined( RAY_HAVE_OIDN )
+    return TRUE;
+#else
+    return FALSE;
+#endif
+}
+
+BOOL CDenoise::Oidn( std::vector<FLT> &anColors, const std::vector<double> &anPasses, int nWidth, int nHeight ) const
+{
+#if defined( RAY_HAVE_OIDN )
+    size_t              nPixels = (size_t)nWidth * (size_t)nHeight;
+    std::vector<float>  anColor( nPixels * 3 ), anAlbedo( nPixels * 3 ), anNormal( nPixels * 3 ), anOut( nPixels * 3 );
+
+    for ( size_t nPixel = 0; nPixel < nPixels; nPixel++ )
+    {
+        const double *pPass = &anPasses[ nPixel * RayPasses::VALUES ];
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anColor[ nPixel * 3 + (size_t)nAxis ] = (float)anColors[ nPixel * 3 + (size_t)nAxis ];
+            anAlbedo[ nPixel * 3 + (size_t)nAxis ] = (float)(std::min)( (std::max)( pPass[ nAxis ], 0.0 ), 1.0 );
+            anNormal[ nPixel * 3 + (size_t)nAxis ] = (float)pPass[ 3 + nAxis ];
+        }
+    }
+
+        // One device for the program, made when first needed (OIDN's own
+        // threads); the filter is made each image.
+    static std::mutex       s_oLock;
+    static oidn::DeviceRef  s_oDevice;
+    std::lock_guard<std::mutex> oLock( s_oLock );
+
+    if ( ! s_oDevice )
+    {
+        s_oDevice = oidn::newDevice( oidn::DeviceType::CPU );
+        s_oDevice.commit();
+    }
+
+    oidn::FilterRef oFilter = s_oDevice.newFilter( "RT" );
+
+    oFilter.setImage( "color", anColor.data(), oidn::Format::Float3, (size_t)nWidth, (size_t)nHeight );
+    oFilter.setImage( "albedo", anAlbedo.data(), oidn::Format::Float3, (size_t)nWidth, (size_t)nHeight );
+    oFilter.setImage( "normal", anNormal.data(), oidn::Format::Float3, (size_t)nWidth, (size_t)nHeight );
+    oFilter.setImage( "output", anOut.data(), oidn::Format::Float3, (size_t)nWidth, (size_t)nHeight );
+    oFilter.set( "hdr", true );
+    oFilter.commit();
+    oFilter.execute();
+
+    const char *strError = NULL;
+
+    if ( s_oDevice.getError( strError ) != oidn::Error::None )
+        return FALSE;
+    for ( size_t nAt = 0; nAt < nPixels * 3; nAt++ )
+        anColors[ nAt ] = (FLT)( ( (double)anColors[ nAt ] * ( 1.0 - m_nStrength ) ) + ( (double)anOut[ nAt ] * m_nStrength ) );
+    return TRUE;
+#else
+    (void)anColors;
+    (void)anPasses;
+    (void)nWidth;
+    (void)nHeight;
+    return FALSE;
+#endif
+}
+
 void CDenoise::Apply( std::vector<FLT> &anColors, const std::vector<double> &anPasses,
                       int nWidth, int nHeight, FLT nExposure ) const
 {
@@ -39,6 +111,15 @@ void CDenoise::Apply( std::vector<FLT> &anColors, const std::vector<double> &anP
 
     if ( ! IsOn() || nPixels == 0 || anColors.size() < nPixels * 3 || anPasses.size() < nPixels * RayPasses::VALUES )
         return;
+    if ( m_nMethod == METHOD_OIDN && Oidn( anColors, anPasses, nWidth, nHeight ) )
+        return;
+    Wavelet( anColors, anPasses, nWidth, nHeight, nExposure );
+}
+
+void CDenoise::Wavelet( std::vector<FLT> &anColors, const std::vector<double> &anPasses,
+                        int nWidth, int nHeight, FLT nExposure ) const
+{
+    size_t  nPixels = (size_t)( nWidth > 0 ? nWidth : 0 ) * (size_t)( nHeight > 0 ? nHeight : 0 );
 
     static const double anKernel[ 5 ] = { 1.0 / 16.0, 1.0 / 4.0, 3.0 / 8.0, 1.0 / 4.0, 1.0 / 16.0 };
     std::vector<double> anLight( nPixels * 3 );         // color over albedo
@@ -172,11 +253,14 @@ void CDenoise::ToJson( IASLib::CObjectNode &oNode ) const
     RayJson::PutNumber( oNode, "strength", m_nStrength );
     oNode.put( "levels", m_nLevels );
     RayJson::PutNumber( oNode, "color", m_nColor );
+    if ( m_nMethod == METHOD_OIDN )
+        oNode.put( "method", "oidn" );
 }
 
 BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrFields[] = { "strength", "levels", "color", NULL };
+    static const char *const astrFields[] = { "strength", "levels", "color", "method", NULL };
+    std::string strMethod = ( m_nMethod == METHOD_OIDN ) ? "oidn" : "wavelet";
     FLT nStrength = m_nStrength;
     int nLevels = m_nLevels;
     FLT nColor = m_nColor;
@@ -186,8 +270,15 @@ BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
     if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
          ! RayJson::GetNumber( oNode, "strength", nStrength, TRUE ) ||
          ! RayJson::GetInt( oNode, "levels", nLevels, 1, 8, FALSE ) ||
-         ! RayJson::GetNumber( oNode, "color", nColor, FALSE ) )
+         ! RayJson::GetNumber( oNode, "color", nColor, FALSE ) ||
+         ! RayJson::GetString( oNode, "method", strMethod, FALSE ) )
         return FALSE;
+    if ( strMethod != "wavelet" && strMethod != "oidn" )
+    {
+        RayJson::CWhere oWhere( "method" );
+
+        return RayJson::Fail( "must be \"wavelet\" or \"oidn\"" );
+    }
     if ( ! ( nStrength >= 0.0 && nStrength <= 1.0 ) )
     {
         RayJson::CWhere oWhere( "strength" );
@@ -203,5 +294,6 @@ BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
     m_nStrength = nStrength;
     m_nLevels = nLevels;
     m_nColor = nColor;
+    m_nMethod = ( strMethod == "oidn" ) ? METHOD_OIDN : METHOD_WAVELET;
     return TRUE;
 }

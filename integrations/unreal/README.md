@@ -15,7 +15,7 @@ It is built in steps (the plan is [issue #22](https://github.com/jnaujok/Ray/iss
 | 0.36.2 | This plugin: the pass, its settings, and frames into MRQ's outputs | Done |
 | 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Done |
 | 0.36.4 | Lights, sky and materials | Done |
-| 0.36.5 | Open Image Denoise and multi-layer EXR | Planned |
+| 0.36.5 | Open Image Denoise and multi-layer EXR | Done |
 
 ![Unreal's own render and Ray's of the same level, through the Movie Render Queue](../../docs/images/unreal/mrq_lit.jpg)
 
@@ -49,9 +49,9 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 | Light Samples, Sky Samples | 4, 8 | Shadow rays a point sends to each area light (rect lights, and lights with a source radius or angle), and to the sky light's sky (0: the sky is only seen) |
 | Samples Per Pixel | 16 | Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler |
 | Max Bounces | 0 | The deepest a ray is traced (and, path tracing, a path's bounces); 0 keeps the scene's |
-| Denoise, Denoise Strength | off, 0.5 | Ray's own edge-avoiding denoiser, guided by albedo, normal and depth |
+| Denoise, Denoiser, Denoise Strength | off, Open Image Denoise, 1 | Smooth the grain once the frame is traced (before Ray's color model): Intel's Open Image Denoise (a neural network, on the beauty with albedo and normal beside it), or Ray's own edge-avoiding wavelet filter; a RayCore built without Open Image Denoise uses Ray's own |
 | Apply Ray Color Model | off | Write the picture through the scene's own color model (gamma, tone mapping, film, sensor), as `raythrower` does; an 8-bit output then gets `raythrower`'s bytes exactly. Off, the pass writes linear scene light, which Unreal's outputs encode as they do every pass: best for EXR |
-| Export AOVs | off | Also write albedo, world normal and depth as passes of their own: `Ray_Albedo`, `Ray_Normal`, `Ray_Depth` |
+| Export AOVs | off | Also write albedo, world normal and depth as passes of their own: `Ray_Albedo`, `Ray_Normal`, `Ray_Depth`. With MRQ's EXR output and its Multilayer option, they become 32-bit float layers of one file beside the beauty (the default RGBA layer, or `Ray` beside other passes), ready for Nuke or Resolve |
 | Threads (advanced) | 0 | Threads Ray traces with; 0 is one a processor |
 
 ## The level as Ray's scene
@@ -117,10 +117,13 @@ The plugin links RayCore, which isn't committed: stage it first, from a Ray chec
 integrations/unreal/stage_raycore.sh
 ```
 
-which builds RayCore with CMake and copies `RayCoreApi.h` and `libRayCore.so` (or `.dylib`) into
-`RayRenderer/Source/ThirdParty/RayCore/`. On Windows, build the `RayCore` target and copy
-`RayCore.dll` and `RayCore.lib` into `RayRenderer/Source/ThirdParty/RayCore/lib/Win64/` (and
-`core/include/RayCoreApi.h` into `include/`). Then copy or link `RayRenderer/` into a project's
+which builds RayCore with CMake, with Open Image Denoise (`RAY_OIDN`; `RAY_OIDN=OFF
+stage_raycore.sh` leaves it out), and copies `RayCoreApi.h`, `libRayCore.so` (or `.dylib`) and Open
+Image Denoise's CPU libraries (its GPU devices are left out) into
+`RayRenderer/Source/ThirdParty/RayCore/`. On Windows, build the `RayCore` target with
+`-DRAY_OIDN=ON` and copy `RayCore.dll`, `RayCore.lib` and Open Image Denoise's DLLs into
+`RayRenderer/Source/ThirdParty/RayCore/lib/Win64/` (and `core/include/RayCoreApi.h` into
+`include/`). Then copy or link `RayRenderer/` into a project's
 `Plugins/` folder and build the project as usual; the library is copied beside the plugin's own
 binaries. The module checks at start-up that RayCore's interface (`ray_api_version`) is the one it
 was built against, and the pass refuses to run if not.
@@ -144,7 +147,8 @@ the sphere sliding) and renders it with Ray and Unreal's own deferred pass in th
 checks that Ray sees what Unreal does: the sky over each column of the image must end within a
 pixel or so of where Unreal's does (0.98 pixels off on average at 320×240), the picture must be as
 bright as Unreal's at the same manual exposure (within 12%; 75.4 against 77.7 of 255), the red
-plastic, blue and gold materials must come over, and frame 2 must show the motion. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
+plastic, blue and gold materials must come over, and frame 2 must show the motion. With Open Image Denoise on (4 rays a pixel), Ray's floor must come out as smooth as
+Unreal's, and MRQ's multi-layer EXRs must hold the AOVs as 32-bit float layers. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
 It isn't in CI (the runners have no Unreal Engine); run it before merging a change here.
 
 Never commit Unreal assets (levels, sequences, configs): the test makes its own each run.

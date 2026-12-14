@@ -22,6 +22,16 @@
 struct RayRenderer;
 class FRaySceneExtractor;
 
+/** Which denoiser smooths a frame's grain. */
+UENUM(BlueprintType)
+enum class ERayDenoiser : uint8
+{
+	/** Intel's Open Image Denoise (a neural network), on the beauty with albedo and normal beside it; Ray's own where RayCore was built without it. */
+	OpenImageDenoise UMETA(DisplayName = "Open Image Denoise"),
+	/** Ray's own edge-avoiding wavelet filter, guided by albedo, normal and depth. */
+	Ray UMETA(DisplayName = "Ray's own"),
+};
+
 /** What the Ray pass renders. */
 UENUM(BlueprintType)
 enum class ERaySceneSource : uint8
@@ -102,13 +112,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (ClampMin = "0", UIMin = "0", UIMax = "64"))
 	int32 MaxBounces = 0;
 
-	/** Smooth the grain of few rays a pixel with Ray's own denoiser, guided by albedo, normal and depth. */
+	/** Smooth the grain of few rays a pixel, once the frame is traced (before Ray's color model). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")
 	bool bDenoise = false;
 
+	/** Which denoiser. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "bDenoise"))
+	ERayDenoiser Denoiser = ERayDenoiser::OpenImageDenoise;
+
 	/** How strongly the denoiser's result replaces the traced image, 0 to 1. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "bDenoise", ClampMin = "0", ClampMax = "1"))
-	float DenoiseStrength = 0.5f;
+	float DenoiseStrength = 1.0f;
 
 	/**
 	 * Write the picture through the Ray scene's own color model (its gamma, tone mapping, film or sensor), as raythrower

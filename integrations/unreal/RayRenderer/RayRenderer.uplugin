@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
 	"Version": 1,
-	"VersionName": "2026-alpha-0.36.4",
+	"VersionName": "2026-alpha-0.36.5",
 	"FriendlyName": "Ray Path Tracer",
 	"Description": "Ray, the distributed ray tracer, as an offline render pass in the Movie Render Queue: each frame of a Sequencer shot rendered by Ray and written by MRQ's own image and video outputs.",
 	"Category": "Rendering",

@@ -195,7 +195,8 @@ int main( int argc, char **argv )
 
         Check( ReadPpm( argv[ 7 ], nGridWidth, nGridHeight, abGrid ), "raythrower's 2x2 grid image reads" );
         ray_frame_settings_init( &oSettings );
-        Check( oSettings.samples == 0 && oSettings.max_bounces == 0 && oSettings.denoise < 0.0, "the defaults are the scene's" );
+        Check( oSettings.samples == 0 && oSettings.max_bounces == 0 && oSettings.denoise < 0.0 && oSettings.denoiser == -1,
+               "the defaults are the scene's" );
         oSettings.width = nWidth;
         oSettings.height = nHeight;
         oSettings.samples = 4;
@@ -206,7 +207,16 @@ int main( int argc, char **argv )
         Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) != abGrid, "one bounce changes a scene of mirrors" );
         oSettings.max_bounces = 0;
         oSettings.denoise = 1.0;
-        Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) != abGrid, "the denoiser changes it" );
+        std::vector<unsigned char> abWavelet = Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) );
+
+        Check( ! abWavelet.empty() && abWavelet != abGrid, "the denoiser changes it" );
+        oSettings.denoiser = RAY_DENOISER_OIDN;
+
+        std::vector<unsigned char> abOidn = Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) );
+
+        printf( "  Open Image Denoise: %s\n", ray_has_oidn() ? "in this build" : "not in this build" );
+        Check( ! abOidn.empty() && ( ray_has_oidn() ? abOidn != abWavelet : abOidn == abWavelet ),
+               ray_has_oidn() ? "Open Image Denoise denoises its own way" : "without Open Image Denoise, Ray's own denoiser stands in" );
     }
 
         // Seeds.

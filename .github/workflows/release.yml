@@ -2,14 +2,13 @@ name: Release
 
 # Builds the programs for Linux, macOS and Windows, a .deb, an .rpm and a Flatpak bundle, tests the
 # packages in clean containers, and publishes it all as a GitHub Release (a prerelease: these are
-# alphas). Pushing a 2026-alpha-* tag starts it; an older tag can be built by hand: Actions >
-# Release > Run workflow, or `gh workflow run release.yml -f tag=<tag>`. To try the workflow on a
+# alphas). It runs only by hand, for a minor release's tag (2026-alpha-0.36): Actions > Release >
+# Run workflow, or `gh workflow run release.yml -f tag=<tag>`. To try the workflow on a
 # branch without publishing: `gh workflow run release.yml --ref <branch> -f tag=<a name> -f ref=<branch>
 # -f publish=false`.
 
+# Run by hand only, when Jeffrey asks for a release (since 2026-alpha-0.36.5): tags no longer start it.
 on:
-  push:
-    tags: ['2026-alpha-*']
   workflow_dispatch:
     inputs:
       tag:
@@ -321,7 +320,7 @@ jobs:
   release:
     name: GitHub Release
     needs: [build, deb, rpm, packages-test, flatpak]
-    if: github.event_name == 'push' || inputs.publish
+    if: inputs.publish
     runs-on: ubuntu-latest
     steps:
       # The workflow's own commit, for its scripts; the notes come from the tag's CHANGELOG.

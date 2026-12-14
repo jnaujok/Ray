@@ -603,8 +603,17 @@ into an image sequence.
   Unreal's exposure, and materials' base color, metallic, roughness, normal and emissive baked by
   Unreal's material baker into Ray's `pbr`. Still to come: an override putting Ray's own materials
   (spectral glass, subsurface) on an actor. *L.*
-- **0.36.5: denoising and multi-layer EXR.** Open Image Denoise on the beauty, albedo and normal
-  buffers, and each AOV as its own MRQ pass, so MRQ writes multi-layer EXRs for compositing. *M.*
+- **0.36.5: denoising and multi-layer EXR.** *Done in 2026-alpha-0.36.5:* Open Image Denoise 2.5.1
+  (`RAY_OIDN`, the camera's denoise `method` `"oidn"`) on the beauty with the albedo and normal
+  buffers, in RayCore and the plugin, and each AOV as its own MRQ pass, so MRQ writes multi-layer
+  EXRs for compositing. *M.*
+- **0.36.6: Ray's cameras in Unreal.** (Added 2026-12-14 by Jeffrey.) A Ray Camera component on
+  a Cine Camera actor picks one of Ray's camera bodies (the Hasselblads, the Mitchell BNC and the
+  other historic bodies), real lenses (the Apollo Zeiss prescriptions, the historic lenses,
+  anamorphic and other attachments) and film stocks, sensors or camera tubes, with filters and
+  the polarizer, from Ray's own tables; focus distance and aperture follow the Cine Camera, so
+  Sequencer animates focus pulls, and each camera in a shot keeps its own look. With Apply Ray
+  Color Model the film's look reaches MRQ's output; without it, the clean linear image. *M.*
 
 ## 2026-alpha-0.37.1 to 0.37.5: SIMD, the primary speed track
 

@@ -1,4 +1,9 @@
 cmake_minimum_required(VERSION 3.18)
+# std::filesystem needs macOS 10.15 or later (an Intel build would otherwise
+# aim lower and fail); set before project() so it applies everywhere.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Oldest macOS to run on")
+endif()
 project(Ray VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -13,6 +18,7 @@ option(RAY_BUILD_TESTS "Build the regression tests" ON)
 option(RAY_BUILD_EDITOR "Build the cross-platform wxWidgets scene editor (ray-editor)" OFF)
 option(RAY_USE_CCACHE  "Compile through ccache when it is installed" ON)
 option(RAY_BUILD_LIBRARY "Build RayCore, the core as a shared library with a C interface (for Unreal Engine)" ON)
+option(RAY_OIDN "Build with Intel Open Image Denoise (downloads its release binaries), for the camera's denoise method \"oidn\"" OFF)
 
 # ccache keeps compiled objects between builds, so rebuilding a tree (or a
 # second build directory) after a small change takes seconds.
@@ -204,6 +210,47 @@ set(RAY_CORE_SOURCES
 add_library(ray_core OBJECT ${RAY_CORE_SOURCES})
 target_include_directories(ray_core PUBLIC core/include)
 target_link_libraries(ray_core PUBLIC IASLib::IASLib)
+
+# ---------------------------------------------------------------------------
+# Intel Open Image Denoise (RAY_OIDN): its official release, downloaded and
+# pinned by SHA-256, for the camera's "denoise": { "method": "oidn" }. Without
+# it that method falls back to Ray's own denoiser.
+# ---------------------------------------------------------------------------
+if(RAY_OIDN)
+    set(RAY_OIDN_VERSION 2.5.1)
+    if(WIN32)
+        set(RAY_OIDN_ASSET x64.windows.zip)
+        set(RAY_OIDN_SHA256 f11f91bc072a5e3a564515724cb72ab8fcfbc445c84a84c197ff9b16cc01396f)
+    elseif(APPLE AND CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+        set(RAY_OIDN_ASSET arm64.macos.tar.gz)
+        set(RAY_OIDN_SHA256 98e0aca8e7ab69e9f4f0191582a500fd8b0d9085d68662f18ab6469e934a6efd)
+    elseif(APPLE)
+        set(RAY_OIDN_ASSET x86_64.macos.tar.gz)
+        set(RAY_OIDN_SHA256 a4341639005a33ce0d944bd7c771ce34de1465be7eb3189b7c3b5b0064429832)
+    else()
+        set(RAY_OIDN_ASSET x86_64.linux.tar.gz)
+        set(RAY_OIDN_SHA256 743c3e2aff8c220d5d70fe6cb970fb3d36f2702d2693c61d1d148e404cf37cd6)
+    endif()
+    FetchContent_Declare(oidn
+        URL      https://github.com/RenderKit/oidn/releases/download/v${RAY_OIDN_VERSION}/oidn-${RAY_OIDN_VERSION}.${RAY_OIDN_ASSET}
+        URL_HASH SHA256=${RAY_OIDN_SHA256})
+    FetchContent_GetProperties(oidn)
+    if(NOT oidn_POPULATED)
+        FetchContent_Populate(oidn)
+    endif()
+    find_package(OpenImageDenoise ${RAY_OIDN_VERSION} EXACT REQUIRED CONFIG PATHS "${oidn_SOURCE_DIR}" NO_DEFAULT_PATH
+                 NO_CMAKE_FIND_ROOT_PATH)  # also when cross-compiling (osxcross)
+    target_link_libraries(ray_core PUBLIC OpenImageDenoise)
+    target_compile_definitions(ray_core PRIVATE RAY_HAVE_OIDN=1)
+    # The release's libraries, for the programs and RayCore to load beside
+    # them (OpenImageDenoise, its core and its CPU device).
+    if(WIN32)
+        file(GLOB RAY_OIDN_RUNTIME "${oidn_SOURCE_DIR}/bin/*.dll")
+    else()
+        file(GLOB RAY_OIDN_RUNTIME "${oidn_SOURCE_DIR}/lib/*${CMAKE_SHARED_LIBRARY_SUFFIX}*")
+    endif()
+    message(STATUS "Open Image Denoise ${RAY_OIDN_VERSION}: ${oidn_SOURCE_DIR}")
+endif()
 if(MSVC)
     target_compile_definitions(ray_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
     target_compile_options(ray_core PRIVATE /W3)
@@ -220,7 +267,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "2026-alpha-0.36.4")
+set(RAY_RELEASE "2026-alpha-0.36.5")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON
@@ -229,6 +276,16 @@ if(RAY_BUILD_LIBRARY)
     add_library(RayCore SHARED $<TARGET_OBJECTS:ray_core> core/src/RayCoreApi.cpp)
     target_include_directories(RayCore PUBLIC core/include)
     target_link_libraries(RayCore PRIVATE IASLib::IASLib)
+    if(RAY_OIDN)
+        target_link_libraries(RayCore PRIVATE OpenImageDenoise)
+    endif()
+    # Libraries it needs (Open Image Denoise's) are looked for beside it, as
+    # the Unreal plugin keeps them.
+    if(APPLE)
+        set_target_properties(RayCore PROPERTIES INSTALL_RPATH "@loader_path" BUILD_WITH_INSTALL_RPATH OFF)
+    elseif(UNIX)
+        set_target_properties(RayCore PROPERTIES BUILD_RPATH "$ORIGIN" INSTALL_RPATH "$ORIGIN")
+    endif()
     target_compile_definitions(RayCore PRIVATE RAYCORE_BUILDING RAY_RELEASE="${RAY_RELEASE}")
     set_target_properties(RayCore PROPERTIES
         CXX_VISIBILITY_PRESET hidden
@@ -246,6 +303,13 @@ target_link_libraries(raythrower PRIVATE ray_core)
 
 add_executable(rayengine rayengine/main.cpp)
 target_link_libraries(rayengine PRIVATE ray_core)
+
+# On Windows, Open Image Denoise's DLLs go beside the programs (elsewhere the
+# programs find them by their run path).
+if(WIN32 AND RAY_OIDN)
+    add_custom_command(TARGET raythrower POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${RAY_OIDN_RUNTIME} $<TARGET_FILE_DIR:raythrower>)
+endif()
 
 
 # ---------------------------------------------------------------------------
