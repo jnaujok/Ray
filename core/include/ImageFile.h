@@ -13,6 +13,7 @@ class CImageFile
         DWORD       m_nWidth;
         DWORD       m_nHeight;
         FILE       *m_pFile;
+        long        m_nWriteAt = -1;   // where the file is after the last pixel written (-1: unknown), so pixels in a row need no seek
         std::vector<float>  m_anLinear;     // linear colors, if KeepLinear was called
         std::vector<float>  m_anPasses;     // albedo, normal and depth for each pixel, if KeepPasses was called
         std::vector<BYTE>   m_abMemory;     // red, green, blue for each pixel, for an image kept in memory
@@ -47,6 +48,15 @@ class CImageFile
             // The bytes of an image kept in memory, red, green and blue for
             // each pixel, row by row from the top left (empty for a file).
         const std::vector<BYTE> &GetMemory( void ) const { return m_abMemory; }
+            // Every pixel's bytes so far, red, green and blue, row by row from
+            // the top left, from the file or memory (a progressive trace's
+            // preview reads them after each pass).
+        BOOL        CopyRGB( std::vector<BYTE> &abOut );
+            // Holds a file's pixels in memory while bOn (they are read from
+            // it first), writing them all to the file, in order, when turned
+            // off or the image is closed: for a progressive trace, which
+            // paints most pixels several times over.
+        void        HoldInMemory( BOOL bOn );
         BOOL        IsOpen( void ) const { return ( m_pFile != NULL || ! m_abMemory.empty() ) ? TRUE : FALSE; }
 
         DWORD       GetWidth( void ) { return m_nWidth; }

@@ -3,9 +3,11 @@
 *                                                                        *
 *   The scene editor's Render button: ray-traces the editor's view (or   *
 *   the scene's own camera) on worker threads with the tracer's own      *
-*   task master, in two passes: a quick one, a ray a pixel at a quarter  *
-*   of the size, then the scene's own sampler at full size. The window   *
-*   copies the pixels as they arrive and shows them over the view.       *
+*   task master, progressively: a pixel in every 16 by 16 block first,   *
+*   drawn as the whole block, then 8 by 8, 4 by 4, 2 by 2 and every      *
+*   pixel, each with the scene's own sampler, so the whole picture shows *
+*   at once and sharpens. The window copies the pixels as they arrive    *
+*   and shows them over the view.                                        *
 *   Stopping it (when the view moves or the scene changes) ends the      *
 *   trace within a tile.                                                 *
 *                                                                        *
@@ -41,7 +43,7 @@ namespace RayEditor
                 double      nFovY = 40.0;
                 int         nWidth = 320;
                 int         nHeight = 240;
-                bool        bQuickPass = true;
+                bool        bProgressive = true;    // coarse to fine; false: top-down tiles
                 int         nThreads = 0;           // 0: one a processor
             };
 
@@ -55,7 +57,8 @@ namespace RayEditor
             std::atomic<bool>           m_bStop;
             std::atomic<bool>           m_bRunning;
             std::atomic<bool>           m_bDone;
-            std::atomic<int>            m_nPass;            // 0 before the first, 1 quick, 2 full
+            std::atomic<int>            m_nPass;            // the pass being traced, from 1 (0 before the first)
+            std::atomic<int>            m_nPasses;          // how many there are
             std::atomic<unsigned>       m_nVersion;         // goes up with every pixel written
 
             mutable std::mutex          m_oPixelsLock;
@@ -66,9 +69,9 @@ namespace RayEditor
             CTaskMaster                *m_pMaster;          // while a trace runs
 
             void                        Run( void );
-                // Builds the scene for a pass: the editor's view put in, the
-                // image size set, and (for the quick pass) a ray a pixel.
-            bool                        PassScene( CScene &oScene, int nWidth, int nHeight, bool bQuick, std::string &strError );
+                // Builds the scene to trace: the editor's view put in and the
+                // image size set.
+            bool                        TraceScene( CScene &oScene, std::string &strError );
 
         public:
                                         CRenderJob( void );
@@ -83,7 +86,12 @@ namespace RayEditor
             bool                        IsRunning( void ) const { return m_bRunning; }
                 /// Whether every pass finished.
             bool                        IsDone( void ) const { return m_bDone; }
+                /// The pass being traced (the last once done), from 1, of
+                /// GetPassCount: 16 by 16 blocks first, every pixel last.
             int                         GetPass( void ) const { return m_nPass; }
+            int                         GetPassCount( void ) const { return m_nPasses; }
+                /// The size of the blocks pass nPass draws (1: every pixel).
+            static int                  PassBlock( int nPass, int nPasses ) { return 1 << ( nPasses - nPass ); }
             unsigned                    GetVersion( void ) const { return m_nVersion; }
             int                         GetWidth( void ) const { return m_oRequest.nWidth; }
             int                         GetHeight( void ) const { return m_oRequest.nHeight; }
@@ -93,7 +101,7 @@ namespace RayEditor
             void                        CopyPixels( std::vector<unsigned char> &abOut ) const;
 
                 /// For the image file the passes write into.
-            void                        PutPixel( int nX, int nY, int nScale, unsigned char nR, unsigned char nG, unsigned char nB );
+            void                        PutPixel( int nX, int nY, unsigned char nR, unsigned char nG, unsigned char nB );
     };
 
         /// The scene object (its number) under a pixel of the view, or -1:

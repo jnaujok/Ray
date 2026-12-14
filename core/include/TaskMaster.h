@@ -119,6 +119,8 @@ class CTaskMaster
         std::vector<SEngineStats> m_aoEngines;      // by engine number (EngineOf)
         int                     m_nStatusMs;        // 0: no status
         std::function<void( CTaskMaster & )> m_fnStatus;
+        int                     m_nProgressive;     // the coarsest pass's step; 0: top-down tiles
+        std::function<void( CTaskMaster &, int )> m_fnPass;
 
             /// The engine running task nTask, numbered from 0 (all a
             /// thread master's threads are engine 0), and its name and
@@ -205,6 +207,25 @@ class CTaskMaster
             /// the thread tracing (0 for never).
         void                    SetStatus( int nMilliseconds, std::function<void( CTaskMaster & )> fnStatus )
                                 { m_nStatusMs = ( nMilliseconds > 0 ) ? nMilliseconds : 0; m_fnStatus = fnStatus; }
+
+            /// Traces coarse to fine (0 for top-down tiles, the default):
+            /// first one pixel in every nCoarsest by nCoarsest block (a
+            /// power of two, 2 to 64; 16 is usual), each drawn into the
+            /// image as the whole block as it comes in, then the pixels
+            /// of every block half as big not traced yet, and so on down to
+            /// every pixel. Each pixel is traced once, with the camera's
+            /// whole sampler, so the finished image is the same, byte for
+            /// byte, as a top-down trace's. For a render someone watches
+            /// (an editor's view, a game engine's viewport); headless
+            /// renders keep top-down tiles.
+        void                    SetProgressive( int nCoarsest );
+        int                     GetProgressive( void ) const { return m_nProgressive; }
+            /// Calls fnPass( master, step ) on the thread tracing as each
+            /// pass of a progressive trace is in: the image file then holds
+            /// the picture so far, every block at least that fine. The
+            /// last (step 1) comes once the image is finished (denoise,
+            /// bloom, the film and all).
+        void                    SetPassDone( std::function<void( CTaskMaster &, int )> fnPass ) { m_fnPass = fnPass; }
 
         virtual int             Status( void ) { return m_nStatus; }
         virtual BOOL            IsTracing( void ) { return m_bTracing ? TRUE : FALSE; }

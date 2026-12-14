@@ -5,7 +5,10 @@
 #
 #   cmake -DRAYTHROWER=... -DCOMPARE=... -DSCENE=... -DOUTPUT=<directory>
 #         -DNAME=<name> [-DSIZE=<w>x<h>] [-DMODE=threads|network] [-DPORT=...]
-#         [-DEXR=ON] -P CheckpointTest.cmake
+#         [-DEXR=ON] [-DPROGRESSIVE=ON] -P CheckpointTest.cmake
+#
+# PROGRESSIVE traces every run coarse to fine (raythrower --progressive), so
+# the checkpoint holds a progressive pass's sparse tiles.
 
 if(NOT MODE)
     set(MODE threads)
@@ -21,6 +24,9 @@ function(run expect_ok output)
     set(extra)
     if(EXR)
         list(APPEND extra --exr "${output}.exr")
+    endif()
+    if(PROGRESSIVE)
+        list(APPEND extra --progressive "${output}_preview.png")
     endif()
     execute_process(COMMAND "${RAYTHROWER}" "${SCENE}" -q --size ${SIZE} --tile 8 -o "${output}" ${extra} ${ARGN}
                     RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 600)

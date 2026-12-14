@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.35", releases: 2, from: "2026-12-13", to: "2026-12-14" },
+  { v: "0.35", releases: 3, from: "2026-12-13", to: "2026-12-14" },
   { v: "0.34", releases: 2, from: "2026-12-12", to: "2026-12-14" },
   { v: "0.33", releases: 8, from: "2026-12-11", to: "2026-12-13" },
   { v: "0.32", releases: 1, from: "2026-12-11", to: "2026-12-11" },
@@ -157,7 +157,6 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.35.2", what: "Progressive refinement: the render traced coarse to fine (every 16th pixel, then 8th, 4th, 2nd, every one), sharpening a blurry whole picture", state: "Planned" },
   { v: "0.36.1–0.36.5", what: "Ray-UE: Ray as an offline render pass in Unreal Engine 5's Movie Render Queue, in five steps", state: "Planned" },
   { v: "0.37.1–0.37.5", what: "SIMD speed: wide trees, triangles and rays four or eight at a time (SSE2, AVX2, AVX-512, NEON), every image unchanged", state: "Planned" },
   { v: "0.38.1–0.38.5", what: "A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer", state: "Planned" },

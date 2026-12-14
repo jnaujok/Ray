@@ -17,24 +17,26 @@ namespace RayEditor
 {
     namespace
     {
-            // An image kept in memory that hands each pixel to the job,
-            // scaled up for the quick pass.
+            // An image kept in memory that hands each pixel to the job (the
+            // task master draws a coarse pass's blocks pixel by pixel).
         class CProgressImage : public CImageFile
         {
             protected:
                 CRenderJob     &m_oJob;
-                int             m_nScale;
 
             public:
-                                CProgressImage( CRenderJob &oJob, int nWidth, int nHeight, int nScale )
-                                    : CImageFile( nWidth, nHeight ), m_oJob( oJob ), m_nScale( nScale ) {}
+                                CProgressImage( CRenderJob &oJob, int nWidth, int nHeight )
+                                    : CImageFile( nWidth, nHeight ), m_oJob( oJob ) {}
 
                 virtual BOOL    PutRGB( int nX, int nY, BYTE nRed, BYTE nGreen, BYTE nBlue )
                 {
-                    m_oJob.PutPixel( nX, nY, m_nScale, nRed, nGreen, nBlue );
+                    m_oJob.PutPixel( nX, nY, nRed, nGreen, nBlue );
                     return TRUE;
                 }
         };
+
+            // The coarsest pass's blocks: 16 pixels across.
+        const int   PROGRESSIVE_BLOCK = 16;
 
             // The thread task master, with a way to stop a trace from
             // another thread that leaves its tasks running (EndTrace would
@@ -75,7 +77,7 @@ namespace RayEditor
     }
 
     CRenderJob::CRenderJob( void )
-        : m_bStop( false ), m_bRunning( false ), m_bDone( false ), m_nPass( 0 ), m_nVersion( 0 ), m_pMaster( NULL )
+        : m_bStop( false ), m_bRunning( false ), m_bDone( false ), m_nPass( 0 ), m_nPasses( 1 ), m_nVersion( 0 ), m_pMaster( NULL )
     {
     }
 
@@ -98,22 +100,19 @@ namespace RayEditor
         abOut = m_abPixels;
     }
 
-    void CRenderJob::PutPixel( int nX, int nY, int nScale, unsigned char nR, unsigned char nG, unsigned char nB )
+    void CRenderJob::PutPixel( int nX, int nY, unsigned char nR, unsigned char nG, unsigned char nB )
     {
         std::lock_guard<std::mutex> oLock( m_oPixelsLock );
         int                         nWidth = m_oRequest.nWidth, nHeight = m_oRequest.nHeight;
 
-        for ( int y = nY * nScale; y < (std::min)( nHeight, ( nY + 1 ) * nScale ); y++ )
-        {
-            for ( int x = nX * nScale; x < (std::min)( nWidth, ( nX + 1 ) * nScale ); x++ )
-            {
-                size_t nAt = ( ( (size_t)y * (size_t)nWidth ) + (size_t)x ) * 3;
+        if ( nX < 0 || nY < 0 || nX >= nWidth || nY >= nHeight )
+            return;
 
-                m_abPixels[ nAt ] = nR;
-                m_abPixels[ nAt + 1 ] = nG;
-                m_abPixels[ nAt + 2 ] = nB;
-            }
-        }
+        size_t nAt = ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3;
+
+        m_abPixels[ nAt ] = nR;
+        m_abPixels[ nAt + 1 ] = nG;
+        m_abPixels[ nAt + 2 ] = nB;
         m_nVersion++;
     }
 
@@ -136,6 +135,7 @@ namespace RayEditor
         m_bStop = false;
         m_bDone = false;
         m_nPass = 0;
+        m_nPasses = oRequest.bProgressive ? 5 : 1;      // 16, 8, 4, 2, 1
         m_nVersion++;
         m_bRunning = true;
         m_oThread = std::thread( &CRenderJob::Run, this );
@@ -162,7 +162,7 @@ namespace RayEditor
         m_bRunning = false;
     }
 
-    bool CRenderJob::PassScene( CScene &oScene, int nWidth, int nHeight, bool bQuick, std::string &strError )
+    bool CRenderJob::TraceScene( CScene &oScene, std::string &strError )
     {
         if ( oScene.FromJson( m_strScene ) != NO_SER_ERROR )
         {
@@ -193,10 +193,8 @@ namespace RayEditor
                 return false;
             }
         }
-        oScene.GetSettings().SetImageWidth( nWidth );
-        oScene.GetSettings().SetImageHeight( nHeight );
-        if ( bQuick )
-            oScene.GetCamera().SetSampler( CPixelSampler::Create( "none" ) );
+        oScene.GetSettings().SetImageWidth( m_oRequest.nWidth );
+        oScene.GetSettings().SetImageHeight( m_oRequest.nHeight );
         return true;
     }
 
@@ -218,23 +216,28 @@ namespace RayEditor
             m_pMaster = pMaster.get();
         }
 
-        for ( int nPass = m_oRequest.bQuickPass ? 1 : 2; nPass <= 2 && bOK && ! m_bStop; nPass++ )
+        if ( m_oRequest.bProgressive )
         {
-            int     nScale = ( nPass == 1 ) ? 4 : 1;
-            int     nWidth = (std::max)( 1, ( m_oRequest.nWidth + nScale - 1 ) / nScale );
-            int     nHeight = (std::max)( 1, ( m_oRequest.nHeight + nScale - 1 ) / nScale );
-            CScene  oScene;
-
-            m_nPass = nPass;
-            if ( ! PassScene( oScene, nWidth, nHeight, nPass == 1, strError ) )
+            pMaster->SetProgressive( PROGRESSIVE_BLOCK );
+                // Each pass in: the next one is being traced.
+            pMaster->SetPassDone( [ this ]( CTaskMaster &, int nStep )
             {
-                bOK = false;
-                break;
-            }
-            if ( m_bStop )
-                break;
+                int nPass = m_nPasses;
 
-            CProgressImage oImage( *this, nWidth, nHeight, nScale );
+                while ( nPass > 1 && PassBlock( nPass, m_nPasses ) < nStep )
+                    nPass--;
+                m_nPass = (std::min)( nPass + 1, (int)m_nPasses );
+            } );
+        }
+        m_nPass = 1;
+
+        CScene oScene;
+
+        if ( ! TraceScene( oScene, strError ) )
+            bOK = false;
+        else if ( ! m_bStop )
+        {
+            CProgressImage oImage( *this, m_oRequest.nWidth, m_oRequest.nHeight );
 
             if ( ! pMaster->TraceScene( oScene, oImage ) )
             {

@@ -23,6 +23,34 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.35.2",
+    "date": "2026-12-14",
+    "summary": "Progressive refinement, for a render someone watches: the editor's Render view now, Unreal Engine's viewport in 0.36. Instead of filling in from the top, the trace casts one pixel in every 16×16 block first and draws the whole block in its color, then the pixels of the 8×8 grid not traced yet, then 4×4, 2×2 and the rest, so the whole picture shows at once, blurry, and sharpens pass by pass. The passes go out as sparse tiles to threads and engines alike, each pass waiting for the one two before it so fast tasks don't run ahead at the top, and each pixel is traced once with its full sampler, so the finished image is byte for byte a top-down render's. Headless renders stay top-down; raythrower --progressive <file> opts in, rewriting a preview PNG after each pass. No reference render changes.",
+    "shots": [
+      {
+        "src": "../images/progressive/torture_passes.jpg",
+        "wide": true,
+        "title": "Five passes, coarse to fine",
+        "cap": "The full-size torture test (1024×768, adaptive sampler) as raythrower --progressive wrote its preview after each pass: 16×16 blocks, 8×8, 4×4, 2×2 and every pixel. The last is byte for byte 0.34.1's image; 19,551 CPU seconds, against 0.34.1's 19,813 top-down."
+      },
+      {
+        "src": "../images/progressive/torture_pass_16.jpg",
+        "title": "Pass 1: 16×16",
+        "cap": "One pixel in 256 traced (3,072 of them), each drawn as its block: the whole scene is there, blurry."
+      },
+      {
+        "src": "../images/progressive/torture_pass_04.jpg",
+        "title": "Pass 3: 4×4",
+        "cap": "One pixel in 16: the objects are clear, the fine textures and edges still blocky."
+      },
+      {
+        "src": "../images/progressive/torture_pass_01.jpg",
+        "title": "Pass 5: every pixel",
+        "cap": "Finished, the same bytes as a top-down render."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.35.1",
     "date": "2026-12-14",
     "summary": "A lighter CI. The runners now render six scenes that between them use most of Ray: the torture test at 160×120 (every kind of object, material, texture and light through a real lens, with its ray cost), the Tranquility Base showcase, the animation test, multithreaded engines against threads, a networked checkpoint and resume, and ray counts on threads and engines. The other 217 render tests (and the landscape tools' test) are labelled extended and run on pico-dev before every merge (ctest --preset extended); every test that renders nothing still runs in CI. Nothing in the renderer changes, so there is no torture render.",

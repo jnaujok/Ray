@@ -22,6 +22,8 @@
 
 #include <math.h>
 
+#include <cstddef>
+
 namespace
 {
         // The fixed point the passes are summed in: albedo and normals (no
@@ -48,6 +50,66 @@ void CTileTracer::Forget( void )
 }
 
 long long CTileTracer::Trace( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
+{
+    if ( oTile.nStep <= 1 && ! oTile.nSkip )
+        return TraceRectangle( oScene, oTile, anColors, pCounts );
+
+        // A progressive pass's tile: each row's run of its pixels is traced
+        // as a tile of its own (a pixel alone, but for the odd rows of the
+        // last pass), and a pixel comes out the same in any tile.
+    size_t              nPixels = (size_t)oTile.Pixels();
+    std::vector<double> anColor, anPasses, anRun;
+    CRayCounts          oAll, oRun;
+    long long           nRays = 0;
+    BOOL                bPasses = oScene.GetSettings().GetPasses();
+    int                 nStep = ( oTile.nStep > 0 ) ? oTile.nStep : 1;
+
+    anColor.reserve( nPixels * 3 );
+    if ( bPasses )
+        anPasses.reserve( nPixels * RayPasses::VALUES );
+    for ( int nY = STile::FirstMultiple( oTile.nTop, nStep ); nY < oTile.nTop + oTile.nHeight; nY += nStep )
+    {
+        int nX = STile::FirstMultiple( oTile.nLeft, nStep );
+
+        while ( nX < oTile.nLeft + oTile.nWidth )
+        {
+            if ( ! oTile.Has( nX, nY ) )
+            {
+                nX += nStep;
+                continue;
+            }
+
+                // A run: next to each other only when the step is 1.
+            STile oRunTile;
+            int   nEnd = nX + 1;
+
+            if ( nStep == 1 )
+                while ( nEnd < oTile.nLeft + oTile.nWidth && oTile.Has( nEnd, nY ) )
+                    nEnd++;
+            oRunTile.nLeft = nX;
+            oRunTile.nTop = nY;
+            oRunTile.nWidth = nEnd - nX;
+            oRunTile.nHeight = 1;
+            nRays += TraceRectangle( oScene, oRunTile, anRun, &oRun );
+            oAll.Add( oRun );
+
+            size_t nRunPixels = (size_t)oRunTile.nWidth;
+
+            anColor.insert( anColor.end(), anRun.begin(), anRun.begin() + (std::ptrdiff_t)( nRunPixels * 3 ) );
+            if ( bPasses && anRun.size() == nRunPixels * ( 3 + RayPasses::VALUES ) )
+                anPasses.insert( anPasses.end(), anRun.begin() + (std::ptrdiff_t)( nRunPixels * 3 ), anRun.end() );
+            nX = ( nStep == 1 ) ? nEnd : nX + nStep;
+        }
+    }
+    anColors.swap( anColor );
+    if ( bPasses )
+        anColors.insert( anColors.end(), anPasses.begin(), anPasses.end() );
+    if ( pCounts )
+        *pCounts = oAll;
+    return nRays;
+}
+
+long long CTileTracer::TraceRectangle( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
 {
     CCamera        &oCamera = oScene.GetCamera();
     CPixelSampler  &oCameraSampler = oCamera.GetSampler();

@@ -25,8 +25,10 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 1. Connects to the master and sends a hello with the protocol version, how many tracing tasks
    (threads) it runs and its machine's name, which the master's table of engines shows. The
    master turns away an engine of a different version, so engines and masters must come from the
-   same release (version 14: the scene as SJSON with its large files beside it, then tiles of the
-   image, each for one of the engine's tasks, frame messages and heartbeats).
+   same release (version 15: the scene as SJSON with its large files beside it, then tiles of the
+   image, each for one of the engine's tasks, frame messages and heartbeats). A tile can be sparse,
+   a progressive pass's: only its pixels on a grid of its step, less the coarser grid's, which the
+   engine traces as runs of their own and sends back alone.
 2. Receives the large files the scene uses (models, images, fonts) as raw data messages (each up to 2 GiB), keeping
    each for the connection's life by a hash of its bytes, so the master sends a file only once;
    then the scene, as SJSON, which names those files by their hashes. It reads the scene once,

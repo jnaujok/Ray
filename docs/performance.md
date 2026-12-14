@@ -80,6 +80,32 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Progressive passes, and the image file's seeks (2026-alpha-0.35.2)
+
+A progressive trace (`CTaskMaster::SetProgressive`) traces each pixel once, as a top-down one does,
+but the master paints most pixels several times (a 16×16 block, then finer ones, then its own),
+and the tasks trace a coarse pass's pixels one at a time. Measured on pico-dev with `scan_test`
+at 800×600, 16 threads, two runs each (wall, then CPU seconds), every progressive image byte for
+byte its top-down twin:
+
+| Sampler | Top-down | Progressive |
+|---------|---------:|------------:|
+| one ray a pixel (`none`) | 0.27 s, 2.3 s | 0.6–1.0 s, 3.3–4.4 s |
+| stratified 3×3 | 1.5 s, 21.5 s | 2.0 s, 24.1 s |
+| corners | 0.4–0.5 s, 5.0–5.6 s | 1.1 s, 11.5 s |
+
+The corner sampler costs most: a pixel traced alone casts all four of its corner rays, where a
+tile shares each corner with its neighbors. The full-size torture test (1024×768, adaptive
+sampler) took 19,551 CPU seconds progressive, against 0.34.1's 19,813 top-down.
+
+The first progressive version took 5.9 s wall on the corner sampler, the master the bottleneck:
+`CImageFile::PutRGB` sought to every pixel before writing it, and a seek flushes the file's
+buffer, so every pixel was a write of its own, and painting blocks made millions of them. A
+pixel that follows the last one written now skips the seek, so a tile goes out a row at a time,
+and a progressive trace holds the file's pixels in memory (`CImageFile::HoldInMemory`) and writes
+them once at the end. The seek fix helps top-down renders too: `scan_test` at 800×600 with the
+corner sampler went from 1.5 s to 0.4–0.5 s wall, one ray a pixel to 0.27 s.
+
 ## Two boxes at once, and a cheaper triangle miss (2026-alpha-0.34)
 
 Two changes to the trees and the faces in them, both leaving every image byte for byte the same.

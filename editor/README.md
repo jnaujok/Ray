@@ -73,8 +73,10 @@ properties on the right.
     Dragging leaves it.
   - **View > Frame All** (F) and **View > Set Scene Camera to This View**.
 - **Render > Render View** (F5) ray-traces exactly what the view shows, at the view's size,
-  over it: a quick pass first (a ray a pixel, a quarter of the size), then the scene's own
-  sampler. It uses all the processors, through the same tile queue and worker threads as
+  over it, coarse to fine: one pixel in every 16x16 block first, drawn as the whole block, then
+  8x8, 4x4, 2x2 and every pixel, so the whole picture shows at once, blurry, and sharpens pass by
+  pass (the status bar says which). Every pixel is traced once, with the scene's own sampler, so
+  the finished image is the same as `raythrower`'s. It uses all the processors, through the same tile queue and worker threads as
   `raythrower`. Moving the view or changing the scene stops it (or press Esc). **Save Render as
   PNG** saves the finished image.
 - **Edit:** undo and redo (every change, back to the last open), add objects (sphere, box, plane,

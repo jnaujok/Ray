@@ -185,6 +185,31 @@ static void WireChecks( void )
     Check( ! RayWire::DecodePixels( strShort, nTrace, oRead, oReadCounts, anRead ), "a short pixels message is refused" );
     STile oEmpty = { 0, 0, 0, 5 };
     Check( ! RayWire::DecodeTile( RayWire::EncodeTile( 1, oEmpty ), nTrace, oRead ), "an empty tile is refused" );
+
+        // A progressive pass's sparse tiles: their pixels, counted and
+        // listed alike, and across the wire with their step and skip.
+    STile oCoarse = { 0, 0, 40, 20, 16, 0 };    // x 0, 16, 32 by y 0, 16
+    STile oPass8 = { 0, 0, 40, 20, 8, 1 };      // the 8 grid less the 16 grid: 5x3 - 3x2
+    STile oLast = { 3, 1, 6, 4, 1, 1 };         // every pixel less the even-even ones
+    long long nListed = 0;
+
+    oLast.ForEach( [ & ]( int nX, int nY ) { nListed += ( ( nX % 2 ) || ( nY % 2 ) ) ? 1 : 100; } );
+    Check( oCoarse.Pixels() == 6 && oPass8.Pixels() == 9 && oLast.Pixels() == 18 && nListed == 18,
+           "a sparse tile's pixels count and list alike" );
+    Check( oPass8.Has( 8, 0 ) && ! oPass8.Has( 16, 0 ) && ! oPass8.Has( 4, 8 ) && oCoarse.Has( 32, 16 ) && ! oLast.Has( 4, 2 ),
+           "a sparse tile has only its own pixels" );
+
+    std::vector<double> anSparse( (size_t)oPass8.Pixels() * 3, 0.5 );
+
+    Check( RayWire::DecodeTile( RayWire::EncodeTile( 9, oPass8 ), nTrace, oRead ) && oRead.Same( oPass8 ),
+           "a sparse tile arrives with its step and skip" );
+    Check( RayWire::DecodePixels( RayWire::EncodePixels( 9, oPass8, oCounts, anSparse ), nTrace, oRead, oReadCounts, anRead ) &&
+           oRead.Same( oPass8 ) && anRead.size() == anSparse.size(),
+           "a sparse tile's pixels decode, its own pixels only" );
+
+    STile oOdd = { 0, 0, 8, 8, 3, 0 };
+
+    Check( ! RayWire::DecodeTile( RayWire::EncodeTile( 1, oOdd ), nTrace, oRead ), "a step that isn't a power of two is refused" );
 }
 
 static std::string ReadFile( const std::string &strFile )

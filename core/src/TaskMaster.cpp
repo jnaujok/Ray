@@ -35,8 +35,23 @@ CTaskMaster::CTaskMaster( void ) :
     m_nTilesTimedOut( 0 ),
     m_bFrameStep( FALSE ),
     m_nFrame( 0.0 ),
-    m_nStatusMs( 0 )
+    m_nStatusMs( 0 ),
+    m_nProgressive( 0 )
 {
+}
+
+void CTaskMaster::SetProgressive( int nCoarsest )
+{
+    int nStep = 0;
+
+        // The power of two at or below it, 2 to 64.
+    if ( nCoarsest >= 2 )
+    {
+        nStep = 2;
+        while ( nStep * 2 <= nCoarsest && nStep < 64 )
+            nStep *= 2;
+    }
+    m_nProgressive = nStep;
 }
 
 CTaskMaster::SEngineStats &CTaskMaster::EngineFor( int nTask )
@@ -322,6 +337,63 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         // Which pixels are in, so a tile that comes in twice (one that was
         // late, and given to another) counts once.
     abDone.assign( (size_t)nWidth * (size_t)nHeight, 0 );
+
+        // A progressive trace's passes (SetProgressive): each pixel's pass
+        // is the coarsest step both its x and y are multiples of; how many
+        // pixels each pass has to go; and, by pixel, the step of the block
+        // whose color it shows (255: none yet, 0: its own).
+    int                             nProgressive = m_nProgressive;
+    std::vector<long long>          anPassLeft;
+    std::vector<unsigned char>      abShown;
+    int                             nPassesDone = 0;     // passes called back, coarsest first
+
+    auto PassOf = [ & ]( int nX, int nY )
+    {
+        int nStep = 1;
+
+        while ( nStep < nProgressive && ( nX % ( nStep * 2 ) ) == 0 && ( nY % ( nStep * 2 ) ) == 0 )
+            nStep *= 2;
+        return nStep;
+    };
+        // Passes numbered from the coarsest, 0.
+    auto PassIndex = [ & ]( int nStep )
+    {
+        int nIndex = 0;
+
+        for ( int nAt = nProgressive; nAt > nStep; nAt /= 2 )
+            nIndex++;
+        return nIndex;
+    };
+    if ( nProgressive > 0 )
+    {
+        int nPasses = PassIndex( 1 ) + 1;
+
+        anPassLeft.assign( (size_t)nPasses, 0 );
+        for ( int nStep = nProgressive; nStep >= 1; nStep /= 2 )
+        {
+            STile oAll;
+
+            oAll.nWidth = nWidth;
+            oAll.nHeight = nHeight;
+            oAll.nStep = nStep;
+            oAll.nSkip = ( nStep < nProgressive ) ? 1 : 0;
+            anPassLeft[ (size_t)PassIndex( nStep ) ] = oAll.Pixels();
+        }
+        abShown.assign( (size_t)nWidth * (size_t)nHeight, 255 );
+    }
+        // Calls back each pass that is in (but the last, which waits for
+        // the finished image), coarsest first.
+    auto PassesDone = [ & ]( void )
+    {
+        while ( nProgressive > 0 && nPassesDone + 1 < (int)anPassLeft.size() && anPassLeft[ (size_t)nPassesDone ] <= 0 )
+        {
+            int nStep = nProgressive >> nPassesDone;
+
+            nPassesDone++;
+            if ( m_fnPass )
+                m_fnPass( *this, nStep );
+        }
+    };
     if ( ! m_strCheckpoint.empty() )
     {
         strHeader = CheckpointHeader( SceneKey( oScene.ToJson( TRUE ) ), nWidth, nHeight );
@@ -342,50 +414,70 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         // the whole image).
     auto Accept = [ & ]( const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors, BOOL bPasses )
     {
-        size_t      nTilePixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+        size_t      nTilePixels = (size_t)oTile.Pixels();
         size_t      nAt = 0;
         long long   nNew = 0;       // pixels not done before
 
-        for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+        oTile.ForEach( [ & ]( int nX, int nY )
         {
-            for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nAt += 3 )
-            {
-                size_t nPixel = ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn );
+            size_t  nPixel = ( (size_t)nY * (size_t)nWidth ) + (size_t)nX;
+            CColor  oColor( (FLT)anColors[ nAt ], (FLT)anColors[ nAt + 1 ], (FLT)anColors[ nAt + 2 ] );
 
-                oWriter.PutPixel( oTile.nLeft + nColumn, oTile.nTop + nRow,
-                                  CColor( (FLT)anColors[ nAt ], (FLT)anColors[ nAt + 1 ], (FLT)anColors[ nAt + 2 ] ) );
-                if ( ! anWhole.empty() )
-                {
-                    anWhole[ nPixel * 3 ] = (FLT)anColors[ nAt ];
-                    anWhole[ nPixel * 3 + 1 ] = (FLT)anColors[ nAt + 1 ];
-                    anWhole[ nPixel * 3 + 2 ] = (FLT)anColors[ nAt + 2 ];
-                }
-                if ( abDone.empty() || ! abDone[ nPixel ] )
-                    nNew++;
-                if ( ! abDone.empty() )
-                    abDone[ nPixel ] = 1;
+            oWriter.PutPixel( nX, nY, oColor );
+            if ( ! anWhole.empty() )
+            {
+                anWhole[ nPixel * 3 ] = (FLT)anColors[ nAt ];
+                anWhole[ nPixel * 3 + 1 ] = (FLT)anColors[ nAt + 1 ];
+                anWhole[ nPixel * 3 + 2 ] = (FLT)anColors[ nAt + 2 ];
             }
-        }
+            if ( ! abDone[ nPixel ] )
+            {
+                nNew++;
+                abDone[ nPixel ] = 1;
+                if ( nProgressive > 0 )
+                {
+                        // Its pass has one pixel fewer to go, and the
+                        // block it stands for shows its color where
+                        // nothing finer has come in yet.
+                    int nStep = PassOf( nX, nY );
+
+                    anPassLeft[ (size_t)PassIndex( nStep ) ]--;
+                    abShown[ nPixel ] = 0;
+                    for ( int nFillY = nY; nFillY < (std::min)( nY + nStep, nHeight ); nFillY++ )
+                    {
+                        for ( int nFillX = nX; nFillX < (std::min)( nX + nStep, nWidth ); nFillX++ )
+                        {
+                            size_t nFill = ( (size_t)nFillY * (size_t)nWidth ) + (size_t)nFillX;
+
+                            if ( abShown[ nFill ] > nStep )
+                            {
+                                abShown[ nFill ] = (unsigned char)nStep;
+                                oWriter.PutPixel( nFillX, nFillY, oColor );
+                            }
+                        }
+                    }
+                }
+            }
+            nAt += 3;
+        } );
         if ( bPasses )
         {
                 // The passes follow the tile's colors.
             size_t nPixel = 0;
 
-            for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
+            oTile.ForEach( [ & ]( int nX, int nY )
             {
-                for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++, nPixel++ )
+                const double *pPasses = &anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ];
+
+                oImageFile.PutPasses( nX, nY, pPasses );
+                if ( ! anPasses.empty() )
                 {
-                    const double *pPasses = &anColors[ ( nTilePixels * 3 ) + ( nPixel * RayPasses::VALUES ) ];
+                    size_t nAtImage = ( (size_t)nY * (size_t)nWidth ) + (size_t)nX;
 
-                    oImageFile.PutPasses( oTile.nLeft + nColumn, oTile.nTop + nRow, pPasses );
-                    if ( ! anPasses.empty() )
-                    {
-                        size_t nAtImage = ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn );
-
-                        std::copy( pPasses, pPasses + RayPasses::VALUES, &anPasses[ nAtImage * RayPasses::VALUES ] );
-                    }
+                    std::copy( pPasses, pPasses + RayPasses::VALUES, &anPasses[ nAtImage * RayPasses::VALUES ] );
                 }
-            }
+                nPixel++;
+            } );
         }
         nPixelsLeft -= nNew;
         m_nRaysTraced += (long long)oCounts.anCounts[ CRayCounts::CAMERA ];
@@ -396,7 +488,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         // Whether a tile's pixels are a whole tile of colors (and passes).
     auto Fits = [ & ]( const STile &oTile, const std::vector<double> &anColors, BOOL &bPasses )
     {
-        size_t nTilePixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+        size_t nTilePixels = (size_t)oTile.Pixels();
 
         bPasses = ( anColors.size() == nTilePixels * ( 3 + RayPasses::VALUES ) ) ? TRUE : FALSE;
         return bPasses || anColors.size() == nTilePixels * 3;
@@ -415,20 +507,22 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         BOOL bAlready = FALSE;
 
-        for ( int nRow = 0; nRow < oTile.nHeight && ! bAlready; nRow++ )
-            for ( int nColumn = 0; nColumn < oTile.nWidth && ! bAlready; nColumn++ )
-                if ( abDone[ ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ] )
-                    bAlready = TRUE;
+        oTile.ForEach( [ & ]( int nX, int nY )
+        {
+            if ( abDone[ ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ] )
+                bAlready = TRUE;
+        } );
         if ( bAlready )
             continue;
         Accept( oTile, oSaved.oCounts, oSaved.anColors, bPasses );
-        m_nResumedPixels += (long long)oTile.nWidth * (long long)oTile.nHeight;
+        m_nResumedPixels += oTile.Pixels();
 
         std::string strFrame = CheckpointFrame( RayWire::EncodePixels( 0, oTile, oSaved.oCounts, oSaved.anColors ) );
 
         fwrite( strFrame.data(), 1, strFrame.size(), pCheckpoint );
     }
     aoSaved.clear();
+    PassesDone();
     if ( pCheckpoint )
         fflush( pCheckpoint );
 
@@ -439,27 +533,46 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         if ( abDone.empty() )
             return 0;
-        for ( int nRow = 0; nRow < oTile.nHeight; nRow++ )
-            for ( int nColumn = 0; nColumn < oTile.nWidth; nColumn++ )
-                nDone += abDone[ ( (size_t)( oTile.nTop + nRow ) * (size_t)nWidth ) + (size_t)( oTile.nLeft + nColumn ) ];
-        return ( nDone == 0 ) ? 0 : ( nDone == (long long)oTile.nWidth * (long long)oTile.nHeight ) ? 2 : 1;
+        oTile.ForEach( [ & ]( int nX, int nY )
+        {
+            nDone += abDone[ ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ];
+        } );
+        return ( nDone == 0 ) ? 0 : ( nDone == oTile.Pixels() ) ? 2 : 1;
     };
 
-        // Splits a tile into quarters (halving each side bigger than 8
-        // pixels), in reading order, as the end of a trace does.
+        // Whether a tile is big enough to split: a side more than 8 of its
+        // pixels across.
+    auto Splits = [ & ]( const STile &oTile )
+    {
+        return oTile.nWidth > 8 * oTile.nStep || oTile.nHeight > 8 * oTile.nStep;
+    };
+
+        // Splits a tile into quarters (halving each side bigger than 8 of
+        // its pixels), in reading order, as the end of a trace does; a part
+        // with none of a sparse tile's pixels is left out.
     auto Quarters = [ & ]( const STile &oBig, std::vector<STile> &aoParts )
     {
-        int nW1 = ( oBig.nWidth > 8 ) ? oBig.nWidth / 2 : oBig.nWidth;
-        int nH1 = ( oBig.nHeight > 8 ) ? oBig.nHeight / 2 : oBig.nHeight;
+        int     nW1 = ( oBig.nWidth > 8 * oBig.nStep ) ? oBig.nWidth / 2 : oBig.nWidth;
+        int     nH1 = ( oBig.nHeight > 8 * oBig.nStep ) ? oBig.nHeight / 2 : oBig.nHeight;
+        STile   oPart = oBig;
 
         aoParts.clear();
-        aoParts.push_back( { oBig.nLeft, oBig.nTop, nW1, nH1 } );
+        auto Add = [ & ]( int nLeft, int nTop, int nW, int nH )
+        {
+            oPart.nLeft = nLeft;
+            oPart.nTop = nTop;
+            oPart.nWidth = nW;
+            oPart.nHeight = nH;
+            if ( oPart.Pixels() > 0 )
+                aoParts.push_back( oPart );
+        };
+        Add( oBig.nLeft, oBig.nTop, nW1, nH1 );
         if ( oBig.nWidth > nW1 )
-            aoParts.push_back( { oBig.nLeft + nW1, oBig.nTop, oBig.nWidth - nW1, nH1 } );
+            Add( oBig.nLeft + nW1, oBig.nTop, oBig.nWidth - nW1, nH1 );
         if ( oBig.nHeight > nH1 )
-            aoParts.push_back( { oBig.nLeft, oBig.nTop + nH1, nW1, oBig.nHeight - nH1 } );
+            Add( oBig.nLeft, oBig.nTop + nH1, nW1, oBig.nHeight - nH1 );
         if ( oBig.nHeight > nH1 && oBig.nWidth > nW1 )
-            aoParts.push_back( { oBig.nLeft + nW1, oBig.nTop + nH1, oBig.nWidth - nW1, oBig.nHeight - nH1 } );
+            Add( oBig.nLeft + nW1, oBig.nTop + nH1, oBig.nWidth - nW1, oBig.nHeight - nH1 );
     };
 
         // Queues what of a tile isn't done: the tiles a checkpoint holds
@@ -468,9 +581,9 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     {
         int nDone = DoneIn( oTile );
 
-        if ( nDone == 2 )
+        if ( nDone == 2 || oTile.Pixels() == 0 )
             return;
-        if ( nDone == 1 && ( oTile.nWidth > 8 || oTile.nHeight > 8 ) )
+        if ( nDone == 1 && Splits( oTile ) )
         {
             std::vector<STile> aoParts;
 
@@ -482,16 +595,35 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         aoTiles.push_back( oTile );
     };
 
-        // Tiles in reading order, so the image fills from the top.
-    for ( int nTop = 0; nTop < nHeight; nTop += m_nTileSize )
+        // Tiles in reading order, so the image fills from the top; or,
+        // progressive, a pass at a time, coarse to fine, each pass's tiles
+        // in reading order and about as many pixels as a whole tile.
+    for ( int nStep = ( nProgressive > 0 ) ? nProgressive : 1; nStep >= 1; nStep /= 2 )
     {
-        for ( int nLeft = 0; nLeft < nWidth; nLeft += m_nTileSize )
-        {
-            STile oTile = { nLeft, nTop, (std::min)( m_nTileSize, nWidth - nLeft ), (std::min)( m_nTileSize, nHeight - nTop ) };
+        long long nSide = (long long)m_nTileSize * (long long)nStep;
+        int       nTileSide = (int)(std::min)( nSide, (long long)4096 );
 
-            Queue( oTile );
+        for ( int nTop = 0; nTop < nHeight; nTop += nTileSide )
+        {
+            for ( int nLeft = 0; nLeft < nWidth; nLeft += nTileSide )
+            {
+                STile oTile;
+
+                oTile.nLeft = nLeft;
+                oTile.nTop = nTop;
+                oTile.nWidth = (std::min)( nTileSide, nWidth - nLeft );
+                oTile.nHeight = (std::min)( nTileSide, nHeight - nTop );
+                oTile.nStep = nStep;
+                oTile.nSkip = ( nProgressive > 0 && nStep < nProgressive ) ? 1 : 0;
+                Queue( oTile );
+            }
         }
     }
+        // A progressive trace paints most pixels several times (a block,
+        // then finer ones, then its own): a file's pixels are kept in
+        // memory meanwhile, and written once at the end.
+    if ( nProgressive > 0 )
+        oImageFile.HoldInMemory( TRUE );
     m_bTracing = true;
     m_bStop = false;
     if ( m_nResumedPixels == 0 )
@@ -521,27 +653,39 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         anIdle.erase( std::remove( anIdle.begin(), anIdle.end(), nTask ), anIdle.end() );
     };
 
-        // Gives a task the next tile, or lets it wait for one.
+        // Progressive, a pass's tiles go out only once the pass two before it
+        // is in, so the picture sharpens pass by pass rather than the fast
+        // tasks running ahead to fine passes at the top while the coarse one
+        // is still out; the pass between keeps every task busy meanwhile.
+    auto MayGive = [ & ]( const STile &oTile )
+    {
+        return nProgressive <= 0 || PassIndex( oTile.nStep ) <= nPassesDone + 1;
+    };
+
+        // Gives a task the next tile, or lets it wait for one. FALSE if it
+        // waits.
     auto Give = [ & ]( int nTask )
     {
         if ( nTask < 0 || (size_t)nTask >= m_abLive.size() || ! m_abLive[ (size_t)nTask ] )
-            return;
+            return TRUE;
             // A tile that timed out may have come in since.
         while ( ! aoTiles.empty() && DoneIn( aoTiles.front() ) == 2 )
             aoTiles.pop_front();
-        if ( aoTiles.empty() )
+        if ( aoTiles.empty() || ! MayGive( aoTiles.front() ) )
         {
             anIdle.push_back( nTask );
-            return;
+            return FALSE;
         }
 
-            // Near the end, the last big tiles would leave tasks idle while
-            // one or two finish, so the tiles still waiting are split into
+            // Near the end (of the trace, or of the passes that may go out
+            // yet), the last big tiles would leave tasks idle while one or
+            // two finish, so the tiles still waiting are split into
             // quarters (down to 8 pixels) as they're handed out. A pixel
             // comes out the same in any tile, so the image doesn't change.
         int nLive = (int)std::count( m_abLive.begin(), m_abLive.end(), (char)1 );
+        int nWaiting = ( nProgressive > 0 ) ? (int)std::count_if( aoTiles.begin(), aoTiles.end(), MayGive ) : (int)aoTiles.size();
 
-        while ( (int)aoTiles.size() < 2 * nLive && ( aoTiles.front().nWidth > 8 || aoTiles.front().nHeight > 8 ) )
+        while ( ! aoTiles.empty() && nWaiting < 2 * nLive && Splits( aoTiles.front() ) )
         {
             std::vector<STile> aoParts;
 
@@ -549,6 +693,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             aoTiles.pop_front();
             for ( size_t nIndex = aoParts.size(); nIndex > 0; nIndex-- )
                 aoTiles.push_front( aoParts[ nIndex - 1 ] );
+            nWaiting += (int)aoParts.size() - 1;
         }
 
         STile oTile = aoTiles.front();
@@ -567,6 +712,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             oEngine.nTraceFirstMs = oOut.nGivenMs;
         if ( ! TileToTask( nTask, nTrace, oTile ) )
             Lose( nTask );
+        return TRUE;
     };
 
     BOOL bFrameStep = m_bFrameStep;
@@ -618,7 +764,8 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             int nTask = anIdle.front();
 
             anIdle.pop_front();
-            Give( nTask );
+            if ( ! Give( nTask ) )
+                break;      // the tiles left wait for a pass to come in
         }
 
         SEvent oEvent;
@@ -636,7 +783,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                     if ( oOut.bTimedOut )
                         continue;
 
-                    double    nPixelsIn = (double)oOut.oTile.nWidth * (double)oOut.oTile.nHeight;
+                    double    nPixelsIn = (double)oOut.oTile.Pixels();
                     long long nLimit = (std::max)( (long long)m_nTileLimitMs,
                                                    (long long)( RAY_TILE_LIMIT_MULTIPLE * nSlowestMsPerPixel * nPixelsIn ) );
 
@@ -675,7 +822,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                 {
                     for ( SOut &oOut : aoOut )
                     {
-                        double    nPixelsIn = (double)oOut.oTile.nWidth * (double)oOut.oTile.nHeight;
+                        double    nPixelsIn = (double)oOut.oTile.Pixels();
                         long long nLimit = (std::max)( (long long)m_nTileLimitMs,
                                                        (long long)( RAY_TILE_LIMIT_MULTIPLE * nSlowestMsPerPixel * nPixelsIn ) );
 
@@ -713,10 +860,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                 std::vector<SOut> &aoOut = aaoOut[ (size_t)oEvent.nTask ];
                 auto itTile = std::find_if( aoOut.begin(), aoOut.end(), [ & ]( const SOut &oOut )
                 {
-                    const STile &oTile = oOut.oTile;
-
-                    return oTile.nLeft == oEvent.oTile.nLeft && oTile.nTop == oEvent.oTile.nTop &&
-                           oTile.nWidth == oEvent.oTile.nWidth && oTile.nHeight == oEvent.oTile.nHeight;
+                    return oOut.oTile.Same( oEvent.oTile );
                 } );
                 BOOL bPasses;
 
@@ -724,8 +868,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                     break;
 
                     // How long tiles take, for their time limits.
-                double nTookPerPixel = (double)( NowMs() - itTile->nGivenMs ) /
-                                       ( (double)oEvent.oTile.nWidth * (double)oEvent.oTile.nHeight );
+                double nTookPerPixel = (double)( NowMs() - itTile->nGivenMs ) / (double)oEvent.oTile.Pixels();
 
                 if ( nTookPerPixel > nSlowestMsPerPixel )
                     nSlowestMsPerPixel = nTookPerPixel;
@@ -740,12 +883,13 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                     long long     nNow = NowMs();
 
                     oEngine.nTiles++;
-                    oEngine.nPixels += (long long)oEvent.oTile.nWidth * (long long)oEvent.oTile.nHeight;
+                    oEngine.nPixels += oEvent.oTile.Pixels();
                     oEngine.nRays += (unsigned long long)oEvent.oCounts.Total();
                     oEngine.dBusySeconds += (double)( nNow - nGivenMs ) / 1000.0;
                     oEngine.nTraceLastMs = nNow;
                 }
                 Accept( oEvent.oTile, oEvent.oCounts, oEvent.anColors, bPasses );
+                PassesDone();
                 if ( pCheckpoint )
                 {
                     std::string strFrame = CheckpointFrame( RayWire::EncodePixels( 0, oEvent.oTile, oEvent.oCounts, oEvent.anColors ) );
@@ -810,5 +954,10 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     }
     if ( bRetVal && oScene.GetCamera().GetColorModel().NeedsWholeImage() )
         oScene.GetCamera().GetColorModel().Finish( oImageFile );
+        // The last pass is the finished image.
+    if ( bRetVal && nProgressive > 0 && m_fnPass )
+        m_fnPass( *this, 1 );
+    if ( nProgressive > 0 )
+        oImageFile.HoldInMemory( FALSE );
     return bRetVal;
 }

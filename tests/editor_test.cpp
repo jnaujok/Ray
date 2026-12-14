@@ -502,7 +502,8 @@ static void TestRender( void )
     CHECK( oJob.Start( oDoc.Scene(), oRequest, strError ) );
     for ( int i = 0; i < 6000 && oJob.IsRunning(); i++ )
         std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-    CHECK( ! oJob.IsRunning() && oJob.IsDone() && oJob.GetPass() == 2 );
+    CHECK( ! oJob.IsRunning() && oJob.IsDone() && oJob.GetPassCount() == 5 && oJob.GetPass() == 5 );
+    CHECK( CRenderJob::PassBlock( 1, 5 ) == 16 && CRenderJob::PassBlock( 5, 5 ) == 1 );
     CHECK( oJob.GetError().empty() );
     oJob.CopyPixels( abPixels );
     CHECK( abPixels.size() == 40 * 30 * 3 );
@@ -513,12 +514,12 @@ static void TestRender( void )
     CHECK( abPixels[ nMiddle ] > abPixels[ nMiddle + 1 ] + 40 );
     CHECK( abPixels[ nTop + 2 ] > 200 && abPixels[ nTop ] < 160 );
 
-        // The full pass overwrites every pixel of the quick one: rendering
-        // without the quick pass gives the same image.
+        // The last pass overwrites every block the coarser ones drew:
+        // rendering top-down gives the same image.
     {
         CRenderJob::SRequest oTracer = oRequest;
 
-        oTracer.bQuickPass = false;
+        oTracer.bProgressive = false;
         oTracer.bSceneCamera = false;
         CHECK( oJob.Start( oDoc.Scene(), oTracer, strError ) );
         while ( oJob.IsRunning() )

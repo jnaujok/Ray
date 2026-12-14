@@ -10,6 +10,68 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.35.2] - 2026-12-14
+
+Progressive refinement, for a render someone watches (the editor's Render view now, Unreal
+Engine's viewport in 0.36): instead of filling in from the top, the trace first casts one pixel in
+every 16×16 block and draws the whole block in its color, then the pixels of every 8×8 block not
+traced yet (three in four), then 4×4, 2×2 and the rest, so the whole picture shows at once, blurry,
+and sharpens pass by pass. Each pixel is still traced once, with the camera's whole sampler, so the
+finished image is byte for byte what a top-down render makes. Headless renders (`raythrower`,
+engines, batch) stay top-down unless asked: `raythrower --progressive <file>` rewrites a preview
+PNG after each pass. No reference render changes.
+
+![The torture test after each progressive pass](docs/images/progressive/torture_passes.jpg)
+
+The full-size torture test (1024×768, adaptive sampler) after each pass: 16×16 blocks, 8×8, 4×4,
+2×2 and every pixel, as `raythrower --progressive` wrote its preview after each. The last is byte
+for byte 0.34.1's image: 19,551 CPU seconds (21:50 on 16 threads, 98.3% busy), against 0.34.1's
+19,813 top-down, so the passes cost nothing here.
+
+### Added
+- **Progressive traces** (`CTaskMaster::SetProgressive`, `core/src/TaskMaster.cpp`): a coarsest
+  block size (a power of two, 2 to 64; 16 is used) queues one pass of tiles for each block size,
+  coarse to fine, each pass's tiles in reading order and about as many pixels as a whole tile. A
+  tile has a step and a skip (`STile` in `core/include/TileTracer.h`): only its pixels whose x and y
+  are multiples of the step, less those on the grid twice as coarse, which the pass before traced.
+  Threads and engines take a pass's tiles as any other, but a pass's tiles go out only once the
+  pass two before it is in, so the fast tasks don't run ahead to fine passes at the top while a
+  slow coarse tile is still out (the pass between keeps them busy); the splitting into quarters
+  near the end (of the passes that may go out yet), lost and late tiles, tile time limits and checkpoints all work on them. As each pixel comes in
+  the master draws it over its block, wherever nothing finer has come in yet, and after each pass
+  calls `SetPassDone`'s callback with the image file holding the picture so far (the last pass
+  waits for the finished image: denoise, flare, bloom and the film included).
+- **`raythrower --progressive <file>`**: traces progressively, rewriting the PNG after each pass
+  (written beside it and moved over it, so a viewer never reads half a file) and printing a line
+  as each pass is in. With frames, the file is numbered like the others.
+- `CImageFile::CopyRGB`: every pixel's bytes so far, from the file or memory.
+- Tests: `render_progressive_*` (every sampler, a 3×3 stratified grid, the denoiser's passes, a lens
+  and the torture test, each with its OpenEXR passes) and `network_progressive` (multithreaded
+  engines) must match a top-down trace byte for byte, and `checkpoint_progressive` resumes from a
+  checkpoint of sparse tiles; all extended. `format_test` checks a sparse tile's pixels and its wire
+  messages, in CI.
+
+### Changed
+- **`ray-editor`'s Render view is progressive**: one trace at full size, 16×16 blocks to every
+  pixel, in place of its quarter-size quick pass followed by the full one. The status bar says
+  which pass is going (`CRenderJob::GetPass` and `GetPassCount`; `SRequest::bProgressive`, true by
+  default, replaces `bQuickPass`).
+- **The wire's tile and pixels messages** carry the tile's step and skip after its size (28 bytes
+  of header, from 20), and a pixels message holds the tile's own pixels only: `RAY_WIRE_VERSION`
+  is 15, so engines must be this release's. A checkpoint written by an older release isn't read
+  back (it is traced afresh).
+- **The image file skips the seek for a pixel that follows the last one written**
+  (`CImageFile::PutRGB`): a seek flushes the file's buffer, so every pixel was a write of its own,
+  and the master, which writes every pixel, held cheap renders back. A tile's rows now go out a
+  row at a time: `scan_test` at 800×600 on 16 threads with the corner sampler takes 0.4–0.5 s, not
+  1.5 s (wall time; the images are byte for byte the same). A progressive trace holds a file's
+  pixels in memory (`CImageFile::HoldInMemory`) and writes them once at the end, since it paints
+  most of them several times. What progressive costs (800×600, 16 threads, wall and CPU seconds,
+  top-down against progressive): one ray a pixel 0.27 s and 2.3 s against 0.6–1.0 s and 3.3–4.4 s;
+  a 3×3 stratified grid 1.5 s and 21.5 s against 2.0 s and 24.1 s; the corner sampler 0.4–0.5 s and
+  5–5.6 s against 1.1 s and 11.5 s, since a pixel traced alone can't share its corner rays with its
+  neighbors (top-down tiles share them). The adaptive torture test at full size cost nothing extra.
+
 ## [2026-alpha-0.34.1] - 2026-12-14
 
 A better cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches

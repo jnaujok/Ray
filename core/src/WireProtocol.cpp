@@ -50,8 +50,9 @@ namespace
         return dValue;
     }
 
-        // A tile's header: the trace number, left, top, width, height.
-    const size_t s_nTileBytes = 5 * 4;
+        // A tile's header: the trace number, left, top, width, height, and
+        // its step and skip (a progressive pass's sparse tiles, TileTracer.h).
+    const size_t s_nTileBytes = 7 * 4;
     const size_t s_nCountBytes = (size_t)CRayCounts::KINDS * 8;
         // The most pixels a tile may have.
     const uint64_t s_nMaxTilePixels = 4096u * 4096u;
@@ -63,6 +64,8 @@ namespace
         PutUInt32( strOut, (uint32_t)oTile.nTop );
         PutUInt32( strOut, (uint32_t)oTile.nWidth );
         PutUInt32( strOut, (uint32_t)oTile.nHeight );
+        PutUInt32( strOut, (uint32_t)oTile.nStep );
+        PutUInt32( strOut, (uint32_t)oTile.nSkip );
     }
 
     bool GetTile( const std::string &strIn, uint32_t &nTrace, STile &oTile )
@@ -74,6 +77,15 @@ namespace
         oTile.nTop = (int)GetUInt32( strIn, 8 );
         oTile.nWidth = (int)GetUInt32( strIn, 12 );
         oTile.nHeight = (int)GetUInt32( strIn, 16 );
+
+        uint32_t nStep = GetUInt32( strIn, 20 );
+        uint32_t nSkip = GetUInt32( strIn, 24 );
+
+            // A step is a power of two, up to 256.
+        if ( nStep == 0 || nStep > 256 || ( nStep & ( nStep - 1 ) ) != 0 || nSkip > 1 )
+            return false;
+        oTile.nStep = (int)nStep;
+        oTile.nSkip = (int)nSkip;
         return oTile.nLeft >= 0 && oTile.nTop >= 0 && oTile.nWidth > 0 && oTile.nHeight > 0 &&
                (uint64_t)oTile.nWidth * (uint64_t)oTile.nHeight <= s_nMaxTilePixels;
     }
@@ -306,7 +318,7 @@ namespace RayWire
 
             // Three values a pixel, or ten when the tile carries passes
             // (Passes.h) after its colors.
-        size_t nPixels = (size_t)oTile.nWidth * (size_t)oTile.nHeight;
+        size_t nPixels = (size_t)oTile.Pixels();
         size_t nValues = nPixels * 3;
 
         if ( strPayload.size() == s_nTileBytes + s_nCountBytes + ( nPixels * ( 3 + RayPasses::VALUES ) * 8 ) )
@@ -349,7 +361,7 @@ namespace RayWire
 
             IASLib::CArrayNode *pPixels = oDocument.putArray( "pixels" );
 
-            for ( size_t nAt = 0; nAt < (size_t)oTile.nWidth * (size_t)oTile.nHeight * 3; nAt += 3 )
+            for ( size_t nAt = 0; nAt < (size_t)oTile.Pixels() * 3; nAt += 3 )
                 pPixels->addArray()->add( anColors[ nAt ] )->add( anColors[ nAt + 1 ] )->add( anColors[ nAt + 2 ] );
         }
         else
@@ -359,6 +371,11 @@ namespace RayWire
         oDocument.put( "top", oTile.nTop );
         oDocument.put( "width", oTile.nWidth );
         oDocument.put( "height", oTile.nHeight );
+        if ( oTile.nStep != 1 || oTile.nSkip )
+        {
+            oDocument.put( "step", oTile.nStep );
+            oDocument.put( "skip", oTile.nSkip );
+        }
         return oDocument.toJson( 2 );
     }
 }

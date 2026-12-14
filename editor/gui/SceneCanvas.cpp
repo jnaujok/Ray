@@ -578,6 +578,23 @@ void CSceneCanvas::DragObject( const wxPoint &oPoint, bool bVertical )
     ViewChanged();
 }
 
+namespace
+{
+        // "Rendering: 8x8 blocks (pass 2 of 5)...", or every pixel.
+    wxString RenderStatus( const RayEditor::CRenderJob &oJob )
+    {
+        int nPass = (std::max)( 1, oJob.GetPass() );
+        int nPasses = oJob.GetPassCount();
+        int nBlock = RayEditor::CRenderJob::PassBlock( nPass, nPasses );
+
+        if ( nPasses <= 1 )
+            return "Rendering...";
+        if ( nBlock > 1 )
+            return wxString::Format( "Rendering: %dx%d blocks (pass %d of %d)...", nBlock, nBlock, nPass, nPasses );
+        return wxString::Format( "Rendering: every pixel (pass %d of %d)...", nPass, nPasses );
+    }
+}
+
 bool CSceneCanvas::StartRender( wxString &strError )
 {
     if ( ! m_pScene )
@@ -598,7 +615,7 @@ bool CSceneCanvas::StartRender( wxString &strError )
     m_bShowRender = true;
     m_oTimer.Start( 100 );
     if ( m_fnStatus )
-        m_fnStatus( "Rendering: quick pass..." );
+        m_fnStatus( RenderStatus( m_oJob ) );
     Refresh();
     return true;
 }
@@ -637,7 +654,7 @@ void CSceneCanvas::OnTimer( wxTimerEvent & )
         Refresh( false );
     }
     else if ( m_fnStatus )
-        m_fnStatus( m_oJob.GetPass() <= 1 ? "Rendering: quick pass..." : "Rendering: full pass..." );
+        m_fnStatus( RenderStatus( m_oJob ) );
 }
 
 bool CSceneCanvas::GetRender( std::vector<unsigned char> &abPixels, int &nWidth, int &nHeight )

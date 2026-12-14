@@ -587,6 +587,15 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   frosted glass, glossy reflections, haze) once the image is traced, with Ray's own edge-avoiding
   wavelet filter guided by those passes, so edges, outlines and textures stay sharp while a
   render needs fewer rays a pixel.
+- **Progressive refinement:** a render someone is watching (the editor's *Render* view, and
+  Unreal's viewport to come) traces coarse to fine: one pixel in every 16×16 block first, drawn as
+  the whole block, then 8×8, 4×4, 2×2 and every pixel, so the whole picture shows at once, blurry,
+  and sharpens pass by pass. The passes go out as tiles like any other, to threads and engines,
+  and each pixel is traced once with its full sampler, so the finished image is byte for byte a
+  top-down render's. Headless renders stay top-down; `raythrower --progressive <file>` opts in,
+  rewriting a preview PNG after each pass.
+
+  <img src="docs/images/progressive/torture_passes.jpg" alt="The torture test after each of the five progressive passes: 16 by 16 blocks, then 8, 4, 2 and every pixel" width="640">
 - **Checkpoint and resume:** `--checkpoint <file>` keeps every finished tile in a file as it comes
   in; a render that crashes or is stopped picks up from it when run again with the same scene, and
   the image comes out byte for byte as one traced in one go.
@@ -648,6 +657,13 @@ flowchart LR
    sending heartbeats; a tile that takes far longer than tiles have been taking goes to another
    task too. When the image is done the master tells the tasks to stop.
 
+The tiles go out in reading order, so the image fills from the top. A progressive trace (the
+editor's, or `raythrower --progressive`) instead queues five passes: tiles whose `STile` step is
+16 trace one pixel in every 16×16 block, then steps 8, 4, 2 and 1 with the coarser grid skipped,
+each pass's tiles about as many pixels as a whole tile. A task traces a sparse tile's pixels as
+runs of their own (a pixel alone, or a row), and the master paints each pixel's block until a finer
+one comes in, calling back after each pass with the picture so far.
+
 Which primary rays are made for each pixel, and how their colors become the pixel, is up to the
 camera's pixel sampler ([`core/include/PixelSampler.h`](core/include/PixelSampler.h)). The default
 casts one ray through each pixel's center; `--aa corners` attaches the anti-aliasing sampler.
@@ -662,7 +678,7 @@ sent once to each engine, so they are never base64- or SJSON-encoded. Requests, 
 small fixed-layout binary messages, the pixels as IEEE-754 doubles, so they cross exactly and
 networked engines make the same image as threads; `RayWire::ToReadable` turns a tile or its pixels
 into JSON for reading. See [`core/include/WireProtocol.h`](core/include/WireProtocol.h). An engine
-opens the connection with a hello carrying the protocol version (10).
+opens the connection with a hello carrying the protocol version (15).
 
 ## Platforms
 
@@ -1011,7 +1027,10 @@ the tracer's camera does, picking, model import, saving, and the progressive ren
 They check that a lens has the focal length, f-number, focus and color dispersion its
 prescription should, that
 networked engines produce exactly the same bytes as threads (even when an engine drops out mid-render
-and another joins, or an engine hangs without disconnecting), and that tiles and pixels cross the wire
+and another joins, or an engine hangs without disconnecting), that a progressive trace's finished
+image is byte for byte a top-down one's (`render_progressive_*` with every sampler, the denoiser's
+passes, a lens and the torture test, `network_progressive` on engines and `checkpoint_progressive`
+resumed from its sparse tiles), and that tiles and pixels cross the wire
 exactly (including texture images embedded in the scene), that scene files survive a load and save, that mistakes in JSON scenes are reported where
 they are, triangle sidedness and that smooth mesh faces agree along shared edges, where rays hit
 cylinders, cones, and boxes and the normals there, and that a mesh's bounding volume hierarchy finds
@@ -1244,7 +1263,7 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches. Next, progressive coarse-to-fine rendering in 0.35.2, and Ray as a Movie Render Queue pass in
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches. Next, Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog
