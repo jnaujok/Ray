@@ -2,7 +2,13 @@
 
 #include "MoviePipelineRayRenderPass.h"
 
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformProcess.h"
 #include "ImagePixelData.h"
+#include "RaySceneExtractor.h"
+#include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "MoviePipeline.h"
 #include "MoviePipelineOutputBuilder.h"
@@ -78,7 +84,8 @@ FText UMoviePipelineRayRenderPass::GetFooterText(UMoviePipelineExecutorJob* InJo
 {
 	return LOCTEXT("FooterText",
 		"Renders each frame with Ray, the distributed ray tracer, on the CPU, and hands it to the outputs below. "
-		"For now it renders the Ray scene file named above with that scene's own camera; the level itself comes in 0.36.3.");
+		"It renders the level's meshes and instances from MRQ's camera, with motion blur from MRQ's temporal samples, in a plain "
+		"grey under a default sun until lights and materials are translated (0.36.4); or a Ray scene file with its own camera.");
 }
 #endif
 
@@ -101,6 +108,10 @@ void UMoviePipelineRayRenderPass::ValidateStateImpl()
 	{
 		ValidationResults.Add(LOCTEXT("NoRayCore", "RayCore, Ray's library, could not be loaded (see the log)."));
 		ValidationState = EMoviePipelineValidationState::Errors;
+	}
+	if (SceneSource != ERaySceneSource::RaySceneFile)
+	{
+		return;
 	}
 	if (SceneFile.FilePath.IsEmpty())
 	{
@@ -133,6 +144,18 @@ void UMoviePipelineRayRenderPass::SetupImpl(const MoviePipeline::FMoviePipelineR
 		return;
 	}
 
+	if (SceneSource == ERaySceneSource::Level)
+	{
+			// Meshes go into files here once a shot; the level is read
+			// each frame.
+		const FString CacheDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("RayRenderer"),
+			FString::Printf(TEXT("%u_%s"), FPlatformProcess::GetCurrentProcessId(), *FGuid::NewGuid().ToString()));
+
+		Extractor = MakeShared<FRaySceneExtractor>(CacheDir);
+		UE_LOG(LogRayRenderer, Log, TEXT("Ray %s renders the level (meshes cached in %s)"), UTF8_TO_TCHAR(ray_version()), *CacheDir);
+		return;
+	}
+
 	const FString Path = ResolvedScenePath();
 
 	if (!ray_renderer_load_scene_file(Renderer, TCHAR_TO_UTF8(*Path)))
@@ -146,6 +169,7 @@ void UMoviePipelineRayRenderPass::SetupImpl(const MoviePipeline::FMoviePipelineR
 
 void UMoviePipelineRayRenderPass::TeardownImpl()
 {
+	Extractor.Reset();
 	if (Renderer)
 	{
 		ray_renderer_destroy(Renderer);
@@ -177,13 +201,60 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 	const bool bLastSample = InSampleState.SpatialSampleIndex == InSampleState.SpatialSampleCount - 1
 		&& InSampleState.TemporalSampleIndex == InSampleState.TemporalSampleCount - 1
 		&& InSampleState.TileIndexes == FIntPoint(InSampleState.TileCounts.X - 1, InSampleState.TileCounts.Y - 1);
+	const bool bFirstSample = InSampleState.SpatialSampleIndex == 0 && InSampleState.TemporalSampleIndex == 0
+		&& InSampleState.TileIndexes == FIntPoint(0, 0);
+	const FIntPoint Size = InSampleState.EffectiveOutputResolution;
 
-	if (!Renderer || InSampleState.bDiscardResult || !bLastSample)
+	if (!Renderer)
 	{
 		return;
 	}
+	if (Extractor && bFirstSample)
+	{
+			// The shutter opens: where everything is now.
+		Extractor->CaptureOpen(GetPipeline()->GetWorld(), CurrentView(InSampleState));
+	}
+	if (InSampleState.bDiscardResult || !bLastSample)
+	{
+		return;
+	}
+	if (Extractor)
+	{
+			// It closes: the frame's scene, everything moving from where
+			// it was to where it is.
+		FRaySceneOptions Options;
+		FString Json, Problems;
 
-	const FIntPoint Size = InSampleState.EffectiveOutputResolution;
+		Options.Width = Size.X;
+		Options.Height = Size.Y;
+		Options.bDefaultLighting = bDefaultLighting;
+		if (!Extractor->BuildFrame(GetPipeline()->GetWorld(), CurrentView(InSampleState), InSampleState.OutputState.OutputFrameNumber,
+			Options, Json, Problems))
+		{
+			UE_LOG(LogRayRenderer, Error, TEXT("Ray couldn't build frame %d's scene. %s"), InSampleState.OutputState.OutputFrameNumber, *Problems);
+			GetPipeline()->Shutdown(true);
+			return;
+		}
+		if (!Problems.IsEmpty())
+		{
+			UE_LOG(LogRayRenderer, Warning, TEXT("%s"), *Problems);
+		}
+
+			// The last frame's scene stays beside the meshes, to look at.
+		FFileHelper::SaveStringToFile(Json, *FPaths::Combine(Extractor->GetCacheDir(), TEXT("frame.ray")));
+
+		FTCHARToUTF8 Text(*Json);
+
+		if (!ray_renderer_load_scene_json(Renderer, Text.Get(), Text.Length()))
+		{
+			UE_LOG(LogRayRenderer, Error, TEXT("Ray couldn't read frame %d's scene: %s"), InSampleState.OutputState.OutputFrameNumber,
+				UTF8_TO_TCHAR(ray_renderer_last_error(Renderer)));
+			GetPipeline()->Shutdown(true);
+			return;
+		}
+		UE_LOG(LogRayRenderer, Log, TEXT("Frame %d: %d meshes, %d placed"), InSampleState.OutputState.OutputFrameNumber,
+			Extractor->GetMeshCount(), Extractor->GetInstanceCount());
+	}
 	RayFrameSettings Settings;
 
 	ray_frame_settings_init(&Settings);
@@ -214,6 +285,21 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		SendPass(InSampleState, NormalPass, 2, Frame->normal, 3, Frame->width, Frame->height);
 		SendPass(InSampleState, DepthPass, 3, Frame->depth, 1, Frame->width, Frame->height);
 	}
+}
+
+FMinimalViewInfo UMoviePipelineRayRenderPass::CurrentView(const FMoviePipelineRenderPassMetrics& InSampleState) const
+{
+	FMinimalViewInfo View;
+	APlayerController* Controller = GetPipeline()->GetWorld()->GetFirstPlayerController();
+
+	if (Controller && Controller->PlayerCameraManager)
+	{
+		View = Controller->PlayerCameraManager->GetCameraCacheView();
+	}
+		// Where MRQ puts the camera for this sample, as its own passes do.
+	View.Location = InSampleState.FrameInfo.CurrViewLocation;
+	View.Rotation = InSampleState.FrameInfo.CurrViewRotation;
+	return View;
 }
 
 void UMoviePipelineRayRenderPass::SendPass(const FMoviePipelineRenderPassMetrics& InSampleState, const FMoviePipelinePassIdentifier& InPass,

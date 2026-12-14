@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.36", releases: 2, from: "2026-12-14", to: "2026-12-14" },
+  { v: "0.36", releases: 3, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.35", releases: 3, from: "2026-12-13", to: "2026-12-14" },
   { v: "0.34", releases: 2, from: "2026-12-12", to: "2026-12-14" },
   { v: "0.33", releases: 8, from: "2026-12-11", to: "2026-12-13" },
@@ -158,7 +158,7 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.36.3–0.36.5", what: "Ray-UE, the rest of the Movie Render Queue pass: the level as the scene each frame (meshes, instances, camera, motion blur), its lights, sky and materials, and denoising with multi-layer EXR (0.36.1 and 0.36.2 are out)", state: "Planned" },
+  { v: "0.36.4–0.36.5", what: "Ray-UE, the rest of the Movie Render Queue pass: Unreal's lights, sky and materials, then denoising with multi-layer EXR (0.36.1 to 0.36.3 are out)", state: "Planned" },
   { v: "0.37.1–0.37.5", what: "SIMD speed: wide trees, triangles and rays four or eight at a time (SSE2, AVX2, AVX-512, NEON), every image unchanged", state: "Planned" },
   { v: "0.38.1–0.38.5", what: "A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer", state: "Planned" },
   { v: "0.39.1–0.39.4", what: "Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU", state: "Planned" },
