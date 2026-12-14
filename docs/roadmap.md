@@ -593,10 +593,11 @@ into an image sequence.
   settings in the MRQ window, and Ray's frame (and its albedo, normal and depth passes) handed to
   MRQ's output builder; for now it renders a Ray scene file with its own camera.
   `integrations/unreal/test_mrq.sh` renders a shot headless against UE 5.5.1. *M.*
-- **0.36.3: the scene from each frame.** Static and skeletal meshes (deformed vertices, normals,
-  tangents, UVs) and instances, Unreal's left-handed z-up centimeters turned into Ray's meters,
-  meshes built once a shot and only instance transforms updated a frame, and motion blur from
-  MRQ's sub-frames. *L.*
+- **0.36.3: the scene from each frame.** *Done in 2026-alpha-0.36.3:* static and skinned meshes
+  (deformed vertices, normals and UVs) and instances, Unreal's left-handed z-up centimeters turned
+  into Ray's left-handed y-up meters, meshes written once a shot and only placed each frame (Ray
+  shares their trees), MRQ's camera, and motion blur from MRQ's first and last temporal samples.
+  Tested against Unreal's own render of the same level. *L.*
 - **0.36.4: lights, sky and materials.** Unreal's directional, point, spot and rect lights and its
   sky light mapped to Ray's, materials' base color, metallic, roughness, normal and emissive
   translated, and an optional override to put Ray's own materials (spectral glass, subsurface) on

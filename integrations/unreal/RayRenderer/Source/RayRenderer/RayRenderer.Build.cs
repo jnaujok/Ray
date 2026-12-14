@@ -25,7 +25,9 @@ public class RayRenderer : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
 			"ImageWriteQueue",
+			"Json",
 			"Projects",
+			"RenderCore",
 		});
 
 		string RayCoreDir = Path.GetFullPath(Path.Combine(ModuleDirectory, "..", "ThirdParty", "RayCore"));

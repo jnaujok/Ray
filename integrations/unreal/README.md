@@ -12,10 +12,20 @@ It is built in steps (the plan is [issue #22](https://github.com/jnaujok/Ray/iss
 | Release | Step | State |
 |---------|------|-------|
 | 0.36.1 | RayCore, the core as a shared library with a C interface | Done |
-| 0.36.2 | This plugin: the pass, its settings, and frames into MRQ's outputs | Done: it renders a Ray scene file with that scene's own camera |
-| 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Planned |
+| 0.36.2 | This plugin: the pass, its settings, and frames into MRQ's outputs | Done |
+| 0.36.3 | The scene from each evaluated frame: meshes, instances, the camera, motion blur | Done: in a plain grey under a sun of Ray's own |
 | 0.36.4 | Lights, sky and materials | Planned |
 | 0.36.5 | Open Image Denoise and multi-layer EXR | Planned |
+
+![Unreal's own render and Ray's of the same level, through the Movie Render Queue](../../docs/images/unreal/mrq_level.jpg)
+
+*A test level rendered by the Movie Render Queue with Unreal's own deferred pass (left) and the Ray
+pass (right) in the same job, 640×480, 36 rays a pixel for Ray. Ray builds its scene from the level
+as each frame is evaluated: the box (scaled unevenly and turned about all three axes), the cone,
+the sphere and the floor from their meshes, seen from the cine camera. In frame 2 the camera
+dollies in and the sphere slides behind the box while the shutter is open (MRQ's four temporal
+samples), and Ray blurs both. Until 0.36.4, Ray ignores Unreal's lights and materials: everything is
+a plain grey under a sun and sky of its own.*
 
 ![The Ray pass and its AOV passes, written by the Movie Render Queue](../../docs/images/unreal/mrq_passes.jpg)
 
@@ -29,7 +39,9 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 
 | Setting | Default | What it does |
 |---------|:-------:|--------------|
-| Scene File | | The Ray scene (`.ray`) to render with its own camera; relative paths are from the project's folder. (From 0.36.3 the level is the scene.) |
+| Scene Source | Level | **Level**: Ray's scene is built from the level as each frame is evaluated (below). **Ray Scene File**: a Ray scene, with its own camera |
+| Scene File | | The Ray scene (`.ray`) to render with Ray Scene File; relative paths are from the project's folder |
+| Default Lighting | on | With Level: a sun and a pale sky of Ray's own. Until Unreal's lights are translated (0.36.4), nothing else lights the level in Ray |
 | Samples Per Pixel | 16 | Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler |
 | Max Bounces | 0 | The deepest a ray is traced (and, path tracing, a path's bounces); 0 keeps the scene's |
 | Denoise, Denoise Strength | off, 0.5 | Ray's own edge-avoiding denoiser, guided by albedo, normal and depth |
@@ -37,11 +49,41 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 | Export AOVs | off | Also write albedo, world normal and depth as passes of their own: `Ray_Albedo`, `Ray_Normal`, `Ray_Depth` |
 | Threads (advanced) | 0 | Threads Ray traces with; 0 is one a processor |
 
+## The level as Ray's scene
+
+With Scene Source set to Level, on each output frame the pass reads the world MRQ has evaluated:
+
+- **Meshes.** Every visible static mesh component, and each instance of an instanced (or
+  hierarchical instanced) static mesh, from its mesh's LOD 0: positions, normals and UV 0. Each mesh
+  is written once a shot as a binary PLY file in Ray's space (under `Saved/RayRenderer/`, removed
+  at the end of the shot) and placed as a Ray `instance` each frame, so Ray reads each mesh's faces
+  and builds its tree once however many times it's placed. Skeletal and other skinned meshes are
+  skinned on the CPU (`GetCPUSkinnedVertices`) and written each frame. Hidden actors and
+  components, editor-only ones and ones hidden in game are left out. Nanite meshes come over as their
+  fallback mesh. In a cooked build a mesh needs Allow CPU Access to be read.
+- **Units and axes.** Unreal is left-handed with z up, in centimeters; Ray is left-handed with y up,
+  here in meters. A point goes over as Ray (x, y, z) = Unreal (y, z, x) / 100: a cyclic swap of the
+  axes keeps the handedness, so turns and the faces' winding carry over unchanged. Scale goes along
+  the mesh's own axes; a turn becomes Ray's rotation (degrees about x, then y, then z).
+- **The camera.** Where MRQ renders from (its view location and rotation for the sample, as Unreal's
+  own passes use) and the camera's field of view, which Unreal gives across the image.
+- **Motion blur.** The pass notes where everything is on MRQ's first temporal sample of the frame
+  (the shutter opening) and builds the scene on the last (closing). A mesh that moved goes in a Ray
+  `moving` object, moving and turning from where it was to where it is, and a camera that moved gets
+  the camera's `move`, so Ray blurs them over its own shutter. Set the Anti-aliasing setting's
+  Temporal Sample Count above 1 for blur; with 1, nothing moves within a frame.
+- **Not yet.** Lights, the sky and materials (0.36.4): every mesh is a plain grey, double-sided,
+  under Default Lighting's sun and sky. A camera's turn while the shutter is open, its depth of
+  field, and deformation within a frame (skinned meshes are posed as at the shutter's close) aren't
+  carried over yet. Each frame's scene is saved as `frame.ray` beside the meshes while the shot
+  renders, to look at with `raythrower` or `ray-editor`.
+
 The beauty pass is named `Ray`, so `{render_pass}` in the file name format gives `Ray.0001.png`.
 Each frame's noise is seeded by its output frame number (`ray_renderer_set_seed`), so a shot
 renders the same every time and the noise doesn't sit still from frame to frame. Ray renders each
-output frame once, on the last of MRQ's samples for it; MRQ's own spatial and temporal samples
-and high-resolution tiles aren't used yet (motion blur from MRQ's sub-frames comes in 0.36.3).
+output frame once, on the last of MRQ's samples for it, with its own rays a pixel; MRQ's temporal
+samples give the shutter's open and close, and its spatial samples and high-resolution tiles
+aren't used.
 
 ## Building
 
@@ -72,7 +114,12 @@ plugin linked in, builds the plugin's module, makes a level, a three-frame level
 MRQ config with only the Ray pass and a PNG output (`tests/make_mrq_test.py`, run in the editor as
 a commandlet), renders the shot headless (`-game -MoviePipelineConfig ... -RenderOffscreen`), and
 checks the frames: frame 0 must be `raythrower`'s image byte for byte, frames 1 and 2 must differ
-from it only by their own noise, and the AOV passes must be there. It needs Python 3 with Pillow.
+from it only by their own noise, and the AOV passes must be there. Then it makes a level
+(`tests/make_mrq_level_test.py`: the box, sphere, cone and floor above, a cine camera dollying in,
+the sphere sliding) and renders it with Ray and Unreal's own deferred pass in the same job, and
+checks that Ray sees what Unreal does: the sky over each column of the image must end within a
+pixel or so of where Unreal's does (0.94 pixels off on average at 320×240), and frame 2 must show
+the motion. It needs Python 3 with Pillow, and a GPU for Unreal's pass.
 It isn't in CI (the runners have no Unreal Engine); run it before merging a change here.
 
 Never commit Unreal assets (levels, sequences, configs): the test makes its own each run.
