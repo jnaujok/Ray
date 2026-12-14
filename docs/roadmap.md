@@ -587,10 +587,12 @@ into an image sequence.
   (`CFrameRenderer::RenderFrame` inside Ray) on threads that serve every frame; a linear RGBA float
   frame with albedo, world normal and depth buffers beside it and the color model's bytes; and
   seeds set per frame and sample (`noiseFrame`, `noiseSample`). *L.*
-- **0.36.2: the plugin scaffold.** `integrations/unreal/RayRenderer/` (a `.uplugin` depending on
-  MovieRenderPipelineCore, its `Build.cs`), a `UMoviePipelineRayRenderPass` with samples a pixel,
-  bounces, denoising and AOV settings in the MRQ window, and Ray's frame handed to MRQ's output
-  builder. *M.*
+- **0.36.2: the plugin scaffold.** *Done in 2026-alpha-0.36.2:* `integrations/unreal/RayRenderer/`
+  (a `.uplugin` depending on MovieRenderPipeline, its `Build.cs` linking RayCore), a
+  `UMoviePipelineRayRenderPass` with samples a pixel, bounces, denoising, Ray's color model and AOV
+  settings in the MRQ window, and Ray's frame (and its albedo, normal and depth passes) handed to
+  MRQ's output builder; for now it renders a Ray scene file with its own camera.
+  `integrations/unreal/test_mrq.sh` renders a shot headless against UE 5.5.1. *M.*
 - **0.36.3: the scene from each frame.** Static and skeletal meshes (deformed vertices, normals,
   tangents, UVs) and instances, Unreal's left-handed z-up centimeters turned into Ray's meters,
   meshes built once a shot and only instance transforms updated a frame, and motion blur from

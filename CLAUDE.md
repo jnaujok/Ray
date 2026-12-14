@@ -26,6 +26,7 @@ v3.0. It is made of three programs and a shared core:
 | `raythrower`: command-line master (threads, or engines over TCP) | `raythrower/` | Windows, Linux, macOS |
 | `rayengine`: networked tracing task | `rayengine/` | Windows, Linux, macOS |
 | `ray-editor`: cross-platform scene editor (wxWidgets) | `editor/` (`logic/` toolkit-free, `gui/` wxWidgets) | Windows, Linux, macOS |
+| Ray Path Tracer: the Unreal Engine 5 Movie Render Queue pass (a plugin linking RayCore) | `integrations/unreal/` | Windows, Linux, macOS |
 
 The core is the `ray_core` OBJECT library, used by the command-line programs and `ray-editor`.
 Keep it an OBJECT library: object and material classes register themselves from static
@@ -270,6 +271,12 @@ ctest --preset full             # every test
   workflow tests the packages in clean containers; locally, `docker run` an `ubuntu:22.04` or
   `rockylinux:9` and install the package to check it.
 - **Don't modify** `legacy/` (historical project files).
+- **The Unreal plugin** (`integrations/unreal/RayRenderer/`) talks to Ray only through RayCore's C
+  interface. Never commit Unreal assets (levels, sequences, configs, `.uasset`/`.umap`), the staged
+  RayCore, or Unreal's build output; the test makes its own assets each run. Before merging a change
+  to the plugin or RayCore's interface, run `integrations/unreal/test_mrq.sh` against the UE 5.5.1
+  source build on pico-dev (`~/UnrealEngine`; build only the plugin's module, `-Module=RayRenderer`).
+  CI has no Unreal Engine.
 
 ## Repository policy
 

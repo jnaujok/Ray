@@ -17,7 +17,15 @@ if(NOT result EQUAL 0)
     message(FATAL_ERROR "raythrower failed (${result}):\n${out}\n${err}")
 endif()
 
+execute_process(COMMAND "${RAYTHROWER}" "${SCENE}" -q --size ${SIZE} --aa stratified:grid=2 -o "${OUTPUT}/raythrower_aa.raw"
+                        --ppm "${OUTPUT}/raythrower_aa.ppm"
+                RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 600)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "raythrower failed (${result}):\n${out}\n${err}")
+endif()
+
 execute_process(COMMAND "${RAYCORE_TEST}" "${SCENE}" "${OUTPUT}/raythrower.ppm" ${width} ${height} "${NOISY}" "${ANIMATED}"
+                        "${OUTPUT}/raythrower_aa.ppm"
                 RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 600)
 message("${out}${err}")
 if(NOT result EQUAL 0)

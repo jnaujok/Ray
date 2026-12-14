@@ -2,12 +2,14 @@
 // includes nothing of Ray's but RayCoreApi.h, and links nothing but RayCore):
 //
 //   raycore_test <scene> <raythrower's PPM of it> <width> <height> <noisy scene> <animated scene>
+//                <raythrower's PPM of it with a 2x2 stratified grid>
 //
 // The frame's bytes must be raythrower's, byte for byte; AOVs must leave
 // them alone and come back sensible; the same frame twice, and a progressive
 // frame, must match; seeds 0, 0 must be the scene's own noise, the same seed
 // the same noise and another seed other noise; and a frame stepped to must
-// be the frame loaded at.
+// be the frame loaded at; and 4 samples a pixel must be raythrower's 2x2
+// stratified grid, and stay for the frames after.
 
 #include "RayCoreApi.h"
 
@@ -89,9 +91,9 @@ namespace
 
 int main( int argc, char **argv )
 {
-    if ( argc != 7 )
+    if ( argc != 8 )
     {
-        fprintf( stderr, "usage: raycore_test <scene> <ppm> <width> <height> <noisy scene> <animated scene>\n" );
+        fprintf( stderr, "usage: raycore_test <scene> <ppm> <width> <height> <noisy scene> <animated scene> <aa ppm>\n" );
         return 2;
     }
 
@@ -183,6 +185,28 @@ int main( int argc, char **argv )
 
         Check( pFrame && Bytes( pFrame ) == abExpected, "a progressive frame ends as the top-down one" );
         Check( oPasses.nCalls == 5 && oPasses.nLastStep == 1, "each of its five passes is shown, every pixel last" );
+    }
+
+        // Overrides: 4 samples a pixel is a 2x2 stratified grid, and stays.
+    {
+        std::vector<unsigned char>  abGrid;
+        int                         nGridWidth = 0, nGridHeight = 0;
+        RayFrameSettings            oSettings;
+
+        Check( ReadPpm( argv[ 7 ], nGridWidth, nGridHeight, abGrid ), "raythrower's 2x2 grid image reads" );
+        ray_frame_settings_init( &oSettings );
+        Check( oSettings.samples == 0 && oSettings.max_bounces == 0 && oSettings.denoise < 0.0, "the defaults are the scene's" );
+        oSettings.width = nWidth;
+        oSettings.height = nHeight;
+        oSettings.samples = 4;
+        Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) == abGrid, "4 samples a pixel are raythrower's 2x2 grid" );
+        Check( Render( pRenderer, nWidth, nHeight ) == abGrid, "and stay for the next frame" );
+        oSettings.samples = 0;
+        oSettings.max_bounces = 1;
+        Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) != abGrid, "one bounce changes a scene of mirrors" );
+        oSettings.max_bounces = 0;
+        oSettings.denoise = 1.0;
+        Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) != abGrid, "the denoiser changes it" );
     }
 
         // Seeds.

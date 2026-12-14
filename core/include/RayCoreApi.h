@@ -43,7 +43,7 @@
 #endif
 
     /* The interface's version: a program built against another refuses to run. */
-#define RAYCORE_API_VERSION 1
+#define RAYCORE_API_VERSION 2
 
 #ifdef __cplusplus
 extern "C" {
@@ -76,6 +76,9 @@ typedef struct RayFrameSettings
     int             width;          /* 0: the scene's */
     int             height;
     int             aovs;           /* 1: also albedo, normal and depth */
+    int             samples;        /* camera rays a pixel (a stratified grid); 0: the scene's sampler */
+    int             max_bounces;    /* the deepest a ray is traced; 0: the scene's */
+    double          denoise;        /* Ray's denoiser, 0 (off) to 1; less than 0: the scene's */
     int             progressive;    /* coarsest block (16 is usual); 0: top-down tiles */
     RayPassCallback on_pass;
     void           *user;
@@ -86,6 +89,8 @@ RAYCORE_API int                 ray_api_version( void );
     /* Ray's version, such as "2026-alpha-0.36.1". */
 RAYCORE_API const char         *ray_version( void );
 
+    /* Every setting the scene's own (size, sampler, depth, denoiser), no AOVs,
+       top-down. Overrides stay on the scene for the frames after. */
 RAYCORE_API void                ray_frame_settings_init( RayFrameSettings *settings );
 
     /* threads 0: one a processor. NULL if it can't start. */

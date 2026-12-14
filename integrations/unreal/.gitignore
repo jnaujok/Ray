@@ -1,0 +1,6 @@
+# Staged by stage_raycore.sh; built from core/, never committed.
+RayRenderer/Source/ThirdParty/RayCore/
+# Unreal's build output, and the host project test_mrq.sh makes.
+RayRenderer/Binaries/
+RayRenderer/Intermediate/
+HostProject/
