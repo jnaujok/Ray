@@ -38,11 +38,14 @@
 *                       each task answers with a request.               *
 *       MESSAGE_REQUEST engine: ready for a tile (no payload)            *
 *       MESSAGE_TILE    master: a tile to trace: the trace number, then  *
-*                       left, top, width and height, 32-bit each         *
-*       MESSAGE_PIXELS  engine: the traced tile: the same five numbers,  *
+*                       left, top, width, height, step and skip, 32-bit  *
+*                       each (step 1, skip 0: every pixel in it; see     *
+*                       STile for a progressive pass's sparse tiles)     *
+*       MESSAGE_PIXELS  engine: the traced tile: the same seven numbers, *
 *                       the rays the tile cast, one 64-bit count for     *
 *                       each kind in CRayCounts (camera first), then     *
-*                       red, green, blue for each pixel, row by row, as  *
+*                       red, green, blue for each of the tile's pixels,  *
+*                       row by row, as                                   *
 *                       IEEE-754 doubles; with the scene's "passes" on, *
 *                       then albedo, normal and depth (seven doubles)    *
 *                       for each pixel. A request follows.               *
@@ -81,7 +84,7 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)14)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB
+#define RAY_WIRE_VERSION        ((uint32_t)15)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes)
     // The longest name an engine's hello may carry.
 #define RAY_WIRE_MAX_NAME       ((size_t)64)
     // The most tasks one engine may run.

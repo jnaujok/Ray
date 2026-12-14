@@ -4,7 +4,7 @@
 #         [-DREFERENCE=...] [-DMODE=threads|network] [-DEXACT_WITH=...]
 #         [-DSELF_CHECK=ON] [-DAA=<sampler>] [-DCOLOR=<color model>]
 #         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>] [-DEXR=ON]
-#         [-DENGINE_THREADS=<n>]
+#         [-DENGINE_THREADS=<n>] [-DPROGRESSIVE=ON]
 #         -P RenderTest.cmake
 #
 # MODE network renders with rayengine processes over TCP. EXACT_WITH names
@@ -17,7 +17,9 @@
 # its image, and with EXACT_WITH the two files must match byte for byte too.
 # ENGINE_THREADS has MODE network start engines of that many threads each
 # (sharing one copy of the scene), seven tasks in all, instead of three
-# single-task engines.
+# single-task engines. PROGRESSIVE has the render (not SELF_CHECK's) trace
+# coarse to fine (raythrower --progressive), writing its preview PNG beside
+# the output, which must then be there.
 
 if(NOT MODE)
     set(MODE threads)
@@ -64,6 +66,13 @@ if(SELF_CHECK)
     run_raythrower("${EXACT_WITH}" -N4)
 endif()
 
+set(PROGRESSIVE_ARGS)
+if(PROGRESSIVE)
+    string(REGEX REPLACE "\\.raw$" "_preview.png" PREVIEW "${OUTPUT}")
+    file(REMOVE "${PREVIEW}")
+    list(APPEND STATS_ARGS --progressive "${PREVIEW}")
+endif()
+
 if(MODE STREQUAL "network")
     if(NOT PORT)
         set(PORT 0)     # let the system pick a free one
@@ -75,6 +84,10 @@ if(MODE STREQUAL "network")
     endif()
 else()
     run_raythrower("${OUTPUT}" -N4 ${STATS_ARGS})
+endif()
+
+if(PROGRESSIVE AND NOT EXISTS "${PREVIEW}")
+    message(FATAL_ERROR "The progressive render wrote no preview ${PREVIEW}")
 endif()
 
 if(REFERENCE)

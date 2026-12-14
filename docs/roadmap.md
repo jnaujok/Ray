@@ -548,7 +548,11 @@ labelled `extended` and run on pico-dev before each merge (`ctest --preset exten
 
 ## 2026-alpha-0.35.2: progressive refinement, coarse to fine
 
-*Moved from 0.35.1 on 2026-12-14, when 0.35.1 went to the lighter CI.*
+*Done in 2026-alpha-0.35.2 (see `CHANGELOG.md`): `CTaskMaster::SetProgressive` hands out each pass
+as sparse tiles (a step and a skip on `STile`, wire version 15), draws each pixel's block as it
+comes in, and calls `SetPassDone`'s callback after each pass; `ray-editor`'s Render view uses it in
+place of its quick pass, and `raythrower --progressive <file>` opts in. Moved from 0.35.1 on
+2026-12-14, when 0.35.1 went to the lighter CI.*
 
 Added 2026-12-11 by Jeffrey, for the Unreal Engine renderer (0.36), so a user sees the whole
 picture at once, blurry, and watches it sharpen, rather than watching it fill in from the top.

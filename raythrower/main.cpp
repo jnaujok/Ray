@@ -56,6 +56,7 @@ namespace
         std::string strRayCount;        // --ray-count: a heat map of rays per pixel
         std::string strStatsJson;       // --stats-json: the ray counts as JSON
         std::string strCheckpoint;      // --checkpoint: finished tiles, to pick up from
+        std::string strProgressive;     // --progressive: trace coarse to fine, a preview PNG after each pass
         int         nStopAfter = 0;     // --stop-after: stop after this many tiles (testing)
         double      nTileLimit = -1;    // --tile-limit, seconds; -1: the default
         double      nHeartbeat = -1;    // --heartbeat, seconds; -1: the default
@@ -108,6 +109,11 @@ namespace
         printf( "                              pick up from it if it is there (the same scene and\n" );
         printf( "                              size), so a long render survives a crash or a restart.\n" );
         printf( "                              Deleted once the image is written\n" );
+        printf( "  --progressive <file>        Trace coarse to fine, as a window watching the render\n" );
+        printf( "                              would: a pixel in every 16x16 block (drawn as the\n" );
+        printf( "                              block), then 8x8, 4x4, 2x2 and every pixel, rewriting\n" );
+        printf( "                              this PNG after each pass. The image is the same, byte\n" );
+        printf( "                              for byte, as a top-down render's\n" );
         printf( "  --stop-after <tiles>        Stop the trace after this many tiles, as if it crashed\n" );
         printf( "                              (to test --checkpoint)\n" );
         printf( "  --listen [port]             Trace with rayengine processes that connect on\n" );
@@ -679,7 +685,8 @@ namespace
             }
             else if ( strArg == "-o" || strArg == "--output" || strArg == "--ppm" || strArg == "--png" ||
                       strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" || strArg == "--save" ||
-                      strArg == "--save-json" || strArg == "--stats-json" || strArg == "--checkpoint" )
+                      strArg == "--save-json" || strArg == "--stats-json" || strArg == "--checkpoint" ||
+                      strArg == "--progressive" )
             {
                 if ( strNext == NULL )
                 {
@@ -693,6 +700,7 @@ namespace
                                          ( strArg == "--ray-count" ) ? oOptions.strRayCount :
                                          ( strArg == "--stats-json" ) ? oOptions.strStatsJson :
                                          ( strArg == "--checkpoint" ) ? oOptions.strCheckpoint :
+                                         ( strArg == "--progressive" ) ? oOptions.strProgressive :
                                          ( strArg == "--save" ) ? oOptions.strSave :
                                          ( strArg == "--save-json" ) ? oOptions.strSaveJson :
                                          ( strArg == "--engine" ) ? oOptions.strEngine : oOptions.strOutput;
@@ -1065,6 +1073,41 @@ int main( int argc, char **argv )
         } );
     }
 
+        // Progressive: a preview after each pass, of the frame being traced
+        // (written beside it, then moved over it, so a viewer never reads
+        // half a file).
+    CImageFile *pTracing = NULL;
+    std::string strFrameProgressive;
+
+    if ( ! oOptions.strProgressive.empty() )
+    {
+        pMaster->SetProgressive( 16 );
+        pMaster->SetPassDone( [ & ]( CTaskMaster &oMaster, int nStep )
+        {
+            std::vector<BYTE>   abPixels;
+            std::string         strPart = strFrameProgressive + ".part";
+
+            (void)oMaster;
+            if ( pTracing == NULL || ! pTracing->CopyRGB( abPixels ) ||
+                 ! CImageExport::WritePng( strPart, (int)pTracing->GetWidth(), (int)pTracing->GetHeight(), abPixels ) ||
+                 ( rename( strPart.c_str(), strFrameProgressive.c_str() ) != 0 &&
+                   // Windows won't rename over a file.
+                   ( remove( strFrameProgressive.c_str() ) != 0 || rename( strPart.c_str(), strFrameProgressive.c_str() ) != 0 ) ) )
+            {
+                fprintf( stderr, "Couldn't write the preview %s\n", strFrameProgressive.c_str() );
+                return;
+            }
+            if ( ! oOptions.bQuiet )
+            {
+                if ( nStep > 1 )
+                    printf( "Pass %dx%d in: %s\n", nStep, nStep, strFrameProgressive.c_str() );
+                else
+                    printf( "Last pass in: %s\n", strFrameProgressive.c_str() );
+                fflush( stdout );
+            }
+        } );
+    }
+
         // Trace.
     BOOL        bTraced = TRUE;
     bool        bFailed = false;
@@ -1086,6 +1129,8 @@ int main( int argc, char **argv )
         std::string strFrameHdr = FrameName( oOptions.strHdr, nFrame, bNumbered );
         std::string strFrameExr = FrameName( oOptions.strExr, nFrame, bNumbered );
         std::string strFrameCheckpoint = FrameName( oOptions.strCheckpoint, nFrame, bNumbered );
+
+        strFrameProgressive = FrameName( oOptions.strProgressive, nFrame, bNumbered );
 
         if ( oOptions.bSkipDone && bNumbered && Exists( strFrameImage ) &&
              ( strFramePng.empty() || Exists( strFramePng ) ) && ( strFramePpm.empty() || Exists( strFramePpm ) ) &&
@@ -1147,7 +1192,9 @@ int main( int argc, char **argv )
             if ( ! oOptions.strRayCount.empty() )
                 CRayCountMap::Enable( oSettings.GetImageWidth(), oSettings.GetImageHeight() );
 
+            pTracing = &oImage;
             bTraced = pMaster->TraceScene( oScene, oImage );
+            pTracing = NULL;
             bAnyTraced = true;
             if ( ! oOptions.bQuiet && pMaster->GetFlareReport().nSources > 0 )
             {

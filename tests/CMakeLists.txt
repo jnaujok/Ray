@@ -846,6 +846,69 @@ ray_network_test(threaded_sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SA
 ray_network_test(exr_motion ${PROJECT_SOURCE_DIR}/scenes/motion_test.ray EXR)
 ray_network_test(exr_materials ${PROJECT_SOURCE_DIR}/scenes/materials_test.ray EXR)
 
+# Progressive traces (coarse to fine, as a window watching the render does):
+# the finished image is the same, byte for byte, as a top-down trace's, with
+# every sampler (each pixel traced alone, or in a row's run, must come out as
+# in a whole tile), the passes and denoiser, a lens, and networked engines.
+foreach(index RANGE 0 ${last} 2)
+    math(EXPR value_index "${index} + 1")
+    list(GET RAY_SAMPLER_TESTS ${index} name)
+    list(GET RAY_SAMPLER_TESTS ${value_index} sampler)
+    add_test(NAME render_progressive_${name}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray
+                     -DOUTPUT=${RENDER_DIR}/progressive_${name}.raw
+                     -DSELF_CHECK=ON
+                     -DPROGRESSIVE=ON
+                     -DSIZE=${RAY_NETWORK_SIZE}
+                     -DAA=${sampler}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+    set_tests_properties(render_progressive_${name} PROPERTIES PROCESSORS 4 TIMEOUT 300)
+endforeach()
+foreach(case IN ITEMS "corners|scan_test|corners" "stratified|scan_test|stratified:grid=3" "denoise|denoise_test|"
+                      "lens|lens_test|" "torture|torture_test|")
+    string(REPLACE "|" ";" parts "${case}")
+    list(GET parts 0 name)
+    list(GET parts 1 scene)
+    list(GET parts 2 sampler)
+    set(aa_arg "")
+    if(sampler)
+        set(aa_arg "-DAA=${sampler}")
+    endif()
+    add_test(NAME render_progressive_${name}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${scene}.ray
+                     -DOUTPUT=${RENDER_DIR}/progressive_${name}.raw
+                     -DSELF_CHECK=ON
+                     -DPROGRESSIVE=ON
+                     -DSIZE=${RAY_NETWORK_SIZE}
+                     -DEXR=ON
+                     ${aa_arg}
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+    set_tests_properties(render_progressive_${name} PROPERTIES PROCESSORS 4 TIMEOUT 600)
+endforeach()
+math(EXPR ray_network_port "${ray_network_port} + 1")
+add_test(NAME network_progressive
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray
+                 -DOUTPUT=${RENDER_DIR}/progressive_network.raw
+                 -DMODE=network
+                 -DSELF_CHECK=ON
+                 -DPROGRESSIVE=ON
+                 -DPORT=${ray_network_port}
+                 -DSIZE=${RAY_NETWORK_SIZE}
+                 -DAA=adaptive
+                 -DENGINE_THREADS=3
+                 -DEXR=ON
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(network_progressive PROPERTIES PROCESSORS 4 TIMEOUT 300)
+
 # Checkpoint and resume: a render stopped part way and picked up from its
 # checkpoint is the same, byte for byte (passes and ray counts too), with
 # threads and with networked engines.
@@ -858,6 +921,16 @@ add_test(NAME checkpoint_threads
                  -DNAME=checkpoint_threads
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckpointTest.cmake)
 set_tests_properties(checkpoint_threads PROPERTIES PROCESSORS 4 TIMEOUT 300)
+add_test(NAME checkpoint_progressive
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/soft_test.ray
+                 -DOUTPUT=${RENDER_DIR}
+                 -DNAME=checkpoint_progressive
+                 -DPROGRESSIVE=ON
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckpointTest.cmake)
+set_tests_properties(checkpoint_progressive PROPERTIES PROCESSORS 4 TIMEOUT 300)
 math(EXPR ray_network_port "${ray_network_port} + 1")
 add_test(NAME checkpoint_network
          COMMAND ${CMAKE_COMMAND}

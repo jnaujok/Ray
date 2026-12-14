@@ -80,6 +80,7 @@ CImageFile::~CImageFile( void )
 {
     if ( m_pFile )
     {
+        HoldInMemory( FALSE );
         fflush( m_pFile );
         fclose( m_pFile );
     }
@@ -107,6 +108,7 @@ CColor CImageFile::GetPoint( int nX, int nY )
     {
         dwOffset = 4 + ( ( ( m_nWidth * nY ) + nX ) * 3 );
 
+        m_nWriteAt = -1;
         fseek( m_pFile, dwOffset, SEEK_SET );
 
         BYTE    achPixel[ 3 ] = { 0, 0, 0 };
@@ -129,6 +131,50 @@ CColor CImageFile::GetPoint( int nX, int nY )
     }
 
     return oColor;
+}
+
+void CImageFile::HoldInMemory( BOOL bOn )
+{
+    if ( m_pFile == NULL || ( bOn ? TRUE : FALSE ) == ( m_abMemory.empty() ? FALSE : TRUE ) )
+        return;     // an image of memory alone, or held already (or not)
+    if ( bOn )
+    {
+        std::vector<BYTE> abPixels;
+
+        if ( CopyRGB( abPixels ) )
+            m_abMemory.swap( abPixels );
+        return;
+    }
+    m_nWriteAt = -1;
+    if ( fseek( m_pFile, 4, SEEK_SET ) == 0 )
+        fwrite( m_abMemory.data(), 1, m_abMemory.size(), m_pFile );
+    fflush( m_pFile );
+    m_abMemory.clear();
+}
+
+BOOL CImageFile::CopyRGB( std::vector<BYTE> &abOut )
+{
+    size_t nBytes = (size_t)m_nWidth * (size_t)m_nHeight * 3;
+
+    if ( ! m_abMemory.empty() )
+    {
+        abOut = m_abMemory;
+        return TRUE;
+    }
+    if ( m_pFile == NULL )
+        return FALSE;
+    abOut.assign( nBytes, 0 );
+    m_nWriteAt = -1;
+    fflush( m_pFile );
+    if ( fseek( m_pFile, 4, SEEK_SET ) != 0 )
+        return FALSE;
+
+        // A pixel not written yet may be past the end of the file: black.
+    size_t nRead = fread( abOut.data(), 1, nBytes, m_pFile );
+
+    (void)nRead;
+    clearerr( m_pFile );
+    return TRUE;
 }
 
 BOOL CImageFile::PutPoint( int nX, int nY, const CColor &oColor )
@@ -188,12 +234,20 @@ BOOL CImageFile::PutRGB( int nX, int nY, BYTE nRed, BYTE nGreen, BYTE nBlue )
     {
         dwOffset = 4 + ( ( ( m_nWidth * nY ) + nX ) * 3 );
 
-        fseek( m_pFile, dwOffset, SEEK_SET );
+            // A seek flushes the file's buffer, so the pixel after the last
+            // one written goes on without one.
+        if ( dwOffset != m_nWriteAt )
+            fseek( m_pFile, dwOffset, SEEK_SET );
 
         if ( ( fwrite( &nRed, sizeof( BYTE ), 1, m_pFile ) == 1 ) &&
              ( fwrite( &nGreen, sizeof( BYTE ), 1, m_pFile ) == 1 ) &&
              ( fwrite( &nBlue, sizeof( BYTE ), 1, m_pFile ) == 1 ) )
+        {
             bRetVal = TRUE;
+            m_nWriteAt = dwOffset + 3;
+        }
+        else
+            m_nWriteAt = -1;
     }
 
     return bRetVal;
