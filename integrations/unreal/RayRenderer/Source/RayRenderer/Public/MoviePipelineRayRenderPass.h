@@ -62,12 +62,37 @@ public:
 		meta = (FilePathFilter = "Ray scene (*.ray)|*.ray", EditCondition = "SceneSource == ERaySceneSource::RaySceneFile"))
 	FFilePath SceneFile;
 
-	/**
-	 * Light the level with a sun and a pale sky of Ray's own. Until Unreal's lights are translated (0.36.4), the level
-	 * has no other light in Ray, and its meshes wear a plain grey.
-	 */
+	/** Light the level with a sun and a pale sky of Ray's own when nothing in it gives light (or lights aren't translated). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
 	bool bDefaultLighting = true;
+
+	/** Bring over the level's directional, point, spot and rect lights and its sky light. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
+	bool bTranslateLights = true;
+
+	/** Bring over the meshes' materials, baked by Unreal's material baker (base color, metallic, roughness, normal, emissive). Off: a plain grey. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
+	bool bTranslateMaterials = true;
+
+	/** The size materials are baked at, in pixels a side. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && bTranslateMaterials", ClampMin = "16", ClampMax = "4096"))
+	int32 MaterialBakeSize = 256;
+
+	/** Pick the exposure so a white surface square to the brightest light comes out about 0.7; off, use Exposure EV100. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
+	bool bAutoExposure = true;
+
+	/** The exposure, as Unreal's manual exposure gives it: a pixel is luminance / (1.2 x 2^EV100). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && !bAutoExposure"))
+	float ExposureEV100 = 10.0f;
+
+	/** Shadow rays a point sends to each area light (rect lights, lights with a source radius or angle). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level", ClampMin = "1", ClampMax = "256"))
+	int32 LightSamples = 4;
+
+	/** Shadow rays a point sends to the sky light's sky; 0 lights nothing with it (it is only seen). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level", ClampMin = "0", ClampMax = "256"))
+	int32 SkySamples = 8;
 
 	/** Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (ClampMin = "0", UIMin = "0", UIMax = "1024"))

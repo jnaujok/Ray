@@ -84,8 +84,8 @@ FText UMoviePipelineRayRenderPass::GetFooterText(UMoviePipelineExecutorJob* InJo
 {
 	return LOCTEXT("FooterText",
 		"Renders each frame with Ray, the distributed ray tracer, on the CPU, and hands it to the outputs below. "
-		"It renders the level's meshes and instances from MRQ's camera, with motion blur from MRQ's temporal samples, in a plain "
-		"grey under a default sun until lights and materials are translated (0.36.4); or a Ray scene file with its own camera.");
+		"It renders the level's meshes and instances from MRQ's camera, with its lights, sky light and baked materials, and "
+		"motion blur from MRQ's temporal samples; or a Ray scene file with its own camera.");
 }
 #endif
 
@@ -228,6 +228,13 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		Options.Width = Size.X;
 		Options.Height = Size.Y;
 		Options.bDefaultLighting = bDefaultLighting;
+		Options.bLights = bTranslateLights;
+		Options.bMaterials = bTranslateMaterials;
+		Options.MaterialBakeSize = MaterialBakeSize;
+		Options.bAutoExposure = bAutoExposure;
+		Options.ExposureEV100 = ExposureEV100;
+		Options.LightSamples = LightSamples;
+		Options.SkySamples = SkySamples;
 		if (!Extractor->BuildFrame(GetPipeline()->GetWorld(), CurrentView(InSampleState), InSampleState.OutputState.OutputFrameNumber,
 			Options, Json, Problems))
 		{
@@ -252,8 +259,9 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 			GetPipeline()->Shutdown(true);
 			return;
 		}
-		UE_LOG(LogRayRenderer, Log, TEXT("Frame %d: %d meshes, %d placed"), InSampleState.OutputState.OutputFrameNumber,
-			Extractor->GetMeshCount(), Extractor->GetInstanceCount());
+		UE_LOG(LogRayRenderer, Log, TEXT("Frame %d: %d meshes, %d parts placed, %d lights, exposure EV100 %.2f"),
+			InSampleState.OutputState.OutputFrameNumber, Extractor->GetMeshCount(), Extractor->GetInstanceCount(), Extractor->GetLightCount(),
+			Extractor->GetExposureEV100());
 	}
 	RayFrameSettings Settings;
 

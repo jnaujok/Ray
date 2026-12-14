@@ -17,7 +17,9 @@
 # camera dollying in, the sphere sliding) through Ray and Unreal's own
 # deferred pass together, and checks that Ray sees what Unreal does: the sky
 # over each column of the image ends within a few pixels of where Unreal's
-# does. Needs Python 3 with Pillow, and a GPU for Unreal's pass.
+# does, the picture is as bright at the same exposure, and the red, blue and
+# gold materials come over. Needs Python 3 with Pillow, and a GPU for
+# Unreal's pass.
 set -eu
 ENGINE=${1:-$HOME/UnrealEngine}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -46,6 +48,10 @@ PROJECT
 
 "$ENGINE/Engine/Build/BatchFiles/Linux/Build.sh" UnrealEditor Linux Development -Project="$HOST/RayHost.uproject" \
     -Module=RayRenderer | tail -5
+# A module-only build doesn't always copy a changed RayCore beside the
+# plugin's binaries; copy it.
+mkdir -p "$HERE/RayRenderer/Binaries/Linux"
+cp "$HERE/RayRenderer/Source/ThirdParty/RayCore/lib/Linux/libRayCore.so" "$HERE/RayRenderer/Binaries/Linux/"
 
 rm -rf "$OUT"
 RAY_TEST_SCENE=$SCENE RAY_TEST_OUTPUT=$OUT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 \
@@ -126,6 +132,19 @@ if all(unreal) and all(albedo):
     within = sum(1 for d in off if d <= 4) / len(off)
     check(mean < 1.5 and within > 0.98, f"Ray sees the level as Unreal does (the sky's edge {mean:.2f} pixels off on average, "
           f"{within * 100:.1f}% of columns within 4)")
+if all(unreal) and all(ray):
+    # Lights, sky, exposure and materials: the picture as bright as
+    # Unreal's, and each object its own color.
+    from PIL import ImageStat
+    mean_u = sum(ImageStat.Stat(unreal[0]).mean) / 3
+    mean_r = sum(ImageStat.Stat(ray[0]).mean) / 3
+    check(abs(mean_r - mean_u) < 0.12 * mean_u, f"Ray's picture is as bright as Unreal's at the same exposure ({mean_r:.1f} and {mean_u:.1f} of 255)")
+    def region(image, box):
+        return [round(v) for v in ImageStat.Stat(image.crop(box)).mean]
+    red, cone, gold = region(ray[0], (150, 70, 185, 90)), region(ray[0], (40, 100, 60, 130)), region(ray[0], (235, 95, 260, 120))
+    check(red[0] > 2 * red[1] and red[0] > 2 * red[2], f"the box's top is red plastic {red}")
+    check(cone[2] > cone[0] and cone[2] > cone[1], f"the cone is blue {cone}")
+    check(gold[0] > gold[1] > gold[2], f"the sphere is gold {gold}")
 if all(ray):
     moved = sum(sum(abs(a - b) for a, b in zip(p, q)) for p, q in zip(ray[0].getdata(), ray[2].getdata())) / (320 * 240 * 3)
     check(moved > 2.0, f"the dolly and the sliding sphere change frame 2 (mean difference {moved:.1f} of 255)")

@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.36.4",
+    "date": "2026-12-14",
+    "summary": "Lights, sky and materials. The Ray pass in Unreal's Movie Render Queue now brings over the level's directional, point, spot and rect lights in photometric units (lux and candelas, falling off with the square of distance, with their sizes and cones), the sky light's captured sky as Ray's sky, and the meshes' materials: each baked once a shot by Unreal's own material baker into base color, metallic, roughness, normal and emissive, and worn as Ray's metallic-roughness pbr with texture maps, a glow and a normal map, one material slot to each mesh section. Ray has no exposure of its own, so everything is scaled by Unreal's (a pixel is luminance / (1.2 × 2^EV100)). Rendered beside Unreal's deferred pass at the same manual exposure, Ray's picture of the test level is as bright (75.4 against 77.7 of 255), with the same red plastic, gold and blue. No reference render changes, so there is no torture render.",
+    "shots": [
+      {
+        "src": "../images/unreal/mrq_lit.jpg",
+        "wide": true,
+        "title": "Unreal's lights and materials, traced by Ray",
+        "cap": "The test level at 640×480: Unreal's deferred pass (left) and Ray's (right, 64 rays a pixel, 33 seconds a frame), lit by a 10-lux sun, a warm point light, a spot on the cone and the sky light at EV100 2. The red plastic box, the blue cone, the gold ball with the box mirrored in it and the glowing cube come over from Unreal's materials; Ray also traces their reflections in the floor. Frame 2 blurs the dolly and the sliding sphere."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.36.3",
     "date": "2026-12-14",
     "summary": "The level as Ray's scene. The Ray Path Tracer pass in Unreal's Movie Render Queue now builds Ray's scene from the level as MRQ evaluates each frame: every visible static mesh, instanced mesh and skinned mesh, written once a shot as a binary PLY in Ray's space and placed each frame as a Ray instance (Ray shares their trees), MRQ's camera, and motion blur from MRQ's temporal samples (a mesh that moved during the frame goes in a Ray moving object; a moving camera gets the camera's move). Unreal's left-handed z-up centimeters become Ray's left-handed y-up meters by a cyclic swap of the axes, which keeps handedness and winding. Rendered beside Unreal's own deferred pass in the same job, Ray's picture of a test level lines up with Unreal's to under a pixel. Lights and materials come in 0.36.4; until then every mesh is a plain grey under a sun of Ray's own. No reference render changes, so there is no torture render.",
