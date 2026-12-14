@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.35.1",
+    "date": "2026-12-14",
+    "summary": "A lighter CI. The runners now render six scenes that between them use most of Ray: the torture test at 160×120 (every kind of object, material, texture and light through a real lens, with its ray cost), the Tranquility Base showcase, the animation test, multithreaded engines against threads, a networked checkpoint and resume, and ray counts on threads and engines. The other 217 render tests (and the landscape tools' test) are labelled extended and run on pico-dev before every merge (ctest --preset extended); every test that renders nothing still runs in CI. Nothing in the renderer changes, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every reference render and the torture test are byte for byte as in 0.35."
+  },
+  {
     "v": "2026-alpha-0.35",
     "date": "2026-12-13",
     "summary": "The 1963 console's panels and the control room, rebuilt from Tony Farrell's research on the TARDIS Builders forum (his blueprints of the BBC's set, the principal control dimensions courtesy of Chris Petts). A new script, tools/make_control_room.py, builds the console at his dimensions with every control of its six panels where his drawings put it, at their sizes and in color, with ping-pong lamps under chrome hoods, red Wipac lamps in ring surrounds, the main levers with scalloped bakelite knobs, rows of secondary levers, chrome levers, the fast return switch, the red box, the meters with their scales, the radiation meter, grilles, toggles and knobs on brushed plates, all on TX23 pale moss green; and the room from his floor plan, with the fault locator's bays with their downlighters and the scanner, the two columns, the floor plates, the canopy, the photo blow-up wall and the 3D roundel walls. Vargr's model is no longer needed. No engine code changed, and every reference render and the torture test are unchanged.",

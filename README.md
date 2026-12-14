@@ -964,18 +964,29 @@ ray-traces the view over it, a quick pass first. *Edit* adds objects (csgs, mesh
 
 ```sh
 cmake --preset release && cmake --build --preset release
-ctest --preset fast        # every test but the three slow renders: about 35 to 55 s on 16 cores
-ctest --preset full        # every test: about 45 to 80 s (the range is a busy machine)
+ctest --preset fast        # every test but the slow ones: about 35 to 55 s on 16 cores
+ctest --preset ci          # what CI runs: every test but the extended renders, about 2 minutes
+ctest --preset extended    # only the extended renders CI leaves out, 16 at a time
+ctest --preset full        # every test: about 4 minutes on 16 cores (more on a busy machine)
 ```
 
 The presets (`CMakePresets.json`) build optimized, as CI does, and run 8 tests at a time; `ctest
 --test-dir build -j 8 [-LE slow]` does the same without them. The torture test, the Benchy close-up
 and the prism are labelled `slow`. `cmake --preset asan` and `ctest --preset asan-fast` run the fast
 tests under AddressSanitizer and UndefinedBehaviorSanitizer (about 4 minutes). A Debug build runs
-the suite about three times slower; use it for the debugger. CI runs every test on every system, and
-every test under the sanitizers, except the torture test (labelled `torture`), which is too heavy
-for the runners: CI runs `ctest -LE torture`, and the `full` preset runs it locally before every
-merge.
+the suite about three times slower; use it for the debugger.
+
+CI renders only six scenes, which between them use most of Ray (`RAY_CI_RENDERS` in
+`tests/CMakeLists.txt`, since 2026-alpha-0.35.1): the torture test at 160×120 (every kind of
+object, material, texture and light through a real lens, and its ray cost), the Tranquility Base
+showcase, the animation test (engines stepped frame by frame), multithreaded engines against
+threads on the glow scene, a networked checkpoint and resume with EXR passes, and the ray counts
+of the environment scene on threads and engines. Every other render test is labelled `extended`
+and runs locally before every merge (the `extended` and `full` presets), as does the landscape
+tools' test. Every test that renders nothing (the format and wire checks, the scene round trips,
+the editor's logic, image output, the lint) still runs in CI: `ctest -LE extended` on every
+system, and `ctest -LE "extended|torture"` under the sanitizers, where the torture test is too
+slow.
 
 `tools/bench.py` times six fixed renders and checks their images' MD5s, for performance work; what
 it found is in [`docs/performance.md`](docs/performance.md) (2026-alpha-0.21).
@@ -984,8 +995,8 @@ it found is in [`docs/performance.md`](docs/performance.md) (2026-alpha-0.21).
 `tools/adaptive_sweep.py` the adaptive sampler's noise against its cost (2026-alpha-0.20.1); they
 are measurements, not tests. `tools/ray_cost.py` compares the small torture render's ray counts,
 by kind, with the last release's (`tests/reference/torture_ray_counts.json`) and fails when they
-grow by more than 1%; the `ray_cost_torture` test runs it after `render_torture`, so it too runs
-only locally, with the `full` preset (2026-alpha-0.25).
+grow by more than 1%; the `ray_cost_torture` test runs it after `render_torture` (2026-alpha-0.25),
+in CI too since 2026-alpha-0.35.1.
 
 The tests render every sample scene and compare it with a reference render (four of them again with
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
@@ -1029,8 +1040,9 @@ white over the visible range, that a wavelength bends as its line's index says a
 same way every time, that a camera without dispersive glass sees the same in spectral mode, that
 every thread's copy of a scene shares a mesh's geometry and lets it go with the last one, and that
 the sample clamp caps each channel. With Python 3 installed, they also decode the PNG and
-HDR output (with Python's own zlib) and check it against the raw image. CI runs them
-on every platform, and again on Linux under AddressSanitizer and UndefinedBehaviorSanitizer.
+HDR output (with Python's own zlib) and check it against the raw image. CI runs the checks that
+render nothing, and the six renders above, on every platform, and again on Linux under
+AddressSanitizer and UndefinedBehaviorSanitizer; the rest of the renders run locally.
 
 ### Expected output
 
@@ -1230,7 +1242,7 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints. Next, an XPBD cloth solver in 0.34.1, progressive coarse-to-fine rendering in 0.35.1, and Ray as a Movie Render Queue pass in
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally. Next, an XPBD cloth solver in 0.34.1, progressive coarse-to-fine rendering in 0.35.2, and Ray as a Movie Render Queue pass in
 Unreal Engine 5 in 0.36.1 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog

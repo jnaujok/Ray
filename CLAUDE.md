@@ -70,9 +70,14 @@ ctest --preset full             # every test
   - Before merging, run every test once (`ctest --preset full`) and the fast tier under the
     sanitizers (`ctest --preset asan-fast`) when the change touches `core/`. Don't rerun a suite
     that passed unless the code changed since.
-  - CI runs every test on every system, and every test under the sanitizers, except the torture
-    test (labelled `torture`, too heavy for the runners); a change merges only
-    when all its jobs pass.
+  - CI renders only the handful of scenes in `RAY_CI_RENDERS` (`tests/CMakeLists.txt`: the
+    torture test at 160×120, the Tranquility showcase, animation, threaded engines, a networked
+    checkpoint, ray counts); every other render test is labelled `extended` and CI leaves it out
+    (`ctest -LE extended`; the sanitizer job also leaves out `torture`). Run the extended renders
+    on pico-dev before every merge (`ctest --preset extended`, or `full`). Tests that render
+    nothing all stay in CI. Don't grow the list: a new feature goes into the torture test, and its
+    own render test is extended. A change merges only when all CI jobs pass and the extended
+    renders pass locally.
   - Tests that take minutes get `LABELS slow`. Keep new tests small: a render test needs only an
     image big enough to show its feature, and a networked test compares engines with threads at
     `RAY_NETWORK_SIZE` (`ray_network_test` in `tests/CMakeLists.txt`), never at full size.
@@ -87,10 +92,10 @@ ctest --preset full             # every test
   sampler, always the same way: `raythrower scenes/torture_test.ray --aa
   adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png docs/images/torture_test.png` (the `render_torture`
   test keeps the scene's own 5×5 stratified sampler at 160×120). Report its time in the changelog.
-  The `render_torture` test is labelled `torture`, and CI leaves it out (`ctest -LE torture`):
-  run it locally (the `full` preset does) before every merge. Never add a torture render to CI.
+  The `render_torture` test (160×120) runs in CI's Release jobs, labelled `torture` so the
+  sanitizer job can leave it out. Never add a larger torture render to CI.
 - **Ray cost:** `render_torture` writes its ray counts, and the `ray_cost_torture` test (also
-  labelled `torture`) runs `tools/ray_cost.py` on them, failing when they grow more than 1% over
+  labelled `torture`, so in CI's Release jobs) runs `tools/ray_cost.py` on them, failing when they grow more than 1% over
   the last release's (`tests/reference/torture_ray_counts.json`). A change that is meant to cost
   more says so in its changelog entry. Each release, after reporting the change against the last
   one, records its own counts: `tools/ray_cost.py --stats build/tests/renders/torture_test_stats.json

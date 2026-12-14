@@ -906,3 +906,45 @@ endif()
 
 # raythrower --spawn starts the rayengine next to it.
 add_dependencies(raythrower rayengine)
+
+# CI renders only a handful of scenes that between them use most of Ray: RAY_CI_RENDERS. Every
+# other render (render_*, network_*, ray_counts_*, checkpoint_*) is labelled "extended" and runs
+# locally, on pico-dev, before a merge (the full and extended presets); CI leaves it out with
+# `ctest -LE extended`. The tests that render nothing (format, round trips, lint, the editor's
+# logic, image output) all stay in CI. Keep this list short: a new feature goes into the torture
+# test, which is in it, and its own render test is extended unless it adds something the list
+# lacks.
+#   render_torture             every kind of object, material, texture and light, through the
+#                              double Gauss with a 5x5 stratified sampler (160x120); its ray cost
+#                              too. Release jobs only: the sanitizer job leaves out "torture".
+#   render_showcase_tranquility the Eagle on the LROC terrain: meshes, superquadrics, image and
+#                              procedural textures, the regolith material, a film color model
+#   render_animation           keyed animation and motion blur, engines stepped by frame messages
+#   network_threaded_glow      multithreaded engines sharing one scene, glow and its shadow rays,
+#                              byte for byte against threads
+#   checkpoint_network         a stopped render resumed from its checkpoint, with EXR passes, on
+#                              engines
+#   ray_counts_environment     ray counts by kind (an environment map, the sun, reflection,
+#                              refraction) the same on 4 threads, 2 threads and engines
+set(RAY_CI_RENDERS
+    render_torture
+    render_showcase_tranquility
+    render_animation
+    network_threaded_glow
+    checkpoint_network
+    ray_counts_environment)
+get_property(ray_all_tests DIRECTORY PROPERTY TESTS)
+foreach(test IN LISTS ray_all_tests)
+    if(test MATCHES "^(render|network|ray_counts|checkpoint)_" AND NOT test IN_LIST RAY_CI_RENDERS)
+        get_test_property(${test} LABELS labels)
+        if(NOT labels)
+            set(labels "")
+        endif()
+        list(APPEND labels extended)
+        set_tests_properties(${test} PROPERTIES LABELS "${labels}")
+    endif()
+endforeach()
+# The landscape tools' test takes minutes too; it runs with the extended renders.
+if(TEST earth_tools)
+    set_tests_properties(earth_tools PROPERTIES LABELS "slow;extended")
+endif()

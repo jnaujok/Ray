@@ -10,6 +10,35 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.35.1] - 2026-12-14
+
+A lighter CI. The runners rendered all 223 render tests on four systems and again under the
+sanitizers; they now render six scenes that between them use most of Ray, and every other render
+runs on pico-dev before each merge. Nothing in the renderer changes: every reference render and
+the torture test are byte for byte as in 0.35.
+
+### Changed
+- **CI renders six scenes** (`RAY_CI_RENDERS` in `tests/CMakeLists.txt`): `render_torture` at
+  160×120 (every kind of object, material, texture and light through the double Gauss, with
+  `ray_cost_torture` checking its ray counts), `render_showcase_tranquility` (meshes,
+  superquadrics, image and procedural textures, regolith, a film color model),
+  `render_animation` (keyed animation and motion blur, engines stepped by frame messages),
+  `network_threaded_glow` (multithreaded engines sharing one scene, against threads),
+  `checkpoint_network` (a stopped render resumed from its checkpoint, with EXR passes, on engines)
+  and `ray_counts_environment` (ray counts by kind on 4 threads, 2 threads and engines). The
+  torture test, which CI used to leave out, now runs in CI's Release jobs; the sanitizer job
+  still leaves it out (`-LE "extended|torture"`).
+- **The other 217 render tests are labelled `extended`** (every `render_*`, `network_*`,
+  `ray_counts_*` and `checkpoint_*` test not in the list, labelled at the end of
+  `tests/CMakeLists.txt`), with the landscape tools' `earth_tools`. CI runs `ctest -LE extended`;
+  the new `extended` preset runs only them (16 at a time), and the new `ci` preset runs what CI
+  does. `full` still runs everything. Every test that renders nothing (format and wire checks,
+  scene round trips, texture checks, engine churn, image output, the editor's logic, the lint)
+  stays in CI. On pico-dev the CI set takes about 2 minutes against about 4 for the whole suite.
+- `README.md` (Testing) and `CLAUDE.md` describe the split; a new feature's render test is
+  extended, and the feature goes into the torture test, which CI renders.
+- **Roadmap:** progressive refinement moves from 0.35.1 to 0.35.2.
+
 ## [2026-alpha-0.35] - 2026-12-13
 
 The 1963 console's panels and the control room, rebuilt. The control room showcase of 0.29.7 was
