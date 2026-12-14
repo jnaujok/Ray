@@ -10,6 +10,74 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.34.1] - 2026-12-14
+
+A better cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches
+([issue #34](https://github.com/jnaujok/Ray/issues/34)). A cloth's new `"solver": "xpbd"` works
+it out by extended position-based dynamics: each thread and bend has a compliance (its give in
+physical units) and a Lagrange multiplier, so a cloth is as stiff whatever its step and
+iterations, and the sheet bends by the angle across each edge of its mesh, which doesn't resist a
+squeeze in its plane as 0.29.8's bend springs do. The 0.29.8 solver stays the default, and every
+scene that doesn't ask for the new one bakes byte for byte as before. The cloth test and a new
+napkin in the torture test use it. Reference renders: `cloth_test` and `torture_test` change.
+
+![Before and after: the 0.29.8 tablecloth and 0.34.1's](docs/images/changelog/cloth_0_34_1.png)
+
+Look at the tablecloth's skirt: 0.29.8's (left) hangs in smooth arches between its four corners;
+0.34.1's falls straight down from the table's edge and gathers into vertical folds, the corners
+hanging lowest. Both are 72 masses across, 1280×960 at 25 rays a pixel shrunk to 960×720 (0.34.1's
+bake took 75 s, its render 189 CPU seconds).
+
+![A gingham tablecloth on a cafe table](docs/images/cloth/tablecloth.jpg)
+
+The gallery's tablecloth: gingham 1.8 m across, 100 masses each way, dropped by the XPBD solver over
+a round cafe table and lit low from a window on the left so the folds throw shade (1920×1440
+shrunk to 1600×1200, 25 rays a pixel, 1,886 CPU seconds to render and 65 to work out the cloth).
+
+### Added
+- **The XPBD cloth solver** (`"solver": "xpbd"`, in `core/src/Cloth.cpp`), after Macklin, Müller
+  and Chentanez (2016). Each step is cut into `iterations` substeps of one Gauss–Seidel pass each
+  ("small steps", Macklin et al. 2019), forward and backward on alternate substeps so the solve
+  doesn't drift the cloth one way. Every constraint C with compliance α moves its masses by
+  Δλ = (−C − α̃λ) / (Σ w|∇C|² + α̃), α̃ = α/h². Distance constraints along the grid
+  (`stretchCompliance`, default 0.001 m/N) and across each square (`shearCompliance`, default
+  1000 m/N: real cloth shears far more easily than it stretches, and stiff diagonals stop a skirt
+  gathering), each divided by `compress` when squeezed. Bending (`bending`) across every edge two
+  triangles share: `"dihedral"` (the default), the signed angle between the triangles with
+  Bridson, Marino and Fedkiw's (2003) gradients, taken by `atan2` so a flat sheet at rest has no
+  zero over zero to skip, or `"isometric"`, Bergou et al.'s (2006) linear constraint from
+  cotangent weights. `bendCompliance` (default 10⁴ 1/(N·m)) is one over the bending rigidity,
+  scaled by each hinge's edge and area (Grinspun et al. 2003) so the cloth bends the same at any
+  grid.
+- **Contacts held through the substeps.** A mass that comes to rest on one of the scene's objects
+  keeps that surface as a constraint in every substep until it leaves, with Coulomb friction on
+  its slide (Macklin et al. 2014: held while shorter than `friction` times how far it was pushed
+  in), so a skirt's weight pulling over a table's edge doesn't drag the cloth off. A mass whose
+  step crosses a surface is pushed back out along its normal rather than put back where its path
+  crossed, which would undo the substeps' solve and set the stiff threads shaking.
+- **`rumple`** (default 1 mm): each mass starts up to this far off flat, from a hash of its place
+  on the grid, since a perfectly flat sheet squeezed at its edge stays unbuckled.
+- **A napkin in the torture test:** a blue-checked cloth draped across the bumpy yellow tube,
+  worked out by the XPBD solver and baked into the scene (cloth is chaotic, and other compilers
+  drape it a little differently). The 160×120 torture render casts 1.26% more rays than 0.34's
+  (indirect light off the napkin, +6.45%), and its counts are recorded for 0.34.1.
+- `tools/make_cloth_scene.py --solver xpbd|pbd` (XPBD by default) and `--tablecloth`, the gallery's
+  tablecloth; `format_test` runs its cloth checks under both solvers and both bendings, checks that
+  an XPBD cloth stretches as far whatever its iterations and further for more compliance, and
+  that its fields load, save and refuse bad values.
+
+### Changed
+- **`cloth_test.ray`** is worked out by the XPBD solver (the silk keeps its own lightness, losing
+  its spring `bend`), baked into the scene; its reference render, README preview and the torture
+  test's change.
+- The XPBD solver costs about three times the springs, on one thread as the scene loads: the cloth
+  test's tablecloth takes about 8 s at 36 masses across and 30 s at 72. Graph-colored batches,
+  which the plan offered for running the solve on several threads, aren't needed yet.
+- `scenes/README.md` documents the solver and its fields, and the roadmap marks 0.34.1 done.
+
+Full-size torture test (Release build, 16 threads, the adaptive sampler): 19,813 CPU seconds
+(26:00 wall, shared with other jobs), 2.04 billion rays, against 0.34's 19,784 CPU seconds; the napkin adds the extra rays.
+
 ## [2026-alpha-0.35.1] - 2026-12-14
 
 A lighter CI. The runners rendered all 223 render tests on four systems and again under the

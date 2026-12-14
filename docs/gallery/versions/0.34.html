@@ -23,6 +23,24 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.34.1",
+    "date": "2026-12-14",
+    "summary": "A better cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches (issue #34). A cloth's new \"solver\": \"xpbd\" works it out by extended position-based dynamics: every thread and bend has a compliance in physical units, so the cloth is as stiff whatever its steps, and the sheet bends by the angle across each edge of its mesh, which doesn't resist a squeeze in its plane as 0.29.8's bend springs did. Resting contacts hold through every substep with Coulomb friction, so the skirt's weight can't drag the cloth off the table. The old solver stays the default, so other scenes bake as before; the cloth test and a new napkin in the torture test use the new one. Full-size torture test: 19,813 CPU seconds, 2.04 billion rays.",
+    "shots": [
+      {
+        "src": "../images/changelog/cloth_0_34_1.png",
+        "wide": true,
+        "title": "The tablecloth, before and after",
+        "cap": "0.29.8's springs (left) hang the skirt in smooth arches between the corners; the XPBD solver (right) lets it fall straight from the table's edge and gather into vertical folds. 72 masses across, 1280×960 at 25 rays a pixel."
+      },
+      {
+        "src": "../images/cloth/tablecloth.jpg",
+        "title": "Gingham on a cafe table",
+        "cap": "A gingham tablecloth 100 masses across dropped over a round cafe table, lit low from a window on the left so its folds throw shade. 1920×1440 at 25 rays a pixel, 1,886 CPU seconds, and 65 to work out the cloth."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.34",
     "date": "2026-12-12",
     "summary": "A path tracer, and faster trees. The new path integrator (settings.integrator \"path\", or raythrower --integrator path) traces any scene by following one random path a sample through every kind of surface, so light bounced any number of times and light focused by mirrors and glass come out without Ray's gathering or photon map: a reference to check Ray's own lighting against. The scene's and the meshes' bounding volume trees now test both children of a node at once in the two lanes of an SSE2 or NEON register, and a ray plainly outside a mesh triangle is turned away before its angle test. Every image is byte for byte the same, and mesh scenes take 10 to 16% less CPU; the full-size torture test is unchanged at 19,784 CPU seconds, against 20,968 at 0.33.3.",
