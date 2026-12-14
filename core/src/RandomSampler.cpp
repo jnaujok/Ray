@@ -2,6 +2,7 @@
 
 #include "RandomSampler.h"
 #include "Rays.h"
+#include "Sampling.h"
 #include "Color.h"
 #include "SceneJson.h"
 
@@ -50,7 +51,7 @@ BOOL CRandomSampler::SetSamples( int nSamples )
 
 void CRandomSampler::Offset( int nX, int nY, int nRay, FLT &nU, FLT &nV ) const
 {
-    uint64_t nKey = Mix( (uint64_t)(uint32_t)m_nSeed );
+    uint64_t nKey = RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) );
 
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nX );
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nY );

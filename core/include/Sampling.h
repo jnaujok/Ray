@@ -51,6 +51,30 @@ namespace RaySampling
         return nValue ^ ( nValue >> 31 );
     }
 
+        /// The noise seed of the tile this thread is tracing (0: none, the
+        /// usual), from the scene's "noiseFrame" and "noiseSample" settings
+        /// (CSettings::NoiseKey), so each frame and sample of a sequence
+        /// can have noise of its own and still be reproducible. CTileTracer
+        /// arms it for each tile; the samplers, the lens and the camera
+        /// ray's sample key mix it in through Seeded.
+    inline uint64_t &NoiseSeedSlot( void )
+    {
+        static thread_local uint64_t s_nSeed = 0;
+
+        return s_nSeed;
+    }
+    inline uint64_t NoiseSeed( void ) { return NoiseSeedSlot(); }
+    inline void ArmNoiseSeed( uint64_t nSeed ) { NoiseSeedSlot() = nSeed; }
+
+        /// nKey with the armed noise seed mixed in; nKey itself when there is
+        /// none, so a scene with no seed traces exactly as before.
+    inline uint64_t Seeded( uint64_t nKey )
+    {
+        uint64_t nSeed = NoiseSeed();
+
+        return ( nSeed == 0 ) ? nKey : Mix( nKey ^ nSeed );
+    }
+
         /// A number from 0 up to 1 from a hash's top bits.
     inline FLT Unit( uint64_t nValue )
     {

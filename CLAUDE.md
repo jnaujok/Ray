@@ -29,7 +29,12 @@ v3.0. It is made of three programs and a shared core:
 
 The core is the `ray_core` OBJECT library, used by the command-line programs and `ray-editor`.
 Keep it an OBJECT library: object and material classes register themselves from static
-constructors, which a static library would let the linker drop. The core includes no toolkit
+constructors, which a static library would let the linker drop. `RayCore` (`RAY_BUILD_LIBRARY`)
+is the same objects as a shared library for programs that drive Ray themselves (Unreal's Movie
+Render Queue pass); it exports only the C interface in `core/include/RayCoreApi.h` (bump
+`RAYCORE_API_VERSION` for any change to it), built on `CFrameRenderer`. With it on, `ray_core` and
+IASLib compile position-independent with hidden symbols. Update `RAY_RELEASE` in `CMakeLists.txt`
+each release (what `ray_version` returns). The core includes no toolkit
 headers. The 1997 MFC scene editor (`Ray.exe`) was retired in 2026-alpha-0.21.2; its last version
 is the `mfc-editor-final` tag, and the core no longer has its `RAY_GUI` tree-view and dialog code.
 

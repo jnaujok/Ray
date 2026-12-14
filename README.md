@@ -596,6 +596,14 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   rewriting a preview PNG after each pass.
 
   <img src="docs/images/progressive/torture_passes.jpg" alt="The torture test after each of the five progressive passes: 16 by 16 blocks, then 8, 4, 2 and every pixel" width="640">
+- **Ray as a library:** `RayCore` (`libRayCore.so`, `libRayCore.dylib`, `RayCore.dll`) is the
+  core as a shared library with a small C interface ([`core/include/RayCoreApi.h`](core/include/RayCoreApi.h)),
+  for a program that drives Ray itself, such as the Unreal Engine Movie Render Queue pass to come.
+  It loads a scene, steps it to a frame, and renders the frame into memory on a pool of threads,
+  returning when it's done: linear RGBA floats, the color model's bytes (byte for byte what
+  `raythrower` writes), and on request each pixel's albedo, world normal and depth. A frame and
+  sample number seed the noise (`ray_renderer_set_seed`), so every frame of a sequence has noise
+  of its own and renders the same every time, and a progressive frame calls back after each pass.
 - **Checkpoint and resume:** `--checkpoint <file>` keeps every finished tile in a file as it comes
   in; a render that crashes or is stopped picks up from it when run again with the same scene, and
   the image comes out byte for byte as one traced in one go.
@@ -753,7 +761,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ```
 
-This builds `raythrower` and `rayengine`. To build the cross-platform scene editor too, turn on
+This builds `raythrower`, `rayengine` and the `RayCore` library. To build the cross-platform scene editor too, turn on
 `RAY_BUILD_EDITOR`. CMake uses an installed wxWidgets if it finds one, and otherwise downloads
 wxWidgets 3.2.9 and builds it (a few minutes, the first time). On Linux install the GTK 3 and
 OpenGL development packages first (`sudo apt-get install libgtk-3-dev libgl1-mesa-dev`):
@@ -768,8 +776,45 @@ cmake --build build --target ray-editor --parallel
 | `RAY_BUILD_EDITOR` | `OFF` | Build `ray-editor`, the cross-platform scene editor (wxWidgets) |
 | `RAY_USE_SYSTEM_WXWIDGETS` | `ON` | Use an installed wxWidgets if CMake finds one, instead of downloading it |
 | `RAY_BUILD_TESTS` | `ON` | Build the regression tests |
+| `RAY_BUILD_LIBRARY` | `ON` | Build `RayCore`, the core as a shared library with a C interface (see [Ray as a library](#ray-as-a-library)) |
 | `FETCHCONTENT_SOURCE_DIR_IASLIB` | | Use a local IASLib checkout instead of downloading it |
 | `RAY_PACKAGE_VERSION`, `RAY_PACKAGE_STAGE` | `0.0.0`, empty | The version the `.deb` and `.rpm` carry (`0.21.2` and `alpha` for 2026-alpha-0.21.2) |
+
+### Ray as a library
+
+`RayCore` is built from the same objects as the programs, so every object, material and texture
+registers itself, and it exports only the C functions in
+[`core/include/RayCoreApi.h`](core/include/RayCoreApi.h) (IASLib goes inside it), so a program
+links it with nothing else of Ray's and any compiler:
+
+```c
+#include "RayCoreApi.h"
+
+RayRenderer *renderer = ray_renderer_create( 0 );         /* a thread a processor */
+ray_renderer_load_scene_file( renderer, "scenes/scan_test.ray" );
+ray_renderer_set_frame( renderer, 12 );                    /* the scene's animation */
+ray_renderer_set_seed( renderer, 12, 0 );                  /* frame 12, sample 0's noise */
+
+RayFrameSettings settings;
+ray_frame_settings_init( &settings );
+settings.width = 1920;
+settings.height = 1080;
+settings.aovs = 1;                                         /* albedo, normal and depth too */
+
+const RayFrame *frame = ray_renderer_render_frame( renderer, &settings );   /* blocks */
+if ( frame )
+    use( frame->beauty, frame->albedo, frame->normal, frame->depth );       /* RGBA, RGB, XYZ, depth */
+else
+    puts( ray_renderer_last_error( renderer ) );
+ray_renderer_destroy( renderer );
+```
+
+A frame's buffers stay until the next frame. The threads start once and serve every frame, and a
+frame stepped to with `ray_renderer_set_frame` sends them only the step. Seed 0, 0 is the scene's
+own noise; any other frame and sample give noise of their own (the scene's `noiseFrame` and
+`noiseSample` settings), the same every time. `raycore_test` checks all of it through the C
+interface alone, and that a frame's bytes are `raythrower`'s. Inside Ray, `CFrameRenderer`
+([`core/include/FrameRenderer.h`](core/include/FrameRenderer.h)) does the same in C++.
 
 ### Packages
 
@@ -1141,7 +1186,7 @@ at its default exposure looks like `srgb` here: what it adds is the `--hdr` file
 
 | Path | Contents |
 |------|----------|
-| [`core/`](core) | The ray tracer: scene, objects, materials, serialization, task masters, TCP transport |
+| [`core/`](core) | The ray tracer: scene, objects, materials, serialization, task masters, TCP transport, and `RayCore`'s C interface (`RayCoreApi.h`) and frame renderer |
 | [`raythrower/`](raythrower) | Command-line master |
 | [`rayengine/`](rayengine) | Networked tracing task |
 | [`editor/`](editor) | `ray-editor`, the cross-platform scene editor: `logic/` (no toolkit: the document, tessellation, the view's camera, the progressive render) and `gui/` (wxWidgets) |
@@ -1263,8 +1308,8 @@ the editor's view and adding csgs, meshes and text from its menus, and 0.32 smok
 haze's density as a texture, and `volumes`) and a Tranquility Base showcase, and 0.33 caustics by
 photon mapping and subsurface scattering, and 0.33.1 the classic test models (and PLY files) and
 the Cornell boxes, with the bust of Nefertiti and the Revit sample house in 0.33.1.1, a `cavity`
-texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches. Next, Ray as a Movie Render Queue pass in
-Unreal Engine 5 in 0.36.1 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
+texture for a mesh's hollows in 0.33.3, and 0.33.4 lens flare traced from the lights through the lens's own glass (ghosts and veiling glare), shown on the Nikon F2's Nikkor 105 mm, and 0.33.2 eight showcase scenes from McGuire's Computer Graphics Archive (Sponza, Bitterli's rooms, two cars and a scanned head) rendered by Ray as it is, 0.34 a path tracer and SIMD traversal, and 0.33.5 alpha cut-outs, so leaves drawn on cards are cut out (bringing in San Miguel and the Amazon Lumberyard Bistro), and 0.35 the 1963 console and its six panels, control by control, and the control room, rebuilt from Tony Farrell's blueprints, and 0.35.1 a CI trimmed to six renders that cover most of Ray, the rest run locally, and 0.34.1 an XPBD cloth solver, so a tablecloth's hem bunches into folds instead of hanging in arches, and 0.35.2 progressive coarse-to-fine rendering for a render someone watches, and 0.36.1 the core as a library, RayCore, with a C interface that renders a frame into memory (the first step of Ray as a Movie Render Queue pass in Unreal Engine 5). Next, the rest of that pass in
+0.36.2 to 0.36.5, then SIMD speedups in 0.37.1 to 0.37.5 and an NVIDIA GPU backend (the path tracer in 0.38.1 to 0.38.5, Ray's own integrator in 0.39.1 to 0.39.4); see the [roadmap](docs/roadmap.md).
 
 ## Changelog
 

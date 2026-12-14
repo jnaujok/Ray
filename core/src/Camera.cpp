@@ -4,6 +4,7 @@
 #include "FilmColorModel.h"
 #include "TubeColorModel.h"
 #include "CenterSampler.h"
+#include "Sampling.h"
 #include "ClipColorModel.h"
 #include "SceneJson.h"
 
@@ -219,7 +220,7 @@ BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, 
         // pixels from using the same points, which would show in the blur.
     FLT         nPixelX = (FLT)floor( (double)nImageX );
     FLT         nPixelY = (FLT)floor( (double)nImageY );
-    uint64_t    nHash = LensMix( LensMix( LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ^ (uint64_t)(int64_t)nPixelX ) ^
+    uint64_t    nHash = LensMix( LensMix( RaySampling::Seeded( LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ) ^ (uint64_t)(int64_t)nPixelX ) ^
                                  (uint64_t)(int64_t)nPixelY );
     FLT         nLensU = ( nImageX - nPixelX ) + LensUnit( nHash );
     FLT         nLensV = ( nImageY - nPixelY ) + LensUnit( LensMix( nHash ) );

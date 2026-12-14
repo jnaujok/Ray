@@ -2,6 +2,7 @@
 
 #include "RaySettings.h"
 #include "SceneJson.h"
+#include "Sampling.h"
 
 
 #define SETTINGS_VERSION    ((DWORD)1)
@@ -49,6 +50,8 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nLightPicks = 0;
     m_bTextureFiltering = FALSE;
     m_bPasses = FALSE;
+    m_nNoiseFrame = 0;
+    m_nNoiseSample = 0;
     m_nIntegrator = INTEGRATOR_WHITTED;
     m_nPathBounces = 8;
     m_nPathRoulette = 3;
@@ -108,6 +111,10 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutBool( oNode, "textureFiltering", m_bTextureFiltering );
     if ( m_bPasses )
         RayJson::PutBool( oNode, "passes", m_bPasses );
+    if ( m_nNoiseFrame != 0 )
+        oNode.put( "noiseFrame", m_nNoiseFrame );
+    if ( m_nNoiseSample != 0 )
+        oNode.put( "noiseSample", m_nNoiseSample );
     if ( m_oAnimation.bOn )
         m_oAnimation.ToJson( *oNode.putObject( "animation" ) );
     if ( m_nIntegrator == INTEGRATOR_PATH )
@@ -152,7 +159,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "animation", "integrator", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "noiseFrame", "noiseSample", "animation", "integrator", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -237,6 +244,11 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
         return FALSE;
     m_bPasses = FALSE;
     if ( ! RayJson::GetBool( oNode, "passes", m_bPasses, FALSE ) )
+        return FALSE;
+    m_nNoiseFrame = 0;
+    m_nNoiseSample = 0;
+    if ( ! RayJson::GetInt( oNode, "noiseFrame", m_nNoiseFrame, 0, 2147483647, FALSE ) ||
+         ! RayJson::GetInt( oNode, "noiseSample", m_nNoiseSample, 0, 2147483647, FALSE ) )
         return FALSE;
 
     const IASLib::CJsonNode *pAnimation = oNode.get( "animation" );
@@ -341,4 +353,15 @@ BOOL CSettings::IntegratorFromJson( const IASLib::CJsonNode &oNode )
     else
         return RayJson::Fail( "unknown method \"" + strMethod + "\" (whitted or path)" );
     return TRUE;
+}
+
+uint64_t CSettings::NoiseKey( void ) const
+{
+    if ( m_nNoiseFrame == 0 && m_nNoiseSample == 0 )
+        return 0;
+
+    uint64_t nKey = RaySampling::Mix( RaySampling::Mix( 0x4E4F495345ULL ^ ( (uint64_t)(uint32_t)m_nNoiseFrame << 20 ) ) ^
+                                      (uint64_t)(uint32_t)m_nNoiseSample );
+
+    return ( nKey == 0 ) ? 1 : nKey;
 }

@@ -1,0 +1,116 @@
+/*************************************************************************
+*   RayCore's C interface                                                *
+*                                                                        *
+*   What the RayCore shared library (libRayCore.so, libRayCore.dylib,    *
+*   RayCore.dll) exports, for a program that links Ray without its       *
+*   headers or IASLib: Unreal Engine's Movie Render Queue pass (0.36)    *
+*   and anything else that wants a frame rendered into memory. Plain C,  *
+*   so it crosses compilers and runtimes. Everything else in the library *
+*   is hidden.                                                           *
+*                                                                        *
+*   A renderer holds one scene and a pool of threads:                    *
+*                                                                        *
+*       RayRenderer *r = ray_renderer_create( 0 );        // a thread a  *
+*       ray_renderer_load_scene_file( r, "scene.ray" );   //   processor *
+*       ray_renderer_set_seed( r, frame, sample );                       *
+*       RayFrameSettings s; ray_frame_settings_init( &s );               *
+*       s.aovs = 1;                                                      *
+*       const RayFrame *f = ray_renderer_render_frame( r, &s ); // blocks*
+*       ... f->beauty, f->albedo, f->normal, f->depth ...                *
+*       ray_renderer_destroy( r );                                       *
+*                                                                        *
+*   A frame's buffers belong to the renderer and stay until the next     *
+*   frame or ray_renderer_destroy. Functions returning int give 1 for    *
+*   success and 0 for failure; ray_renderer_last_error says why.         *
+*                                                                        *
+* Copyright (c) 2026, Jeffrey R. Naujok                                  *
+*************************************************************************/
+
+#ifndef __RAYCOREAPI_H__
+#define __RAYCOREAPI_H__
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined( _WIN32 )
+    #if defined( RAYCORE_BUILDING )
+        #define RAYCORE_API __declspec( dllexport )
+    #else
+        #define RAYCORE_API __declspec( dllimport )
+    #endif
+#else
+    #define RAYCORE_API __attribute__( ( visibility( "default" ) ) )
+#endif
+
+    /* The interface's version: a program built against another refuses to run. */
+#define RAYCORE_API_VERSION 1
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct RayRenderer RayRenderer;
+
+    /* A rendered frame. Rows from the top, left to right. */
+typedef struct RayFrame
+{
+    int             width;
+    int             height;
+    const float    *beauty;     /* red, green, blue, alpha (1): linear, unclipped, before the color model */
+    const uint8_t  *display;    /* red, green, blue: the scene's color model's bytes, as raythrower writes them */
+    const float    *albedo;     /* red, green, blue; NULL unless asked for */
+    const float    *normal;     /* x, y, z in the scene's space; NULL unless asked for */
+    const float    *depth;      /* along the camera ray, 1e10 where nothing was met; NULL unless asked for */
+    uint64_t        rays;       /* every ray cast */
+    uint64_t        camera_rays;
+    double          seconds;    /* wall time */
+} RayFrame;
+
+    /* Called after each pass of a progressive frame, with the picture so far
+       (beauty and display only) and the size of the blocks just finished
+       (1 last). */
+typedef void ( *RayPassCallback )( void *user, const RayFrame *frame, int step );
+
+typedef struct RayFrameSettings
+{
+    int             width;          /* 0: the scene's */
+    int             height;
+    int             aovs;           /* 1: also albedo, normal and depth */
+    int             progressive;    /* coarsest block (16 is usual); 0: top-down tiles */
+    RayPassCallback on_pass;
+    void           *user;
+} RayFrameSettings;
+
+    /* RAYCORE_API_VERSION, as the library was built. */
+RAYCORE_API int                 ray_api_version( void );
+    /* Ray's version, such as "2026-alpha-0.36.1". */
+RAYCORE_API const char         *ray_version( void );
+
+RAYCORE_API void                ray_frame_settings_init( RayFrameSettings *settings );
+
+    /* threads 0: one a processor. NULL if it can't start. */
+RAYCORE_API RayRenderer        *ray_renderer_create( int threads );
+RAYCORE_API void                ray_renderer_destroy( RayRenderer *renderer );
+
+    /* A scene file (an archive or JSON .ray), or JSON text. */
+RAYCORE_API int                 ray_renderer_load_scene_file( RayRenderer *renderer, const char *path );
+RAYCORE_API int                 ray_renderer_load_scene_json( RayRenderer *renderer, const char *json, size_t length );
+    /* Steps the scene to a frame of its animation. */
+RAYCORE_API int                 ray_renderer_set_frame( RayRenderer *renderer, double frame );
+    /* The noise seed of the frames after this: the same frame and sample
+       always render the same; 0, 0 is the scene's own noise. */
+RAYCORE_API void                ray_renderer_set_seed( RayRenderer *renderer, uint64_t frame, uint32_t sample );
+
+    /* Renders a frame and returns when it is done; NULL if it failed or was
+       stopped. settings NULL: the defaults. */
+RAYCORE_API const RayFrame     *ray_renderer_render_frame( RayRenderer *renderer, const RayFrameSettings *settings );
+    /* From another thread: stops the frame being rendered. */
+RAYCORE_API void                ray_renderer_stop( RayRenderer *renderer );
+
+RAYCORE_API const char         *ray_renderer_last_error( const RayRenderer *renderer );
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* __RAYCOREAPI_H__ */

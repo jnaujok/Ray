@@ -153,6 +153,9 @@ long long CTileTracer::TraceRectangle( CScene &oScene, const STile &oTile, std::
     BOOL                    bPolarizer = oCamera.GetPolarizer( oPolarizer );
 
     RayPolarizer::Arm( bPolarizer ? &oPolarizer : NULL );
+        // The scene's noise seed, if it has one, for everything the tile
+        // traces on this thread.
+    RaySampling::ArmNoiseSeed( oScene.GetSettings().NoiseKey() );
     m_oTile = oTile;
     m_pColors = &anColors;
     anColors.assign( (size_t)( oTile.nWidth > 0 ? oTile.nWidth : 0 ) * (size_t)( oTile.nHeight > 0 ? oTile.nHeight : 0 ) * 3, 0.0 );
@@ -314,6 +317,7 @@ long long CTileTracer::TraceRectangle( CScene &oScene, const STile &oTile, std::
     oSampler.End();
     RayMotion::SetTime( 0.0 );
     RayPasses::Arm( NULL );
+    RaySampling::ArmNoiseSeed( 0 );
     if ( bPasses )
     {
             // After the colors, each pixel's passes: albedo and normal

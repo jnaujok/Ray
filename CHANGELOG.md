@@ -10,6 +10,55 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.36.1] - 2026-12-14
+
+The core as a library, the first step of Ray as a Movie Render Queue pass in Unreal Engine 5
+([issue #22](https://github.com/jnaujok/Ray/issues/22)). `RayCore` is a shared library
+(`libRayCore.so`, `libRayCore.dylib`, `RayCore.dll`) made from the same objects as `raythrower`,
+exporting only a small C interface, so Unreal's build tool can link it with nothing else of Ray's:
+it loads a scene, steps it to a frame, and renders the frame into memory on a pool of threads that
+serve every frame, blocking until the frame is done. A frame comes back as linear RGBA floats, the
+color model's bytes (byte for byte what `raythrower` writes), and on request each pixel's albedo,
+world normal and depth. A frame and sample number seed its noise, so every frame of a sequence has
+noise of its own and renders the same every time. No reference render changes, so there is no
+torture render: every image is byte for byte 0.35.2's.
+
+### Added
+- **`RayCore`** (`RAY_BUILD_LIBRARY`, on by default): the core as a shared library, from
+  `ray_core`'s own objects (so every class that registers itself is in it), with IASLib inside and
+  only the C interface in [`core/include/RayCoreApi.h`](core/include/RayCoreApi.h) exported
+  (`RAYCORE_API`; hidden visibility for everything else). `ray_renderer_create` (threads),
+  `ray_renderer_load_scene_file` and `_json`, `ray_renderer_set_frame`, `ray_renderer_set_seed`,
+  `ray_renderer_render_frame` (blocking; a `RayFrame` of `beauty` RGBA, `display` bytes, `albedo`,
+  `normal`, `depth`, ray counts and seconds, its buffers kept until the next frame),
+  `ray_renderer_stop` (from another thread), `ray_renderer_last_error`, `ray_api_version` and
+  `ray_version`. `RayFrameSettings` sets the size, the AOVs and a progressive trace with a callback
+  after each pass (0.35.2's passes, for Unreal's preview).
+- **`CFrameRenderer`** ([`core/include/FrameRenderer.h`](core/include/FrameRenderer.h),
+  `core/src/FrameRenderer.cpp`): the same in C++ inside Ray. A thread task master started once;
+  each frame traces into an image in memory keeping linear colors and passes. A frame stepped to
+  (`SetFrame`) with nothing else changed sends the threads only the frame step, as `raythrower`'s
+  frames do; threads lost to a frame are started again for the next.
+- **Noise seeds:** the settings' `noiseFrame` and `noiseSample` (0 to 2147483647, both 0 by
+  default; `CSettings::SetNoiseSeed` and `NoiseKey`). `CTileTracer` arms the key for each tile
+  (`RaySampling::ArmNoiseSeed`), and `RaySampling::Seeded` mixes it into the stratified, random
+  and adaptive samplers' keys, the lens's pixel shift and each camera ray's sample key, from which
+  every area light, rough reflection, gathered light and path sample is drawn. Both 0 leaves every
+  key exactly as it was, so no image changes; the photon map and lens flare (made once a frame
+  before the tiles) don't change with the seed. Documented in `scenes/README.md`.
+- Test: `raycore_frames` (in CI) renders through the C interface alone and checks that a frame's
+  bytes are `raythrower`'s, byte for byte, and again; that AOVs leave the image alone and come back
+  sensible; that a progressive frame calls back five times and ends as the top-down one; that seed
+  0, 0 is the scene's own noise, the same seed the same noise and another seed other noise
+  (`cornell_path`); and that a frame stepped to is the frame loaded at (`animation_test`).
+
+### Changed
+- `ray_core` and IASLib are compiled position-independent with hidden symbols when `RayCore` is
+  built. No arithmetic changes: `tools/bench.py`'s MD5s are the same, and its torture case took
+  1,328.8 CPU seconds against 1,317.1 before (0.9%, within the run-to-run spread; see
+  `docs/performance.md`).
+- The ray cost is unchanged.
+
 ## [2026-alpha-0.35.2] - 2026-12-14
 
 Progressive refinement, for a render someone watches (the editor's Render view now, Unreal
