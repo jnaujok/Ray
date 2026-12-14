@@ -588,8 +588,9 @@ add_test(NAME render_models
 set_tests_properties(render_models PROPERTIES FIXTURES_SETUP render_models TIMEOUT 300)
 add_test(NAME roundtrip_models_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/models_test.ray ${RENDER_DIR})
 
-# 3DBenchy (225,706 triangles from its STL file) printed in orange plastic,
-# close up, its layer lines a solid texture as both color and bump map.
+# 3DBenchy (225,706 triangles from its STL file) at its true 60 mm, printed in
+# grey plastic: the printed material, 0.2 mm layers up the scene's y. At
+# 640x480, not the scene's 1024x768, to keep the reference small.
 add_test(NAME render_benchy
          COMMAND ${CMAKE_COMMAND}
                  -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -597,6 +598,7 @@ add_test(NAME render_benchy
                  -DSCENE=${PROJECT_SOURCE_DIR}/scenes/benchy_test.ray
                  -DOUTPUT=${RENDER_DIR}/benchy_test.raw
                  -DREFERENCE=${REFERENCE_DIR}/benchy_test.raw
+                 -DSIZE=640x480
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
 set_tests_properties(render_benchy PROPERTIES FIXTURES_SETUP render_benchy TIMEOUT 900 LABELS slow)
 add_test(NAME roundtrip_benchy_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/benchy_test.ray ${RENDER_DIR})

@@ -2,8 +2,8 @@
     "format": "Ray scene",
     "version": 3,
     "settings": {
-        "imageWidth": 320,
-        "imageHeight": 240,
+        "imageWidth": 1024,
+        "imageHeight": 768,
         "imageFile": "benchy_test.out",
         "colorDepth": 8,
         "maximumDepth": 8,
@@ -11,8 +11,8 @@
     },
     "background": [0.55, 0.7, 0.95],
     "camera": {
-        "position": [64.0, 32.0, -60.0],
-        "lookAt": [18.0, 15.0, -2.0],
+        "position": [118.0, 74.0, -150.0],
+        "lookAt": [0.0, 20.0, 0.0],
         "up": [0.0, 1.0, 0.0],
         "verticalAngle": 17.0,
         "horizontalAngle": 22.666667,
@@ -53,59 +53,15 @@
             "translation": [0.0, 0.0, 0.0],
             "smooth": false,
             "doubleSided": false,
-            "color": [0.5, 0.5, 0.5],
             "materials": [
                 {
-                    "type": "ambient",
-                    "influence": 1.0,
-                    "color": [0.08, 0.04, 0.01]
-                },
-                {
-                    "type": "diffuse",
-                    "influence": 0.85,
-                    "color": [1.0, 1.0, 1.0],
-                    "diffuseCast": false,
-                    "texture": {
-                        "type": "layers",
-                        "colors": [
-                            [0.8, 0.36, 0.07],
-                            [0.95, 0.45, 0.1]
-                        ],
-                        "scale": 0.1,
-                        "origin": [0.0, 0.0, 0.0],
-                        "turbulence": 0.0,
-                        "octaves": 6,
-                        "seed": 0,
-                        "axis": [0.0, 0.0, 1.0]
-                    }
-                },
-                {
-                    "type": "specular",
-                    "influence": 0.3,
-                    "color": [1.0, 1.0, 1.0],
-                    "power": 0.25,
-                    "indexOfRefraction": 1.5,
-                    "materialHighlight": false
+                    "type": "printed",
+                    "color": [0.2705, 0.2789, 0.2502],
+                    "layerHeight": 0.2,
+                    "axis": [0.0, 1.0, 0.0],
+                    "space": "scene"
                 }
-            ],
-            "bump": {
-                "mode": "height",
-                "texture": {
-                    "type": "layers",
-                    "colors": [
-                        [0.0, 0.0, 0.0],
-                        [1.0, 1.0, 1.0]
-                    ],
-                    "scale": 0.1,
-                    "origin": [0.0, 0.0, 0.0],
-                    "turbulence": 0.0,
-                    "octaves": 6,
-                    "seed": 0,
-                    "axis": [0.0, 0.0, 1.0]
-                },
-                "depth": 0.03,
-                "step": 0.002
-            }
+            ]
         }
     ],
     "lights": [

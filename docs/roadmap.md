@@ -619,6 +619,14 @@ into an image sequence.
   Sequencer animates focus pulls, and each camera in a shot keeps its own look. With Apply Ray
   Color Model the film's look reaches MRQ's output; without it, the clean linear image. *M.*
 
+## 2026-alpha-0.37.0: a 3D-printed material
+
+*Done in 2026-alpha-0.37.0.* (Asked for 2026-12-14 by Jeffrey.) A `printed` material for any
+object: plastic of a color in layers of a settable height (default 0.2 mm) stacked along a settable
+axis (default the scene's y), each a rounded bead whose seams darken and whose edges tilt the
+normal. The `layers` texture takes `layerHeight` and `space` too. The Benchy is reprinted in grey
+filament at its true 60 mm. *S.*
+
 ## 2026-alpha-0.37.1 to 0.37.5: SIMD, the primary speed track
 
 Added 2026-12-13 by Jeffrey, building on 0.34's two-box SSE2/NEON tests (the plan is

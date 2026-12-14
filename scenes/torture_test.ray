@@ -1870,100 +1870,21 @@
             ],
             "materials": [
                 {
-                    "type": "ambient",
-                    "influence": 1.0,
+                    "type": "printed",
                     "color": [
-                        0.08,
-                        0.04,
-                        0.01
-                    ]
-                },
-                {
-                    "type": "diffuse",
-                    "influence": 0.85,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0
+                        0.95,
+                        0.45,
+                        0.1
                     ],
-                    "diffuseCast": false,
-                    "texture": {
-                        "type": "layers",
-                        "colors": [
-                            [
-                                0.8,
-                                0.36,
-                                0.07
-                            ],
-                            [
-                                0.95,
-                                0.45,
-                                0.1
-                            ]
-                        ],
-                        "scale": 0.1,
-                        "origin": [
-                            0.0,
-                            0.0,
-                            0.0
-                        ],
-                        "turbulence": 0.0,
-                        "octaves": 6,
-                        "seed": 0,
-                        "axis": [
-                            0.0,
-                            0.0,
-                            1.0
-                        ]
-                    }
-                },
-                {
-                    "type": "specular",
-                    "influence": 0.3,
-                    "color": [
-                        1.0,
-                        1.0,
-                        1.0
-                    ],
-                    "power": 0.25,
-                    "indexOfRefraction": 1.5,
-                    "materialHighlight": false
-                }
-            ],
-            "bump": {
-                "mode": "height",
-                "texture": {
-                    "type": "layers",
-                    "colors": [
-                        [
-                            0.0,
-                            0.0,
-                            0.0
-                        ],
-                        [
-                            1.0,
-                            1.0,
-                            1.0
-                        ]
-                    ],
-                    "scale": 0.1,
-                    "origin": [
-                        0.0,
-                        0.0,
-                        0.0
-                    ],
-                    "turbulence": 0.0,
-                    "octaves": 6,
-                    "seed": 0,
+                    "layerHeight": 0.2,
                     "axis": [
                         0.0,
                         0.0,
                         1.0
-                    ]
-                },
-                "depth": 0.03,
-                "step": 0.002
-            }
+                    ],
+                    "space": "model"
+                }
+            ]
         },
         {
             "type": "mesh",

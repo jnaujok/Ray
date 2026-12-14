@@ -47,11 +47,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.33.3 | <img src="images/a0.33.3-torture.jpg" width="320" alt="Torture test at 0.33.3"> | A faint dust settles in Spot's creases: a cavity texture, worked out from her mesh's own curvature. |
 | alpha 0.33.4 | <img src="images/a0.33.4-torture.jpg" width="320" alt="Torture test at 0.33.4"> | The double Gauss is single-coated, and its lights' flare, traced through its glass, veils the picture faintly purple. |
 | alpha 0.34.1 | <img src="images/a0.34.1-torture.jpg" width="320" alt="Torture test at 0.34.1"> | A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver. |
+| alpha 0.37.0 | <img src="images/a0.37.0-torture.jpg" width="320" alt="Torture test at 0.37.0"> | The orange Benchy by the mirror wears the new printed material: 0.2 mm layers of plastic, their rounded beads catching the light. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.37](versions/0.37.md) | 1 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
 | [alpha 0.34](versions/0.34.md) | 3 | 2026-12-12 to 2026-12-14 |

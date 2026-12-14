@@ -10,6 +10,53 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.37.0] - 2026-12-14
+
+A 3D-printed material. Jeffrey asked for the Benchy's layer lines to have a settable height and
+direction, with up as the default, and then for them to be a material any object can wear rather
+than something the Benchy alone had. The new `printed` material is plastic laid down in layers,
+each a rounded bead whose seams darken and whose edges tilt the normal, all from a few settings:
+
+```json
+{ "type": "printed", "color": [0.2705, 0.2789, 0.2502], "layerHeight": 0.2, "axis": [0, 1, 0] }
+```
+
+The Benchy is reprinted in grey filament (#8E9089, given in the scene as its linear color) at its true size (60 mm long, 48 mm tall: 240 layers of
+0.2 mm), seen whole.
+
+![The Benchy, before and after](docs/images/changelog/benchy_0_37_0.jpg)
+
+0.36's Benchy (left) was orange, with 0.1 mm layers from a `layers` texture and a bump map, close
+up on its bow; 0.37.0's (right) wears one `printed` material in grey, 0.2 mm layers. The
+gallery's render is 1920×1440 shrunk to 1600×1200, 25 rays a pixel, 473 CPU seconds.
+
+Those 0.1 mm layers were already stacked up the boat: a mesh's textures are looked up in its
+file's own coordinates, and 3DBenchy.stl stands on z, so the scene's `"axis": [0, 0, 1]` was the
+scene's up. That was easy to misread, so layers are now measured in the scene by default.
+
+The torture test's Benchy now wears the `printed` material (orange, 0.2 mm layers in the model
+file's own millimeters, `"space": "model"`) in place of its layers texture and bump map, so its
+reference render changes. The full-size torture image took 19,768 CPU seconds (24 minutes on 16
+threads), against 0.34.1's 19,813. The instance scene keeps its layers in the model's own space and
+renders byte for byte as before. `benchy_test`'s reference is now 640×480.
+
+### Added
+- **The `printed` material** (`core/src/PrintedMaterial.cpp`): `color`, `layerHeight` (default
+  0.2), `axis` (default `[0, 1, 0]`), `space` (`"scene"`, the default, or `"model"`), `seam`
+  (how dark the seams are, default 0.85), `bead` (the bead's depth as a share of the layer, default
+  0.3, which tilts the normal), and the finish's `gloss`, `power` and `ambient`. Within, it is an
+  ambient, a diffuse whose color is a `layers` texture and a specular, each shaded with the
+  normal tilted by the bead's slope, worked out exactly (no bump map's finite differences).
+- **`layerHeight` and `space` on the `layers` texture.** `layerHeight` is `scale` by a clearer
+  name (give one or the other). `space` `"scene"` measures the layers from the hit point in the
+  scene; `"model"` from the object's texture space, as before.
+
+### Changed
+- **The `layers` texture's defaults**: layers 0.2 thick (was 0.1) along `[0, 1, 0]` (was
+  `[0, 0, 1]`) in the scene's space (was the object's texture space). A scene that relied on the
+  old defaults gives `"scale": 0.1, "axis": [0, 0, 1], "space": "model"`.
+- **`benchy_test.ray`**: the whole boat in grey `printed` plastic, 0.2 mm layers, at 1024×768.
+
 ## [2026-alpha-0.34.2] - 2026-12-14
 
 A fix for 0.34.1's cloth: the gallery's gingham tablecloth was too thin at the cafe table's sharp
