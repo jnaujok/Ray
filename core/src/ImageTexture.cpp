@@ -268,75 +268,11 @@ int CImageTexture::ChannelByName( const std::string &strName )
     return -1;
 }
 
-namespace
-{
-        // One channel of pixel (nX, nY), 0 to 255.
-    inline int ChannelByte( const CImageTexture::SImage &oImage, int nX, int nY, int nChannel, BOOL bRepeat )
-    {
-        int nWidth = oImage.nWidth;
-        int nHeight = oImage.nHeight;
-
-        if ( bRepeat )
-        {
-            nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
-            nY = ( ( nY % nHeight ) + nHeight ) % nHeight;
-        }
-        else
-        {
-            nX = ( nX < 0 ) ? 0 : ( nX >= nWidth ) ? nWidth - 1 : nX;
-            nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
-        }
-
-        size_t nAt = ( (size_t)nY * (size_t)nWidth ) + (size_t)nX;
-
-        switch ( nChannel )
-        {
-            case CImageTexture::CHANNEL_ALPHA:
-                return oImage.anAlpha.empty() ? 255 : oImage.anAlpha[ nAt ];
-            case CImageTexture::CHANNEL_LUMINANCE:
-            {
-                const unsigned char *pPixel = &oImage.anPixels[ nAt * 3 ];
-
-                    // Rec. 709 weights, in ten-thousandths, rounded: integer
-                    // only, so engines match threads.
-                return (int)( ( 2126u * pPixel[ 0 ] + 7152u * pPixel[ 1 ] + 722u * pPixel[ 2 ] + 5000u ) / 10000u );
-            }
-            case CImageTexture::CHANNEL_RED:
-            case CImageTexture::CHANNEL_GREEN:
-            case CImageTexture::CHANNEL_BLUE:
-                return oImage.anPixels[ nAt * 3 + (size_t)( nChannel - CImageTexture::CHANNEL_RED ) ];
-            default:
-                return 255;
-        }
-    }
-}
-
 FLT CImageTexture::SampleChannel( const SImage &oImage, FLT nU, FLT nV, int nChannel, BOOL bRepeat )
 {
-    if ( oImage.nWidth < 1 || oImage.nHeight < 1 )
-        return 1.0;
-    if ( nChannel == CHANNEL_ALPHA && oImage.anAlpha.empty() )
-        return 1.0;
-
-    FLT nX = ( nU * oImage.nWidth ) - 0.5;
-    FLT nY = ( ( 1.0 - nV ) * oImage.nHeight ) - 0.5;
-
-        // Far outside the image (a broken coordinate): its nearest edge.
-    if ( ! ( nX > -1e9 && nX < 1e9 && nY > -1e9 && nY < 1e9 ) )
-        return 1.0;
-
-    FLT nX0 = (FLT)floor( (double)nX );
-    FLT nY0 = (FLT)floor( (double)nY );
-    FLT nFX = nX - nX0;
-    FLT nFY = nY - nY0;
-    int nPX = (int)nX0;
-    int nPY = (int)nY0;
-    FLT nUpper = ( ChannelByte( oImage, nPX, nPY, nChannel, bRepeat ) * ( 1.0 - nFX ) ) +
-                 ( ChannelByte( oImage, nPX + 1, nPY, nChannel, bRepeat ) * nFX );
-    FLT nLower = ( ChannelByte( oImage, nPX, nPY + 1, nChannel, bRepeat ) * ( 1.0 - nFX ) ) +
-                 ( ChannelByte( oImage, nPX + 1, nPY + 1, nChannel, bRepeat ) * nFX );
-
-    return ( ( nUpper * ( 1.0 - nFY ) ) + ( nLower * nFY ) ) / 255.0;
+        // The shared code's (SharedTextures.h), as the GPU reads a cut-out.
+    return RayShared::ImageChannel<FLT>( oImage.anPixels.empty() ? NULL : &oImage.anPixels[ 0 ], oImage.anAlpha.empty() ? NULL : &oImage.anAlpha[ 0 ],
+                                         oImage.nWidth, oImage.nHeight, nU, nV, nChannel, bRepeat ? true : false );
 }
 
 FLT CImageTexture::ChannelAt( FLT nU, FLT nV, int nChannel ) const

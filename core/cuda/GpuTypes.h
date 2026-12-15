@@ -46,6 +46,32 @@ namespace RayGpu
         int         nLocalKind;
         float       anLocal[ 8 ];
         int         nBump;              // its bump map, or -1
+        int         nTriangleSets;      // mesh: its faces' material sets from here in pTriangleSets, or -1
+        int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
+        int         nCutout;            // mesh: its cut-out, or -1
+    };
+
+        // A mesh's alpha cut-out (RaySnapshot::SCutout).
+    struct GCutout
+    {
+        long long   nImage;
+        long long   nAlpha;
+        int         nWidth;
+        int         nHeight;
+        int         nChannel;
+        float       nCutoff;
+        float       anUVScale[ 2 ];
+        float       anUVOffset[ 2 ];
+        int         bRepeat;
+    };
+
+        // Materials a mesh's faces wear instead of its own (RaySnapshot::
+        // SMaterialSet).
+    struct GMaterialSet
+    {
+        int         nFirst;
+        int         nCount;
+        int         nBump;
     };
 
         // A bump map (RaySnapshot::SBump).
@@ -148,6 +174,10 @@ namespace RayGpu
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GTexture     *pTextures;
         const GBump        *pBumps;
+        const GMaterialSet *pMaterialSets;
+        const int          *pTriangleSets;
+        const float        *pFaceColors;
+        const GCutout      *pCutouts;
         const unsigned char *pPermute;
         const float        *pRampColors;
         const unsigned char *pImages;

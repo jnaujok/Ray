@@ -56,7 +56,8 @@ namespace RaySnapshot
         TEXTURE_WOOD = 2,
         TEXTURE_CELLS = 3,
         TEXTURE_CHECKER = 4,        // two colors in the ramp, nScale the square's size, nMode 1 for solid
-        TEXTURE_IMAGE = 5           // abImages from nImage, nWidth by nHeight
+        TEXTURE_IMAGE = 5,          // abImages from nImage, nWidth by nHeight
+        TEXTURE_FACE_COLORS = 6     // a colored model's face colors (anFaceColors), else the ramp's one color; nMode 1: always that color
     };
 
     enum ELight
@@ -137,6 +138,9 @@ namespace RaySnapshot
         int         bCapped = 0;
         double      nMinimumT = -1.0;           // a ray leaving it may meet it again past this (an open cone); -1: never
         int         nBump = -1;                 // its bump map, in aoBumps, or -1
+        int         nTriangleSets = -1;         // mesh: its faces' material sets begin here in anTriangleSets (-1: all its own)
+        int         nFirstColor = -1;           // mesh: its faces' colors begin here in anFaceColors (four numbers a face), or -1
+        int         nCutout = -1;               // mesh: its cut-out, in aoCutouts, or -1
         int         nLocalKind = 0;             // a local shape's RayShared::ELocalShape
         double      anLocal[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         int         nGlowing = -1;              // its place among the glowing objects that light the scene, or -1
@@ -208,6 +212,30 @@ namespace RaySnapshot
         double      nStep = 0.001;
     };
 
+        // A set of materials a mesh's faces wear instead of the mesh's own
+        // (a part's, CMesh::FaceMaterials): in aoMaterials, with its bump.
+    struct SMaterialSet
+    {
+        int         nFirst = 0;
+        int         nCount = 0;
+        int         nBump = -1;
+    };
+
+        // A mesh's alpha cut-out (CMesh::SCutout): one channel of a picture
+        // through the faces' surface coordinates, cut away below nCutoff.
+    struct SCutout
+    {
+        long long   nImage = 0;                 // its pixels, in abImages (three bytes a pixel, top row first)
+        long long   nAlpha = -1;                // its alpha, in abImages (a byte a pixel), or -1: opaque
+        int         nWidth = 0;
+        int         nHeight = 0;
+        int         nChannel = 0;               // RayShared::EImageChannel
+        double      nCutoff = 0.5;
+        double      anUVScale[ 2 ] = { 1, 1 };
+        double      anUVOffset[ 2 ] = { 0, 0 };
+        int         bRepeat = 1;
+    };
+
         // The environment: a gradient sky or an equirectangular picture,
         // and the light the whole sky sends each way a surface can face.
     struct SEnvironment
@@ -258,6 +286,10 @@ struct SSceneSnapshot
     std::vector<RaySnapshot::SLight>        aoLights;
     RaySnapshot::SEnvironment               oEnvironment;
     std::vector<RaySnapshot::SBump>         aoBumps;
+    std::vector<RaySnapshot::SMaterialSet>  aoMaterialSets;
+    std::vector<RaySnapshot::SCutout>       aoCutouts;
+    std::vector<int>                        anTriangleSets;         // a face's material set, or -1 for its mesh's own
+    std::vector<double>                     anFaceColors;           // red, green, blue, and 1 if the face has a color
     std::vector<double>                     anProfileTables;
     std::vector<RaySnapshot::STexture>      aoTextures;
     std::vector<unsigned char>              abPermute;              // the solid textures' shuffles, 512 bytes each
@@ -279,6 +311,9 @@ struct SSceneSnapshot
     size_t              Bytes( void ) const;
         /// Notes a part it can't carry, once.
     void                Unsupported( const std::string &strWhat );
+        /// Adds a list of materials (and a bump, or NULL) as a material
+        /// set, returning its index, or -1 (noted) if it can't be carried.
+    int                 AddMaterialSet( class CMaterialList &oMaterials, const class CBumpMap *pBump );
         /// Adds a texture (scaled and moved as a color map is), returning
         /// its index, or -1 (noted) if it can't be carried.
     int                 AddTexture( const class CTexture *pTexture );
