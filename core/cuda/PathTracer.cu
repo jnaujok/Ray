@@ -50,7 +50,7 @@ namespace
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
-    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5 };
+    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6 };
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
@@ -135,6 +135,26 @@ namespace
         int             nKind;              // what it counts as
     };
 
+        // The materials (and bump) a shape's face wears: a part's, or the
+        // shape's own (CMesh::FaceMaterials).
+    __device__ GMaterialSet SetOf( const GShape &oShape, int nTriangle )
+    {
+        if ( oShape.nTriangleSets >= 0 && nTriangle >= 0 )
+        {
+            int nSet = params.pTriangleSets[ oShape.nTriangleSets + ( nTriangle - oShape.nFirstTriangle ) ];
+
+            if ( nSet >= 0 )
+                return params.pMaterialSets[ nSet ];
+        }
+
+        GMaterialSet oSet;
+
+        oSet.nFirst = oShape.nFirstMaterial;
+        oSet.nCount = oShape.nMaterials;
+        oSet.nBump = oShape.nBump;
+        return oSet;
+    }
+
         // A shape's normal at a point on it (each shape's Shade), and for a
         // mesh the side seen.
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
@@ -214,9 +234,11 @@ namespace
         C3 oGlow = Color<float>( 0.0f, 0.0f, 0.0f );
         V3 oNormal = NormalAt( oShape, nTriangle, oPoint, oDirection );
 
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_GLOW )
                 continue;
@@ -303,6 +325,20 @@ namespace
             return LoadC( params.pRampColors + ( oTexture.nFirstColor + nSquare ) * 3 );
         }
 
+        if ( oTexture.nKind == TEXTURE_FACE_COLORS )
+        {
+                // A colored model's face's own color, else the default
+                // (CFaceColorTexture::ColorAt).
+            if ( oTexture.nMode == 0 && oShape.nFirstColor >= 0 && nTriangle >= 0 )
+            {
+                const float *pnColor = params.pFaceColors + (size_t)( oShape.nFirstColor + ( nTriangle - oShape.nFirstTriangle ) ) * 4;
+
+                if ( pnColor[ 3 ] != 0.0f )
+                    return LoadC( pnColor );
+            }
+            return LoadC( params.pRampColors + oTexture.nFirstColor * 3 );
+        }
+
         if ( oTexture.nKind == TEXTURE_IMAGE )
         {
                 // A picture by the surface coordinates, scaled and moved
@@ -353,10 +389,12 @@ namespace
         // shared code.
     __device__ void BumpNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, V3 &oNormal )
     {
-        if ( oShape.nBump < 0 )
+        int nBump = SetOf( oShape, nTriangle ).nBump;
+
+        if ( nBump < 0 )
             return;
 
-        const GBump    &oBump = params.pBumps[ oShape.nBump ];
+        const GBump    &oBump = params.pBumps[ nBump ];
         const GTexture &oTexture = params.pTextures[ oBump.nTexture ];
 
         BumpTilt<float>( oBump.nMode, oBump.nDepth, oBump.nStrength, oBump.nStep, oPoint, oDirection, oNormal,
@@ -390,9 +428,11 @@ namespace
     {
         C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
             V3               oMaterialNormal = oNormal;
 
             if ( oMaterial.nInfluence == 0.0f )
@@ -421,11 +461,13 @@ namespace
 
         // Whether any of its materials a light shades (LitFromAny, loosely:
         // it only spares shadow rays that would add nothing).
-    __device__ bool HasLit( const GShape &oShape )
+    __device__ bool HasLit( const GShape &oShape, int nTriangle )
     {
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( oMaterial.nInfluence != 0.0f && ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR ) )
                 return true;
@@ -550,7 +592,7 @@ namespace
         C3            oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         SHit          oHit;
 
-        if ( ! HasLit( oShape ) )
+        if ( ! HasLit( oShape, nTriangle ) )
             return oSum;
         for ( int nLight = 0; nLight < params.nLights; nLight++ )
         {
@@ -734,9 +776,11 @@ namespace
                 C3 oSky = Scale( IrradianceColor<float>( params.pSkyMap, params.nMapWidth, params.nMapHeight, nU, nV ),
                                  (float)nOpen / (float)nSkySamples );
 
-                for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+                GMaterialSet oSet = SetOf( oShape, nTriangle );
+
+                for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
                 {
-                    const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+                    const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
                     V3               oMaterialNormal = oNormal;
 
                     if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
@@ -765,11 +809,14 @@ namespace
         float         anAlbedo[ 3 ] = { 0.0f, 0.0f, 0.0f };
         bool          bDiffuse = false;
 
+        GMaterialSet  oSet = SetOf( oShape, nTriangle );
+
         if ( oRay.nBounce >= params.nPathBounces )
             return;
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
                 continue;
@@ -820,9 +867,9 @@ namespace
         C3 oFactor = Color<float>( 0.0f, 0.0f, 0.0f );
         C3 oLight = Color<float>( nCarry / nCos, nCarry / nCos, nCarry / nCos );
 
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
                 continue;
@@ -923,9 +970,11 @@ namespace
             // surface, which had it already).
         bool bGlowSkipped = oRay.bPathDiffuse && oShape.nGlowSamples > 0;
 
-        for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
         {
-            const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( oMaterial.nInfluence == 0.0f )
                 continue;
@@ -1327,7 +1376,30 @@ extern "C" __global__ void __anyhit__triangle( void )
         optixIgnoreIntersection();
         return;
     }
-    if ( ! params.pShapes[ nShape ].bDoubleSided )
+    const GShape &oShape = params.pShapes[ nShape ];
+
+        // A cut-out's face is passed over where its picture's channel is
+        // below the cutoff (CMesh::CutAway), at the hit's surface
+        // coordinates.
+    if ( oShape.nCutout >= 0 )
+    {
+        const GCutout &oCut = params.pCutouts[ oShape.nCutout ];
+        float2         oWeights = optixGetTriangleBarycentrics();
+        const float   *pnUV = params.pTriangleUVs + (size_t)nTriangle * 6;
+        float          nWA = 1.0f - oWeights.x - oWeights.y;
+        float          nU = ( nWA * pnUV[ 0 ] ) + ( oWeights.x * pnUV[ 2 ] ) + ( oWeights.y * pnUV[ 4 ] );
+        float          nV = ( nWA * pnUV[ 1 ] ) + ( oWeights.x * pnUV[ 3 ] ) + ( oWeights.y * pnUV[ 5 ] );
+        float          nValue = ImageChannel<float>( params.pImages + oCut.nImage, ( oCut.nAlpha >= 0 ) ? params.pImages + oCut.nAlpha : NULL,
+                                                     oCut.nWidth, oCut.nHeight, nU * oCut.anUVScale[ 0 ] + oCut.anUVOffset[ 0 ],
+                                                     nV * oCut.anUVScale[ 1 ] + oCut.anUVOffset[ 1 ], oCut.nChannel, oCut.bRepeat != 0 );
+
+        if ( nValue < oCut.nCutoff )
+        {
+            optixIgnoreIntersection();
+            return;
+        }
+    }
+    if ( ! oShape.bDoubleSided )
     {
         float3 oWay = optixGetWorldRayDirection();
         V3     oNormal = Load3( params.pFaceNormals + (size_t)nTriangle * 3 );

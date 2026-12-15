@@ -36,6 +36,7 @@ class CFaceColorTexture : public CTexture
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;
         virtual void            ToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            FromJson( const IASLib::CJsonNode &oNode );
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const;
 };
 
 #endif // __FACECOLORTEXTURE_H__

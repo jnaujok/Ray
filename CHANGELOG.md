@@ -10,6 +10,40 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.3] - 2026-12-15
+
+Meshes on the GPU (roadmap 0.38.4, #60): parts in their own materials and bumps, colored models'
+face colors, alpha cut-outs, and instances in their source's materials. Meshes were the most common
+reason a sample scene couldn't go to the GPU (16 scenes, 6 with nothing else in the way).
+
+![chess_dof_test on the CPU and on the GPU](docs/images/changelog/0.38.4.3-chess-cpu-gpu.jpg)
+
+`chess_dof_test` (path-traced, through its lens) at 960×540 with 64 samples a pixel: the CPU on
+16 threads (left, 279.9 s) and the GPU, a laptop's RTX 3050 (right, 67.6 s), matching to 67.8 dB.
+Look for nothing: the pieces are a glTF model's parts, each in its own material.
+
+- **Parts**: each face's materials and bump (`CMesh::FaceMaterials`) go to the snapshot as a
+  material set where they aren't the mesh's own, and the GPU reads the face's set wherever it read
+  the shape's materials. An instance that wears its source's materials goes the same way.
+- **Face colors**: a colored model's faces' colors, read by the `faceColors` texture (its default
+  where a face has none).
+- **Cut-outs**: a mesh's `cutout` (one channel of a picture through the faces' surface coordinates)
+  is tested in the GPU's any-hit program, so a cut-away part of a face lets rays through. The
+  channel's bilinear read moved into the shared code (`RayShared::ImageChannel`); the CPU calls it,
+  its images unchanged.
+- What `SSceneSnapshot` can't carry is now named one by one: meshes with their model's images (and
+  a glTF part's alpha cut-outs) wait for glTF's PBR materials, the next step.
+- `tests/reference/gpu_tolerances.json` has 42 cases: `blend_test` 50.4 dB, `chess_dof_test` 66.8,
+  `models_test` 55.8, `cutout_test` and `cutout_path` 62.8. `instances_test` without its layered
+  rocks matches to 68.9 dB.
+
+### Added
+- Mesh parts, face colors, cut-outs and instances in their source's materials with `--device cuda`.
+
+### Changed
+- `CImageTexture::SampleChannel` calls the shared `RayShared::ImageChannel`; the CPU's images are
+  unchanged.
+
 ## [2026-alpha-0.38.4.2] - 2026-12-15
 
 Bump maps on the GPU (roadmap 0.38.4, #60): heights by central differences and normal maps in the

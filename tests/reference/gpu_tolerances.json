@@ -580,6 +580,86 @@
         "outliers": 0.005,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "blend_test",
+      "scene": "scenes/blend_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "chess_dof_test",
+      "scene": "scenes/chess_dof_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "models_test",
+      "scene": "scenes/models_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "cutout_test",
+      "scene": "scenes/cutout_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "cutout_path",
+      "scene": "scenes/cutout_path.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
     }
   ]
 }

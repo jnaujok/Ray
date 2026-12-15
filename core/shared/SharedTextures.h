@@ -274,6 +274,80 @@ namespace RayShared
         return Color<T>( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
     }
 
+        /// The channels an alpha cut-out reads (CImageTexture::EChannel).
+    enum EImageChannel { IMAGE_ALPHA = 0, IMAGE_LUMINANCE = 1, IMAGE_RED = 2, IMAGE_GREEN = 3, IMAGE_BLUE = 4 };
+
+        /// One channel of pixel (nX, nY) of an 8-bit picture, 0 to 255:
+        /// anAlpha (a byte a pixel) may be NULL, an opaque picture.
+    RAY_HD_INLINE int ImageChannelByte( const unsigned char *anPixels, const unsigned char *anAlpha, int nWidth, int nHeight, int nX, int nY,
+                                        int nChannel, bool bRepeat )
+    {
+        if ( bRepeat )
+        {
+            nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
+            nY = ( ( nY % nHeight ) + nHeight ) % nHeight;
+        }
+        else
+        {
+            nX = ( nX < 0 ) ? 0 : ( nX >= nWidth ) ? nWidth - 1 : nX;
+            nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
+        }
+
+        size_t nAt = ( (size_t)nY * (size_t)nWidth ) + (size_t)nX;
+
+        switch ( nChannel )
+        {
+            case IMAGE_ALPHA:
+                return anAlpha ? anAlpha[ nAt ] : 255;
+            case IMAGE_LUMINANCE:
+            {
+                const unsigned char *pPixel = anPixels + nAt * 3;
+
+                    // Rec. 709 weights, in ten-thousandths, rounded: integer
+                    // only, so engines match threads.
+                return (int)( ( 2126u * pPixel[ 0 ] + 7152u * pPixel[ 1 ] + 722u * pPixel[ 2 ] + 5000u ) / 10000u );
+            }
+            case IMAGE_RED:
+            case IMAGE_GREEN:
+            case IMAGE_BLUE:
+                return anPixels[ nAt * 3 + (size_t)( nChannel - IMAGE_RED ) ];
+            default:
+                return 255;
+        }
+    }
+
+        /// One channel of an 8-bit picture, 0 to 1, blended bilinearly at
+        /// (nU, nV) (v = 0 the bottom row), repeated or its edges stretched
+        /// (CImageTexture::SampleChannel). Alpha is 1 where it has none.
+    template <class T> RAY_HD_INLINE T ImageChannel( const unsigned char *anPixels, const unsigned char *anAlpha, int nWidth, int nHeight, T nU, T nV,
+                                                      int nChannel, bool bRepeat )
+    {
+        if ( nWidth < 1 || nHeight < 1 )
+            return (T)1.0;
+        if ( nChannel == IMAGE_ALPHA && ! anAlpha )
+            return (T)1.0;
+
+        T nX = ( nU * nWidth ) - (T)0.5;
+        T nY = ( ( (T)1.0 - nV ) * nHeight ) - (T)0.5;
+
+            // Far outside the image (a broken coordinate): its nearest edge.
+        if ( ! ( nX > (T)-1e9 && nX < (T)1e9 && nY > (T)-1e9 && nY < (T)1e9 ) )
+            return (T)1.0;
+
+        T   nX0 = Floor( nX );
+        T   nY0 = Floor( nY );
+        T   nFX = nX - nX0;
+        T   nFY = nY - nY0;
+        int nPX = (int)nX0;
+        int nPY = (int)nY0;
+        T   nUpper = ( ImageChannelByte( anPixels, anAlpha, nWidth, nHeight, nPX, nPY, nChannel, bRepeat ) * ( (T)1.0 - nFX ) ) +
+                     ( ImageChannelByte( anPixels, anAlpha, nWidth, nHeight, nPX + 1, nPY, nChannel, bRepeat ) * nFX );
+        T   nLower = ( ImageChannelByte( anPixels, anAlpha, nWidth, nHeight, nPX, nPY + 1, nChannel, bRepeat ) * ( (T)1.0 - nFX ) ) +
+                     ( ImageChannelByte( anPixels, anAlpha, nWidth, nHeight, nPX + 1, nPY + 1, nChannel, bRepeat ) * nFX );
+
+        return ( ( nUpper * ( (T)1.0 - nFY ) ) + ( nLower * nFY ) ) / (T)255.0;
+    }
+
         /// An 8-bit picture at (nU, nV), v = 0 its bottom row, its four
         /// nearest pixels blended (CImageTexture::Bilinear, unfiltered).
     template <class T> RAY_HD_INLINE TColor<T> ImageBilinear( const unsigned char *anPixels, int nWidth, int nHeight, bool bRepeat, bool bSrgb,
