@@ -76,6 +76,7 @@
 #define __LENS_H__
 
 #include "Globals.h"
+#include "LensPlan.h"
 
 #include <cstdint>
 #include <memory>
@@ -388,6 +389,10 @@ class CLens
             // is blocked or totally internally reflected.
         BOOL                    Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT nStopRadius,
                                        int nChannel = CHANNEL_ALL, std::vector<FLT> *panPath = NULL ) const;
+            // The lens's surfaces for the lane kernels, in the order a ray from
+            // the film meets them, for one channel: FALSE if the kernels can't
+            // trace it (an aspheric surface, or the blades shaping the stop).
+        BOOL                    LanePlan( int nChannel, std::vector<RayLensPlan::SSurface> &aoPlan ) const;
             // Whether a point on the stop's plane (mm from the axis) is inside
             // its opening of radius nStopRadius: a circle, or the blades'
             // polygon of the same area when the lens is stopped down.
@@ -546,6 +551,22 @@ class CLens
 
             /// The surfaces, as given or from the prescription.
         const std::vector<SSurface> &GetSurfaces( void ) const { return m_aoSurfaces; }
+            // Traces nRays rays from the film out through the lens (as Trace
+            // does with bForward FALSE and the stop's own radius), their
+            // origins and directions in arrays, changed in place; abPassed[ i ]
+            // is 1 for each that gets out. Several at once in SIMD lanes
+            // (RaySimd::Active), each exactly as Trace would trace it.
+        void                    TraceMany( int nRays, FLT *anOX, FLT *anOY, FLT *anOZ, FLT *anDX, FLT *anDY, FLT *anDZ,
+                                           int nChannel, unsigned char *abPassed ) const;
+            // Traces nRays rays from points across the film to points across
+            // the rear element (and a few odd ones: along the axis, at the
+            // rear element's very edge, with no direction) at each SIMD
+            // level this CPU runs and one at a time, and counts the rays
+            // whose results differ in any bit; nPassed is how many got out.
+            // For the tests: every level must trace exactly as Trace does.
+        int                     CheckLanes( int nRays, int nChannel, int &nPassed ) const;
+            // Prints where a ray's lane trace first parts from Step's (CheckLanes).
+        void                    LaneDiagnosis( const void *pRays, int nRay, int nChannel ) const;
             /// Where surface nIndex's vertex is on the axis, in mm from the
             /// front vertex (after Prepare).
         FLT                     GetVertexZ( int nIndex ) const { return m_anVertexZ[ (size_t)nIndex ]; }

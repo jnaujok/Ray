@@ -14,6 +14,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Never fuse a multiply and an add into one rounding (2026-alpha-0.37.1).
+# GCC does by default wherever the target has FMA (GitHub's GCC runners
+# build for one that does), which changes results in their last bits, so a
+# build's images and the SIMD lanes' answers would depend on the machine.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 option(RAY_BUILD_TESTS "Build the regression tests" ON)
 option(RAY_BUILD_EDITOR "Build the cross-platform wxWidgets scene editor (ray-editor)" OFF)
 option(RAY_USE_CCACHE  "Compile through ccache when it is installed" ON)
@@ -206,10 +214,36 @@ set(RAY_CORE_SOURCES
     core/src/Vector.cpp
     core/src/WireProtocol.cpp
     core/src/WoodTexture.cpp
+    core/src/SimdLevel.cpp
 )
+
+# The lane kernels (2026-alpha-0.37.1): each source in core/src/simd/ built for
+# its own instruction set, chosen at run time (SimdLevel.h), on x86-64 only.
+# Contraction into fused multiply-adds is off in them, so each lane makes the
+# scalar code's operations and every width gives the same images.
+set(RAY_SIMD_X86 OFF)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$" AND NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
+    set(RAY_SIMD_X86 ON)
+    list(APPEND RAY_CORE_SOURCES
+        core/src/simd/LensKernel_sse2.cpp
+        core/src/simd/LensKernel_avx2.cpp
+        core/src/simd/LensKernel_avx512.cpp)
+    if(MSVC)
+        set_source_files_properties(core/src/simd/LensKernel_avx2.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX2;/fp:precise")
+        set_source_files_properties(core/src/simd/LensKernel_avx512.cpp PROPERTIES COMPILE_OPTIONS "/arch:AVX512;/fp:precise")
+    else()
+        set_source_files_properties(core/src/simd/LensKernel_sse2.cpp PROPERTIES COMPILE_OPTIONS "-msse2;-ffp-contract=off")
+        set_source_files_properties(core/src/simd/LensKernel_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2;-ffp-contract=off")
+        set_source_files_properties(core/src/simd/LensKernel_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-ffp-contract=off")
+    endif()
+endif()
 
 add_library(ray_core OBJECT ${RAY_CORE_SOURCES})
 target_include_directories(ray_core PUBLIC core/include)
+target_include_directories(ray_core PRIVATE core/src/simd)
+if(RAY_SIMD_X86)
+    target_compile_definitions(ray_core PRIVATE RAY_SIMD_KERNELS_X86=1)
+endif()
 target_link_libraries(ray_core PUBLIC IASLib::IASLib)
 
 # ---------------------------------------------------------------------------
@@ -268,7 +302,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "2026-alpha-0.37.0")
+set(RAY_RELEASE "2026-alpha-0.37.1")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

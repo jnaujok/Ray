@@ -80,6 +80,42 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Rays through a lens in SIMD lanes (2026-alpha-0.37.1)
+
+The first of the SIMD steps. Sampled with gdb on the 0.37.0 build, the anamorphic test spent most
+of its CPU before its first pixel: building the lens's tables (each ring's or cell's exit pupil, and
+the share of light that gets through at each ring edge or cell corner) traces about 60 million
+rays from the film through every element, and `CLens::Meet` and `CLens::Step` were nearly all of
+it. These rays come in large sets aimed from one film point (a 128×128 grid over the rear element,
+then a finer one), so they are traced together now: `CLens::TraceMany` hands a set to a lane kernel
+(`core/src/simd/LensKernel.inl`) that steps 2 (SSE2), 4 (AVX2) or 8 (AVX-512) rays through each
+surface at once. The level is picked at run time from the CPU (`RaySimd::Supported`), and
+`raythrower --simd` or `RAY_SIMD` forces one.
+
+Each lane makes exactly the operations `Meet` and `Step` make, in their order, in doubles: the same
+products and sums, IEEE square roots and divisions, and ordered comparisons (NaN fails as in C).
+The kernels are compiled with contraction into fused multiply-adds off and share no inline code
+with the rest of Ray. So every level traces every ray bit for bit as one ray at a time does, and
+the images are the same. `format_test` checks it (rays from across the film, along the axis, at
+the rear element's edge and with no direction, through spheres and the Kowa's cylinders, in RGB
+channels and a single wavelength, at every level the CPU runs), and `tools/bench.py --simd`
+compares the images' MD5s across levels. A lens with an aspheric surface, or whose stop the blades
+shape, is traced one ray at a time as before.
+
+`tools/bench.py --simd off,sse2,avx2,avx512` on pico-dev (i7-11800H, which runs AVX-512), 16
+threads, CPU seconds, each image the same at every level:
+
+| case | off | sse2 | avx2 | avx512 |
+|------|----:|-----:|-----:|-------:|
+| anamorphic (Speed Panchro behind the Kowa) | 107.0 | 64.9 | 47.1 | 42.9 |
+| Apollo lenses (Zeiss prescriptions) | 10.1 | 7.6 | 6.6 | 6.2 |
+| Kollmorgen 0.73x on the Planar f/0.7 | 20.8 | 18.1 | 16.9 | 16.5 |
+| benchy (pinhole) | 45.8 | 45.6 | 46.0 | 45.7 |
+| chessboard (thin lens) | 94.8 | 90.4 | 90.9 | 89.9 |
+
+The camera's own rays still go through the lens one at a time, one for each sample; ray packets
+(0.37.4) will trace a pixel's samples through the lens together.
+
 ## The core as a shared library (2026-alpha-0.36.1)
 
 `RayCore` is linked from `ray_core`'s own objects, so building it compiles `ray_core` and IASLib

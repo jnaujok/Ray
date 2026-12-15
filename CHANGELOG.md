@@ -10,6 +10,44 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.37.1] - 2026-12-14
+
+The first SIMD step: lanes of doubles, chosen at run time, and the lens trace as the first kernel
+on them. Every image is byte for byte the same at every level, so there is no torture render.
+
+The anamorphic test spent most of its CPU before its first pixel, building the lens's tables:
+about 60 million rays traced from the film through every element. Those rays now go through the
+lens 2, 4 or 8 at a time. With `tools/bench.py --simd` on pico-dev (16 threads, CPU seconds):
+
+| scene | off | sse2 | avx2 | avx512 |
+|-------|----:|-----:|-----:|-------:|
+| `anamorphic_test` | 107.0 | 64.9 | 47.1 | 42.9 |
+| `apollo_lenses_test` | 10.1 | 7.6 | 6.6 | 6.2 |
+| `kollmorgen_test` | 20.8 | 18.1 | 16.9 | 16.5 |
+
+pico-dev's i7-11800H runs AVX-512 (AVX-512F and DQ), so all three widths were tested there.
+
+### Added
+- **SIMD levels chosen at run time** (`core/include/SimdLevel.h`): CPUID picks AVX-512, AVX2 or
+  SSE2 on x86-64; `raythrower --simd off|sse2|avx2|avx512|auto` or `RAY_SIMD` forces one (never
+  wider than the CPU runs). Other machines run the scalar code.
+- **Lane types** (`core/src/simd/SimdLanes.h`) with the same operations at each width, and the
+  first kernel on them, **the lens trace** (`core/src/simd/LensKernel.inl`, built once for each
+  width with fused multiply-adds off): `CLens::TraceMany` traces a set of rays from the film as
+  `CLens::Trace` traces each, bit for bit. The exit pupils and exposure shares are found with it.
+  A lens with an aspheric surface, or a stop the blades shape, is traced one ray at a time.
+- **`format_test` checks the lanes** against one ray at a time at every level the CPU runs, through
+  spheres and the Kowa's cylinders, in RGB channels and a single wavelength, edge cases included.
+- **`tools/bench.py --simd`** runs each case at each level and requires the same image; three lens
+  scenes join its cases.
+
+### Fixed
+- **Fused multiply-adds in some builds.** GitHub's GCC runners build for a CPU with FMA, and GCC
+  then fuses a multiply and an add into one rounding by default, so those builds' numbers differed
+  from every other build's in their last bits (the lane test caught it). Ray now builds with
+  `-ffp-contract=off` on GCC and Clang (MSVC doesn't fuse by default), so every build makes the
+  same arithmetic.
+
 ## [2026-alpha-0.37.0] - 2026-12-14
 
 A 3D-printed material. Jeffrey asked for the Benchy's layer lines to have a settable height and

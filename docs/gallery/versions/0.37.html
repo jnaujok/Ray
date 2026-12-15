@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.37.1",
+    "date": "2026-12-14",
+    "summary": "SIMD lanes, chosen at run time, and the lens trace as their first kernel. One binary picks AVX-512, AVX2 or SSE2 from the CPU (raythrower --simd or RAY_SIMD forces one), and the rays a real lens's tables are built from now step through the elements 8, 4 or 2 at a time, each lane making exactly the scalar code's operations. The anamorphic test drops from 107 to 43 CPU seconds, the Apollo lenses from 10.1 to 6.2, the Kollmorgen from 20.8 to 16.5, with every image byte for byte the same at every level, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every image is byte for byte the same at every SIMD level, and as in 0.37.0."
+  },
+  {
     "v": "2026-alpha-0.37.0",
     "date": "2026-12-14",
     "summary": "A 3D-printed material. The new \"printed\" material makes any object look printed on an FDM printer: plastic of a color laid down in layers 0.2 mm thick (\"layerHeight\") stacked up the scene's y (\"axis\", \"space\"), each layer a rounded bead whose seams darken and whose edges tilt the normal, so the lines catch the light. It needs no texture or bump map of its own. The layers texture gains \"layerHeight\" and \"space\" too, and now defaults to 0.2 mm layers along the scene's y. The Benchy is reprinted in grey filament (#8E9089) at true size (60 mm long, 48 mm tall, so 240 layers). The torture test's Benchy wears the printed material now (19,768 CPU seconds full size).",
