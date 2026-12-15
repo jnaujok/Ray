@@ -3,6 +3,7 @@
 
 #include "Globals.h"
 #include "TileTracer.h"
+#include "RenderBackend.h"
 
 #include "Threading/Mutex.h"
 #include "Threading/Semaphore.h"
@@ -76,6 +77,9 @@ class CTaskSlave
         virtual BOOL        RequestWork( void ) = 0;
             /// Sends a traced tile's pixels.
         virtual BOOL        PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors ) = 0;
+            /// What traces this task's tiles: the CPU tracer, unless a
+            /// subclass gives the task the GPU (RenderBackend.h).
+        virtual IRenderBackend *MakeBackend( void ) { return new CCpuBackend; }
 
         long long           GetTilesTraced( void ) const { return m_nTilesTraced; }
         long long           GetRaysTraced( void ) const { return m_nRaysTraced; }

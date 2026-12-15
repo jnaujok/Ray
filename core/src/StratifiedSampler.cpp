@@ -16,19 +16,8 @@
 
 namespace
 {
-        // SplitMix64's finalizer, as in the random sampler.
-    uint64_t Mix( uint64_t nValue )
-    {
-        nValue += 0x9E3779B97F4A7C15ULL;
-        nValue = ( nValue ^ ( nValue >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
-        nValue = ( nValue ^ ( nValue >> 27 ) ) * 0x94D049BB133111EBULL;
-        return nValue ^ ( nValue >> 31 );
-    }
-
-    FLT Unit( uint64_t nValue )
-    {
-        return (FLT)( (double)( nValue >> 11 ) * ( 1.0 / 9007199254740992.0 ) );
-    }
+        // SplitMix64's finalizer (the shared code's).
+    uint64_t Mix( uint64_t nValue ) { return RayShared::Mix( nValue ); }
 }
 
 CStratifiedSampler::CStratifiedSampler( int nGrid, int nSeed ) :
@@ -65,10 +54,7 @@ BOOL CStratifiedSampler::NextRay( CScene &oScene, CRay &oRay )
 
     int         nX = m_nLeft + ( m_nPixel % m_nWidth );
     int         nY = m_nTop + ( m_nPixel / m_nWidth );
-    uint64_t    nKey = RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) );
-
-    nKey = Mix( nKey ^ (uint64_t)(uint32_t)nX );
-    nKey = Mix( nKey ^ (uint64_t)(uint32_t)nY );
+    uint64_t    nKey = RayShared::StratifiedPixelKey( RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) ), nX, nY );
 
         // At a pixel's first ray, its rays through a real lens are traced
         // together (CCamera::PrepareLensRays).
@@ -79,17 +65,24 @@ BOOL CStratifiedSampler::NextRay( CScene &oScene, CRay &oRay )
 
         for ( int nRay = 0; nRay < nRays; nRay++ )
         {
-            uint64_t nRayKey = Mix( nKey ^ (uint64_t)(uint32_t)nRay );
+            double dU;
+            double dV;
 
-            anImageX[ (size_t)nRay ] = nX + ( ( ( nRay % m_nGrid ) + Unit( nRayKey ) ) / m_nGrid );
-            anImageY[ (size_t)nRay ] = nY + ( ( ( nRay / m_nGrid ) + Unit( Mix( nRayKey ) ) ) / m_nGrid );
+            RayShared::StratifiedPoint( nKey, nRay, m_nGrid, dU, dV );
+            anImageX[ (size_t)nRay ] = nX + (FLT)dU;
+            anImageY[ (size_t)nRay ] = nY + (FLT)dV;
         }
         oScene.GetCamera().PrepareLensRays( oScene, nRays, &anImageX[ 0 ], &anImageY[ 0 ] );
     }
-    nKey = Mix( nKey ^ (uint64_t)(uint32_t)m_nRay );
+    double  dU;
+    double  dV;
 
-    FLT nU = ( ( m_nRay % m_nGrid ) + Unit( nKey ) ) / m_nGrid;
-    FLT nV = ( ( m_nRay / m_nGrid ) + Unit( Mix( nKey ) ) ) / m_nGrid;
+        // Jittered in its cell: the shared code's (SharedSampling.h), as the
+        // GPU places its rays.
+    RayShared::StratifiedPoint( nKey, m_nRay, m_nGrid, dU, dV );
+
+    FLT     nU = (FLT)dU;
+    FLT     nV = (FLT)dV;
 
     oRay.CreateRayAt( oScene, nX + nU, nY + nV, ( nX * m_nGrid * m_nGrid ) + m_nRay, nY );
     oRay.SetSampleIndex( m_nRay, m_nGrid * m_nGrid );

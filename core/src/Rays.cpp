@@ -312,7 +312,7 @@ void CRay::CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int
 
     m_nSampleU = nImageX - nPixelX;
     m_nSampleV = nImageY - nPixelY;
-    m_nSampleKey = RaySampling::Seeded( RaySampling::Mix( RaySampling::Mix( (uint64_t)(int64_t)nPixelX ) ^ (uint64_t)(int64_t)nPixelY ) );
+    m_nSampleKey = RaySampling::Seeded( RayShared::PixelKey( nPixelX, nPixelY ) );
     m_nSampleIndex = 0;
     m_nSampleCount = 0;
     m_nChannel = nChannel;
@@ -376,19 +376,12 @@ void CRay::InheritSample( const CRay &oParent, uint64_t nBranch )
         // would blur by its own kernel, which more rays never smooth out.
         // Hashed, it is independent of the parent's (and still the same on
         // every run, from the parent's exact bits).
-    uint64_t    nBitsU;
-    uint64_t    nBitsV;
-    double      dU = (double)oParent.m_nSampleU;
-    double      dV = (double)oParent.m_nSampleV;
+    RayShared::SSampleState oParentState = { oParent.m_nSampleKey, (double)oParent.m_nSampleU, (double)oParent.m_nSampleV };
+    RayShared::SSampleState oState = RayShared::Inherit( oParentState, oParent.m_nDepth, nBranch );
 
-    memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
-    memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
-    m_nSampleKey = RaySampling::Mix( oParent.m_nSampleKey ^ RaySampling::Mix( nBranch + ( (uint64_t)oParent.m_nDepth << 40 ) ) );
-
-    uint64_t    nHash = RaySampling::Mix( RaySampling::Mix( m_nSampleKey ^ nBitsU ) ^ nBitsV );
-
-    m_nSampleU = RaySampling::Unit( nHash );
-    m_nSampleV = RaySampling::Unit( RaySampling::Mix( nHash ) );
+    m_nSampleKey = oState.nKey;
+    m_nSampleU = (FLT)oState.nU;
+    m_nSampleV = (FLT)oState.nV;
         // A ray made from another keeps its wavelength, and which of its
         // pixel's samples it came from.
     m_nChannel = oParent.m_nChannel;
@@ -419,27 +412,13 @@ FLT CRay::FootprintAt( const CVector &oPoint ) const
 
 void CRay::SamplePoint( uint64_t nPurpose, FLT &nU, FLT &nV ) const
 {
-    uint64_t    nHash = RaySampling::Mix( m_nSampleKey ^ RaySampling::Mix( nPurpose + ( (uint64_t)m_nDepth << 40 ) ) );
-    uint64_t    nTurn = RaySampling::Mix( RaySampling::Mix( nHash ) );
-    FLT         nShiftedU = RaySampling::Wrap( m_nSampleU + RaySampling::Unit( nHash ) );
-    FLT         nShiftedV = RaySampling::Wrap( m_nSampleV + RaySampling::Unit( RaySampling::Mix( nHash ) ) );
+    RayShared::SSampleState oState = { m_nSampleKey, (double)m_nSampleU, (double)m_nSampleV };
+    double                  dU;
+    double                  dV;
 
-        // Turning and mirroring the square too, differently for each
-        // purpose, keeps one use's points from lining up with another's.
-    if ( nTurn & 1 )
-        nShiftedU = ( nShiftedU > 0.0 ) ? 1.0 - nShiftedU : 0.0;
-    if ( nTurn & 2 )
-        nShiftedV = ( nShiftedV > 0.0 ) ? 1.0 - nShiftedV : 0.0;
-    if ( nTurn & 4 )
-    {
-        nU = nShiftedV;
-        nV = nShiftedU;
-    }
-    else
-    {
-        nU = nShiftedU;
-        nV = nShiftedV;
-    }
+    RayShared::SamplePoint( oState, m_nDepth, nPurpose, dU, dV );
+    nU = (FLT)dU;
+    nV = (FLT)dV;
 }
 
 void CRay::SetSampleIndex( int nIndex, int nCount )

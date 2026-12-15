@@ -167,6 +167,7 @@ places.
 | `caustics` | none (off) | Light focused by mirrors, metals and glass, by photon mapping, below (2026-alpha-0.33) |
 | `lightSampling` | none (`"all"`) | Which lights each shaded point is lit from, below |
 | `integrator` | none (`"whitted"`) | How light is gathered: Ray's own, or a path tracer for reference renders, below (2026-alpha-0.34) |
+| `device` | `"cpu"` | Where `raythrower` traces the scene (2026-alpha-0.38.1): `"cpu"`, `"cuda"` (an NVIDIA GPU, in a build with `-DRAY_CUDA=ON`) or `"auto"` (the GPU when it can render the scene, else the CPU). `--device` overrides it. The GPU's images match the CPU's closely, not byte for byte |
 | `textureFiltering` | `false` | Whether `checker` and `image` textures average over each ray's footprint, below |
 | `animation` | none (a still) | The frames of an animation, below (2026-alpha-0.30) |
 | `passes` | `false` | Whether each tile also gathers every pixel's albedo, normal and depth (the layers of an OpenEXR file; `raythrower --exr` turns it on for its render, so a scene seldom needs it). Changes nothing in the image |

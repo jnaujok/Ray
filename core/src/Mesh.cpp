@@ -1,4 +1,6 @@
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedShapes.h"
 
 #include "Mesh.h"
 #include "CavityTexture.h"
@@ -3499,22 +3501,8 @@ FLT CMesh::AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirectio
     CVector oSpan( oMaximum - oMinimum );
     CVector oCenter( oSum * 0.5 );
     FLT     nRadius = oSpan.Magnitude() * 0.5;
-    CVector oToCenter( oCenter - oFromAt );
-    FLT     nCenter = oToCenter.Magnitude();
     CVector oAlong( oDirection );
-    FLT     nCone = 0.0;
-
-    if ( nCenter <= nRadius * 1.000001 )
-        nCone = 1.0 / ( 4.0 * PI );
-    else
-    {
-        FLT nSin = nRadius / nCenter;
-        FLT nCos = SQRT( 1.0 - ( nSin * nSin ) );
-        FLT nSpan = ( nSin * nSin ) / ( 1.0 + nCos );
-
-        if ( oAlong.Dot( oToCenter ) >= nCos * nCenter * ( 1.0 - 1e-9 ) )
-            nCone = 1.0 / ( 2.0 * PI * nSpan );
-    }
+    FLT     nCone = RayShared::BallDensity<FLT>( RayBridge::Vec( oFromAt ), RayBridge::Vec( oCenter ), nRadius, RayBridge::Vec( oDirection ) );
 
         // The chance the faces picked it: by the face's area seen from
         // there, d^2 / ( area cos ).

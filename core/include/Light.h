@@ -95,6 +95,9 @@ class CLight : public CObjects
         FLT             ProfileFactor( FLT nCos, FLT nAngle, FLT nFalloff ) const;
             // Whether the tint is a constant other than white.
         BOOL            HasTint( void ) const;
+            // The options every light can take, into oLight: FALSE if one is
+            // set that a snapshot can't carry yet (a filter, a tint, ...).
+        BOOL            SnapshotOptions( RaySnapshot::SLight &oLight ) const;
             // Where the filter is looked up for light reaching oPoint along
             // oToLight (from the point toward the light). Lights override it
             // with their own projection; the default looks all around.
@@ -137,6 +140,9 @@ class CLight : public CObjects
         BOOL            Fades( void ) const { return ( m_nAttenuation != ATTENUATION_NONE ) ? TRUE : FALSE; }
             /// The kind of shadow ray (CRayCounts) cast toward the light.
         virtual int     ShadowRayKind( void ) const { return CRayCounts::SHADOW_POINT; }
+            // The light as a snapshot's record (SceneSnapshot.h), for a
+            // render backend. FALSE (the default) for one it can't carry yet.
+        virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight ) { (void)oLight; return FALSE; }
 };
 
 #endif // __LIGHT_H__

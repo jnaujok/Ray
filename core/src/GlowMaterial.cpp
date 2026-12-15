@@ -7,6 +7,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include "Vector.h"
 
@@ -46,16 +48,11 @@ CColor CGlowMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
     if ( m_nEdge > 0.0 )
     {
             // Dimmer toward the outline: by the cosine between the line of
-            // sight and the surface.
+            // sight and the surface (the shared code's, SharedMaterials.h).
         CVector oView( oIntersect.GetX() - oViewIncident.GetX(), oIntersect.GetY() - oViewIncident.GetY(),
                        oIntersect.GetZ() - oViewIncident.GetZ() );
-        CVector oFacing( oNormal );
-        FLT     nLengths = oView.Magnitude() * oFacing.Magnitude();
-        FLT     nCos = ( nLengths > 0.0 ) ? ABS( oView.Dot( oFacing ) ) / nLengths : 1.0;
 
-        if ( nCos > 1.0 )
-            nCos = 1.0;
-        nIntensity = nIntensity * ( 1.0 - m_nEdge + ( m_nEdge * nCos ) );
+        nIntensity = RayShared::GlowEdge<FLT>( nIntensity, m_nEdge, RayBridge::Vec( oView ), RayBridge::Vec( oNormal ) );
     }
     return oGlow * nIntensity;
 }

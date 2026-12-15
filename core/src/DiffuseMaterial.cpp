@@ -1,4 +1,6 @@
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include "Vector.h"
 
@@ -37,21 +39,13 @@ namespace
         // toward the viewer.
     FLT IncidentCos( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, CVector &oNormal )
     {
-        CVector oToLt( oToLight );
-        CVector oAt( oIntersect );
-        CVector oView( oAt.GetX() - oViewIncident.GetX(),
-                       oAt.GetY() - oViewIncident.GetY(),
-                       oAt.GetZ() - oViewIncident.GetZ() );
+            // The shared code's (SharedMaterials.h), as the GPU works it out.
+        RayBridge::SVec oSharedNormal( RayBridge::Vec( oNormal ) );
+        FLT             nCos = RayShared::IncidentCos<FLT>( RayBridge::Vec( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ),
+                                                            RayBridge::Vec( oToLight ), RayBridge::Vec( oIntersect ), oSharedNormal );
 
-        oToLt.Normalize();
-
-        oNormal.Normalize();
-
-            // Are we viewing from the wrong side?
-        if ( oNormal.Dot( oView ) > 0.0 )
-            oNormal = oNormal * -1.0;
-
-        return oNormal.Dot( oToLt );
+        oNormal = RayBridge::Vector( oSharedNormal );
+        return nCos;
     }
 }
 

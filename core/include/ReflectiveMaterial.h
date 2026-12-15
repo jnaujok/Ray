@@ -19,6 +19,7 @@ class CReflectiveMaterial : public CMaterial
 
                             CReflectiveMaterial( CColor oColor, FLT nReflect );
         virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { return ColorAt( m_oColor, oPoint, pObject ); }
+        virtual BOOL        Snapshot( RaySnapshot::SMaterial &oMaterial );
 
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );

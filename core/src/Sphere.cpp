@@ -8,6 +8,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedShapes.h"
 
 #include "Sphere.h"
 #include "Light.h"
@@ -57,94 +59,22 @@ DYNAMIC_IMPLEMENTS( CSphere, "sphere" );
 
 BOOL CSphere::Intersect( CRay &oRay, CVector &oIntersect )
 {
-    BOOL    bFound = FALSE;
-    FLT     nA;
-    FLT     nB;
-    FLT     nC;
+        // The quadratic for the ray against the sphere: the shared code's
+        // (SharedShapes.h), as the GPU solves it.
     FLT     nT;
-    FLT     nT1;
-    FLT     nT2;
-    FLT     nBSquared;
-    FLT     n4AC;
-    FLT     nSqrt;
-    FLT     n2A;
-    FLT     nDet;
+    int     nInside;
 
-    // TO DO: Speed-ups -- For instance, since the rays are normalized, nA is _always_ 1.
-
-        // A = i^2 + j^2 + k^2
-    nA = ( oRay.GetI() * oRay.GetI() ) + (oRay.GetJ() * oRay.GetJ() ) + (oRay.GetK() * oRay.GetK() );
-        // B = 2i(x-l) + 2j(y-m) + 2k(z-n)
-    nB = (( 2.0 * oRay.GetI() ) * (oRay.GetX() - m_oCenter.GetX() )) +
-         (( 2.0 * oRay.GetJ() ) * (oRay.GetY() - m_oCenter.GetY() )) +
-         (( 2.0 * oRay.GetK() ) * (oRay.GetZ() - m_oCenter.GetZ() ));
-        // C = l^2 + m^2 + n^2 + x^2 + y^2 + z^2 + 2(-lx - my -nz) - r^2
-    nC = ( m_oCenter.GetX() * m_oCenter.GetX() ) +
-         ( m_oCenter.GetY() * m_oCenter.GetY() ) +
-         ( m_oCenter.GetZ() * m_oCenter.GetZ() ) +
-         ( oRay.GetX() * oRay.GetX() ) +
-         ( oRay.GetY() * oRay.GetY() ) +
-         ( oRay.GetZ() * oRay.GetZ() ) +
-         ( 2.0 * ( ( -m_oCenter.GetX() * oRay.GetX() ) +
-                   ( -m_oCenter.GetY() * oRay.GetY() ) +
-                   ( -m_oCenter.GetZ() * oRay.GetZ() ) ) ) -
-         ( m_nRadius * m_nRadius );
-    nBSquared = nB * nB;
-    n4AC = 4.0 * nA * nC;
-    n2A = 2.0 * nA;
-    nDet = nBSquared - n4AC;
-
-        // A negative determinant means all intersections are imaginary (i.e. The line never intersects)
-    if ( nDet < 0.0 )
+    if ( ! RayShared::SphereHit<FLT>( RayBridge::Vec( oRay.GetX(), oRay.GetY(), oRay.GetZ() ),
+                                      RayBridge::Vec( oRay.GetI(), oRay.GetJ(), oRay.GetK() ), RayBridge::Vec( m_oCenter ), m_nRadius,
+                                      oRay.GetT(), nT, nInside ) )
         return FALSE;
-
-        // A zero determinant means the intersection is tangential, so we just say it hits.
-        // The truth is, this code will probably never be hit, since the solution is unlikely to
-        // _EVER_ be exactly zero.
-    if ( nDet == 0.0 )
-    {
-        nT = -nB / n2A;
-        if ( ( nT > 0.0 ) && ( nT < oRay.GetT() ) )
-        {
-            oRay.SetT( nT );
-            oIntersect.Set( (oRay.GetI() * nT) + oRay.GetX(), 
-                            (oRay.GetJ() * nT) + oRay.GetY(),
-                            (oRay.GetK() * nT) + oRay.GetZ() );
-            return TRUE;
-        }
-    }
-
-        // Determinant is positive, we have to find the nearer intersection
-    nSqrt = SQRT( nBSquared - n4AC );
-
-    nT1 = ( -nB - nSqrt ) / n2A;
-    nT2 = ( -nB + nSqrt ) / n2A;
-
-    if ( ( nT1 > 0.0 ) && ( nT1 < nT2 ) )
-        nT = nT1;
-    else if ( nT2 > 0.0 )
-        nT = nT2;
-    else if ( nT1 > 0.0 )
-        nT = nT1;
-    else
-        return FALSE;
-
-        // If the intersection is the closest, return TRUE;
-    if ( ( nT > 0.0 ) && ( nT < oRay.GetT() ) )
-    {
-        if ( ( ( nT1 > 0.0 ) && ( nT2 < 0.0 ) ) || ( (nT2 > 0.0 ) && (nT1 < 0.0 ) ) )
-            oIntersect.Inside( TRUE );
-        else
-            oIntersect.Inside( FALSE );
-        oRay.SetT( nT );
-        oIntersect.Set( (oRay.GetI() * nT) + oRay.GetX(), 
-                        (oRay.GetJ() * nT) + oRay.GetY(),
-                        (oRay.GetK() * nT) + oRay.GetZ() );
-        return TRUE;
-    }
-
-        // No intersection
-    return FALSE;
+    if ( nInside >= 0 )
+        oIntersect.Inside( ( nInside > 0 ) ? TRUE : FALSE );
+    oRay.SetT( nT );
+    oIntersect.Set( (oRay.GetI() * nT) + oRay.GetX(),
+                    (oRay.GetJ() * nT) + oRay.GetY(),
+                    (oRay.GetK() * nT) + oRay.GetZ() );
+    return TRUE;
 }
 
 CColor CSphere::Shade( CLight *pLight, CVector &oIntersect ) // CArray <CLight *, CLight *> *pLight, CVector &oIntersect )

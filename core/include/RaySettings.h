@@ -139,6 +139,7 @@ class CSettings
             // by how much it is likely to add, its light divided by the chance
             // of picking it, so the light is the same on average.
         int             m_nLightPicks;
+        int             m_nDevice;          // RayDevice::EDevice ("device")
             // Whether checker and image textures average over the patch of
             // surface a ray's footprint covers ("textureFiltering"; off by
             // default), so fine patterns don't alias in the distance.
@@ -187,6 +188,10 @@ class CSettings
         BOOL            IntegratorFromJson( const IASLib::CJsonNode &oNode );
 
         int             GetLightPicks( void ) const { return m_nLightPicks; }
+            // Where the scene is traced ("device": RayDevice::EDevice, cpu by
+            // default; raythrower's --device overrides it).
+        int             GetDevice( void ) const { return m_nDevice; }
+        void            SetDevice( int nDevice ) { m_nDevice = nDevice; }
         void            SetLightPicks( int nPicks ) { m_nLightPicks = nPicks; }
         BOOL            GetTextureFiltering( void ) const { return m_bTextureFiltering; }
         void            SetTextureFiltering( BOOL bFilter ) { m_bTextureFiltering = bFilter; }

@@ -1,4 +1,6 @@
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include "TransparentMaterial.h"
 #include "Scene.h"
@@ -56,58 +58,25 @@ CColor CTransparentMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CCol
 
 BOOL CTransparentMaterial::Refract( CVector oView, CVector oNormal, FLT nIndex, CVector &oTransmit )
 {
-    FLT         nIOR;
-    FLT         nCosTheta1;
-    FLT         nCosTheta2;
-    CVector     oStep;
-
-    oNormal.Normalize();
-    oView.Normalize();
-
         // Snell's law in vector form. With the normal turned against the
         // ray (so cos1 = -N.V is positive) and eta = n1 / n2:
         //   cos2^2 = 1 - eta^2 ( 1 - cos1^2 )
         //   T = eta V + ( eta cos1 - cos2 ) N
         // Entering the glass (the ray against the outward normal), eta is
-        // 1 / n; leaving it, n.
-    nCosTheta1 = -oNormal.Dot( oView );
+        // 1 / n; leaving it, n. Past the critical angle the ray reflects.
+        // The shared code's (SharedMaterials.h), as the GPU bends it.
+    RayBridge::SVec oShared;
+    bool            bPasses = RayShared::Refract<FLT>( RayBridge::Vec( oView ), RayBridge::Vec( oNormal ), nIndex, oShared );
 
-    if ( nCosTheta1 >= 0.0 )
-        nIOR = 1.0 / nIndex;
-    else
-    {
-        nIOR = nIndex;
-        oNormal = oNormal * -1.0;
-        nCosTheta1 = -nCosTheta1;
-    }
-
-    nCosTheta2 = 1.0 - ( nIOR * nIOR * ( 1.0 - ( nCosTheta1 * nCosTheta1 ) ) );
-
-    if ( nCosTheta2 < 0.0 )
-    {
-            // Total internal reflection: past the critical angle, inside the
-            // denser glass, nothing gets out and the ray reflects.
-        oStep = oNormal * ( 2.0 * nCosTheta1 );
-        oTransmit = oView + oStep;
-        return FALSE;
-    }
-
-    CVector oViewStep = oView * nIOR;
-
-    nCosTheta2 = SQRT( nCosTheta2 );
-    oStep = oNormal * ( ( nIOR * nCosTheta1 ) - nCosTheta2 );
-    oTransmit = oViewStep + oStep;
-    return TRUE;
+    oTransmit = RayBridge::Vector( oShared );
+    return bPasses ? TRUE : FALSE;
 }
 
 CColor CTransparentMaterial::Attenuation( FLT nDistance ) const
 {
     CColor  oLeft( m_oAttenuationColor );
-    FLT     nPower = nDistance / m_nAttenuationDistance;
 
-    return CColor( (FLT)pow( (double)oLeft.GetR(), (double)nPower ),
-                   (FLT)pow( (double)oLeft.GetG(), (double)nPower ),
-                   (FLT)pow( (double)oLeft.GetB(), (double)nPower ) );
+    return RayBridge::Color( RayShared::Attenuation<FLT>( RayBridge::Col( oLeft ), nDistance, m_nAttenuationDistance ) );
 }
 
 CColor CTransparentMaterial::VolumeTransmittance( const CVector &oFrom, const CVector &oDirection, FLT nLength,

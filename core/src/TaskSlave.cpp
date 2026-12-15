@@ -3,11 +3,14 @@
 #include "Scene.h"
 #include "TaskSlave.h"
 
+#include <stdio.h>
+
 
 BOOL CTaskSlave::RunEngine( void )
 {
     std::shared_ptr<CScene> pScene;
-    CTileTracer             oTracer;
+    std::unique_ptr<IRenderBackend> pBackend( MakeBackend() );
+    BOOL                    bPrepared = FALSE;
     std::vector<double>     anColors;
     STile                   oTile;
     uint32_t                nTrace;
@@ -17,7 +20,8 @@ BOOL CTaskSlave::RunEngine( void )
         switch ( FromMaster( pScene, oTile, nTrace ) )
         {
             case FROM_MASTER_SCENE:
-                oTracer.Forget();
+                pBackend->Forget();
+                bPrepared = FALSE;
                 if ( ! RequestWork() )
                     return FALSE;
                 break;
@@ -27,8 +31,20 @@ BOOL CTaskSlave::RunEngine( void )
                 if ( ! pScene )
                     return FALSE;       // a tile before any scene
 
+                if ( ! bPrepared )
+                {
+                    std::string strError;
+
+                    if ( ! pBackend->Prepare( *pScene, strError ) )
+                    {
+                        fprintf( stderr, "The %s backend couldn't take the scene: %s\n", pBackend->Name(), strError.c_str() );
+                        return FALSE;
+                    }
+                    bPrepared = TRUE;
+                }
+
                 CRayCounts oCounts;
-                long long  nRays = oTracer.Trace( *pScene, oTile, anColors, &oCounts );
+                long long  nRays = pBackend->TraceTile( *pScene, oTile, anColors, &oCounts );
 
                 m_nTilesTraced++;
                 m_nRaysTraced += nRays;
@@ -41,7 +57,8 @@ BOOL CTaskSlave::RunEngine( void )
                 if ( ! pScene || ! m_pGate || ! m_pGate->Pass( *pScene, m_nFrame ) )
                     return FALSE;
                 m_pGate.reset();
-                oTracer.Forget();
+                pBackend->Forget();
+                bPrepared = FALSE;
                 if ( ! RequestWork() )
                     return FALSE;
                 break;

@@ -25,6 +25,7 @@ class CPointLight : public CLight
         virtual        ~CPointLight( void );
 
         virtual CColor  GetShade( CVector oVector );
+        virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight );
 
 
 };

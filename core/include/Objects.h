@@ -36,6 +36,8 @@ namespace IASLib
 }
 
 struct STexturePoint;
+struct SSceneSnapshot;
+namespace RaySnapshot { struct SShape; struct SMaterial; struct SLight; }
 struct SPlacement;
 
     // An affine map, a 3x3 matrix and an offset (row by row, each row's
@@ -184,6 +186,14 @@ class CObjects
             // Whether the object encloses a volume, every ray crossing in and
             // out of it, so a csg can use it.
         virtual BOOL        IsClosed( void ) { return FALSE; }
+            // The object flattened for a render backend (SceneSnapshot.h),
+            // into oShape, its materials added to oSnapshot. FALSE (the
+            // default) for an object a snapshot can't carry yet.
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+                            { (void)oSnapshot; (void)oShape; return FALSE; }
+            // Its materials into oSnapshot, for Snapshot. FALSE if one
+            // can't be carried (a texture, a mapped setting, ...).
+        BOOL                SnapshotMaterials( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
             // Builds whatever the object would otherwise build the first
             // time a trace needs it, so that several threads can trace it
             // at once without writing to it (CScene::PrepareToTrace calls

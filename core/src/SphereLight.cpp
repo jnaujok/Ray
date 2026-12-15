@@ -8,6 +8,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedLights.h"
 
 #include "SphereLight.h"
 #include "Sampling.h"
@@ -36,24 +38,9 @@ CColor CSphereLight::GetShade( CVector oVector )
 BOOL CSphereLight::SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint )
 {
         // A point on the disc the ball shows oFrom: through its center, at
-        // right angles to the line of sight.
-    CVector oAxis( m_oPosition - oFrom );
-    CVector oFirst;
-    CVector oSecond;
-    FLT     nX;
-    FLT     nY;
-
-    oAxis.Normalize();
-    if ( oAxis.Magnitude() == 0.0 )
-        oAxis.Set( 0.0, 1.0, 0.0 );
-    RaySampling::Basis( oAxis, oFirst, oSecond );
-    RaySampling::ConcentricDisc( nU, nV, nX, nY );
-
-    CVector oAcross1( oFirst * ( nX * m_nRadius ) );
-    CVector oAcross2( oSecond * ( nY * m_nRadius ) );
-    CVector oPartway( m_oPosition + oAcross1 );
-
-    oPoint = oPartway + oAcross2;
+        // right angles to the line of sight (the shared code's,
+        // SharedLights.h, as the GPU aims).
+    oPoint = RayBridge::Vector( RayShared::SphereLightPoint<FLT>( RayBridge::Vec( oFrom ), RayBridge::Vec( m_oPosition ), m_nRadius, nU, nV ) );
     return TRUE;
 }
 

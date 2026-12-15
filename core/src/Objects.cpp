@@ -8,6 +8,9 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
+#include "SharedShapes.h"
 
 #include "Scene.h"
 #include "SubsurfaceMaterial.h"
@@ -864,27 +867,12 @@ int CObjects::GlowSamplesOf( CMaterialList &oMaterials )
 BOOL CObjects::AimAtBall( const CVector &oFrom, const CVector &oCenter, FLT nRadius, FLT nU, FLT nV,
                           CVector &oDirection, FLT &nWeight, FLT &nReach )
 {
-    CVector oCenterAt( oCenter );
-    CVector oFromAt( oFrom );
-    CVector oTo( oCenterAt - oFromAt );
-    FLT     nDistance = oTo.Magnitude();
+        // Over the cone the ball fills, or every direction from inside it:
+        // the shared code's (SharedShapes.h), as the GPU aims.
+    RayBridge::SVec oShared;
 
-    nReach = ( ( nDistance + nRadius ) * 1.0001 ) + 1e-9;
-    if ( nDistance <= nRadius * 1.000001 )
-    {
-            // Inside it: every direction.
-        oDirection = RaySampling::Cone( CVector( 0.0, 1.0, 0.0 ), 2.0, nU, nV );
-        nWeight = 4.0 * PI;
-        return TRUE;
-    }
-
-    FLT     nSin = nRadius / nDistance;
-    FLT     nCos = SQRT( 1.0 - ( nSin * nSin ) );
-    FLT     nSpan = ( nSin * nSin ) / ( 1.0 + nCos );     // 1 - cos, without the loss of a small difference
-    CVector oAxis( oTo * ( 1.0 / nDistance ) );
-
-    oDirection = RaySampling::Cone( oAxis, nSpan, nU, nV );
-    nWeight = 2.0 * PI * nSpan;
+    RayShared::AimAtBall<FLT>( RayBridge::Vec( oFrom ), RayBridge::Vec( oCenter ), nRadius, nU, nV, oShared, nWeight, nReach );
+    oDirection = RayBridge::Vector( oShared );
     return TRUE;
 }
 
@@ -1143,19 +1131,9 @@ BOOL CObjects::GatherAlong( CScene &oScene, CRay &oRay, CVector &oFrom, CVector 
     // disc lifted onto the half sphere).
 static CVector CosineDirection( CVector &oUp, CVector &oFirst, CVector &oSecond, FLT nU, FLT nV )
 {
-    FLT     nX;
-    FLT     nY;
-
-    RaySampling::ConcentricDisc( nU, nV, nX, nY );
-
-    FLT     nRest = 1.0 - ( nX * nX ) - ( nY * nY );
-    FLT     nAlongUp = ( nRest > 0.0 ) ? SQRT( nRest ) : 0.0;
-    CVector oAcross1( oFirst * nX );
-    CVector oAcross2( oSecond * nY );
-    CVector oAlong( oUp * nAlongUp );
-    CVector oPartway( oAcross1 + oAcross2 );
-
-    return oPartway + oAlong;
+        // The shared code's (SharedSampling.h), as the GPU's paths go.
+    return RayBridge::Vector( RayShared::CosineDirection<FLT>( RayBridge::Vec( oUp ), RayBridge::Vec( oFirst ), RayBridge::Vec( oSecond ),
+                                                               nU, nV ) );
 }
 
 void CObjects::PathBounce( CScene &oScene, CRay &oRay, CVector &oIntersect, CVector &oNormal, CColor &oReturn )
@@ -1199,7 +1177,7 @@ void CObjects::PathBounce( CScene &oScene, CRay &oRay, CVector &oIntersect, CVec
         FLT nU;
         FLT nV;
 
-        nGoOn = ( nGoOn > 1.0 ) ? 1.0 : ( nGoOn < 0.05 ) ? 0.05 : nGoOn;
+        nGoOn = RayShared::RouletteChance<FLT>( nGoOn );
         oRay.SamplePoint( (uint64_t)RaySampling::PURPOSE_ROULETTE, nU, nV );
         (void)nV;
         if ( nU >= nGoOn )

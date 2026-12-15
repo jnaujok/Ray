@@ -424,6 +424,7 @@ class CMesh : public CObjects
         virtual CObjects       *HitPart( CRay &oRay, BOOL &bFlip, int &nFace );
         virtual std::unique_ptr<CObjects> MakePart( int nFace );
         virtual BOOL            IsClosed( void ) { return TRUE; }
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
             /// Adds up the faces' areas if the mesh glows.
         virtual void            PrepareToTrace( void );
             /// Intersect without the tree: every face, in order. The tree

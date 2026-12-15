@@ -13,6 +13,7 @@
 #include "ImageExport.h"
 #include "Color.h"
 #include "ThreadTaskMaster.h"
+#include "RenderBackend.h"
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 #include "PixelSampler.h"
@@ -72,6 +73,7 @@ namespace
         std::string strSaveObjectFile;
         bool        bSaveObjectJson = false;
         int         nTasks = 0;
+        int         nDevice = -1;           // --device (RayDevice::EDevice); -1: what the scene says
         int         nEngineThreads = 1;     // --engine-threads: each spawned engine's tasks
         int         nNice = RayPriority::DEFAULT_NICE;  // --nice
         int         nPort = RAY_WIRE_DEFAULT_PORT;
@@ -142,6 +144,9 @@ namespace
         printf( "                              auto (default: the widest this CPU runs, up to avx2;\n" );
         printf( "                              RAY_SIMD too).\n" );
         printf( "                              Every level makes the same image, byte for byte\n" );
+        printf( "  --device <device>           Where to trace: cpu, cuda (the GPU, in a build with\n" );
+        printf( "                              -DRAY_CUDA=ON) or auto (the GPU when it can render the\n" );
+        printf( "                              scene, else the CPU); default: the scene's \"device\", cpu\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -638,6 +643,15 @@ namespace
                 oOptions.nHeight = nHeight;
                 nCount++;
             }
+            else if ( strArg == "--device" )
+            {
+                if ( strNext == NULL || ! RayDevice::Parse( strNext, oOptions.nDevice ) )
+                {
+                    fprintf( stderr, "--device needs cpu, cuda or auto\n" );
+                    return false;
+                }
+                nCount++;
+            }
             else if ( strArg == "--simd" )
             {
                 RaySimd::ELevel eLevel;
@@ -1005,6 +1019,30 @@ int main( int argc, char **argv )
     }
 
     CSettings      &oSettings = oScene.GetSettings();
+
+        // The device: the CPU, or the GPU when asked for (or "auto" and it
+        // can render this scene).
+    int             nAskedDevice = ( oOptions.nDevice >= 0 ) ? oOptions.nDevice : oSettings.GetDevice();
+    int             nDevice = RayDevice::DEVICE_CPU;
+
+    if ( nAskedDevice != RayDevice::DEVICE_CPU )
+    {
+        std::string strWhy;
+
+        if ( oOptions.bListen )
+            strWhy = "networked engines trace on their CPUs";
+        else
+            nDevice = RayDevice::Choose( nAskedDevice, oScene, strWhy );
+        if ( oOptions.bListen && nAskedDevice == RayDevice::DEVICE_CUDA )
+            nDevice = -1;
+        if ( nDevice < 0 )
+        {
+            fprintf( stderr, "Can't trace on the GPU: %s\n", strWhy.c_str() );
+            return 1;
+        }
+        if ( ! oOptions.bQuiet )
+            printf( "Device: %s (%s)\n", ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : "CPU", strWhy.c_str() );
+    }
     std::string     strImage = oOptions.strOutput.empty() ? std::string( oSettings.GetImageFileName() ) : oOptions.strOutput;
 
     if ( strImage.empty() )
@@ -1049,8 +1087,19 @@ int main( int argc, char **argv )
     }
     else
     {
-        pMaster.reset( new CThreadTaskMaster );
-        pMaster->SpawnTasks( oOptions.nTasks );
+        CThreadTaskMaster *pThreads = new CThreadTaskMaster;
+
+        pMaster.reset( pThreads );
+        if ( nDevice == RayDevice::DEVICE_CUDA )
+        {
+                // The GPU is one task, given large tiles.
+            pThreads->SetGpuTasks( 1 );
+            pThreads->SpawnTasks( 1 );
+            if ( oOptions.nTile <= 0 )
+                pMaster->SetTileSize( 512 );
+        }
+        else
+            pThreads->SpawnTasks( oOptions.nTasks );
     }
 
     if ( oOptions.nTile > 0 )

@@ -7,6 +7,11 @@ add_executable(compare_images compare_images.cpp)
 add_executable(format_test format_test.cpp)
 target_link_libraries(format_test PRIVATE ray_core)
 
+# The shared host/device code, the scene snapshot and the device choice
+# (2026-alpha-0.38.1), built with the host compiler: no GPU needed.
+add_executable(shared_test shared_test.cpp)
+target_link_libraries(shared_test PRIVATE ray_core)
+
 # RayCore, the core as a shared library, through its C interface only.
 if(RAY_BUILD_LIBRARY)
     add_executable(raycore_test raycore_test.cpp)
@@ -58,6 +63,7 @@ set(RAY_COLOR_MODELS gamma srgb reinhard hdr)
 set(RAY_COLOR_SCENE scan_test)
 
 add_test(NAME ray_stream_format COMMAND format_test)
+add_test(NAME shared_code COMMAND shared_test ${PROJECT_SOURCE_DIR}/scenes)
 
 # Windows headers make min and max macros; this catches calls that would break
 # the Windows build, on every platform.

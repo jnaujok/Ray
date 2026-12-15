@@ -8,6 +8,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedLights.h"
 
 #include "RectangleLight.h"
 #include "SceneJson.h"
@@ -74,18 +76,14 @@ void CRectangleLight::FilterAt( const CVector &oPoint, const CVector &oToLight, 
 
 BOOL CRectangleLight::SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint )
 {
-    CVector oFacing( m_oEdge1.Cross( m_oEdge2 ) );
-    CVector oAway( oFrom - m_oPosition );
+        // Only the side the panel faces is lit (the shared code's,
+        // SharedLights.h, as the GPU aims).
+    RayBridge::SVec oShared;
 
-        // Only the side the panel faces is lit.
-    if ( ! ( oFacing.Dot( oAway ) > 0.0 ) )
+    if ( ! RayShared::RectangleLightPoint<FLT>( RayBridge::Vec( oFrom ), RayBridge::Vec( m_oPosition ), RayBridge::Vec( m_oEdge1 ),
+                                                RayBridge::Vec( m_oEdge2 ), nU, nV, oShared ) )
         return FALSE;
-
-    CVector oAlong1( m_oEdge1 * ( nU - 0.5 ) );
-    CVector oAlong2( m_oEdge2 * ( nV - 0.5 ) );
-    CVector oPartway( m_oPosition + oAlong1 );
-
-    oPoint = oPartway + oAlong2;
+    oPoint = RayBridge::Vector( oShared );
     return TRUE;
 }
 
