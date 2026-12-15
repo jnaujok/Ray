@@ -8,6 +8,8 @@
     #include "Globals.h"
 
 #include "PbrMaterial.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 #include "Polarizer.h"
 #include "Scene.h"
 #include "SceneJson.h"
@@ -56,27 +58,12 @@ m_oColor( 0.8, 0.8, 0.8 )
 
 FLT CPbrMaterial::Schlick( FLT nF0, FLT nCos )
 {
-    double dCos = ( nCos < 0.0 ) ? 0.0 : ( nCos > 1.0 ) ? 1.0 : (double)nCos;
-    double dOne = 1.0 - dCos;
-    double dFifth = dOne * dOne * dOne * dOne * dOne;
-
-    return (FLT)( (double)nF0 + ( ( 1.0 - (double)nF0 ) * dFifth ) );
+    return RayShared::PbrSchlick<FLT>( nF0, nCos );
 }
 
 FLT CPbrMaterial::Highlight( FLT nNDotL, FLT nNDotV, FLT nNDotH, FLT nAlpha )
 {
-    if ( nNDotL <= 0.0 || nNDotV <= 0.0 || nNDotH <= 0.0 )
-        return 0.0;
-
-    double dAlpha = (double)( ( nAlpha > HIGHLIGHT_ALPHA ) ? nAlpha : HIGHLIGHT_ALPHA );
-    double dA2 = dAlpha * dAlpha;
-    double dCosH2 = (double)nNDotH * (double)nNDotH;
-    double dDen = ( dCosH2 * ( dA2 - 1.0 ) ) + 1.0;
-    double dD = dA2 / ( 3.14159265358979323846 * dDen * dDen );
-    double dL = (double)nNDotL, dV = (double)nNDotV;
-    double dVis = 0.5 / ( ( dL * sqrt( ( dV * dV * ( 1.0 - dA2 ) ) + dA2 ) ) + ( dV * sqrt( ( dL * dL * ( 1.0 - dA2 ) ) + dA2 ) ) );
-
-    return (FLT)( 3.14159265358979323846 * dD * dVis * dL );
+    return RayShared::PbrHighlight<FLT>( nNDotL, nNDotV, nNDotH, nAlpha );
 }
 
 CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
@@ -93,48 +80,34 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIn
     FLT         nMetallic = m_nMetallic.At( oAt );
     FLT         nRoughness = m_nRoughness.At( oAt );
     FLT         nIOR = m_nIOR.At( oAt );
-    FLT         nRatio = ( nIOR - 1.0 ) / ( nIOR + 1.0 );
-    FLT         nF0 = nRatio * nRatio;
 
     oFacing.Normalize();
     if ( oFacing.Dot( oView ) > 0.0 )
         oFacing = oFacing * -1.0;
 
-        // The mirror direction, or about a microfacet normal when rough.
-    CVector oMicro( oFacing );
-    FLT     nAlpha = nRoughness * nRoughness;
+        // The mirror direction, or about a microfacet normal when rough; its
+        // reflectance (the shared code's, SharedMaterials.h, as the GPU's).
+    RayBridge::SVec oMicro( RayBridge::Vec( oFacing ) );
+    FLT             nAlpha = nRoughness * nRoughness;
 
     if ( nAlpha > 0.0 )
     {
         FLT nU, nV;
 
         oViewIncident.SamplePoint( RaySampling::PURPOSE_REFLECT, nU, nV );
-
-        CVector oSample = RaySampling::Microfacet( oFacing, nAlpha, nU, nV );
-        CVector oStep = oSample * ( 2.0 * oSample.Dot( oView ) );
-        CVector oRough = oView - oStep;
-
-        if ( oRough.Dot( oFacing ) > 0.0 )
-            oMicro = oSample;
+        oMicro = RayShared::MetalMicro<FLT>( RayBridge::Vec( oView ), oMicro, nAlpha, nU, nV );
     }
 
-    FLT nCos = -oMicro.Dot( oView );
-    FLT nDielectric = Schlick( nF0, nCos );
-    FLT anF[ 3 ] = { oColor.GetR(), oColor.GetG(), oColor.GetB() };
-    FLT nMost = 0.0;
+    FLT anF[ 3 ];
+    FLT nDielectric;
+    FLT nCos;
+    FLT nMost = RayShared::PbrMirror<FLT>( RayBridge::Vec( oView ), oMicro, RayBridge::Col( oColor ), nMetallic, nIOR, anF, nDielectric, nCos );
 
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-    {
-        FLT nMetal = Schlick( anF[ nChannel ], nCos );
-
-        anF[ nChannel ] = ( nDielectric * ( 1.0 - nMetallic ) ) + ( nMetal * nMetallic );
-        if ( anF[ nChannel ] > nMost )
-            nMost = anF[ nChannel ];
-    }
     if ( nMost <= 0.0 )
         return oBlack;
 
-    CVector oTwice = oMicro * ( 2.0 * oMicro.Dot( oView ) );
+    CVector oMicroNormal( RayBridge::Vector( oMicro ) );
+    CVector oTwice = oMicroNormal * ( 2.0 * oMicroNormal.Dot( oView ) );
     CVector oReflection = oView - oTwice;
     CRay    oReflect;
     CColor  oReflected;
@@ -151,7 +124,7 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIn
 
     if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH && nMetallic < 1.0 )
     {
-        FLT nShare = RayPolarizer::Reflection( *pPolarizer, oView, oMicro, nCos, nIOR );
+        FLT nShare = RayPolarizer::Reflection( *pPolarizer, oView, oMicroNormal, nCos, nIOR );
 
         for ( int nChannel = 0; nChannel < 3; nChannel++ )
             anF[ nChannel ] += nDielectric * ( 1.0 - nMetallic ) * ( nShare - 1.0 );
@@ -164,22 +137,16 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLig
     CColor  oBlack( 0, 0, 0 );
     CColor  oLt( oLight );
 
+    (void)oScene;
     if ( oLt == oBlack )
         return oBlack;
 
-    CVector     oView( UnitBetween( oIntersect, CVector( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ) ) );
-    CVector     oToLt( oToLight );
-    CVector     oFacing( oNormal );
+        // The shared code's (SharedMaterials.h), as the GPU's.
+    RayBridge::SVec oView, oToLt, oFacing;
+    FLT             nNDotL, nNDotV;
 
-    oToLt.Normalize();
-    oFacing.Normalize();
-    if ( oFacing.Dot( oView ) < 0.0 )
-        oFacing = oFacing * -1.0;
-
-    FLT nNDotL = oFacing.Dot( oToLt );
-    FLT nNDotV = oFacing.Dot( oView );
-
-    if ( nNDotL <= 0.0 || nNDotV <= 0.0 )
+    if ( ! RayShared::PbrFacing<FLT>( RayBridge::Vec( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ), RayBridge::Vec( oToLight ),
+                                      RayBridge::Vec( oIntersect ), RayBridge::Vec( oNormal ), oView, oToLt, oFacing, nNDotL, nNDotV ) )
         return oBlack;
 
     CMapPoint   oAt( oIntersect, pIntersect );
@@ -187,37 +154,21 @@ CColor CPbrMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLig
     FLT         nMetallic = m_nMetallic.At( oAt );
     FLT         nRoughness = m_nRoughness.At( oAt );
     FLT         nIOR = m_nIOR.At( oAt );
-    FLT         nRatio = ( nIOR - 1.0 ) / ( nIOR + 1.0 );
-    FLT         nF0 = nRatio * nRatio;
-    CVector     oHalf = oToLt + oView;
-
-    oHalf.Normalize();
-
-    FLT nVDotH = oView.Dot( oHalf );
-    FLT nDielectric = Schlick( nF0, nVDotH );
-        // The diffuse part: what the clear reflection lets through, of the
-        // dielectric's share.
-    FLT nDiffuse = ( 1.0 - nMetallic ) * ( 1.0 - nDielectric ) * nNDotL;
-    FLT nSpecular = oViewIncident.IsGather() ? 0.0 : Highlight( nNDotL, nNDotV, oFacing.Dot( oHalf ), nRoughness * nRoughness );
-    FLT anBase[ 3 ] = { oColor.GetR(), oColor.GetG(), oColor.GetB() };
-    FLT anLight[ 3 ] = { oLt.GetR(), oLt.GetG(), oLt.GetB() };
-    FLT anOut[ 3 ];
-    FLT nPolarized = 1.0;
     const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+    BOOL        bPolarize = ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH ) ? TRUE : FALSE;
 
-    if ( pPolarizer && nSpecular > 0.0 && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
-    {
-        CVector oSeen( oView * -1.0 );
+    return RayBridge::Color( RayShared::PbrLit<FLT>( oView, oToLt, oFacing, nNDotL, nNDotV, RayBridge::Col( oLt ), RayBridge::Col( oColor ), nMetallic,
+                                                     nRoughness, nIOR, oViewIncident.IsGather() ? true : false,
+                                                     [ & ]( const RayBridge::SVec &oSeenFrom, const RayBridge::SVec &oHalf, FLT nVDotH )
+                                                     {
+                                                         if ( ! bPolarize )
+                                                             return (FLT)1.0;
 
-        nPolarized = RayPolarizer::Reflection( *pPolarizer, oSeen, oHalf, nVDotH, nIOR );
-    }
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-    {
-        FLT nF = ( nDielectric * ( 1.0 - nMetallic ) * nPolarized ) + ( Schlick( anBase[ nChannel ], nVDotH ) * nMetallic );
+                                                         CVector oSeen( RayBridge::Vector( oSeenFrom ) * -1.0 );
+                                                         CVector oHalfway( RayBridge::Vector( oHalf ) );
 
-        anOut[ nChannel ] = anLight[ nChannel ] * ( ( anBase[ nChannel ] * nDiffuse ) + ( nF * nSpecular ) );
-    }
-    return CColor( anOut[ 0 ], anOut[ 1 ], anOut[ 2 ] );
+                                                         return RayPolarizer::Reflection( *pPolarizer, oSeen, oHalfway, nVDotH, nIOR );
+                                                     } ) );
 }
 
 BOOL CPbrMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal )

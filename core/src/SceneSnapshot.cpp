@@ -43,6 +43,8 @@
 #include "CheckerTexture.h"
 #include "ImageTexture.h"
 #include "FaceColorTexture.h"
+#include "CombineTexture.h"
+#include "PbrMaterial.h"
 #include "ModelFile.h"
 #include "Sampling.h"
 
@@ -293,21 +295,34 @@ void CEnvironment::Snapshot( SSceneSnapshot &oSnapshot ) const
         oTo.nSamples = 0;
 }
 
+BOOL CScalarMap::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SScalar &oScalar ) const
+{
+    oScalar.nValue = (double)m_nValue;
+    oScalar.nTexture = -1;
+    if ( ! m_pTexture )
+        return TRUE;
+    oScalar.nChannel = m_nChannel;
+    oScalar.nScale = (double)m_nScale;
+    oScalar.nOffset = (double)m_nOffset;
+    oScalar.nMin = (double)m_nMin;
+    oScalar.nMax = (double)m_nMax;
+    oScalar.nTexture = oSnapshot.AddTexture( m_pTexture.get() );
+    return ( oScalar.nTexture >= 0 ) ? TRUE : FALSE;
+}
+
 int CBumpMap::Snapshot( SSceneSnapshot &oSnapshot ) const
 {
     RaySnapshot::SBump oBump;
 
-    if ( ! m_pTexture || m_nDepth.IsMapped() || m_nStrength.IsMapped() )
-    {
-        oSnapshot.Unsupported( "bump maps driven by textures" );
+    if ( ! m_pTexture )
         return -1;
-    }
     oBump.nTexture = oSnapshot.AddTexture( m_pTexture.get() );
     if ( oBump.nTexture < 0 )
         return -1;
     oBump.nMode = ( m_eMode == MODE_NORMAL ) ? 1 : 0;
-    oBump.nDepth = (double)m_nDepth.Get();
-    oBump.nStrength = (double)m_nStrength.Get();
+        // Only the one its mode reads (Perturb reads the other as 0).
+    if ( m_eMode == MODE_HEIGHT ? ! m_nDepth.Snapshot( oSnapshot, oBump.oDepth ) : ! m_nStrength.Snapshot( oSnapshot, oBump.oStrength ) )
+        return -1;
     oBump.nStep = (double)m_nStep;
     oSnapshot.aoBumps.push_back( oBump );
     return (int)oSnapshot.aoBumps.size() - 1;
@@ -443,6 +458,34 @@ BOOL CLocalShape::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oSha
 
     // A mesh: its faces placed in the scene, plain ones only for now (no
     // parts, face colors, images, cut-outs or curvature).
+namespace
+{
+        // A model's picture, once, with its alpha.
+    int ModelImage( SSceneSnapshot &oSnapshot, const CImageTexture::SImage &oImage )
+    {
+        for ( size_t nAt = 0; nAt < oSnapshot.apModelImageKeys.size(); nAt++ )
+        {
+            if ( oSnapshot.apModelImageKeys[ nAt ] == &oImage )
+                return (int)nAt;
+        }
+
+        RaySnapshot::SModelImage oModel;
+
+        oModel.nWidth = oImage.nWidth;
+        oModel.nHeight = oImage.nHeight;
+        oModel.nImage = (long long)oSnapshot.abImages.size();
+        oSnapshot.abImages.insert( oSnapshot.abImages.end(), oImage.anPixels.begin(), oImage.anPixels.end() );
+        if ( ! oImage.anAlpha.empty() )
+        {
+            oModel.nAlpha = (long long)oSnapshot.abImages.size();
+            oSnapshot.abImages.insert( oSnapshot.abImages.end(), oImage.anAlpha.begin(), oImage.anAlpha.end() );
+        }
+        oSnapshot.aoModelImages.push_back( oModel );
+        oSnapshot.apModelImageKeys.push_back( &oImage );
+        return (int)oSnapshot.aoModelImages.size() - 1;
+    }
+}
+
 BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 {
     if ( ! m_pGeometry )
@@ -452,20 +495,6 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 
     BOOL bCarried = TRUE;
 
-    if ( ! oGeometry.anFaceImage.empty() )
-    {
-        oSnapshot.Unsupported( "meshes with their model's images" );
-        bCarried = FALSE;
-    }
-    for ( size_t nFace = 0; nFace < oGeometry.anFaceCut.size(); nFace++ )
-    {
-        if ( oGeometry.anFaceCut[ nFace ] == CUT_MODEL )
-        {
-            oSnapshot.Unsupported( "cut-outs from a model's materials" );
-            bCarried = FALSE;
-            break;
-        }
-    }
     if ( m_bCavityTexture )
     {
         oSnapshot.Unsupported( "cavity textures" );
@@ -536,6 +565,58 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         oSnapshot.aoCutouts.push_back( oCut );
     }
 
+        // A model's images on its faces (a "faceColors" texture reads them
+        // through the faces' image coordinates, CMeshFace::SurfaceImage),
+        // and its parts' alpha (CMesh::CutAway).
+    BOOL bModelCut = FALSE;
+
+    for ( size_t nFace = 0; nFace < oGeometry.anFaceCut.size(); nFace++ )
+        bModelCut = bModelCut || ( oGeometry.anFaceCut[ nFace ] == CUT_MODEL );
+    if ( ! oGeometry.anFaceImage.empty() || bModelCut )
+    {
+        size_t nFaces = (size_t)oGeometry.FaceCount();
+        BOOL   bImages = ( oGeometry.anFaceImage.size() == nFaces && oGeometry.anFaceImageUVs.size() >= nFaces * 6 ) ? TRUE : FALSE;
+
+        oShape.nFirstFace = (int)( oSnapshot.anFaceAlpha.size() / 2 );
+        for ( size_t nFace = 0; nFace < nFaces; nFace++ )
+        {
+            int nPart = oGeometry.anFacePart.empty() ? -1 : oGeometry.anFacePart[ nFace ];
+            const ModelFile::SMaterial *pPart = ( nPart >= 0 && (size_t)nPart < oGeometry.aoPartMaterials.size() ) ?
+                                                &oGeometry.aoPartMaterials[ (size_t)nPart ] : NULL;
+
+            for ( int nMap = 0; nMap < ModelFile::MAP_COUNT; nMap++ )
+            {
+                int nImage = -1;
+
+                if ( bImages && nMap == ModelFile::MAP_BASE_COLOR )
+                    nImage = oGeometry.anFaceImage[ nFace ];
+                else if ( bImages && pPart )
+                    nImage = pPart->anImage[ nMap ];
+                if ( nImage < 0 || (size_t)nImage >= oGeometry.apImages.size() || ! oGeometry.apImages[ (size_t)nImage ] ||
+                     oGeometry.apImages[ (size_t)nImage ]->nWidth <= 0 || oGeometry.apImages[ (size_t)nImage ]->nHeight <= 0 )
+                    nImage = -1;
+                else
+                    nImage = ModelImage( oSnapshot, *oGeometry.apImages[ (size_t)nImage ] );
+                oSnapshot.anFaceImages.push_back( nImage );
+            }
+            for ( int nAt = 0; nAt < 6; nAt++ )
+                oSnapshot.anFaceImageUVs.push_back( bImages ? (double)oGeometry.anFaceImageUVs[ nFace * 6 + (size_t)nAt ] : 0.0 );
+
+            double anFactor[ 3 ] = { 1.0, 1.0, 1.0 };
+
+            if ( nFace < oGeometry.aoFaceFactor.size() )
+                Put( anFactor, oGeometry.aoFaceFactor[ nFace ] );
+            oSnapshot.anFaceFactors.insert( oSnapshot.anFaceFactors.end(), anFactor, anFactor + 3 );
+
+                // A glTF part's cut-out: its base color's alpha against its
+                // cutoff (CMesh::CutAway).
+            BOOL bCut = ( nFace < oGeometry.anFaceCut.size() && oGeometry.anFaceCut[ nFace ] == CUT_MODEL && pPart ) ? TRUE : FALSE;
+
+            oSnapshot.anFaceAlpha.push_back( pPart ? (double)pPart->nBaseAlpha : 1.0 );
+            oSnapshot.anFaceAlpha.push_back( bCut ? (double)( ( pPart->nAlphaMode == 1 ) ? pPart->nAlphaCutoff : 0.5 ) : -1.0 );
+        }
+    }
+
         // A colored model's faces' colors (a "faceColors" texture reads them).
     if ( ! oGeometry.aoFaceColors.empty() )
     {
@@ -597,6 +678,17 @@ BOOL CDiffuseMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMateri
     return SnapshotColor( oSnapshot, m_oColor, oMaterial );
 }
 
+BOOL CPbrMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || ! m_nMetallic.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_METALLIC ] ) ||
+         ! m_nRoughness.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_ROUGHNESS ] ) ||
+         ! m_nIOR.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_IOR ] ) )
+        return FALSE;
+    oMaterial.nKind = RaySnapshot::MATERIAL_PBR;
+    Put( oMaterial.anColor, m_oColor.Get() );
+    return TRUE;
+}
+
 BOOL CReflectiveMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
     if ( m_nRoughness.IsMapped() || ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
@@ -654,18 +746,56 @@ BOOL CMaterial::SnapshotColor( SSceneSnapshot &oSnapshot, const CColorMap &oColo
     return ( oMaterial.nTexture >= 0 ) ? TRUE : FALSE;
 }
 
-    // A colored model's face colors: the face's, else the default; a map
-    // other than the base color (which a model's images give) is always the
-    // default here, as meshes with images aren't carried.
+    // A model's face colors and images: the face's image (bUV, or a map
+    // other than the base color), else its color, else the default.
 BOOL CFaceColorTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
 {
     double anColor[ 3 ];
 
     oTexture.nKind = RaySnapshot::TEXTURE_FACE_COLORS;
-    oTexture.nMode = ( m_nMap != ModelFile::MAP_BASE_COLOR ) ? 1 : 0;
+    oTexture.nMap = m_nMap;
+    oTexture.bUV = m_bUV ? 1 : 0;
     oTexture.nFirstColor = (int)( oSnapshot.anRampColors.size() / 3 );
     oTexture.nColors = 1;
     Put( anColor, m_oDefault );
+    oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
+    return TRUE;
+}
+
+    // Its textures multiplied (or weighed and added), tinted: each one plain,
+    // as the GPU reads a combine's parts directly.
+BOOL CCombineTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+{
+    std::vector<int> anChildren;
+
+    for ( size_t nIndex = 0; nIndex < m_apTextures.size(); nIndex++ )
+    {
+        int nChild = oSnapshot.AddTexture( m_apTextures[ nIndex ].get() );
+
+        if ( nChild < 0 )
+            return FALSE;
+        if ( oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_COMBINE )
+        {
+            oSnapshot.Unsupported( "combine textures within combine textures" );
+            return FALSE;
+        }
+        anChildren.push_back( nChild );
+    }
+
+    double anColor[ 3 ];
+
+    oTexture.nKind = RaySnapshot::TEXTURE_COMBINE;
+    oTexture.bAdd = m_bAdd ? 1 : 0;
+    oTexture.nFirstChild = (int)oSnapshot.anTextureChildren.size();
+    oTexture.nChildren = (int)anChildren.size();
+    for ( size_t nIndex = 0; nIndex < anChildren.size(); nIndex++ )
+    {
+        oSnapshot.anTextureChildren.push_back( anChildren[ nIndex ] );
+        oSnapshot.anTextureWeights.push_back( ( nIndex < m_anWeights.size() ) ? (double)m_anWeights[ nIndex ] : 1.0 );
+    }
+    oTexture.nFirstColor = (int)( oSnapshot.anRampColors.size() / 3 );
+    oTexture.nColors = 1;
+    Put( anColor, m_oColor );
     oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
     return TRUE;
 }

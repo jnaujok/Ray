@@ -10,6 +10,45 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.4] - 2026-12-15
+
+glTF models on the GPU (roadmap 0.38.4, #60): the metallic-roughness (`pbr`) material, number
+settings a texture drives, a model's images on its faces (base color, metallicRoughness, normal
+and emissive), combine textures and glTF parts' alpha cut-outs. As before, the CPU's math moved
+into the shared code first and the CPU calls it, every image byte for byte the same.
+
+![gpu_gltf_test on the CPU and on the GPU](docs/images/changelog/0.38.4.4-gltf-cpu-gpu.jpg)
+
+The new `scenes/gpu_gltf_test.ray` (Khronos' SciFiHelmet, BoomBox and Lantern sample models in
+their own materials, under a sphere light and a sky) at 960×720 with 64 samples a pixel: the CPU
+on 16 threads (left, 67.9 s) and the GPU, a laptop's RTX 3050 (right, 28.8 s), matching to
+67.7 dB. Look for nothing: the helmet's normal-mapped panels, the lantern's glowing glass and the
+wood's grain are the same.
+
+- **Shared code**: `CPbrMaterial`'s Schlick term, GGX highlight, lit color and clear reflection
+  (`PbrSchlick`, `PbrHighlight`, `PbrFacing`, `PbrLit`, `PbrMirror` in `SharedMaterials.h`), and a
+  model image's read through a face's image coordinates (`FaceWeights`, `ModelImageColor` in
+  `SharedTextures.h`).
+- **Textured settings**: `SSceneSnapshot` carries a `CScalarMap` as a record (its constant, or its
+  texture, channel, scale, offset and range), read at the point on the GPU as `CScalarMap::At`
+  reads it: a `pbr` material's metallic, roughness and index, and a bump map's depth or strength.
+  Textured material influences are still named unsupported.
+- **Model images**: each face of a glTF mesh carries its images (one for each map), image
+  coordinates, base color factor and part alpha; the `faceColors` texture reads them, and a glTF
+  part masked by its alpha is cut in the GPU's any-hit program.
+- **Combine textures** whose parts are not combines themselves.
+- `tests/reference/gpu_tolerances.json` has 43 cases, `gpu_gltf` (66.5 dB at 320×240) among them.
+  The other glTF scenes still wait on layered materials (clear coat, sheen, film), the next step.
+
+### Added
+- The `pbr` material, textured number settings, glTF model images, combine textures and glTF
+  alpha cut-outs with `--device cuda`.
+- `scenes/gpu_gltf_test.ray`.
+
+### Changed
+- `CPbrMaterial` and `CMeshFace::SurfaceImage` call the shared code; the CPU's images are
+  unchanged.
+
 ## [2026-alpha-0.38.4.3] - 2026-12-15
 
 Meshes on the GPU (roadmap 0.38.4, #60): parts in their own materials and bumps, colored models'

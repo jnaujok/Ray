@@ -49,6 +49,7 @@ namespace RayGpu
         int         nTriangleSets;      // mesh: its faces' material sets from here in pTriangleSets, or -1
         int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
         int         nCutout;            // mesh: its cut-out, or -1
+        int         nFirstFace;         // mesh: its faces' model images, coordinates, factors and alpha, or -1
     };
 
         // A mesh's alpha cut-out (RaySnapshot::SCutout).
@@ -74,14 +75,35 @@ namespace RayGpu
         int         nBump;
     };
 
+        // A number a texture may drive (RaySnapshot::SScalar).
+    struct GScalar
+    {
+        float       nValue;
+        int         nTexture;
+        int         nChannel;
+        float       nScale;
+        float       nOffset;
+        float       nMin;
+        float       nMax;
+    };
+
         // A bump map (RaySnapshot::SBump).
     struct GBump
     {
         int         nTexture;
         int         nMode;
-        float       nDepth;
-        float       nStrength;
+        GScalar     oDepth;
+        GScalar     oStrength;
         float       nStep;
+    };
+
+        // A model's picture (RaySnapshot::SModelImage).
+    struct GModelImage
+    {
+        long long   nImage;
+        long long   nAlpha;
+        int         nWidth;
+        int         nHeight;
     };
 
         // A material (RaySnapshot::SMaterial).
@@ -104,6 +126,7 @@ namespace RayGpu
         int         nTexture;
         float       nTextureScale;
         float       nTextureOffset;
+        GScalar     aoScalars[ 3 ];     // pbr: metallic, roughness, ior
     };
 
         // A solid texture (RaySnapshot::STexture).
@@ -127,6 +150,11 @@ namespace RayGpu
         int         bSrgb;
         float       anUVScale[ 2 ];
         float       anUVOffset[ 2 ];
+        int         nMap;
+        int         bUV;
+        int         nFirstChild;
+        int         nChildren;
+        int         bAdd;
     };
 
         // A light (RaySnapshot::SLight).
@@ -178,6 +206,13 @@ namespace RayGpu
         const int          *pTriangleSets;
         const float        *pFaceColors;
         const GCutout      *pCutouts;
+        const GModelImage  *pModelImages;
+        const int          *pFaceImages;            // four a face
+        const float        *pFaceImageUVs;          // six a face
+        const float        *pFaceFactors;           // three a face
+        const float        *pFaceAlpha;             // two a face
+        const int          *pTextureChildren;
+        const float        *pTextureWeights;
         const unsigned char *pPermute;
         const float        *pRampColors;
         const unsigned char *pImages;

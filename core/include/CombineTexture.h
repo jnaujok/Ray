@@ -32,6 +32,7 @@ class CCombineTexture : public CTexture
                                 CCombineTexture( void );
 
         virtual CTexture       *Clone( void ) const { return new CCombineTexture( *this ); }
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const;
         virtual const char     *GetName( void ) const { return "combine"; }
 
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;

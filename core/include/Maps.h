@@ -93,6 +93,9 @@ class CMapBase
         FLT                 GetOffset( void ) const { return m_nOffset; }
 };
 
+struct SSceneSnapshot;
+namespace RaySnapshot { struct SScalar; }
+
 class CScalarMap : public CMapBase
 {
     protected:
@@ -122,6 +125,9 @@ class CScalarMap : public CMapBase
         BOOL                Read( const IASLib::CJsonNode &oNode, const char *strKey, BOOL bRequired );
             /// Writes it as oNode[ strKey ]: the number, or the texture.
         void                Write( IASLib::CObjectNode &oNode, const char *strKey ) const;
+            /// It as a snapshot's record (SceneSnapshot.h), its texture added
+            /// to oSnapshot: FALSE (noted) if the texture can't be carried.
+        BOOL                Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SScalar &oScalar ) const;
 };
 
 class CColorMap : public CMapBase

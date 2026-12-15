@@ -348,6 +348,61 @@ namespace RayShared
         return ( ( nUpper * ( (T)1.0 - nFY ) ) + ( nLower * nFY ) ) / (T)255.0;
     }
 
+        /// Where a point is on a triangle, as weights of its corners (the
+        /// point's projection): FALSE for a face with no area.
+    template <class T> RAY_HD_INLINE bool FaceWeights( const TVec3<T> &oA, const TVec3<T> &oB, const TVec3<T> &oC, const TVec3<T> &oPoint, T &nWA,
+                                                       T &nWB, T &nWC )
+    {
+        TVec3<T> oAB = Sub( oB, oA );
+        TVec3<T> oAC = Sub( oC, oA );
+        TVec3<T> oAP = Sub( oPoint, oA );
+        T        d00 = Dot( oAB, oAB );
+        T        d01 = Dot( oAB, oAC );
+        T        d11 = Dot( oAC, oAC );
+        T        d20 = Dot( oAP, oAB );
+        T        d21 = Dot( oAP, oAC );
+        T        nDenominator = d00 * d11 - d01 * d01;
+
+        if ( nDenominator == (T)0.0 )
+            return false;
+        nWB = ( d11 * d20 - d01 * d21 ) / nDenominator;
+        nWC = ( d00 * d21 - d01 * d20 ) / nDenominator;
+        nWA = (T)1.0 - nWB - nWC;
+        return true;
+    }
+
+        /// A model's picture (a glTF image) at (nU, nV), v = 0 its top row,
+        /// wrapping as glTF's default sampler does, its four nearest pixels
+        /// blended, decoded from sRGB if asked (CMeshFace::SurfaceImage).
+    template <class T> RAY_HD_INLINE TColor<T> ModelImageColor( const unsigned char *anPixels, int nWidth, int nHeight, T nU, T nV, bool bSrgb )
+    {
+        T   nX = ( nU - Floor( nU ) ) * nWidth - (T)0.5;
+        T   nY = ( nV - Floor( nV ) ) * nHeight - (T)0.5;
+        T   nX0 = Floor( nX ), nY0 = Floor( nY );
+        T   nFX = nX - nX0, nFY = nY - nY0;
+        int anX[ 2 ] = { (int)nX0, (int)nX0 + 1 };
+        int anY[ 2 ] = { (int)nY0, (int)nY0 + 1 };
+        T   anSum[ 3 ] = { (T)0.0, (T)0.0, (T)0.0 };
+
+        for ( int nCorner = 0; nCorner < 4; nCorner++ )
+        {
+            int                  nPX = ( ( anX[ nCorner & 1 ] % nWidth ) + nWidth ) % nWidth;
+            int                  nPY = ( ( anY[ nCorner >> 1 ] % nHeight ) + nHeight ) % nHeight;
+            T                    nWeight = ( ( nCorner & 1 ) ? nFX : (T)1.0 - nFX ) * ( ( nCorner >> 1 ) ? nFY : (T)1.0 - nFY );
+            const unsigned char *pPixel = anPixels + ( (size_t)nPY * (size_t)nWidth + (size_t)nPX ) * 3;
+
+            for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            {
+                T nValue = pPixel[ nChannel ] / (T)255.0;
+
+                if ( bSrgb )
+                    nValue = ( nValue <= (T)0.04045 ) ? nValue / (T)12.92 : Pow( ( nValue + (T)0.055 ) / (T)1.055, (T)2.4 );
+                anSum[ nChannel ] += nWeight * nValue;
+            }
+        }
+        return Color<T>( anSum[ 0 ], anSum[ 1 ], anSum[ 2 ] );
+    }
+
         /// An 8-bit picture at (nU, nV), v = 0 its bottom row, its four
         /// nearest pixels blended (CImageTexture::Bilinear, unfiltered).
     template <class T> RAY_HD_INLINE TColor<T> ImageBilinear( const unsigned char *anPixels, int nWidth, int nHeight, bool bRepeat, bool bSrgb,

@@ -1,6 +1,7 @@
     #include "Globals.h"
 #include "SharedBridge.h"
 #include "SharedShapes.h"
+#include "SharedTextures.h"
 
 #include "Mesh.h"
 #include "CavityTexture.h"
@@ -631,23 +632,13 @@ namespace
                                 if ( nImage < 0 || (size_t)nImage >= oGeometry.apImages.size() || ! oGeometry.apImages[ (size_t)nImage ] )
                                     return FALSE;
 
-                                CVector oA = GetCorner( 0 ), oB = GetCorner( 1 ), oC = GetCorner( 2 );
-                                FLT     anAB[ 3 ] = { oB.GetX() - oA.GetX(), oB.GetY() - oA.GetY(), oB.GetZ() - oA.GetZ() };
-                                FLT     anAC[ 3 ] = { oC.GetX() - oA.GetX(), oC.GetY() - oA.GetY(), oC.GetZ() - oA.GetZ() };
-                                FLT     anAP[ 3 ] = { oPoint.GetX() - oA.GetX(), oPoint.GetY() - oA.GetY(), oPoint.GetZ() - oA.GetZ() };
-                                FLT     d00 = anAB[ 0 ] * anAB[ 0 ] + anAB[ 1 ] * anAB[ 1 ] + anAB[ 2 ] * anAB[ 2 ];
-                                FLT     d01 = anAB[ 0 ] * anAC[ 0 ] + anAB[ 1 ] * anAC[ 1 ] + anAB[ 2 ] * anAC[ 2 ];
-                                FLT     d11 = anAC[ 0 ] * anAC[ 0 ] + anAC[ 1 ] * anAC[ 1 ] + anAC[ 2 ] * anAC[ 2 ];
-                                FLT     d20 = anAP[ 0 ] * anAB[ 0 ] + anAP[ 1 ] * anAB[ 1 ] + anAP[ 2 ] * anAB[ 2 ];
-                                FLT     d21 = anAP[ 0 ] * anAC[ 0 ] + anAP[ 1 ] * anAC[ 1 ] + anAP[ 2 ] * anAC[ 2 ];
-                                FLT     nDenominator = d00 * d11 - d01 * d01;
+                                    // The shared code's (SharedTextures.h), as the GPU reads it.
+                                FLT nA, nB, nC;
 
-                                if ( nDenominator == 0.0 )
+                                if ( ! RayShared::FaceWeights<FLT>( RayBridge::Vec( GetCorner( 0 ) ), RayBridge::Vec( GetCorner( 1 ) ),
+                                                                    RayBridge::Vec( GetCorner( 2 ) ), RayBridge::Vec( oPoint ), nA, nB, nC ) )
                                     return FALSE;
 
-                                FLT        nB = ( d11 * d20 - d01 * d21 ) / nDenominator;
-                                FLT        nC = ( d00 * d21 - d01 * d20 ) / nDenominator;
-                                FLT        nA = 1.0 - nB - nC;
                                 const FLT *pUV = &oGeometry.anFaceImageUVs[ (size_t)m_nFace * 6 ];
                                 FLT        nU = nA * pUV[ 0 ] + nB * pUV[ 2 ] + nC * pUV[ 4 ];
                                 FLT        nV = nA * pUV[ 1 ] + nB * pUV[ 3 ] + nC * pUV[ 5 ];
@@ -657,41 +648,18 @@ namespace
                                 if ( oImage.nWidth <= 0 || oImage.nHeight <= 0 )
                                     return FALSE;
 
-                                    // Texel centers at half steps, wrapping as glTF's default sampler does.
-                                FLT    nX = ( nU - floor( nU ) ) * oImage.nWidth - 0.5;
-                                FLT    nY = ( nV - floor( nV ) ) * oImage.nHeight - 0.5;
-                                FLT    nX0 = floor( nX ), nY0 = floor( nY );
-                                FLT    nFX = nX - nX0, nFY = nY - nY0;
-                                int    anX[ 2 ] = { (int)nX0, (int)nX0 + 1 };
-                                int    anY[ 2 ] = { (int)nY0, (int)nY0 + 1 };
-                                double adSum[ 3 ] = { 0.0, 0.0, 0.0 };
-
-                                for ( int nCorner = 0; nCorner < 4; nCorner++ )
-                                {
-                                    int    nPX = ( ( anX[ nCorner & 1 ] % oImage.nWidth ) + oImage.nWidth ) % oImage.nWidth;
-                                    int    nPY = ( ( anY[ nCorner >> 1 ] % oImage.nHeight ) + oImage.nHeight ) % oImage.nHeight;
-                                    double dWeight = ( ( nCorner & 1 ) ? nFX : 1.0 - nFX ) * ( ( nCorner >> 1 ) ? nFY : 1.0 - nFY );
-                                    const unsigned char *pPixel = &oImage.anPixels[ ( (size_t)nPY * (size_t)oImage.nWidth + (size_t)nPX ) * 3 ];
-
-                                    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-                                    {
-                                        double dValue = pPixel[ nChannel ] / 255.0;
-
-                                        if ( bSrgb )
-                                            dValue = ( dValue <= 0.04045 ) ? dValue / 12.92 : pow( ( dValue + 0.055 ) / 1.055, 2.4 );
-                                        adSum[ nChannel ] += dWeight * dValue;
-                                    }
-                                }
+                                RayBridge::SColor oSum = RayShared::ModelImageColor<FLT>( &oImage.anPixels[ 0 ], oImage.nWidth, oImage.nHeight, nU, nV,
+                                                                                         bSrgb ? true : false );
 
                                 if ( nMap != ModelFile::MAP_BASE_COLOR )
                                 {
-                                    oColor = CColor( adSum[ 0 ], adSum[ 1 ], adSum[ 2 ] );
+                                    oColor = CColor( oSum.r, oSum.g, oSum.b );
                                     return TRUE;
                                 }
 
                                 CColor oFactor = oGeometry.aoFaceFactor[ (size_t)m_nFace ];
 
-                                oColor = CColor( oFactor.GetR() * adSum[ 0 ], oFactor.GetG() * adSum[ 1 ], oFactor.GetB() * adSum[ 2 ] );
+                                oColor = CColor( oFactor.GetR() * oSum.r, oFactor.GetG() * oSum.g, oFactor.GetB() * oSum.b );
                                 return TRUE;
                             }
             virtual BOOL    SameSurface( const CObjects *pOther ) const

@@ -46,7 +46,8 @@ namespace RaySnapshot
         MATERIAL_GLOW = 3,
         MATERIAL_AMBIENT = 4,       // the path tracer leaves it out (it stands in for bounced light)
         MATERIAL_SPECULAR = 5,
-        MATERIAL_METAL = 6
+        MATERIAL_METAL = 6,
+        MATERIAL_PBR = 7            // metallic-roughness: aoScalars metallic, roughness, ior
     };
 
     enum ETexture
@@ -57,7 +58,8 @@ namespace RaySnapshot
         TEXTURE_CELLS = 3,
         TEXTURE_CHECKER = 4,        // two colors in the ramp, nScale the square's size, nMode 1 for solid
         TEXTURE_IMAGE = 5,          // abImages from nImage, nWidth by nHeight
-        TEXTURE_FACE_COLORS = 6     // a colored model's face colors (anFaceColors), else the ramp's one color; nMode 1: always that color
+        TEXTURE_FACE_COLORS = 6,    // a model's face colors (anFaceColors) or images (nMap, bUV), else the ramp's one color
+        TEXTURE_COMBINE = 7         // anTextureChildren from nFirstChild, multiplied (or added with anTextureWeights), times the ramp's color
     };
 
     enum ELight
@@ -91,7 +93,27 @@ namespace RaySnapshot
         int         bSrgb = 0;
         double      anUVScale[ 2 ] = { 1, 1 };
         double      anUVOffset[ 2 ] = { 0, 0 };
+        int         nMap = 0;                   // face colors: which of a model's images (ModelFile::EMap)
+        int         bUV = 0;                    // face colors: the base color image through the face's coordinates
+        int         nFirstChild = 0;            // combine: its textures, in anTextureChildren (and weights)
+        int         nChildren = 0;
+        int         bAdd = 0;
     };
+
+        // A number setting a texture may drive (CScalarMap): its constant,
+        // or its texture's channel scaled, moved and kept within a range.
+    struct SScalar
+    {
+        double      nValue = 0.0;
+        int         nTexture = -1;              // in aoTextures, or -1: the constant
+        int         nChannel = 0;               // CMapBase::EChannel
+        double      nScale = 1.0;
+        double      nOffset = 0.0;
+        double      nMin = -1e300;
+        double      nMax = 1e300;
+    };
+
+    enum { SCALAR_METALLIC = 0, SCALAR_ROUGHNESS = 1, SCALAR_IOR = 2, SCALARS = 3 };
 
         // One material of a shape, with its share (influence).
     struct SMaterial
@@ -113,6 +135,7 @@ namespace RaySnapshot
         int         nTexture = -1;                      // its color's texture, in aoTextures, or -1
         double      nTextureScale = 1.0;                // and what the texture's color is scaled by
         double      nTextureOffset = 0.0;               // and moved by (a color map's)
+        SScalar     aoScalars[ SCALARS ];               // pbr: metallic, roughness, ior
     };
 
         // An object, flattened.
@@ -141,6 +164,8 @@ namespace RaySnapshot
         int         nTriangleSets = -1;         // mesh: its faces' material sets begin here in anTriangleSets (-1: all its own)
         int         nFirstColor = -1;           // mesh: its faces' colors begin here in anFaceColors (four numbers a face), or -1
         int         nCutout = -1;               // mesh: its cut-out, in aoCutouts, or -1
+        int         nFirstFace = -1;            // mesh: its faces' model images, image coordinates, factors and alpha begin here
+                                                // (anFaceImages, anFaceImageUVs, anFaceFactors, anFaceAlpha), or -1
         int         nLocalKind = 0;             // a local shape's RayShared::ELocalShape
         double      anLocal[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         int         nGlowing = -1;              // its place among the glowing objects that light the scene, or -1
@@ -207,9 +232,19 @@ namespace RaySnapshot
     {
         int         nTexture = -1;
         int         nMode = 0;
-        double      nDepth = 0.05;
-        double      nStrength = 1.0;
+        SScalar     oDepth;
+        SScalar     oStrength;
         double      nStep = 0.001;
+    };
+
+        // A picture of a model's (a glTF file's images): its pixels and
+        // alpha in abImages.
+    struct SModelImage
+    {
+        long long   nImage = 0;
+        long long   nAlpha = -1;
+        int         nWidth = 0;
+        int         nHeight = 0;
     };
 
         // A set of materials a mesh's faces wear instead of the mesh's own
@@ -288,6 +323,14 @@ struct SSceneSnapshot
     std::vector<RaySnapshot::SBump>         aoBumps;
     std::vector<RaySnapshot::SMaterialSet>  aoMaterialSets;
     std::vector<RaySnapshot::SCutout>       aoCutouts;
+    std::vector<RaySnapshot::SModelImage>   aoModelImages;
+    std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
+    std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1
+    std::vector<double>                     anFaceImageUVs;         // six a face
+    std::vector<double>                     anFaceFactors;          // three a face: the base color image's factor
+    std::vector<double>                     anFaceAlpha;            // two a face: its part's base alpha, and its cutoff (-1: not cut)
+    std::vector<int>                        anTextureChildren;      // combine textures' parts, in aoTextures
+    std::vector<double>                     anTextureWeights;
     std::vector<int>                        anTriangleSets;         // a face's material set, or -1 for its mesh's own
     std::vector<double>                     anFaceColors;           // red, green, blue, and 1 if the face has a color
     std::vector<double>                     anProfileTables;
