@@ -10,6 +10,40 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.37.3] - 2026-12-14
+
+The end of 0.37: a speedup led by profiles in place of the planned triangle blocks, ray packets and
+shading loops, which Jeffrey dropped since the SIMD trials showed they wouldn't help ("if they
+don't help, they don't stay"); the experiment branches are deleted. Every image is byte for byte the
+same, so there is no torture render.
+
+Sampled with gdb on one thread, the Benchy spent a third of its time walking the mesh's tree for
+shadow rays and a further 12% in the triangle test. Two changes:
+
+- **The mesh tree's box tests multiply by the direction's inverse** instead of dividing by the
+  direction at every node (`HitsTwoBoxesFast` in `core/src/Mesh.cpp`). A product rounds differently
+  from a quotient in its last bit, so a box's ends move by about 1e-16 of the distance, but every
+  box is the mesh's margin (1e-6 of its size) larger than its faces, so no face a ray hits is left
+  out: the hits, and the images, are the same (the reference renders and `tools/bench.py`'s MD5s
+  check it).
+- **`CTriangle::HitFace` takes its corners and normal by reference.** Taken by value, every call
+  copied four vectors through memory; now the compiler keeps them in registers.
+
+`tools/bench.py` on pico-dev (16 threads, CPU seconds, the faster of two runs, low load):
+
+| case | 0.37.2 | 0.37.3 |
+|------|-------:|-------:|
+| benchy | 46.84 | 42.76 |
+| chess | 101.76 | 100.67 |
+| as11 | 39.98 | 39.47 |
+
+The torture test's time goes mostly to procedural textures (Perlin noise, cells and turbulence, a
+third of it), which are left as they are.
+
+### Changed
+- The mesh tree's box tests and `CTriangle::HitFace`'s arguments, as above.
+- The roadmap's 0.37.3 to 0.37.5 are dropped; 0.37 ends here and is tagged `2026-alpha-0.37`.
+
 ## [2026-alpha-0.37.2] - 2026-12-14
 
 The camera's own rays through a real lens, in SIMD lanes. Each pixel's samples have their first
@@ -33,8 +67,7 @@ level up to AVX2, and `--simd avx512` asks for AVX-512.
 Two other SIMD steps were tried and left out, both byte-identical but slower on pico-dev with one
 ray at a time in doubles: mesh trees collapsed four and eight to a node (Benchy 46.0 CPU s with the
 binary tree, 48.6 with AVX2, 53.7 with AVX-512), and a leaf's triangles turned away four or eight at
-a time (46.4, 54.8 and 59.9). Their code is on the `experiment/wide-trees` and
-`experiment/triangle-blocks` branches.
+a time (46.4, 54.8 and 59.9).
 
 ### Added
 - **`CCamera::PrepareLensRays`**: the stratified sampler hands a pixel's samples to the camera,

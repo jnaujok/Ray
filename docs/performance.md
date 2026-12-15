@@ -80,6 +80,24 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Mesh trees without divisions, and triangles by reference (2026-alpha-0.37.3)
+
+Sampled on one thread with gdb (`perf` isn't allowed here), the Benchy at 1024×768 spent 33% of its
+time in `CMesh::Occludes` itself (the tree walk for shadow rays, its box tests inlined), 12% in
+`CTriangle::HitFace` and 11% in `CMesh::Intersect`. Testing the face that blocked a thread's last
+shadow ray first gave nothing measurable (most of the Benchy's shadow rays aren't blocked). Two
+changes did:
+
+- The box tests multiply by `1 / direction`, worked out once a ray, instead of dividing at each
+  node. Products and quotients differ in their last bit, which moves a box's ends by about 1e-16 of
+  the distance; every box is the mesh's margin (1e-6 of its size) larger than its faces, so no hit
+  face is left out and every image is the same. Benchy 46.8 to 44.7 CPU s.
+- `HitFace` takes its corners and normal by reference: by value, each call copied four vectors
+  through memory. 44.7 to 42.8.
+
+Chess and AS11 gained 1%; the torture test is mostly procedural textures (noise, cells,
+turbulence: a third of its time), left as they are.
+
 ## The camera's rays through a lens, and what didn't pay (2026-alpha-0.37.2)
 
 0.37.1's lanes sped up the lens tables, but a full render's camera rays still went through the
@@ -101,7 +119,7 @@ clock for 512-bit work, which slows everything around the kernels. The default i
 
 Tried and not kept, both byte-identical (`tools/bench.py`, Benchy, 16 threads, CPU s):
 
-- **Wide trees**: each mesh's binary tree collapsed four or eight to a node, a node's children
+- **Wide trees** (the experiment branches are deleted): each mesh's binary tree collapsed four or eight to a node, a node's children
   tested in one kernel call, pushed nearest first. 46.0 with the binary tree, 48.6 with 4-wide AVX2
   nodes, 53.7 with 8-wide AVX-512 nodes, and 58.7 with 4-wide nodes tested one box at a time. The
   binary tree already tests both children at once in SSE2 (0.34) and prunes by the nearer child.

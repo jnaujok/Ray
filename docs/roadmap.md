@@ -644,22 +644,18 @@ same MD5s from every width as from `off`.
   exposure tables (the anamorphic test 2.5 times faster). Unit tests compare every width with the
   scalar code bit for bit. 0.34's two-box test stays as it was (already SSE2 and NEON); ARM keeps
   the scalar code, since its compilers fuse multiply-adds in it. *S to M.*
-- **0.37.2: wide trees.** *Tried and left out (2026-12-14):* byte-identical, but slower than the
-  binary tree on pico-dev (Benchy 48.6 CPU s with AVX2, 53.7 with AVX-512, against 46.0); the code
-  is on the `experiment/wide-trees` branch. *Done instead in 2026-alpha-0.37.2:* the camera's rays
-  through a real lens in lanes, a pixel's first tries together and each blocked ray's retries four
-  at a time (the anamorphic at 1280×960 29% faster with AVX2), and AVX2 as the default level.
-- **0.37.3: triangles four or eight at a time.** Mesh leaves hold blocks of triangles; the plane
-  hit and 0.34's early edge rejection run across a block, and only survivors go on to today's
-  angle test. (A watertight test would be faster but **changes images**; only on request.) *M to L.*
-  *Tried 2026-12-14 and left out:* a leaf's triangles turned away in lanes was slower at every
-  width (Benchy 51.5 to 59.9 CPU s against 46.4); the code is on `experiment/triangle-blocks`.
-- **0.37.4: ray packets.** Neighbouring pixels' primary rays, and shadow rays toward the same light,
-  traced together through the wide trees, each ray keeping its own hits; incoherent bounces stay
-  single rays. *L.*
-- **0.37.5: hot shading loops.** Textures' octaves, spectral mode's wavelength loops, the color
-  models and the denoiser vectorized where the scalar order can be kept, and the measurements in
-  `docs/performance.md`. *M.*
+- **0.37.2: wide trees.** *Tried and dropped (2026-12-14):* byte-identical, but slower than the
+  binary tree on pico-dev (Benchy 48.6 CPU s with AVX2, 53.7 with AVX-512, against 46.0). *Done
+  instead in 2026-alpha-0.37.2:* the camera's rays through a real lens in lanes, a pixel's first
+  tries together and each blocked ray's retries four at a time (the anamorphic at 1280×960 29%
+  faster with AVX2), and AVX2 as the default level.
+- **0.37.3 to 0.37.5: triangle blocks, ray packets, shading loops.** *Dropped (2026-12-14, Jeffrey:
+  "if they don't help, they don't stay"):* a leaf's triangles turned away in lanes was slower at
+  every width (Benchy 51.5 to 59.9 CPU s against 46.4), and packets through the trees and lanes
+  across boxes or triangles cost about what they save with one ray at a time in doubles. The
+  experiment branches are deleted. *Done instead in 2026-alpha-0.37.3:* a speedup led by profiles:
+  the mesh tree's box tests multiply by the direction's inverse, and the triangle test takes its
+  corners by reference (Benchy 46.8 to 42.8 CPU s), every image the same. 0.37 ends there.
 
 ## 2026-alpha-0.38.1 to 0.39.4: an NVIDIA GPU backend, path tracer first
 

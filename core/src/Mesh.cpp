@@ -2144,6 +2144,57 @@ static inline BOOL HitKeptFace( const CMesh::SGeometry &oGeometry, int nFace, co
     return TRUE;
 }
 
+    // Two child boxes against a ray at once, as RaySimd::HitsTwoBoxes tests
+    // them but multiplying by the direction's inverse rather than dividing
+    // by it (2026-alpha-0.37.3): a division costs several times a product.
+    // The products round differently from the quotients in their last bit,
+    // so a box's ends can move by about 1e-16 of the distance; every box is
+    // nMargin (1e-6 of the mesh's size) larger than its faces, so no face a
+    // ray hits is ever left out, and the hits, and the images, are the same.
+static inline int HitsTwoBoxesFast( const FLT anMinA[ 3 ], const FLT anMaxA[ 3 ], const FLT anMinB[ 3 ], const FLT anMaxB[ 3 ],
+                                    const FLT anOrigin[ 3 ], const FLT anInverse[ 3 ], const FLT anDirection[ 3 ], FLT nLimit,
+                                    FLT anEntry[ 2 ] )
+{
+#if defined( RAY_SIMD_SSE2 ) && ! defined( __NUMERIC_COPROCESSOR )
+    __m128d oNear = _mm_setzero_pd();
+    __m128d oFar = _mm_set1_pd( nLimit );
+    int     nOutside = 0;
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        __m128d oMin = _mm_set_pd( anMinB[ nAxis ], anMinA[ nAxis ] );
+        __m128d oMax = _mm_set_pd( anMaxB[ nAxis ], anMaxA[ nAxis ] );
+        __m128d oOrigin = _mm_set1_pd( anOrigin[ nAxis ] );
+
+        if ( anDirection[ nAxis ] == 0.0 )
+        {
+            nOutside |= _mm_movemask_pd( _mm_or_pd( _mm_cmplt_pd( oOrigin, oMin ), _mm_cmpgt_pd( oOrigin, oMax ) ) );
+            continue;
+        }
+
+        __m128d oInverse = _mm_set1_pd( anInverse[ nAxis ] );
+        __m128d oT1 = _mm_mul_pd( _mm_sub_pd( oMin, oOrigin ), oInverse );
+        __m128d oT2 = _mm_mul_pd( _mm_sub_pd( oMax, oOrigin ), oInverse );
+        __m128d oLow = _mm_min_pd( oT2, oT1 );
+        __m128d oHigh = _mm_max_pd( oT1, oT2 );
+
+        oNear = _mm_max_pd( oLow, oNear );
+        oFar = _mm_min_pd( oHigh, oFar );
+    }
+
+    int nHit = ( ~( _mm_movemask_pd( _mm_cmpgt_pd( oNear, oFar ) ) | nOutside ) ) & 3;
+
+    if ( nHit & 1 )
+        anEntry[ 0 ] = _mm_cvtsd_f64( oNear );
+    if ( nHit & 2 )
+        anEntry[ 1 ] = _mm_cvtsd_f64( _mm_unpackhi_pd( oNear, oNear ) );
+    return nHit;
+#else
+    (void)anInverse;
+    return RaySimd::HitsTwoBoxes( anMinA, anMaxA, anMinB, anMaxB, anOrigin, anDirection, nLimit, anEntry );
+#endif
+}
+
 BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect )
 {
     return Intersect( oRay, oIntersect, NULL );
@@ -2163,6 +2214,8 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     LocalRay( oRay, anOrigin, anDirection );
     if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
         return FALSE;
+
+    FLT anInverse[ 3 ] = { 1.0 / anDirection[ 0 ], 1.0 / anDirection[ 1 ], 1.0 / anDirection[ 2 ] };
 
     const SGeometry &oGeometry = *m_pGeometry;
         // A ray leaving one of this mesh's faces skips only that face.
@@ -2200,8 +2253,8 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
             const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
             const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
             FLT          anChild[ 2 ];
-            int          nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
-                                                        anOrigin, anDirection, nBest, anChild );
+            int          nHits = HitsTwoBoxesFast( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                   anOrigin, anInverse, anDirection, nBest, anChild );
             BOOL         bLeft = ( nHits & 1 ) ? TRUE : FALSE;
             BOOL         bRight = ( nHits & 2 ) ? TRUE : FALSE;
             FLT          nLeftEntry = anChild[ 0 ];
@@ -2268,6 +2321,8 @@ BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
     if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
         return FALSE;
 
+    FLT anInverse[ 3 ] = { 1.0 / anDirection[ 0 ], 1.0 / anDirection[ 1 ], 1.0 / anDirection[ 2 ] };
+
     const SGeometry &oGeometry = *m_pGeometry;
     int     nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
     int     anStack[ TREE_STACK ];
@@ -2291,8 +2346,8 @@ BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
             const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
             const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
             FLT          anChild[ 2 ];
-            int          nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
-                                                        anOrigin, anDirection, nLimit, anChild );
+            int          nHits = HitsTwoBoxesFast( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                   anOrigin, anInverse, anDirection, nLimit, anChild );
 
             if ( nHits & 2 )
                 anStack[ nStack++ ] = oNode.nRight;

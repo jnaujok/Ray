@@ -67,7 +67,7 @@ class CTriangle : public CObjects
             // Whether a ray from anOrigin along anDirection meets the face
             // with these corners and normal closer than nLimit, and where:
             // Intersect's test, for a mesh that keeps its faces as indices.
-        static BOOL         HitFace( CVector oCorner1, CVector oCorner2, CVector oCorner3, CVector oNormal,
+        static BOOL         HitFace( const CVector &oCorner1In, const CVector &oCorner2In, const CVector &oCorner3In, const CVector &oNormalIn,
                                      BOOL bDoubleSided, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit,
                                      FLT &nT, CVector &oPoint );
 
