@@ -161,10 +161,17 @@ static inline BOOL OutsideEdges( CVector &oCorner1, CVector &oCorner2, CVector &
     return FALSE;
 }
 
-BOOL CTriangle::HitFace( CVector oCorner1, CVector oCorner2, CVector oCorner3, CVector oNormal,
+BOOL CTriangle::HitFace( const CVector &oCorner1In, const CVector &oCorner2In, const CVector &oCorner3In, const CVector &oNormalIn,
                          BOOL bDoubleSided, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit,
                          FLT &nT, CVector &oPoint )
 {
+        // Copies the compiler can keep in registers (2026-alpha-0.37.3: taken
+        // by value, every call copied the four through memory).
+    CVector oCorner1( oCorner1In );
+    CVector oCorner2( oCorner2In );
+    CVector oCorner3( oCorner3In );
+    CVector oNormal( oNormalIn );
+
     FLT     nA;
     FLT     nB;
     FLT     nC;

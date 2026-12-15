@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.37.3",
+    "date": "2026-12-14",
+    "summary": "The end of 0.37: a speedup led by profiles in place of the planned triangle blocks, ray packets and shading loops, dropped since the SIMD trials showed they wouldn't help. The mesh tree's box tests multiply by the direction's inverse instead of dividing at every node (each box's margin keeps every hit), and the triangle test takes its corners by reference, so the Benchy renders in 42.8 CPU seconds instead of 46.8. Every image is byte for byte the same, so there is no torture render.",
+    "shots": [],
+    "none": "No rendering changes: every image is byte for byte as in 0.37.2."
+  },
+  {
     "v": "2026-alpha-0.37.2",
     "date": "2026-12-14",
     "summary": "The camera's own rays through a real lens, in SIMD lanes. Each pixel's samples have their first try through the lens traced together, and a ray the lens blocks has its next tries traced four at a time, so the anamorphic test at 1280×960 drops from 911 to 650 CPU seconds with AVX2. AVX-512 turned out slower than AVX2 in every whole render (the CPU lowers its clock for 512-bit work), so AVX2 is now the default. Wide mesh trees and triangle blocks were tried and left out: byte-identical but slower. Every image is byte for byte the same at every level, so there is no torture render.",
