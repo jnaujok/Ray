@@ -408,6 +408,14 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         Copy3( oTo.anMaximum, oFrom.anMaximum );
         oTo.bTextureFrame = oFrom.bTextureFrame;
         oTo.bHasUV = oFrom.bHasUV;
+        oTo.nHeight = (float)oFrom.nHeight;
+        oTo.nTopRadius = (float)oFrom.nTopRadius;
+        oTo.nSlope = (float)oFrom.nSlope;
+        oTo.bCapped = oFrom.bCapped;
+        oTo.nMinimumT = (float)oFrom.nMinimumT;
+        oTo.nLocalKind = oFrom.nLocalKind;
+        for ( int nIndex = 0; nIndex < 8; nIndex++ )
+            oTo.anLocal[ nIndex ] = (float)oFrom.anLocal[ nIndex ];
         for ( int nIndex = 0; nIndex < 12; nIndex++ )
             oTo.anTextureFrame[ nIndex ] = (float)oFrom.anTextureFrame[ nIndex ];
         if ( oFrom.nKind != RaySnapshot::SHAPE_MESH )
@@ -782,7 +790,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )
             pCounts->anCounts[ nKind ] = (uint64_t)anCounts[ nKind ];
     }
-    return ( m_oLaunch.nGrid > 0 ) ? nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid : nPixels;
+    return ( m_oLaunch.nGrid > 0 ) ? nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? nPixels * 5 : nPixels;
 
 Failed:
     fprintf( stderr, "The GPU failed a tile: %s (%s)\n", strError.empty() ? "a launch failed" : strError.c_str(),

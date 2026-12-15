@@ -300,6 +300,163 @@ namespace RayShared
         nU = (T)0.5 + ( nAcross / (T)2.0 );
         nV = (T)0.5 + ( nUp / (T)2.0 );
     }
+        /// A cone (or cylinder) standing on oBase along the unit oAxis, its
+        /// radius nBaseRadius there falling by nSlope a unit up to nHeight,
+        /// with oAcross1 and oAcross2 square to the axis: where a ray meets
+        /// its side (or, capped, its end discs) past nMinimum and nearer
+        /// than nLimit (CCone::Hit).
+    template <class T>
+    RAY_HD_INLINE bool ConeHit( const TVec3<T> &oOrigin, const TVec3<T> &oDirection, const TVec3<T> &oBase, const TVec3<T> &oAxis,
+                                const TVec3<T> &oAcross1, const TVec3<T> &oAcross2, T nHeight, T nBaseRadius, T nTopRadius, T nSlope,
+                                bool bCapped, T nMinimum, T nLimit, T &nT )
+    {
+        TVec3<T> oOffset = Sub( oOrigin, oBase );
+        T        nOA = Dot( oOffset, oAxis );
+        T        nO1 = Dot( oOffset, oAcross1 );
+        T        nO2 = Dot( oOffset, oAcross2 );
+        T        nBest = nLimit;
+        bool     bFound = false;
+        T        nDA = Dot( oDirection, oAxis );
+        T        nD1 = Dot( oDirection, oAcross1 );
+        T        nD2 = Dot( oDirection, oAcross2 );
+        T        nC0 = nBaseRadius - ( nSlope * nOA );
+        T        nA = ( nD1 * nD1 ) + ( nD2 * nD2 ) - ( nSlope * nSlope * nDA * nDA );
+        T        nB = (T)2.0 * ( ( nO1 * nD1 ) + ( nO2 * nD2 ) + ( nC0 * nSlope * nDA ) );
+        T        nC = ( nO1 * nO1 ) + ( nO2 * nO2 ) - ( nC0 * nC0 );
+        T        anRoots[ 2 ];
+        int      nRoots = 0;
+
+        if ( Abs( nA ) > (T)1e-12 )
+        {
+            T nDet = ( nB * nB ) - ( (T)4.0 * nA * nC );
+
+            if ( nDet >= (T)0.0 )
+            {
+                T nSqrt = Sqrt( nDet );
+
+                anRoots[ nRoots++ ] = ( -nB - nSqrt ) / ( (T)2.0 * nA );
+                anRoots[ nRoots++ ] = ( -nB + nSqrt ) / ( (T)2.0 * nA );
+            }
+        }
+        else if ( Abs( nB ) > (T)1e-12 )
+            anRoots[ nRoots++ ] = -nC / nB;
+        for ( int nRoot = 0; nRoot < nRoots; nRoot++ )
+        {
+            T nRootT = anRoots[ nRoot ];
+            T nY = nOA + ( nRootT * nDA );
+
+            if ( nRootT > nMinimum && nRootT < nBest && nY >= (T)0.0 && nY <= nHeight )
+            {
+                nBest = nRootT;
+                bFound = true;
+            }
+        }
+        if ( bCapped && nDA != (T)0.0 )
+        {
+            for ( int nEnd = 0; nEnd < 2; nEnd++ )
+            {
+                T nRadius = ( nEnd == 0 ) ? nBaseRadius : nTopRadius;
+                T nPlane = ( nEnd == 0 ) ? (T)0.0 : nHeight;
+
+                if ( nRadius <= (T)0.0 )
+                    continue;
+
+                T nCapT = ( nPlane - nOA ) / nDA;
+                T nX = nO1 + ( nCapT * nD1 );
+                T nZ = nO2 + ( nCapT * nD2 );
+
+                if ( nCapT > nMinimum && nCapT < nBest && ( ( nX * nX ) + ( nZ * nZ ) ) <= nRadius * nRadius )
+                {
+                    nBest = nCapT;
+                    bFound = true;
+                }
+            }
+        }
+        if ( bFound )
+            nT = nBest;
+        return bFound;
+    }
+
+        /// Which part of a cone a point is nearest (CCone::PartAt): 0 its
+        /// side, 1 its base cap, 2 its top cap; nY, nX, nZ its place along
+        /// the axis and across.
+    template <class T>
+    RAY_HD_INLINE int ConePart( const TVec3<T> &oPoint, const TVec3<T> &oBase, const TVec3<T> &oAxis, const TVec3<T> &oAcross1,
+                                const TVec3<T> &oAcross2, T nHeight, T nBaseRadius, T nTopRadius, T nSlope, bool bCapped, T &nY, T &nX, T &nZ )
+    {
+        TVec3<T> oOffset = Sub( oPoint, oBase );
+
+        nY = Dot( oOffset, oAxis );
+        nX = Dot( oOffset, oAcross1 );
+        nZ = Dot( oOffset, oAcross2 );
+        if ( ! bCapped )
+            return 0;
+
+        T nSide = Abs( Sqrt( ( nX * nX ) + ( nZ * nZ ) ) - ( nBaseRadius - ( nSlope * nY ) ) ) / Sqrt( (T)1.0 + ( nSlope * nSlope ) );
+        T nBaseGap = ( nBaseRadius > (T)0.0 ) ? Abs( nY ) : Huge( nY );
+        T nTopGap = ( nTopRadius > (T)0.0 ) ? Abs( nY - nHeight ) : Huge( nY );
+
+        if ( nBaseGap < nSide && nBaseGap <= nTopGap )
+            return 1;
+        if ( nTopGap < nSide )
+            return 2;
+        return 0;
+    }
+
+        /// A cone's outward normal at a point on it (CCone::NormalAt).
+    template <class T>
+    RAY_HD_INLINE TVec3<T> ConeNormal( const TVec3<T> &oPoint, const TVec3<T> &oBase, const TVec3<T> &oAxis, const TVec3<T> &oAcross1,
+                                       const TVec3<T> &oAcross2, T nHeight, T nBaseRadius, T nTopRadius, T nSlope, bool bCapped )
+    {
+        T   nY;
+        T   nX;
+        T   nZ;
+        int nPart = ConePart<T>( oPoint, oBase, oAxis, oAcross1, oAcross2, nHeight, nBaseRadius, nTopRadius, nSlope, bCapped, nY, nX, nZ );
+
+        if ( nPart == 1 )
+            return Scale( oAxis, (T)-1.0 );
+        if ( nPart == 2 )
+            return oAxis;
+
+        T nRadial = Sqrt( ( nX * nX ) + ( nZ * nZ ) );
+
+        if ( nRadial < (T)1e-12 )
+            return oAxis;
+
+        TVec3<T> oOut1 = Scale( oAcross1, nX / nRadial );
+        TVec3<T> oOut2 = Scale( oAcross2, nZ / nRadial );
+        TVec3<T> oTip = Scale( oAxis, nSlope );
+        TVec3<T> oNormal = Add( oOut1, oOut2 );
+
+        oNormal = Add( oNormal, oTip );
+        Normalize( oNormal );
+        return oNormal;
+    }
+
+        /// A cone's surface coordinates (CCone::SurfaceCoords): around and
+        /// up its side, or across its caps as seen from outside.
+    template <class T>
+    RAY_HD_INLINE void ConeCoords( const TVec3<T> &oPoint, const TVec3<T> &oBase, const TVec3<T> &oAxis, const TVec3<T> &oAcross1,
+                                   const TVec3<T> &oAcross2, T nHeight, T nBaseRadius, T nTopRadius, T nSlope, bool bCapped, T &nU, T &nV )
+    {
+        T   nY;
+        T   nX;
+        T   nZ;
+        int nPart = ConePart<T>( oPoint, oBase, oAxis, oAcross1, oAcross2, nHeight, nBaseRadius, nTopRadius, nSlope, bCapped, nY, nX, nZ );
+
+        if ( nPart == 0 )
+        {
+            nU = (T)0.5 + ( Atan2( nZ, nX ) / ( (T)2.0 * Pi<T>() ) );
+            nV = nY / nHeight;
+        }
+        else
+        {
+            T nRadius = ( nPart == 1 ) ? nBaseRadius : nTopRadius;
+
+            nU = (T)0.5 + ( nX / ( (T)2.0 * nRadius ) );
+            nV = ( nPart == 1 ) ? (T)0.5 - ( nZ / ( (T)2.0 * nRadius ) ) : (T)0.5 + ( nZ / ( (T)2.0 * nRadius ) );
+        }
+    }
 }
 
 #endif // RAY_SHARED_SHAPES_H

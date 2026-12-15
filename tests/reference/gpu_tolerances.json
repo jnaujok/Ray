@@ -296,6 +296,83 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "tube_test",
+      "scene": "scenes/tube_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "lights_test",
+      "scene": "scenes/lights_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "solid_textures_test",
+      "scene": "scenes/solid_textures_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120",
+        "--aa",
+        "stratified:grid=2"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "gpu_shapes",
+      "scene": "scenes/gpu_shapes_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.3,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "corners_sampler",
+      "scene": "scenes/texture_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

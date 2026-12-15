@@ -10,6 +10,45 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4] - 2026-12-15
+
+More shapes on the GPU (roadmap 0.38, #60): cones and cylinders, and the shapes worked out in a
+frame of their own that have closed-form hits, discs, annuli, paraboloids and hyperboloids, with
+the "corners" sampler. As before, each moved into the shared code first, the CPU calling it and
+keeping every image byte for byte. 42 of the 117 sample scenes can now go to the GPU.
+
+![gpu_shapes_test on the CPU and on the GPU](docs/images/changelog/0.38.4-gpu-shapes-cpu-gpu.jpg)
+
+The new `scenes/gpu_shapes_test.ray` (a capped cylinder, an open cone, a disc, an annulus, an open
+paraboloid and a capped hyperboloid) at 720×540 with 64 samples a pixel: the CPU on 16 threads
+(left, 9.2 s) and the GPU (right, 2.9 s), matching to 48.7 dB. Look for nothing.
+
+- **Shared code**: `CCone::Hit`, its parts, normal and surface coordinates (`SharedShapes.h`), and
+  a new `SharedLocalShapes.h` with `CLocalShape`'s frame and the disc's, paraboloid's and
+  hyperboloid's hits (with the precise form of the quadratic's roots), normals and coordinates.
+- **The GPU**: the shapes as custom primitives. A shape a ray leaves is tested again past a small
+  distance when it can be met again (an open cone, a disc, a hyperboloid: `CLocalShape`'s
+  minimum), at least a few of float's steps at the ray's start (the CPU's minimum, 1e-6 or 1e-7 of
+  the shape's size, is below float's resolution and left open cones speckled). Open shapes show
+  the side a ray sees.
+- **The "corners" sampler** on the GPU: each pixel's middle and four corners, the corners traced
+  again by each pixel sharing them (they come out the same).
+- **Compile time**: the GPU program had grown to 4.3 MB of PTX, which the driver took 4.5 minutes
+  to compile on a new build's first run. The texture lookup is now a function of its own rather
+  than copied into every caller: 0.96 MB, 14 seconds, and no slower (`cornell_path` at 512×512 is
+  11.3 s either way; keeping the lights and bounce out of line too was 15% slower).
+- `tests/reference/gpu_tolerances.json` has 24 cases.
+
+Not yet on the GPU (0.38.4 continues): real lenses (21 scenes), meshes' parts, face colors and
+images (16), bump maps (13), haze (8), tori, superquadrics, rounded boxes, CSG, blobs and lathes.
+
+### Added
+- `scenes/gpu_shapes_test.ray`, and cones, cylinders, discs, annuli, paraboloids, hyperboloids
+  and the corners sampler on the GPU.
+
+### Changed
+- `CCone`, `CDisc`, `CParaboloid` and `CHyperboloid` call the shared code. No image changes.
+
 ## [2026-alpha-0.38.3] - 2026-12-15
 
 More of Ray on the GPU (roadmap 0.38, #60): highlights, metals, sun and spot lights, the

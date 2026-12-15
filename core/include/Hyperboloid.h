@@ -34,6 +34,7 @@ class CHyperboloid : public CLocalShape
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = (double)m_nRadius; anShape[ 1 ] = (double)m_nTopRadius; anShape[ 2 ] = (double)m_nHeight; anShape[ 3 ] = m_bCapped ? 1.0 : 0.0; anShape[ 4 ] = (double)m_nK; return 2; }
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );

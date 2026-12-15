@@ -67,6 +67,7 @@ class CCone : public CObjects
         virtual BOOL        GetBounds( CVector &oMinimum, CVector &oMaximum );
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal ) { oNormal = NormalAt( oPoint ); return TRUE; }
         virtual BOOL        IsClosed( void ) { return m_bCapped; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
         virtual BOOL        Place( const SPlacement &oPlace );
             // A capped cone is convex, so a ray leaving it can't hit it
             // again where it is lit; an open one can (its inside), so it is

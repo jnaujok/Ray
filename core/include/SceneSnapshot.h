@@ -33,7 +33,9 @@ namespace RaySnapshot
         SHAPE_SPHERE = 0,
         SHAPE_PLANE = 1,
         SHAPE_BOX = 2,
-        SHAPE_MESH = 3
+        SHAPE_MESH = 3,
+        SHAPE_CONE = 4,             // and cylinders: anCenter its base, anAxes its axis then the two across it
+        SHAPE_LOCAL = 5             // a shape in a frame of its own: anCenter, anAxes its frame's rows, nLocalKind, anLocal
     };
 
     enum EMaterial
@@ -129,6 +131,13 @@ namespace RaySnapshot
         int         nTriangles = 0;
         int         bDoubleSided = 0;           // mesh: hit from behind too
         int         bSmooth = 0;                // mesh: shaded by its corners' normals (anCornerNormals)
+        double      nHeight = 0.0;              // cone: from base to top
+        double      nTopRadius = 0.0;           // cone: nRadius is its base's
+        double      nSlope = 0.0;
+        int         bCapped = 0;
+        double      nMinimumT = -1.0;           // a ray leaving it may meet it again past this (an open cone); -1: never
+        int         nLocalKind = 0;             // a local shape's RayShared::ELocalShape
+        double      anLocal[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         int         nGlowing = -1;              // its place among the glowing objects that light the scene, or -1
         int         nGlowSamples = 0;
         double      anMinimum[ 3 ] = { 0, 0, 0 };   // its bounds (CObjects::GetBounds), for aiming at it
@@ -165,7 +174,8 @@ namespace RaySnapshot
 
         // The camera: an exact pinhole (CCamera::RayDirection), sampled by
         // the stratified sampler, or one ray at each pixel's middle (the
-        // "none" sampler, nGrid 0).
+        // "none" sampler, nGrid 0), or its middle and four corners (the
+        // "corners" sampler, nGrid -1).
     struct SCamera
     {
         double      anPosition[ 3 ] = { 0, 0, 0 };

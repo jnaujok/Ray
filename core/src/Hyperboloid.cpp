@@ -7,6 +7,7 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedLocalShapes.h"
 
 #include "Hyperboloid.h"
 #include "SceneJson.h"
@@ -61,91 +62,24 @@ int CHyperboloid::CapAt( const FLT anPoint[ 3 ] ) const
 
 BOOL CHyperboloid::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-    const FLT *o = anOrigin, *d = anDirection;
-    double     nHalf = m_nHeight / 2.0;
-    double     a = ( d[ 0 ] * d[ 0 ] ) + ( d[ 2 ] * d[ 2 ] ) - ( m_nK * d[ 1 ] * d[ 1 ] );
-    double     b = 2.0 * ( ( o[ 0 ] * d[ 0 ] ) + ( o[ 2 ] * d[ 2 ] ) - ( m_nK * o[ 1 ] * d[ 1 ] ) );
-    double     c = ( o[ 0 ] * o[ 0 ] ) + ( o[ 2 ] * o[ 2 ] ) - ( m_nK * o[ 1 ] * o[ 1 ] ) - ( m_nRadius * m_nRadius );
-    double     anRoots[ 2 ];
-    int        nRoots = 0;
-    double     nBest = nHigh;
-    BOOL       bFound = FALSE;
+        // The shared code's (SharedLocalShapes.h), as the GPU finds it.
+    const FLT anShape[ 8 ] = { m_nRadius, m_nTopRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0 };
 
-    if ( ABS( a ) > 1e-14 )
-    {
-        double nDet = ( b * b ) - ( 4.0 * a * c );
-
-        if ( nDet >= 0.0 )
-        {
-            double q = -0.5 * ( b + ( ( b >= 0.0 ) ? sqrt( nDet ) : -sqrt( nDet ) ) );
-
-            anRoots[ nRoots++ ] = q / a;
-            if ( q != 0.0 )
-                anRoots[ nRoots++ ] = c / q;
-        }
-    }
-    else if ( b != 0.0 )
-        anRoots[ nRoots++ ] = -c / b;
-
-    for ( int n = 0; n < nRoots; n++ )
-    {
-        double t = anRoots[ n ];
-        double y = o[ 1 ] + ( t * d[ 1 ] );
-
-        if ( t > nLow && t < nBest && y >= -nHalf && y <= nHalf )
-        {
-            nBest = t;
-            bFound = TRUE;
-        }
-    }
-
-    if ( m_bCapped && d[ 1 ] != 0.0 )
-    {
-        for ( int nEnd = -1; nEnd <= 1; nEnd += 2 )
-        {
-            double t = ( ( nEnd * nHalf ) - o[ 1 ] ) / d[ 1 ];
-            double x = o[ 0 ] + ( t * d[ 0 ] ), z = o[ 2 ] + ( t * d[ 2 ] );
-
-            if ( t > nLow && t < nBest && ( ( x * x ) + ( z * z ) ) <= m_nTopRadius * m_nTopRadius )
-            {
-                nBest = t;
-                bFound = TRUE;
-            }
-        }
-    }
-    if ( bFound )
-        nT = nBest;
-    return bFound;
+    return RayShared::LocalHit<FLT>( RayShared::LOCAL_HYPERBOLOID, anShape, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CHyperboloid::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-    int nCap = CapAt( anPoint );
+    const FLT anShape[ 8 ] = { m_nRadius, m_nTopRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0 };
 
-    if ( nCap != 0 )
-    {
-        anNormal[ 0 ] = 0.0;
-        anNormal[ 1 ] = (FLT)nCap;
-        anNormal[ 2 ] = 0.0;
-        return;
-    }
-    anNormal[ 0 ] = anPoint[ 0 ];
-    anNormal[ 1 ] = -m_nK * anPoint[ 1 ];
-    anNormal[ 2 ] = anPoint[ 2 ];
+    RayShared::LocalNormal<FLT>( RayShared::LOCAL_HYPERBOLOID, anShape, anPoint, anNormal );
 }
 
 void CHyperboloid::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    int nCap = CapAt( anPoint );
+    const FLT anShape[ 8 ] = { m_nRadius, m_nTopRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0 };
 
-    if ( nCap != 0 )
-    {
-        nU = 0.5 + ( anPoint[ 0 ] / ( 2.0 * m_nTopRadius ) );
-        nV = 0.5 + ( nCap * anPoint[ 2 ] / ( 2.0 * m_nTopRadius ) );
-        return;
-    }
-    nU = 0.5 + ( (FLT)atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] ) / ( 2.0 * PI ) );
-    nV = ( anPoint[ 1 ] / m_nHeight ) + 0.5;
+    RayShared::LocalCoords<FLT>( RayShared::LOCAL_HYPERBOLOID, anShape, anPoint, nU, nV );
 }
 
 void CHyperboloid::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )

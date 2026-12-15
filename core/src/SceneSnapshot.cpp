@@ -20,6 +20,8 @@
 #include "Sphere.h"
 #include "Plane.h"
 #include "Box.h"
+#include "Cone.h"
+#include "LocalShape.h"
 #include "Mesh.h"
 #include "DiffuseMaterial.h"
 #include "ReflectiveMaterial.h"
@@ -27,6 +29,7 @@
 #include "GlowMaterial.h"
 #include "StratifiedSampler.h"
 #include "CenterSampler.h"
+#include "CornerSampler.h"
 #include "AmbientMaterial.h"
 #include "SpecularMaterial.h"
 #include "MetalMaterial.h"
@@ -176,6 +179,8 @@ bool SSceneSnapshot::Build( CScene &oScene )
     }
     else if ( dynamic_cast<CCenterSampler *>( &oSceneCamera.GetSampler() ) )
         oShot.nGrid = 0;
+    else if ( dynamic_cast<CCornerSampler *>( &oSceneCamera.GetSampler() ) )
+        oShot.nGrid = -1;
     else
         Unsupported( std::string( "the " ) + oSceneCamera.GetSampler().GetName() + " sampler" );
 
@@ -344,6 +349,42 @@ BOOL CBox::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         Put( &oShape.anAxes[ nAxis * 3 ], m_aoAxes[ nAxis ] );
         oShape.anHalf[ nAxis ] = (double)m_anHalf[ nAxis ];
     }
+    return SnapshotMaterials( oSnapshot, oShape );
+}
+
+BOOL CCone::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    oShape.nKind = RaySnapshot::SHAPE_CONE;
+    Put( oShape.anCenter, m_oBase );
+    Put( &oShape.anAxes[ 0 ], m_oAxis );
+    Put( &oShape.anAxes[ 3 ], m_oAcross1 );
+    Put( &oShape.anAxes[ 6 ], m_oAcross2 );
+    oShape.nRadius = (double)m_nBaseRadius;
+    oShape.nTopRadius = (double)m_nTopRadius;
+    oShape.nHeight = (double)m_nHeight;
+    oShape.nSlope = (double)m_nSlope;
+    oShape.bCapped = m_bCapped ? 1 : 0;
+    oShape.nMinimumT = m_bCapped ? -1.0 : (double)m_nMinimumT;
+    return SnapshotMaterials( oSnapshot, oShape );
+}
+
+BOOL CLocalShape::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    int nKind = SnapshotLocal( oShape.anLocal );
+
+    if ( nKind < 0 )
+        return FALSE;
+    oShape.nKind = RaySnapshot::SHAPE_LOCAL;
+    oShape.nLocalKind = nKind;
+    Put( oShape.anCenter, m_oCenter );
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        for ( int i = 0; i < 3; i++ )
+            oShape.anAxes[ nAxis * 3 + i ] = (double)m_anAxes[ nAxis ][ i ];
+    }
+        // A ray leaving it is tested again past its minimum (CLocalShape::
+        // Intersect), unless it is closed and convex.
+    oShape.nMinimumT = ( IsClosed() && IsConvex() ) ? -1.0 : (double)m_nMinimumT;
     return SnapshotMaterials( oSnapshot, oShape );
 }
 
