@@ -10,6 +10,69 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.2] - 2026-12-15
+
+The GPU backend's first light (roadmap 0.38, #60): Ray's path integrator on an NVIDIA GPU through
+OptiX, in a build configured with `-DRAY_CUDA=ON`, chosen with `raythrower --device cuda` (or
+`auto`, or `settings.device`). The CPU renderer and its images are unchanged; the GPU's images
+match the CPU's closely, not byte for byte.
+
+![cornell_path on the CPU and on the GPU](docs/images/changelog/0.38.2-cornell-cpu-gpu.png)
+
+`cornell_path` at 512×512 with 64 samples a pixel: the CPU on 16 threads (left) and the GPU
+(right). Look for nothing: they match to 41.7 dB, their mean brightness is 83.230 and 83.227, and
+only the noise's last levels differ.
+
+- **`core/cuda/PathTracer.cu`**: the OptiX programs. One thread a pixel runs the stratified
+  sampler's rays and follows `CObjects::Shade`, `PathBounce` and the materials step for step with
+  the shared code (`core/shared/`) in float. The CPU's recursion (a mirror's or glass's ray, a
+  path's next bounce) becomes a stack of rays still to trace, each carrying the weight its color
+  takes to the pixel; every step is linear in what the next ray brings back, so the sum is the
+  same. The sample state stays in double, so the GPU draws the CPU's own numbers: where each ray
+  falls in its pixel, every area light and glowing-object sample, each bounce's direction and
+  Russian roulette. Mesh triangles go on the GPU's hardware tree (an any-hit program leaves out
+  the face a ray left and one-sided faces seen from behind, as `CTriangle::HitFace` does);
+  spheres, planes and boxes are custom primitives over the shared hit tests. A path leaving a
+  closed shape starts 2e-5 of its coordinates' size off it (the CPU's 1e-7 is below float's
+  resolution).
+- **`core/cuda/CudaBackend.cpp`**: the backend. It builds the scene's snapshot, checks it fits the
+  GPU's free memory, uploads it in float, builds the trees and the pipeline from the embedded PTX,
+  and launches 32,768 pixels at a time (so no launch trips a display's watchdog). It registers
+  itself with `RayDevice`; `raythrower --device cuda` makes the GPU one task with 512-pixel tiles.
+  Waiting on the GPU sleeps rather than spinning a core.
+- **Supported so far**: the path integrator; spheres, planes, boxes and plain meshes (no parts,
+  face colors, images or cut-outs); the diffuse, reflective (rough too), transparent (rough, with
+  attenuation) and glow materials without textures; point, sphere and rectangle lights (no
+  filters, tints or beams) and glowing objects; a pinhole camera and the stratified sampler. A
+  scene with anything else renders on the CPU under `auto`, and `--device cuda` names what the
+  GPU can't render yet. 0.38.3 and 0.38.4 bring the rest.
+- **`cmake/RayCuda.cmake`**: `RAY_CUDA` finds the CUDA toolkit, fetches NVIDIA's OptiX 9.0 headers
+  (`optix-dev`, pinned; never kept in the repository; `RAY_OPTIX_INCLUDE` for a local SDK), has
+  nvcc compile `PathTracer.cu` to PTX (`RAY_CUDA_HOST_COMPILER` for its host compiler; pico-dev's
+  CUDA 12.0 needs `g++-12`) and embeds it (`cmake/EmbedPtx.cmake`). OptiX itself is the driver's;
+  OptiX 9.0 needs R570 or later.
+- **`tools/gpu_check.py`** renders scenes on the CPU and the GPU and holds them to tolerances kept
+  in `tests/reference/gpu_tolerances.json` (mean absolute difference, PSNR, the share of pixels
+  more than 16 levels apart, mean brightness). In a CUDA build, ctest's `gpu_cornell_path` (label
+  `gpu`) runs it, and skips where there is no GPU.
+- **CI**: a new job builds the CUDA backend on Linux (NVIDIA's nvcc and runtime packages only)
+  and runs the tests that need no GPU.
+
+`tools/gpu_check.py` on pico-dev (the GPU an RTX 3050 Laptop, 4 GB; the CPU on 16 threads):
+
+| case | CPU | GPU | mean difference | PSNR | outlying pixels | brightness |
+|------|----:|----:|----:|----:|----:|----:|
+| `cornell_path` (128×128, 4 a pixel) | 0.45 s | 0.57 s | 0.03 | 48.8 dB | 0.05% | 1.0000 |
+| `cornell_path` (512×512, 64 a pixel) | 97.5 s | 11.0 s | 0.08 | 41.7 dB | 0.15% | 1.0000 |
+
+The GPU counts a few fewer shadow rays toward glowing objects: the CPU casts them from mirror and
+glass surfaces too, where they add nothing. The first render after a new build spends about 8
+seconds compiling the program for the GPU; the driver caches it.
+
+### Added
+- The CUDA/OptiX backend, `RAY_CUDA`, `tools/gpu_check.py`, the `gpu_cornell_path` test and the
+  CUDA CI job, as above.
+
 ## [2026-alpha-0.38.1] - 2026-12-15
 
 The first step of the GPU backend (roadmap 0.38, [issue #60](https://github.com/jnaujok/Ray/issues/60)):

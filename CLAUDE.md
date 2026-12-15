@@ -283,6 +283,19 @@ ctest --preset full             # every test
   code's operations in its order, so every width gives the same images; callers dispatch on
   `RaySimd::Active()` and keep the scalar path for `off`, ARM and anything the kernel can't do.
   Test each kernel against the scalar code bit for bit at every level the CPU runs.
+- **The GPU backend** (2026-alpha-0.38): `core/shared/` is header-only code both backends
+  compile (`RAY_HD`), templated on the scalar: the CPU uses it in double and its images must stay
+  byte for byte, so shared code makes the CPU's own operations in its order; the GPU uses it in
+  float. Move a formula into it rather than writing it again in `core/cuda/`. Sample states
+  (keys and points) stay in double on the GPU so it draws the CPU's numbers. `SSceneSnapshot`
+  carries a scene to a backend: a class it can carry fills its own record (`Snapshot`,
+  `SnapshotLight`), and anything else must be named in its unsupported list, never silently
+  dropped. The GPU code (`core/cuda/`, `-DRAY_CUDA=ON`; `-DRAY_CUDA_HOST_COMPILER=g++-12` on
+  pico-dev) is built in CI but run only on pico-dev: before merging a change to it or to
+  `core/shared/`, build a CUDA tree and run `tools/gpu_check.py` (and ctest's `gpu` label), and
+  add a case with its tolerances to `tests/reference/gpu_tolerances.json` for each new thing the
+  GPU renders. NVIDIA's OptiX headers are fetched, never committed. Use pico-dev's RTX 3050, not
+  Eratosthenes' GPU, unless Jeffrey says so.
 - **Adding a source file:** add it to `RAY_CORE_SOURCES` in `CMakeLists.txt` (core), or to
   `cmake/RayEditor.cmake` / `editor/CMakeLists.txt` (editor).
 - **Packaging:** `cmake/RayPackaging.cmake` installs everything in the `ray` component (so the

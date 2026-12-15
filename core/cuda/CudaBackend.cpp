@@ -1,0 +1,735 @@
+/*************************************************************************
+*   CCudaBackend                                                         *
+*                                                                        *
+*   The GPU backend (2026-alpha-0.38.2): traces a task's tiles with      *
+*   OptiX on an NVIDIA GPU. Prepare flattens the scene (SSceneSnapshot), *
+*   uploads it in float, builds the acceleration structures (mesh        *
+*   triangles on the hardware's tree, the analytic shapes as custom      *
+*   primitives over the shared hit tests) and the pipeline from the      *
+*   embedded PTX (PathTracer.cu); TraceTile launches one thread a pixel  *
+*   and hands the pixels back as CTileTracer does.                       *
+*                                                                        *
+*   Built only with -DRAY_CUDA=ON; it registers itself with RayDevice    *
+*   (RenderBackend.h) from a static constructor. OptiX comes with the    *
+*   NVIDIA driver; its headers are NVIDIA's (fetched by CMake, not kept  *
+*   in the repository).                                                  *
+*                                                                        *
+* Copyright (c) 2026, Jeffrey R. Naujok                                  *
+*************************************************************************/
+#include "Globals.h"
+
+#include "RenderBackend.h"
+#include "SceneSnapshot.h"
+#include "Scene.h"
+#include "GpuTypes.h"
+
+#include <cuda_runtime.h>
+#include <optix.h>
+#include <optix_stubs.h>
+#include <optix_function_table_definition.h>
+#include <optix_stack_size.h>
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include <mutex>
+#include <string>
+#include <vector>
+
+    // The path tracer's PTX, embedded at build time (PathTracerPtx.cpp).
+extern const char   g_acRayPathTracerPtx[];
+extern const size_t g_nRayPathTracerPtx;
+
+namespace
+{
+        // Launches go this many pixels at a time, so no one launch runs long
+        // enough to trip a display's watchdog.
+    const int LAUNCH_PIXELS = 32768;
+
+    std::string CudaError( const char *strWhat, cudaError_t nError )
+    {
+        return std::string( strWhat ) + ": " + cudaGetErrorString( nError );
+    }
+
+    std::string OptixError( const char *strWhat, OptixResult nResult )
+    {
+        return std::string( strWhat ) + ": " + optixGetErrorName( nResult );
+    }
+
+#define RAY_CUDA_TRY( call, what ) do { cudaError_t nError_ = ( call ); if ( nError_ != cudaSuccess ) { strError = CudaError( what, nError_ ); return FALSE; } } while ( 0 )
+#define RAY_OPTIX_TRY( call, what ) do { OptixResult nResult_ = ( call ); if ( nResult_ != OPTIX_SUCCESS ) { strError = OptixError( what, nResult_ ); return FALSE; } } while ( 0 )
+
+        // A buffer on the device.
+    struct SDeviceBuffer
+    {
+        void   *pData = NULL;
+        size_t  nBytes = 0;
+
+        ~SDeviceBuffer( void ) { Free(); }
+        void    Free( void )
+        {
+            if ( pData )
+                cudaFree( pData );
+            pData = NULL;
+            nBytes = 0;
+        }
+        BOOL    Alloc( size_t nSize, std::string &strError )
+        {
+            Free();
+            if ( nSize == 0 )
+                return TRUE;
+            RAY_CUDA_TRY( cudaMalloc( &pData, nSize ), "cudaMalloc" );
+            nBytes = nSize;
+            return TRUE;
+        }
+        BOOL    Upload( const void *pFrom, size_t nSize, std::string &strError )
+        {
+            if ( ! Alloc( nSize, strError ) )
+                return FALSE;
+            if ( nSize )
+                RAY_CUDA_TRY( cudaMemcpy( pData, pFrom, nSize, cudaMemcpyHostToDevice ), "cudaMemcpy" );
+            return TRUE;
+        }
+        CUdeviceptr Pointer( void ) const { return (CUdeviceptr)pData; }
+    };
+
+    template <class T> BOOL UploadVector( SDeviceBuffer &oBuffer, const std::vector<T> &aoFrom, std::string &strError )
+    {
+        return oBuffer.Upload( aoFrom.empty() ? NULL : &aoFrom[ 0 ], aoFrom.size() * sizeof( T ), strError );
+    }
+
+    struct alignas( OPTIX_SBT_RECORD_ALIGNMENT ) SRecord
+    {
+        char    acHeader[ OPTIX_SBT_RECORD_HEADER_SIZE ];
+    };
+
+    void Copy3( float anTo[ 3 ], const double anFrom[ 3 ] )
+    {
+        for ( int nIndex = 0; nIndex < 3; nIndex++ )
+            anTo[ nIndex ] = (float)anFrom[ nIndex ];
+    }
+
+        // OptiX is started once a process.
+    std::mutex  s_oStartLock;
+    int         s_nStarted = 0;     // 1: started, -1: failed
+    std::string s_strStartError;
+
+    BOOL StartOptix( std::string &strError )
+    {
+        std::lock_guard<std::mutex> oLock( s_oStartLock );
+
+        if ( s_nStarted == 0 )
+        {
+            int         nDevices = 0;
+            cudaError_t nError = cudaGetDeviceCount( &nDevices );
+
+            if ( nError != cudaSuccess || nDevices == 0 )
+            {
+                s_strStartError = ( nError != cudaSuccess ) ? CudaError( "no CUDA device", nError ) : "no CUDA device";
+                s_nStarted = -1;
+            }
+            else
+            {
+                    // Waiting on the GPU sleeps, rather than spinning a CPU
+                    // core that CPU tasks tracing beside it could use.
+                cudaSetDeviceFlags( cudaDeviceScheduleBlockingSync );
+
+                OptixResult nResult = optixInit();
+
+                if ( nResult != OPTIX_SUCCESS )
+                {
+                    s_strStartError = OptixError( "OptiX didn't start (the driver may be too old for OptiX 9.0, which needs R570)", nResult );
+                    s_nStarted = -1;
+                }
+                else
+                    s_nStarted = 1;
+            }
+        }
+        strError = s_strStartError;
+        return ( s_nStarted > 0 ) ? TRUE : FALSE;
+    }
+}
+
+class CCudaBackend : public IRenderBackend
+{
+    protected:
+        OptixDeviceContext      m_pContext = NULL;
+        OptixModule             m_pModule = NULL;
+        OptixProgramGroup       m_apGroups[ 4 ] = { NULL, NULL, NULL, NULL };   // raygen, miss, triangles, analytic
+        OptixPipeline           m_pPipeline = NULL;
+        CUstream                m_pStream = NULL;
+        SDeviceBuffer           m_oRaygen;
+        SDeviceBuffer           m_oMiss;
+        SDeviceBuffer           m_oHits;
+        OptixShaderBindingTable m_oTable;
+
+            // The scene.
+        SDeviceBuffer           m_oShapes;
+        SDeviceBuffer           m_oMaterials;
+        SDeviceBuffer           m_oTriangles;
+        SDeviceBuffer           m_oFaceNormals;
+        SDeviceBuffer           m_oCornerNormals;
+        SDeviceBuffer           m_oAreaSums;
+        SDeviceBuffer           m_oTriangleShape;
+        SDeviceBuffer           m_oAnalytic;
+        SDeviceBuffer           m_oLights;
+        SDeviceBuffer           m_oGlowing;
+        SDeviceBuffer           m_oTriangleTree;
+        SDeviceBuffer           m_oAnalyticTree;
+        SDeviceBuffer           m_oAabbs;
+        SDeviceBuffer           m_oInstances;
+        SDeviceBuffer           m_oTopTree;
+        SDeviceBuffer           m_oParams;
+        SDeviceBuffer           m_oColors;
+        SDeviceBuffer           m_oPixels;
+        SDeviceBuffer           m_oCounts;
+        RayGpu::GLaunch         m_oLaunch;
+        BOOL                    m_bPrepared = FALSE;
+
+        BOOL                    MakePipeline( std::string &strError );
+        BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
+        BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
+
+    public:
+                                CCudaBackend( void ) { memset( &m_oTable, 0, sizeof( m_oTable ) ); memset( &m_oLaunch, 0, sizeof( m_oLaunch ) ); }
+        virtual                ~CCudaBackend( void );
+        virtual const char     *Name( void ) const { return "cuda"; }
+        virtual BOOL            Prepare( CScene &oScene, std::string &strError );
+        virtual long long       TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts );
+        virtual void            Forget( void );
+};
+
+CCudaBackend::~CCudaBackend( void )
+{
+    Forget();
+    if ( m_pPipeline )
+        optixPipelineDestroy( m_pPipeline );
+    for ( int nGroup = 0; nGroup < 4; nGroup++ )
+    {
+        if ( m_apGroups[ nGroup ] )
+            optixProgramGroupDestroy( m_apGroups[ nGroup ] );
+    }
+    if ( m_pModule )
+        optixModuleDestroy( m_pModule );
+    if ( m_pContext )
+        optixDeviceContextDestroy( m_pContext );
+    if ( m_pStream )
+        cudaStreamDestroy( m_pStream );
+}
+
+void CCudaBackend::Forget( void )
+{
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
+                                   &m_oTriangleShape, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTriangleTree, &m_oAnalyticTree,
+                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels };
+
+    for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
+        apBuffers[ nBuffer ]->Free();
+    m_bPrepared = FALSE;
+}
+
+BOOL CCudaBackend::MakePipeline( std::string &strError )
+{
+    if ( m_pPipeline )
+        return TRUE;
+    if ( ! StartOptix( strError ) )
+        return FALSE;
+    RAY_CUDA_TRY( cudaFree( 0 ), "cudaFree" );
+    RAY_CUDA_TRY( cudaStreamCreate( &m_pStream ), "cudaStreamCreate" );
+
+    OptixDeviceContextOptions oOptions;
+
+    memset( &oOptions, 0, sizeof( oOptions ) );
+    RAY_OPTIX_TRY( optixDeviceContextCreate( 0, &oOptions, &m_pContext ), "optixDeviceContextCreate" );
+
+    OptixModuleCompileOptions   oModuleOptions;
+    OptixPipelineCompileOptions oPipelineOptions;
+    char                        acLog[ 4096 ];
+    size_t                      nLog = sizeof( acLog );
+
+    memset( &oModuleOptions, 0, sizeof( oModuleOptions ) );
+    oModuleOptions.optLevel = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
+    oModuleOptions.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+    memset( &oPipelineOptions, 0, sizeof( oPipelineOptions ) );
+    oPipelineOptions.usesMotionBlur = 0;
+    oPipelineOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_LEVEL_INSTANCING;
+    oPipelineOptions.numPayloadValues = 2;
+    oPipelineOptions.numAttributeValues = 2;
+    oPipelineOptions.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
+    oPipelineOptions.pipelineLaunchParamsVariableName = "params";
+    oPipelineOptions.usesPrimitiveTypeFlags = OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE | OPTIX_PRIMITIVE_TYPE_FLAGS_CUSTOM;
+
+    OptixResult nResult = optixModuleCreate( m_pContext, &oModuleOptions, &oPipelineOptions, g_acRayPathTracerPtx, g_nRayPathTracerPtx,
+                                             acLog, &nLog, &m_pModule );
+
+    if ( nResult != OPTIX_SUCCESS )
+    {
+        strError = OptixError( "optixModuleCreate", nResult ) + "\n" + acLog;
+        return FALSE;
+    }
+
+    OptixProgramGroupDesc   aoDesc[ 4 ];
+    OptixProgramGroupOptions oGroupOptions;
+
+    memset( aoDesc, 0, sizeof( aoDesc ) );
+    memset( &oGroupOptions, 0, sizeof( oGroupOptions ) );
+    aoDesc[ 0 ].kind = OPTIX_PROGRAM_GROUP_KIND_RAYGEN;
+    aoDesc[ 0 ].raygen.module = m_pModule;
+    aoDesc[ 0 ].raygen.entryFunctionName = "__raygen__pixel";
+    aoDesc[ 1 ].kind = OPTIX_PROGRAM_GROUP_KIND_MISS;
+    aoDesc[ 1 ].miss.module = m_pModule;
+    aoDesc[ 1 ].miss.entryFunctionName = "__miss__nothing";
+    aoDesc[ 2 ].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    aoDesc[ 2 ].hitgroup.moduleCH = m_pModule;
+    aoDesc[ 2 ].hitgroup.entryFunctionNameCH = "__closesthit__triangle";
+    aoDesc[ 2 ].hitgroup.moduleAH = m_pModule;
+    aoDesc[ 2 ].hitgroup.entryFunctionNameAH = "__anyhit__triangle";
+    aoDesc[ 3 ].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    aoDesc[ 3 ].hitgroup.moduleCH = m_pModule;
+    aoDesc[ 3 ].hitgroup.entryFunctionNameCH = "__closesthit__analytic";
+    aoDesc[ 3 ].hitgroup.moduleAH = m_pModule;
+    aoDesc[ 3 ].hitgroup.entryFunctionNameAH = "__anyhit__analytic";
+    aoDesc[ 3 ].hitgroup.moduleIS = m_pModule;
+    aoDesc[ 3 ].hitgroup.entryFunctionNameIS = "__intersection__analytic";
+    nLog = sizeof( acLog );
+    nResult = optixProgramGroupCreate( m_pContext, aoDesc, 4, &oGroupOptions, acLog, &nLog, m_apGroups );
+    if ( nResult != OPTIX_SUCCESS )
+    {
+        strError = OptixError( "optixProgramGroupCreate", nResult ) + "\n" + acLog;
+        return FALSE;
+    }
+
+    OptixPipelineLinkOptions oLinkOptions;
+
+    memset( &oLinkOptions, 0, sizeof( oLinkOptions ) );
+    oLinkOptions.maxTraceDepth = 1;
+    nLog = sizeof( acLog );
+    nResult = optixPipelineCreate( m_pContext, &oPipelineOptions, &oLinkOptions, m_apGroups, 4, acLog, &nLog, &m_pPipeline );
+    if ( nResult != OPTIX_SUCCESS )
+    {
+        strError = OptixError( "optixPipelineCreate", nResult ) + "\n" + acLog;
+        return FALSE;
+    }
+
+    OptixStackSizes oSizes;
+    unsigned int    nFromTraversal;
+    unsigned int    nFromState;
+    unsigned int    nContinuation;
+
+    memset( &oSizes, 0, sizeof( oSizes ) );
+    for ( int nGroup = 0; nGroup < 4; nGroup++ )
+        RAY_OPTIX_TRY( optixUtilAccumulateStackSizes( m_apGroups[ nGroup ], &oSizes, m_pPipeline ), "optixUtilAccumulateStackSizes" );
+    RAY_OPTIX_TRY( optixUtilComputeStackSizes( &oSizes, 1, 0, 0, &nFromTraversal, &nFromState, &nContinuation ),
+                   "optixUtilComputeStackSizes" );
+    RAY_OPTIX_TRY( optixPipelineSetStackSize( m_pPipeline, nFromTraversal, nFromState, nContinuation, 2 ), "optixPipelineSetStackSize" );
+
+        // The shader binding table: no data, only each program's header.
+    SRecord oRaygen;
+    SRecord oMiss;
+    SRecord aoHits[ 2 ];
+
+    RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 0 ], &oRaygen ), "optixSbtRecordPackHeader" );
+    RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 1 ], &oMiss ), "optixSbtRecordPackHeader" );
+    RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 2 ], &aoHits[ 0 ] ), "optixSbtRecordPackHeader" );
+    RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 3 ], &aoHits[ 1 ] ), "optixSbtRecordPackHeader" );
+    if ( ! m_oRaygen.Upload( &oRaygen, sizeof( oRaygen ), strError ) || ! m_oMiss.Upload( &oMiss, sizeof( oMiss ), strError ) ||
+         ! m_oHits.Upload( aoHits, sizeof( aoHits ), strError ) ||
+         ! m_oParams.Alloc( sizeof( RayGpu::GLaunch ), strError ) ||
+         ! m_oCounts.Alloc( sizeof( unsigned long long ) * RayGpu::COUNT_KINDS, strError ) )
+        return FALSE;
+    m_oTable.raygenRecord = m_oRaygen.Pointer();
+    m_oTable.missRecordBase = m_oMiss.Pointer();
+    m_oTable.missRecordStrideInBytes = sizeof( SRecord );
+    m_oTable.missRecordCount = 1;
+    m_oTable.hitgroupRecordBase = m_oHits.Pointer();
+    m_oTable.hitgroupRecordStrideInBytes = sizeof( SRecord );
+    m_oTable.hitgroupRecordCount = 2;
+    return TRUE;
+}
+
+BOOL CCudaBackend::BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError )
+{
+    OptixAccelBuildOptions  oOptions;
+    OptixAccelBufferSizes   oSizes;
+    SDeviceBuffer           oScratch;
+
+    memset( &oOptions, 0, sizeof( oOptions ) );
+    oOptions.buildFlags = OPTIX_BUILD_FLAG_PREFER_FAST_TRACE;
+    oOptions.operation = OPTIX_BUILD_OPERATION_BUILD;
+    RAY_OPTIX_TRY( optixAccelComputeMemoryUsage( m_pContext, &oOptions, &oInput, 1, &oSizes ), "optixAccelComputeMemoryUsage" );
+    if ( ! oScratch.Alloc( oSizes.tempSizeInBytes, strError ) || ! oTree.Alloc( oSizes.outputSizeInBytes, strError ) )
+        return FALSE;
+    RAY_OPTIX_TRY( optixAccelBuild( m_pContext, m_pStream, &oOptions, &oInput, 1, oScratch.Pointer(), oScratch.nBytes, oTree.Pointer(),
+                                    oTree.nBytes, &nHandle, NULL, 0 ), "optixAccelBuild" );
+    RAY_CUDA_TRY( cudaStreamSynchronize( m_pStream ), "building the tree" );
+    return TRUE;
+}
+
+BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strError )
+{
+    std::vector<RayGpu::GShape>     aoShapes( oSnapshot.aoShapes.size() );
+    std::vector<RayGpu::GMaterial>  aoMaterials( oSnapshot.aoMaterials.size() );
+    std::vector<RayGpu::GLight>     aoLights( oSnapshot.aoLights.size() );
+    std::vector<OptixAabb>          aoAabbs;
+    std::vector<int>                anAnalytic;
+
+    for ( size_t nShape = 0; nShape < aoShapes.size(); nShape++ )
+    {
+        const RaySnapshot::SShape  &oFrom = oSnapshot.aoShapes[ nShape ];
+        RayGpu::GShape             &oTo = aoShapes[ nShape ];
+
+        memset( &oTo, 0, sizeof( oTo ) );
+        oTo.nKind = oFrom.nKind;
+        oTo.nFirstMaterial = oFrom.nFirstMaterial;
+        oTo.nMaterials = oFrom.nMaterials;
+        oTo.bClosed = oFrom.bClosed;
+        Copy3( oTo.anCenter, oFrom.anCenter );
+        oTo.nRadius = (float)oFrom.nRadius;
+        Copy3( oTo.anNormal, oFrom.anNormal );
+        for ( int nIndex = 0; nIndex < 9; nIndex++ )
+            oTo.anAxes[ nIndex ] = (float)oFrom.anAxes[ nIndex ];
+        Copy3( oTo.anHalf, oFrom.anHalf );
+        oTo.nFirstTriangle = oFrom.nFirstTriangle;
+        oTo.nTriangles = oFrom.nTriangles;
+        oTo.bDoubleSided = oFrom.bDoubleSided;
+        oTo.bSmooth = oFrom.bSmooth;
+        oTo.nGlowing = oFrom.nGlowing;
+        oTo.nGlowSamples = oFrom.nGlowSamples;
+        Copy3( oTo.anMinimum, oFrom.anMinimum );
+        Copy3( oTo.anMaximum, oFrom.anMaximum );
+        if ( oFrom.nKind != RaySnapshot::SHAPE_MESH )
+        {
+                // Its box for the tree: its bounds, or (a plane) all but
+                // everywhere.
+            OptixAabb oBox;
+            float     nFar = ( oFrom.nKind == RaySnapshot::SHAPE_PLANE ) ? 1e18f : 0.0f;
+
+            oBox.minX = ( nFar > 0.0f ) ? -nFar : oTo.anMinimum[ 0 ];
+            oBox.minY = ( nFar > 0.0f ) ? -nFar : oTo.anMinimum[ 1 ];
+            oBox.minZ = ( nFar > 0.0f ) ? -nFar : oTo.anMinimum[ 2 ];
+            oBox.maxX = ( nFar > 0.0f ) ? nFar : oTo.anMaximum[ 0 ];
+            oBox.maxY = ( nFar > 0.0f ) ? nFar : oTo.anMaximum[ 1 ];
+            oBox.maxZ = ( nFar > 0.0f ) ? nFar : oTo.anMaximum[ 2 ];
+                // A little larger, for float rounding.
+            if ( nFar == 0.0f )
+            {
+                float nPad = 1e-4f * ( 1.0f + ( oBox.maxX - oBox.minX ) + ( oBox.maxY - oBox.minY ) + ( oBox.maxZ - oBox.minZ ) );
+
+                oBox.minX -= nPad;
+                oBox.minY -= nPad;
+                oBox.minZ -= nPad;
+                oBox.maxX += nPad;
+                oBox.maxY += nPad;
+                oBox.maxZ += nPad;
+            }
+            aoAabbs.push_back( oBox );
+            anAnalytic.push_back( (int)nShape );
+        }
+    }
+    for ( size_t nMaterial = 0; nMaterial < aoMaterials.size(); nMaterial++ )
+    {
+        const RaySnapshot::SMaterial   &oFrom = oSnapshot.aoMaterials[ nMaterial ];
+        RayGpu::GMaterial              &oTo = aoMaterials[ nMaterial ];
+
+        memset( &oTo, 0, sizeof( oTo ) );
+        oTo.nKind = oFrom.nKind;
+        oTo.nInfluence = (float)oFrom.nInfluence;
+        Copy3( oTo.anColor, oFrom.anColor );
+        oTo.nRoughness = (float)oFrom.nRoughness;
+        oTo.nIndex = (float)oFrom.nIndex;
+        oTo.bFilter = oFrom.bFilter;
+        Copy3( oTo.anAttenuation, oFrom.anAttenuation );
+        oTo.nAttenuationDistance = (float)oFrom.nAttenuationDistance;
+        oTo.nIntensity = (float)oFrom.nIntensity;
+        oTo.nEdge = (float)oFrom.nEdge;
+        oTo.nSamples = oFrom.nSamples;
+    }
+    for ( size_t nLight = 0; nLight < aoLights.size(); nLight++ )
+    {
+        const RaySnapshot::SLight  &oFrom = oSnapshot.aoLights[ nLight ];
+        RayGpu::GLight             &oTo = aoLights[ nLight ];
+
+        memset( &oTo, 0, sizeof( oTo ) );
+        oTo.nKind = oFrom.nKind;
+        oTo.nLight = oFrom.nLight;
+        Copy3( oTo.anPosition, oFrom.anPosition );
+        Copy3( oTo.anColor, oFrom.anColor );
+        oTo.nRadius = (float)oFrom.nRadius;
+        Copy3( oTo.anEdge1, oFrom.anEdge1 );
+        Copy3( oTo.anEdge2, oFrom.anEdge2 );
+        oTo.nSamples = oFrom.nSamples;
+        oTo.nAttenuation = oFrom.nAttenuation;
+        oTo.nDistance = (float)oFrom.nDistance;
+    }
+
+    std::vector<float> anTriangles( oSnapshot.anTriangles.begin(), oSnapshot.anTriangles.end() );
+    std::vector<float> anFaceNormals( oSnapshot.anFaceNormals.begin(), oSnapshot.anFaceNormals.end() );
+    std::vector<float> anCornerNormals( oSnapshot.anCornerNormals.begin(), oSnapshot.anCornerNormals.end() );
+    std::vector<float> anAreaSums( oSnapshot.anAreaSums.begin(), oSnapshot.anAreaSums.end() );
+
+        // Will it fit? The scene's arrays, about twice the triangles again
+        // for their tree, and the colors of the largest launch.
+    size_t nFree = 0;
+    size_t nTotal = 0;
+    size_t nNeeded = aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
+                     ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() ) * sizeof( float ) +
+                     anTriangles.size() * sizeof( float ) * 2 + ( 64u << 20 );
+
+    RAY_CUDA_TRY( cudaMemGetInfo( &nFree, &nTotal ), "cudaMemGetInfo" );
+    if ( nNeeded > nFree )
+    {
+        char acMessage[ 200 ];
+
+        snprintf( acMessage, sizeof( acMessage ), "the scene needs about %.0f MB on the GPU, which has %.0f MB free",
+                  (double)nNeeded / 1048576.0, (double)nFree / 1048576.0 );
+        strError = acMessage;
+        return FALSE;
+    }
+
+    if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
+         ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
+         ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
+         ! UploadVector( m_oAreaSums, anAreaSums, strError ) || ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
+         ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
+         ! UploadVector( m_oAabbs, aoAabbs, strError ) )
+        return FALSE;
+
+        // The trees: the triangles on the hardware's, the analytic shapes
+        // as custom primitives, under one instance each.
+    std::vector<OptixInstance> aoInstances;
+    unsigned int               nFlags = OPTIX_GEOMETRY_FLAG_NONE;
+
+    if ( ! anTriangles.empty() )
+    {
+        OptixBuildInput        oInput;
+        CUdeviceptr            nVertices = m_oTriangles.Pointer();
+        OptixTraversableHandle nHandle = 0;
+
+        memset( &oInput, 0, sizeof( oInput ) );
+        oInput.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
+        oInput.triangleArray.vertexFormat = OPTIX_VERTEX_FORMAT_FLOAT3;
+        oInput.triangleArray.vertexStrideInBytes = sizeof( float ) * 3;
+        oInput.triangleArray.numVertices = (unsigned int)( anTriangles.size() / 3 );
+        oInput.triangleArray.vertexBuffers = &nVertices;
+        oInput.triangleArray.flags = &nFlags;
+        oInput.triangleArray.numSbtRecords = 1;
+        if ( ! BuildTree( oInput, m_oTriangleTree, nHandle, strError ) )
+            return FALSE;
+
+        OptixInstance oInstance;
+
+        memset( &oInstance, 0, sizeof( oInstance ) );
+        oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
+        oInstance.instanceId = 0;
+        oInstance.sbtOffset = 0;
+        oInstance.visibilityMask = 255;
+        oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
+        oInstance.traversableHandle = nHandle;
+        aoInstances.push_back( oInstance );
+    }
+    if ( ! aoAabbs.empty() )
+    {
+        OptixBuildInput        oInput;
+        CUdeviceptr            nBoxes = m_oAabbs.Pointer();
+        OptixTraversableHandle nHandle = 0;
+
+        memset( &oInput, 0, sizeof( oInput ) );
+        oInput.type = OPTIX_BUILD_INPUT_TYPE_CUSTOM_PRIMITIVES;
+        oInput.customPrimitiveArray.aabbBuffers = &nBoxes;
+        oInput.customPrimitiveArray.numPrimitives = (unsigned int)aoAabbs.size();
+        oInput.customPrimitiveArray.flags = &nFlags;
+        oInput.customPrimitiveArray.numSbtRecords = 1;
+        if ( ! BuildTree( oInput, m_oAnalyticTree, nHandle, strError ) )
+            return FALSE;
+
+        OptixInstance oInstance;
+
+        memset( &oInstance, 0, sizeof( oInstance ) );
+        oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
+        oInstance.instanceId = 1;
+        oInstance.sbtOffset = 1;
+        oInstance.visibilityMask = 255;
+        oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
+        oInstance.traversableHandle = nHandle;
+        aoInstances.push_back( oInstance );
+    }
+
+    OptixTraversableHandle nTop = 0;
+
+    if ( ! aoInstances.empty() )
+    {
+        OptixBuildInput oInput;
+
+        if ( ! UploadVector( m_oInstances, aoInstances, strError ) )
+            return FALSE;
+        memset( &oInput, 0, sizeof( oInput ) );
+        oInput.type = OPTIX_BUILD_INPUT_TYPE_INSTANCES;
+        oInput.instanceArray.instances = m_oInstances.Pointer();
+        oInput.instanceArray.numInstances = (unsigned int)aoInstances.size();
+        if ( ! BuildTree( oInput, m_oTopTree, nTop, strError ) )
+            return FALSE;
+    }
+
+        // The launch's scene and settings; the tile is filled in for each.
+    const RaySnapshot::SCamera &oCamera = oSnapshot.oCamera;
+    RayGpu::GLaunch            &oLaunch = m_oLaunch;
+
+    memset( &oLaunch, 0, sizeof( oLaunch ) );
+    oLaunch.nTraversable = (unsigned long long)nTop;
+    oLaunch.pShapes = (const RayGpu::GShape *)m_oShapes.pData;
+    oLaunch.pMaterials = (const RayGpu::GMaterial *)m_oMaterials.pData;
+    oLaunch.pTriangles = (const float *)m_oTriangles.pData;
+    oLaunch.pFaceNormals = (const float *)m_oFaceNormals.pData;
+    oLaunch.pCornerNormals = (const float *)m_oCornerNormals.pData;
+    oLaunch.pAreaSums = (const float *)m_oAreaSums.pData;
+    oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
+    oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
+    oLaunch.pLights = (const RayGpu::GLight *)m_oLights.pData;
+    oLaunch.pGlowing = (const int *)m_oGlowing.pData;
+    oLaunch.nShapes = (int)aoShapes.size();
+    oLaunch.nLights = (int)aoLights.size();
+    oLaunch.nGlowing = (int)oSnapshot.anGlowing.size();
+    oLaunch.nTriangles = (int)( anTriangles.size() / 9 );
+    Copy3( oLaunch.anPosition, oCamera.anPosition );
+    Copy3( oLaunch.anForward, oCamera.anForward );
+    Copy3( oLaunch.anRight, oCamera.anRight );
+    Copy3( oLaunch.anTop, oCamera.anTop );
+
+        // CCamera::RayDirection's half sizes, in double as it works them out.
+    double nHalfHeight = tan( oCamera.nVerticalAngle / 2.0 );
+    double nAspect = ( oCamera.nWidth > 0 && oCamera.nHeight > 0 ) ? (double)oCamera.nWidth / (double)oCamera.nHeight : 1.0;
+
+    oLaunch.nHalfHeight = (float)nHalfHeight;
+    oLaunch.nHalfWidth = (float)( nHalfHeight * nAspect );
+    oLaunch.nWidth = ( oCamera.nWidth > 0 ) ? oCamera.nWidth : 1;
+    oLaunch.nHeight = ( oCamera.nHeight > 0 ) ? oCamera.nHeight : 1;
+    oLaunch.nGrid = oCamera.nGrid;
+    oLaunch.nSeedKey = oCamera.nSeedKey;
+    oLaunch.nNoiseSeed = oCamera.nNoiseSeed;
+    oLaunch.nClamp = (float)oCamera.nClamp;
+    Copy3( oLaunch.anBackground, oSnapshot.anBackground );
+    oLaunch.nPathBounces = oSnapshot.nPathBounces;
+    oLaunch.nPathRoulette = oSnapshot.nPathRoulette;
+    oLaunch.nMaximumDepth = oSnapshot.nMaximumDepth;
+    oLaunch.nDepthThreshold = (float)oSnapshot.nDepthThreshold;
+    oLaunch.pCounts = (unsigned long long *)m_oCounts.pData;
+    return TRUE;
+}
+
+BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
+{
+    SSceneSnapshot oSnapshot;
+
+    Forget();
+    if ( ! MakePipeline( strError ) )
+        return FALSE;
+    if ( ! oSnapshot.Build( oScene ) )
+    {
+        strError = "the GPU can't render " + oSnapshot.Unsupported() + " yet";
+        return FALSE;
+    }
+    if ( ! Upload( oSnapshot, strError ) )
+        return FALSE;
+    m_bPrepared = TRUE;
+    return TRUE;
+}
+
+long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
+{
+    std::string         strError;
+    long long           nPixels = oTile.Pixels();
+    std::vector<int>    anPixels;
+    std::vector<float>  anOut( (size_t)nPixels * 3, 0.0f );
+    unsigned long long  anCounts[ RayGpu::COUNT_KINDS ];
+
+    (void)oScene;
+    anColors.assign( (size_t)nPixels * 3, 0.0 );
+    if ( pCounts )
+        pCounts->Clear();
+    if ( ! m_bPrepared || nPixels <= 0 )
+        return 0;
+
+        // A sparse tile (a progressive pass) goes as a list of its pixels.
+    if ( oTile.nStep != 1 || oTile.nSkip )
+    {
+        anPixels.reserve( (size_t)nPixels * 2 );
+        oTile.ForEach( [ & ]( int nX, int nY ) { anPixels.push_back( nX ); anPixels.push_back( nY ); } );
+        if ( ! UploadVector( m_oPixels, anPixels, strError ) )
+            goto Failed;
+    }
+    if ( ! m_oColors.Alloc( (size_t)nPixels * 3 * sizeof( float ), strError ) )
+        goto Failed;
+    if ( cudaMemsetAsync( m_oCounts.pData, 0, sizeof( anCounts ), m_pStream ) != cudaSuccess )
+        goto Failed;
+    m_oLaunch.nLeft = oTile.nLeft;
+    m_oLaunch.nTop = oTile.nTop;
+    m_oLaunch.nTileWidth = oTile.nWidth;
+    m_oLaunch.nTileHeight = oTile.nHeight;
+    m_oLaunch.pPixels = anPixels.empty() ? NULL : (const int *)m_oPixels.pData;
+    m_oLaunch.nPixels = (int)nPixels;
+    m_oLaunch.pColors = (float *)m_oColors.pData;
+    for ( long long nFirst = 0; nFirst < nPixels; nFirst += LAUNCH_PIXELS )
+    {
+        long long nCount = ( nPixels - nFirst < LAUNCH_PIXELS ) ? nPixels - nFirst : LAUNCH_PIXELS;
+
+        m_oLaunch.nFirst = (int)nFirst;
+        if ( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ) != cudaSuccess ||
+             optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ) !=
+                 OPTIX_SUCCESS ||
+             cudaStreamSynchronize( m_pStream ) != cudaSuccess )
+            goto Failed;
+    }
+    if ( cudaMemcpy( &anOut[ 0 ], m_oColors.pData, anOut.size() * sizeof( float ), cudaMemcpyDeviceToHost ) != cudaSuccess ||
+         cudaMemcpy( anCounts, m_oCounts.pData, sizeof( anCounts ), cudaMemcpyDeviceToHost ) != cudaSuccess )
+        goto Failed;
+    for ( size_t nAt = 0; nAt < anOut.size(); nAt++ )
+        anColors[ nAt ] = (double)anOut[ nAt ];
+    if ( pCounts )
+    {
+        for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )
+            pCounts->anCounts[ nKind ] = (uint64_t)anCounts[ nKind ];
+    }
+    return nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid;
+
+Failed:
+    fprintf( stderr, "The GPU failed a tile: %s (%s)\n", strError.empty() ? "a launch failed" : strError.c_str(),
+             cudaGetErrorString( cudaGetLastError() ) );
+    return 0;
+}
+
+namespace
+{
+    IRenderBackend *MakeCudaBackend( void )
+    {
+        return new CCudaBackend;
+    }
+
+    BOOL ProbeCudaDevice( std::string &strDevice )
+    {
+        if ( ! StartOptix( strDevice ) )
+            return FALSE;
+
+        cudaDeviceProp oProperties;
+        size_t         nFree = 0;
+        size_t         nTotal = 0;
+
+        if ( cudaGetDeviceProperties( &oProperties, 0 ) != cudaSuccess )
+        {
+            strDevice = "couldn't read the GPU's properties";
+            return FALSE;
+        }
+        cudaMemGetInfo( &nFree, &nTotal );
+
+        char acName[ 300 ];
+
+        snprintf( acName, sizeof( acName ), "%s, %.0f of %.0f MB free, OptiX %d.%d", oProperties.name, (double)nFree / 1048576.0,
+                  (double)nTotal / 1048576.0, OPTIX_VERSION / 10000, ( OPTIX_VERSION / 100 ) % 100 );
+        strDevice = acName;
+        return TRUE;
+    }
+
+    struct SRegister
+    {
+        SRegister( void ) { RayDevice::RegisterCuda( MakeCudaBackend, ProbeCudaDevice ); }
+    } s_oRegister;
+}
