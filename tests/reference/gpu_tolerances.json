@@ -566,6 +566,20 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "bump_test",
+      "scene": "scenes/bump_test.ray",
+      "args": [
+        "--integrator",
+        "path"
+      ],
+      "tolerance": {
+        "mean_abs": 0.8,
+        "psnr": 38.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
     }
   ]
 }

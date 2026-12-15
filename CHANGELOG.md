@@ -10,6 +10,34 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.2] - 2026-12-15
+
+Bump maps on the GPU (roadmap 0.38.4, #60): heights by central differences and normal maps in the
+surface's tangent frame, from any texture the GPU carries. `CBumpMap::Perturb`'s math moved into
+the shared code first (`core/shared/SharedBump.h`, `BumpTilt`), the CPU calling it in double with
+every image byte for byte the same; the GPU calls the same function in float, reading the texture
+near the point through its own lookup.
+
+![bump_test on the CPU and on the GPU](docs/images/changelog/0.38.4.2-bump-cpu-gpu.jpg)
+
+`bump_test` (path-traced) at 960×720 with 64 samples a pixel: the CPU on 16 threads (left,
+49.2 s) and the GPU, a laptop's RTX 3050 (right, 16.0 s), matching to 50.0 dB. Look for nothing:
+the hammered copper, the orange peel, the wood floor's grain and both brick walls' mortar are the
+same.
+
+- `SSceneSnapshot` has a bump map record (its texture, mode, depth, strength and step), and each
+  shape names its own. A bump map whose depth or strength a texture drives is still named
+  unsupported; that and the rest of the textured settings are 0.38.4's next step.
+- `tests/reference/gpu_tolerances.json` has 37 cases, `bump_test` among them (44.5 dB at its own
+  320×240). The other sample scenes with bump maps still wait on other features (textured bump
+  depth, haze, meshes with parts, more shapes).
+
+### Added
+- Bump maps (height and normal) with `--device cuda`.
+
+### Changed
+- `CBumpMap::Perturb` calls the shared `RayShared::BumpTilt`; the CPU's images are unchanged.
+
 ## [2026-alpha-0.38.4.1] - 2026-12-15
 
 Real lenses with the GPU (roadmap 0.38.4, #60). Rather than a second lens tracer, the host traces

@@ -136,6 +136,7 @@ namespace RaySnapshot
         double      nSlope = 0.0;
         int         bCapped = 0;
         double      nMinimumT = -1.0;           // a ray leaving it may meet it again past this (an open cone); -1: never
+        int         nBump = -1;                 // its bump map, in aoBumps, or -1
         int         nLocalKind = 0;             // a local shape's RayShared::ELocalShape
         double      anLocal[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };
         int         nGlowing = -1;              // its place among the glowing objects that light the scene, or -1
@@ -196,6 +197,17 @@ namespace RaySnapshot
 
 namespace RaySnapshot
 {
+        // A bump map (CBumpMap): its texture, heights (mode 0) or a normal
+        // map (1), and its numbers.
+    struct SBump
+    {
+        int         nTexture = -1;
+        int         nMode = 0;
+        double      nDepth = 0.05;
+        double      nStrength = 1.0;
+        double      nStep = 0.001;
+    };
+
         // The environment: a gradient sky or an equirectangular picture,
         // and the light the whole sky sends each way a surface can face.
     struct SEnvironment
@@ -245,6 +257,7 @@ struct SSceneSnapshot
     std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;
     RaySnapshot::SEnvironment               oEnvironment;
+    std::vector<RaySnapshot::SBump>         aoBumps;
     std::vector<double>                     anProfileTables;
     std::vector<RaySnapshot::STexture>      aoTextures;
     std::vector<unsigned char>              abPermute;              // the solid textures' shuffles, 512 bytes each

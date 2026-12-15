@@ -12,6 +12,8 @@
 #include "Objects.h"
 #include "SceneJson.h"
 #include "Texture.h"
+#include "SharedBridge.h"
+#include "SharedBump.h"
 
 #include <cmath>
 
@@ -20,23 +22,6 @@ namespace
     const FLT   DEFAULT_DEPTH = 0.05;
     const FLT   DEFAULT_STRENGTH = 1.0;
     const FLT   DEFAULT_STEP = 0.001;
-
-    FLT Dot( const CVector &oA, const CVector &oB )
-    {
-        CVector oLeft( oA );
-        CVector oRight( oB );
-
-        return oLeft.Dot( oRight );
-    }
-
-    CVector Combine( FLT nA, const CVector &oA, FLT nB, const CVector &oB )
-    {
-        CVector oLeft( oA );
-        CVector oRight( oB );
-
-        return CVector( nA * oLeft.GetX() + nB * oRight.GetX(), nA * oLeft.GetY() + nB * oRight.GetY(),
-                        nA * oLeft.GetZ() + nB * oRight.GetZ() );
-    }
 
         // The texture's value at a point near the surface: its surface
         // coordinates, if the object has them, and the point itself.
@@ -50,27 +35,6 @@ namespace
         nU = oAt.nU;
         nV = oAt.nV;
         return oTexture.ColorAt( oAt );
-    }
-
-    FLT Height( const CTexture &oTexture, CObjects &oObject, const CVector &oPoint )
-    {
-        BOOL   bHasUV;
-        FLT    nU;
-        FLT    nV;
-        CColor oColor = Lookup( oTexture, oObject, oPoint, bHasUV, nU, nV );
-
-        return ( oColor.GetR() + oColor.GetG() + oColor.GetB() ) / 3.0;
-    }
-
-        // A change in a surface coordinate, taking the short way round where
-        // it wraps (a sphere's longitude from 1 back to 0).
-    FLT Wrapped( FLT nDelta )
-    {
-        if ( nDelta > 0.5 )
-            return nDelta - 1.0;
-        if ( nDelta < -0.5 )
-            return nDelta + 1.0;
-        return nDelta;
     }
 }
 
@@ -100,115 +64,26 @@ void CBumpMap::Perturb( CObjects &oObject, const CVector &oPoint, CVector &oNorm
     if ( ! m_pTexture )
         return;
 
-    CVector oN( oNormal );
+        // Heights by central differences, or a normal map's normal in the
+        // surface's tangent frame: the shared code's (SharedBump.h), as the
+        // GPU tilts it, reading the texture near the point through Lookup.
+    CMapPoint       oAt( oPoint, &oObject );
+    FLT             nDepth = ( m_eMode == MODE_HEIGHT ) ? m_nDepth.At( oAt ) : 0.0;
+    FLT             nStrength = ( m_eMode == MODE_HEIGHT ) ? 0.0 : m_nStrength.At( oAt );
+    RayBridge::SVec oShared( RayBridge::Vec( oNormal ) );
+    const CTexture &oTexture = *m_pTexture;
 
-    oN.Normalize();
-    if ( oN.Magnitude() == 0.0 )
-        return;
+    if ( RayShared::BumpTilt<FLT>( ( m_eMode == MODE_HEIGHT ) ? RayShared::BUMP_HEIGHT : RayShared::BUMP_NORMAL, nDepth, nStrength, m_nStep,
+                                   RayBridge::Vec( oPoint ), RayBridge::Vec( oRay.GetI(), oRay.GetJ(), oRay.GetK() ), oShared,
+                                   [ & ]( const RayBridge::SVec &oNear, bool &bHasUV, FLT &nU, FLT &nV )
+                                   {
+                                       BOOL   bUV;
+                                       CColor oColor = Lookup( oTexture, oObject, RayBridge::Vector( oNear ), bUV, nU, nV );
 
-        // Two directions along the surface, at right angles to the normal
-        // and each other: the axis least along the normal, made square to it.
-    FLT     nAX = ABS( oN.GetX() );
-    FLT     nAY = ABS( oN.GetY() );
-    FLT     nAZ = ABS( oN.GetZ() );
-    CVector oAxis = ( nAX <= nAY && nAX <= nAZ ) ? CVector( 1, 0, 0 ) : ( nAY <= nAZ ) ? CVector( 0, 1, 0 ) : CVector( 0, 0, 1 );
-    CVector oT1 = oN.Cross( oAxis );
-
-    oT1.Normalize();
-
-    CVector oT2 = oN.Cross( oT1 );
-    CVector oP( oPoint );
-    CVector oStep1 = oT1 * m_nStep;
-    CVector oStep2 = oT2 * m_nStep;
-    CVector oPlus1 = oP + oStep1;
-    CVector oMinus1 = oP - oStep1;
-    CVector oPlus2 = oP + oStep2;
-    CVector oMinus2 = oP - oStep2;
-    CVector oTilted;
-
-    if ( m_eMode == MODE_HEIGHT )
-    {
-            // The slope of the heights along each direction, by central
-            // differences; the normal tilts down it.
-        CMapPoint   oAt( oPoint, &oObject );
-        FLT         nDepth = m_nDepth.At( oAt );
-        FLT nSlope1 = nDepth * ( Height( *m_pTexture, oObject, oPlus1 ) - Height( *m_pTexture, oObject, oMinus1 ) ) / ( 2.0 * m_nStep );
-        FLT nSlope2 = nDepth * ( Height( *m_pTexture, oObject, oPlus2 ) - Height( *m_pTexture, oObject, oMinus2 ) ) / ( 2.0 * m_nStep );
-        CVector oSlope = Combine( nSlope1, oT1, nSlope2, oT2 );
-
-        oTilted = oN - oSlope;
-    }
-    else
-    {
-            // How the surface coordinates change along each direction, and
-            // from that, the surface's u and v directions.
-        BOOL   bHasUV;
-        FLT    nU, nV, nUp1, nVp1, nUm1, nVm1, nUp2, nVp2, nUm2, nVm2;
-        CColor oColor = Lookup( *m_pTexture, oObject, oPoint, bHasUV, nU, nV );
-
-        if ( ! bHasUV )
-            return;
-
-        BOOL bAll = TRUE;
-
-        Lookup( *m_pTexture, oObject, oPlus1, bHasUV, nUp1, nVp1 );
-        bAll = bAll && bHasUV;
-        Lookup( *m_pTexture, oObject, oMinus1, bHasUV, nUm1, nVm1 );
-        bAll = bAll && bHasUV;
-        Lookup( *m_pTexture, oObject, oPlus2, bHasUV, nUp2, nVp2 );
-        bAll = bAll && bHasUV;
-        Lookup( *m_pTexture, oObject, oMinus2, bHasUV, nUm2, nVm2 );
-        bAll = bAll && bHasUV;
-        if ( ! bAll )
-            return;
-
-        FLT nDU1 = Wrapped( nUp1 - nUm1 ) / ( 2.0 * m_nStep );
-        FLT nDV1 = Wrapped( nVp1 - nVm1 ) / ( 2.0 * m_nStep );
-        FLT nDU2 = Wrapped( nUp2 - nUm2 ) / ( 2.0 * m_nStep );
-        FLT nDV2 = Wrapped( nVp2 - nVm2 ) / ( 2.0 * m_nStep );
-        FLT nDeterminant = ( nDU1 * nDV2 ) - ( nDU2 * nDV1 );
-
-        if ( ABS( nDeterminant ) < 1e-12 )
-            return;
-
-            // The inverse of [ dU1 dU2; dV1 dV2 ] takes a change in (u, v)
-            // to the distances along the two directions.
-        CVector oAlongU = Combine( nDV2 / nDeterminant, oT1, -nDV1 / nDeterminant, oT2 );
-        CVector oAlongV = Combine( -nDU2 / nDeterminant, oT1, nDU1 / nDeterminant, oT2 );
-        CVector oTangent( oAlongU );
-
-        oTangent.Normalize();
-
-        CVector oBitangent = oN.Cross( oTangent );
-
-        if ( Dot( oBitangent, oAlongV ) < 0.0 )
-            oBitangent = oBitangent * -1.0;
-
-        CMapPoint   oStrengthAt( oPoint, &oObject );
-        FLT         nStrength = m_nStrength.At( oStrengthAt );
-        FLT     nX = ( ( 2.0 * oColor.GetR() ) - 1.0 ) * nStrength;
-        FLT     nY = ( ( 2.0 * oColor.GetG() ) - 1.0 ) * nStrength;
-        FLT     nZ = ( 2.0 * oColor.GetB() ) - 1.0;
-        CVector oInPlane = Combine( nX, oTangent, nY, oBitangent );
-        CVector oOut = oN * nZ;
-
-        oTilted = oInPlane + oOut;
-    }
-
-    oTilted.Normalize();
-    if ( oTilted.Magnitude() == 0.0 )
-        return;
-
-        // The tilted normal must stay on the same side of the ray as the
-        // smooth one, or the surface would be lit from behind.
-    CVector oDirection( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
-    FLT     nSmooth = Dot( oN, oDirection );
-    FLT     nBumped = Dot( oTilted, oDirection );
-
-    if ( ( nSmooth < 0.0 && nBumped >= 0.0 ) || ( nSmooth > 0.0 && nBumped <= 0.0 ) )
-        return;
-
-    oNormal.Set( oTilted.GetX(), oTilted.GetY(), oTilted.GetZ() );
+                                       bHasUV = bUV ? true : false;
+                                       return RayBridge::Col( oColor );
+                                   } ) )
+        oNormal.Set( oShared.x, oShared.y, oShared.z );
 }
 
 void CBumpMap::ToJson( IASLib::CObjectNode &oNode ) const
