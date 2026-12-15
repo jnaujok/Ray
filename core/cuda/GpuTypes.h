@@ -154,7 +154,10 @@ namespace RayGpu
         float               nHalfHeight;
         int                 nWidth;
         int                 nHeight;
-        int                 nGrid;                  // the stratified sampler's (0: one ray at each pixel's middle)
+        int                 nGrid;                  // the stratified sampler's (0: one ray at each pixel's middle, -1: corners too)
+        const float        *pPrimary;               // a real lens's camera rays, made on the host: eight numbers a ray
+                                                    // (origin, direction, weight, channel), the tile's pixels' samples' channels
+        int                 nChannels;              // 1, or a chromatic lens's 3
         uint64_t            nSeedKey;
         uint64_t            nNoiseSeed;
         float               nClamp;

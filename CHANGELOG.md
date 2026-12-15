@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.1] - 2026-12-15
+
+Real lenses with the GPU (roadmap 0.38.4, #60). Rather than a second lens tracer, the host traces
+each camera ray through the lens with the CPU's own code (`CCamera::PrimaryRay`, in double, the
+pixel's rays together in SIMD lanes as the stratified sampler has them, spread over every core),
+and the GPU traces those rays into the scene: the lens is exactly the CPU's, ghosts, pupil tables,
+anamorphics, movements and all. A chromatic lens's three channels each keep their own color, as
+the tile tracer does; a ray the lens blocks traces as black. A mirrored (direct positive) camera
+goes the same way. 54 of the 117 sample scenes can now go to the GPU.
+
+![anamorphic_test on the CPU and on the GPU](docs/images/changelog/0.38.4.1-anamorphic-cpu-gpu.jpg)
+
+`anamorphic_test` (path-traced) at 960×400: the CPU on 16 threads (above, 10.7 s) and the GPU
+(below, 12.3 s), matching to 53.8 dB. Look for nothing. In scenes this simple the lens is most of
+the work, and it stays on the CPU, so the GPU is no faster; it pays where the scene is the work.
+
+- `SSceneSnapshot`'s camera says whether it has a lens (or is mirrored) and how many channels;
+  `CCudaBackend` makes those rays for each tile and the GPU's ray generation reads them.
+- The solid checker's nudge off a cube's face is 1e-4 of a square in float (1e-6 stays the CPU's,
+  in double): float's rounding flipped squares on a box side lying on a cube face
+  (`daguerreotype_test`'s box: 35.9 dB, now 64.7 dB).
+- `tests/reference/gpu_tolerances.json` has 36 cases, the lens scenes among them: `lens_test`
+  70.1 dB, `bokeh_test` 49.0, `anamorphic_test` 55.2, `kollmorgen_test` 49.3, `tilt_test` 60.1,
+  `rise_test` 65.3, `swirl_test` 54.1, `apollo_lenses_test` 63.6, `polaroid_test` 46.7,
+  `flare_test` 68.4, `flare_nikkor_test` 39.4 (a sunset field at few samples: the noise moves more;
+  its tolerance is looser and its mean brightness within 0.03%), `daguerreotype_test` 64.7.
+
+### Added
+- Real lenses and mirrored cameras with `--device cuda`, as above.
+
+### Fixed
+- The GPU's solid checkers on a box side lying on a cube face.
+
 ## [2026-alpha-0.38.4] - 2026-12-15
 
 More shapes on the GPU (roadmap 0.38, #60): cones and cylinders, and the shapes worked out in a

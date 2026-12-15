@@ -148,12 +148,12 @@ bool SSceneSnapshot::Build( CScene &oScene )
     oShot.nHeight = oSettings.GetImageHeight();
     oShot.nNoiseSeed = oSettings.NoiseKey();
     oShot.nClamp = (double)oSceneCamera.GetClamp();
-    if ( oSceneCamera.GetLens() )
-        Unsupported( "a lens" );
+        // A real lens or a mirrored (direct positive) camera: the camera's
+        // rays are made on the host, by CCamera::PrimaryRay.
+    oShot.bLens = ( oSceneCamera.GetLens() || oSceneCamera.IsMirrored() ) ? 1 : 0;
+    oShot.nChannels = oSceneCamera.GetChannels();
     if ( oSceneCamera.IsPanorama() )
         Unsupported( "a panorama camera" );
-    if ( oSceneCamera.IsMirrored() )
-        Unsupported( "a mirrored camera" );
     if ( oSceneCamera.IsSpectral() )
         Unsupported( "spectral tracing" );
     if ( oSceneCamera.GetFilters().IsOn() )

@@ -189,6 +189,8 @@ namespace RaySnapshot
         uint64_t    nSeedKey = 0;               // stratified: its seed's key, with the noise seed in
         uint64_t    nNoiseSeed = 0;             // the scene's noise seed (0: none)
         double      nClamp = 0.0;               // CCamera::ClampSample's limit (0: none)
+        int         bLens = 0;                  // a real lens: the camera's rays come from CCamera::PrimaryRay on the host
+        int         nChannels = 1;              // a chromatic lens's three
     };
 }
 

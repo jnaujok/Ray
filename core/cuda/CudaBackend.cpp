@@ -22,6 +22,9 @@
 #include "SceneSnapshot.h"
 #include "Scene.h"
 #include "GpuTypes.h"
+#include "Camera.h"
+#include "Sampling.h"
+#include "SharedSampling.h"
 
 #include <cuda_runtime.h>
 #include <optix.h>
@@ -33,6 +36,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -191,12 +195,16 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oColors;
         SDeviceBuffer           m_oPixels;
         SDeviceBuffer           m_oCounts;
+        SDeviceBuffer           m_oPrimary;
+        BOOL                    m_bLens = FALSE;
+        int                     m_nChannels = 1;
         RayGpu::GLaunch         m_oLaunch;
         BOOL                    m_bPrepared = FALSE;
 
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
+        void                    LensRays( CScene &oScene, const STile &oTile, std::vector<float> &anRays );
 
     public:
                                 CCudaBackend( void ) { memset( &m_oTable, 0, sizeof( m_oTable ) ); memset( &m_oLaunch, 0, sizeof( m_oLaunch ) ); }
@@ -230,7 +238,7 @@ void CCudaBackend::Forget( void )
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
-                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels };
+                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
@@ -731,8 +739,107 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     }
     if ( ! Upload( oSnapshot, strError ) )
         return FALSE;
+    m_bLens = oSnapshot.oCamera.bLens ? TRUE : FALSE;
+    m_nChannels = ( oSnapshot.oCamera.nChannels == 3 ) ? 3 : 1;
+    m_oLaunch.nChannels = m_nChannels;
     m_bPrepared = TRUE;
     return TRUE;
+}
+
+    // A real lens's camera rays for a tile, as the tile tracer makes them
+    // (CRay::CreateRayAt through CCamera::PrimaryRay), on the host: the lens
+    // is traced in double by the CPU's own code, so the GPU's camera rays are
+    // the CPU's. Eight numbers a ray: origin, direction, weight, and a
+    // negative last for a ray the lens blocks. Spread over the host's threads.
+void CCudaBackend::LensRays( CScene &oScene, const STile &oTile, std::vector<float> &anRays )
+{
+    std::vector<int> anPixels;
+
+    oTile.ForEach( [ & ]( int nX, int nY ) { anPixels.push_back( nX ); anPixels.push_back( nY ); } );
+
+    int         nRays = ( m_oLaunch.nGrid > 0 ) ? m_oLaunch.nGrid * m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? 5 : 1;
+    size_t      nCount = anPixels.size() / 2;
+    CCamera    &oCamera = oScene.GetCamera();
+    FLT         nWidth = (FLT)m_oLaunch.nWidth;
+    FLT         nHeight = (FLT)m_oLaunch.nHeight;
+    uint64_t    nNoise = oScene.GetSettings().NoiseKey();
+    unsigned    nThreads = std::thread::hardware_concurrency();
+
+    anRays.assign( nCount * (size_t)nRays * (size_t)m_nChannels * 8, 0.0f );
+    if ( nThreads < 1 )
+        nThreads = 1;
+
+    auto Work = [ & ]( size_t nFrom, size_t nTo )
+    {
+        std::vector<FLT> anImageX( (size_t)nRays );
+        std::vector<FLT> anImageY( (size_t)nRays );
+
+        RaySampling::ArmNoiseSeed( nNoise );
+        for ( size_t nPixel = nFrom; nPixel < nTo; nPixel++ )
+        {
+            int         nX = anPixels[ nPixel * 2 ];
+            int         nY = anPixels[ nPixel * 2 + 1 ];
+            uint64_t    nPixelKey = RayShared::StratifiedPixelKey( m_oLaunch.nSeedKey, nX, nY );
+
+            for ( int nRay = 0; nRay < nRays; nRay++ )
+            {
+                double dU = 0.5;
+                double dV = 0.5;
+
+                if ( m_oLaunch.nGrid > 0 )
+                    RayShared::StratifiedPoint( nPixelKey, nRay, m_oLaunch.nGrid, dU, dV );
+                else if ( m_oLaunch.nGrid < 0 && nRay < 4 )
+                {
+                    dU = (double)( nRay & 1 );
+                    dV = (double)( nRay >> 1 );
+                }
+                anImageX[ (size_t)nRay ] = nX + (FLT)dU;
+                anImageY[ (size_t)nRay ] = nY + (FLT)dV;
+            }
+                // The pixel's rays through the lens together, in SIMD lanes,
+                // as the stratified sampler has them traced (the same rays).
+            oCamera.PrepareLensRays( oScene, nRays, &anImageX[ 0 ], &anImageY[ 0 ] );
+            for ( int nRay = 0; nRay < nRays; nRay++ )
+            {
+                FLT nImageX = anImageX[ (size_t)nRay ];
+                FLT nImageY = anImageY[ (size_t)nRay ];
+
+                for ( int nChannel = 0; nChannel < m_nChannels; nChannel++ )
+                {
+                    CVector oOrigin;
+                    CVector oDirection;
+                    FLT     nWeight = 1.0;
+                    BOOL    bMade = oCamera.PrimaryRay( ( ( nImageX * 2.0 ) / nWidth ) - 1.0, 1.0 - ( ( nImageY * 2.0 ) / nHeight ), nWidth / nHeight,
+                                                        nImageX, nImageY, oOrigin, oDirection, ( m_nChannels == 3 ) ? nChannel + 1 : 0, &nWeight );
+                    float  *pnRay = &anRays[ ( ( nPixel * (size_t)nRays + (size_t)nRay ) * (size_t)m_nChannels + (size_t)nChannel ) * 8 ];
+
+                    pnRay[ 0 ] = (float)oOrigin.GetX();
+                    pnRay[ 1 ] = (float)oOrigin.GetY();
+                    pnRay[ 2 ] = (float)oOrigin.GetZ();
+                    pnRay[ 3 ] = (float)oDirection.GetX();
+                    pnRay[ 4 ] = (float)oDirection.GetY();
+                    pnRay[ 5 ] = (float)oDirection.GetZ();
+                    pnRay[ 6 ] = (float)nWeight;
+                    pnRay[ 7 ] = bMade ? 1.0f : -1.0f;
+                }
+            }
+        }
+        RaySampling::ArmNoiseSeed( 0 );
+    };
+
+    std::vector<std::thread> aoThreads;
+    size_t                   nShare = ( nCount + nThreads - 1 ) / nThreads;
+
+    for ( unsigned nThread = 0; nThread < nThreads; nThread++ )
+    {
+        size_t nFrom = nThread * nShare;
+        size_t nTo = ( nFrom + nShare < nCount ) ? nFrom + nShare : nCount;
+
+        if ( nFrom < nTo )
+            aoThreads.emplace_back( Work, nFrom, nTo );
+    }
+    for ( size_t nThread = 0; nThread < aoThreads.size(); nThread++ )
+        aoThreads[ nThread ].join();
 }
 
 long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
@@ -741,9 +848,9 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     long long           nPixels = oTile.Pixels();
     std::vector<int>    anPixels;
     std::vector<float>  anOut( (size_t)nPixels * 3, 0.0f );
+    std::vector<float>  anLens;
     unsigned long long  anCounts[ RayGpu::COUNT_KINDS ];
 
-    (void)oScene;
     anColors.assign( (size_t)nPixels * 3, 0.0 );
     if ( pCounts )
         pCounts->Clear();
@@ -760,6 +867,14 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     }
     if ( ! m_oColors.Alloc( (size_t)nPixels * 3 * sizeof( float ), strError ) )
         goto Failed;
+    m_oLaunch.pPrimary = NULL;
+    if ( m_bLens )
+    {
+        LensRays( oScene, oTile, anLens );
+        if ( ! UploadVector( m_oPrimary, anLens, strError ) )
+            goto Failed;
+        m_oLaunch.pPrimary = (const float *)m_oPrimary.pData;
+    }
     if ( cudaMemsetAsync( m_oCounts.pData, 0, sizeof( anCounts ), m_pStream ) != cudaSuccess )
         goto Failed;
     m_oLaunch.nLeft = oTile.nLeft;
