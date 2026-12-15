@@ -274,6 +274,15 @@ ctest --preset full             # every test
   `LocalTriangles` (for `ray-editor`'s preview) in that frame, and list their own JSON fields; the
   base class turns rays and points, and reads and writes `center`, `rotation`, `color`, `materials`
   and `bump`. Add the type to `editor/logic` (`Tessellator.cpp`, `EditorDocument.cpp`) too.
+- **SIMD lane kernels** (2026-alpha-0.37.1) live in `core/src/simd/`: a kernel is written once in
+  a `.inl` against `SimdLanes.h`'s `SLanes` and included by one source file a width
+  (`*_sse2.cpp`, `*_avx2.cpp`, `*_avx512.cpp`), each inside a namespace of its own and compiled
+  for its instruction set with `-ffp-contract=off` (`CMakeLists.txt`, x86-64 only). A kernel
+  shares no inline code with the rest of Ray (take plain data, such as `LensPlan.h`), or the
+  linker could hand an AVX-512 copy to code running on an older CPU. Each lane makes the scalar
+  code's operations in its order, so every width gives the same images; callers dispatch on
+  `RaySimd::Active()` and keep the scalar path for `off`, ARM and anything the kernel can't do.
+  Test each kernel against the scalar code bit for bit at every level the CPU runs.
 - **Adding a source file:** add it to `RAY_CORE_SOURCES` in `CMakeLists.txt` (core), or to
   `cmake/RayEditor.cmake` / `editor/CMakeLists.txt` (editor).
 - **Packaging:** `cmake/RayPackaging.cmake` installs everything in the `ray` component (so the

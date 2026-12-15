@@ -1,6 +1,8 @@
 #include "Globals.h"
 
 #include "Lens.h"
+#include "LensPlan.h"
+#include "SimdLevel.h"
 #include "SceneJson.h"
 #include "Threading/Thread.h"
 #include "JSON/ObjectNode.h"
@@ -775,6 +777,24 @@ namespace
         // Another point in the unit square for a ray's nTry-th cast, from
         // its first point: a hash of the two, so it is the same on every run
         // and in every task.
+        // Rays from the film gathered to be traced together (CLens::TraceMany).
+    struct SRayBatch
+    {
+        std::vector<FLT>            anOX, anOY, anOZ, anDX, anDY, anDZ;
+        std::vector<unsigned char>  abPassed;
+
+        void Clear( void )
+        {
+            anOX.clear(); anOY.clear(); anOZ.clear(); anDX.clear(); anDY.clear(); anDZ.clear(); abPassed.clear();
+        }
+        void Add( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ] )
+        {
+            anOX.push_back( anOrigin[ 0 ] ); anOY.push_back( anOrigin[ 1 ] ); anOZ.push_back( anOrigin[ 2 ] );
+            anDX.push_back( anDirection[ 0 ] ); anDY.push_back( anDirection[ 1 ] ); anDZ.push_back( anDirection[ 2 ] );
+        }
+        int Size( void ) const { return (int)anOX.size(); }
+    };
+
     void RetryPoint( FLT nU, FLT nV, int nTry, FLT &nNextU, FLT &nNextV )
     {
         double      dU = (double)nU;
@@ -1470,6 +1490,163 @@ BOOL CLens::Trace( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, FLT n
     return TRUE;
 }
 
+BOOL CLens::LanePlan( int nChannel, std::vector<RayLensPlan::SSurface> &aoPlan ) const
+{
+    int nCount = (int)m_aoSurfaces.size();
+
+    aoPlan.clear();
+    aoPlan.reserve( (size_t)nCount );
+    for ( int nStep = 0; nStep < nCount; nStep++ )
+    {
+        int                     nIndex = nCount - 1 - nStep;
+        const SSurface         &oSurface = m_aoSurfaces[ (size_t)nIndex ];
+        RayLensPlan::SSurface   oPlan;
+
+        if ( IsAspheric( oSurface ) || ( oSurface.bStop && m_bBladed ) )
+            return FALSE;
+        if ( oSurface.nRadius == 0.0 )
+            oPlan.nKind = RayLensPlan::KIND_FLAT;
+        else if ( oSurface.nCylinder != CYLINDER_NONE )
+            oPlan.nKind = ( oSurface.nCylinder == CYLINDER_X ) ? RayLensPlan::KIND_CYLINDER_X : RayLensPlan::KIND_CYLINDER_Y;
+        else
+            oPlan.nKind = RayLensPlan::KIND_SPHERE;
+
+            // As Meet and Step work them out.
+        FLT nLimit = oSurface.bStop ? m_nStopRadius : oSurface.nAperture;
+        FLT nBefore = IorAt( nIndex - 1, nChannel );
+        FLT nAfter = IorAt( nIndex, nChannel );
+
+        oPlan.nVertex = m_anVertexZ[ (size_t)nIndex ];
+        oPlan.nRadius = oSurface.nRadius;
+        oPlan.nCenterZ = oPlan.nVertex + oSurface.nRadius;
+        oPlan.nRadius2 = oSurface.nRadius * oSurface.nRadius;
+        oPlan.nLimit2 = nLimit * nLimit;
+        oPlan.nEta = nAfter / nBefore;
+        aoPlan.push_back( oPlan );
+    }
+    return TRUE;
+}
+
+void CLens::TraceMany( int nRays, FLT *anOX, FLT *anOY, FLT *anOZ, FLT *anDX, FLT *anDY, FLT *anDZ,
+                       int nChannel, unsigned char *abPassed ) const
+{
+    RaySimd::ELevel                     eLevel = RaySimd::Active();
+    std::vector<RayLensPlan::SSurface>  aoPlan;
+
+    if ( nRays <= 0 )
+        return;
+#if defined( RAY_SIMD_KERNELS_X86 ) && ! defined( __NUMERIC_COPROCESSOR )
+    if ( eLevel != RaySimd::LEVEL_OFF && LanePlan( nChannel, aoPlan ) )
+    {
+        RayLensPlan::SPlan oPlan;
+
+        oPlan.nSurfaces = (int)aoPlan.size();
+        oPlan.pSurfaces = aoPlan.empty() ? NULL : &aoPlan[ 0 ];
+        if ( eLevel == RaySimd::LEVEL_AVX512 )
+            RayLensAvx512::TraceMany( oPlan, nRays, anOX, anOY, anOZ, anDX, anDY, anDZ, abPassed );
+        else if ( eLevel == RaySimd::LEVEL_AVX2 )
+            RayLensAvx2::TraceMany( oPlan, nRays, anOX, anOY, anOZ, anDX, anDY, anDZ, abPassed );
+        else
+            RayLensSse2::TraceMany( oPlan, nRays, anOX, anOY, anOZ, anDX, anDY, anDZ, abPassed );
+        return;
+    }
+#else
+    (void)eLevel;
+#endif
+        // One at a time.
+    for ( int nRay = 0; nRay < nRays; nRay++ )
+    {
+        FLT anOrigin[ 3 ] = { anOX[ nRay ], anOY[ nRay ], anOZ[ nRay ] };
+        FLT anDirection[ 3 ] = { anDX[ nRay ], anDY[ nRay ], anDZ[ nRay ] };
+
+        abPassed[ nRay ] = Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel ) ? 1 : 0;
+        anOX[ nRay ] = anOrigin[ 0 ];
+        anOY[ nRay ] = anOrigin[ 1 ];
+        anOZ[ nRay ] = anOrigin[ 2 ];
+        anDX[ nRay ] = anDirection[ 0 ];
+        anDY[ nRay ] = anDirection[ 1 ];
+        anDZ[ nRay ] = anDirection[ 2 ];
+    }
+}
+
+int CLens::CheckLanes( int nRays, int nChannel, int &nPassed ) const
+{
+    SRayBatch       oRays;
+    FLT             nRear = m_aoSurfaces.empty() ? 0.0 : m_aoSurfaces[ AimIndex() ].nAperture;
+    FLT             nAimZ = m_aoSurfaces.empty() ? 0.0 : m_anVertexZ[ AimIndex() ];
+    FLT             nHalf = m_nSensorWidth / 2.0;
+    unsigned int    nState = 12345u;
+    auto Next = [ & ]( void ) -> FLT
+    {
+        nState = ( nState * 1664525u ) + 1013904223u;
+        return ( (FLT)( nState >> 8 ) / (FLT)( 1u << 24 ) );
+    };
+
+    nPassed = 0;
+    for ( int nRay = 0; nRay < nRays; nRay++ )
+    {
+        FLT anOrigin[ 3 ] = { ( ( 2.0 * Next() ) - 1.0 ) * nHalf, ( ( 2.0 * Next() ) - 1.0 ) * nHalf, m_nSensorZ };
+        FLT nX = ( ( 2.0 * Next() ) - 1.0 ) * nRear;
+        FLT nY = ( ( 2.0 * Next() ) - 1.0 ) * nRear;
+        FLT anDirection[ 3 ] = { nX - anOrigin[ 0 ], nY - anOrigin[ 1 ], nAimZ - anOrigin[ 2 ] };
+
+        Normalize( anDirection );
+        oRays.Add( anOrigin, anDirection );
+    }
+        // Along the axis, at the rear element's edge, and with no direction.
+    {
+        FLT anOrigin[ 3 ] = { 0.0, 0.0, m_nSensorZ };
+        FLT anAlong[ 3 ] = { 0.0, 0.0, ( nAimZ > m_nSensorZ ) ? 1.0 : -1.0 };
+        FLT anEdge[ 3 ] = { nRear, 0.0, nAimZ - m_nSensorZ };
+        FLT anNone[ 3 ] = { 0.0, 0.0, 0.0 };
+
+        Normalize( anEdge );
+        oRays.Add( anOrigin, anAlong );
+        oRays.Add( anOrigin, anEdge );
+        oRays.Add( anOrigin, anNone );
+    }
+
+    int             nCount = oRays.Size();
+    RaySimd::ELevel eWas = RaySimd::Active();
+    SRayBatch       oScalar( oRays );
+    int             nDiffer = 0;
+
+    oScalar.abPassed.assign( (size_t)nCount, 0 );
+    RaySimd::SetLevel( RaySimd::LEVEL_OFF );
+    TraceMany( nCount, &oScalar.anOX[ 0 ], &oScalar.anOY[ 0 ], &oScalar.anOZ[ 0 ], &oScalar.anDX[ 0 ], &oScalar.anDY[ 0 ],
+               &oScalar.anDZ[ 0 ], nChannel, &oScalar.abPassed[ 0 ] );
+    for ( int nRay = 0; nRay < nCount; nRay++ )
+        nPassed += oScalar.abPassed[ (size_t)nRay ];
+    for ( int nLevel = RaySimd::LEVEL_SSE2; nLevel <= (int)RaySimd::Supported(); nLevel++ )
+    {
+        SRayBatch oLanes( oRays );
+
+        oLanes.abPassed.assign( (size_t)nCount, 0 );
+        RaySimd::SetLevel( (RaySimd::ELevel)nLevel );
+        TraceMany( nCount, &oLanes.anOX[ 0 ], &oLanes.anOY[ 0 ], &oLanes.anOZ[ 0 ], &oLanes.anDX[ 0 ], &oLanes.anDY[ 0 ],
+                   &oLanes.anDZ[ 0 ], nChannel, &oLanes.abPassed[ 0 ] );
+        for ( int nRay = 0; nRay < nCount; nRay++ )
+        {
+            size_t nAt = (size_t)nRay;
+            BOOL   bSame = ( oLanes.abPassed[ nAt ] == oScalar.abPassed[ nAt ] ) ? TRUE : FALSE;
+
+                // A ray that got out must come out bit for bit the same.
+            if ( bSame && oScalar.abPassed[ nAt ] )
+            {
+                const FLT *apnA[ 6 ] = { &oLanes.anOX[ nAt ], &oLanes.anOY[ nAt ], &oLanes.anOZ[ nAt ], &oLanes.anDX[ nAt ], &oLanes.anDY[ nAt ], &oLanes.anDZ[ nAt ] };
+                const FLT *apnB[ 6 ] = { &oScalar.anOX[ nAt ], &oScalar.anOY[ nAt ], &oScalar.anOZ[ nAt ], &oScalar.anDX[ nAt ], &oScalar.anDY[ nAt ], &oScalar.anDZ[ nAt ] };
+
+                for ( int nValue = 0; nValue < 6; nValue++ )
+                    bSame = bSame && ( memcmp( apnA[ nValue ], apnB[ nValue ], sizeof( FLT ) ) == 0 );
+            }
+            if ( ! bSame )
+                nDiffer++;
+        }
+    }
+    RaySimd::SetLevel( eWas );
+    return nDiffer;
+}
+
 const char *CLens::CoatingName( int nCoating )
 {
     static const char *const astrNames[] = { "none", "uncoated", "single", "multi" };
@@ -2102,42 +2279,79 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
         FLT     nMinX = 1e300, nMaxX = -1e300, nMinY = 1e300, nMaxY = -1e300;
 
         anPassed.clear();
+
+            // The grid's points on the rear element, and whether any ray
+            // gets through to each. Each point tries the film points and
+            // channels in turn until one does; here every point still
+            // waiting takes its next try together with the others.
+        std::vector<FLT>            anGridX, anGridY;
+        std::vector<unsigned char>  abThrough;
+        std::vector<int>            anWaiting;
+        SRayBatch                   oBatch;
+
         for ( int nRow = 0; nRow < PUPIL_GRID; nRow++ )
         {
             for ( int nColumn = 0; nColumn < PUPIL_GRID; nColumn++ )
             {
                 FLT nX = ( ( nColumn + 0.5 ) * nCell ) - nRear;
                 FLT nY = ( ( nRow + 0.5 ) * nCell ) - nRear;
-                BOOL bPassed = FALSE;
 
                 if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
                     continue;
+                anWaiting.push_back( (int)anGridX.size() );
+                anGridX.push_back( nX );
+                anGridY.push_back( nY );
+            }
+        }
+        abThrough.assign( anGridX.size(), 0 );
+        for ( size_t nFrom = 0; ! anWaiting.empty() && nFrom < anFrom.size(); nFrom += 3 )
+        {
+            FLT nSensorX = anFrom[ nFrom ];
+            FLT nSensorY = anFrom[ nFrom + 1 ];
+            FLT nSensorZ = anFrom[ nFrom + 2 ];
 
-                    // From points across the ring, in any channel.
-                for ( size_t nFrom = 0; ! bPassed && nFrom < anFrom.size(); nFrom += 3 )
+            for ( int nChannel = 0; ! anWaiting.empty() && nChannel < nChannels; nChannel++ )
+            {
+                oBatch.Clear();
+                for ( size_t nWait = 0; nWait < anWaiting.size(); nWait++ )
                 {
-                    FLT nSensorX = anFrom[ nFrom ];
-                    FLT nSensorY = anFrom[ nFrom + 1 ];
-                    FLT nSensorZ = anFrom[ nFrom + 2 ];
+                    FLT nX = anGridX[ (size_t)anWaiting[ nWait ] ];
+                    FLT nY = anGridY[ (size_t)anWaiting[ nWait ] ];
+                    FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
+                    FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
 
-                    for ( int nChannel = 0; ! bPassed && nChannel < nChannels; nChannel++ )
-                    {
-                        FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
-                        FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
-
-                        Normalize( anDirection );
-                        bPassed = Trace( anOrigin, anDirection, FALSE, m_nStopRadius, anChannels[ nChannel ] );
-                    }
+                    Normalize( anDirection );
+                    oBatch.Add( anOrigin, anDirection );
                 }
-                if ( bPassed )
+                oBatch.abPassed.assign( (size_t)oBatch.Size(), 0 );
+                TraceMany( oBatch.Size(), &oBatch.anOX[ 0 ], &oBatch.anOY[ 0 ], &oBatch.anOZ[ 0 ], &oBatch.anDX[ 0 ], &oBatch.anDY[ 0 ],
+                           &oBatch.anDZ[ 0 ], anChannels[ nChannel ], &oBatch.abPassed[ 0 ] );
+
+                std::vector<int> anStill;
+
+                for ( size_t nWait = 0; nWait < anWaiting.size(); nWait++ )
                 {
-                    anPassed.push_back( nX );
-                    anPassed.push_back( nY );
-                    nMinX = ( nX < nMinX ) ? nX : nMinX;
-                    nMaxX = ( nX > nMaxX ) ? nX : nMaxX;
-                    nMinY = ( nY < nMinY ) ? nY : nMinY;
-                    nMaxY = ( nY > nMaxY ) ? nY : nMaxY;
+                    if ( oBatch.abPassed[ nWait ] )
+                        abThrough[ (size_t)anWaiting[ nWait ] ] = 1;
+                    else
+                        anStill.push_back( anWaiting[ nWait ] );
                 }
+                anWaiting.swap( anStill );
+            }
+        }
+        for ( size_t nPoint = 0; nPoint < anGridX.size(); nPoint++ )
+        {
+            if ( abThrough[ nPoint ] )
+            {
+                FLT nX = anGridX[ nPoint ];
+                FLT nY = anGridY[ nPoint ];
+
+                anPassed.push_back( nX );
+                anPassed.push_back( nY );
+                nMinX = ( nX < nMinX ) ? nX : nMinX;
+                nMaxX = ( nX > nMaxX ) ? nX : nMaxX;
+                nMinY = ( nY < nMinY ) ? nY : nMinY;
+                nMaxY = ( nY > nMaxY ) ? nY : nMaxY;
             }
         }
 
@@ -2459,19 +2673,31 @@ FLT CLens::FindPass( int nKnot, int nChannel ) const
 
 FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) const
 {
-    FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
-    FLT nCell = ( 2.0 * nRear ) / EXPOSURE_GRID;
-    FLT nMinX = 1e300, nMaxX = -1e300, nMinY = 1e300, nMaxY = -1e300;
-    auto Passes = [ & ]( FLT nX, FLT nY ) -> BOOL
+    FLT                 nRear = m_aoSurfaces[ AimIndex() ].nAperture;
+    FLT                 nCell = ( 2.0 * nRear ) / EXPOSURE_GRID;
+    FLT                 nMinX = 1e300, nMaxX = -1e300, nMinY = 1e300, nMaxY = -1e300;
+    SRayBatch           oBatch;
+    std::vector<FLT>    anAt;       // x, y of each ray in the batch
+        // The rays toward points of the rear element, traced together.
+    auto Aim = [ & ]( FLT nX, FLT nY )
     {
         if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
-            return FALSE;
+            return;
 
         FLT anOrigin[ 3 ] = { nSensorX, nSensorY, nSensorZ };
         FLT anDirection[ 3 ] = { nX - nSensorX, nY - nSensorY, m_anVertexZ[ AimIndex() ] - nSensorZ };
 
         Normalize( anDirection );
-        return Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel );
+        oBatch.Add( anOrigin, anDirection );
+        anAt.push_back( nX );
+        anAt.push_back( nY );
+    };
+    auto TraceAll = [ & ]( void )
+    {
+        oBatch.abPassed.assign( (size_t)oBatch.Size(), 0 );
+        if ( oBatch.Size() > 0 )
+            TraceMany( oBatch.Size(), &oBatch.anOX[ 0 ], &oBatch.anOY[ 0 ], &oBatch.anOZ[ 0 ], &oBatch.anDX[ 0 ], &oBatch.anDY[ 0 ],
+                       &oBatch.anDZ[ 0 ], nChannel, &oBatch.abPassed[ 0 ] );
     };
 
         // Where on the rear element light gets through, roughly: a coarse
@@ -2481,17 +2707,20 @@ FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) c
     for ( int nRow = 0; nRow < EXPOSURE_GRID; nRow++ )
     {
         for ( int nColumn = 0; nColumn < EXPOSURE_GRID; nColumn++ )
+            Aim( ( ( nColumn + 0.5 ) * nCell ) - nRear, ( ( nRow + 0.5 ) * nCell ) - nRear );
+    }
+    TraceAll();
+    for ( int nRay = 0; nRay < oBatch.Size(); nRay++ )
+    {
+        if ( oBatch.abPassed[ (size_t)nRay ] )
         {
-            FLT nX = ( ( nColumn + 0.5 ) * nCell ) - nRear;
-            FLT nY = ( ( nRow + 0.5 ) * nCell ) - nRear;
+            FLT nX = anAt[ (size_t)( nRay * 2 ) ];
+            FLT nY = anAt[ (size_t)( nRay * 2 ) + 1 ];
 
-            if ( Passes( nX, nY ) )
-            {
-                nMinX = ( nX < nMinX ) ? nX : nMinX;
-                nMaxX = ( nX > nMaxX ) ? nX : nMaxX;
-                nMinY = ( nY < nMinY ) ? nY : nMinY;
-                nMaxY = ( nY > nMaxY ) ? nY : nMaxY;
-            }
+            nMinX = ( nX < nMinX ) ? nX : nMinX;
+            nMaxX = ( nX > nMaxX ) ? nX : nMaxX;
+            nMinY = ( nY < nMinY ) ? nY : nMinY;
+            nMaxY = ( nY > nMaxY ) ? nY : nMaxY;
         }
     }
     if ( nMinX > nMaxX )
@@ -2508,14 +2737,16 @@ FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) c
     FLT nHigh = ( nMaxY - nMinY ) / EXPOSURE_FINE;
     int nPassed = 0;
 
+    oBatch.Clear();
+    anAt.clear();
     for ( int nRow = 0; nRow < EXPOSURE_FINE; nRow++ )
     {
         for ( int nColumn = 0; nColumn < EXPOSURE_FINE; nColumn++ )
-        {
-            if ( Passes( nMinX + ( ( nColumn + 0.5 ) * nWide ), nMinY + ( ( nRow + 0.5 ) * nHigh ) ) )
-                nPassed++;
-        }
+            Aim( nMinX + ( ( nColumn + 0.5 ) * nWide ), nMinY + ( ( nRow + 0.5 ) * nHigh ) );
     }
+    TraceAll();
+    for ( int nRay = 0; nRay < oBatch.Size(); nRay++ )
+        nPassed += oBatch.abPassed[ (size_t)nRay ];
 
     FLT nShare = ( nPassed * nWide * nHigh ) / ( PI * nRear * nRear );
 

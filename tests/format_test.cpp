@@ -26,6 +26,7 @@
 #include "SensorColorModel.h"
 #include "RegolithMaterial.h"
 #include "PrintedMaterial.h"
+#include "SimdLevel.h"
 #include "CombineTexture.h"
 #include "CavityTexture.h"
 #include "SrgbColorModel.h"
@@ -7034,6 +7035,25 @@ static void AnamorphicChecks( void )
     Check( oKollmorgen.SetPrescription( "planar-50mm-f0.7" ) && oKollmorgen.SetAttachment( "kollmorgen-0.73x" ) &&
            oKollmorgen.Prepare( 5.0, strError ) && ! oKollmorgen.IsAnamorphic() && oKollmorgen.GetSqueeze() == 1.0 &&
            ABS( oKollmorgen.GetFocalLength() - 36.6 ) < 0.3, "the Kollmorgen makes the Planar 50 about 36.5 mm" );
+
+        // The lane kernels (2026-alpha-0.37.1) trace rays through the
+        // spheres and the anamorphic's cylinders exactly as Trace does, at
+        // every SIMD width this CPU runs, in every channel.
+    {
+        CLens   oGauss;
+        int     nPassed = 0;
+
+        Check( oGauss.SetPrescription( "double-gauss-50mm" ) && oGauss.Prepare( 5.0, strError ), "the double Gauss prepares" );
+        Check( oGauss.CheckLanes( 4000, CLens::CHANNEL_ALL, nPassed ) == 0 && nPassed > 100,
+               "the lanes trace the double Gauss bit for bit as one ray at a time does" );
+        Check( oKowa.CheckLanes( 4000, CLens::CHANNEL_GREEN, nPassed ) == 0 && nPassed > 100,
+               "the lanes trace the Kowa anamorphic's cylinders bit for bit as one ray at a time does" );
+        Check( oGauss.CheckLanes( 4000, CLens::CHANNEL_SPECTRAL + 55000, nPassed ) == 0 && nPassed > 100,
+               "the lanes trace a single wavelength through the double Gauss bit for bit" );
+        Check( oKowa.CheckLanes( 4000, CLens::CHANNEL_BLUE, nPassed ) == 0 && nPassed > 100,
+               "and the Kowa in blue" );
+        printf( "  (SIMD lanes checked up to %s)\n", RaySimd::LevelName( RaySimd::Supported() ) );
+    }
 
         // Saved and read back; mistakes.
     CScene      oScene;

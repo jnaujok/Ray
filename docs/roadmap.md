@@ -637,9 +637,13 @@ operations. Kernels are written once against a lane type and built for each widt
 the widest at run time, `raythrower --simd sse2|avx2|avx512|off` forces one, and CI requires the
 same MD5s from every width as from `off`.
 
-- **0.37.1: lanes and dispatch.** `RaySimd::Lanes<N>` over SSE2, AVX2, AVX-512 and NEON with a
-  plain fallback, run-time dispatch, `--simd`, 0.34's two-box test rebuilt on it, and unit tests
-  comparing every lane kernel with the scalar code bit for bit. *S to M.*
+- **0.37.1: lanes and dispatch.** *Done in 2026-alpha-0.37.1:* lane types over SSE2, AVX2 and
+  AVX-512 (`core/src/simd/SimdLanes.h`), run-time dispatch from CPUID (`SimdLevel.h`),
+  `raythrower --simd` and `RAY_SIMD`, and as the first kernel, at Jeffrey's asking, the lens trace:
+  rays from the film stepped through the elements 2, 4 or 8 at a time, for the lens's pupil and
+  exposure tables (the anamorphic test 2.5 times faster). Unit tests compare every width with the
+  scalar code bit for bit. 0.34's two-box test stays as it was (already SSE2 and NEON); ARM keeps
+  the scalar code, since its compilers fuse multiply-adds in it. *S to M.*
 - **0.37.2: wide trees.** The scene's, meshes' and instances' trees collapsed into 4- and 8-wide
   nodes with their children's boxes side by side, so one pass tests them all; objects and faces
   are still tried in today's order, so the closest hit is the same hit. *L.*

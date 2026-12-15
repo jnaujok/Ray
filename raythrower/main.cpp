@@ -30,6 +30,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "SimdLevel.h"
+
 #include <chrono>
 #include <memory>
 #include <string>
@@ -136,6 +138,9 @@ namespace
         printf( "                              engine (default %d; 0 for no limit)\n", RAY_DEFAULT_TILE_LIMIT_MS / 1000 );
         printf( "  --tile <pixels>             Size of the square tiles the tasks ask for (default %d)\n", RAY_DEFAULT_TILE_SIZE );
         printf( "  --size <width>x<height>     Image size, instead of the scene's\n" );
+        printf( "  --simd <level>              SIMD lanes for the lane kernels: off, sse2, avx2, avx512 or\n" );
+        printf( "                              auto (default: the widest this CPU runs; RAY_SIMD too).\n" );
+        printf( "                              Every level makes the same image, byte for byte\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -630,6 +635,19 @@ namespace
                 }
                 oOptions.nWidth = nWidth;
                 oOptions.nHeight = nHeight;
+                nCount++;
+            }
+            else if ( strArg == "--simd" )
+            {
+                RaySimd::ELevel eLevel;
+
+                if ( strNext == NULL || ! RaySimd::ParseLevel( strNext, eLevel ) )
+                {
+                    fprintf( stderr, "--simd needs off, sse2, avx2, avx512 or auto\n" );
+                    return false;
+                }
+                if ( RaySimd::SetLevel( eLevel ) != eLevel )
+                    fprintf( stderr, "This CPU runs SIMD lanes only up to %s; using that.\n", RaySimd::LevelName( RaySimd::Supported() ) );
                 nCount++;
             }
             else if ( strArg == "--tile-limit" || strArg == "--heartbeat" )
