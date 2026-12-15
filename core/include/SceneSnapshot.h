@@ -41,14 +41,53 @@ namespace RaySnapshot
         MATERIAL_DIFFUSE = 0,
         MATERIAL_REFLECTIVE = 1,
         MATERIAL_TRANSPARENT = 2,
-        MATERIAL_GLOW = 3
+        MATERIAL_GLOW = 3,
+        MATERIAL_AMBIENT = 4,       // the path tracer leaves it out (it stands in for bounced light)
+        MATERIAL_SPECULAR = 5,
+        MATERIAL_METAL = 6
+    };
+
+    enum ETexture
+    {
+        TEXTURE_NOISE = 0,
+        TEXTURE_MARBLE = 1,
+        TEXTURE_WOOD = 2,
+        TEXTURE_CELLS = 3,
+        TEXTURE_CHECKER = 4,        // two colors in the ramp, nScale the square's size, nMode 1 for solid
+        TEXTURE_IMAGE = 5           // abImages from nImage, nWidth by nHeight
     };
 
     enum ELight
     {
         LIGHT_POINT = 0,
         LIGHT_SPHERE = 1,
-        LIGHT_RECTANGLE = 2
+        LIGHT_RECTANGLE = 2,
+        LIGHT_SUN = 3,
+        LIGHT_SPOT = 4
+    };
+
+        // A texture (2026-alpha-0.38.3): the solid ones, a ramp of colors
+        // over a pattern of the point in the texture's own space.
+    struct STexture
+    {
+        int         nKind = TEXTURE_NOISE;
+        double      nScale = 1.0;
+        double      anOrigin[ 3 ] = { 0, 0, 0 };
+        double      anStretch[ 3 ] = { 1, 1, 1 };
+        double      nTurbulence = 0.0;
+        int         nOctaves = 6;
+        int         nPermute = 0;               // its shuffle, 512 bytes from here in abPermute
+        int         nFirstColor = 0;            // its ramp, in anRampColors (three numbers a color)
+        int         nColors = 0;
+        double      anAxis[ 3 ] = { 0, 1, 0 };  // marble's and wood's
+        int         nMode = 0;                  // cells': CCellsTexture::EMode
+        long long   nImage = 0;                 // an image's pixels, in abImages (three bytes a pixel, top row first)
+        int         nWidth = 0;
+        int         nHeight = 0;
+        int         bRepeat = 1;
+        int         bSrgb = 0;
+        double      anUVScale[ 2 ] = { 1, 1 };
+        double      anUVOffset[ 2 ] = { 0, 0 };
     };
 
         // One material of a shape, with its share (influence).
@@ -65,6 +104,12 @@ namespace RaySnapshot
         double      nIntensity = 1.0;                   // a glow's intensity
         double      nEdge = 0.0;                        // a glow's dimming toward its outline
         int         nSamples = 0;                       // a glow's light samples (0: it doesn't light the scene)
+        double      nPower = 0.1;                       // specular: Beckmann's m
+        double      anN[ 3 ] = { 1, 1, 1 };             // metal: n and k, red, green and blue
+        double      anK[ 3 ] = { 0, 0, 0 };
+        int         nTexture = -1;                      // its color's texture, in aoTextures, or -1
+        double      nTextureScale = 1.0;                // and what the texture's color is scaled by
+        double      nTextureOffset = 0.0;               // and moved by (a color map's)
     };
 
         // An object, flattened.
@@ -88,6 +133,9 @@ namespace RaySnapshot
         int         nGlowSamples = 0;
         double      anMinimum[ 3 ] = { 0, 0, 0 };   // its bounds (CObjects::GetBounds), for aiming at it
         double      anMaximum[ 3 ] = { 0, 0, 0 };
+        int         bHasUV = 1;                 // CObjects::SurfaceCoords answers (a mesh: with its corners' coordinates)
+        int         bTextureFrame = 0;          // textures read the point through anTextureFrame (CObjects::TextureSpace)
+        double      anTextureFrame[ 12 ] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
     };
 
         // A light.
@@ -103,10 +151,21 @@ namespace RaySnapshot
         int         nSamples = 0;               // area lights: shadow rays (0: a point)
         int         nAttenuation = 0;           // RayShared::EAttenuation
         double      nDistance = 1.0;            // where an attenuated light is full
+        double      anDirection[ 3 ] = { 0, -1, 0 };    // the sun's and a spot's
+        double      nAngle = 0.0;               // the sun's disc, a spot's cone (degrees)
+        double      nFalloff = 0.0;             // a spot's edge
+        int         nProfile = 0;               // a spot's beam (RayShared::EProfile)
+        double      nExponent = 1.0;
+        double      nSpread = 0.0;
+        double      nHotspot = 0.0;
+        double      nRim = 0.35;
+        int         nFirstTable = 0;            // a table profile's, in anProfileTables
+        int         nTable = 0;
     };
 
         // The camera: an exact pinhole (CCamera::RayDirection), sampled by
-        // the stratified sampler.
+        // the stratified sampler, or one ray at each pixel's middle (the
+        // "none" sampler, nGrid 0).
     struct SCamera
     {
         double      anPosition[ 3 ] = { 0, 0, 0 };
@@ -123,6 +182,30 @@ namespace RaySnapshot
     };
 }
 
+namespace RaySnapshot
+{
+        // The environment: a gradient sky or an equirectangular picture,
+        // and the light the whole sky sends each way a surface can face.
+    struct SEnvironment
+    {
+        int         bOn = 0;
+        int         bImage = 0;
+        double      anZenith[ 3 ] = { 0, 0, 0 };
+        double      anHorizon[ 3 ] = { 0, 0, 0 };
+        double      anGround[ 3 ] = { 0, 0, 0 };
+        double      nExponent = 1.0;
+        double      nIntensity = 1.0;
+        double      nRotation = 0.0;            // degrees about +y
+        int         nSamples = 0;               // shadow rays toward the sky (0: it only is seen)
+        int         nWidth = 0;                 // the picture
+        int         nHeight = 0;
+        std::vector<float> anPixels;
+        int         nMapWidth = 0;              // the irradiance map (CEnvironment::IrradianceIn)
+        int         nMapHeight = 0;
+        std::vector<float> anMap;
+    };
+}
+
 struct SSceneSnapshot
 {
     RaySnapshot::SCamera                    oCamera;
@@ -133,6 +216,7 @@ struct SSceneSnapshot
     int                                     nMaximumDepth = 16;
     double                                  nDepthThreshold = 0.0;
     int                                     nLightPicks = 0;        // weighted light sampling (0: every light)
+    int                                     bTextureFiltering = 0;  // checker and image textures average over each ray's footprint
     std::vector<RaySnapshot::SShape>        aoShapes;
     std::vector<RaySnapshot::SMaterial>     aoMaterials;
         // Mesh triangles: nine numbers each (three corners), placed in the
@@ -146,9 +230,17 @@ struct SSceneSnapshot
     std::vector<double>                     anCornerNormals;
     std::vector<double>                     anAreaSums;
     std::vector<int>                        anTriangleShape;        // each triangle's shape
+    std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;
+    RaySnapshot::SEnvironment               oEnvironment;
+    std::vector<double>                     anProfileTables;
+    std::vector<RaySnapshot::STexture>      aoTextures;
+    std::vector<unsigned char>              abPermute;              // the solid textures' shuffles, 512 bytes each
+    std::vector<double>                     anRampColors;
+    std::vector<unsigned char>              abImages;               // the image textures' pixels
     std::vector<int>                        anGlowing;              // the glowing shapes that light the scene, in CScene::GetGlowing's order
     std::vector<std::string>                astrUnsupported;
+    int                                     nNotes = 0;             // Unsupported calls, repeats too
 
         /// Flattens oScene (prepared to trace). Returns FALSE if some of
         /// it can't be carried (astrUnsupported says what); the rest is
@@ -162,6 +254,9 @@ struct SSceneSnapshot
     size_t              Bytes( void ) const;
         /// Notes a part it can't carry, once.
     void                Unsupported( const std::string &strWhat );
+        /// Adds a texture (scaled and moved as a color map is), returning
+        /// its index, or -1 (noted) if it can't be carried.
+    int                 AddTexture( const class CTexture *pTexture );
 };
 
 #endif // __SCENESNAPSHOT_H__

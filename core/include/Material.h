@@ -12,6 +12,7 @@
 class CScene;
 class CLight;
 class CObjects;
+struct SSceneSnapshot;
 namespace RaySnapshot { struct SMaterial; }
 
 namespace IASLib
@@ -70,7 +71,11 @@ class CMaterial
             // The material as a snapshot's record (SceneSnapshot.h), for a
             // render backend. FALSE (the default) for one it can't carry yet:
             // its kind, a texture, or a setting a texture drives.
-        virtual BOOL        Snapshot( RaySnapshot::SMaterial &oMaterial ) { (void)oMaterial; return FALSE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+                            { (void)oSnapshot; (void)oMaterial; return FALSE; }
+            // Its color's texture (its "texture", else a textured color map)
+            // into oMaterial (SceneSnapshot.h). FALSE if it can't be carried.
+        BOOL                SnapshotColor( SSceneSnapshot &oSnapshot, const CColorMap &oColor, RaySnapshot::SMaterial &oMaterial );
             // Whether a light along oToLight could add anything through the
             // GetColor that takes a light, with the same arguments: FALSE only
             // when that GetColor would give black for any light (a light

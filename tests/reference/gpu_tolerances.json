@@ -5,13 +5,297 @@
       "name": "cornell_path",
       "scene": "scenes/cornell_path.ray",
       "args": [],
-      "tolerance": { "mean_abs": 0.25, "psnr": 40.0, "outliers": 0.005, "brightness": 0.005 }
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 40.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
     },
     {
       "name": "cornell_path_hd",
       "scene": "scenes/cornell_path.ray",
-      "args": ["--size", "512x512", "--aa", "stratified:grid=8"],
-      "tolerance": { "mean_abs": 0.25, "psnr": 38.0, "outliers": 0.005, "brightness": 0.002 }
+      "args": [
+        "--size",
+        "512x512",
+        "--aa",
+        "stratified:grid=8"
+      ],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 38.0,
+        "outliers": 0.005,
+        "brightness": 0.002
+      }
+    },
+    {
+      "name": "spec_test",
+      "scene": "scenes/spec_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "mat_test",
+      "scene": "scenes/mat_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "teapot",
+      "scene": "scenes/teapot.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "scan_test",
+      "scene": "scenes/scan_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "bounce_test",
+      "scene": "scenes/bounce_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "film_test",
+      "scene": "scenes/film_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "naujok_box",
+      "scene": "scenes/naujok_box.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_box",
+      "scene": "scenes/cornell_box.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_spheres",
+      "scene": "scenes/cornell_spheres.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "axis_test",
+      "scene": "scenes/axis_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "reflection_test",
+      "scene": "scenes/reflection_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "inside_sphere",
+      "scene": "scenes/inside_sphere.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "gpu_materials",
+      "scene": "scenes/gpu_materials_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
+    },
+    {
+      "name": "environment",
+      "scene": "scenes/environment_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "teapot_textured",
+      "scene": "scenes/teapot_textured.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "classic_nefertiti",
+      "scene": "scenes/classic_nefertiti.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "texture_test",
+      "scene": "scenes/texture_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120",
+        "--aa",
+        "stratified:grid=2"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

@@ -1,4 +1,6 @@
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include "MetalMaterial.h"
 #include "Scene.h"
@@ -64,26 +66,9 @@ m_oTint( 1.0, 1.0, 1.0 )
 
 FLT CMetalMaterial::Reflectance( FLT nCos, FLT nN, FLT nK )
 {
-        // The exact Fresnel equations for a conductor (n + ik) in air.
-    double dCos = ( nCos < 0.0 ) ? -(double)nCos : (double)nCos;
-
-    if ( dCos > 1.0 )
-        dCos = 1.0;
-
-    double dSin2 = 1.0 - ( dCos * dCos );
-    double dN2 = (double)nN * (double)nN;
-    double dK2 = (double)nK * (double)nK;
-    double dT = dN2 - dK2 - dSin2;
-    double dRoot = sqrt( ( dT * dT ) + ( 4.0 * dN2 * dK2 ) );   // a^2 + b^2
-    double dA = sqrt( (std::max)( 0.0, 0.5 * ( dRoot + dT ) ) );
-    double dRs = ( dRoot - ( 2.0 * dA * dCos ) + ( dCos * dCos ) ) / ( dRoot + ( 2.0 * dA * dCos ) + ( dCos * dCos ) );
-    double dSinTan = ( dCos > 0.0 ) ? dSin2 / dCos : 0.0;        // sin(theta) tan(theta)
-    double dRp = dRs * ( dRoot - ( 2.0 * dA * dSinTan ) + ( dSinTan * dSinTan ) ) /
-                       ( dRoot + ( 2.0 * dA * dSinTan ) + ( dSinTan * dSinTan ) );
-
-    if ( dCos <= 0.0 )
-        return 1.0;
-    return (FLT)( 0.5 * ( dRs + dRp ) );
+        // The exact Fresnel equations for a conductor (n + ik) in air: the
+        // shared code's (SharedMaterials.h), as the GPU works them out.
+    return RayShared::ConductorReflectance<FLT>( nCos, nN, nK );
 }
 
 CColor CMetalMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
@@ -115,13 +100,7 @@ CColor CMetalMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &o
         FLT nU, nV;
 
         oViewIncident.SamplePoint( RaySampling::PURPOSE_REFLECT, nU, nV );
-
-        CVector oSample = RaySampling::Microfacet( oFacing, nRoughness, nU, nV );
-        CVector oStep = oSample * ( 2.0 * oSample.Dot( oView ) );
-        CVector oRough = oView - oStep;
-
-        if ( oRough.Dot( oFacing ) > 0.0 )
-            oMicro = oSample;
+        oMicro = RayBridge::Vector( RayShared::MetalMicro<FLT>( RayBridge::Vec( oView ), RayBridge::Vec( oFacing ), nRoughness, nU, nV ) );
     }
 
     CVector oTwice = oMicro * ( 2.0 * oMicro.Dot( oView ) );

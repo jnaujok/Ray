@@ -51,6 +51,11 @@ class CSolidTexture : public CTexture
             // The pattern's value at a point already moved and scaled
             // (see above); 0 to 1, which the ramp turns into a color.
         virtual FLT             Pattern( FLT nX, FLT nY, FLT nZ ) const = 0;
+            /// Its kind of pattern for a snapshot (RaySnapshot::ETexture), or
+            /// -1 if a snapshot can't carry it.
+        virtual int             SnapshotKind( void ) const { return -1; }
+            /// What else of it a snapshot needs (an axis, a mode).
+        virtual void            SnapshotExtra( RaySnapshot::STexture &oTexture ) const { (void)oTexture; }
             // A texture's own fields, besides the ones above.
         virtual void            ExtraToJson( IASLib::CObjectNode &oNode ) const { (void)oNode; }
         virtual BOOL            ExtraFromJson( const IASLib::CJsonNode &oNode ) { (void)oNode; return TRUE; }
@@ -77,6 +82,7 @@ class CSolidTexture : public CTexture
         CColor                  RampAt( FLT nAt ) const;
 
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const;
         virtual void            ToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            FromJson( const IASLib::CJsonNode &oNode );
 };

@@ -30,6 +30,7 @@ class CCheckerTexture : public CTexture
         virtual const char     *GetName( void ) const { return "checker"; }
 
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const;
         virtual void            ToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            FromJson( const IASLib::CJsonNode &oNode );
 };

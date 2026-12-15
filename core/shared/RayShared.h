@@ -46,6 +46,16 @@ namespace RayShared
     RAY_HD_INLINE float  Abs( float nValue ) { return fabsf( nValue ); }
     RAY_HD_INLINE double Floor( double nValue ) { return floor( nValue ); }
     RAY_HD_INLINE float  Floor( float nValue ) { return floorf( nValue ); }
+    RAY_HD_INLINE double Exp( double nValue ) { return exp( nValue ); }
+    RAY_HD_INLINE float  Exp( float nValue ) { return expf( nValue ); }
+    RAY_HD_INLINE double Acos( double nValue ) { return acos( nValue ); }
+    RAY_HD_INLINE float  Acos( float nValue ) { return acosf( nValue ); }
+    RAY_HD_INLINE double Tan( double nValue ) { return tan( nValue ); }
+    RAY_HD_INLINE float  Tan( float nValue ) { return tanf( nValue ); }
+    RAY_HD_INLINE double Atan2( double nY, double nX ) { return atan2( nY, nX ); }
+    RAY_HD_INLINE float  Atan2( float nY, float nX ) { return atan2f( nY, nX ); }
+    RAY_HD_INLINE double Asin( double nValue ) { return asin( nValue ); }
+    RAY_HD_INLINE float  Asin( float nValue ) { return asinf( nValue ); }
     RAY_HD_INLINE double Pow( double nBase, double nPower ) { return pow( nBase, nPower ); }
     RAY_HD_INLINE float  Pow( float nBase, float nPower ) { return powf( nBase, nPower ); }
 

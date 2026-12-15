@@ -89,6 +89,8 @@ class CMapBase
             /// Whether a texture drives it (else it is its constant).
         BOOL                IsMapped( void ) const { return m_pTexture ? TRUE : FALSE; }
         const CTexture     *GetTexture( void ) const { return m_pTexture.get(); }
+        FLT                 GetScale( void ) const { return m_nScale; }
+        FLT                 GetOffset( void ) const { return m_nOffset; }
 };
 
 class CScalarMap : public CMapBase

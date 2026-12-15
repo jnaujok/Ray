@@ -23,6 +23,7 @@ class CAmbientMaterial : public CMaterial
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
         virtual BOOL        Glows( void ) { return TRUE; }
         virtual BOOL        StandsInForBounces( void ) { return TRUE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
 };
 
 #endif

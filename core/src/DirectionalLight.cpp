@@ -10,6 +10,8 @@
 
 #include "DirectionalLight.h"
 #include "Sampling.h"
+#include "SharedBridge.h"
+#include "SharedLights.h"
 #include "SceneJson.h"
 
 #include <math.h>
@@ -48,25 +50,9 @@ CVector CDirectionalLight::ToLight( CVector &oFrom )
 BOOL CDirectionalLight::SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint )
 {
         // A point on the sun's disc, RAY_FAR_AWAY from oFrom: its radius
-        // there is that distance times the tangent of half its angle.
-    CVector oAxis( m_oDirection * -1.0 );
-    CVector oFirst;
-    CVector oSecond;
-    FLT     nX;
-    FLT     nY;
-    FLT     nRadius = RAY_FAR_AWAY * (FLT)tan( (double)( m_nAngle * 0.5 * PI / 180.0 ) );
-
-    oAxis.Normalize();
-    RaySampling::Basis( oAxis, oFirst, oSecond );
-    RaySampling::ConcentricDisc( nU, nV, nX, nY );
-
-    CVector oOut( oAxis * RAY_FAR_AWAY );
-    CVector oCenter( oFrom + oOut );
-    CVector oAcross1( oFirst * ( nX * nRadius ) );
-    CVector oAcross2( oSecond * ( nY * nRadius ) );
-    CVector oPartway( oCenter + oAcross1 );
-
-    oPoint = oPartway + oAcross2;
+        // there is that distance times the tangent of half its angle (the
+        // shared code's, SharedLights.h, as the GPU aims).
+    oPoint = RayBridge::Vector( RayShared::SunPoint<FLT>( RayBridge::Vec( oFrom ), RayBridge::Vec( m_oDirection ), m_nAngle, RAY_FAR_AWAY, nU, nV ) );
     return TRUE;
 }
 

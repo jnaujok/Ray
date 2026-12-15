@@ -46,6 +46,7 @@ class CMetalMaterial : public CMaterial
 
     public:
                             DEFINE_MATERIAL( CMetalMaterial );
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
         virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { return ColorAt( m_oTint, oPoint, pObject ); }
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );

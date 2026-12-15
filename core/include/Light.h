@@ -143,6 +143,8 @@ class CLight : public CObjects
             // The light as a snapshot's record (SceneSnapshot.h), for a
             // render backend. FALSE (the default) for one it can't carry yet.
         virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight ) { (void)oLight; return FALSE; }
+            // A table profile's brightness steps (empty for the others).
+        const std::vector<FLT> &GetProfileTable( void ) const { return m_anTable; }
 };
 
 #endif // __LIGHT_H__

@@ -225,6 +225,81 @@ namespace RayShared
             return (T)1.0 / ( (T)2.0 * Pi<T>() * nSpan );
         return (T)0.0;
     }
+        /// A sphere's surface coordinates at a point (CSphere::SurfaceCoords):
+        /// longitude and latitude, 0 to 1.
+    template <class T>
+    RAY_HD_INLINE void SphereCoords( const TVec3<T> &oPoint, const TVec3<T> &oCenter, T &nU, T &nV )
+    {
+        TVec3<T> oFromCenter = Normalized( Sub( oPoint, oCenter ) );
+        T        nY = oFromCenter.y;
+
+        if ( nY > (T)1.0 )
+            nY = (T)1.0;
+        else if ( nY < (T)-1.0 )
+            nY = (T)-1.0;
+        nU = (T)0.5 + ( Atan2( oFromCenter.z, oFromCenter.x ) / ( (T)2.0 * Pi<T>() ) );
+        nV = (T)0.5 + ( Asin( nY ) / Pi<T>() );
+    }
+
+        /// A plane's surface coordinates (CPlane::SurfaceCoords): distances
+        /// along u = normal x reference and v = u x normal, the reference +y
+        /// (or +z for a plane facing up or down).
+    template <class T>
+    RAY_HD_INLINE void PlaneCoords( const TVec3<T> &oPoint, const TVec3<T> &oPosition, TVec3<T> oNormal, T &nU, T &nV )
+    {
+        Normalize( oNormal );
+
+        TVec3<T> oReference = ( Abs( oNormal.y ) < (T)0.999 ) ? Vec3<T>( 0.0, 1.0, 0.0 ) : Vec3<T>( 0.0, 0.0, 1.0 );
+        TVec3<T> oAxisU = Cross( oNormal, oReference );
+
+        Normalize( oAxisU );
+
+        TVec3<T> oAxisV = Cross( oAxisU, oNormal );
+        TVec3<T> oOffset = Sub( oPoint, oPosition );
+
+        nU = Dot( oOffset, oAxisU );
+        nV = Dot( oOffset, oAxisV );
+    }
+
+        /// A box's surface coordinates (CBox::SurfaceCoords): across and up
+        /// on the face the point is on, as seen from outside it, 0 to 1.
+    template <class T>
+    RAY_HD_INLINE void BoxCoords( const TVec3<T> &oPoint, const TVec3<T> &oCenter, const TVec3<T> aoAxes[ 3 ], const T anHalf[ 3 ], T &nU, T &nV )
+    {
+        TVec3<T> oOffset = Sub( oPoint, oCenter );
+        T        anLocal[ 3 ];
+        int      nAxis = 0;
+        T        nAcross;
+        T        nUp;
+
+        for ( int nTry = 0; nTry < 3; nTry++ )
+            anLocal[ nTry ] = Dot( oOffset, aoAxes[ nTry ] ) / anHalf[ nTry ];
+        for ( int nTry = 1; nTry < 3; nTry++ )
+        {
+            if ( Abs( anLocal[ nTry ] ) > Abs( anLocal[ nAxis ] ) )
+                nAxis = nTry;
+        }
+
+        int nSign = ( anLocal[ nAxis ] < (T)0.0 ) ? -1 : 1;
+
+        if ( nAxis == 0 )
+        {
+            nAcross = anLocal[ 2 ] * nSign;
+            nUp = anLocal[ 1 ];
+        }
+        else if ( nAxis == 1 )
+        {
+            nAcross = anLocal[ 0 ];
+            nUp = anLocal[ 2 ] * nSign;
+        }
+        else
+        {
+            nAcross = -anLocal[ 0 ] * nSign;
+            nUp = anLocal[ 1 ];
+        }
+        nU = (T)0.5 + ( nAcross / (T)2.0 );
+        nV = (T)0.5 + ( nUp / (T)2.0 );
+    }
 }
 
 #endif // RAY_SHARED_SHAPES_H

@@ -10,6 +10,68 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.3] - 2026-12-15
+
+More of Ray on the GPU (roadmap 0.38, #60): highlights, metals, sun and spot lights, the
+procedural, checker and image textures, and environments. Each moved into the shared code first,
+with the CPU's classes calling it and every CPU image byte for byte the same (all 349 tests); the
+GPU then compiles the same code in float. Of the 117 sample scenes rendered with `--integrator
+path`, 37 can now go to the GPU (19 in 0.38.2).
+
+![gpu_materials_test on the CPU and on the GPU](docs/images/changelog/0.38.3-gpu-materials-cpu-gpu.jpg)
+
+The new `scenes/gpu_materials_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 18.6 s) and the GPU (right, 6.4 s). Look for nothing: they match to 66.9 dB. Marble with a
+Cook-Torrance highlight, rough gold, copper, a cells box, a noise ball, a checkered floor, a wood
+wall, a soft spot light with a cosine beam, a soft sun and an inverse-square point light.
+
+- **Shared code** (`core/shared/`): Perlin noise, turbulence, cells, the solid textures' ramps and
+  the marble, wood, noise and cells patterns (`SharedTextures.h`); the checker's squares and the
+  sphere's, plane's and box's surface coordinates; 8-bit image texels (sRGB) and their bilinear
+  blend; Cook and Torrance's highlight (`CSpecularMaterial`), a conductor's Fresnel reflectance and
+  rough microfacet (`CMetalMaterial`); the beam profiles (`CLight::ProfileFactor`), spot cones and
+  the sun's disc; the environment's image coordinates, gradient sky, panorama lookup and
+  irradiance map (`SharedEnvironment.h`).
+- **The snapshot** carries them: specular, metal and ambient materials (the path tracer leaves
+  ambient out), a material's texture or textured color map (noise, marble, wood, cells, checker,
+  image; scaled and moved as a map is), each shape's texture frame and surface coordinates
+  (meshes' corner UVs), directional and spot lights with their beam profiles (tables too), the
+  environment (gradient or HDR picture, with its sky-light map) and the "none" sampler. What it
+  can't carry is now named by what failed (a texture, a material) rather than the object holding
+  it, and the photon map no longer stops a path-traced scene (the path integrator doesn't read it).
+- **The GPU** shades with them: highlights from every light, metal reflections weighed by their
+  Fresnel reflectance, spot and sun lights (points or soft), textured colors, the environment seen
+  by rays that leave the scene and the sky's light on matte surfaces from its shadow rays.
+- **`tools/gpu_check.py`** runs each scene from its own folder (models are named from there), and
+  `tests/reference/gpu_tolerances.json` has 19 cases. Unfiltered textures only: a scene with
+  `textureFiltering` on keeps its checker and image textures on the CPU.
+
+`tools/gpu_check.py` on pico-dev (`--integrator path`, 160×120 unless named; wall seconds include
+loading the scene):
+
+| case | CPU | GPU | mean difference | PSNR |
+|------|----:|----:|----:|----:|
+| `gpu_materials_test` (240×160, 9 a pixel) | 0.38 s | 0.68 s | 0.017 | 62.5 dB |
+| `environment_test` (HDR sky and sky light) | 0.24 s | 0.79 s | 0.005 | 66.9 dB |
+| `spec_test` | 0.02 s | 0.5 s | 0.000 | 92.7 dB |
+| `film_test` (a sun) | 0.06 s | 0.54 s | 0.001 | 64.0 dB |
+| `teapot_textured` (image) | 0.07 s | 0.64 s | 0.000 | 89.7 dB |
+| `texture_test` (checker, image) | 0.06 s | 0.59 s | 0.030 | 52.1 dB |
+| `classic_nefertiti` (a scanned mesh) | 101 s | 113 s | 0.001 | 79.0 dB |
+| `naujok_box` | 1.13 s | 1.05 s | 0.063 | 41.5 dB |
+
+Small images are mostly setup on the GPU; Nefertiti's time is reading her scan. Next (0.38.4): the
+other shapes (cylinders block 24 scenes), the lenses and samplers, haze, and the materials still
+on the CPU (PBR, layered, regolith, printed, meshes' parts and cut-outs).
+
+### Added
+- `scenes/gpu_materials_test.ray`, and the GPU's highlights, metals, sun and spot lights,
+  textures and environments, as above.
+
+### Changed
+- The CPU's noise, textures, highlight, metal, light profiles, environment and surface
+  coordinates call the shared code. No image changes.
+
 ## [2026-alpha-0.38.2] - 2026-12-15
 
 The GPU backend's first light (roadmap 0.38, #60): Ray's path integrator on an NVIDIA GPU through

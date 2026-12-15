@@ -135,6 +135,8 @@ class CEnvironment
             /// Where in the image a direction looks: u from 0 at the left edge
             /// to 1 at the right, v from 0 at the top to 1 at the bottom.
         void                    ImageCoords( FLT nX, FLT nY, FLT nZ, FLT &nU, FLT &nV ) const;
+            /// The environment as a snapshot's record (SceneSnapshot.h).
+        void                    Snapshot( struct SSceneSnapshot &oSnapshot ) const;
 
             /// Decodes a Radiance HDR (RGBE) image, flat or run-length encoded,
             /// stored top row first and left to right ("-Y height +X width").

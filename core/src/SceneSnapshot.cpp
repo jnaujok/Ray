@@ -11,6 +11,7 @@
 
 #include "SceneSnapshot.h"
 #include "Scene.h"
+#include "Environment.h"
 #include "Camera.h"
 #include "Light.h"
 #include "PtLight.h"
@@ -25,6 +26,18 @@
 #include "TransparentMaterial.h"
 #include "GlowMaterial.h"
 #include "StratifiedSampler.h"
+#include "CenterSampler.h"
+#include "AmbientMaterial.h"
+#include "SpecularMaterial.h"
+#include "MetalMaterial.h"
+#include "DirectionalLight.h"
+#include "SpotLight.h"
+#include "SolidTexture.h"
+#include "MarbleTexture.h"
+#include "WoodTexture.h"
+#include "CellsTexture.h"
+#include "CheckerTexture.h"
+#include "ImageTexture.h"
 #include "Sampling.h"
 
 #include <string.h>
@@ -59,6 +72,7 @@ namespace
 
 void SSceneSnapshot::Unsupported( const std::string &strWhat )
 {
+    nNotes++;
     for ( size_t nAt = 0; nAt < astrUnsupported.size(); nAt++ )
     {
         if ( astrUnsupported[ nAt ] == strWhat )
@@ -84,7 +98,8 @@ size_t SSceneSnapshot::Bytes( void ) const
 {
     return sizeof( *this ) + aoShapes.size() * sizeof( RaySnapshot::SShape ) + aoMaterials.size() * sizeof( RaySnapshot::SMaterial ) +
            ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() ) * sizeof( double ) +
-           anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int );
+           anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
+           ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size();
 }
 
 bool SSceneSnapshot::Build( CScene &oScene )
@@ -101,17 +116,18 @@ bool SSceneSnapshot::Build( CScene &oScene )
     nMaximumDepth = oSettings.GetMaximumDepth();
     nDepthThreshold = (double)oSettings.GetDepthThreshold();
     nLightPicks = oSettings.GetLightPicks();
+    bTextureFiltering = oSettings.GetTextureFiltering() ? 1 : 0;
     Put( anBackground, oScene.GetBackground() );
     if ( ! bPath )
         Unsupported( "the Whitted integrator" );
     if ( nLightPicks > 0 )
         Unsupported( "weighted light sampling" );
     if ( oScene.GetEnvironment() )
-        Unsupported( "an environment" );
+        oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )
         Unsupported( "haze" );
-    if ( oScene.GetCaustics().Size() > 0 )
-        Unsupported( "photon-mapped caustics" );
+        // (A path finds caustics along itself: the photon map, if the
+        // scene asks for one, isn't read by the path integrator.)
     if ( oScene.HasMotion() )
         Unsupported( "motion" );
     if ( oSettings.GetPasses() )
@@ -158,6 +174,8 @@ bool SSceneSnapshot::Build( CScene &oScene )
         oShot.nGrid = pStratified->GetGrid();
         oShot.nSeedKey = ( oShot.nNoiseSeed == 0 ) ? nKey : RayShared::Mix( nKey ^ oShot.nNoiseSeed );
     }
+    else if ( dynamic_cast<CCenterSampler *>( &oSceneCamera.GetSampler() ) )
+        oShot.nGrid = 0;
     else
         Unsupported( std::string( "the " ) + oSceneCamera.GetSampler().GetName() + " sampler" );
 
@@ -179,9 +197,13 @@ bool SSceneSnapshot::Build( CScene &oScene )
             Unsupported( "bump maps" );
             continue;
         }
+        int    nNoted = nNotes;
+
         if ( ! pObject->Snapshot( *this, oShape ) )
         {
-            Unsupported( TypeOf( pObject->ClassType() ) + " objects" );
+                // Named for what failed in it (a material), or else its kind.
+            if ( nNotes == nNoted )
+                Unsupported( TypeOf( pObject->ClassType() ) + " objects" );
             continue;
         }
 
@@ -219,20 +241,58 @@ bool SSceneSnapshot::Build( CScene &oScene )
         if ( pLight == NULL )
             continue;
         oLight.nLight = nLight;
+        oLight.nFirstTable = (int)anProfileTables.size();
         if ( ! pLight->SnapshotLight( oLight ) )
         {
             Unsupported( TypeOf( pLight->ClassType() ) + " lights" );
             continue;
         }
+        for ( size_t nAt = 0; nAt < pLight->GetProfileTable().size(); nAt++ )
+            anProfileTables.push_back( (double)pLight->GetProfileTable()[ nAt ] );
         aoLights.push_back( oLight );
     }
     return IsComplete();
+}
+
+void CEnvironment::Snapshot( SSceneSnapshot &oSnapshot ) const
+{
+    RaySnapshot::SEnvironment &oTo = oSnapshot.oEnvironment;
+
+    oTo.bOn = 1;
+    oTo.bImage = ( m_eType == TYPE_IMAGE && m_pImage ) ? 1 : 0;
+    Put( oTo.anZenith, m_oZenith );
+    Put( oTo.anHorizon, m_oHorizon );
+    Put( oTo.anGround, m_oGround );
+    oTo.nExponent = (double)m_nExponent;
+    oTo.nIntensity = (double)m_nIntensity;
+    oTo.nRotation = (double)m_nRotation;
+    oTo.nSamples = m_nSamples;
+    if ( oTo.bImage )
+    {
+        oTo.nWidth = m_pImage->nWidth;
+        oTo.nHeight = m_pImage->nHeight;
+        oTo.anPixels = m_pImage->anPixels;
+    }
+    if ( m_pIrradiance )
+    {
+        oTo.nMapWidth = IRRADIANCE_WIDTH;
+        oTo.nMapHeight = IRRADIANCE_HEIGHT;
+        oTo.anMap = *m_pIrradiance;
+    }
+    else
+        oTo.nSamples = 0;
 }
 
 BOOL CObjects::SnapshotMaterials( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 {
     oShape.nFirstMaterial = (int)oSnapshot.aoMaterials.size();
     oShape.nMaterials = 0;
+    if ( m_pTextureFrame )
+    {
+        oShape.bTextureFrame = 1;
+        for ( int nIndex = 0; nIndex < 12; nIndex++ )
+            oShape.anTextureFrame[ nIndex ] = (double)m_pTextureFrame->anMatrix[ nIndex ];
+    }
     for ( int nMaterial = 0; nMaterial < m_oMaterials.GetSize(); nMaterial++ )
     {
         RaySnapshot::SMaterial  oMaterial;
@@ -243,9 +303,12 @@ BOOL CObjects::SnapshotMaterials( SSceneSnapshot &oSnapshot, RaySnapshot::SShape
             oSnapshot.Unsupported( "textured material influences" );
             return FALSE;
         }
-        if ( pMaterial == NULL || ! pMaterial->Snapshot( oMaterial ) )
+        int    nNoted = oSnapshot.nNotes;
+
+        if ( pMaterial == NULL || ! pMaterial->Snapshot( oSnapshot, oMaterial ) )
         {
-            oSnapshot.Unsupported( TypeOf( pMaterial ? pMaterial->ClassType() : "?" ) + " (or textured) materials" );
+            if ( oSnapshot.nNotes == nNoted )
+                oSnapshot.Unsupported( TypeOf( pMaterial ? pMaterial->ClassType() : "?" ) + " materials" );
             return FALSE;
         }
         oMaterial.nInfluence = (double)m_oMaterials.GetInfluence( nMaterial );
@@ -300,6 +363,7 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         return FALSE;
     }
     oShape.nKind = RaySnapshot::SHAPE_MESH;
+    oShape.bHasUV = oGeometry.anCornerUVs.empty() ? 0 : 1;
     oShape.bDoubleSided = oGeometry.bDoubleSided ? 1 : 0;
     oShape.bSmooth = ( oGeometry.bSmooth && ! oGeometry.aoVertexNormals.empty() ) ? 1 : 0;
     oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 9 );
@@ -330,23 +394,25 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         oSnapshot.anFaceNormals.insert( oSnapshot.anFaceNormals.end(), anNormal, anNormal + 3 );
         oSnapshot.anAreaSums.push_back( (double)( m_anAreaSum[ (size_t)nFace ] * nScale ) );
         oSnapshot.anTriangleShape.push_back( (int)oSnapshot.aoShapes.size() );
+        for ( int nAt = 0; nAt < 6; nAt++ )
+            oSnapshot.anTriangleUVs.push_back( oGeometry.anCornerUVs.empty() ? 0.0 : (double)oGeometry.anCornerUVs[ (size_t)nFace * 6 + nAt ] );
     }
     return SnapshotMaterials( oSnapshot, oShape );
 }
 
     // The materials: plain colors and numbers only (no texture, no map).
-BOOL CDiffuseMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
+BOOL CDiffuseMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( m_pTexture || m_oColor.IsMapped() || m_bDiffuseCast )
+    if ( m_bDiffuseCast )
         return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_DIFFUSE;
     Put( oMaterial.anColor, m_oColor.Get() );
-    return TRUE;
+    return SnapshotColor( oSnapshot, m_oColor, oMaterial );
 }
 
-BOOL CReflectiveMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
+BOOL CReflectiveMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( m_pTexture || m_oColor.IsMapped() || m_nRoughness.IsMapped() )
+    if ( m_nRoughness.IsMapped() || ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
         return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_REFLECTIVE;
     Put( oMaterial.anColor, m_oColor.Get() );
@@ -355,9 +421,9 @@ BOOL CReflectiveMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
     return TRUE;
 }
 
-BOOL CTransparentMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
+BOOL CTransparentMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( m_pTexture || m_oColor.IsMapped() || m_nIndexOfRefraction.IsMapped() || m_nRoughness.IsMapped() || IsVolume() ||
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || m_nIndexOfRefraction.IsMapped() || m_nRoughness.IsMapped() || IsVolume() ||
          m_nAbbe > 0.0 )
         return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_TRANSPARENT;
@@ -369,9 +435,9 @@ BOOL CTransparentMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
     return TRUE;
 }
 
-BOOL CGlowMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
+BOOL CGlowMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( m_pTexture || m_oColor.IsMapped() || m_nIntensity.IsMapped() )
+    if ( m_nIntensity.IsMapped() || ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
         return FALSE;
 
     CColor oColor( m_oColor.Get() );
@@ -384,6 +450,163 @@ BOOL CGlowMaterial::Snapshot( RaySnapshot::SMaterial &oMaterial )
     oMaterial.nEdge = (double)m_nEdge;
     oMaterial.nSamples = m_nSamples;
     return TRUE;
+}
+
+BOOL CMaterial::SnapshotColor( SSceneSnapshot &oSnapshot, const CColorMap &oColor, RaySnapshot::SMaterial &oMaterial )
+{
+        // A material's "texture" stands in for its color; else its color
+        // may be a map, scaled and moved (ColorAt).
+    const CTexture *pTexture = m_pTexture ? m_pTexture.get() : oColor.GetTexture();
+
+    oMaterial.nTexture = -1;
+    oMaterial.nTextureScale = ( ! m_pTexture && pTexture ) ? (double)oColor.GetScale() : 1.0;
+    oMaterial.nTextureOffset = ( ! m_pTexture && pTexture ) ? (double)oColor.GetOffset() : 0.0;
+    if ( pTexture == NULL )
+        return TRUE;
+    oMaterial.nTexture = oSnapshot.AddTexture( pTexture );
+    return ( oMaterial.nTexture >= 0 ) ? TRUE : FALSE;
+}
+
+int SSceneSnapshot::AddTexture( const CTexture *pTexture )
+{
+    RaySnapshot::STexture oTexture;
+
+    if ( pTexture == NULL || ! pTexture->Snapshot( *this, oTexture ) )
+    {
+        Unsupported( std::string( pTexture ? pTexture->GetName() : "?" ) + " textures" );
+        return -1;
+    }
+    aoTextures.push_back( oTexture );
+    return (int)aoTextures.size() - 1;
+}
+
+    // The solid textures: their shuffle, ramp and pattern's settings.
+BOOL CSolidTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+{
+    int nKind = SnapshotKind();
+
+    if ( nKind < 0 || m_aoColors.empty() )
+        return FALSE;
+    oTexture.nKind = nKind;
+    oTexture.nScale = (double)m_nScale;
+    Put( oTexture.anOrigin, m_oOrigin );
+    Put( oTexture.anStretch, m_oStretch );
+    oTexture.nTurbulence = (double)m_nTurbulence;
+    oTexture.nOctaves = m_nOctaves;
+    oTexture.nPermute = (int)oSnapshot.abPermute.size();
+    oSnapshot.abPermute.insert( oSnapshot.abPermute.end(), m_anPermute, m_anPermute + 512 );
+    oTexture.nFirstColor = (int)( oSnapshot.anRampColors.size() / 3 );
+    oTexture.nColors = (int)m_aoColors.size();
+    for ( size_t nColor = 0; nColor < m_aoColors.size(); nColor++ )
+    {
+        double anColor[ 3 ];
+
+        Put( anColor, m_aoColors[ nColor ] );
+        oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
+    }
+    SnapshotExtra( oTexture );
+    return TRUE;
+}
+
+void CMarbleTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
+{
+    Put( oTexture.anAxis, m_oAxis );
+}
+
+void CWoodTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
+{
+    Put( oTexture.anAxis, m_oAxis );
+}
+
+BOOL CCheckerTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+{
+        // Filtered (over each ray's footprint), it isn't carried yet.
+    if ( oSnapshot.bTextureFiltering )
+        return FALSE;
+    oTexture.nKind = RaySnapshot::TEXTURE_CHECKER;
+    oTexture.nScale = (double)m_nSize;
+    oTexture.nMode = m_bSolid ? 1 : 0;
+    oTexture.nFirstColor = (int)( oSnapshot.anRampColors.size() / 3 );
+    oTexture.nColors = 2;
+    for ( int nColor = 0; nColor < 2; nColor++ )
+    {
+        double anColor[ 3 ];
+
+        Put( anColor, m_aoColors[ nColor ] );
+        oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
+    }
+    return TRUE;
+}
+
+BOOL CImageTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+{
+        // Filtered (mipmaps over each ray's footprint), it isn't carried yet.
+    if ( oSnapshot.bTextureFiltering || ! m_pImage || m_pImage->nWidth <= 0 || m_pImage->nHeight <= 0 )
+        return FALSE;
+    oTexture.nKind = RaySnapshot::TEXTURE_IMAGE;
+    oTexture.nWidth = m_pImage->nWidth;
+    oTexture.nHeight = m_pImage->nHeight;
+    oTexture.bRepeat = m_bRepeat ? 1 : 0;
+    oTexture.bSrgb = m_bSrgb ? 1 : 0;
+    oTexture.anUVScale[ 0 ] = (double)m_anScale[ 0 ];
+    oTexture.anUVScale[ 1 ] = (double)m_anScale[ 1 ];
+    oTexture.anUVOffset[ 0 ] = (double)m_anOffset[ 0 ];
+    oTexture.anUVOffset[ 1 ] = (double)m_anOffset[ 1 ];
+
+        // One copy of a picture several textures share.
+    for ( size_t nOther = 0; nOther < oSnapshot.aoTextures.size(); nOther++ )
+    {
+        const RaySnapshot::STexture &oOther = oSnapshot.aoTextures[ nOther ];
+
+        if ( oOther.nKind == RaySnapshot::TEXTURE_IMAGE && oOther.nWidth == oTexture.nWidth && oOther.nHeight == oTexture.nHeight &&
+             memcmp( &oSnapshot.abImages[ (size_t)oOther.nImage ], &m_pImage->anPixels[ 0 ], m_pImage->anPixels.size() ) == 0 )
+        {
+            oTexture.nImage = oOther.nImage;
+            return TRUE;
+        }
+    }
+    oTexture.nImage = (long long)oSnapshot.abImages.size();
+    oSnapshot.abImages.insert( oSnapshot.abImages.end(), m_pImage->anPixels.begin(), m_pImage->anPixels.end() );
+    return TRUE;
+}
+
+void CCellsTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
+{
+    oTexture.nMode = m_nMode;
+}
+
+BOOL CAmbientMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+        // Left out of a path: nothing of it is needed.
+    (void)oSnapshot;
+    oMaterial.nKind = RaySnapshot::MATERIAL_AMBIENT;
+    return TRUE;
+}
+
+BOOL CSpecularMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( m_nPower.IsMapped() || m_nIOR.IsMapped() )
+        return FALSE;
+    oMaterial.nKind = RaySnapshot::MATERIAL_SPECULAR;
+    Put( oMaterial.anColor, m_oColor.Get() );
+    oMaterial.nPower = (double)m_nPower.Get();
+    oMaterial.nIndex = (double)m_nIOR.Get();
+    return SnapshotColor( oSnapshot, m_oColor, oMaterial );
+}
+
+BOOL CMetalMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( m_nRoughness.IsMapped() )
+        return FALSE;
+    oMaterial.nKind = RaySnapshot::MATERIAL_METAL;
+    Put( oMaterial.anColor, m_oTint.Get() );
+    oMaterial.nRoughness = (double)m_nRoughness.Get();
+    for ( int nChannel = 0; nChannel < 3; nChannel++ )
+    {
+        oMaterial.anN[ nChannel ] = (double)m_anN[ nChannel ];
+        oMaterial.anK[ nChannel ] = (double)m_anK[ nChannel ];
+    }
+    return SnapshotColor( oSnapshot, m_oTint, oMaterial );
 }
 
     // The lights: their options, then their own fields.
@@ -402,7 +625,33 @@ BOOL CLight::SnapshotOptions( RaySnapshot::SLight &oLight ) const
     Put( oLight.anColor, oColor );
     oLight.nAttenuation = m_nAttenuation;
     oLight.nDistance = (double)m_nDistance;
+    oLight.nProfile = m_nProfile;
+    oLight.nExponent = (double)m_nExponent;
+    oLight.nSpread = (double)m_nSpread;
+    oLight.nHotspot = (double)m_nHotspot;
+    oLight.nRim = (double)m_nRim;
+    oLight.nTable = (int)m_anTable.size();
     return TRUE;
+}
+
+BOOL CDirectionalLight::SnapshotLight( RaySnapshot::SLight &oLight )
+{
+    oLight.nKind = RaySnapshot::LIGHT_SUN;
+    Put( oLight.anDirection, m_oDirection );
+    oLight.nAngle = (double)m_nAngle;
+    oLight.nSamples = GetSampleCount();
+    return SnapshotOptions( oLight );
+}
+
+BOOL CSpotLight::SnapshotLight( RaySnapshot::SLight &oLight )
+{
+    oLight.nKind = RaySnapshot::LIGHT_SPOT;
+    Put( oLight.anDirection, m_oDirection );
+    oLight.nAngle = (double)m_nAngle;
+    oLight.nFalloff = (double)m_nFalloff;
+    oLight.nRadius = (double)m_nRadius;
+    oLight.nSamples = GetSampleCount();
+    return SnapshotOptions( oLight );
 }
 
 BOOL CPointLight::SnapshotLight( RaySnapshot::SLight &oLight )

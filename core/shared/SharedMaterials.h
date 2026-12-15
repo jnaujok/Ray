@@ -154,6 +154,142 @@ namespace RayShared
     {
         return ( nAlbedo > (T)1.0 ) ? (T)1.0 : ( nAlbedo < (T)0.05 ) ? (T)0.05 : nAlbedo;
     }
+        /// The unit vectors to the light and the viewer at oEye, and their
+        /// cosines with the normal of the side the viewer sees (the specular
+        /// material's Facing). oNormal comes back unit length, turned to the
+        /// viewer.
+    template <class T>
+    RAY_HD_INLINE void Facing( const TVec3<T> &oEye, const TVec3<T> &oToLight, const TVec3<T> &oAt, TVec3<T> &oNormal, TVec3<T> &oToLt,
+                               TVec3<T> &oView, T &nNDotL, T &nNDotV )
+    {
+        oToLt = oToLight;
+        oView = Vec3<T>( oEye.x - oAt.x, oEye.y - oAt.y, oEye.z - oAt.z );
+        Normalize( oToLt );
+        Normalize( oNormal );
+        Normalize( oView );
+        if ( Dot( oNormal, oView ) < (T)0.0 )
+            oNormal = Scale( oNormal, (T)-1.0 );
+        nNDotL = Dot( oNormal, oToLt );
+        nNDotV = Dot( oNormal, oView );
+    }
+
+        /// Cook and Torrance's highlight (CSpecularMaterial): the share of a
+        /// light along oToLight a surface of roughness nPower (Beckmann's m)
+        /// and index nIndex sends to the viewer (its R_s), with the light's
+        /// cosine in nNDotL; the highlight is the light times nNDotL R_s.
+        /// FALSE for a light behind it or a surface seen edge on. oH,
+        /// nVDotH and oView come back for a polarizer.
+    template <class T>
+    RAY_HD_INLINE bool Highlight( const TVec3<T> &oEye, const TVec3<T> &oToLight, const TVec3<T> &oAt, TVec3<T> &oNormal, T nPower, T nIndex,
+                                  TVec3<T> &oH, T &nVDotH, TVec3<T> &oView, T &nNDotL, T &nRs )
+    {
+        TVec3<T> oToLt;
+        T        nNDotV;
+        T        nMSquared = nPower * nPower;
+
+        Facing( oEye, oToLight, oAt, oNormal, oToLt, oView, nNDotL, nNDotV );
+        if ( ( nNDotL <= (T)0.0 ) || ( nNDotV <= (T)0.0 ) )
+            return false;
+        oH = Add( oToLt, oView );
+        oH = Scale( oH, (T)0.5 );
+        Normalize( oH );
+
+        T nNDotH = Dot( oNormal, oH );
+
+        nVDotH = Dot( oView, oH );
+        if ( ( nNDotH <= (T)0.0 ) || ( nVDotH <= (T)0.0 ) )
+            return false;
+
+        T nDenom = Pi<T>() * nNDotL * nNDotV;
+        T nCosAlpha = nNDotH;
+        T nSinAlpha = Sqrt( 1 - ( nCosAlpha * nCosAlpha ) );
+        T nTanAlpha = ( nCosAlpha != (T)0.0 ) ? nSinAlpha / nCosAlpha : (T)1000000.0;
+        T nD = ( (T)1.0 / ( nMSquared * Pow( nCosAlpha, (T)4.0 ) ) ) * ( Exp( -( ( nTanAlpha * nTanAlpha ) / nMSquared ) ) );
+        T nGMask = (T)2.0 * ( ( nNDotH * nNDotV ) / nVDotH );
+        T nGShadow = (T)2.0 * ( ( nNDotH * nNDotL ) / nVDotH );
+        T nG;
+        T nF;
+
+        if ( nGMask < (T)0.0 )
+            nGMask = (T)0.0;
+        if ( nGShadow < (T)0.0 )
+            nGShadow = (T)0.0;
+        if ( ( nGMask < nGShadow ) && ( nGMask < (T)1.0 ) )
+            nG = nGMask;
+        else if ( ( nGShadow < nGMask ) && ( nGShadow < (T)1.0 ) )
+            nG = nGShadow;
+        else if ( nGShadow < (T)1.0 )
+            nG = nGShadow;
+        else
+            nG = (T)1.0;
+
+        T c = nVDotH;
+        T g = ( nIndex * nIndex ) + ( c * c ) - (T)1.0;
+
+        if ( g <= (T)0.0 )
+            nF = (T)1.0;
+        else
+        {
+            g = Sqrt( g );
+
+            T gMinusc = g - c;
+            T gPlusc = g + c;
+            T x = ( gMinusc * gMinusc ) / ( gPlusc * gPlusc );
+            T y = ( c * gPlusc ) - (T)1.0;
+
+            y *= y;
+
+            T z = ( c * gMinusc ) + (T)1.0;
+
+            z *= z;
+            nF = (T)0.50 * ( x * ( 1 + ( y / z ) ) );
+        }
+        nRs = ( nF * nD * nG ) / nDenom;
+        return true;
+    }
+
+        /// The exact Fresnel reflectance of a conductor n + ik in air at an
+        /// angle of cosine nCos (CMetalMaterial::Reflectance).
+    template <class T>
+    RAY_HD_INLINE T ConductorReflectance( T nCos, T nN, T nK )
+    {
+        T dCos = ( nCos < (T)0.0 ) ? -nCos : nCos;
+
+        if ( dCos > (T)1.0 )
+            dCos = (T)1.0;
+
+        T dSin2 = (T)1.0 - ( dCos * dCos );
+        T dN2 = nN * nN;
+        T dK2 = nK * nK;
+        T dT = dN2 - dK2 - dSin2;
+        T dRoot = Sqrt( ( dT * dT ) + ( (T)4.0 * dN2 * dK2 ) );
+        T dHalf = (T)0.5 * ( dRoot + dT );
+        T dA = Sqrt( ( (T)0.0 < dHalf ) ? dHalf : (T)0.0 );
+        T dRs = ( dRoot - ( (T)2.0 * dA * dCos ) + ( dCos * dCos ) ) / ( dRoot + ( (T)2.0 * dA * dCos ) + ( dCos * dCos ) );
+        T dSinTan = ( dCos > (T)0.0 ) ? dSin2 / dCos : (T)0.0;
+        T dRp = dRs * ( dRoot - ( (T)2.0 * dA * dSinTan ) + ( dSinTan * dSinTan ) ) /
+                      ( dRoot + ( (T)2.0 * dA * dSinTan ) + ( dSinTan * dSinTan ) );
+
+        if ( dCos <= (T)0.0 )
+            return (T)1.0;
+        return (T)0.5 * ( dRs + dRp );
+    }
+
+        /// The metal material's mirror normal: the facing normal, or a GGX
+        /// microfacet about it drawn at (nU, nV) when that reflects out of
+        /// the surface (CMetalMaterial::GetColor). oView and oFacing unit.
+    template <class T>
+    RAY_HD_INLINE TVec3<T> MetalMicro( const TVec3<T> &oView, const TVec3<T> &oFacing, T nRoughness, T nU, T nV )
+    {
+        if ( ! ( nRoughness > (T)0.0 ) )
+            return oFacing;
+
+        TVec3<T> oSample = Microfacet<T>( oFacing, nRoughness, nU, nV );
+        TVec3<T> oStep = Scale( oSample, (T)2.0 * Dot( oSample, oView ) );
+        TVec3<T> oRough = Sub( oView, oStep );
+
+        return ( Dot( oRough, oFacing ) > (T)0.0 ) ? oSample : oFacing;
+    }
 }
 
 #endif // RAY_SHARED_MATERIALS_H

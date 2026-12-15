@@ -7,6 +7,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedLights.h"
 
 #include "SpotLight.h"
 #include "Sampling.h"
@@ -78,24 +80,9 @@ CColor CSpotLight::GetShade( CVector oToLight )
 
 BOOL CSpotLight::SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint )
 {
-        // A point on the disc the light shows oFrom, as a sphere light does.
-    CVector oAxis( m_oPosition - oFrom );
-    CVector oFirst;
-    CVector oSecond;
-    FLT     nX;
-    FLT     nY;
-
-    oAxis.Normalize();
-    if ( oAxis.Magnitude() == 0.0 )
-        oAxis.Set( 0.0, 1.0, 0.0 );
-    RaySampling::Basis( oAxis, oFirst, oSecond );
-    RaySampling::ConcentricDisc( nU, nV, nX, nY );
-
-    CVector oAcross1( oFirst * ( nX * m_nRadius ) );
-    CVector oAcross2( oSecond * ( nY * m_nRadius ) );
-    CVector oPartway( m_oPosition + oAcross1 );
-
-    oPoint = oPartway + oAcross2;
+        // A point on the disc the light shows oFrom, as a sphere light does
+        // (the shared code's, SharedLights.h).
+    oPoint = RayBridge::Vector( RayShared::SphereLightPoint<FLT>( RayBridge::Vec( oFrom ), RayBridge::Vec( m_oPosition ), m_nRadius, nU, nV ) );
     return TRUE;
 }
 

@@ -143,32 +143,11 @@ CColor CBox::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 
 BOOL CBox::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    int nAxis, nSign;
-    FLT anLocal[ 3 ];
-    FLT nAcross, nUp;
+        // Across and up on each face, as seen from outside it (the shared
+        // code's, SharedShapes.h).
+    RayBridge::SVec aoAxes[ 3 ] = { RayBridge::Vec( m_aoAxes[ 0 ] ), RayBridge::Vec( m_aoAxes[ 1 ] ), RayBridge::Vec( m_aoAxes[ 2 ] ) };
 
-    FaceAt( oPoint, nAxis, nSign, anLocal );
-
-        // Across and up on each face, as seen from outside it.
-    switch ( nAxis )
-    {
-        case 0:
-            nAcross = anLocal[ 2 ] * nSign;
-            nUp = anLocal[ 1 ];
-            break;
-
-        case 1:
-            nAcross = anLocal[ 0 ];
-            nUp = anLocal[ 2 ] * nSign;
-            break;
-
-        default:
-            nAcross = -anLocal[ 0 ] * nSign;
-            nUp = anLocal[ 1 ];
-            break;
-    }
-    nU = 0.5 + ( nAcross / 2.0 );
-    nV = 0.5 + ( nUp / 2.0 );
+    RayShared::BoxCoords<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( m_oCenter ), aoAxes, m_anHalf, nU, nV );
     return TRUE;
 }
 

@@ -47,6 +47,7 @@ class CSpotLight : public CLight
             /// How much of the light reaches a point seen along oToLight, from
             /// 0 (outside the cone) to 1 (inside the fading edge).
         FLT             ConeFactor( const CVector &oToLight ) const;
+        virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight );
         virtual int     GetSampleCount( void ) { return ( m_nRadius > 0.0 ) ? m_nSamples : 0; }
         virtual BOOL    SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint );
 

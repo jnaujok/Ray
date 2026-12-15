@@ -76,6 +76,118 @@ namespace RayShared
 
         return ( nAttenuation == ATTENUATION_INVERSE ) ? nRatio : ( nRatio * nRatio );
     }
+    enum EProfile { PROFILE_SMOOTHSTEP = 0, PROFILE_LINEAR, PROFILE_COSINE, PROFILE_GAUSSIAN, PROFILE_FRESNEL, PROFILE_TABLE };
+
+    template <class T> RAY_HD_INLINE T Smooth( T nT )
+    {
+        return nT * nT * ( (T)3.0 - ( (T)2.0 * nT ) );
+    }
+
+        /// A beam's brightness at an angle of cosine nCos from its axis
+        /// (CLight::ProfileFactor): the edge's fall over nFalloff degrees
+        /// inside nAngle, times the profile's shape inside the cone.
+    template <class T>
+    RAY_HD_INLINE T ProfileFactor( T nCos, T nAngle, T nFalloff, int nProfile, T nExponent, T nSpread, T nHotspot, T nRim, const T *anTable,
+                                   int nTable )
+    {
+        T nOuter = Cos( nAngle * Pi<T>() / (T)180.0 );
+        T nInner = Cos( ( nAngle - nFalloff ) * Pi<T>() / (T)180.0 );
+        T nEdge;
+
+        if ( nCos <= nOuter )
+            return (T)0.0;
+        if ( nCos >= nInner )
+            nEdge = (T)1.0;
+        else
+        {
+            T nT = ( nCos - nOuter ) / ( nInner - nOuter );
+
+            nEdge = ( nProfile == PROFILE_LINEAR ) ? nT : Smooth( nT );
+        }
+        if ( nProfile == PROFILE_SMOOTHSTEP || nProfile == PROFILE_LINEAR )
+            return nEdge;
+
+        T nTheta = Acos( ( nCos < (T)1.0 ) ? nCos : (T)1.0 ) * (T)180.0 / Pi<T>();
+        T nShape = (T)1.0;
+
+        if ( nProfile == PROFILE_COSINE )
+            nShape = Pow( nCos, nExponent );
+        else if ( nProfile == PROFILE_GAUSSIAN )
+        {
+            T nWidth = ( nSpread > (T)0.0 ) ? nSpread : ( nAngle / (T)3.0 );
+
+            nShape = Exp( (T)-0.5 * ( ( nTheta / nWidth ) * ( nTheta / nWidth ) ) );
+        }
+        else if ( nProfile == PROFILE_FRESNEL )
+        {
+            T nCenter = ( nHotspot > (T)0.0 ) ? nHotspot : ( nAngle / (T)3.0 );
+            T nT = ( nTheta - nCenter ) / nCenter;
+
+            if ( nT <= (T)0.0 )
+                nShape = (T)1.0;
+            else if ( nT >= (T)1.0 )
+                nShape = nRim;
+            else
+                nShape = (T)1.0 - ( ( (T)1.0 - nRim ) * Smooth( nT ) );
+        }
+        else if ( nProfile == PROFILE_TABLE )
+        {
+            if ( nTable == 1 )
+                nShape = anTable[ 0 ];
+            else if ( nTable > 0 )
+            {
+                T   nPlace = ( nTheta / nAngle ) * (T)( nTable - 1 );
+                int nIndex = (int)Floor( nPlace );
+
+                if ( nIndex >= nTable - 1 )
+                    nShape = anTable[ nTable - 1 ];
+                else
+                {
+                    T nPart = nPlace - nIndex;
+
+                    nShape = anTable[ nIndex ] + ( nPart * ( anTable[ nIndex + 1 ] - anTable[ nIndex ] ) );
+                }
+            }
+        }
+        return nShape * nEdge;
+    }
+
+        /// A spot light's cosine from its axis oDirection to a point it
+        /// lights along oToLight (to the light).
+    template <class T>
+    RAY_HD_INLINE T SpotCos( const TVec3<T> &oDirection, const TVec3<T> &oToLight )
+    {
+        TVec3<T> oAxis = Normalized( oDirection );
+        TVec3<T> oFromLight = Normalized( Scale( oToLight, (T)-1.0 ) );
+
+        return Dot( oAxis, oFromLight );
+    }
+
+        /// A point on the sun's disc (of nAngle degrees across), nFar from
+        /// oFrom, toward which it shines along oDirection
+        /// (CDirectionalLight::SampleAt).
+    template <class T>
+    RAY_HD_INLINE TVec3<T> SunPoint( const TVec3<T> &oFrom, const TVec3<T> &oDirection, T nAngle, T nFar, T nU, T nV )
+    {
+        TVec3<T> oAxis = Scale( oDirection, (T)-1.0 );
+        TVec3<T> oFirst;
+        TVec3<T> oSecond;
+        T        nX;
+        T        nY;
+        T        nRadius = nFar * Tan( nAngle * (T)0.5 * Pi<T>() / (T)180.0 );
+
+        Normalize( oAxis );
+        Basis<T>( oAxis, oFirst, oSecond );
+        ConcentricDisc<T>( nU, nV, nX, nY );
+
+        TVec3<T> oOut = Scale( oAxis, nFar );
+        TVec3<T> oCenter = Add( oFrom, oOut );
+        TVec3<T> oAcross1 = Scale( oFirst, nX * nRadius );
+        TVec3<T> oAcross2 = Scale( oSecond, nY * nRadius );
+        TVec3<T> oPartway = Add( oCenter, oAcross1 );
+
+        return Add( oPartway, oAcross2 );
+    }
 }
 
 #endif // RAY_SHARED_LIGHTS_H

@@ -1,6 +1,7 @@
 #include "Globals.h"
 
 #include "CellsTexture.h"
+#include "SharedTextures.h"
 #include "SceneJson.h"
 
 namespace
@@ -22,32 +23,9 @@ CCellsTexture::CCellsTexture( void ) :
 
 FLT CCellsTexture::Pattern( FLT nX, FLT nY, FLT nZ ) const
 {
-    if ( m_nTurbulence > 0.0 )
-    {
-            // Three offset copies of the noise move the point in x, y and z.
-        FLT nMoveX = Noise( nX + 31.7, nY + 12.3, nZ + 5.9 );
-        FLT nMoveY = Noise( nX - 17.1, nY + 41.9, nZ - 23.3 );
-        FLT nMoveZ = Noise( nX + 7.7, nY - 29.5, nZ + 37.1 );
-
-        nX += m_nTurbulence * nMoveX;
-        nY += m_nTurbulence * nMoveY;
-        nZ += m_nTurbulence * nMoveZ;
-    }
-
-    FLT nF1;
-    FLT nF2;
-    FLT nCell;
-
-    Cells( nX, nY, nZ, nF1, nF2, nCell );
-    switch ( m_nMode )
-    {
-        case MODE_DISTANCE:
-            return nF1;
-        case MODE_EDGES:
-            return nF2 - nF1;
-        default:
-            return nCell;
-    }
+        // Three offset copies of the noise move the point, then the cells:
+        // the shared code's (SharedTextures.h), as the GPU works it out.
+    return RayShared::CellsPattern<FLT>( m_anPermute, m_nTurbulence, m_nMode, nX, nY, nZ );
 }
 
 void CCellsTexture::ExtraToJson( IASLib::CObjectNode &oNode ) const

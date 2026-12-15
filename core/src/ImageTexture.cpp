@@ -1,6 +1,8 @@
 #include "Globals.h"
 
 #include "ImageTexture.h"
+#include "SharedBridge.h"
+#include "SharedTextures.h"
 #include "SceneJson.h"
 #include "JpegImage.h"
 #include "PngImage.h"
@@ -346,32 +348,10 @@ FLT CImageTexture::ChannelAt( FLT nU, FLT nV, int nChannel ) const
 
 CColor CImageTexture::Pixel( int nX, int nY ) const
 {
-    int nWidth = m_pImage->nWidth;
-    int nHeight = m_pImage->nHeight;
-
-    if ( m_bRepeat )
-    {
-        nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
-        nY = ( ( nY % nHeight ) + nHeight ) % nHeight;
-    }
-    else
-    {
-        nX = ( nX < 0 ) ? 0 : ( nX >= nWidth ) ? nWidth - 1 : nX;
-        nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
-    }
-
-    const unsigned char *pPixel = &m_pImage->anPixels[ ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3 ];
-    FLT                  anChannel[ 3 ];
-
-    for ( int nIndex = 0; nIndex < 3; nIndex++ )
-    {
-        FLT nValue = pPixel[ nIndex ] / 255.0;
-
-        if ( m_bSrgb )
-            nValue = ( nValue <= 0.04045 ) ? nValue / 12.92 : (FLT)pow( (double)( ( nValue + 0.055 ) / 1.055 ), 2.4 );
-        anChannel[ nIndex ] = nValue;
-    }
-    return CColor( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
+        // Repeated, or its edges stretched; decoded from sRGB if asked (the
+        // shared code's, SharedTextures.h, as the GPU reads it).
+    return RayBridge::Color( RayShared::ImageTexel<FLT>( &m_pImage->anPixels[ 0 ], m_pImage->nWidth, m_pImage->nHeight, m_bRepeat ? true : false,
+                                                         m_bSrgb ? true : false, nX, nY ) );
 }
 
 namespace
@@ -502,6 +482,10 @@ CColor CImageTexture::LevelPixel( const SMips::SLevel &oLevel, int nX, int nY ) 
 
 CColor CImageTexture::Bilinear( const SMips *pMips, int nLevel, FLT nU, FLT nV ) const
 {
+    if ( nLevel <= 0 )
+        return RayBridge::Color( RayShared::ImageBilinear<FLT>( &m_pImage->anPixels[ 0 ], m_pImage->nWidth, m_pImage->nHeight,
+                                                                m_bRepeat ? true : false, m_bSrgb ? true : false, nU, nV ) );
+
     const SMips::SLevel *pLevel = ( nLevel > 0 ) ? &pMips->aoLevels[ (size_t)( nLevel - 1 ) ] : NULL;
     int                  nWidth = pLevel ? pLevel->nWidth : m_pImage->nWidth;
     int                  nHeight = pLevel ? pLevel->nHeight : m_pImage->nHeight;

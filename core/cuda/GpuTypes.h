@@ -35,6 +35,9 @@ namespace RayGpu
         int         nGlowSamples;
         float       anMinimum[ 3 ];
         float       anMaximum[ 3 ];
+        int         bTextureFrame;
+        float       anTextureFrame[ 12 ];
+        int         bHasUV;
     };
 
         // A material (RaySnapshot::SMaterial).
@@ -51,6 +54,35 @@ namespace RayGpu
         float       nIntensity;
         float       nEdge;
         int         nSamples;
+        float       nPower;
+        float       anN[ 3 ];
+        float       anK[ 3 ];
+        int         nTexture;
+        float       nTextureScale;
+        float       nTextureOffset;
+    };
+
+        // A solid texture (RaySnapshot::STexture).
+    struct GTexture
+    {
+        int         nKind;
+        float       nScale;
+        float       anOrigin[ 3 ];
+        float       anStretch[ 3 ];
+        float       nTurbulence;
+        int         nOctaves;
+        int         nPermute;
+        int         nFirstColor;
+        int         nColors;
+        float       anAxis[ 3 ];
+        int         nMode;
+        long long   nImage;
+        int         nWidth;
+        int         nHeight;
+        int         bRepeat;
+        int         bSrgb;
+        float       anUVScale[ 2 ];
+        float       anUVOffset[ 2 ];
     };
 
         // A light (RaySnapshot::SLight).
@@ -66,6 +98,16 @@ namespace RayGpu
         int         nSamples;
         int         nAttenuation;
         float       nDistance;
+        float       anDirection[ 3 ];
+        float       nAngle;
+        float       nFalloff;
+        int         nProfile;
+        float       nExponent;
+        float       nSpread;
+        float       nHotspot;
+        float       nRim;
+        int         nFirstTable;
+        int         nTable;
     };
 
         // The counts of rays by kind (CRayCounts::EKind).
@@ -82,9 +124,15 @@ namespace RayGpu
         const float        *pCornerNormals;         // nine a triangle
         const float        *pAreaSums;              // one a triangle, running within its mesh
         const int          *pTriangleShape;
+        const float        *pTriangleUVs;           // six a triangle
         const int          *pAnalytic;              // custom primitive -> shape
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
+        const GTexture     *pTextures;
+        const unsigned char *pPermute;
+        const float        *pRampColors;
+        const unsigned char *pImages;
+        const float        *pProfileTables;
         int                 nShapes;
         int                 nLights;
         int                 nGlowing;
@@ -99,10 +147,27 @@ namespace RayGpu
         float               nHalfHeight;
         int                 nWidth;
         int                 nHeight;
-        int                 nGrid;                  // the stratified sampler's
+        int                 nGrid;                  // the stratified sampler's (0: one ray at each pixel's middle)
         uint64_t            nSeedKey;
         uint64_t            nNoiseSeed;
         float               nClamp;
+
+            // The environment (RaySnapshot::SEnvironment).
+        int                 bEnvironment;
+        int                 bEnvironmentImage;
+        float               anZenith[ 3 ];
+        float               anHorizon[ 3 ];
+        float               anGround[ 3 ];
+        float               nSkyExponent;
+        float               nSkyIntensity;
+        float               nSkyRotation;
+        int                 nSkySamples;
+        int                 nSkyWidth;
+        int                 nSkyHeight;
+        const float        *pSkyPixels;
+        int                 nMapWidth;
+        int                 nMapHeight;
+        const float        *pSkyMap;
 
             // The settings.
         float               anBackground[ 3 ];

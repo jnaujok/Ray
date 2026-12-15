@@ -20,6 +20,7 @@ class CNoiseTexture : public CSolidTexture
 {
     protected:
         virtual FLT             Pattern( FLT nX, FLT nY, FLT nZ ) const;
+        virtual int             SnapshotKind( void ) const { return 0; }
 
     public:
                                 CNoiseTexture( void );
