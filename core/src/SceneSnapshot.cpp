@@ -12,6 +12,7 @@
 #include "SceneSnapshot.h"
 #include "Scene.h"
 #include "Environment.h"
+#include "BumpMap.h"
 #include "Camera.h"
 #include "Light.h"
 #include "PtLight.h"
@@ -199,8 +200,9 @@ bool SSceneSnapshot::Build( CScene &oScene )
         oShape.bClosed = pObject->IsClosed() ? 1 : 0;
         if ( pObject->GetBump() )
         {
-            Unsupported( "bump maps" );
-            continue;
+            oShape.nBump = pObject->GetBump()->Snapshot( *this );
+            if ( oShape.nBump < 0 )
+                continue;
         }
         int    nNoted = nNotes;
 
@@ -286,6 +288,26 @@ void CEnvironment::Snapshot( SSceneSnapshot &oSnapshot ) const
     }
     else
         oTo.nSamples = 0;
+}
+
+int CBumpMap::Snapshot( SSceneSnapshot &oSnapshot ) const
+{
+    RaySnapshot::SBump oBump;
+
+    if ( ! m_pTexture || m_nDepth.IsMapped() || m_nStrength.IsMapped() )
+    {
+        oSnapshot.Unsupported( "bump maps driven by textures" );
+        return -1;
+    }
+    oBump.nTexture = oSnapshot.AddTexture( m_pTexture.get() );
+    if ( oBump.nTexture < 0 )
+        return -1;
+    oBump.nMode = ( m_eMode == MODE_NORMAL ) ? 1 : 0;
+    oBump.nDepth = (double)m_nDepth.Get();
+    oBump.nStrength = (double)m_nStrength.Get();
+    oBump.nStep = (double)m_nStep;
+    oSnapshot.aoBumps.push_back( oBump );
+    return (int)oSnapshot.aoBumps.size() - 1;
 }
 
 BOOL CObjects::SnapshotMaterials( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )

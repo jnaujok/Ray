@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.38.4.2",
+    "date": "2026-12-15",
+    "summary": "Bump maps on the GPU: heights by central differences and normal maps in the surface's tangent frame, from any texture the GPU carries. The bump math moved into the shared code first, the CPU keeping every image byte for byte, and the GPU runs the same function in float. bump_test matches the CPU to 50.0 dB at 960×720, 16.0 seconds against 49.2 on 16 CPU threads.",
+    "shots": [
+      {
+        "src": "../images/changelog/0.38.4.2-bump-cpu-gpu.jpg",
+        "wide": true,
+        "title": "bump_test on the CPU and on the GPU",
+        "cap": "Path-traced at 960×720, 64 samples a pixel: the CPU on 16 threads (left, 49.2 s) and the GPU, a laptop's RTX 3050 (right, 16.0 s), matching to 50.0 dB. Hammered copper, orange peel, a wood floor's grain and two brick walls, by height and by normal map."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.38.4.1",
     "date": "2026-12-15",
     "summary": "Real lenses with the GPU. The host traces each camera ray through the lens with the CPU's own code, in double and in SIMD lanes across every core, and the GPU traces those rays into the scene, so the lens (ghosts, pupil tables, anamorphics, movements, chromatic channels) is exactly the CPU's. All twelve lens and mirrored-camera test scenes match the CPU, 39 to 70 dB. In simple scenes the lens is most of the work and stays on the CPU, so the GPU is no faster there; it pays where the scene is the work. 54 of the 117 sample scenes can now go to the GPU.",

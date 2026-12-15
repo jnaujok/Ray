@@ -45,6 +45,17 @@ namespace RayGpu
         float       nMinimumT;
         int         nLocalKind;
         float       anLocal[ 8 ];
+        int         nBump;              // its bump map, or -1
+    };
+
+        // A bump map (RaySnapshot::SBump).
+    struct GBump
+    {
+        int         nTexture;
+        int         nMode;
+        float       nDepth;
+        float       nStrength;
+        float       nStep;
     };
 
         // A material (RaySnapshot::SMaterial).
@@ -136,6 +147,7 @@ namespace RayGpu
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GTexture     *pTextures;
+        const GBump        *pBumps;
         const unsigned char *pPermute;
         const float        *pRampColors;
         const unsigned char *pImages;

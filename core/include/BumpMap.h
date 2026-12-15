@@ -75,6 +75,10 @@ class CBumpMap
                                ~CBumpMap( void );
 
         EMode                   GetMode( void ) const { return m_eMode; }
+            /// The bump map as a snapshot's record (SceneSnapshot.h), its
+            /// texture added to oSnapshot: -1 (noted) if it can't be carried
+            /// (a setting a texture drives), else its index.
+        int                     Snapshot( struct SSceneSnapshot &oSnapshot ) const;
 
             /// Tilts oNormal (the smooth surface's normal at oPoint on
             /// oObject, hit by oRay) by the map. oNormal comes back a unit

@@ -30,6 +30,7 @@
 #include "SharedTextures.h"
 #include "SharedEnvironment.h"
 #include "SharedLocalShapes.h"
+#include "SharedBump.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -334,6 +335,38 @@ namespace
         return Ramp<float>( params.pRampColors + oTexture.nFirstColor * 3, oTexture.nColors, nPattern );
     }
 
+        // A point in a shape's texture space (CObjects::TextureSpace).
+    __device__ V3 TextureSpace( const GShape &oShape, const V3 &oPoint )
+    {
+        if ( ! oShape.bTextureFrame )
+            return oPoint;
+
+        const float *m = oShape.anTextureFrame;
+
+        return Vec3<float>( ( m[ 0 ] * oPoint.x ) + ( m[ 1 ] * oPoint.y ) + ( m[ 2 ] * oPoint.z ) + m[ 3 ],
+                            ( m[ 4 ] * oPoint.x ) + ( m[ 5 ] * oPoint.y ) + ( m[ 6 ] * oPoint.z ) + m[ 7 ],
+                            ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
+    }
+
+        // A shape's normal tilted by its bump map, if it has one
+        // (CBumpMap::Perturb): its texture read near the point, through the
+        // shared code.
+    __device__ void BumpNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, V3 &oNormal )
+    {
+        if ( oShape.nBump < 0 )
+            return;
+
+        const GBump    &oBump = params.pBumps[ oShape.nBump ];
+        const GTexture &oTexture = params.pTextures[ oBump.nTexture ];
+
+        BumpTilt<float>( oBump.nMode, oBump.nDepth, oBump.nStrength, oBump.nStep, oPoint, oDirection, oNormal,
+                         [ & ]( const V3 &oNear, bool &bHasUV, float &nU, float &nV )
+                         {
+                             bHasUV = SurfaceUV( oShape, nTriangle, oNear, nU, nV );
+                             return TextureColor( oTexture, oShape, nTriangle, TextureSpace( oShape, oNear ), oNear );
+                         } );
+    }
+
         // A material's color at a point of a shape: its own, or its
         // texture's there (CMaterial::ColorAt, a color map's scale and offset).
     __device__ C3 ColorOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
@@ -341,18 +374,7 @@ namespace
         if ( oMaterial.nTexture < 0 )
             return LoadC( oMaterial.anColor );
 
-        V3 oAt = oPoint;
-
-        if ( oShape.bTextureFrame )
-        {
-            const float *m = oShape.anTextureFrame;
-
-            oAt = Vec3<float>( ( m[ 0 ] * oPoint.x ) + ( m[ 1 ] * oPoint.y ) + ( m[ 2 ] * oPoint.z ) + m[ 3 ],
-                               ( m[ 4 ] * oPoint.x ) + ( m[ 5 ] * oPoint.y ) + ( m[ 6 ] * oPoint.z ) + m[ 7 ],
-                               ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
-        }
-
-        C3 oColor = TextureColor( params.pTextures[ oMaterial.nTexture ], oShape, nTriangle, oAt, oPoint );
+        C3 oColor = TextureColor( params.pTextures[ oMaterial.nTexture ], oShape, nTriangle, TextureSpace( oShape, oPoint ), oPoint );
 
         if ( oMaterial.nTextureScale == 1.0f && oMaterial.nTextureOffset == 0.0f )
             return oColor;
@@ -886,6 +908,8 @@ namespace
         const GShape &oShape = params.pShapes[ nShape ];
         V3            oPoint = Add( Scale( oRay.oDirection, oHit.nT ), oRay.oOrigin );
         V3            oNormal = NormalAt( oShape, nTriangle, oPoint, oRay.oDirection );
+
+        BumpNormal( oShape, nTriangle, oPoint, oRay.oDirection, oNormal );
 
             // Lit by the lights and glowing objects, then the path's next
             // bounce.
