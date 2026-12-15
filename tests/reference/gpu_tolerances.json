@@ -1,0 +1,17 @@
+{
+  "about": "What tools/gpu_check.py allows between the CPU's and the GPU's images of each scene (2026-alpha-0.38.2): the mean absolute difference (0 to 255 a channel), the least PSNR (dB), the most pixels with a channel more than 16 apart (a share), and how far the GPU's mean brightness may be from the CPU's (a share). The GPU draws the CPU's sample numbers in float, so the differences are float rounding and the order sums are taken in.",
+  "cases": [
+    {
+      "name": "cornell_path",
+      "scene": "scenes/cornell_path.ray",
+      "args": [],
+      "tolerance": { "mean_abs": 0.25, "psnr": 40.0, "outliers": 0.005, "brightness": 0.005 }
+    },
+    {
+      "name": "cornell_path_hd",
+      "scene": "scenes/cornell_path.ray",
+      "args": ["--size", "512x512", "--aa", "stratified:grid=8"],
+      "tolerance": { "mean_abs": 0.25, "psnr": 38.0, "outliers": 0.005, "brightness": 0.002 }
+    }
+  ]
+}

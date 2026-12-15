@@ -98,6 +98,35 @@ jobs:
         # As above, less the torture test, which takes too long under the sanitizers.
         run: ctest --test-dir build --output-on-failure --parallel 4 -LE "extended|torture"
 
+  cuda:
+    # The GPU backend (2026-alpha-0.38.2): GitHub's runners have no GPU, so this builds it
+    # (nvcc makes the OptiX path tracer's PTX; the host code links CUDA) and runs the tests that
+    # need no device. The GPU's images are checked against the CPU's on pico-dev
+    # (tools/gpu_check.py) before each GPU release.
+    name: Linux (CUDA backend, build only)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nvcc and the CUDA runtime (NVIDIA's packages, only those two)
+        run: |
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y cuda-nvcc-12-6 cuda-cudart-dev-12-6
+
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAY_CUDA=ON
+          -DCUDAToolkit_ROOT=/usr/local/cuda-12.6
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        # The tests that render nothing (shared_code among them) and the fast renders, on the CPU.
+        run: ctest --test-dir build --output-on-failure --parallel 4 -LE "extended|torture|slow"
+
   editor:
     name: Scene editor (wxWidgets, ${{ matrix.name }})
     runs-on: ${{ matrix.os }}
