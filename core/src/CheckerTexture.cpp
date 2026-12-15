@@ -1,4 +1,6 @@
 #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedTextures.h"
 
 #include "CheckerTexture.h"
 #include "SceneJson.h"
@@ -43,7 +45,6 @@ namespace
 
 CColor CCheckerTexture::ColorAt( const STexturePoint &oAt ) const
 {
-    long long nSum;
 
         // With a footprint (texture filtering), the share of the patch it
         // covers that is in the second color's squares, over a box as wide
@@ -83,18 +84,9 @@ CColor CCheckerTexture::ColorAt( const STexturePoint &oAt ) const
         return ( oEven * ( 1.0 - nOdd ) ) + ( oOddColor * nOdd );
     }
 
-    if ( m_bSolid || ! oAt.bHasUV )
-    {
-        CVector oPoint( oAt.oPoint );
-
-        nSum = (long long)floor( (double)( oPoint.GetX() / m_nSize ) + SOLID_SHIFT ) +
-               (long long)floor( (double)( oPoint.GetY() / m_nSize ) + SOLID_SHIFT ) +
-               (long long)floor( (double)( oPoint.GetZ() / m_nSize ) + SOLID_SHIFT );
-    }
-    else
-        nSum = (long long)floor( (double)( oAt.nU / m_nSize ) ) + (long long)floor( (double)( oAt.nV / m_nSize ) );
-
-    return m_aoColors[ ( nSum & 1 ) ? 1 : 0 ];
+        // The square the point is in: the shared code's (SharedTextures.h).
+    return m_aoColors[ RayShared::CheckerSquare<FLT>( ( m_bSolid || ! oAt.bHasUV ) ? true : false, RayBridge::Vec( oAt.oPoint ), oAt.nU, oAt.nV,
+                                                      m_nSize ) ];
 }
 
 void CCheckerTexture::ToJson( IASLib::CObjectNode &oNode ) const

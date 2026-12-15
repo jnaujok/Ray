@@ -697,7 +697,11 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   against the CPU, 11.0 s against 97.5 s on 16 CPU threads. Thin-lens cameras and instances move
   to 0.38.3 and 0.38.4 with the rest of the materials and the real lenses.
 - **0.38.3: materials, textures and lights.** The rest of the materials and textures, image
-  textures, alpha cut-outs, every light type, sky and environment. *L.*
+  textures, alpha cut-outs, every light type, sky and environment. *L.* *Done in 2026-alpha-0.38.3:* specular, metal and ambient
+  materials; noise, marble, wood, cells, checker and image textures (unfiltered); spot and
+  directional lights with beam profiles; gradient and HDR environments with sky light; the "none"
+  sampler. PBR, layered, regolith and printed materials, meshes' parts and cut-outs, and the
+  combine, layers and cavity textures move to 0.38.4.
 - **0.38.4: shapes, lenses and media.** Analytic shapes as custom intersection programs over the
   shared code (CSG, blobs and implicit surfaces last), the real lens systems, haze and volumes,
   the color pipeline. *L.*

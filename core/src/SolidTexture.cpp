@@ -1,6 +1,7 @@
 #include "Globals.h"
 
 #include "SolidTexture.h"
+#include "SharedTextures.h"
 #include "SceneJson.h"
 
 #include <math.h>
@@ -20,28 +21,11 @@ namespace
         return nValue ^ ( nValue >> 31 );
     }
 
-        // Perlin's fade, 6t^5 - 15t^4 + 10t^3: flat at both ends, so the
-        // noise is smooth across the lattice.
-    inline FLT Fade( FLT nT )
-    {
-        return nT * nT * nT * ( ( nT * ( ( nT * 6.0 ) - 15.0 ) ) + 10.0 );
-    }
-
     inline FLT Lerp( FLT nT, FLT nA, FLT nB )
     {
         return nA + ( nT * ( nB - nA ) );
     }
 
-        // The dot product with one of twelve gradients (the middles of a
-        // cube's edges; four repeat to make sixteen).
-    inline FLT Gradient( int nHash, FLT nX, FLT nY, FLT nZ )
-    {
-        int nWhich = nHash & 15;
-        FLT nU = ( nWhich < 8 ) ? nX : nY;
-        FLT nV = ( nWhich < 4 ) ? nY : ( ( nWhich == 12 || nWhich == 14 ) ? nX : nZ );
-
-        return ( ( nWhich & 1 ) ? -nU : nU ) + ( ( nWhich & 2 ) ? -nV : nV );
-    }
 }
 
 CSolidTexture::CSolidTexture( const FLT *anColors, int nColors, FLT nTurbulence ) :
@@ -78,94 +62,19 @@ void CSolidTexture::Shuffle( void )
 
 FLT CSolidTexture::Noise( FLT nX, FLT nY, FLT nZ ) const
 {
-    FLT     nFloorX = floor( nX );
-    FLT     nFloorY = floor( nY );
-    FLT     nFloorZ = floor( nZ );
-        // The lattice cell, wrapped to 256 (two's complement keeps negative
-        // cells in step with positive ones).
-    int     nCellX = (int)( (long long)nFloorX & 255 );
-    int     nCellY = (int)( (long long)nFloorY & 255 );
-    int     nCellZ = (int)( (long long)nFloorZ & 255 );
-
-    nX -= nFloorX;
-    nY -= nFloorY;
-    nZ -= nFloorZ;
-
-    FLT     nU = Fade( nX );
-    FLT     nV = Fade( nY );
-    FLT     nW = Fade( nZ );
-
-    int     nA = m_anPermute[ nCellX ] + nCellY;
-    int     nAA = m_anPermute[ nA ] + nCellZ;
-    int     nAB = m_anPermute[ nA + 1 ] + nCellZ;
-    int     nB = m_anPermute[ nCellX + 1 ] + nCellY;
-    int     nBA = m_anPermute[ nB ] + nCellZ;
-    int     nBB = m_anPermute[ nB + 1 ] + nCellZ;
-
-    return Lerp( nW, Lerp( nV, Lerp( nU, Gradient( m_anPermute[ nAA ], nX, nY, nZ ),
-                                         Gradient( m_anPermute[ nBA ], nX - 1.0, nY, nZ ) ),
-                               Lerp( nU, Gradient( m_anPermute[ nAB ], nX, nY - 1.0, nZ ),
-                                         Gradient( m_anPermute[ nBB ], nX - 1.0, nY - 1.0, nZ ) ) ),
-                     Lerp( nV, Lerp( nU, Gradient( m_anPermute[ nAA + 1 ], nX, nY, nZ - 1.0 ),
-                                         Gradient( m_anPermute[ nBA + 1 ], nX - 1.0, nY, nZ - 1.0 ) ),
-                               Lerp( nU, Gradient( m_anPermute[ nAB + 1 ], nX, nY - 1.0, nZ - 1.0 ),
-                                         Gradient( m_anPermute[ nBB + 1 ], nX - 1.0, nY - 1.0, nZ - 1.0 ) ) ) );
+        // Perlin's improved noise: the shared code's (SharedTextures.h), as
+        // the GPU works it out.
+    return RayShared::Noise<FLT>( m_anPermute, nX, nY, nZ );
 }
 
 FLT CSolidTexture::Turbulence( FLT nX, FLT nY, FLT nZ ) const
 {
-    FLT nSum = 0.0;
-    FLT nSize = 1.0;
-
-    for ( int nOctave = 0; nOctave < m_nOctaves; nOctave++ )
-    {
-        nSum += fabs( Noise( nX * nSize, nY * nSize, nZ * nSize ) ) / nSize;
-        nSize *= 2.0;
-    }
-    return nSum;
+    return RayShared::Turbulence<FLT>( m_anPermute, m_nOctaves, nX, nY, nZ );
 }
 
 void CSolidTexture::Cells( FLT nX, FLT nY, FLT nZ, FLT &nF1, FLT &nF2, FLT &nCell ) const
 {
-    FLT     nFloorX = floor( nX );
-    FLT     nFloorY = floor( nY );
-    FLT     nFloorZ = floor( nZ );
-
-    nF1 = nF2 = 1.0e30;
-    nCell = 0.0;
-    for ( int nI = -1; nI <= 1; nI++ )
-    {
-        for ( int nJ = -1; nJ <= 1; nJ++ )
-        {
-            for ( int nK = -1; nK <= 1; nK++ )
-            {
-                FLT     nCellX = nFloorX + nI;
-                FLT     nCellY = nFloorY + nJ;
-                FLT     nCellZ = nFloorZ + nK;
-                int     nHashX = (int)( (long long)nCellX & 255 );
-                int     nHashY = (int)( (long long)nCellY & 255 );
-                int     nHashZ = (int)( (long long)nCellZ & 255 );
-                int     nHash = m_anPermute[ m_anPermute[ m_anPermute[ nHashX ] + nHashY ] + nHashZ ];
-                    // The cell's point, somewhere inside it.
-                FLT     nPointX = nCellX + ( ( m_anPermute[ nHash ] + 0.5 ) / 256.0 );
-                FLT     nPointY = nCellY + ( ( m_anPermute[ nHash + 1 ] + 0.5 ) / 256.0 );
-                FLT     nPointZ = nCellZ + ( ( m_anPermute[ nHash + 2 ] + 0.5 ) / 256.0 );
-                FLT     nDX = nPointX - nX;
-                FLT     nDY = nPointY - nY;
-                FLT     nDZ = nPointZ - nZ;
-                FLT     nDistance = SQRT( ( nDX * nDX ) + ( nDY * nDY ) + ( nDZ * nDZ ) );
-
-                if ( nDistance < nF1 )
-                {
-                    nF2 = nF1;
-                    nF1 = nDistance;
-                    nCell = ( m_anPermute[ nHash + 3 ] + 0.5 ) / 256.0;
-                }
-                else if ( nDistance < nF2 )
-                    nF2 = nDistance;
-            }
-        }
-    }
+    RayShared::Cells<FLT>( m_anPermute, nX, nY, nZ, nF1, nF2, nCell );
 }
 
 CColor CSolidTexture::RampAt( FLT nAt ) const

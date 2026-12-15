@@ -27,6 +27,8 @@
 #include "SharedShapes.h"
 #include "SharedMaterials.h"
 #include "SharedLights.h"
+#include "SharedTextures.h"
+#include "SharedEnvironment.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -43,15 +45,20 @@ namespace
 
         // The snapshot's kinds (SceneSnapshot.h).
     enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3 };
-    enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3 };
-    enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2 };
+    enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
+           MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6 };
+    enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
+    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5 };
+        // A sun is this far off (RAY_FAR_AWAY).
+    const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
-    enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_AREA = 3, KIND_SHADOW_GLOW = 6, KIND_INDIRECT = 8,
+    enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_SPOT = 2, KIND_SHADOW_AREA = 3, KIND_SHADOW_SUN = 4, KIND_SHADOW_SKY = 5, KIND_SHADOW_GLOW = 6, KIND_INDIRECT = 8,
            KIND_REFLECTION = 9, KIND_REFRACTION = 10 };
         // RaySampling::EPurpose.
     const uint64_t PURPOSE_REFLECT = 0x5245464CULL;
     const uint64_t PURPOSE_REFRACT = 0x52465241ULL;
     const uint64_t PURPOSE_LIGHT = 0x4C494748ULL;
+    const uint64_t PURPOSE_ENVIRONMENT = 0x454E5649ULL;
     const uint64_t PURPOSE_GLOW = 0x474C4F57ULL;
     const uint64_t PURPOSE_PATH = 0x50415448ULL;
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
@@ -177,6 +184,8 @@ namespace
         return oNormal;
     }
 
+    __device__ C3 ColorOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint );
+
         // What a glowing shape's glow materials give at a point, seen from
         // oEye (CScene::GlowAt).
     __device__ C3 GlowOf( const GShape &oShape, int nTriangle, const V3 &oEye, const V3 &oPoint, const V3 &oDirection )
@@ -193,40 +202,180 @@ namespace
 
             float nIntensity = GlowEdge<float>( oMaterial.nIntensity, oMaterial.nEdge, Sub( oPoint, oEye ), oNormal );
 
-            oGlow = Add( oGlow, Scale( Scale( LoadC( oMaterial.anColor ), nIntensity ), oMaterial.nInfluence ) );
+            oGlow = Add( oGlow, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), oMaterial.nInfluence ) );
         }
         return oGlow;
     }
 
-        // What the shape's matte materials send back of a light along
-        // oToLight at oPoint, seen from oEye (each material's GetColor with
-        // a light; only the matte ones answer it).
-    __device__ C3 Lit( const GShape &oShape, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+        // A shape's surface coordinates at a point on it (CObjects::
+        // SurfaceCoords): FALSE where it has none.
+    __device__ bool SurfaceUV( const GShape &oShape, int nTriangle, const V3 &oPoint, float &nU, float &nV )
+    {
+        nU = nV = 0.0f;
+        if ( ! oShape.bHasUV )
+            return false;
+        if ( oShape.nKind == SHAPE_SPHERE )
+            SphereCoords<float>( oPoint, Load3( oShape.anCenter ), nU, nV );
+        else if ( oShape.nKind == SHAPE_PLANE )
+            PlaneCoords<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anNormal ), nU, nV );
+        else if ( oShape.nKind == SHAPE_BOX )
+        {
+            V3 aoAxes[ 3 ] = { Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ) };
+
+            BoxCoords<float>( oPoint, Load3( oShape.anCenter ), aoAxes, oShape.anHalf, nU, nV );
+        }
+        else
+        {
+                // A mesh face's corners' coordinates, by the point's
+                // barycentric weights (CTriangle::SurfaceCoords).
+            if ( nTriangle < 0 )
+                return false;
+
+            const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
+            V3           oA = Load3( pnCorners );
+            V3           oEdge1 = Sub( Load3( pnCorners + 3 ), oA );
+            V3           oEdge2 = Sub( Load3( pnCorners + 6 ), oA );
+            V3           oToHit = Sub( oPoint, oA );
+            float        n11 = Dot( oEdge1, oEdge1 );
+            float        n12 = Dot( oEdge1, oEdge2 );
+            float        n22 = Dot( oEdge2, oEdge2 );
+            float        nH1 = Dot( oToHit, oEdge1 );
+            float        nH2 = Dot( oToHit, oEdge2 );
+            float        nDenom = ( n11 * n22 ) - ( n12 * n12 );
+
+            if ( nDenom == 0.0f )
+                return false;
+
+            float        nW2 = ( ( n22 * nH1 ) - ( n12 * nH2 ) ) / nDenom;
+            float        nW3 = ( ( n11 * nH2 ) - ( n12 * nH1 ) ) / nDenom;
+            float        nW1 = 1.0f - nW2 - nW3;
+            const float *pnUV = params.pTriangleUVs + (size_t)nTriangle * 6;
+
+            nU = ( nW1 * pnUV[ 0 ] ) + ( nW2 * pnUV[ 2 ] ) + ( nW3 * pnUV[ 4 ] );
+            nV = ( nW1 * pnUV[ 1 ] ) + ( nW2 * pnUV[ 3 ] ) + ( nW3 * pnUV[ 5 ] );
+        }
+        return true;
+    }
+
+        // A texture's color at a point of a shape: oAt in its texture
+        // space, oPoint in the scene (CSolidTexture::ColorAt and the kinds'
+        // patterns, CCheckerTexture::ColorAt).
+    __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
+    {
+        if ( oTexture.nKind == TEXTURE_CHECKER )
+        {
+            float nU;
+            float nV;
+            bool  bUV = ( oTexture.nMode == 0 ) && SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
+            int   nSquare = CheckerSquare<float>( ! bUV, oAt, nU, nV, oTexture.nScale );
+
+            return LoadC( params.pRampColors + ( oTexture.nFirstColor + nSquare ) * 3 );
+        }
+
+        if ( oTexture.nKind == TEXTURE_IMAGE )
+        {
+                // A picture by the surface coordinates, scaled and moved
+                // (CImageTexture::ColorAt, unfiltered).
+            float nU;
+            float nV;
+
+            if ( ! SurfaceUV( oShape, nTriangle, oPoint, nU, nV ) )
+                nU = nV = 0.0f;
+            nU = nU * oTexture.anUVScale[ 0 ] + oTexture.anUVOffset[ 0 ];
+            nV = nV * oTexture.anUVScale[ 1 ] + oTexture.anUVOffset[ 1 ];
+            return ImageBilinear<float>( params.pImages + oTexture.nImage, oTexture.nWidth, oTexture.nHeight, oTexture.bRepeat != 0,
+                                         oTexture.bSrgb != 0, nU, nV );
+        }
+
+        const unsigned char *anPermute = params.pPermute + oTexture.nPermute;
+        float                nX = ( oAt.x - oTexture.anOrigin[ 0 ] ) / ( oTexture.nScale * oTexture.anStretch[ 0 ] );
+        float                nY = ( oAt.y - oTexture.anOrigin[ 1 ] ) / ( oTexture.nScale * oTexture.anStretch[ 1 ] );
+        float                nZ = ( oAt.z - oTexture.anOrigin[ 2 ] ) / ( oTexture.nScale * oTexture.anStretch[ 2 ] );
+        float                nPattern;
+
+        if ( oTexture.nKind == TEXTURE_MARBLE )
+            nPattern = MarblePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
+        else if ( oTexture.nKind == TEXTURE_WOOD )
+            nPattern = WoodPattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
+        else if ( oTexture.nKind == TEXTURE_CELLS )
+            nPattern = CellsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nMode, nX, nY, nZ );
+        else
+            nPattern = NoisePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, nX, nY, nZ );
+        return Ramp<float>( params.pRampColors + oTexture.nFirstColor * 3, oTexture.nColors, nPattern );
+    }
+
+        // A material's color at a point of a shape: its own, or its
+        // texture's there (CMaterial::ColorAt, a color map's scale and offset).
+    __device__ C3 ColorOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.nTexture < 0 )
+            return LoadC( oMaterial.anColor );
+
+        V3 oAt = oPoint;
+
+        if ( oShape.bTextureFrame )
+        {
+            const float *m = oShape.anTextureFrame;
+
+            oAt = Vec3<float>( ( m[ 0 ] * oPoint.x ) + ( m[ 1 ] * oPoint.y ) + ( m[ 2 ] * oPoint.z ) + m[ 3 ],
+                               ( m[ 4 ] * oPoint.x ) + ( m[ 5 ] * oPoint.y ) + ( m[ 6 ] * oPoint.z ) + m[ 7 ],
+                               ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
+        }
+
+        C3 oColor = TextureColor( params.pTextures[ oMaterial.nTexture ], oShape, nTriangle, oAt, oPoint );
+
+        if ( oMaterial.nTextureScale == 1.0f && oMaterial.nTextureOffset == 0.0f )
+            return oColor;
+        return Color<float>( oMaterial.nTextureOffset + ( oMaterial.nTextureScale * oColor.r ),
+                             oMaterial.nTextureOffset + ( oMaterial.nTextureScale * oColor.g ),
+                             oMaterial.nTextureOffset + ( oMaterial.nTextureScale * oColor.b ) );
+    }
+
+        // What the shape's materials send back of a light along oToLight at
+        // oPoint, seen from oEye (each material's GetColor with a light: the
+        // matte ones and highlights answer it).
+    __device__ C3 Lit( const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
     {
         C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
         for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
         {
             const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+            V3               oMaterialNormal = oNormal;
 
-            if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
+            if ( oMaterial.nInfluence == 0.0f )
                 continue;
+            if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+            {
+                oSum = Add( oSum, Scale( DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) ),
+                                         oMaterial.nInfluence ) );
+            }
+            else if ( oMaterial.nKind == MATERIAL_SPECULAR && ! IsBlack( oLight ) )
+            {
+                V3    oH;
+                V3    oView;
+                float nVDotH;
+                float nNDotL;
+                float nRs;
 
-            V3 oMaterialNormal = oNormal;
-
-            oSum = Add( oSum, Scale( DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, LoadC( oMaterial.anColor ) ),
-                                     oMaterial.nInfluence ) );
+                if ( ! Highlight<float>( oEye, oToLight, oPoint, oMaterialNormal, oMaterial.nPower, oMaterial.nIndex, oH, nVDotH, oView, nNDotL,
+                                         nRs ) )
+                    continue;
+                oSum = Add( oSum, Scale( Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
+            }
         }
         return oSum;
     }
 
-    __device__ bool HasMatte( const GShape &oShape )
+        // Whether any of its materials a light shades (LitFromAny, loosely:
+        // it only spares shadow rays that would add nothing).
+    __device__ bool HasLit( const GShape &oShape )
     {
         for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
         {
             const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
 
-            if ( oMaterial.nInfluence != 0.0f && oMaterial.nKind == MATERIAL_DIFFUSE )
+            if ( oMaterial.nInfluence != 0.0f && ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR ) )
                 return true;
         }
         return false;
@@ -349,71 +498,85 @@ namespace
         C3            oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         SHit          oHit;
 
-        if ( ! HasMatte( oShape ) )
+        if ( ! HasLit( oShape ) )
             return oSum;
         for ( int nLight = 0; nLight < params.nLights; nLight++ )
         {
             const GLight &oLight = params.pLights[ nLight ];
+            int           nKind = ( oLight.nKind == LIGHT_SUN ) ? KIND_SHADOW_SUN :
+                                  ( oLight.nKind == LIGHT_SPOT ) ? KIND_SHADOW_SPOT :
+                                  ( oLight.nKind == LIGHT_POINT ) ? KIND_SHADOW_POINT : KIND_SHADOW_AREA;
 
-            if ( oLight.nSamples == 0 )
+                // A point light (or a sun or spot with no size): one shadow
+                // ray toward it (CObjects::PointLightShade); an area light,
+                // several, spread from the one the ray's sample picks, one
+                // along a path past its first bounce (AreaLightShade).
+            int   nSamples = oLight.nSamples;
+            float nFirstU = 0.5f;
+            float nFirstV = 0.5f;
+
+            if ( nSamples > 0 )
             {
-                V3 oToLight = Sub( Load3( oLight.anPosition ), oPoint );
-                C3 oShade = Scale( LoadC( oLight.anColor ), Fade<float>( oLight.nAttenuation, oLight.nDistance, Magnitude( oToLight ) ) );
-                V3 oSide = oNormal;
-
-                if ( IsBlack( oShade ) || IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f )
-                    continue;
-
-                float nLength = Magnitude( oToLight );
-
-                Count( pnCounts, KIND_SHADOW_POINT );
-                Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oHit );
-                if ( oHit.nShape >= 0 )
-                    continue;
-                oSum = Add( oSum, Lit( oShape, oRay.oOrigin, oShade, oToLight, oPoint, oNormal ) );
-                continue;
+                if ( oRay.bPathDiffuse && nSamples > 1 )
+                    nSamples = 1;
+                SamplePointF( oRay.oSample, nDepth, PURPOSE_LIGHT + (uint64_t)oLight.nLight, nFirstU, nFirstV );
             }
 
-                // An area light, from several of its points, spread from the
-                // one the ray's sample picks; one along a path past its first
-                // bounce.
-            int   nSamples = ( oRay.bPathDiffuse && oLight.nSamples > 1 ) ? 1 : oLight.nSamples;
-            float nShare = 1.0f / (float)nSamples;
-            float nFirstU;
-            float nFirstV;
+            float nShare = ( nSamples > 0 ) ? 1.0f / (float)nSamples : 1.0f;
 
-            SamplePointF( oRay.oSample, nDepth, PURPOSE_LIGHT + (uint64_t)oLight.nLight, nFirstU, nFirstV );
-            for ( int nSample = 0; nSample < nSamples; nSample++ )
+            for ( int nSample = 0; nSample < ( nSamples > 0 ? nSamples : 1 ); nSample++ )
             {
-                float nU;
-                float nV;
-                V3    oOn;
+                V3 oToLight;
 
-                Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
-                if ( oLight.nKind == LIGHT_SPHERE )
-                    oOn = SphereLightPoint<float>( oPoint, Load3( oLight.anPosition ), oLight.nRadius, nU, nV );
-                else if ( ! RectangleLightPoint<float>( oPoint, Load3( oLight.anPosition ), Load3( oLight.anEdge1 ), Load3( oLight.anEdge2 ), nU,
-                                                        nV, oOn ) )
-                    continue;
+                if ( nSamples == 0 )
+                {
+                    if ( oLight.nKind == LIGHT_SUN )
+                        oToLight = Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE );
+                    else
+                        oToLight = Sub( Load3( oLight.anPosition ), oPoint );
+                }
+                else
+                {
+                    float nU;
+                    float nV;
+                    V3    oOn;
 
-                V3 oToLight = Sub( oOn, oPoint );
+                    Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
+                    if ( oLight.nKind == LIGHT_SUN )
+                        oOn = SunPoint<float>( oPoint, Load3( oLight.anDirection ), oLight.nAngle, SUN_DISTANCE, nU, nV );
+                    else if ( oLight.nKind == LIGHT_RECTANGLE )
+                    {
+                        if ( ! RectangleLightPoint<float>( oPoint, Load3( oLight.anPosition ), Load3( oLight.anEdge1 ), Load3( oLight.anEdge2 ), nU,
+                                                           nV, oOn ) )
+                            continue;
+                    }
+                    else
+                        oOn = SphereLightPoint<float>( oPoint, Load3( oLight.anPosition ), oLight.nRadius, nU, nV );
+                    oToLight = Sub( oOn, oPoint );
+                }
+
                 V3 oSide = oNormal;
 
                 if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f )
                     continue;
 
-                C3 oShade = Scale( LoadC( oLight.anColor ), Fade<float>( oLight.nAttenuation, oLight.nDistance, Magnitude( oToLight ) ) );
+                    // The light's color there (CLight::ShadeAt): a spot's beam,
+                    // and its fall with distance.
+                float nLength = Magnitude( oToLight );
+                C3    oShade = LoadC( oLight.anColor );
 
+                if ( oLight.nKind == LIGHT_SPOT )
+                    oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLight.anDirection ), oToLight ), oLight.nAngle, oLight.nFalloff,
+                                                                  oLight.nProfile, oLight.nExponent, oLight.nSpread, oLight.nHotspot, oLight.nRim,
+                                                                  params.pProfileTables + oLight.nFirstTable, oLight.nTable ) );
+                oShade = Scale( oShade, Fade<float>( oLight.nAttenuation, oLight.nDistance, nLength ) );
                 if ( IsBlack( oShade ) )
                     continue;
-
-                float nLength = Magnitude( oToLight );
-
-                Count( pnCounts, KIND_SHADOW_AREA );
+                Count( pnCounts, nKind );
                 Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oHit );
                 if ( oHit.nShape >= 0 )
                     continue;
-                oSum = Add( oSum, Lit( oShape, oRay.oOrigin, Scale( oShade, nShare ), oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare ), oToLight, oPoint, oNormal ) );
             }
         }
 
@@ -470,8 +633,65 @@ namespace
 
                 V3 oToLight = Sub( oHitPoint, oPoint );
 
-                oSum = Add( oSum, Lit( oShape, oRay.oOrigin, Scale( oGlow, nWeight / ( Pi<float>() * (float)nSamples ) ), oToLight, oPoint,
+                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oGlow, nWeight / ( Pi<float>() * (float)nSamples ) ), oToLight, oPoint,
                                        oNormal ) );
+            }
+        }
+
+            // The sky's light (CObjects::EnvironmentShade): the share of
+            // shadow rays spread by the cosine that reach it, times the light
+            // the whole sky sends a surface facing this way, as a light along
+            // the normal on the matte materials.
+        if ( params.bEnvironment && params.nSkySamples > 0 && params.pSkyMap )
+        {
+            int   nSkySamples = ( oRay.bPathDiffuse && params.nSkySamples > 1 ) ? 1 : params.nSkySamples;
+            int   nOpen = 0;
+            float nFirstU;
+            float nFirstV;
+            V3    oFirst;
+            V3    oSecond;
+
+            Basis<float>( oUp, oFirst, oSecond );
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_ENVIRONMENT, nFirstU, nFirstV );
+            for ( int nSample = 0; nSample < nSkySamples; nSample++ )
+            {
+                float nU;
+                float nV;
+                float nX;
+                float nY;
+
+                Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
+                ConcentricDisc<float>( nU, nV, nX, nY );
+
+                float nRest = 1.0f - ( nX * nX ) - ( nY * nY );
+                float nAlong = ( nRest > 0.0f ) ? sqrtf( nRest ) : 0.0f;
+                V3    oDirection = Add( Add( Scale( oFirst, nX ), Scale( oSecond, nY ) ), Scale( oUp, nAlong ) );
+
+                Count( pnCounts, KIND_SHADOW_SKY );
+                Trace( oPoint, Normalized( oDirection ), SUN_DISTANCE, nShape, nTriangle, true, oHit );
+                if ( oHit.nShape < 0 )
+                    nOpen++;
+            }
+            if ( nOpen > 0 )
+            {
+                float nU;
+                float nV;
+
+                EnvironmentCoords<float>( oUp.x, oUp.y, oUp.z, params.nSkyRotation, nU, nV );
+
+                C3 oSky = Scale( IrradianceColor<float>( params.pSkyMap, params.nMapWidth, params.nMapHeight, nU, nV ),
+                                 (float)nOpen / (float)nSkySamples );
+
+                for ( int nMaterial = 0; nMaterial < oShape.nMaterials; nMaterial++ )
+                {
+                    const GMaterial &oMaterial = params.pMaterials[ oShape.nFirstMaterial + nMaterial ];
+                    V3               oMaterialNormal = oNormal;
+
+                    if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
+                        continue;
+                    oSum = Add( oSum, Scale( DiffuseLit<float>( oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal,
+                                                                ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
+                }
             }
         }
         return oSum;
@@ -501,9 +721,12 @@ namespace
 
             if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
                 continue;
+            C3 oAlbedo = ColorOf( oMaterial, oShape, nTriangle, oPoint );
+
             bDiffuse = true;
-            for ( int nChannel = 0; nChannel < 3; nChannel++ )
-                anAlbedo[ nChannel ] += fabsf( oMaterial.anColor[ nChannel ] * oMaterial.nInfluence );
+            anAlbedo[ 0 ] += fabsf( oAlbedo.r * oMaterial.nInfluence );
+            anAlbedo[ 1 ] += fabsf( oAlbedo.g * oMaterial.nInfluence );
+            anAlbedo[ 2 ] += fabsf( oAlbedo.b * oMaterial.nInfluence );
         }
         if ( ! bDiffuse )
             return;
@@ -555,7 +778,7 @@ namespace
             V3 oMaterialNormal = oNormal;
 
             oFactor = Add( oFactor, Scale( DiffuseLit<float>( oRay.oOrigin, oLight, oDirection, oPoint, oMaterialNormal,
-                                                              LoadC( oMaterial.anColor ) ), oMaterial.nInfluence ) );
+                                                              ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
         }
         if ( IsBlack( oFactor ) )
             return;
@@ -602,7 +825,29 @@ namespace
         Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oHit );
         if ( oHit.nShape < 0 )
         {
-            oPixel = Add( oPixel, Mul( oRay.oWeight, LoadC( params.anBackground ) ) );
+                // What it sees of the environment, or the background (CScene::
+                // Escaped); a path off a matte surface had the sky's light
+                // already when the environment lights surfaces itself.
+            C3 oSeen = LoadC( params.anBackground );
+
+            if ( params.bEnvironment )
+            {
+                if ( oRay.bPathDiffuse && params.nSkySamples > 0 )
+                    return;
+                if ( params.bEnvironmentImage )
+                {
+                    float nU;
+                    float nV;
+
+                    EnvironmentCoords<float>( oRay.oDirection.x, oRay.oDirection.y, oRay.oDirection.z, params.nSkyRotation, nU, nV );
+                    oSeen = PanoramaColor<float>( params.pSkyPixels, params.nSkyWidth, params.nSkyHeight, nU, nV );
+                }
+                else
+                    oSeen = SkyColor<float>( oRay.oDirection.x, oRay.oDirection.y, oRay.oDirection.z, LoadC( params.anZenith ),
+                                             LoadC( params.anHorizon ), LoadC( params.anGround ), params.nSkyExponent );
+                oSeen = Scale( oSeen, params.nSkyIntensity );
+            }
+            oPixel = Add( oPixel, Mul( oRay.oWeight, oSeen ) );
             return;
         }
 
@@ -640,7 +885,7 @@ namespace
 
                 float nIntensity = GlowEdge<float>( oMaterial.nIntensity, oMaterial.nEdge, Sub( oPoint, oRay.oOrigin ), oNormal );
 
-                oPixel = Add( oPixel, Mul( oRay.oWeight, Scale( Scale( LoadC( oMaterial.anColor ), nIntensity ), oMaterial.nInfluence ) ) );
+                oPixel = Add( oPixel, Mul( oRay.oWeight, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), oMaterial.nInfluence ) ) );
             }
             else if ( oMaterial.nKind == MATERIAL_REFLECTIVE )
             {
@@ -661,10 +906,54 @@ namespace
                 C3 oWeight = Scale( oRay.oWeight, oMaterial.nInfluence );
 
                 if ( oMaterial.bFilter )
-                    oWeight = Mul( oWeight, LoadC( oMaterial.anColor ) );
+                    oWeight = Mul( oWeight, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
                 oReflect.oOrigin = oPoint;
                 oReflect.oDirection = Normalized( oReflection );
                 oReflect.oWeight = oWeight;
+                oReflect.nInfluence = nInfluence;
+                oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
+                oReflect.nDepth = nDepth;
+                oReflect.nBounce = oRay.nBounce;
+                oReflect.bPathDiffuse = 0;
+                oReflect.nDenyShape = nShape;
+                oReflect.nDenyTriangle = nTriangle;
+                oReflect.nInsideShape = -1;
+                oReflect.nInsideTriangle = -1;
+                oReflect.nKind = KIND_REFLECTION;
+                Push( aoStack, nTop, oReflect );
+            }
+            else if ( oMaterial.nKind == MATERIAL_METAL )
+            {
+                    // A conductor (CMetalMaterial): the mirror direction about
+                    // its facing normal, or a microfacet when rough, each
+                    // color weighed by the metal's Fresnel reflectance there.
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oFacing = Normalized( oNormal );
+                V3       oMicro;
+                SPending oReflect;
+
+                if ( Dot( oFacing, oView ) > 0.0f )
+                    oFacing = Scale( oFacing, -1.0f );
+                oMicro = oFacing;
+                if ( oMaterial.nRoughness > 0.0f )
+                {
+                    float nU;
+                    float nV;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
+                    oMicro = MetalMicro<float>( oView, oFacing, oMaterial.nRoughness, nU, nV );
+                }
+
+                V3    oReflection = Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) );
+                float nCos = -Dot( oMicro, oView );
+                C3    oTint = ColorOf( oMaterial, oShape, nTriangle, oPoint );
+                C3    oShare = Color<float>( ConductorReflectance<float>( nCos, oMaterial.anN[ 0 ], oMaterial.anK[ 0 ] ) * oTint.r,
+                                             ConductorReflectance<float>( nCos, oMaterial.anN[ 1 ], oMaterial.anK[ 1 ] ) * oTint.g,
+                                             ConductorReflectance<float>( nCos, oMaterial.anN[ 2 ], oMaterial.anK[ 2 ] ) * oTint.b );
+
+                oReflect.oOrigin = oPoint;
+                oReflect.oDirection = Normalized( oReflection );
+                oReflect.oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), oShare );
                 oReflect.nInfluence = nInfluence;
                 oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
                 oReflect.nDepth = nDepth;
@@ -710,7 +999,7 @@ namespace
                     }
                 }
 
-                C3 oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), LoadC( oMaterial.anColor ) );
+                C3 oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
 
                 if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
                     oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
@@ -760,7 +1049,7 @@ extern "C" __global__ void __raygen__pixel( void )
 
     unsigned long long anCounts[ COUNT_KINDS ];
     SPending           aoStack[ STACK ];
-    int                nRays = params.nGrid * params.nGrid;
+    int                nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : 1;
     uint64_t           nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
     C3                 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
     double             nWidth = (double)params.nWidth;
@@ -775,7 +1064,10 @@ extern "C" __global__ void __raygen__pixel( void )
         double dU;
         double dV;
 
-        StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
+        if ( params.nGrid > 0 )
+            StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
+        else
+            dU = dV = 0.5;      // the "none" sampler: the pixel's middle
 
         double nImageX = nX + dU;
         double nImageY = nY + dV;

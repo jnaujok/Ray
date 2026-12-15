@@ -117,18 +117,8 @@ BOOL CSphere::FromJson( const IASLib::CJsonNode &oNode )
 
 BOOL CSphere::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    CVector oFromCenter = oPoint - m_oCenter;
-
-    oFromCenter.Normalize();
-
-    FLT nY = oFromCenter.GetY();
-
-    if ( nY > 1.0 )
-        nY = 1.0;
-    else if ( nY < -1.0 )
-        nY = -1.0;
-    nU = 0.5 + ( (FLT)atan2( (double)oFromCenter.GetZ(), (double)oFromCenter.GetX() ) / ( 2.0 * PI ) );
-    nV = 0.5 + ( ASIN( nY ) / PI );
+        // Longitude and latitude: the shared code's (SharedShapes.h).
+    RayShared::SphereCoords<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( m_oCenter ), nU, nV );
     return TRUE;
 }
 

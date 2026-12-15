@@ -80,6 +80,13 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Textures, highlights and environments on the GPU (2026-alpha-0.38.3)
+
+`scenes/gpu_materials_test.ray` (procedural, checker textures, highlights, metals, three lights) at
+720×480, 64 samples a pixel, wall seconds: the CPU on 16 threads 18.6, pico-dev's RTX 3050 6.4
+(about three times as fast; `cornell_path`, with plain materials, was nine times). Each texture
+lookup and highlight runs per shadow ray on the GPU as on the CPU (not profiled yet).
+
 ## The path tracer on the GPU (2026-alpha-0.38.2)
 
 `raythrower --device cuda` on pico-dev's RTX 3050 Laptop (4 GB, 2048 CUDA cores, OptiX 9.0 on

@@ -52,9 +52,12 @@ def read_ppm(path):
 
 def render(raythrower, scene, args, device, out_dir, name):
     ppm = os.path.join(out_dir, "%s_%s.ppm" % (name, device))
-    cmd = [raythrower, scene] + args + ["--device", device, "-q", "-o", os.path.join(out_dir, name + ".raw"), "--ppm", ppm]
+    # From the scene's folder, as its model files are named from there.
+    cmd = [os.path.abspath(raythrower), os.path.basename(scene)] + args + ["--device", device, "-q", "-o",
+                                                                         os.path.abspath(os.path.join(out_dir, name + ".raw")),
+                                                                         "--ppm", os.path.abspath(ppm)]
     start = time.monotonic()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=os.path.dirname(os.path.abspath(scene)))
     seconds = time.monotonic() - start
     if proc.returncode != 0:
         sys.exit("failed: %s\n%s%s" % (" ".join(cmd), proc.stdout[-2000:], proc.stderr[-2000:]))

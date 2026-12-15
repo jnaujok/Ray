@@ -36,6 +36,9 @@ namespace IASLib
 }
 
     // Where on a surface a texture is looked up.
+struct SSceneSnapshot;
+namespace RaySnapshot { struct STexture; }
+
 struct STexturePoint
 {
     CVector             oPoint;         // the hit point, in the object's texture space (usually the scene's)
@@ -89,6 +92,11 @@ class CTexture
 
             /// The color at a point on the surface.
         virtual CColor          ColorAt( const STexturePoint &oAt ) const = 0;
+            /// The texture as a snapshot's record (SceneSnapshot.h, its
+            /// shuffle and ramp added to oSnapshot), for a render backend.
+            /// FALSE (the default) for one it can't carry yet.
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+                                { (void)oSnapshot; (void)oTexture; return FALSE; }
 
             /// The texture's settings as JSON (oNode already holds "type").
         virtual void            ToJson( IASLib::CObjectNode &oNode ) const = 0;

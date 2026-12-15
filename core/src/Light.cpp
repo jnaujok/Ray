@@ -49,87 +49,14 @@ namespace
 {
     const char *const s_astrAttenuations[] = { "none", "inverse", "inverseSquare" };
     const char *const s_astrProfiles[] = { "smoothstep", "linear", "cosine", "gaussian", "fresnel", "table" };
-
-    inline FLT Smooth( FLT nT )
-    {
-        return nT * nT * ( 3.0 - ( 2.0 * nT ) );
-    }
 }
 
 FLT CLight::ProfileFactor( FLT nCos, FLT nAngle, FLT nFalloff ) const
 {
-    FLT nOuter = (FLT)cos( (double)( nAngle * PI / 180.0 ) );
-    FLT nInner = (FLT)cos( (double)( ( nAngle - nFalloff ) * PI / 180.0 ) );
-    FLT nEdge;
-
-    if ( nCos <= nOuter )
-        return 0.0;
-    if ( nCos >= nInner )
-        nEdge = 1.0;
-    else
-    {
-        FLT nT = ( nCos - nOuter ) / ( nInner - nOuter );
-
-        nEdge = ( m_nProfile == PROFILE_LINEAR ) ? nT : Smooth( nT );
-    }
-    if ( m_nProfile == PROFILE_SMOOTHSTEP || m_nProfile == PROFILE_LINEAR )
-        return nEdge;
-
-        // The beam's shape inside the cone, by the angle from the axis.
-    FLT nTheta = (FLT)( acos( (double)(std::min)( (FLT)1.0, nCos ) ) * 180.0 / PI );
-    FLT nShape = 1.0;
-
-    switch ( m_nProfile )
-    {
-        case PROFILE_COSINE:
-            nShape = (FLT)pow( (double)nCos, (double)m_nExponent );
-            break;
-        case PROFILE_GAUSSIAN:
-        {
-            FLT nWidth = ( m_nSpread > 0.0 ) ? m_nSpread : ( nAngle / 3.0 );
-
-            nShape = (FLT)exp( -0.5 * (double)( ( nTheta / nWidth ) * ( nTheta / nWidth ) ) );
-            break;
-        }
-        case PROFILE_FRESNEL:
-        {
-                // A bright center that falls smoothly, over as wide again, to
-                // the rim's level, which holds out to the edge.
-            FLT nCenter = ( m_nHotspot > 0.0 ) ? m_nHotspot : ( nAngle / 3.0 );
-            FLT nT = ( nTheta - nCenter ) / nCenter;
-
-            if ( nT <= 0.0 )
-                nShape = 1.0;
-            else if ( nT >= 1.0 )
-                nShape = m_nRim;
-            else
-                nShape = 1.0 - ( ( 1.0 - m_nRim ) * Smooth( nT ) );
-            break;
-        }
-        case PROFILE_TABLE:
-        {
-            if ( m_anTable.size() == 1 )
-                nShape = m_anTable[ 0 ];
-            else if ( ! m_anTable.empty() )
-            {
-                FLT     nPlace = ( nTheta / nAngle ) * (FLT)( m_anTable.size() - 1 );
-                int     nIndex = (int)floor( nPlace );
-
-                if ( nIndex >= (int)m_anTable.size() - 1 )
-                    nShape = m_anTable.back();
-                else
-                {
-                    FLT nPart = nPlace - nIndex;
-
-                    nShape = m_anTable[ nIndex ] + ( nPart * ( m_anTable[ nIndex + 1 ] - m_anTable[ nIndex ] ) );
-                }
-            }
-            break;
-        }
-        default:
-            break;
-    }
-    return nShape * nEdge;
+        // The edge's fall, then the beam's shape inside the cone: the shared
+        // code's (SharedLights.h), as the GPU works it out.
+    return RayShared::ProfileFactor<FLT>( nCos, nAngle, nFalloff, m_nProfile, m_nExponent, m_nSpread, m_nHotspot, m_nRim,
+                                          m_anTable.empty() ? NULL : &m_anTable[ 0 ], (int)m_anTable.size() );
 }
 
 void CLight::FilterAt( const CVector &oPoint, const CVector &oToLight, STexturePoint &oAt ) const

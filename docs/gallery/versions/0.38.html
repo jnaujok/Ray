@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.38.3",
+    "date": "2026-12-15",
+    "summary": "More of Ray on the GPU: Cook-Torrance highlights, metals weighed by their Fresnel reflectance, spot and sun lights with their beam profiles, noise, marble, wood, cells, checker and image textures, and gradient and HDR environments with their sky light. Each was moved into the shared code first, the CPU keeping every image byte for byte, so the GPU compiles the same formulas in float and draws the same samples. The new gpu_materials_test scene matches the CPU to 66.9 dB at 720×480 and renders in 6.4 seconds against 18.6 on 16 CPU threads; 37 of the 117 sample scenes can now go to the GPU (19 before).",
+    "shots": [
+      {
+        "src": "../images/changelog/0.38.3-gpu-materials-cpu-gpu.jpg",
+        "wide": true,
+        "title": "gpu_materials_test on the CPU and on the GPU",
+        "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 18.6 s) and the GPU, a laptop's RTX 3050 (right, 6.4 s), matching to 66.9 dB. Marble with a highlight, rough gold, copper, a cells box, a noise ball, a checkered floor and a wood wall, under a soft spot light, a soft sun and an inverse-square point light."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.38.2",
     "date": "2026-12-15",
     "summary": "The GPU backend's first light. A build with -DRAY_CUDA=ON traces on an NVIDIA GPU through OptiX (raythrower --device cuda): the path integrator, step for step as the CPU's, with the shared code in float and the CPU's own sample numbers, mesh triangles on the GPU's ray-tracing cores and spheres, planes and boxes as custom shapes. cornell_path at 512×512 with 64 samples a pixel matches the CPU to 41.7 dB (mean brightness 83.227 against 83.230) and takes 11.0 seconds on a laptop's RTX 3050 against 97.5 on 16 CPU threads. tools/gpu_check.py renders scenes both ways and holds them to tolerances; CI builds the backend without a GPU.",

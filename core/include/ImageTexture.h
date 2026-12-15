@@ -110,6 +110,7 @@ class CImageTexture : public CTexture
         static std::shared_ptr<const SImage> SharedImage( const std::string &strData, const std::string &strName, std::string &strError );
 
         virtual CColor          ColorAt( const STexturePoint &oAt ) const;
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const;
             /// One channel at surface coordinates (u, v), after the
             /// texture's scale and offset, from the full-size image (never a
             /// mipmap, so a cut-out doesn't depend on how wide a ray is).

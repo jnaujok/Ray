@@ -171,9 +171,17 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oCornerNormals;
         SDeviceBuffer           m_oAreaSums;
         SDeviceBuffer           m_oTriangleShape;
+        SDeviceBuffer           m_oTriangleUVs;
+        SDeviceBuffer           m_oSkyPixels;
+        SDeviceBuffer           m_oImages;
+        SDeviceBuffer           m_oSkyMap;
         SDeviceBuffer           m_oAnalytic;
         SDeviceBuffer           m_oLights;
         SDeviceBuffer           m_oGlowing;
+        SDeviceBuffer           m_oTextures;
+        SDeviceBuffer           m_oPermute;
+        SDeviceBuffer           m_oRampColors;
+        SDeviceBuffer           m_oProfileTables;
         SDeviceBuffer           m_oTriangleTree;
         SDeviceBuffer           m_oAnalyticTree;
         SDeviceBuffer           m_oAabbs;
@@ -220,7 +228,8 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
-                                   &m_oTriangleShape, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTriangleTree, &m_oAnalyticTree,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oPermute, &m_oRampColors,
+                                   &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
@@ -397,6 +406,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nGlowSamples = oFrom.nGlowSamples;
         Copy3( oTo.anMinimum, oFrom.anMinimum );
         Copy3( oTo.anMaximum, oFrom.anMaximum );
+        oTo.bTextureFrame = oFrom.bTextureFrame;
+        oTo.bHasUV = oFrom.bHasUV;
+        for ( int nIndex = 0; nIndex < 12; nIndex++ )
+            oTo.anTextureFrame[ nIndex ] = (float)oFrom.anTextureFrame[ nIndex ];
         if ( oFrom.nKind != RaySnapshot::SHAPE_MESH )
         {
                 // Its box for the tree: its bounds, or (a plane) all but
@@ -443,6 +456,12 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nIntensity = (float)oFrom.nIntensity;
         oTo.nEdge = (float)oFrom.nEdge;
         oTo.nSamples = oFrom.nSamples;
+        oTo.nPower = (float)oFrom.nPower;
+        Copy3( oTo.anN, oFrom.anN );
+        Copy3( oTo.anK, oFrom.anK );
+        oTo.nTexture = oFrom.nTexture;
+        oTo.nTextureScale = (float)oFrom.nTextureScale;
+        oTo.nTextureOffset = (float)oFrom.nTextureOffset;
     }
     for ( size_t nLight = 0; nLight < aoLights.size(); nLight++ )
     {
@@ -460,18 +479,62 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nSamples = oFrom.nSamples;
         oTo.nAttenuation = oFrom.nAttenuation;
         oTo.nDistance = (float)oFrom.nDistance;
+        Copy3( oTo.anDirection, oFrom.anDirection );
+        oTo.nAngle = (float)oFrom.nAngle;
+        oTo.nFalloff = (float)oFrom.nFalloff;
+        oTo.nProfile = oFrom.nProfile;
+        oTo.nExponent = (float)oFrom.nExponent;
+        oTo.nSpread = (float)oFrom.nSpread;
+        oTo.nHotspot = (float)oFrom.nHotspot;
+        oTo.nRim = (float)oFrom.nRim;
+        oTo.nFirstTable = oFrom.nFirstTable;
+        oTo.nTable = oFrom.nTable;
     }
+
+    std::vector<RayGpu::GTexture> aoTextures( oSnapshot.aoTextures.size() );
+
+    for ( size_t nTexture = 0; nTexture < aoTextures.size(); nTexture++ )
+    {
+        const RaySnapshot::STexture    &oFrom = oSnapshot.aoTextures[ nTexture ];
+        RayGpu::GTexture               &oTo = aoTextures[ nTexture ];
+
+        memset( &oTo, 0, sizeof( oTo ) );
+        oTo.nKind = oFrom.nKind;
+        oTo.nScale = (float)oFrom.nScale;
+        Copy3( oTo.anOrigin, oFrom.anOrigin );
+        Copy3( oTo.anStretch, oFrom.anStretch );
+        oTo.nTurbulence = (float)oFrom.nTurbulence;
+        oTo.nOctaves = oFrom.nOctaves;
+        oTo.nPermute = oFrom.nPermute;
+        oTo.nFirstColor = oFrom.nFirstColor;
+        oTo.nColors = oFrom.nColors;
+        Copy3( oTo.anAxis, oFrom.anAxis );
+        oTo.nMode = oFrom.nMode;
+        oTo.nImage = oFrom.nImage;
+        oTo.nWidth = oFrom.nWidth;
+        oTo.nHeight = oFrom.nHeight;
+        oTo.bRepeat = oFrom.bRepeat;
+        oTo.bSrgb = oFrom.bSrgb;
+        oTo.anUVScale[ 0 ] = (float)oFrom.anUVScale[ 0 ];
+        oTo.anUVScale[ 1 ] = (float)oFrom.anUVScale[ 1 ];
+        oTo.anUVOffset[ 0 ] = (float)oFrom.anUVOffset[ 0 ];
+        oTo.anUVOffset[ 1 ] = (float)oFrom.anUVOffset[ 1 ];
+    }
+
+    std::vector<float> anRampColors( oSnapshot.anRampColors.begin(), oSnapshot.anRampColors.end() );
+    std::vector<float> anProfileTables( oSnapshot.anProfileTables.begin(), oSnapshot.anProfileTables.end() );
 
     std::vector<float> anTriangles( oSnapshot.anTriangles.begin(), oSnapshot.anTriangles.end() );
     std::vector<float> anFaceNormals( oSnapshot.anFaceNormals.begin(), oSnapshot.anFaceNormals.end() );
     std::vector<float> anCornerNormals( oSnapshot.anCornerNormals.begin(), oSnapshot.anCornerNormals.end() );
     std::vector<float> anAreaSums( oSnapshot.anAreaSums.begin(), oSnapshot.anAreaSums.end() );
+    std::vector<float> anTriangleUVs( oSnapshot.anTriangleUVs.begin(), oSnapshot.anTriangleUVs.end() );
 
         // Will it fit? The scene's arrays, about twice the triangles again
         // for their tree, and the colors of the largest launch.
     size_t nFree = 0;
     size_t nTotal = 0;
-    size_t nNeeded = aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
+    size_t nNeeded = oSnapshot.abImages.size() + aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
                      ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() ) * sizeof( float ) +
                      anTriangles.size() * sizeof( float ) * 2 + ( 64u << 20 );
 
@@ -491,7 +554,13 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
          ! UploadVector( m_oAreaSums, anAreaSums, strError ) || ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
-         ! UploadVector( m_oAabbs, aoAabbs, strError ) )
+         ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
+         ! UploadVector( m_oPermute, oSnapshot.abPermute, strError ) || ! UploadVector( m_oRampColors, anRampColors, strError ) ||
+         ! UploadVector( m_oProfileTables, anProfileTables, strError ) ||
+         ! UploadVector( m_oTriangleUVs, anTriangleUVs, strError ) ||
+         ! UploadVector( m_oSkyPixels, oSnapshot.oEnvironment.anPixels, strError ) ||
+         ! UploadVector( m_oSkyMap, oSnapshot.oEnvironment.anMap, strError ) ||
+         ! UploadVector( m_oImages, oSnapshot.abImages, strError ) )
         return FALSE;
 
         // The trees: the triangles on the hardware's, the analytic shapes
@@ -583,9 +652,15 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pCornerNormals = (const float *)m_oCornerNormals.pData;
     oLaunch.pAreaSums = (const float *)m_oAreaSums.pData;
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
+    oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
     oLaunch.pLights = (const RayGpu::GLight *)m_oLights.pData;
     oLaunch.pGlowing = (const int *)m_oGlowing.pData;
+    oLaunch.pTextures = (const RayGpu::GTexture *)m_oTextures.pData;
+    oLaunch.pPermute = (const unsigned char *)m_oPermute.pData;
+    oLaunch.pRampColors = (const float *)m_oRampColors.pData;
+    oLaunch.pImages = (const unsigned char *)m_oImages.pData;
+    oLaunch.pProfileTables = (const float *)m_oProfileTables.pData;
     oLaunch.nShapes = (int)aoShapes.size();
     oLaunch.nLights = (int)aoLights.size();
     oLaunch.nGlowing = (int)oSnapshot.anGlowing.size();
@@ -608,6 +683,24 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nNoiseSeed = oCamera.nNoiseSeed;
     oLaunch.nClamp = (float)oCamera.nClamp;
     Copy3( oLaunch.anBackground, oSnapshot.anBackground );
+
+    const RaySnapshot::SEnvironment &oSky = oSnapshot.oEnvironment;
+
+    oLaunch.bEnvironment = oSky.bOn;
+    oLaunch.bEnvironmentImage = oSky.bImage;
+    Copy3( oLaunch.anZenith, oSky.anZenith );
+    Copy3( oLaunch.anHorizon, oSky.anHorizon );
+    Copy3( oLaunch.anGround, oSky.anGround );
+    oLaunch.nSkyExponent = (float)oSky.nExponent;
+    oLaunch.nSkyIntensity = (float)oSky.nIntensity;
+    oLaunch.nSkyRotation = (float)oSky.nRotation;
+    oLaunch.nSkySamples = oSky.nSamples;
+    oLaunch.nSkyWidth = oSky.nWidth;
+    oLaunch.nSkyHeight = oSky.nHeight;
+    oLaunch.pSkyPixels = (const float *)m_oSkyPixels.pData;
+    oLaunch.nMapWidth = oSky.nMapWidth;
+    oLaunch.nMapHeight = oSky.nMapHeight;
+    oLaunch.pSkyMap = (const float *)m_oSkyMap.pData;
     oLaunch.nPathBounces = oSnapshot.nPathBounces;
     oLaunch.nPathRoulette = oSnapshot.nPathRoulette;
     oLaunch.nMaximumDepth = oSnapshot.nMaximumDepth;
@@ -689,7 +782,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )
             pCounts->anCounts[ nKind ] = (uint64_t)anCounts[ nKind ];
     }
-    return nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid;
+    return ( m_oLaunch.nGrid > 0 ) ? nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid : nPixels;
 
 Failed:
     fprintf( stderr, "The GPU failed a tile: %s (%s)\n", strError.empty() ? "a launch failed" : strError.c_str(),

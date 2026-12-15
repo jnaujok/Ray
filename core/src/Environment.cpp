@@ -9,6 +9,8 @@
 #include "Globals.h"
 
 #include "Environment.h"
+#include "SharedBridge.h"
+#include "SharedEnvironment.h"
 #include "ImageTexture.h"
 #include "SceneJson.h"
 
@@ -36,35 +38,16 @@ m_nPolarization( 0.75 )
 
 void CEnvironment::ImageCoords( FLT nX, FLT nY, FLT nZ, FLT &nU, FLT &nV ) const
 {
-    FLT nLength = SQRT( ( nX * nX ) + ( nY * nY ) + ( nZ * nZ ) );
-    FLT nHeight = nY / nLength;
-
-    if ( nHeight > 1.0 )
-        nHeight = 1.0;
-    if ( nHeight < -1.0 )
-        nHeight = -1.0;
-
         // Longitude 0 (the middle of the image) lies along +z; +x is a
-        // quarter of the way to the right of it.
-    FLT nLongitude = (FLT)atan2( (double)nX, (double)nZ ) - ( m_nRotation * PI / 180.0 );
-
-    nU = 0.5 + ( nLongitude / ( 2.0 * PI ) );
-    nU = nU - (FLT)floor( (double)nU );
-    nV = (FLT)acos( (double)nHeight ) / PI;
+        // quarter of the way to the right of it (the shared code's,
+        // SharedEnvironment.h, as the GPU looks it up).
+    RayShared::EnvironmentCoords<FLT>( nX, nY, nZ, m_nRotation, nU, nV );
 }
 
 CColor CEnvironment::Pixel( int nX, int nY ) const
 {
-    int nWidth = m_pImage->nWidth;
-    int nHeight = m_pImage->nHeight;
-
         // Around the sides it wraps; at the top and bottom it stops.
-    nX = ( ( nX % nWidth ) + nWidth ) % nWidth;
-    nY = ( nY < 0 ) ? 0 : ( nY >= nHeight ) ? nHeight - 1 : nY;
-
-    const float *pPixel = &m_pImage->anPixels[ ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3 ];
-
-    return CColor( pPixel[ 0 ], pPixel[ 1 ], pPixel[ 2 ] );
+    return RayBridge::Color( RayShared::PanoramaPixel<FLT>( &m_pImage->anPixels[ 0 ], m_pImage->nWidth, m_pImage->nHeight, nX, nY ) );
 }
 
 CColor CEnvironment::ImageColor( FLT nX, FLT nY, FLT nZ ) const
@@ -73,26 +56,7 @@ CColor CEnvironment::ImageColor( FLT nX, FLT nY, FLT nZ ) const
     FLT nV;
 
     ImageCoords( nX, nY, nZ, nU, nV );
-
-    FLT nPX = ( nU * m_pImage->nWidth ) - 0.5;
-    FLT nPY = ( nV * m_pImage->nHeight ) - 0.5;
-    FLT nX0 = (FLT)floor( (double)nPX );
-    FLT nY0 = (FLT)floor( (double)nPY );
-    FLT nFX = nPX - nX0;
-    FLT nFY = nPY - nY0;
-    int nIX = (int)nX0;
-    int nIY = (int)nY0;
-
-    CColor oTop = Pixel( nIX, nIY ) * ( 1.0 - nFX );
-    CColor oTopRight = Pixel( nIX + 1, nIY ) * nFX;
-    CColor oBottom = Pixel( nIX, nIY + 1 ) * ( 1.0 - nFX );
-    CColor oBottomRight = Pixel( nIX + 1, nIY + 1 ) * nFX;
-    CColor oUpper = oTop + oTopRight;
-    CColor oLower = oBottom + oBottomRight;
-    CColor oUpperPart = oUpper * ( 1.0 - nFY );
-    CColor oLowerPart = oLower * nFY;
-
-    return oUpperPart + oLowerPart;
+    return RayBridge::Color( RayShared::PanoramaColor<FLT>( &m_pImage->anPixels[ 0 ], m_pImage->nWidth, m_pImage->nHeight, nU, nV ) );
 }
 
 CColor CEnvironment::ColorIn( const CVector &oDirection ) const
@@ -106,21 +70,8 @@ CColor CEnvironment::ColorIn( const CVector &oDirection ) const
     if ( m_eType == TYPE_IMAGE && m_pImage )
         oColor = ImageColor( nX, nY, nZ );
     else
-    {
-        FLT     nLength = SQRT( ( nX * nX ) + ( nY * nY ) + ( nZ * nZ ) );
-        FLT     nHeight = ( nLength > 0.0 ) ? nY / nLength : 0.0;
-        CColor  oHorizon( m_oHorizon );
-        CColor  oFar( ( nHeight >= 0.0 ) ? m_oZenith : m_oGround );
-        FLT     nBlend = (FLT)pow( (double)ABS( nHeight ), (double)m_nExponent );
-
-        if ( nBlend > 1.0 )
-            nBlend = 1.0;
-
-        CColor  oNear( oHorizon * ( 1.0 - nBlend ) );
-        CColor  oAway( oFar * nBlend );
-
-        oColor = oNear + oAway;
-    }
+        oColor = RayBridge::Color( RayShared::SkyColor<FLT>( nX, nY, nZ, RayBridge::Col( m_oZenith ), RayBridge::Col( m_oHorizon ),
+                                                             RayBridge::Col( m_oGround ), m_nExponent ) );
     return oColor * m_nIntensity;
 }
 
@@ -265,34 +216,7 @@ CColor CEnvironment::IrradianceIn( const CVector &oNormal ) const
     FLT     nV;
 
     ImageCoords( oFacing.GetX(), oFacing.GetY(), oFacing.GetZ(), nU, nV );
-
-    FLT     nX = ( nU * IRRADIANCE_WIDTH ) - 0.5;
-    FLT     nY = ( nV * IRRADIANCE_HEIGHT ) - 0.5;
-    FLT     nX0 = (FLT)floor( (double)nX );
-    FLT     nY0 = (FLT)floor( (double)nY );
-    FLT     nFX = nX - nX0;
-    FLT     nFY = nY - nY0;
-    FLT     anColor[ 3 ];
-
-    for ( int nIndex = 0; nIndex < 3; nIndex++ )
-    {
-        FLT anCorner[ 4 ];
-
-        for ( int nCorner = 0; nCorner < 4; nCorner++ )
-        {
-            int nCX = ( ( ( (int)nX0 + ( nCorner & 1 ) ) % IRRADIANCE_WIDTH ) + IRRADIANCE_WIDTH ) % IRRADIANCE_WIDTH;
-            int nCY = (int)nY0 + ( nCorner >> 1 );
-
-            nCY = ( nCY < 0 ) ? 0 : ( nCY >= IRRADIANCE_HEIGHT ) ? IRRADIANCE_HEIGHT - 1 : nCY;
-            anCorner[ nCorner ] = ( *m_pIrradiance )[ ( ( ( (size_t)nCY * IRRADIANCE_WIDTH ) + nCX ) * 3 ) + nIndex ];
-        }
-
-        FLT nTop = ( anCorner[ 0 ] * ( 1.0 - nFX ) ) + ( anCorner[ 1 ] * nFX );
-        FLT nBottom = ( anCorner[ 2 ] * ( 1.0 - nFX ) ) + ( anCorner[ 3 ] * nFX );
-
-        anColor[ nIndex ] = ( nTop * ( 1.0 - nFY ) ) + ( nBottom * nFY );
-    }
-    return CColor( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] );
+    return RayBridge::Color( RayShared::IrradianceColor<FLT>( &( *m_pIrradiance )[ 0 ], IRRADIANCE_WIDTH, IRRADIANCE_HEIGHT, nU, nV ) );
 }
 
 namespace

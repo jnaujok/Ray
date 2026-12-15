@@ -13,6 +13,7 @@ class CSpecularMaterial : public CMaterial
     	BOOL                m_bMaterialHighlight;
     public:
                             DEFINE_MATERIAL( CSpecularMaterial );
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
 
                             CSpecularMaterial( CColor oColor, FLT nPower );
 

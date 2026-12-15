@@ -23,6 +23,8 @@ class CMarbleTexture : public CSolidTexture
         CVector                 m_oAxis;
 
         virtual FLT             Pattern( FLT nX, FLT nY, FLT nZ ) const;
+        virtual int             SnapshotKind( void ) const { return 1; }
+        virtual void            SnapshotExtra( RaySnapshot::STexture &oTexture ) const;
         virtual void            ExtraToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            ExtraFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ExtraFields( void ) const;

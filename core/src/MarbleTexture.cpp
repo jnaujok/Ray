@@ -1,4 +1,6 @@
 #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedTextures.h"
 
 #include "MarbleTexture.h"
 #include "SceneJson.h"
@@ -30,10 +32,8 @@ CMarbleTexture::CMarbleTexture( void ) :
 
 FLT CMarbleTexture::Pattern( FLT nX, FLT nY, FLT nZ ) const
 {
-    CVector oAxis( m_oAxis );
-    FLT     nAlong = ( nX * oAxis.GetX() ) + ( nY * oAxis.GetY() ) + ( nZ * oAxis.GetZ() );
-
-    return fabs( sin( PI * ( nAlong + ( m_nTurbulence * Turbulence( nX, nY, nZ ) ) ) ) );
+        // The shared code's (SharedTextures.h), as the GPU works it out.
+    return RayShared::MarblePattern<FLT>( m_anPermute, m_nOctaves, m_nTurbulence, RayBridge::Vec( m_oAxis ), nX, nY, nZ );
 }
 
 void CMarbleTexture::ExtraToJson( IASLib::CObjectNode &oNode ) const

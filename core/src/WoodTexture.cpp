@@ -1,4 +1,6 @@
 #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedTextures.h"
 
 #include "WoodTexture.h"
 #include "SceneJson.h"
@@ -25,19 +27,8 @@ CWoodTexture::CWoodTexture( void ) :
 
 FLT CWoodTexture::Pattern( FLT nX, FLT nY, FLT nZ ) const
 {
-    CVector oAxis( m_oAxis );
-    FLT     nAlong = ( nX * oAxis.GetX() ) + ( nY * oAxis.GetY() ) + ( nZ * oAxis.GetZ() );
-    FLT     nAcrossX = nX - ( nAlong * oAxis.GetX() );
-    FLT     nAcrossY = nY - ( nAlong * oAxis.GetY() );
-    FLT     nAcrossZ = nZ - ( nAlong * oAxis.GetZ() );
-        // Noise stretched along the grain, so the rings wobble slowly up the
-        // trunk and quickly around it.
-    FLT     nRing = SQRT( ( nAcrossX * nAcrossX ) + ( nAcrossY * nAcrossY ) + ( nAcrossZ * nAcrossZ ) ) +
-                    ( m_nTurbulence * Turbulence( nX - ( 0.8 * nAlong * oAxis.GetX() ),
-                                                  nY - ( 0.8 * nAlong * oAxis.GetY() ),
-                                                  nZ - ( 0.8 * nAlong * oAxis.GetZ() ) ) );
-
-    return nRing - floor( nRing );
+        // The shared code's (SharedTextures.h), as the GPU works it out.
+    return RayShared::WoodPattern<FLT>( m_anPermute, m_nOctaves, m_nTurbulence, RayBridge::Vec( m_oAxis ), nX, nY, nZ );
 }
 
 void CWoodTexture::ExtraToJson( IASLib::CObjectNode &oNode ) const

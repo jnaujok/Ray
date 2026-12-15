@@ -14,7 +14,7 @@ class CDiffuseMaterial : public CMaterial
                             DEFINE_MATERIAL( CDiffuseMaterial );
 
         virtual BOOL        LitBySky( void ) { return TRUE; }
-        virtual BOOL        Snapshot( RaySnapshot::SMaterial &oMaterial );
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
 
                             CDiffuseMaterial( CColor &oColor );
         virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject ) { return ColorAt( m_oColor, oPoint, pObject ); }
