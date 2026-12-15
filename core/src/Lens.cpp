@@ -1569,6 +1569,53 @@ void CLens::TraceMany( int nRays, FLT *anOX, FLT *anOY, FLT *anOZ, FLT *anDX, FL
     }
 }
 
+void CLens::LaneDiagnosis( const void *pRays, int nRay, int nChannel ) const
+{
+#if defined( RAY_SIMD_KERNELS_X86 ) && ! defined( __NUMERIC_COPROCESSOR )
+    const SRayBatch                    &oRays = *(const SRayBatch *)pRays;
+    std::vector<RayLensPlan::SSurface>  aoPlan;
+    int                                 nCount = (int)m_aoSurfaces.size();
+
+#if defined( __FMA__ )
+    printf( "  diagnosis: Lens.cpp built with FMA, compiler %s\n", __VERSION__ );
+#elif defined( __VERSION__ )
+    printf( "  diagnosis: Lens.cpp built without FMA, compiler %s\n", __VERSION__ );
+#endif
+    if ( ! LanePlan( nChannel, aoPlan ) )
+        return;
+    for ( int nSteps = 1; nSteps <= nCount; nSteps++ )
+    {
+        FLT anO[ 3 ] = { oRays.anOX[ (size_t)nRay ], oRays.anOY[ (size_t)nRay ], oRays.anOZ[ (size_t)nRay ] };
+        FLT anD[ 3 ] = { oRays.anDX[ (size_t)nRay ], oRays.anDY[ (size_t)nRay ], oRays.anDZ[ (size_t)nRay ] };
+        BOOL bScalar = TRUE;
+
+        for ( int nStep = 0; nStep < nSteps && bScalar; nStep++ )
+            bScalar = Step( nCount - 1 - nStep, anO, anD, FALSE, FALSE, m_nStopRadius, nChannel );
+
+        double anLO[ 3 ] = { oRays.anOX[ (size_t)nRay ], oRays.anOY[ (size_t)nRay ], oRays.anOZ[ (size_t)nRay ] };
+        double anLD[ 3 ] = { oRays.anDX[ (size_t)nRay ], oRays.anDY[ (size_t)nRay ], oRays.anDZ[ (size_t)nRay ] };
+        unsigned char bLane = 0;
+        RayLensPlan::SPlan oPlan;
+
+        oPlan.nSurfaces = nSteps;
+        oPlan.pSurfaces = &aoPlan[ 0 ];
+        RayLensSse2::TraceMany( oPlan, 1, &anLO[ 0 ], &anLO[ 1 ], &anLO[ 2 ], &anLD[ 0 ], &anLD[ 1 ], &anLD[ 2 ], &bLane );
+        if ( memcmp( anO, anLO, sizeof( anO ) ) != 0 || memcmp( anD, anLD, sizeof( anD ) ) != 0 )
+        {
+            const RayLensPlan::SSurface &oS = aoPlan[ (size_t)( nSteps - 1 ) ];
+
+            printf( "  diagnosis: first differs at step %d (kind %d, vertex %.17g, radius %.17g, eta %.17g): "
+                    "scalar %.17g %.17g %.17g / %.17g %.17g %.17g, lane %.17g %.17g %.17g / %.17g %.17g %.17g\n",
+                    nSteps, oS.nKind, oS.nVertex, oS.nRadius, oS.nEta, (double)anO[ 0 ], (double)anO[ 1 ], (double)anO[ 2 ],
+                    (double)anD[ 0 ], (double)anD[ 1 ], (double)anD[ 2 ], anLO[ 0 ], anLO[ 1 ], anLO[ 2 ], anLD[ 0 ], anLD[ 1 ], anLD[ 2 ] );
+            return;
+        }
+    }
+#else
+    (void)pRays; (void)nRay; (void)nChannel;
+#endif
+}
+
 int CLens::CheckLanes( int nRays, int nChannel, int &nPassed ) const
 {
     SRayBatch       oRays;
@@ -1650,6 +1697,8 @@ int CLens::CheckLanes( int nRays, int nChannel, int &nPassed ) const
                             (double)oScalar.anOX[ nAt ], (double)oScalar.anOY[ nAt ], (double)oScalar.anOZ[ nAt ],
                             (double)oLanes.anDX[ nAt ], (double)oLanes.anDY[ nAt ], (double)oLanes.anDZ[ nAt ],
                             (double)oScalar.anDX[ nAt ], (double)oScalar.anDY[ nAt ], (double)oScalar.anDZ[ nAt ] );
+                if ( nDiffer == 0 )
+                    LaneDiagnosis( oRays, nRay, nChannel );
                 nDiffer++;
             }
         }

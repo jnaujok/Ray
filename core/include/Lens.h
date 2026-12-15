@@ -565,6 +565,8 @@ class CLens
             // whose results differ in any bit; nPassed is how many got out.
             // For the tests: every level must trace exactly as Trace does.
         int                     CheckLanes( int nRays, int nChannel, int &nPassed ) const;
+            // Prints where a ray's lane trace first parts from Step's (CheckLanes).
+        void                    LaneDiagnosis( const void *pRays, int nRay, int nChannel ) const;
             /// Where surface nIndex's vertex is on the axis, in mm from the
             /// front vertex (after Prepare).
         FLT                     GetVertexZ( int nIndex ) const { return m_anVertexZ[ (size_t)nIndex ]; }
