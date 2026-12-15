@@ -80,6 +80,39 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The camera's rays through a lens, and what didn't pay (2026-alpha-0.37.2)
+
+0.37.1's lanes sped up the lens tables, but a full render's camera rays still went through the
+lens one at a time. A ray is first aimed at a point of its ring's exit pupil; about 38% of those
+first tries through the anamorphic are blocked, and each further try was a whole scalar trace. Now
+a pixel's samples have their first tries traced together (`CCamera::PrepareLensRays`, from the
+stratified sampler), and a blocked ray's next tries go a lane each, the first that gets through
+taken as in order. At 1280×960 (CPU seconds, 16 threads, the machine shared at load 14 to 17):
+
+| scene | off | avx2 | avx512 |
+|-------|----:|-----:|-------:|
+| anamorphic | 910.7 | 649.9 | 717.9 |
+| Kollmorgen | 471.9 | 459.7 | 572.9 |
+| Apollo lenses | 228.0 | 229.5 | 265.5 |
+
+The pixel batches alone gave 3 to 10% (the anamorphic 673.8 to 649.5 CPU s with AVX2); the
+retries gave the rest. AVX-512 was slower than AVX2 in every whole render: the CPU lowers its
+clock for 512-bit work, which slows everything around the kernels. The default is now AVX2.
+
+Tried and not kept, both byte-identical (`tools/bench.py`, Benchy, 16 threads, CPU s):
+
+- **Wide trees**: each mesh's binary tree collapsed four or eight to a node, a node's children
+  tested in one kernel call, pushed nearest first. 46.0 with the binary tree, 48.6 with 4-wide AVX2
+  nodes, 53.7 with 8-wide AVX-512 nodes, and 58.7 with 4-wide nodes tested one box at a time. The
+  binary tree already tests both children at once in SSE2 (0.34) and prunes by the nearer child.
+- **Triangle blocks**: a leaf's triangles gathered into a block and turned away (plane, distance,
+  the 0.34 edge test) in lanes, the rest tested by `HitFace`. 46.4 scalar, 51.5 SSE2, 54.8 AVX2,
+  59.9 AVX-512: gathering the corners costs more than the lanes save, and most faces are turned
+  away cheaply by the plane test already.
+
+With one ray at a time and every answer held to the scalar code's, lanes across boxes or triangles
+cost about what they save; they pay where many rays do the same work, as through a lens.
+
 ## Rays through a lens in SIMD lanes (2026-alpha-0.37.1)
 
 The first of the SIMD steps. Sampled with gdb on the 0.37.0 build, the anamorphic test spent most

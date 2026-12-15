@@ -1,6 +1,8 @@
     #include "Globals.h"
 
 #include "Camera.h"
+#include "Scene.h"
+#include "SimdLevel.h"
 #include "FilmColorModel.h"
 #include "TubeColorModel.h"
 #include "CenterSampler.h"
@@ -168,6 +170,153 @@ static FLT LensUnit( uint64_t nValue )
     return (FLT)( (double)( nValue >> 11 ) * ( 1.0 / 9007199254740992.0 ) );
 }
 
+void CCamera::LensPoint( FLT nImageX, FLT nImageY, FLT &nLensU, FLT &nLensV ) const
+{
+    FLT         nPixelX = (FLT)floor( (double)nImageX );
+    FLT         nPixelY = (FLT)floor( (double)nImageY );
+    uint64_t    nHash = LensMix( LensMix( RaySampling::Seeded( LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ) ^ (uint64_t)(int64_t)nPixelX ) ^
+                                 (uint64_t)(int64_t)nPixelY );
+
+    nLensU = ( nImageX - nPixelX ) + LensUnit( nHash );
+    nLensV = ( nImageY - nPixelY ) + LensUnit( LensMix( nHash ) );
+    nLensU -= (FLT)floor( (double)nLensU );
+    nLensV -= (FLT)floor( (double)nLensV );
+}
+
+namespace
+{
+        // The lens rays a sampler asked for ahead (PrepareLensRays), for this
+        // thread: the next pixel's samples, in each channel the tile tracer
+        // will ask for, traced through the lens together.
+    struct SLensAhead
+    {
+        const CLens                *pLens = NULL;
+        FLT                         nAspect = 0.0;
+        size_t                      nNext = 0;
+        std::vector<int>            anChannel;
+        std::vector<FLT>            anScreenX, anScreenY, anLensU, anLensV, anOrigins, anDirections, anWeights;
+        std::vector<unsigned char>  abMade;
+    };
+    thread_local SLensAhead t_oAhead;
+}
+
+void CCamera::PrepareLensRays( CScene &oScene, int nRays, const FLT *anImageX, const FLT *anImageY )
+{
+    SLensAhead &oAhead = t_oAhead;
+
+    oAhead.pLens = NULL;
+    if ( ! m_pLens || m_bPanorama || nRays <= 0 || RaySimd::Active() == RaySimd::LEVEL_OFF )
+        return;
+
+        // The channels the tile tracer remakes each sample's ray in: one,
+        // or a chromatic lens's three. A spectral camera's wavelengths are
+        // picked as each sample is traced, so they aren't traced ahead.
+    std::vector<int> anChannels;
+
+    if ( GetChannels() == 1 )
+        anChannels.push_back( 0 );
+    else if ( ! IsSpectral() )
+        anChannels = { 1, 2, 3 };
+    else
+        return;
+
+        // The screen point and the lens point as CRay::CreateRayAt and
+        // PrimaryRay work them out.
+    CSettings  &oSettings = oScene.GetSettings();
+    FLT         nWidth = (FLT)oSettings.GetImageWidth();
+    FLT         nHeight = (FLT)oSettings.GetImageHeight();
+
+    if ( ( nWidth <= 0.0 ) || ( nHeight <= 0.0 ) )
+        nWidth = nHeight = 1.0;
+
+    FLT                         nAspect = nWidth / nHeight;
+    std::vector<FLT>            anScreenX( (size_t)nRays ), anScreenY( (size_t)nRays ), anLensU( (size_t)nRays ), anLensV( (size_t)nRays );
+    std::vector<FLT>            anOrigins( (size_t)nRays * 3 ), anDirections( (size_t)nRays * 3 ), anWeights( (size_t)nRays );
+    std::vector<unsigned char>  abMade( (size_t)nRays );
+    size_t                      nEntries = (size_t)nRays * anChannels.size();
+
+    for ( int nRay = 0; nRay < nRays; nRay++ )
+    {
+        FLT nScreenX = ( ( anImageX[ nRay ] * 2.0 ) / nWidth ) - 1.0;
+        FLT nScreenY = 1.0 - ( ( anImageY[ nRay ] * 2.0 ) / nHeight );
+
+        if ( m_bMirror )
+            nScreenX = -nScreenX;
+        anScreenX[ (size_t)nRay ] = nScreenX;
+        anScreenY[ (size_t)nRay ] = nScreenY;
+        LensPoint( anImageX[ nRay ], anImageY[ nRay ], anLensU[ (size_t)nRay ], anLensV[ (size_t)nRay ] );
+    }
+    oAhead.anChannel.resize( nEntries );
+    oAhead.anScreenX.resize( nEntries );
+    oAhead.anScreenY.resize( nEntries );
+    oAhead.anLensU.resize( nEntries );
+    oAhead.anLensV.resize( nEntries );
+    oAhead.anOrigins.resize( nEntries * 3 );
+    oAhead.anDirections.resize( nEntries * 3 );
+    oAhead.anWeights.resize( nEntries );
+    oAhead.abMade.resize( nEntries );
+    for ( size_t nChannel = 0; nChannel < anChannels.size(); nChannel++ )
+    {
+        m_pLens->RayForMany( nRays, &anScreenX[ 0 ], &anScreenY[ 0 ], nAspect, &anLensU[ 0 ], &anLensV[ 0 ], anChannels[ nChannel ],
+                             &anOrigins[ 0 ], &anDirections[ 0 ], &anWeights[ 0 ], &abMade[ 0 ] );
+
+            // Kept sample by sample, each sample's channels in turn, the
+            // order the tile tracer asks for them.
+        for ( size_t nRay = 0; nRay < (size_t)nRays; nRay++ )
+        {
+            size_t nAt = ( nRay * anChannels.size() ) + nChannel;
+
+            oAhead.anChannel[ nAt ] = anChannels[ nChannel ];
+            oAhead.anScreenX[ nAt ] = anScreenX[ nRay ];
+            oAhead.anScreenY[ nAt ] = anScreenY[ nRay ];
+            oAhead.anLensU[ nAt ] = anLensU[ nRay ];
+            oAhead.anLensV[ nAt ] = anLensV[ nRay ];
+            oAhead.anWeights[ nAt ] = anWeights[ nRay ];
+            oAhead.abMade[ nAt ] = abMade[ nRay ];
+            for ( size_t nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                oAhead.anOrigins[ ( nAt * 3 ) + nAxis ] = anOrigins[ ( nRay * 3 ) + nAxis ];
+                oAhead.anDirections[ ( nAt * 3 ) + nAxis ] = anDirections[ ( nRay * 3 ) + nAxis ];
+            }
+        }
+    }
+    oAhead.pLens = m_pLens.get();
+    oAhead.nAspect = nAspect;
+    oAhead.nNext = 0;
+}
+
+BOOL CCamera::LensRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
+                       int nChannel, FLT *pnWeight ) const
+{
+    SLensAhead &oAhead = t_oAhead;
+
+        // Traced ahead with the pixel's other samples, if it was.
+    if ( oAhead.pLens == m_pLens.get() && oAhead.nAspect == nAspect )
+    {
+        size_t nCount = oAhead.anScreenX.size();
+
+        for ( size_t nLook = 0; nLook < nCount; nLook++ )
+        {
+            size_t nAt = ( oAhead.nNext + nLook ) % nCount;
+
+            if ( oAhead.anChannel[ nAt ] == nChannel && oAhead.anScreenX[ nAt ] == nScreenX && oAhead.anScreenY[ nAt ] == nScreenY &&
+                 oAhead.anLensU[ nAt ] == nLensU && oAhead.anLensV[ nAt ] == nLensV )
+            {
+                oAhead.nNext = nAt + 1;
+                if ( pnWeight )
+                    *pnWeight = oAhead.anWeights[ nAt ];
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                    anOrigin[ nAxis ] = oAhead.anOrigins[ ( nAt * 3 ) + (size_t)nAxis ];
+                    anDirection[ nAxis ] = oAhead.anDirections[ ( nAt * 3 ) + (size_t)nAxis ];
+                }
+                return oAhead.abMade[ nAt ] ? TRUE : FALSE;
+            }
+        }
+    }
+    return m_pLens->RayFor( nScreenX, nScreenY, nAspect, nLensU, nLensV, anOrigin, anDirection, nChannel, pnWeight );
+}
+
 BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, FLT nImageY, CVector &oOrigin, CVector &oDirection,
                           int nChannel, FLT *pnWeight )
 {
@@ -218,17 +367,11 @@ BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, 
         // element, so rays spread evenly over a pixel spread evenly over the
         // lens. A shift for each pixel (wrapping round) keeps neighboring
         // pixels from using the same points, which would show in the blur.
-    FLT         nPixelX = (FLT)floor( (double)nImageX );
-    FLT         nPixelY = (FLT)floor( (double)nImageY );
-    uint64_t    nHash = LensMix( LensMix( RaySampling::Seeded( LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ) ^ (uint64_t)(int64_t)nPixelX ) ^
-                                 (uint64_t)(int64_t)nPixelY );
-    FLT         nLensU = ( nImageX - nPixelX ) + LensUnit( nHash );
-    FLT         nLensV = ( nImageY - nPixelY ) + LensUnit( LensMix( nHash ) );
+    FLT         nLensU, nLensV;
     FLT         anOrigin[ 3 ];
     FLT         anDirection[ 3 ];
 
-    nLensU -= (FLT)floor( (double)nLensU );
-    nLensV -= (FLT)floor( (double)nLensV );
+    LensPoint( nImageX, nImageY, nLensU, nLensV );
         // A Reseau cross lies on the film itself: no light reaches the film
         // under it, whatever the lens does.
     if ( m_oReseau.bOn )
@@ -242,7 +385,7 @@ BOOL CCamera::PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, 
             return FALSE;
         }
     }
-    if ( ! m_pLens->RayFor( nScreenX, nScreenY, nAspect, nLensU, nLensV, anOrigin, anDirection, nChannel, pnWeight ) )
+    if ( ! LensRay( nScreenX, nScreenY, nAspect, nLensU, nLensV, anOrigin, anDirection, nChannel, pnWeight ) )
     {
         oOrigin = m_oPosition;
         oDirection = m_oForward;

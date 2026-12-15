@@ -139,7 +139,8 @@ namespace
         printf( "  --tile <pixels>             Size of the square tiles the tasks ask for (default %d)\n", RAY_DEFAULT_TILE_SIZE );
         printf( "  --size <width>x<height>     Image size, instead of the scene's\n" );
         printf( "  --simd <level>              SIMD lanes for the lane kernels: off, sse2, avx2, avx512 or\n" );
-        printf( "                              auto (default: the widest this CPU runs; RAY_SIMD too).\n" );
+        printf( "                              auto (default: the widest this CPU runs, up to avx2;\n" );
+        printf( "                              RAY_SIMD too).\n" );
         printf( "                              Every level makes the same image, byte for byte\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );

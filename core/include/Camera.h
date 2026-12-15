@@ -188,6 +188,18 @@ class CCamera : public CObjects
             // nImageX and nImageY, the point in pixels, pick where a ray
             // crosses the lens). FALSE if the lens blocks it. pnWeight, if
             // given, gets the factor the ray's color is multiplied by.
+            /// Traces the lens rays of nRays samples (image points, as
+            /// CRay::CreateRayAt takes them) together in SIMD lanes, for this
+            /// thread's next PrimaryRay calls to use (2026-alpha-0.37.2): a
+            /// sampler calls it with a pixel's samples. The rays are bit for
+            /// bit those PrimaryRay would trace; nothing is done without a
+            /// lens or with the lanes off.
+        void        PrepareLensRays( CScene &oScene, int nRays, const FLT *anImageX, const FLT *anImageY );
+            /// Where on the lens a sample at an image point goes (0 to 1 each way).
+        void        LensPoint( FLT nImageX, FLT nImageY, FLT &nLensU, FLT &nLensV ) const;
+            /// The lens's RayFor, or what PrepareLensRays traced for it.
+        BOOL        LensRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
+                             int nChannel, FLT *pnWeight ) const;
         BOOL        PrimaryRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nImageX, FLT nImageY,
                                 CVector &oOrigin, CVector &oDirection, int nChannel = 0, FLT *pnWeight = NULL );
             // How many channels each sample is traced in: 3 for a lens with
