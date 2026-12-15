@@ -41,6 +41,13 @@ pico-dev's i7-11800H runs AVX-512 (AVX-512F and DQ), so all three widths were te
 - **`tools/bench.py --simd`** runs each case at each level and requires the same image; three lens
   scenes join its cases.
 
+### Fixed
+- **Fused multiply-adds in some builds.** GitHub's GCC runners build for a CPU with FMA, and GCC
+  then fuses a multiply and an add into one rounding by default, so those builds' numbers differed
+  from every other build's in their last bits (the lane test caught it). Ray now builds with
+  `-ffp-contract=off` on GCC and Clang (MSVC doesn't fuse by default), so every build makes the
+  same arithmetic.
+
 ## [2026-alpha-0.37.0] - 2026-12-14
 
 A 3D-printed material. Jeffrey asked for the Benchy's layer lines to have a settable height and

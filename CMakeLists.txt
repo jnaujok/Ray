@@ -14,6 +14,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# Never fuse a multiply and an add into one rounding (2026-alpha-0.37.1).
+# GCC does by default wherever the target has FMA (GitHub's GCC runners
+# build for one that does), which changes results in their last bits, so a
+# build's images and the SIMD lanes' answers would depend on the machine.
+if(NOT MSVC)
+    add_compile_options(-ffp-contract=off)
+endif()
+
 option(RAY_BUILD_TESTS "Build the regression tests" ON)
 option(RAY_BUILD_EDITOR "Build the cross-platform wxWidgets scene editor (ray-editor)" OFF)
 option(RAY_USE_CCACHE  "Compile through ccache when it is installed" ON)
