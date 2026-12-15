@@ -705,8 +705,9 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
 - **0.38.4: shapes, lenses and media.** Analytic shapes as custom intersection programs over the
   shared code (CSG, blobs and implicit surfaces last), the real lens systems, haze and volumes,
   the color pipeline. *L.* *Started in 2026-alpha-0.38.4:* cones, cylinders, discs, annuli,
-  paraboloids, hyperboloids and the corners sampler. Lenses, meshes' parts, bump maps, haze and
-  the other shapes follow in 0.38.4's next steps.
+  paraboloids, hyperboloids and the corners sampler. *2026-alpha-0.38.4.1:* real lenses, their
+  camera rays traced by the CPU's own lens code. Meshes' parts, bump maps, haze and the other
+  shapes follow in 0.38.4's next steps.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and

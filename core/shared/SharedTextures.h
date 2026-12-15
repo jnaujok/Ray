@@ -231,10 +231,14 @@ namespace RayShared
     template <class T> RAY_HD_INLINE int CheckerSquare( bool bSolid, const TVec3<T> &oPoint, T nU, T nV, T nSize )
     {
         long long nSum;
+            // Points on a cube's face (a box's side lying on one) are nudged
+            // into the cube beyond it: by 1e-6 of a square in double, by
+            // 1e-4 in float, whose rounding is larger.
+        double    nShift = ( sizeof( T ) == sizeof( double ) ) ? 1e-6 : 1e-4;
 
         if ( bSolid )
-            nSum = (long long)Floor( (double)( oPoint.x / nSize ) + 1e-6 ) + (long long)Floor( (double)( oPoint.y / nSize ) + 1e-6 ) +
-                   (long long)Floor( (double)( oPoint.z / nSize ) + 1e-6 );
+            nSum = (long long)Floor( (double)( oPoint.x / nSize ) + nShift ) + (long long)Floor( (double)( oPoint.y / nSize ) + nShift ) +
+                   (long long)Floor( (double)( oPoint.z / nSize ) + nShift );
         else
             nSum = (long long)Floor( (double)( nU / nSize ) ) + (long long)Floor( (double)( nV / nSize ) );
         return ( nSum & 1 ) ? 1 : 0;

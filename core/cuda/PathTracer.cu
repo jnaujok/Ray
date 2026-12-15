@@ -1054,6 +1054,13 @@ namespace
     }
 }
 
+    // Whether a host-made camera ray was blocked by the lens (its channel
+    // number is negative).
+__device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel, int nRays, int nRay, int nChannels, int nChannel )
+{
+    return pnPrimary[ ( ( ( (size_t)nPixel * nRays ) + nRay ) * nChannels + nChannel ) * 8 + 7 ] < 0.0f;
+}
+
     // One thread a pixel: every ray of its stratified sampler, averaged.
 extern "C" __global__ void __raygen__pixel( void )
 {
@@ -1112,35 +1119,62 @@ extern "C" __global__ void __raygen__pixel( void )
         float  nScreenY = (float)( 1.0 - ( ( nImageY * 2.0 ) / nHeight ) );
         V3     oDirection = Add( Add( Load3( params.anForward ), Scale( Load3( params.anRight ), nScreenX * params.nHalfWidth ) ),
                                  Scale( Load3( params.anTop ), nScreenY * params.nHalfHeight ) );
-        SPending oCamera;
-        int      nTop = 0;
         C3       oColor = Color<float>( 0.0f, 0.0f, 0.0f );
         double   nPixelX = floor( nImageX );
         double   nPixelY = floor( nImageY );
         uint64_t nKey = PixelKey( (int)nPixelX, (int)nPixelY );
 
         Normalize( oDirection );
-        oCamera.oOrigin = Load3( params.anPosition );
-        oCamera.oDirection = oDirection;
-        oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
-        oCamera.nInfluence = 1.0f;
-        oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
-        oCamera.oSample.nU = nImageX - nPixelX;
-        oCamera.oSample.nV = nImageY - nPixelY;
-        oCamera.nDepth = 0;
-        oCamera.nBounce = 0;
-        oCamera.bPathDiffuse = 0;
-        oCamera.nDenyShape = -1;
-        oCamera.nDenyTriangle = -1;
-        oCamera.nInsideShape = -1;
-        oCamera.nInsideTriangle = -1;
-        oCamera.nKind = KIND_CAMERA;
-        aoStack[ nTop++ ] = oCamera;
-        while ( nTop > 0 )
-        {
-            SPending oNext = aoStack[ --nTop ];
 
-            TraceOne( oNext, oColor, aoStack, nTop, anCounts );
+            // Through a real lens, the camera's ray for each channel was made
+            // on the host (CCamera::PrimaryRay); a chromatic lens's three each
+            // keep only their own channel of what they see.
+        for ( int nChannel = 0; nChannel < params.nChannels; nChannel++ )
+        {
+            SPending oCamera;
+            int      nTop = 0;
+            C3       oSeen = Color<float>( 0.0f, 0.0f, 0.0f );
+            float    nWeight = 1.0f;
+
+            oCamera.oOrigin = Load3( params.anPosition );
+            oCamera.oDirection = oDirection;
+            if ( params.pPrimary )
+            {
+                const float *pnRay = params.pPrimary + ( ( ( (size_t)nPixel * nRays ) + nRay ) * params.nChannels + nChannel ) * 8;
+
+                oCamera.oOrigin = Load3( pnRay );
+                oCamera.oDirection = Load3( pnRay + 3 );
+                nWeight = pnRay[ 6 ];
+            }
+            oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
+                // A ray the lens blocks has no influence: it traces as black.
+            oCamera.nInfluence = ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) ? 0.0f : 1.0f;
+            oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
+            oCamera.oSample.nU = nImageX - nPixelX;
+            oCamera.oSample.nV = nImageY - nPixelY;
+            oCamera.nDepth = 0;
+            oCamera.nBounce = 0;
+            oCamera.bPathDiffuse = 0;
+            oCamera.nDenyShape = -1;
+            oCamera.nDenyTriangle = -1;
+            oCamera.nInsideShape = -1;
+            oCamera.nInsideTriangle = -1;
+            oCamera.nKind = KIND_CAMERA;
+            aoStack[ nTop++ ] = oCamera;
+            while ( nTop > 0 )
+            {
+                SPending oNext = aoStack[ --nTop ];
+
+                TraceOne( oNext, oSeen, aoStack, nTop, anCounts );
+            }
+            if ( params.nChannels == 1 )
+                oColor = ( nWeight != 1.0f ) ? Scale( oSeen, nWeight ) : oSeen;
+            else if ( nChannel == 0 )
+                oColor.r = oSeen.r * nWeight;
+            else if ( nChannel == 1 )
+                oColor.g = oSeen.g * nWeight;
+            else
+                oColor.b = oSeen.b * nWeight;
         }
         if ( params.nClamp > 0.0f )
         {
