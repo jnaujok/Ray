@@ -1698,7 +1698,7 @@ int CLens::CheckLanes( int nRays, int nChannel, int &nPassed ) const
                             (double)oLanes.anDX[ nAt ], (double)oLanes.anDY[ nAt ], (double)oLanes.anDZ[ nAt ],
                             (double)oScalar.anDX[ nAt ], (double)oScalar.anDY[ nAt ], (double)oScalar.anDZ[ nAt ] );
                 if ( nDiffer == 0 )
-                    LaneDiagnosis( oRays, nRay, nChannel );
+                    LaneDiagnosis( &oRays, nRay, nChannel );
                 nDiffer++;
             }
         }
