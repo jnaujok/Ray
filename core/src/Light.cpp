@@ -1,4 +1,5 @@
     #include "Globals.h"
+#include "SharedLights.h"
 
 #include "Light.h"
 #include "Filters.h"
@@ -157,9 +158,8 @@ CColor CLight::ShadeAt( const CVector &oPoint, const CVector &oToLight )
     if ( m_nAttenuation != ATTENUATION_NONE )
     {
         CVector oTo( oToLight );
-        FLT     nRatio = m_nDistance / (std::max)( oTo.Magnitude(), (FLT)1.0e-9 );
 
-        oLight = oLight * ( ( m_nAttenuation == ATTENUATION_INVERSE ) ? nRatio : ( nRatio * nRatio ) );
+        oLight = oLight * RayShared::Fade<FLT>( m_nAttenuation, m_nDistance, oTo.Magnitude() );
     }
     if ( m_pFilter )
     {

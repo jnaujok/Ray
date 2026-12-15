@@ -8,6 +8,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedShapes.h"
 
 #include "Plane.h"
 #include "Light.h"
@@ -62,43 +64,19 @@ DYNAMIC_IMPLEMENTS( CPlane, "plane" );
 
 BOOL CPlane::Intersect( CRay &oRay, CVector &oIntersect )
 {
-    FLT     nA;
-    FLT     nB;
-    FLT     nC;
-    FLT     nD;
-    FLT     nDenom;
-    FLT     nNumer;
+        // t = -( ax + by + cz + d ) / ( ai + bj + ck ): the shared code's
+        // (SharedShapes.h), as the GPU solves it.
     FLT     nT;
 
-        // Here we develop the parametric equation for a plane
-    nA = m_oNormal.GetX();
-    nB = m_oNormal.GetY();
-    nC = m_oNormal.GetZ();
-    nD = -( (m_oNormal.GetX() * m_oPosition.GetX() ) + 
-            (m_oPosition.GetY() * m_oNormal.GetY() ) +
-            (m_oPosition.GetZ() * m_oNormal.GetZ() ) );
-
-        // The solution is given by t= -(ax+by+cz+d)/(ai+bj+ck)
-
-    nNumer = - ( (nA * oRay.GetX()) + ( nB * oRay.GetY() ) + ( nC * oRay.GetZ() ) + nD );
-    nDenom = ( nA * oRay.GetI()) + ( nB * oRay.GetJ() ) + ( nC * oRay.GetK() );
-
-    if ( nDenom == 0.0 )
+    if ( ! RayShared::PlaneHit<FLT>( RayBridge::Vec( oRay.GetX(), oRay.GetY(), oRay.GetZ() ),
+                                     RayBridge::Vec( oRay.GetI(), oRay.GetJ(), oRay.GetK() ), RayBridge::Vec( m_oPosition ),
+                                     RayBridge::Vec( m_oNormal ), oRay.GetT(), nT ) )
         return FALSE;
-
-    nT = nNumer / nDenom;
-
-    if ( ( nT > 0.0 ) && ( nT < oRay.GetT() ) )
-    {
-        oRay.SetT( nT );
-        oIntersect.Set( (oRay.GetI() * nT) + oRay.GetX(), 
-                        (oRay.GetJ() * nT) + oRay.GetY(),
-                        (oRay.GetK() * nT) + oRay.GetZ() );
-        return TRUE;
-    }
-
-        // No intersection
-    return FALSE;
+    oRay.SetT( nT );
+    oIntersect.Set( (oRay.GetI() * nT) + oRay.GetX(),
+                    (oRay.GetJ() * nT) + oRay.GetY(),
+                    (oRay.GetK() * nT) + oRay.GetZ() );
+    return TRUE;
 }
 
 CColor CPlane::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )

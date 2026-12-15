@@ -10,6 +10,57 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.1] - 2026-12-15
+
+The first step of the GPU backend (roadmap 0.38, [issue #60](https://github.com/jnaujok/Ray/issues/60)):
+the code both backends need, with no GPU code yet. Every image is byte for byte the same (all 230
+reference renders, and `tools/bench.py`'s MD5s), so there is no torture render.
+
+- **Shared host/device code** in `core/shared/`, header-only, templated on the scalar, with a
+  `RAY_HD` macro that is `__host__ __device__` under nvcc: the CPU instantiates it with `double`
+  and the GPU will with `float`, so each formula is written once. Each function makes the CPU's
+  own operations in its order (Ray builds with `-ffp-contract=off`), so the CPU's images don't
+  change. Moved in: the sample keys and points (`CRay::SamplePoint`, `InheritSample`, the pixel
+  key, Sampling.h's disc, cone, microfacet and basis maps, the stratified sampler's jitter), the
+  path integrator's cosine direction and Russian roulette, the sphere, plane and box hit tests and
+  the box's normal, the matte material's cosine, the mirror direction and rough mirror, glass's
+  refraction and attenuation, the glow's edge, sphere and rectangle light points, light fall-off,
+  and the aim toward a glowing object (`CObjects::AimAtBall`, the cone half of
+  `CMesh::AimWeight`). The sample state stays in double on the GPU too, since a ray's key hashes
+  its parent's exact bits: the GPU will draw the CPU's own numbers.
+- **`SSceneSnapshot`** (`SceneSnapshot.h`): a scene flattened into plain arrays for a backend that
+  can't walk Ray's classes: analytic shapes and meshes' placed triangles (with face and corner
+  normals and the area sums glowing meshes are aimed at by), materials and lights as tagged
+  records, the camera and the path integrator's settings. Each class that can be carried fills its
+  own record (`Snapshot`, `SnapshotLight`); anything else is named in its unsupported list (the
+  torture test names many), so `--device auto` renders that scene on the CPU.
+- **`IRenderBackend`** (`RenderBackend.h`): what traces a task's tiles. `CCpuBackend` puts the CPU
+  tracer (`CTileTracer`) behind it, and `CTaskSlave` now traces through its backend, so a GPU can
+  be one of a master's tasks. `CThreadTaskMaster::SetGpuTasks` gives its first workers the GPU.
+- **`settings.device`** and **`raythrower --device cpu|cuda|auto`**: where to trace. `cpu` is the
+  default; `cuda` fails, saying why, in a build without the GPU backend (0.38.2 adds it) or for a
+  scene it can't render; `auto` falls back to the CPU.
+- **`shared_test`** (the `shared_code` test, in CI): the shared code's float instances against its
+  double ones, the snapshot of `cornell_path` (complete) and of the torture test (not), and the
+  device choice without a GPU.
+
+`tools/bench.py` on pico-dev (16 threads, CPU seconds, the faster of two runs; other projects'
+tests kept the load at 15 to 20), before and after, the same MD5s:
+
+| case | 0.37.3 | 0.38.1 |
+|------|-------:|-------:|
+| torture | 1308.2 | 1292.2 |
+| benchy | 43.1 | 44.1 |
+| chess | 100.2 | 97.8 |
+
+### Added
+- `core/shared/`, `SSceneSnapshot`, `IRenderBackend`, `settings.device`, `raythrower --device`,
+  `shared_test`, as above.
+
+### Changed
+- The CPU classes named above call the shared code for their math; `CTaskSlave` traces through a
+  backend. No image changes.
+
 ## [2026-alpha-0.37.3] - 2026-12-14
 
 The end of 0.37: a speedup led by profiles in place of the planned triangle blocks, ray packets and

@@ -683,7 +683,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
 
 - **0.38.1: shared code and the snapshot.** The shared headers, the snapshot and the backend
   interface, with the first materials, shapes and lights moved in; no GPU code yet, every image
-  unchanged. *L.*
+  unchanged. *L.* *Done in 2026-alpha-0.38.1:* `core/shared/` (sampling and the
+  stratified sampler's points, sphere/plane/box hits, matte, mirror, glass and glow math, area
+  light points, aiming at glowing objects), `SSceneSnapshot`, `IRenderBackend` with the CPU tracer
+  behind it, `settings.device` and `--device`; every reference render byte for byte the same.
 - **0.38.2: the path tracer's first light on the GPU.** The OptiX pipeline, triangle meshes and
   instances on the hardware tree, the shared materials, pinhole and thin-lens cameras, `--device`;
   done when `cornell_path` matches the CPU within tolerance. *L.*

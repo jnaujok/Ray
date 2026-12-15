@@ -42,6 +42,7 @@ raythrower <FileToTrace> [options]
 | `--integrator <method>` | How light is gathered, instead of the scene's `settings.integrator` (2026-alpha-0.34): `whitted` (Ray's own) or `path` (a path tracer for reference renders), with any settings after a colon (`path:bounces=12,roulette=4`). Give a path tracer many samples a pixel (`--aa stratified:grid=16`) |
 | `--color <model>` | Color model, instead of the scene's: `clip`, `gamma`, `srgb`, `reinhard`, or `hdr`, with settings as for `--aa` (`reinhard:exposure=1.5`, `hdr:exposure=2`) |
 | `--size <w>x<h>` | Image size, instead of the scene's |
+| `--device <device>` | Where to trace (2026-alpha-0.38.1): `cpu` (the default, or the scene's `settings.device`), `cuda` (the GPU, in a build configured with `-DRAY_CUDA=ON`; fails, saying why, if there is no GPU or the scene has something the GPU can't render yet) or `auto` (the GPU when it can render the scene, else the CPU) |
 | `--simd <level>` | The SIMD lanes the lane kernels run in: `off`, `sse2`, `avx2`, `avx512` or `auto` (the default: the widest the CPU runs, up to `avx2`, since AVX-512's lower clock made whole renders slower; the `RAY_SIMD` environment variable too). Every level makes the same image, byte for byte (2026-alpha-0.37.1) |
 | `--save <file>` | Save the scene, with any `--aa`, `--color` or `--size` applied, as a scene archive (with its texture images inside), and exit without tracing |
 | `--save-json <file>` | Save it as plain JSON for editing by hand, writing the files it uses beside it, and exit |

@@ -1,4 +1,6 @@
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include "ReflectiveMaterial.h"
 #include "Scene.h"
@@ -43,7 +45,6 @@ CColor CReflectiveMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVect
                        oIntersect.GetZ() - oViewIncident.GetZ() );
     CRay        oReflect;
     CVector     oReflection;
-    CVector     o2N;
 
     oNormal.Normalize();
 
@@ -51,8 +52,7 @@ CColor CReflectiveMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVect
 
         // The mirror direction, R = V - 2 ( N.V ) N, whichever way the
         // normal faces.
-    o2N = oNormal * ( 2.0 * oNormal.Dot( oView ) );
-    oReflection = oView - o2N;
+    oReflection = RayBridge::Vector( RayShared::MirrorDirection<FLT>( RayBridge::Vec( oView ), RayBridge::Vec( oNormal ) ) );
 
         // A rough mirror reflects about a microfacet normal drawn from
         // around the surface's; one that would send the ray into the
@@ -64,18 +64,10 @@ CColor CReflectiveMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVect
     {
         FLT     nU;
         FLT     nV;
-        CVector oFacing( oNormal );
 
-        if ( oFacing.Dot( oView ) > 0.0 )
-            oFacing = oFacing * -1.0;
         oViewIncident.SamplePoint( RaySampling::PURPOSE_REFLECT, nU, nV );
-
-        CVector oMicro = RaySampling::Microfacet( oFacing, nRoughness, nU, nV );
-        CVector oStep = oMicro * ( 2.0 * oMicro.Dot( oView ) );
-        CVector oRough = oView - oStep;
-
-        if ( oRough.Dot( oFacing ) > 0.0 )
-            oReflection = oRough;
+        oReflection = RayBridge::Vector( RayShared::RoughMirror<FLT>( RayBridge::Vec( oView ), RayBridge::Vec( oNormal ),
+                                                                      RayBridge::Vec( oReflection ), nRoughness, nU, nV ) );
     }
 
     oReflect.CreateRay( oReflection, oIntersect, oViewIncident.GetInfluence(), oViewIncident.GetPixelX(), oViewIncident.GetPixelY() );

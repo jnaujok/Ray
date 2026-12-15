@@ -1,5 +1,7 @@
 #include "Globals.h"
 
+#include <stdio.h>
+
 #include "Scene.h"
 #include "TaskSlave.h"
 #include "ThreadTaskMaster.h"
@@ -89,6 +91,20 @@ class CThreadTaskMaster::CWorker : public IASLib::CThread, public CTaskSlave
             oEvent.nTask = m_nIndex;
             m_oMaster.PostEvent( std::move( oEvent ) );
             return TRUE;
+        }
+
+        virtual IRenderBackend *MakeBackend( void )
+        {
+            if ( m_nIndex < m_oMaster.m_nGpuTasks )
+            {
+                std::string     strError;
+                IRenderBackend *pBackend = RayDevice::MakeCuda( strError );
+
+                if ( pBackend )
+                    return pBackend;
+                fprintf( stderr, "No GPU for task %d: %s\n", m_nIndex, strError.c_str() );
+            }
+            return new CCpuBackend;
         }
 
         virtual BOOL PixelsToMaster( uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts, const std::vector<double> &anColors )

@@ -7,6 +7,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedShapes.h"
 
 #include "Box.h"
 #include "SceneJson.h"
@@ -93,57 +95,21 @@ void CBox::Local( CVector &oPoint, FLT anLocal[ 3 ] )
 
 BOOL CBox::Intersect( CRay &oRay, CVector &oIntersect )
 {
-    CVector oOrigin( oRay.GetX(), oRay.GetY(), oRay.GetZ() );
-    CVector oDirection( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
-    CVector oOffset = oOrigin - m_oCenter;
-    FLT     nNear = -1e300;
-    FLT     nFar = 1e300;
-
         // Between each pair of opposite faces (a slab), the ray is inside
-        // for a stretch of t; it is in the box where all three overlap.
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        FLT nStart = oOffset.Dot( m_aoAxes[ nAxis ] );
-        FLT nStep = oDirection.Dot( m_aoAxes[ nAxis ] );
-        FLT nHalf = m_anHalf[ nAxis ];
+        // for a stretch of t; it is in the box where all three overlap. The
+        // shared code's (SharedShapes.h), as the GPU finds it.
+    RayBridge::SVec aoAxes[ 3 ] = { RayBridge::Vec( m_aoAxes[ 0 ] ), RayBridge::Vec( m_aoAxes[ 1 ] ), RayBridge::Vec( m_aoAxes[ 2 ] ) };
+    FLT             nT;
 
-        if ( nStep == 0.0 )
-        {
-            if ( nStart < -nHalf || nStart > nHalf )
-                return FALSE;
-            continue;
-        }
-
-        FLT nT1 = ( -nHalf - nStart ) / nStep;
-        FLT nT2 = ( nHalf - nStart ) / nStep;
-
-        if ( nT1 > nT2 )
-        {
-            FLT nSwap = nT1;
-
-            nT1 = nT2;
-            nT2 = nSwap;
-        }
-        if ( nT1 > nNear )
-            nNear = nT1;
-        if ( nT2 < nFar )
-            nFar = nT2;
-        if ( nNear > nFar )
-            return FALSE;
-    }
-
-        // From outside, where the ray goes in; from inside, where it leaves.
-    FLT nT = ( nNear > 0.0 ) ? nNear : nFar;
-
-    if ( nT > 0.0 && nT < oRay.GetT() )
-    {
-        oRay.SetT( nT );
-        oIntersect.Set( ( oRay.GetI() * nT ) + oRay.GetX(),
-                        ( oRay.GetJ() * nT ) + oRay.GetY(),
-                        ( oRay.GetK() * nT ) + oRay.GetZ() );
-        return TRUE;
-    }
-    return FALSE;
+    if ( ! RayShared::BoxHit<FLT>( RayBridge::Vec( oRay.GetX(), oRay.GetY(), oRay.GetZ() ),
+                                   RayBridge::Vec( oRay.GetI(), oRay.GetJ(), oRay.GetK() ), RayBridge::Vec( m_oCenter ), aoAxes,
+                                   m_anHalf, oRay.GetT(), nT ) )
+        return FALSE;
+    oRay.SetT( nT );
+    oIntersect.Set( ( oRay.GetI() * nT ) + oRay.GetX(),
+                    ( oRay.GetJ() * nT ) + oRay.GetY(),
+                    ( oRay.GetK() * nT ) + oRay.GetZ() );
+    return TRUE;
 }
 
 void CBox::FaceAt( CVector &oPoint, int &nAxis, int &nSign, FLT anLocal[ 3 ] )

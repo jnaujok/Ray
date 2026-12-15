@@ -6,7 +6,8 @@
 *   here is random: each ray carries a sample point and a key            *
 *   (CRay::SamplePoint), worked out from where its primary ray fell in   *
 *   its pixel, so the same scene always gives the same image, and        *
-*   networked engines give exactly what threads do.                      *
+*   networked engines give exactly what threads do. The math is the      *
+*   shared code's (core/shared/SharedSampling.h), which the GPU uses too. *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -15,6 +16,8 @@
 
 #include "Globals.h"
 #include "Vector.h"
+#include "SharedBridge.h"
+#include "SharedSampling.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -43,13 +46,7 @@ namespace RaySampling
     };
 
         /// SplitMix64's finalizer.
-    inline uint64_t Mix( uint64_t nValue )
-    {
-        nValue += 0x9E3779B97F4A7C15ULL;
-        nValue = ( nValue ^ ( nValue >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
-        nValue = ( nValue ^ ( nValue >> 27 ) ) * 0x94D049BB133111EBULL;
-        return nValue ^ ( nValue >> 31 );
-    }
+    inline uint64_t Mix( uint64_t nValue ) { return RayShared::Mix( nValue ); }
 
         /// The noise seed of the tile this thread is tracing (0: none, the
         /// usual), from the scene's "noiseFrame" and "noiseSample" settings
@@ -76,102 +73,44 @@ namespace RaySampling
     }
 
         /// A number from 0 up to 1 from a hash's top bits.
-    inline FLT Unit( uint64_t nValue )
-    {
-        return (FLT)( (double)( nValue >> 11 ) * ( 1.0 / 9007199254740992.0 ) );
-    }
+    inline FLT Unit( uint64_t nValue ) { return (FLT)RayShared::Unit( nValue ); }
 
         /// Where index nIndex (0 up to nCount) goes in a shuffle of 0 up to
         /// nCount picked by nSeed: Kensler's stateless permutation
-        /// ("Correlated Multi-Jittered Sampling", 2013). Every index goes
-        /// to a different place, and the same seed always gives the same
-        /// shuffle.
+        /// ("Correlated Multi-Jittered Sampling", 2013).
     inline uint32_t Permute( uint32_t nIndex, uint32_t nCount, uint32_t nSeed )
     {
-        uint32_t nMask = nCount - 1;
-
-        nMask |= nMask >> 1;
-        nMask |= nMask >> 2;
-        nMask |= nMask >> 4;
-        nMask |= nMask >> 8;
-        nMask |= nMask >> 16;
-        do
-        {
-            nIndex ^= nSeed;
-            nIndex *= 0xe170893dU;
-            nIndex ^= nSeed >> 16;
-            nIndex ^= ( nIndex & nMask ) >> 4;
-            nIndex ^= nSeed >> 8;
-            nIndex *= 0x0929eb3fU;
-            nIndex ^= nSeed >> 23;
-            nIndex ^= ( nIndex & nMask ) >> 1;
-            nIndex *= 1U | ( nSeed >> 27 );
-            nIndex *= 0x6935fa69U;
-            nIndex ^= ( nIndex & nMask ) >> 11;
-            nIndex *= 0x74dcb303U;
-            nIndex ^= ( nIndex & nMask ) >> 2;
-            nIndex *= 0x9e501cc3U;
-            nIndex ^= ( nIndex & nMask ) >> 2;
-            nIndex *= 0xc860a3dfU;
-            nIndex &= nMask;
-            nIndex ^= nIndex >> 5;
-        } while ( nIndex >= nCount );
-        return ( nIndex + nSeed ) % nCount;
+        return RayShared::Permute( nIndex, nCount, nSeed );
     }
 
         /// The fractional part, from 0 up to 1.
-    inline FLT Wrap( FLT nValue )
-    {
-        return nValue - (FLT)floor( (double)nValue );
-    }
+    inline FLT Wrap( FLT nValue ) { return RayShared::Wrap<FLT>( nValue ); }
 
         /// The kth of several points spread over the unit square from
         /// (nU, nV): Roberts's R2 sequence, shifted to start there, so a few
         /// points cover it evenly and k = 0 is (nU, nV) itself.
     inline void Spread( FLT nU, FLT nV, int nK, FLT &nOutU, FLT &nOutV )
     {
-        nOutU = Wrap( nU + ( nK * 0.7548776662466927 ) );
-        nOutV = Wrap( nV + ( nK * 0.5698402909980532 ) );
+        RayShared::Spread<FLT>( nU, nV, nK, nOutU, nOutV );
     }
 
         /// Shirley and Chiu's concentric map from the unit square to the
         /// unit disc, which keeps evenly spread points evenly spread.
     inline void ConcentricDisc( FLT nU, FLT nV, FLT &nX, FLT &nY )
     {
-        FLT nA = ( 2.0 * nU ) - 1.0;
-        FLT nB = ( 2.0 * nV ) - 1.0;
-        FLT nRadius;
-        FLT nAngle;
-
-        if ( nA == 0.0 && nB == 0.0 )
-        {
-            nX = nY = 0.0;
-            return;
-        }
-        if ( ABS( nA ) > ABS( nB ) )
-        {
-            nRadius = nA;
-            nAngle = ( PI / 4.0 ) * ( nB / nA );
-        }
-        else
-        {
-            nRadius = nB;
-            nAngle = ( PI / 2.0 ) - ( ( PI / 4.0 ) * ( nA / nB ) );
-        }
-        nX = nRadius * (FLT)cos( (double)nAngle );
-        nY = nRadius * (FLT)sin( (double)nAngle );
+        RayShared::ConcentricDisc<FLT>( nU, nV, nX, nY );
     }
 
         /// Two unit vectors at right angles to the unit vector oAxis and to
         /// each other.
     inline void Basis( CVector oAxis, CVector &oFirst, CVector &oSecond )
     {
-        CVector oHelper = ( ABS( oAxis.GetX() ) < 0.9 ) ? CVector( 1.0, 0.0, 0.0 ) : CVector( 0.0, 1.0, 0.0 );
+        RayBridge::SVec oSharedFirst;
+        RayBridge::SVec oSharedSecond;
 
-        oFirst = oAxis.Cross( oHelper );
-        oFirst.Normalize();
-        oSecond = oAxis.Cross( oFirst );
-        oSecond.Normalize();
+        RayShared::Basis<FLT>( RayBridge::Vec( oAxis ), oSharedFirst, oSharedSecond );
+        oFirst = RayBridge::Vector( oSharedFirst );
+        oSecond = RayBridge::Vector( oSharedSecond );
     }
 
         /// A direction in the cone about the unit vector oAxis whose edge
@@ -180,21 +119,7 @@ namespace RaySampling
         /// square.
     inline CVector Cone( CVector oAxis, FLT nSpan, FLT nU, FLT nV )
     {
-        CVector oFirst;
-        CVector oSecond;
-        FLT     nCos = 1.0 - ( nU * nSpan );
-        FLT     nSinSquared = 1.0 - ( nCos * nCos );
-        FLT     nSin = ( nSinSquared > 0.0 ) ? SQRT( nSinSquared ) : 0.0;
-        FLT     nTurn = 2.0 * PI * nV;
-
-        Basis( oAxis, oFirst, oSecond );
-
-        CVector oAlong = oAxis * nCos;
-        CVector oSide1 = oFirst * ( nSin * (FLT)cos( (double)nTurn ) );
-        CVector oSide2 = oSecond * ( nSin * (FLT)sin( (double)nTurn ) );
-        CVector oPartway = oAlong + oSide1;
-
-        return oPartway + oSide2;
+        return RayBridge::Vector( RayShared::Cone<FLT>( RayBridge::Vec( oAxis ), nSpan, nU, nV ) );
     }
 
         /// A microfacet normal about the unit normal oNormal, drawn from the
@@ -203,27 +128,7 @@ namespace RaySampling
         /// atan( alpha sqrt( u / ( 1 - u ) ) ), turned 2 pi v round it.
     inline CVector Microfacet( CVector oNormal, FLT nAlpha, FLT nU, FLT nV )
     {
-        CVector oFirst;
-        CVector oSecond;
-
-        if ( nU > 0.999999 )
-            nU = 0.999999;
-
-        FLT     nTan = nAlpha * SQRT( nU / ( 1.0 - nU ) );
-        FLT     nCos = 1.0 / SQRT( 1.0 + ( nTan * nTan ) );
-        FLT     nSin = nTan * nCos;
-        FLT     nPhi = 2.0 * PI * nV;
-
-        Basis( oNormal, oFirst, oSecond );
-
-        CVector oAlong = oNormal * nCos;
-        CVector oAcross1 = oFirst * ( nSin * (FLT)cos( (double)nPhi ) );
-        CVector oAcross2 = oSecond * ( nSin * (FLT)sin( (double)nPhi ) );
-        CVector oSum = oAlong + oAcross1;
-        CVector oResult = oSum + oAcross2;
-
-        oResult.Normalize();
-        return oResult;
+        return RayBridge::Vector( RayShared::Microfacet<FLT>( RayBridge::Vec( oNormal ), nAlpha, nU, nV ) );
     }
 }
 

@@ -60,6 +60,7 @@ class CGlowMaterial : public CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual void        SetColor( CColor &oColor ) { m_oColor = oColor; }
         virtual BOOL        Glows( void ) { return TRUE; }
+        virtual BOOL        Snapshot( RaySnapshot::SMaterial &oMaterial );
         virtual CColor      GlowEstimate( void )
                             {
                                 CColor oColor( m_oColor.Get() );

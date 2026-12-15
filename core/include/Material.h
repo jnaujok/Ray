@@ -12,6 +12,7 @@
 class CScene;
 class CLight;
 class CObjects;
+namespace RaySnapshot { struct SMaterial; }
 
 namespace IASLib
 {
@@ -66,6 +67,10 @@ class CMaterial
                             { (void)oPoint; (void)pObject; (void)oScatter; return FALSE; }
             // Whether PhotonScatter ever answers: a material photons are sent toward.
         virtual BOOL        ScattersPhotons( void ) { return FALSE; }
+            // The material as a snapshot's record (SceneSnapshot.h), for a
+            // render backend. FALSE (the default) for one it can't carry yet:
+            // its kind, a texture, or a setting a texture drives.
+        virtual BOOL        Snapshot( RaySnapshot::SMaterial &oMaterial ) { (void)oMaterial; return FALSE; }
             // Whether a light along oToLight could add anything through the
             // GetColor that takes a light, with the same arguments: FALSE only
             // when that GetColor would give black for any light (a light

@@ -44,6 +44,7 @@ class CStratifiedSampler : public CPixelSampler
         virtual const char     *GetName( void ) const { return "stratified"; }
 
         int                     GetGrid( void ) const { return m_nGrid; }
+        int                     GetSeed( void ) const { return m_nSeed; }
 
         virtual long long       Begin( int nLeft, int nTop, int nWidth, int nHeight );
         virtual BOOL            NextRay( CScene &oScene, CRay &oRay );

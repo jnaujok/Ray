@@ -53,6 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [alpha 0.38](versions/0.38.md) | 1 | 2026-12-15 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -94,5 +95,5 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.1–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer | Planned |
+| alpha 0.38.2–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer (0.38.1, the shared code, is done) | Planned |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |

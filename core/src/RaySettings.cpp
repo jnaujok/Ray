@@ -1,6 +1,7 @@
     #include "Globals.h"
 
 #include "RaySettings.h"
+#include "RenderBackend.h"
 #include "SceneJson.h"
 #include "Sampling.h"
 
@@ -48,6 +49,7 @@ CSettings::CSettings( int nWidth, int nHeight, int nColorDepth, LPCSTR strOutput
     m_nCausticRadius = 0.05;
     m_nCausticStrength = 1.0;
     m_nLightPicks = 0;
+    m_nDevice = RayDevice::DEVICE_CPU;
     m_bTextureFiltering = FALSE;
     m_bPasses = FALSE;
     m_nNoiseFrame = 0;
@@ -107,6 +109,8 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
         pLights->put( "method", "weighted" );
         pLights->put( "picks", m_nLightPicks );
     }
+    if ( m_nDevice != RayDevice::DEVICE_CPU )
+        oNode.put( "device", RayDevice::Name( m_nDevice ) );
     if ( m_bTextureFiltering )
         RayJson::PutBool( oNode, "textureFiltering", m_bTextureFiltering );
     if ( m_bPasses )
@@ -159,7 +163,7 @@ void CSettings::ToJson( IASLib::CObjectNode &oNode )
 BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "imageWidth", "imageHeight", "imageFile", "colorDepth", "maximumDepth",
-                                              "depthThreshold", "indirect", "caustics", "lightSampling", "textureFiltering", "passes", "noiseFrame", "noiseSample", "animation", "integrator", "reserved1997", NULL };
+                                              "depthThreshold", "indirect", "caustics", "lightSampling", "device", "textureFiltering", "passes", "noiseFrame", "noiseSample", "animation", "integrator", "reserved1997", NULL };
     static const char *const astrLightSampling[] = { "method", "picks", NULL };
     static const char *const astrIndirect[] = { "method", "bounces", "samples", "objects", "distance", "strength", NULL };
     static const char *const astrReserved[] = { "gammaCorrect", "gammaCorrection", "adaptiveDepth", "antialias", "adaptiveAntialiasing", "antialiasThreshold", "maximumAntialiasDepth", "atmosphericEffects", "distanceAttenuation", "distanceHazeHemidepth", "caustics", "adaptiveCaustics", "maximumCausticDepth", "causticThreshold", "simpleRadiosity", "traceByColor", "focalBlur", "depthOfField", "focalDisplacement", "adaptiveFocalBlur", "adaptiveFocalThreshold", "fractalTurbulence", "fractalSeed", NULL };
@@ -292,6 +296,18 @@ BOOL CSettings::FromJson( const IASLib::CJsonNode &oNode )
         }
         else
             return RayJson::Fail( "unknown method \"" + strMethod + "\" (all or weighted)" );
+    }
+
+    std::string strDevice = "cpu";
+
+    m_nDevice = RayDevice::DEVICE_CPU;
+    if ( ! RayJson::GetString( oNode, "device", strDevice, FALSE ) )
+        return FALSE;
+    if ( ! RayDevice::Parse( strDevice.c_str(), m_nDevice ) )
+    {
+        RayJson::CWhere oWhere( "device" );
+
+        return RayJson::Fail( "unknown device \"" + strDevice + "\" (cpu, cuda or auto)" );
     }
 
     const IASLib::CJsonNode *pReserved = oNode.get( "reserved1997" );

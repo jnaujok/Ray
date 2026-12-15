@@ -31,6 +31,7 @@ class CThreadTaskMaster : public CTaskMaster
         std::vector<CWorker *>              m_apWorkers;
         std::shared_ptr<CScene>             m_pScene;           // the workers' one copy of the scene, for trace m_nSceneTrace
         uint32_t                            m_nSceneTrace;
+        int                                 m_nGpuTasks = 0;    // the first this many workers trace on the GPU
 
         virtual BOOL    SceneToTask( int nTask, CScene &oScene );
         virtual BOOL    TileToTask( int nTask, uint32_t nTrace, const STile &oTile );
@@ -43,6 +44,9 @@ class CThreadTaskMaster : public CTaskMaster
         virtual        ~CThreadTaskMaster( void );
 
         virtual BOOL    SpawnTasks( int nTasksToSpawn );
+            /// The first nTasks workers SpawnTasks starts trace on the GPU
+            /// (RayDevice::MakeCuda), the rest on the CPU. Set it first.
+        void            SetGpuTasks( int nTasks ) { m_nGpuTasks = ( nTasks > 0 ) ? nTasks : 0; }
         virtual BOOL    EndTasks( void );
 
     private:

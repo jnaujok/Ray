@@ -78,6 +78,8 @@ FetchContent_MakeAvailable(IASLib)
 # ---------------------------------------------------------------------------
 set(RAY_CORE_SOURCES
     core/src/AdaptiveSampler.cpp
+    core/src/SceneSnapshot.cpp
+    core/src/RenderBackend.cpp
     core/src/ProcessPriority.cpp
     core/src/AmbientMaterial.cpp
     core/src/GlowMaterial.cpp
@@ -239,7 +241,7 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$" AND NOT CMAKE_OSX
 endif()
 
 add_library(ray_core OBJECT ${RAY_CORE_SOURCES})
-target_include_directories(ray_core PUBLIC core/include)
+target_include_directories(ray_core PUBLIC core/include core/shared)
 target_include_directories(ray_core PRIVATE core/src/simd)
 if(RAY_SIMD_X86)
     target_compile_definitions(ray_core PRIVATE RAY_SIMD_KERNELS_X86=1)
@@ -302,14 +304,14 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "2026-alpha-0.37.3")
+set(RAY_RELEASE "2026-alpha-0.38.1")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON)
     add_library(RayCore SHARED $<TARGET_OBJECTS:ray_core> core/src/RayCoreApi.cpp)
-    target_include_directories(RayCore PUBLIC core/include)
+    target_include_directories(RayCore PUBLIC core/include core/shared)
     target_link_libraries(RayCore PRIVATE IASLib::IASLib)
     if(RAY_OIDN)
         target_link_libraries(RayCore PRIVATE OpenImageDenoise)

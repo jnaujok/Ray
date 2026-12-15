@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 0.38 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#0.38">every version</a></span>
+    <h1>Version 0.38</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2026-alpha-0.38.1",
+    "date": "2026-12-15",
+    "summary": "The first step toward a GPU backend, with no GPU code yet. The CPU's sampling (every sample key and point, the stratified sampler's jitter), the sphere, plane and box hit tests, the matte, mirror, glass and glow materials' math, area light points and the aim at glowing objects now live in header-only shared code (core/shared/) templated on the scalar: the CPU uses it in double and keeps every image byte for byte (all 230 reference renders, the same timings), and the GPU will compile the same code in float. A scene snapshot flattens a scene into plain arrays and names what it can't carry yet, a render backend interface puts the CPU tracer behind it, and raythrower --device cpu|cuda|auto (or settings.device) picks where to trace.",
+    "shots": [],
+    "none": "No rendering changes: every image is byte for byte as in 0.37.3."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -34,6 +34,7 @@ class CSphereLight : public CLight
 
         virtual CColor  GetShade( CVector oVector );
         virtual int     GetSampleCount( void ) { return m_nSamples; }
+        virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight );
         virtual BOOL    SampleAt( CVector &oFrom, FLT nU, FLT nV, CVector &oPoint );
         FLT             GetRadius( void ) const { return m_nRadius; }
 
