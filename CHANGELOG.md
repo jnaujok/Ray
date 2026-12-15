@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.37.2] - 2026-12-14
+
+The camera's own rays through a real lens, in SIMD lanes. Each pixel's samples have their first
+try through the lens traced together, and a ray the lens blocks has its next tries traced four at
+a time (the first of them that gets through is taken, as if traced one after another). About 38%
+of first tries through the anamorphic's pupil are blocked, and those retries were most of the
+lens's cost. Every image is byte for byte the same at every level, so there is no torture render.
+
+At 1280×960, 16 threads, CPU seconds (pico-dev shared with other work, load 14 to 17):
+
+| scene | off | avx2 (the default) | avx512 |
+|-------|----:|-----:|-------:|
+| `anamorphic_test` | 910.7 | 649.9 | 717.9 |
+| `kollmorgen_test` | 471.9 | 459.7 | 572.9 |
+| `apollo_lenses_test` | 228.0 | 229.5 | 265.5 |
+
+AVX-512 is slower than AVX2 in every whole render measured: the i7-11800H lowers its clock for
+512-bit work, which slows the scalar code around the kernels too. So the default is now the widest
+level up to AVX2, and `--simd avx512` asks for AVX-512.
+
+Two other SIMD steps were tried and left out, both byte-identical but slower on pico-dev with one
+ray at a time in doubles: mesh trees collapsed four and eight to a node (Benchy 46.0 CPU s with the
+binary tree, 48.6 with AVX2, 53.7 with AVX-512), and a leaf's triangles turned away four or eight at
+a time (46.4, 54.8 and 59.9). Their code is on the `experiment/wide-trees` and
+`experiment/triangle-blocks` branches.
+
+### Added
+- **`CCamera::PrepareLensRays`**: the stratified sampler hands a pixel's samples to the camera,
+  which traces their first tries through the lens together (in each channel a chromatic lens is
+  traced in) for that thread's next `PrimaryRay` calls; `CLens::RayForMany` makes each ray bit for
+  bit as `RayFor` does. A spectral camera's wavelengths are still traced one ray at a time.
+- **Blocked-ray retries in lanes**: `CLens::RayFrom` traces its tries after the first a lane each.
+- `format_test` checks a batch of camera rays against `RayFor`, ray by ray, at every level.
+
+### Changed
+- **The default SIMD level is at most AVX2** (`RaySimd::Default`); AVX-512 only when asked for.
+
 ## [2026-alpha-0.37.1] - 2026-12-14
 
 The first SIMD step: lanes of doubles, chosen at run time, and the lens trace as the first kernel

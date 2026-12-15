@@ -1,6 +1,10 @@
 #include "Globals.h"
 
 #include "StratifiedSampler.h"
+
+#include <vector>
+#include "Camera.h"
+#include "Scene.h"
 #include "Rays.h"
 #include "Sampling.h"
 #include "Color.h"
@@ -65,6 +69,23 @@ BOOL CStratifiedSampler::NextRay( CScene &oScene, CRay &oRay )
 
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nX );
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)nY );
+
+        // At a pixel's first ray, its rays through a real lens are traced
+        // together (CCamera::PrepareLensRays).
+    if ( m_nRay == 0 && oScene.GetCamera().GetLens() )
+    {
+        int                 nRays = m_nGrid * m_nGrid;
+        std::vector<FLT>    anImageX( (size_t)nRays ), anImageY( (size_t)nRays );
+
+        for ( int nRay = 0; nRay < nRays; nRay++ )
+        {
+            uint64_t nRayKey = Mix( nKey ^ (uint64_t)(uint32_t)nRay );
+
+            anImageX[ (size_t)nRay ] = nX + ( ( ( nRay % m_nGrid ) + Unit( nRayKey ) ) / m_nGrid );
+            anImageY[ (size_t)nRay ] = nY + ( ( ( nRay / m_nGrid ) + Unit( Mix( nRayKey ) ) ) / m_nGrid );
+        }
+        oScene.GetCamera().PrepareLensRays( oScene, nRays, &anImageX[ 0 ], &anImageY[ 0 ] );
+    }
     nKey = Mix( nKey ^ (uint64_t)(uint32_t)m_nRay );
 
     FLT nU = ( ( m_nRay % m_nGrid ) + Unit( nKey ) ) / m_nGrid;

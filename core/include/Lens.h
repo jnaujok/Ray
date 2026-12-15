@@ -370,6 +370,29 @@ class CLens
         void                    FilmPoint( FLT nX, FLT nY, FLT anPoint[ 3 ] ) const;
             /// How far toward the lens curved film is at nRadius mm from its center.
         FLT                     FilmSag( FLT nRadius ) const;
+            // What RayFromStart found for a ray's first try.
+        enum EAim { AIM_BLOCKED = -1, AIM_ALONE = 0, AIM_TRACE = 1 };
+        struct SAim
+        {
+            BOOL    bPupil = FALSE;     // aimed through a ring's (or cell's) pupil, else anywhere on the rear element
+            int     nRing = 0;
+            FLT     nFromCenter = 0.0;
+            int     nRow = 0;
+            int     nColumn = 0;
+            FLT     nAcrossX = 0.0;
+            FLT     nAcrossY = 0.0;
+            FLT     nShare = 1.0;
+        };
+            /// RayFrom up to its first trace: the ray aimed (AIM_TRACE), or
+            /// AIM_BLOCKED (nothing gets through) or AIM_ALONE (a ghost, or a
+            /// first try off the rear element: trace it with RayFrom).
+        int                     RayFromStart( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
+                                              SAim &oAim ) const;
+            /// RayFrom's weight for a ray through a ring's pupil.
+        FLT                     PassWeight( int nChannel, int nRing, FLT nFromCenter, int nRow, int nColumn, FLT nAcrossX, FLT nAcrossY,
+                                            FLT nShare ) const;
+            /// A ray from the lens frame to the camera's, for a moved lens.
+        void                    ToCameraFrame( FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const;
             /// RayFor, from a point in the lens frame.
         BOOL                    RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
                                          int nChannel, FLT *pnWeight ) const;
@@ -511,6 +534,13 @@ class CLens
             /// counts for: the share of the rear element that part is, so the
             /// image is as bright as sampling all of it. FALSE if the lens
             /// blocks the ray.
+            /// RayFor for nRays rays of one channel, their first tries traced
+            /// together in SIMD lanes (2026-alpha-0.37.2): each comes out bit
+            /// for bit as RayFor makes it (origins and directions three to a
+            /// ray; abMade[ i ] what RayFor returns).
+        void                    RayForMany( int nRays, const FLT *anScreenX, const FLT *anScreenY, FLT nAspect, const FLT *anLensU,
+                                            const FLT *anLensV, int nChannel, FLT *anOrigins, FLT *anDirections, FLT *anWeights,
+                                            unsigned char *abMade ) const;
         BOOL                    RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV,
                                         FLT anOrigin[ 3 ], FLT anDirection[ 3 ], int nChannel = CHANNEL_ALL,
                                         FLT *pnWeight = NULL ) const;

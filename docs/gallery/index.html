@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.37", releases: 2, from: "2026-12-14", to: "2026-12-14" },
+  { v: "0.37", releases: 3, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.35", releases: 4, from: "2026-12-13", to: "2026-12-14" },
   { v: "0.34", releases: 3, from: "2026-12-12", to: "2026-12-14" },
@@ -160,7 +160,7 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.37.2–0.37.5", what: "More SIMD speed: wide trees, triangles and rays four or eight at a time (camera rays through real lenses among them), every image unchanged", state: "Planned" },
+  { v: "0.37.3–0.37.5", what: "More SIMD speed where many rays do the same work, every image unchanged", state: "Planned" },
   { v: "0.38.1–0.38.5", what: "A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer", state: "Planned" },
   { v: "0.39.1–0.39.4", what: "Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU", state: "Planned" },
 ];

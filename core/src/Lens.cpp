@@ -2855,6 +2855,27 @@ FLT CLens::GetWorkingStop( void ) const
     return ( GetFNumber() / SQRT( m_nTransmission ) ) * m_nBellows;
 }
 
+void CLens::ToCameraFrame( FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const
+{
+    if ( m_bMoved )
+    {
+            // From the lens's frame back to the camera's.
+        FLT anAt[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] - m_nPivotZ };
+        FLT anWay[ 3 ] = { anDirection[ 0 ], anDirection[ 1 ], anDirection[ 2 ] };
+
+        for ( int nRow = 0; nRow < 3; nRow++ )
+        {
+            anOrigin[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anAt[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anAt[ 1 ] ) +
+                               ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anAt[ 2 ] );
+            anDirection[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anWay[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anWay[ 1 ] ) +
+                                  ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anWay[ 2 ] );
+        }
+        anOrigin[ 0 ] += m_oMovements.nShift;
+        anOrigin[ 1 ] += m_oMovements.nRise;
+        anOrigin[ 2 ] += m_nPivotZ;
+    }
+}
+
 BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
                     int nChannel, FLT *pnWeight ) const
 {
@@ -2873,24 +2894,172 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
     FilmPoint( -nScreenX * nHalfWidth, -nScreenY * nHalfHeight, anFilm );
     if ( ! RayFrom( anFilm, nLensU, nLensV, anOrigin, anDirection, nChannel, pnWeight ) )
         return FALSE;
-    if ( m_bMoved )
-    {
-            // From the lens's frame back to the camera's.
-        FLT anAt[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] - m_nPivotZ };
-        FLT anWay[ 3 ] = { anDirection[ 0 ], anDirection[ 1 ], anDirection[ 2 ] };
-
-        for ( int nRow = 0; nRow < 3; nRow++ )
-        {
-            anOrigin[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anAt[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anAt[ 1 ] ) +
-                               ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anAt[ 2 ] );
-            anDirection[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anWay[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anWay[ 1 ] ) +
-                                  ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anWay[ 2 ] );
-        }
-        anOrigin[ 0 ] += m_oMovements.nShift;
-        anOrigin[ 1 ] += m_oMovements.nRise;
-        anOrigin[ 2 ] += m_nPivotZ;
-    }
+    ToCameraFrame( anOrigin, anDirection );
     return TRUE;
+}
+
+FLT CLens::PassWeight( int nChannel, int nRing, FLT nFromCenter, int nRow, int nColumn, FLT nAcrossX, FLT nAcrossY, FLT nShare ) const
+{
+        // The share that gets through, between this ring's edges.
+    FLT                     nWeight;
+    FLT                     nAcross = ( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) - nRing;
+    int                     nSlot = ( nChannel >= CHANNEL_RED && nChannel <= CHANNEL_BLUE ) ? nChannel : CHANNEL_ALL;
+
+        // A single wavelength takes the share of the nearest of the three
+        // channels the lens measured.
+    if ( IsSpectral( nChannel ) )
+    {
+        FLT nMicrometers = ChannelWavelength( nChannel ) / 1000.0;
+
+        nSlot = ( nMicrometers >= ( WAVELENGTH_C + WAVELENGTH_D ) / 2.0 ) ? CHANNEL_RED :
+                ( nMicrometers >= ( WAVELENGTH_D + WAVELENGTH_F ) / 2.0 ) ? CHANNEL_GREEN : CHANNEL_BLUE;
+    }
+    const std::vector<FLT> &anPass = m_pTables->anPass[ nSlot ];
+
+        // A channel that isn't traced (a chromatic lens's all-channel ray)
+        // has no share: it is only aimed.
+    if ( anPass.empty() )
+        nWeight = 1.0;
+    else if ( m_bAnamorphic )
+    {
+            // Between the cell's four corners.
+        size_t nCorner = (size_t)( ( nRow * ( PUPIL_CELLS + 1 ) ) + nColumn );
+        size_t nAbove = nCorner + PUPIL_CELLS + 1;
+
+        nWeight = ( ( ( anPass[ nCorner ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nCorner + 1 ] * nAcrossX ) ) * ( 1.0 - nAcrossY ) ) +
+                  ( ( ( anPass[ nAbove ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nAbove + 1 ] * nAcrossX ) ) * nAcrossY );
+    }
+    else
+        nWeight = ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
+    if ( nShare != 1.0 )
+        nWeight *= nShare;
+    return nWeight;
+}
+
+int CLens::RayFromStart( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], SAim &oAim ) const
+{
+    FLT nRear = m_aoSurfaces[ AimIndex() ].nAperture;
+    FLT nShare = 1.0;           // what an ordinary ray counts for: all, unless some are ghosts
+
+    if ( m_nGhosts > 0.0 && m_anReflecting.size() >= 2 )
+    {
+            // A share of the rays are ghosts, picked by a hash of the ray's
+            // lens point (so every task picks the same): each a pair of
+            // reflecting surfaces, aimed anywhere on the rear element, and
+            // weighed by the light the pair reflects over the chance of
+            // picking it. The rest count for the share left.
+        FLT nPick, nPair;
+
+        RetryPoint( nLensU, nLensV, 101, nPick, nPair );
+        if ( nPick < m_nGhosts )
+            return AIM_ALONE;       // a ghost: traced one at a time
+        nShare = 1.0 / ( 1.0 - m_nGhosts );
+    }
+    FLT nX = 0.0;
+    FLT nY = 0.0;
+
+    anOrigin[ 0 ] = anFilm[ 0 ];
+    anOrigin[ 1 ] = anFilm[ 1 ];
+    anOrigin[ 2 ] = anFilm[ 2 ];
+
+    FLT nFromCenter = SQRT( ( anOrigin[ 0 ] * anOrigin[ 0 ] ) + ( anOrigin[ 1 ] * anOrigin[ 1 ] ) );
+    int nRing = ( m_nPupilReach > 0.0 ) ? (int)( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) : PUPIL_RINGS;
+    FLT nAcrossX = 0.0;     // an anamorphic lens's place in its cell, 0 to 1 each way
+    FLT nAcrossY = 0.0;
+    int nColumn = 0;
+    int nRow = 0;
+
+    if ( m_bAnamorphic )
+    {
+        FLT nCellX = ( m_nPupilReach > 0.0 ) ? ( ABS( anOrigin[ 0 ] ) / m_nPupilReach ) * PUPIL_CELLS : PUPIL_CELLS;
+        FLT nCellY = ( m_nPupilReach > 0.0 ) ? ( ABS( anOrigin[ 1 ] ) / m_nPupilReach ) * PUPIL_CELLS : PUPIL_CELLS;
+
+        nColumn = (int)nCellX;
+        nRow = (int)nCellY;
+        nAcrossX = nCellX - nColumn;
+        nAcrossY = nCellY - nRow;
+        nRing = ( nColumn >= PUPIL_CELLS || nRow >= PUPIL_CELLS ) ? -1 : ( nRow * PUPIL_CELLS ) + nColumn;
+        if ( m_pTables && m_pTables->aoRings.size() != (size_t)( PUPIL_CELLS * PUPIL_CELLS ) )
+            nRing = -1;
+    }
+    else if ( m_pTables && m_pTables->aoRings.size() != (size_t)PUPIL_RINGS )
+        nRing = -1;
+
+    if ( nRing < 0 || nRing >= (int)( m_pTables ? m_pTables->aoRings.size() : 0 ) )
+    {
+            // Beyond the rings: anywhere on the rear element, by Shirley and
+            // Chiu's concentric map from the unit square to the disc, which
+            // keeps an even spread even.
+        ConcentricDisc( nLensU, nLensV, nX, nY );
+        nX *= nRear;
+        nY *= nRear;
+        anDirection[ 0 ] = nX - anOrigin[ 0 ];
+        anDirection[ 1 ] = nY - anOrigin[ 1 ];
+        anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
+        Normalize( anDirection );
+        oAim.bPupil = FALSE;
+        oAim.nShare = nShare;
+        return AIM_TRACE;
+    }
+    else
+    {
+            // Inside the exit pupil's ellipse for this ring, found for a
+            // point on the +x axis, turned to where this point is. A ray the
+            // lens blocks is cast again at another point, until one gets
+            // through; it counts for the share of rays aimed anywhere on the
+            // rear element that would have, so the image is exactly as bright
+            // (and vignetted) as before, without the noise of blocked rays.
+        const SPupil &oPupil = m_pTables->aoRings[ (size_t)nRing ];
+
+        if ( ! oPupil.bOpen )
+            return AIM_BLOCKED;
+
+        FLT     nCos = ( nFromCenter > 0.0 ) ? anOrigin[ 0 ] / nFromCenter : 1.0;
+        FLT     nSin = ( nFromCenter > 0.0 ) ? anOrigin[ 1 ] / nFromCenter : 0.0;
+        FLT     nMirrorX = ( anOrigin[ 0 ] < 0.0 ) ? -1.0 : 1.0;    // an anamorphic's quarter, mirrored
+        FLT     nMirrorY = ( anOrigin[ 1 ] < 0.0 ) ? -1.0 : 1.0;
+        FLT     nU = nLensU;
+        FLT     nV = nLensV;
+        FLT     anStart[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
+
+            // The first try only; a blocked one goes on one ray at a time.
+        FLT nDiscX, nDiscY;
+
+        ConcentricDisc( nU, nV, nDiscX, nDiscY );
+
+        FLT nPupilX = oPupil.nCenterX + ( nDiscX * oPupil.nHalfX );
+        FLT nPupilY = oPupil.nCenterY + ( nDiscY * oPupil.nHalfY );
+
+        if ( m_bAnamorphic )
+        {
+            nX = nPupilX * nMirrorX;
+            nY = nPupilY * nMirrorY;
+        }
+        else
+        {
+            nX = ( nPupilX * nCos ) - ( nPupilY * nSin );
+            nY = ( nPupilX * nSin ) + ( nPupilY * nCos );
+        }
+        if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
+            return AIM_ALONE;       // off the rear element
+
+        anOrigin[ 0 ] = anStart[ 0 ];
+        anOrigin[ 1 ] = anStart[ 1 ];
+        anOrigin[ 2 ] = anStart[ 2 ];
+        anDirection[ 0 ] = nX - anOrigin[ 0 ];
+        anDirection[ 1 ] = nY - anOrigin[ 1 ];
+        anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
+        Normalize( anDirection );
+        oAim.bPupil = TRUE;
+        oAim.nRing = nRing;
+        oAim.nFromCenter = nFromCenter;
+        oAim.nRow = nRow;
+        oAim.nColumn = nColumn;
+        oAim.nAcrossX = nAcrossX;
+        oAim.nAcrossY = nAcrossY;
+        oAim.nShare = nShare;
+        return AIM_TRACE;
+    }
 }
 
 BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
@@ -3006,7 +3175,8 @@ BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin
         FLT     nV = nLensV;
         FLT     anStart[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
 
-        for ( int nTry = 0; nTry < PUPIL_TRIES; nTry++ )
+            // An aim on the rear element for a try, FALSE if off it.
+        auto Aim = [ & ]( int nTry, FLT &nAimX, FLT &nAimY ) -> BOOL
         {
             FLT nDiscX, nDiscY;
 
@@ -3019,63 +3189,82 @@ BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin
 
             if ( m_bAnamorphic )
             {
-                nX = nPupilX * nMirrorX;
-                nY = nPupilY * nMirrorY;
+                nAimX = nPupilX * nMirrorX;
+                nAimY = nPupilY * nMirrorY;
             }
             else
             {
-                nX = ( nPupilX * nCos ) - ( nPupilY * nSin );
-                nY = ( nPupilX * nSin ) + ( nPupilY * nCos );
+                nAimX = ( nPupilX * nCos ) - ( nPupilY * nSin );
+                nAimY = ( nPupilX * nSin ) + ( nPupilY * nCos );
             }
-            if ( ( nX * nX ) + ( nY * nY ) > nRear * nRear )
-                continue;       // off the rear element
+            return ( ( nAimX * nAimX ) + ( nAimY * nAimY ) > nRear * nRear ) ? FALSE : TRUE;
+        };
+            // In SIMD lanes, the tries after the first go a lane each, and
+            // the first of them (in order) that gets through is taken, just
+            // as if they had been traced one after another.
+        int nLanes = RaySimd::Width( RaySimd::Active() );
 
-            anOrigin[ 0 ] = anStart[ 0 ];
-            anOrigin[ 1 ] = anStart[ 1 ];
-            anOrigin[ 2 ] = anStart[ 2 ];
-            anDirection[ 0 ] = nX - anOrigin[ 0 ];
-            anDirection[ 1 ] = nY - anOrigin[ 1 ];
-            anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
-            Normalize( anDirection );
-            if ( Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel ) )
+        for ( int nTry = 0; nTry < PUPIL_TRIES; )
+        {
+            if ( nTry == 0 || nLanes <= 1 )
             {
-                if ( pnWeight )
+                if ( Aim( nTry++, nX, nY ) )
                 {
-                        // The share that gets through, between this ring's
-                        // edges.
-                    FLT                     nAcross = ( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) - nRing;
-                    int                     nSlot = ( nChannel >= CHANNEL_RED && nChannel <= CHANNEL_BLUE ) ? nChannel : CHANNEL_ALL;
-
-                        // A single wavelength takes the share of the
-                        // nearest of the three channels the lens measured.
-                    if ( IsSpectral( nChannel ) )
+                    anOrigin[ 0 ] = anStart[ 0 ];
+                    anOrigin[ 1 ] = anStart[ 1 ];
+                    anOrigin[ 2 ] = anStart[ 2 ];
+                    anDirection[ 0 ] = nX - anOrigin[ 0 ];
+                    anDirection[ 1 ] = nY - anOrigin[ 1 ];
+                    anDirection[ 2 ] = m_anVertexZ[ AimIndex() ] - anOrigin[ 2 ];
+                    Normalize( anDirection );
+                    if ( Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel ) )
                     {
-                        FLT nMicrometers = ChannelWavelength( nChannel ) / 1000.0;
-
-                        nSlot = ( nMicrometers >= ( WAVELENGTH_C + WAVELENGTH_D ) / 2.0 ) ? CHANNEL_RED :
-                                ( nMicrometers >= ( WAVELENGTH_D + WAVELENGTH_F ) / 2.0 ) ? CHANNEL_GREEN : CHANNEL_BLUE;
+                        if ( pnWeight )
+                            *pnWeight = PassWeight( nChannel, nRing, nFromCenter, nRow, nColumn, nAcrossX, nAcrossY, nShare );
+                        return TRUE;
                     }
-                    const std::vector<FLT> &anPass = m_pTables->anPass[ nSlot ];
-
-                        // A channel that isn't traced (a chromatic lens's
-                        // all-channel ray) has no share: it is only aimed.
-                    if ( anPass.empty() )
-                        *pnWeight = 1.0;
-                    else if ( m_bAnamorphic )
-                    {
-                            // Between the cell's four corners.
-                        size_t nCorner = (size_t)( ( nRow * ( PUPIL_CELLS + 1 ) ) + nColumn );
-                        size_t nAbove = nCorner + PUPIL_CELLS + 1;
-
-                        *pnWeight = ( ( ( anPass[ nCorner ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nCorner + 1 ] * nAcrossX ) ) * ( 1.0 - nAcrossY ) ) +
-                                    ( ( ( anPass[ nAbove ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nAbove + 1 ] * nAcrossX ) ) * nAcrossY );
-                    }
-                    else
-                        *pnWeight = ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
-                    if ( nShare != 1.0 )
-                        *pnWeight *= nShare;
                 }
-                return TRUE;
+                continue;
+            }
+
+            FLT             anOX[ 8 ], anOY[ 8 ], anOZ[ 8 ], anDX[ 8 ], anDY[ 8 ], anDZ[ 8 ];
+            unsigned char   abPassed[ 8 ];
+            int             nRays = 0;
+            int             nMost = ( nLanes > 8 ) ? 8 : nLanes;
+
+            while ( nRays < nMost && nTry < PUPIL_TRIES )
+            {
+                if ( ! Aim( nTry++, nX, nY ) )
+                    continue;
+
+                FLT anWay[ 3 ] = { nX - anStart[ 0 ], nY - anStart[ 1 ], m_anVertexZ[ AimIndex() ] - anStart[ 2 ] };
+
+                Normalize( anWay );
+                anOX[ nRays ] = anStart[ 0 ];
+                anOY[ nRays ] = anStart[ 1 ];
+                anOZ[ nRays ] = anStart[ 2 ];
+                anDX[ nRays ] = anWay[ 0 ];
+                anDY[ nRays ] = anWay[ 1 ];
+                anDZ[ nRays ] = anWay[ 2 ];
+                nRays++;
+            }
+            if ( nRays == 0 )
+                continue;
+            TraceMany( nRays, anOX, anOY, anOZ, anDX, anDY, anDZ, nChannel, abPassed );
+            for ( int nRay = 0; nRay < nRays; nRay++ )
+            {
+                if ( abPassed[ nRay ] )
+                {
+                    anOrigin[ 0 ] = anOX[ nRay ];
+                    anOrigin[ 1 ] = anOY[ nRay ];
+                    anOrigin[ 2 ] = anOZ[ nRay ];
+                    anDirection[ 0 ] = anDX[ nRay ];
+                    anDirection[ 1 ] = anDY[ nRay ];
+                    anDirection[ 2 ] = anDZ[ nRay ];
+                    if ( pnWeight )
+                        *pnWeight = PassWeight( nChannel, nRing, nFromCenter, nRow, nColumn, nAcrossX, nAcrossY, nShare );
+                    return TRUE;
+                }
             }
         }
         return FALSE;       // nothing got through: black
@@ -3089,6 +3278,84 @@ BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin
         *pnWeight = nShare;
 
     return Trace( anOrigin, anDirection, FALSE, m_nStopRadius, nChannel );
+}
+
+void CLens::RayForMany( int nRays, const FLT *anScreenX, const FLT *anScreenY, FLT nAspect, const FLT *anLensU, const FLT *anLensV,
+                        int nChannel, FLT *anOrigins, FLT *anDirections, FLT *anWeights, unsigned char *abMade ) const
+{
+    std::vector<SAim>   aoAim( (size_t)nRays );
+    std::vector<int>    anTraced;       // the rays whose first try is traced together
+    SRayBatch           oBatch;
+    FLT                 nHalfWidth = m_nSensorWidth / 2.0;
+    FLT                 nHalfHeight = nHalfWidth * m_nSqueeze / nAspect;
+    auto Alone = [ & ]( int nRay )
+    {
+        abMade[ nRay ] = RayFor( anScreenX[ nRay ], anScreenY[ nRay ], nAspect, anLensU[ nRay ], anLensV[ nRay ],
+                                 &anOrigins[ nRay * 3 ], &anDirections[ nRay * 3 ], nChannel, &anWeights[ nRay ] ) ? 1 : 0;
+    };
+
+    for ( int nRay = 0; nRay < nRays; nRay++ )
+    {
+        anWeights[ nRay ] = 1.0;
+        abMade[ nRay ] = 0;
+        if ( ! m_bPrepared || ! ( nAspect > 0.0 ) )
+            continue;
+
+        FLT anFilm[ 3 ];
+        FLT anOrigin[ 3 ];
+        FLT anDirection[ 3 ];
+
+        FilmPoint( -anScreenX[ nRay ] * nHalfWidth, -anScreenY[ nRay ] * nHalfHeight, anFilm );
+
+        int nStart = RayFromStart( anFilm, anLensU[ nRay ], anLensV[ nRay ], anOrigin, anDirection, aoAim[ (size_t)nRay ] );
+
+        if ( nStart == AIM_BLOCKED )
+            continue;
+        if ( nStart == AIM_ALONE )
+        {
+            Alone( nRay );
+            continue;
+        }
+        anTraced.push_back( nRay );
+        oBatch.Add( anOrigin, anDirection );
+    }
+    if ( anTraced.empty() )
+        return;
+    oBatch.abPassed.assign( (size_t)oBatch.Size(), 0 );
+    TraceMany( oBatch.Size(), &oBatch.anOX[ 0 ], &oBatch.anOY[ 0 ], &oBatch.anOZ[ 0 ], &oBatch.anDX[ 0 ], &oBatch.anDY[ 0 ],
+               &oBatch.anDZ[ 0 ], nChannel, &oBatch.abPassed[ 0 ] );
+    for ( size_t nAt = 0; nAt < anTraced.size(); nAt++ )
+    {
+        int         nRay = anTraced[ nAt ];
+        const SAim &oAim = aoAim[ (size_t)nRay ];
+
+        if ( ! oBatch.abPassed[ nAt ] )
+        {
+                // Blocked: through the pupil, the next tries one ray at a
+                // time (Trace repeats the first and blocks it again);
+                // beyond the rings, it stays blocked.
+            if ( oAim.bPupil )
+                Alone( nRay );
+            continue;
+        }
+
+        FLT *anOrigin = &anOrigins[ nRay * 3 ];
+        FLT *anDirection = &anDirections[ nRay * 3 ];
+
+        anOrigin[ 0 ] = oBatch.anOX[ nAt ];
+        anOrigin[ 1 ] = oBatch.anOY[ nAt ];
+        anOrigin[ 2 ] = oBatch.anOZ[ nAt ];
+        anDirection[ 0 ] = oBatch.anDX[ nAt ];
+        anDirection[ 1 ] = oBatch.anDY[ nAt ];
+        anDirection[ 2 ] = oBatch.anDZ[ nAt ];
+        if ( oAim.bPupil )
+            anWeights[ nRay ] = PassWeight( nChannel, oAim.nRing, oAim.nFromCenter, oAim.nRow, oAim.nColumn, oAim.nAcrossX, oAim.nAcrossY,
+                                            oAim.nShare );
+        else if ( oAim.nShare != 1.0 )
+            anWeights[ nRay ] = oAim.nShare;
+        ToCameraFrame( anOrigin, anDirection );
+        abMade[ nRay ] = 1;
+    }
 }
 
 std::string CLens::Describe( void ) const

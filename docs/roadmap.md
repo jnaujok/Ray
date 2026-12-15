@@ -644,12 +644,16 @@ same MD5s from every width as from `off`.
   exposure tables (the anamorphic test 2.5 times faster). Unit tests compare every width with the
   scalar code bit for bit. 0.34's two-box test stays as it was (already SSE2 and NEON); ARM keeps
   the scalar code, since its compilers fuse multiply-adds in it. *S to M.*
-- **0.37.2: wide trees.** The scene's, meshes' and instances' trees collapsed into 4- and 8-wide
-  nodes with their children's boxes side by side, so one pass tests them all; objects and faces
-  are still tried in today's order, so the closest hit is the same hit. *L.*
+- **0.37.2: wide trees.** *Tried and left out (2026-12-14):* byte-identical, but slower than the
+  binary tree on pico-dev (Benchy 48.6 CPU s with AVX2, 53.7 with AVX-512, against 46.0); the code
+  is on the `experiment/wide-trees` branch. *Done instead in 2026-alpha-0.37.2:* the camera's rays
+  through a real lens in lanes, a pixel's first tries together and each blocked ray's retries four
+  at a time (the anamorphic at 1280×960 29% faster with AVX2), and AVX2 as the default level.
 - **0.37.3: triangles four or eight at a time.** Mesh leaves hold blocks of triangles; the plane
   hit and 0.34's early edge rejection run across a block, and only survivors go on to today's
   angle test. (A watertight test would be faster but **changes images**; only on request.) *M to L.*
+  *Tried 2026-12-14 and left out:* a leaf's triangles turned away in lanes was slower at every
+  width (Benchy 51.5 to 59.9 CPU s against 46.4); the code is on `experiment/triangle-blocks`.
 - **0.37.4: ray packets.** Neighbouring pixels' primary rays, and shadow rays toward the same light,
   traced together through the wide trees, each ray keeping its own hits; incoherent bounces stay
   single rays. *L.*

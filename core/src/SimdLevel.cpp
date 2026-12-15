@@ -72,19 +72,27 @@ RaySimd::ELevel RaySimd::Supported( void )
     return s_eSupported;
 }
 
+RaySimd::ELevel RaySimd::Default( void )
+{
+        // AVX-512 only when asked for: on the CPUs measured (pico-dev's
+        // i7-11800H), 512-bit lanes lower the clock enough that a whole
+        // render runs slower than with AVX2 (2026-alpha-0.37.2).
+    return ( Supported() > LEVEL_AVX2 ) ? LEVEL_AVX2 : Supported();
+}
+
 RaySimd::ELevel RaySimd::Active( void )
 {
     int nLevel = s_nActive.load( std::memory_order_relaxed );
 
     if ( nLevel < 0 )
     {
-        ELevel      eLevel = Supported();
+        ELevel      eLevel = Default();
         const char *strAsked = getenv( "RAY_SIMD" );
 
         if ( strAsked && *strAsked && ParseLevel( strAsked, eLevel ) )
             eLevel = ( eLevel > Supported() ) ? Supported() : eLevel;
         else
-            eLevel = Supported();
+            eLevel = Default();
 
         int nUnset = -1;
 
@@ -118,7 +126,7 @@ bool RaySimd::ParseLevel( const char *strName, ELevel &eLevel )
     if ( strName == NULL )
         return false;
     if ( strcmp( strName, "auto" ) == 0 )
-        eLevel = Supported();
+        eLevel = Default();
     else if ( strcmp( strName, "off" ) == 0 || strcmp( strName, "none" ) == 0 )
         eLevel = LEVEL_OFF;
     else if ( strcmp( strName, "sse2" ) == 0 )

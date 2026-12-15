@@ -7052,6 +7052,50 @@ static void AnamorphicChecks( void )
                "the lanes trace a single wavelength through the double Gauss bit for bit" );
         Check( oKowa.CheckLanes( 4000, CLens::CHANNEL_BLUE, nPassed ) == 0 && nPassed > 100,
                "and the Kowa in blue" );
+            // A batch of camera rays (2026-alpha-0.37.2) comes out as RayFor
+            // makes each, blocked first tries and all, at every level.
+        auto SameAsRayFor = [ & ]( CLens &oLens, int nChannel ) -> BOOL
+        {
+            const int           nRays = 600;
+            std::vector<FLT>    anSX( nRays ), anSY( nRays ), anU( nRays ), anV( nRays );
+            unsigned int        nState = 777u;
+            auto Next = [ & ]( void ) -> FLT { nState = ( nState * 1664525u ) + 1013904223u; return (FLT)( nState >> 8 ) / (FLT)( 1u << 24 ); };
+            BOOL                bSame = TRUE;
+            RaySimd::ELevel     eWas = RaySimd::Active();
+
+            for ( int nRay = 0; nRay < nRays; nRay++ )
+            {
+                anSX[ nRay ] = ( 2.0 * Next() ) - 1.0;
+                anSY[ nRay ] = ( 2.0 * Next() ) - 1.0;
+                anU[ nRay ] = Next();
+                anV[ nRay ] = Next();
+            }
+            for ( int nLevel = RaySimd::LEVEL_OFF; nLevel <= (int)RaySimd::Supported(); nLevel++ )
+            {
+                std::vector<FLT>            anO( nRays * 3 ), anD( nRays * 3 ), anW( nRays );
+                std::vector<unsigned char>  abMade( nRays );
+
+                RaySimd::SetLevel( (RaySimd::ELevel)nLevel );
+                oLens.RayForMany( nRays, &anSX[ 0 ], &anSY[ 0 ], 1.5, &anU[ 0 ], &anV[ 0 ], nChannel, &anO[ 0 ], &anD[ 0 ], &anW[ 0 ], &abMade[ 0 ] );
+                for ( int nRay = 0; nRay < nRays; nRay++ )
+                {
+                    FLT     anOne[ 3 ], anWay[ 3 ], nWeight = 0.0;
+                    BOOL    bMade;
+
+                    RaySimd::SetLevel( RaySimd::LEVEL_OFF );
+                    bMade = oLens.RayFor( anSX[ nRay ], anSY[ nRay ], 1.5, anU[ nRay ], anV[ nRay ], anOne, anWay, nChannel, &nWeight );
+                    RaySimd::SetLevel( (RaySimd::ELevel)nLevel );
+                    if ( ( bMade ? 1 : 0 ) != abMade[ nRay ] || nWeight != anW[ nRay ] ||
+                         ( bMade && ( memcmp( anOne, &anO[ nRay * 3 ], sizeof( anOne ) ) != 0 || memcmp( anWay, &anD[ nRay * 3 ], sizeof( anWay ) ) != 0 ) ) )
+                        bSame = FALSE;
+                }
+            }
+            RaySimd::SetLevel( eWas );
+            return bSame;
+        };
+
+        Check( SameAsRayFor( oGauss, CLens::CHANNEL_ALL ) && SameAsRayFor( oKowa, CLens::CHANNEL_RED ) && SameAsRayFor( oKowa, CLens::CHANNEL_BLUE ),
+               "a batch of camera rays through the lens is what RayFor makes, ray by ray, at every SIMD level" );
         printf( "  (SIMD lanes checked up to %s)\n", RaySimd::LevelName( RaySimd::Supported() ) );
     }
 
