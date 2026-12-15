@@ -80,6 +80,21 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The path tracer on the GPU (2026-alpha-0.38.2)
+
+`raythrower --device cuda` on pico-dev's RTX 3050 Laptop (4 GB, 2048 CUDA cores, OptiX 9.0 on
+driver 580) against the CPU on 16 threads (i7-11800H, AVX2), `cornell_path` with the stratified
+sampler (wall seconds; the GPU's first run after a build adds about 8 s compiling its program):
+
+| size, samples a pixel | CPU | GPU | rays (GPU) |
+|------|----:|----:|----:|
+| 128×128, 4 | 0.45 | 0.57 | 2.3 million |
+| 512×512, 64 | 97.5 | 11.0 | 585 million |
+
+Small images are mostly setup (the scene's trees and pipeline, about half a second). The GPU
+traces in float with one thread a pixel; each thread's stack of rays to trace lives in its local
+memory. Glowing objects' shadow rays are 82% of the rays in this scene, as on the CPU.
+
 ## Mesh trees without divisions, and triangles by reference (2026-alpha-0.37.3)
 
 Sampled on one thread with gdb (`perf` isn't allowed here), the Benchy at 1024×768 spent 33% of its

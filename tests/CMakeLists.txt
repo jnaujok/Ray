@@ -65,6 +65,20 @@ set(RAY_COLOR_SCENE scan_test)
 add_test(NAME ray_stream_format COMMAND format_test)
 add_test(NAME shared_code COMMAND shared_test ${PROJECT_SOURCE_DIR}/scenes)
 
+# The GPU backend (RAY_CUDA): cornell_path on the GPU against the CPU, within
+# its tolerances (tools/gpu_check.py, tests/reference/gpu_tolerances.json).
+# Skipped where there is no GPU (CI).
+if(RAY_CUDA)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_FOUND)
+        add_test(NAME gpu_cornell_path
+                 COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/gpu_check.py --cpu $<TARGET_FILE:raythrower>
+                         --gpu $<TARGET_FILE:raythrower> --only cornell_path --skip-without-gpu
+                 WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+        set_tests_properties(gpu_cornell_path PROPERTIES LABELS gpu SKIP_RETURN_CODE 77)
+    endif()
+endif()
+
 # Windows headers make min and max macros; this catches calls that would break
 # the Windows build, on every platform.
 add_test(NAME lint_minmax

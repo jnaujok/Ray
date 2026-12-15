@@ -26,6 +26,7 @@ option(RAY_BUILD_TESTS "Build the regression tests" ON)
 option(RAY_BUILD_EDITOR "Build the cross-platform wxWidgets scene editor (ray-editor)" OFF)
 option(RAY_USE_CCACHE  "Compile through ccache when it is installed" ON)
 option(RAY_BUILD_LIBRARY "Build RayCore, the core as a shared library with a C interface (for Unreal Engine)" ON)
+option(RAY_CUDA "Build the NVIDIA GPU backend (CUDA and OptiX; --device cuda)" OFF)
 option(RAY_OIDN "Build with Intel Open Image Denoise (downloads its release binaries), for the camera's denoise method \"oidn\"" OFF)
 
 # ccache keeps compiled objects between builds, so rebuilding a tree (or a
@@ -247,6 +248,9 @@ if(RAY_SIMD_X86)
     target_compile_definitions(ray_core PRIVATE RAY_SIMD_KERNELS_X86=1)
 endif()
 target_link_libraries(ray_core PUBLIC IASLib::IASLib)
+if(RAY_CUDA)
+    include(cmake/RayCuda.cmake)
+endif()
 
 # ---------------------------------------------------------------------------
 # Intel Open Image Denoise (RAY_OIDN): its official release, downloaded and
@@ -304,7 +308,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "2026-alpha-0.38.1")
+set(RAY_RELEASE "2026-alpha-0.38.2")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON
@@ -315,6 +319,9 @@ if(RAY_BUILD_LIBRARY)
     target_link_libraries(RayCore PRIVATE IASLib::IASLib)
     if(RAY_OIDN)
         target_link_libraries(RayCore PRIVATE OpenImageDenoise)
+    endif()
+    if(RAY_CUDA)
+        target_link_libraries(RayCore PRIVATE CUDA::cudart ${CMAKE_DL_LIBS})
     endif()
     # Libraries it needs (Open Image Denoise's) are looked for beside it, as
     # the Unreal plugin keeps them.

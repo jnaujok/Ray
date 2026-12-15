@@ -689,7 +689,13 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   behind it, `settings.device` and `--device`; every reference render byte for byte the same.
 - **0.38.2: the path tracer's first light on the GPU.** The OptiX pipeline, triangle meshes and
   instances on the hardware tree, the shared materials, pinhole and thin-lens cameras, `--device`;
-  done when `cornell_path` matches the CPU within tolerance. *L.*
+  done when `cornell_path` matches the CPU within tolerance. *L.* *Done in 2026-alpha-0.38.2:* `-DRAY_CUDA=ON` builds the OptiX
+  path tracer (`core/cuda/`): mesh triangles on the hardware tree, spheres, planes and boxes as
+  custom primitives over the shared hit tests, the matte, mirror, glass and glow materials,
+  point, sphere and rectangle lights and glowing objects, the pinhole and the stratified sampler,
+  drawing the CPU's own sample numbers. `cornell_path` at 512x512, 64 samples a pixel: 41.7 dB
+  against the CPU, 11.0 s against 97.5 s on 16 CPU threads. Thin-lens cameras and instances move
+  to 0.38.3 and 0.38.4 with the rest of the materials and the real lenses.
 - **0.38.3: materials, textures and lights.** The rest of the materials and textures, image
   textures, alpha cut-outs, every light type, sky and environment. *L.*
 - **0.38.4: shapes, lenses and media.** Analytic shapes as custom intersection programs over the
