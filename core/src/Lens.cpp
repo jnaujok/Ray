@@ -1640,7 +1640,18 @@ int CLens::CheckLanes( int nRays, int nChannel, int &nPassed ) const
                     bSame = bSame && ( memcmp( apnA[ nValue ], apnB[ nValue ], sizeof( FLT ) ) == 0 );
             }
             if ( ! bSame )
+            {
+                    // Say what differs, once a level, so a failure can be read.
+                if ( nDiffer == 0 || nRay == nCount - 1 )
+                    printf( "  lanes (%s) differ from one at a time for ray %d of %d: passed %d / %d, "
+                            "origin %.17g %.17g %.17g / %.17g %.17g %.17g, direction %.17g %.17g %.17g / %.17g %.17g %.17g\n",
+                            RaySimd::LevelName( (RaySimd::ELevel)nLevel ), nRay, nCount, oLanes.abPassed[ nAt ], oScalar.abPassed[ nAt ],
+                            (double)oLanes.anOX[ nAt ], (double)oLanes.anOY[ nAt ], (double)oLanes.anOZ[ nAt ],
+                            (double)oScalar.anOX[ nAt ], (double)oScalar.anOY[ nAt ], (double)oScalar.anOZ[ nAt ],
+                            (double)oLanes.anDX[ nAt ], (double)oLanes.anDY[ nAt ], (double)oLanes.anDZ[ nAt ],
+                            (double)oScalar.anDX[ nAt ], (double)oScalar.anDY[ nAt ], (double)oScalar.anDZ[ nAt ] );
                 nDiffer++;
+            }
         }
     }
     RaySimd::SetLevel( eWas );
