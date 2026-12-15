@@ -290,6 +290,121 @@ namespace RayShared
 
         return ( Dot( oRough, oFacing ) > (T)0.0 ) ? oSample : oFacing;
     }
+
+        /// Schlick's Fresnel term for a reflectance of nF0 face on
+        /// (CPbrMaterial::Schlick).
+    template <class T>
+    RAY_HD_INLINE T PbrSchlick( T nF0, T nCos )
+    {
+        T nClamped = ( nCos < (T)0.0 ) ? (T)0.0 : ( nCos > (T)1.0 ) ? (T)1.0 : nCos;
+        T nOne = (T)1.0 - nClamped;
+        T nFifth = nOne * nOne * nOne * nOne * nOne;
+
+        return nF0 + ( ( (T)1.0 - nF0 ) * nFifth );
+    }
+
+        /// The GGX highlight (times pi, Ray's units, and the cosine to the
+        /// light) for these cosines and alpha, without Fresnel; alpha at
+        /// least 0.05 (CPbrMaterial::Highlight).
+    template <class T>
+    RAY_HD_INLINE T PbrHighlight( T nNDotL, T nNDotV, T nNDotH, T nAlpha )
+    {
+        if ( nNDotL <= (T)0.0 || nNDotV <= (T)0.0 || nNDotH <= (T)0.0 )
+            return (T)0.0;
+
+        T nA = ( nAlpha > (T)0.05 ) ? nAlpha : (T)0.05;
+        T nA2 = nA * nA;
+        T nCosH2 = nNDotH * nNDotH;
+        T nDen = ( nCosH2 * ( nA2 - (T)1.0 ) ) + (T)1.0;
+        T nD = nA2 / ( (T)3.14159265358979323846 * nDen * nDen );
+        T nVis = (T)0.5 / ( ( nNDotL * Sqrt( ( nNDotV * nNDotV * ( (T)1.0 - nA2 ) ) + nA2 ) ) + ( nNDotV * Sqrt( ( nNDotL * nNDotL * ( (T)1.0 - nA2 ) ) + nA2 ) ) );
+
+        return (T)3.14159265358979323846 * nD * nVis * nNDotL;
+    }
+
+        /// A metallic-roughness surface lit along oToLight, seen from oEye
+        /// (CPbrMaterial::GetColor with a light), first its facing: the unit
+        /// view and light directions and the normal turned toward the eye.
+        /// FALSE where the light or the eye is behind it.
+    template <class T>
+    RAY_HD_INLINE bool PbrFacing( const TVec3<T> &oEye, const TVec3<T> &oToLight, const TVec3<T> &oAt, const TVec3<T> &oNormal, TVec3<T> &oView,
+                                  TVec3<T> &oToLt, TVec3<T> &oFacing, T &nNDotL, T &nNDotV )
+    {
+        oView = Normalized( Sub( oEye, oAt ) );
+        oToLt = Normalized( oToLight );
+        oFacing = Normalized( oNormal );
+        if ( Dot( oFacing, oView ) < (T)0.0 )
+            oFacing = Scale( oFacing, (T)-1.0 );
+        nNDotL = Dot( oFacing, oToLt );
+        nNDotV = Dot( oFacing, oView );
+        return ! ( nNDotL <= (T)0.0 || nNDotV <= (T)0.0 );
+    }
+
+        /// Then the light it sends back, for its settings at the point:
+        /// the diffuse part (what the clear reflection lets through, of the
+        /// dielectric's share) and the highlight (none for a gather ray).
+        /// fnPolarized( oView, oHalf, nVDotH ) gives a polarizer's share of
+        /// the dielectric's highlight (1 without one), asked only where
+        /// there is a highlight.
+    template <class T, class FPolarized>
+    RAY_HD_INLINE TColor<T> PbrLit( const TVec3<T> &oView, const TVec3<T> &oToLt, const TVec3<T> &oFacing, T nNDotL, T nNDotV, const TColor<T> &oLight,
+                                    const TColor<T> &oColor, T nMetallic, T nRoughness, T nIOR, bool bGather, FPolarized fnPolarized )
+    {
+        T        nRatio = ( nIOR - (T)1.0 ) / ( nIOR + (T)1.0 );
+        T        nF0 = nRatio * nRatio;
+        TVec3<T> oHalf = Add( oToLt, oView );
+
+        Normalize( oHalf );
+
+        T nVDotH = Dot( oView, oHalf );
+        T nDielectric = PbrSchlick( nF0, nVDotH );
+        T nDiffuse = ( (T)1.0 - nMetallic ) * ( (T)1.0 - nDielectric ) * nNDotL;
+        T nSpecular = bGather ? (T)0.0 : PbrHighlight( nNDotL, nNDotV, Dot( oFacing, oHalf ), nRoughness * nRoughness );
+        T anBase[ 3 ] = { oColor.r, oColor.g, oColor.b };
+        T anLight[ 3 ] = { oLight.r, oLight.g, oLight.b };
+        T anOut[ 3 ];
+        T nPolarized = (T)1.0;
+
+        if ( nSpecular > (T)0.0 )
+            nPolarized = fnPolarized( oView, oHalf, nVDotH );
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        {
+            T nF = ( nDielectric * ( (T)1.0 - nMetallic ) * nPolarized ) + ( PbrSchlick( anBase[ nChannel ], nVDotH ) * nMetallic );
+
+            anOut[ nChannel ] = anLight[ nChannel ] * ( ( anBase[ nChannel ] * nDiffuse ) + ( nF * nSpecular ) );
+        }
+        return Color<T>( anOut[ 0 ], anOut[ 1 ], anOut[ 2 ] );
+    }
+
+        /// A metallic-roughness surface's clear reflection (CPbrMaterial::
+        /// GetColor without a light) about oMicro, the facing normal or a
+        /// microfacet's (MetalMicro, with alpha = roughness squared), for
+        /// the unit view direction oView (eye to surface): its reflectance
+        /// each channel, the dielectric's share and the cosine, and the
+        /// largest of the three (0: nothing to trace).
+    template <class T>
+    RAY_HD_INLINE T PbrMirror( const TVec3<T> &oView, const TVec3<T> &oMicro, const TColor<T> &oColor, T nMetallic, T nIOR, T anF[ 3 ], T &nDielectric,
+                               T &nCos )
+    {
+        T nRatio = ( nIOR - (T)1.0 ) / ( nIOR + (T)1.0 );
+        T nF0 = nRatio * nRatio;
+        T nMost = (T)0.0;
+
+        nCos = -Dot( oMicro, oView );
+        nDielectric = PbrSchlick( nF0, nCos );
+        anF[ 0 ] = oColor.r;
+        anF[ 1 ] = oColor.g;
+        anF[ 2 ] = oColor.b;
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        {
+            T nMetal = PbrSchlick( anF[ nChannel ], nCos );
+
+            anF[ nChannel ] = ( nDielectric * ( (T)1.0 - nMetallic ) ) + ( nMetal * nMetallic );
+            if ( anF[ nChannel ] > nMost )
+                nMost = anF[ nChannel ];
+        }
+        return nMost;
+    }
 }
 
 #endif // RAY_SHARED_MATERIALS_H

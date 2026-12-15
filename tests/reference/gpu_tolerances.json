@@ -660,6 +660,17 @@
         "outliers": 0.005,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "gpu_gltf",
+      "scene": "scenes/gpu_gltf_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.8,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

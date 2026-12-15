@@ -48,9 +48,9 @@ namespace
         // The snapshot's kinds (SceneSnapshot.h).
     enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3, SHAPE_CONE = 4, SHAPE_LOCAL = 5 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
-           MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6 };
+           MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
-    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6 };
+    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7 };
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
@@ -313,7 +313,7 @@ namespace
         // A texture's color at a point of a shape: oAt in its texture
         // space, oPoint in the scene (CSolidTexture::ColorAt and the kinds'
         // patterns, CCheckerTexture::ColorAt).
-    __device__ __noinline__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
+    __device__ __noinline__ C3 TextureLeaf( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
     {
         if ( oTexture.nKind == TEXTURE_CHECKER )
         {
@@ -327,9 +327,35 @@ namespace
 
         if ( oTexture.nKind == TEXTURE_FACE_COLORS )
         {
-                // A colored model's face's own color, else the default
-                // (CFaceColorTexture::ColorAt).
-            if ( oTexture.nMode == 0 && oShape.nFirstColor >= 0 && nTriangle >= 0 )
+                // A model's image on the face through its image coordinates
+                // (CMeshFace::SurfaceImage), else the face's own color, else
+                // the default (CFaceColorTexture::ColorAt).
+            if ( ( oTexture.bUV || oTexture.nMap != 0 ) && oShape.nFirstFace >= 0 && nTriangle >= 0 )
+            {
+                size_t nFace = (size_t)( oShape.nFirstFace + ( nTriangle - oShape.nFirstTriangle ) );
+                int    nImage = params.pFaceImages[ nFace * 4 + (size_t)oTexture.nMap ];
+                float  nWA;
+                float  nWB;
+                float  nWC;
+                const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
+
+                if ( nImage >= 0 && FaceWeights<float>( Load3( pnCorners ), Load3( pnCorners + 3 ), Load3( pnCorners + 6 ), oPoint, nWA, nWB, nWC ) )
+                {
+                    const GModelImage &oImage = params.pModelImages[ nImage ];
+                    const float       *pnUV = params.pFaceImageUVs + nFace * 6;
+                    float              nU = nWA * pnUV[ 0 ] + nWB * pnUV[ 2 ] + nWC * pnUV[ 4 ];
+                    float              nV = nWA * pnUV[ 1 ] + nWB * pnUV[ 3 ] + nWC * pnUV[ 5 ];
+                    C3                 oSum = ModelImageColor<float>( params.pImages + oImage.nImage, oImage.nWidth, oImage.nHeight, nU, nV,
+                                                                      oTexture.nMap == 0 || oTexture.nMap == 3 );
+
+                    if ( oTexture.nMap != 0 )
+                        return oSum;
+                    return Mul( LoadC( params.pFaceFactors + nFace * 3 ), oSum );
+                }
+            }
+            if ( oTexture.nMap != 0 )
+                return LoadC( params.pRampColors + oTexture.nFirstColor * 3 );
+            if ( oShape.nFirstColor >= 0 && nTriangle >= 0 )
             {
                 const float *pnColor = params.pFaceColors + (size_t)( oShape.nFirstColor + ( nTriangle - oShape.nFirstTriangle ) ) * 4;
 
@@ -384,6 +410,9 @@ namespace
                             ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
     }
 
+    __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint );
+    __device__ float ScalarAt( const GScalar &oScalar, const GShape &oShape, int nTriangle, const V3 &oPoint );
+
         // A shape's normal tilted by its bump map, if it has one
         // (CBumpMap::Perturb): its texture read near the point, through the
         // shared code.
@@ -397,12 +426,83 @@ namespace
         const GBump    &oBump = params.pBumps[ nBump ];
         const GTexture &oTexture = params.pTextures[ oBump.nTexture ];
 
-        BumpTilt<float>( oBump.nMode, oBump.nDepth, oBump.nStrength, oBump.nStep, oPoint, oDirection, oNormal,
+        float nDepth = ( oBump.nMode == 0 ) ? ScalarAt( oBump.oDepth, oShape, nTriangle, oPoint ) : 0.0f;
+        float nStrength = ( oBump.nMode == 0 ) ? 0.0f : ScalarAt( oBump.oStrength, oShape, nTriangle, oPoint );
+
+        BumpTilt<float>( oBump.nMode, nDepth, nStrength, oBump.nStep, oPoint, oDirection, oNormal,
                          [ & ]( const V3 &oNear, bool &bHasUV, float &nU, float &nV )
                          {
                              bHasUV = SurfaceUV( oShape, nTriangle, oNear, nU, nV );
                              return TextureColor( oTexture, oShape, nTriangle, TextureSpace( oShape, oNear ), oNear );
                          } );
+    }
+
+        // A texture's color: a combine's parts multiplied (or weighed and
+        // added) and tinted (CCombineTexture::ColorAt), else its own.
+    __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
+    {
+        if ( oTexture.nKind != TEXTURE_COMBINE )
+            return TextureLeaf( oTexture, oShape, nTriangle, oAt, oPoint );
+
+        float nStart = oTexture.bAdd ? 0.0f : 1.0f;
+        C3    oResult = Color<float>( nStart, nStart, nStart );
+
+        for ( int nChild = 0; nChild < oTexture.nChildren; nChild++ )
+        {
+            int nAt = oTexture.nFirstChild + nChild;
+            C3  oPart = TextureLeaf( params.pTextures[ params.pTextureChildren[ nAt ] ], oShape, nTriangle, oAt, oPoint );
+
+            if ( oTexture.bAdd )
+                oResult = Add( oResult, Scale( oPart, params.pTextureWeights[ nAt ] ) );
+            else
+                oResult = Mul( oResult, oPart );
+        }
+        return Mul( oResult, LoadC( params.pRampColors + oTexture.nFirstColor * 3 ) );
+    }
+
+        // A number setting at a point: its constant, or its texture's channel
+        // there, scaled, moved and kept within its range (CScalarMap::At).
+    __device__ float ScalarAt( const GScalar &oScalar, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oScalar.nTexture < 0 )
+            return oScalar.nValue;
+
+        C3    oColor = TextureColor( params.pTextures[ oScalar.nTexture ], oShape, nTriangle, TextureSpace( oShape, oPoint ), oPoint );
+        float nRead;
+
+        if ( oScalar.nChannel == 1 )
+            nRead = ( 0.2126f * oColor.r ) + ( 0.7152f * oColor.g ) + ( 0.0722f * oColor.b );
+        else if ( oScalar.nChannel == 2 )
+            nRead = oColor.r;
+        else if ( oScalar.nChannel == 3 )
+            nRead = oColor.g;
+        else if ( oScalar.nChannel == 4 )
+            nRead = oColor.b;
+        else
+            nRead = ( oColor.r + oColor.g + oColor.b ) / 3.0f;
+
+        float nValue = oScalar.nOffset + ( oScalar.nScale * nRead );
+
+        return fminf( oScalar.nMax, fmaxf( oScalar.nMin, nValue ) );
+    }
+
+        // A metallic-roughness material lit along oToLight (CPbrMaterial::
+        // GetColor with a light), through the shared code.
+    __device__ C3 PbrLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
+                            const V3 &oPoint, const V3 &oNormal )
+    {
+        V3    oView;
+        V3    oToLt;
+        V3    oFacing;
+        float nNDotL;
+        float nNDotV;
+
+        if ( IsBlack( oLight ) || ! PbrFacing<float>( oEye, oToLight, oPoint, oNormal, oView, oToLt, oFacing, nNDotL, nNDotV ) )
+            return Color<float>( 0.0f, 0.0f, 0.0f );
+        return PbrLit<float>( oView, oToLt, oFacing, nNDotL, nNDotV, oLight, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
+                              ScalarAt( oMaterial.aoScalars[ 0 ], oShape, nTriangle, oPoint ), ScalarAt( oMaterial.aoScalars[ 1 ], oShape, nTriangle, oPoint ),
+                              ScalarAt( oMaterial.aoScalars[ 2 ], oShape, nTriangle, oPoint ), false,
+                              [] ( const V3 &, const V3 &, float ) { return 1.0f; } );
     }
 
         // A material's color at a point of a shape: its own, or its
@@ -455,6 +555,8 @@ namespace
                     continue;
                 oSum = Add( oSum, Scale( Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
             }
+            else if ( oMaterial.nKind == MATERIAL_PBR )
+                oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal ), oMaterial.nInfluence ) );
         }
         return oSum;
     }
@@ -469,7 +571,7 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-            if ( oMaterial.nInfluence != 0.0f && ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR ) )
+            if ( oMaterial.nInfluence != 0.0f && ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR ) )
                 return true;
         }
         return false;
@@ -783,10 +885,13 @@ namespace
                     const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
                     V3               oMaterialNormal = oNormal;
 
-                    if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
+                    if ( oMaterial.nInfluence == 0.0f )
                         continue;
-                    oSum = Add( oSum, Scale( DiffuseLit<float>( oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal,
-                                                                ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
+                    if ( oMaterial.nKind == MATERIAL_PBR )
+                        oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal ), oMaterial.nInfluence ) );
+                    else if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+                        oSum = Add( oSum, Scale( DiffuseLit<float>( oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal,
+                                                                    ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
                 }
             }
         }
@@ -818,7 +923,7 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-            if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
+            if ( oMaterial.nInfluence == 0.0f || ( oMaterial.nKind != MATERIAL_DIFFUSE && oMaterial.nKind != MATERIAL_PBR ) )
                 continue;
             C3 oAlbedo = ColorOf( oMaterial, oShape, nTriangle, oPoint );
 
@@ -871,13 +976,17 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-            if ( oMaterial.nInfluence == 0.0f || oMaterial.nKind != MATERIAL_DIFFUSE )
+            if ( oMaterial.nInfluence == 0.0f || ( oMaterial.nKind != MATERIAL_DIFFUSE && oMaterial.nKind != MATERIAL_PBR ) )
                 continue;
 
             V3 oMaterialNormal = oNormal;
 
-            oFactor = Add( oFactor, Scale( DiffuseLit<float>( oRay.oOrigin, oLight, oDirection, oPoint, oMaterialNormal,
-                                                              ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
+            if ( oMaterial.nKind == MATERIAL_PBR )
+                oFactor = Add( oFactor, Scale( PbrLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oLight, oDirection, oPoint, oMaterialNormal ),
+                                               oMaterial.nInfluence ) );
+            else
+                oFactor = Add( oFactor, Scale( DiffuseLit<float>( oRay.oOrigin, oLight, oDirection, oPoint, oMaterialNormal,
+                                                                  ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
         }
         if ( IsBlack( oFactor ) )
             return;
@@ -1014,6 +1123,53 @@ namespace
                 oReflect.oDirection = Normalized( oReflection );
                 oReflect.oWeight = oWeight;
                 oReflect.nInfluence = nInfluence;
+                oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
+                oReflect.nDepth = nDepth;
+                oReflect.nBounce = oRay.nBounce;
+                oReflect.bPathDiffuse = 0;
+                oReflect.nDenyShape = nShape;
+                oReflect.nDenyTriangle = nTriangle;
+                oReflect.nInsideShape = -1;
+                oReflect.nInsideTriangle = -1;
+                oReflect.nKind = KIND_REFLECTION;
+                Push( aoStack, nTop, oReflect );
+            }
+            else if ( oMaterial.nKind == MATERIAL_PBR )
+            {
+                    // A metallic-roughness surface's clear reflection
+                    // (CPbrMaterial::GetColor without a light).
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oFacing = Normalized( oNormal );
+                float    nRoughness = ScalarAt( oMaterial.aoScalars[ 1 ], oShape, nTriangle, oPoint );
+                float    nAlpha = nRoughness * nRoughness;
+                V3       oMicro;
+                SPending oReflect;
+
+                if ( Dot( oFacing, oView ) > 0.0f )
+                    oFacing = Scale( oFacing, -1.0f );
+                oMicro = oFacing;
+                if ( nAlpha > 0.0f )
+                {
+                    float nU;
+                    float nV;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
+                    oMicro = MetalMicro<float>( oView, oFacing, nAlpha, nU, nV );
+                }
+
+                float anF[ 3 ];
+                float nDielectric;
+                float nCos;
+                float nMost = PbrMirror<float>( oView, oMicro, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
+                                                ScalarAt( oMaterial.aoScalars[ 0 ], oShape, nTriangle, oPoint ),
+                                                ScalarAt( oMaterial.aoScalars[ 2 ], oShape, nTriangle, oPoint ), anF, nDielectric, nCos );
+
+                if ( nMost <= 0.0f )
+                    continue;
+                oReflect.oOrigin = oPoint;
+                oReflect.oDirection = Normalized( Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) ) );
+                oReflect.oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), Color<float>( anF[ 0 ], anF[ 1 ], anF[ 2 ] ) );
+                oReflect.nInfluence = nInfluence * nMost;
                 oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
                 oReflect.nDepth = nDepth;
                 oReflect.nBounce = oRay.nBounce;
@@ -1397,6 +1553,37 @@ extern "C" __global__ void __anyhit__triangle( void )
         {
             optixIgnoreIntersection();
             return;
+        }
+    }
+        // A glTF part's cut-out: its base color's alpha (its image's alpha,
+        // v down the image, times its factor's) below its cutoff.
+    if ( oShape.nFirstFace >= 0 )
+    {
+        size_t       nFace = (size_t)( oShape.nFirstFace + ( nTriangle - oShape.nFirstTriangle ) );
+        const float *pnAlpha = params.pFaceAlpha + nFace * 2;
+
+        if ( pnAlpha[ 1 ] >= 0.0f )
+        {
+            float nAlpha = pnAlpha[ 0 ];
+            int   nImage = params.pFaceImages[ nFace * 4 ];
+
+            if ( nImage >= 0 )
+            {
+                const GModelImage &oImage = params.pModelImages[ nImage ];
+                float2             oWeights = optixGetTriangleBarycentrics();
+                const float       *pnUV = params.pFaceImageUVs + nFace * 6;
+                float              nWA = 1.0f - oWeights.x - oWeights.y;
+                float              nU = ( nWA * pnUV[ 0 ] ) + ( oWeights.x * pnUV[ 2 ] ) + ( oWeights.y * pnUV[ 4 ] );
+                float              nV = ( nWA * pnUV[ 1 ] ) + ( oWeights.x * pnUV[ 3 ] ) + ( oWeights.y * pnUV[ 5 ] );
+
+                nAlpha *= ImageChannel<float>( params.pImages + oImage.nImage, ( oImage.nAlpha >= 0 ) ? params.pImages + oImage.nAlpha : NULL,
+                                               oImage.nWidth, oImage.nHeight, nU, 1.0f - nV, IMAGE_ALPHA, true );
+            }
+            if ( nAlpha < pnAlpha[ 1 ] )
+            {
+                optixIgnoreIntersection();
+                return;
+            }
         }
     }
     if ( ! oShape.bDoubleSided )
