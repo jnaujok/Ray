@@ -7,6 +7,7 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedLocalShapes.h"
 
 #include "Paraboloid.h"
 #include "SceneJson.h"
@@ -46,84 +47,24 @@ BOOL CParaboloid::OnCap( const FLT anPoint[ 3 ] ) const
 
 BOOL CParaboloid::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-    const FLT *o = anOrigin, *d = anDirection;
-    double     a = ( d[ 0 ] * d[ 0 ] ) + ( d[ 2 ] * d[ 2 ] );
-    double     b = 2.0 * ( ( o[ 0 ] * d[ 0 ] ) + ( o[ 2 ] * d[ 2 ] ) ) - ( m_nK * d[ 1 ] );
-    double     c = ( o[ 0 ] * o[ 0 ] ) + ( o[ 2 ] * o[ 2 ] ) - ( m_nK * o[ 1 ] );
-    double     anRoots[ 2 ];
-    int        nRoots = 0;
-    double     nBest = nHigh;
-    BOOL       bFound = FALSE;
+        // The shared code's (SharedLocalShapes.h), as the GPU finds it.
+    const FLT anShape[ 8 ] = { m_nRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0, 0.0 };
 
-    if ( ABS( a ) > 1e-14 )
-    {
-        double nDet = ( b * b ) - ( 4.0 * a * c );
-
-        if ( nDet >= 0.0 )
-        {
-                // The form that keeps precision when b dwarfs a c.
-            double q = -0.5 * ( b + ( ( b >= 0.0 ) ? sqrt( nDet ) : -sqrt( nDet ) ) );
-
-            anRoots[ nRoots++ ] = q / a;
-            if ( q != 0.0 )
-                anRoots[ nRoots++ ] = c / q;
-        }
-    }
-    else if ( b != 0.0 )
-        anRoots[ nRoots++ ] = -c / b;
-
-    for ( int n = 0; n < nRoots; n++ )
-    {
-        double t = anRoots[ n ];
-        double y = o[ 1 ] + ( t * d[ 1 ] );
-
-        if ( t > nLow && t < nBest && y >= 0.0 && y <= m_nHeight )
-        {
-            nBest = t;
-            bFound = TRUE;
-        }
-    }
-
-    if ( m_bCapped && d[ 1 ] != 0.0 )
-    {
-        double t = ( m_nHeight - o[ 1 ] ) / d[ 1 ];
-        double x = o[ 0 ] + ( t * d[ 0 ] ), z = o[ 2 ] + ( t * d[ 2 ] );
-
-        if ( t > nLow && t < nBest && ( ( x * x ) + ( z * z ) ) <= m_nRadius * m_nRadius )
-        {
-            nBest = t;
-            bFound = TRUE;
-        }
-    }
-    if ( bFound )
-        nT = nBest;
-    return bFound;
+    return RayShared::LocalHit<FLT>( RayShared::LOCAL_PARABOLOID, anShape, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CParaboloid::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-    if ( OnCap( anPoint ) )
-    {
-        anNormal[ 0 ] = 0.0;
-        anNormal[ 1 ] = 1.0;
-        anNormal[ 2 ] = 0.0;
-        return;
-    }
-    anNormal[ 0 ] = 2.0 * anPoint[ 0 ];
-    anNormal[ 1 ] = -m_nK;
-    anNormal[ 2 ] = 2.0 * anPoint[ 2 ];
+    const FLT anShape[ 8 ] = { m_nRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0, 0.0 };
+
+    RayShared::LocalNormal<FLT>( RayShared::LOCAL_PARABOLOID, anShape, anPoint, anNormal );
 }
 
 void CParaboloid::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    if ( OnCap( anPoint ) )
-    {
-        nU = 0.5 + ( anPoint[ 0 ] / ( 2.0 * m_nRadius ) );
-        nV = 0.5 + ( anPoint[ 2 ] / ( 2.0 * m_nRadius ) );
-        return;
-    }
-    nU = 0.5 + ( (FLT)atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] ) / ( 2.0 * PI ) );
-    nV = anPoint[ 1 ] / m_nHeight;
+    const FLT anShape[ 8 ] = { m_nRadius, m_nHeight, m_bCapped ? 1.0 : 0.0, m_nK, 0.0, 0.0, 0.0, 0.0 };
+
+    RayShared::LocalCoords<FLT>( RayShared::LOCAL_PARABOLOID, anShape, anPoint, nU, nV );
 }
 
 void CParaboloid::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )

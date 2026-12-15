@@ -61,6 +61,11 @@ class CLocalShape : public CObjects
             // Whether the shape is a convex solid, so a ray leaving its
             // surface can't meet it again.
         virtual BOOL        IsConvex( void ) { return FALSE; }
+            // The shape's kind and numbers for a snapshot (RayShared::
+            // ELocalShape, SharedLocalShapes.h), or -1 if a snapshot can't
+            // carry it yet.
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { (void)anShape; return -1; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
             // The fields a shape adds, and its own field names (NULL ended).
         virtual void        ShapeToJson( IASLib::CObjectNode &oNode ) = 0;
         virtual BOOL        ShapeFromJson( const IASLib::CJsonNode &oNode ) = 0;

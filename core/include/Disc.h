@@ -24,6 +24,7 @@ class CDisc : public CLocalShape
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = (double)m_nRadius; anShape[ 1 ] = (double)m_nInner; return 0; }
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );

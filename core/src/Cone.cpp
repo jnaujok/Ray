@@ -7,6 +7,8 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedBridge.h"
+#include "SharedShapes.h"
 
 #include "Cone.h"
 #include "SceneJson.h"
@@ -90,84 +92,11 @@ void CCone::Local( CVector &oPoint, FLT &nAlong, FLT &nAcross1, FLT &nAcross2 )
 
 BOOL CCone::Hit( CRay &oRay, FLT nMinimumT, FLT &nT )
 {
-    CVector oOrigin( oRay.GetX(), oRay.GetY(), oRay.GetZ() );
-    CVector oDirection( oRay.GetI(), oRay.GetJ(), oRay.GetK() );
-    FLT     nOA, nO1, nO2;
-    FLT     nBest = oRay.GetT();
-    BOOL    bFound = FALSE;
-
-    Local( oOrigin, nOA, nO1, nO2 );
-
-    FLT     nDA = oDirection.Dot( m_oAxis );
-    FLT     nD1 = oDirection.Dot( m_oAcross1 );
-    FLT     nD2 = oDirection.Dot( m_oAcross2 );
-
-        // The side: the distance from the axis equals the radius there,
-        // r(y) = baseRadius - slope y, with y between 0 and the height.
-        // Squared, that is A t^2 + B t + C = 0.
-    FLT     nC0 = m_nBaseRadius - ( m_nSlope * nOA );
-    FLT     nA = ( nD1 * nD1 ) + ( nD2 * nD2 ) - ( m_nSlope * m_nSlope * nDA * nDA );
-    FLT     nB = 2.0 * ( ( nO1 * nD1 ) + ( nO2 * nD2 ) + ( nC0 * m_nSlope * nDA ) );
-    FLT     nC = ( nO1 * nO1 ) + ( nO2 * nO2 ) - ( nC0 * nC0 );
-    FLT     anRoots[ 2 ];
-    int     nRoots = 0;
-
-    if ( ABS( nA ) > 1e-12 )
-    {
-        FLT nDet = ( nB * nB ) - ( 4.0 * nA * nC );
-
-        if ( nDet >= 0.0 )
-        {
-            FLT nSqrt = SQRT( nDet );
-
-            anRoots[ nRoots++ ] = ( -nB - nSqrt ) / ( 2.0 * nA );
-            anRoots[ nRoots++ ] = ( -nB + nSqrt ) / ( 2.0 * nA );
-        }
-    }
-    else if ( ABS( nB ) > 1e-12 )
-    {
-            // Parallel to the side of a cone: one hit.
-        anRoots[ nRoots++ ] = -nC / nB;
-    }
-
-    for ( int nRoot = 0; nRoot < nRoots; nRoot++ )
-    {
-        FLT nRootT = anRoots[ nRoot ];
-        FLT nY = nOA + ( nRootT * nDA );
-
-        if ( nRootT > nMinimumT && nRootT < nBest && nY >= 0.0 && nY <= m_nHeight )
-        {
-            nBest = nRootT;
-            bFound = TRUE;
-        }
-    }
-
-        // The caps: discs in the planes square to the axis at each end.
-    if ( m_bCapped && nDA != 0.0 )
-    {
-        for ( int nEnd = 0; nEnd < 2; nEnd++ )
-        {
-            FLT nRadius = ( nEnd == 0 ) ? m_nBaseRadius : m_nTopRadius;
-            FLT nPlane = ( nEnd == 0 ) ? 0.0 : m_nHeight;
-
-            if ( nRadius <= 0.0 )
-                continue;
-
-            FLT nCapT = ( nPlane - nOA ) / nDA;
-            FLT nX = nO1 + ( nCapT * nD1 );
-            FLT nZ = nO2 + ( nCapT * nD2 );
-
-            if ( nCapT > nMinimumT && nCapT < nBest && ( ( nX * nX ) + ( nZ * nZ ) ) <= nRadius * nRadius )
-            {
-                nBest = nCapT;
-                bFound = TRUE;
-            }
-        }
-    }
-
-    if ( bFound )
-        nT = nBest;
-    return bFound;
+        // The side, where the distance from the axis equals the radius
+        // there, and the caps: the shared code's (SharedShapes.h), as the GPU
+        // finds them.
+    return RayShared::ConeHit<FLT>( RayBridge::Vec( oRay.GetX(), oRay.GetY(), oRay.GetZ() ), RayBridge::Vec( oRay.GetI(), oRay.GetJ(), oRay.GetK() ),
+                                    RayBridge::Vec( m_oBase ), RayBridge::Vec( m_oAxis ), RayBridge::Vec( m_oAcross1 ), RayBridge::Vec( m_oAcross2 ), m_nHeight, m_nBaseRadius, m_nTopRadius, m_nSlope, m_bCapped ? true : false, nMinimumT, oRay.GetT(), nT ) ? TRUE : FALSE;
 }
 
 BOOL CCone::Intersect( CRay &oRay, CVector &oIntersect )
@@ -205,55 +134,16 @@ BOOL CCone::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
 
 int CCone::PartAt( CVector &oPoint )
 {
-    if ( ! m_bCapped )
-        return 0;
-
     FLT nY, nX, nZ;
 
-    Local( oPoint, nY, nX, nZ );
-
-        // The part the point is nearest to.
-    FLT nSide = ABS( SQRT( ( nX * nX ) + ( nZ * nZ ) ) - ( m_nBaseRadius - ( m_nSlope * nY ) ) ) /
-                SQRT( 1.0 + ( m_nSlope * m_nSlope ) );
-    FLT nBase = ( m_nBaseRadius > 0.0 ) ? ABS( nY ) : 1e300;
-    FLT nTop = ( m_nTopRadius > 0.0 ) ? ABS( nY - m_nHeight ) : 1e300;
-
-    if ( nBase < nSide && nBase <= nTop )
-        return 1;
-    if ( nTop < nSide )
-        return 2;
-    return 0;
+    return RayShared::ConePart<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( m_oBase ), RayBridge::Vec( m_oAxis ), RayBridge::Vec( m_oAcross1 ), RayBridge::Vec( m_oAcross2 ), m_nHeight, m_nBaseRadius, m_nTopRadius, m_nSlope, m_bCapped ? true : false, nY, nX, nZ );
 }
 
 CVector CCone::NormalAt( CVector &oPoint )
 {
-    int     nPart = PartAt( oPoint );
-    CVector oNormal;
-
-    if ( nPart == 1 )
-        return m_oAxis * -1.0;
-    if ( nPart == 2 )
-        return m_oAxis;
-
-    FLT nY, nX, nZ;
-
-    Local( oPoint, nY, nX, nZ );
-
-    FLT nRadial = SQRT( ( nX * nX ) + ( nZ * nZ ) );
-
-        // At the point of a cone there is no one normal: use the axis.
-    if ( nRadial < 1e-12 )
-        return m_oAxis;
-
-        // Straight out from the axis, tipped toward the top by the slope.
-    CVector oOut1 = m_oAcross1 * ( nX / nRadial );
-    CVector oOut2 = m_oAcross2 * ( nZ / nRadial );
-    CVector oTip = m_oAxis * m_nSlope;
-
-    oNormal = oOut1 + oOut2;
-    oNormal = oNormal + oTip;
-    oNormal.Normalize();
-    return oNormal;
+        // A cap's, or straight out from the axis tipped toward the top by
+        // the slope (the shared code's, SharedShapes.h).
+    return RayBridge::Vector( RayShared::ConeNormal<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( m_oBase ), RayBridge::Vec( m_oAxis ), RayBridge::Vec( m_oAcross1 ), RayBridge::Vec( m_oAcross2 ), m_nHeight, m_nBaseRadius, m_nTopRadius, m_nSlope, m_bCapped ? true : false ) );
 }
 
 CColor CCone::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
@@ -265,25 +155,9 @@ CColor CCone::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 
 BOOL CCone::SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV )
 {
-    int nPart = PartAt( oPoint );
-    FLT nY, nX, nZ;
-
-    Local( oPoint, nY, nX, nZ );
-
-    if ( nPart == 0 )
-    {
-        nU = 0.5 + ( (FLT)atan2( (double)nZ, (double)nX ) / ( 2.0 * PI ) );
-        nV = nY / m_nHeight;
-    }
-    else
-    {
-            // Seen from outside: from the top, across1 is to the right and
-            // across2 up; from below, across2 is down.
-        FLT nRadius = ( nPart == 1 ) ? m_nBaseRadius : m_nTopRadius;
-
-        nU = 0.5 + ( nX / ( 2.0 * nRadius ) );
-        nV = ( nPart == 1 ) ? 0.5 - ( nZ / ( 2.0 * nRadius ) ) : 0.5 + ( nZ / ( 2.0 * nRadius ) );
-    }
+        // Around and up the side, or across a cap as seen from outside (the
+        // shared code's, SharedShapes.h).
+    RayShared::ConeCoords<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( m_oBase ), RayBridge::Vec( m_oAxis ), RayBridge::Vec( m_oAcross1 ), RayBridge::Vec( m_oAcross2 ), m_nHeight, m_nBaseRadius, m_nTopRadius, m_nSlope, m_bCapped ? true : false, nU, nV );
     return TRUE;
 }
 

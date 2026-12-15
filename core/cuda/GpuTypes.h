@@ -38,6 +38,13 @@ namespace RayGpu
         int         bTextureFrame;
         float       anTextureFrame[ 12 ];
         int         bHasUV;
+        float       nHeight;
+        float       nTopRadius;
+        float       nSlope;
+        int         bCapped;
+        float       nMinimumT;
+        int         nLocalKind;
+        float       anLocal[ 8 ];
     };
 
         // A material (RaySnapshot::SMaterial).

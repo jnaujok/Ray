@@ -80,6 +80,15 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The GPU program's size (2026-alpha-0.38.4)
+
+With 0.38.4's shapes the path tracer's PTX had grown to 4.3 MB, every caller of a material's color
+carrying its own copy of the texture lookup (noise, marble, wood, cells, checker, image), and the
+driver took 4.5 minutes to compile it on a new build's first run (OptiX caches it afterwards).
+Kept out of line (`__noinline__`), the lookup leaves 0.96 MB, compiled in 14 seconds. Keeping the
+direct light and the path's bounce out of line too (0.85 MB, 9 seconds) made `cornell_path` at
+512×512, 64 samples a pixel, 15% slower (13.0 s against 11.3), so only the texture lookup is.
+
 ## Textures, highlights and environments on the GPU (2026-alpha-0.38.3)
 
 `scenes/gpu_materials_test.ray` (procedural, checker textures, highlights, metals, three lights) at

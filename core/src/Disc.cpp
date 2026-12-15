@@ -7,6 +7,7 @@
 *************************************************************************/
 
     #include "Globals.h"
+#include "SharedLocalShapes.h"
 
 #include "Disc.h"
 #include "SceneJson.h"
@@ -47,34 +48,24 @@ BOOL CDisc::PrepareShape( void )
 
 BOOL CDisc::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-    if ( anDirection[ 1 ] == 0.0 )
-        return FALSE;
+        // The shared code's (SharedLocalShapes.h), as the GPU finds it.
+    const FLT anShape[ 8 ] = { m_nRadius, m_nInner, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 
-    FLT t = -anOrigin[ 1 ] / anDirection[ 1 ];
-    FLT x = anOrigin[ 0 ] + ( t * anDirection[ 0 ] );
-    FLT z = anOrigin[ 2 ] + ( t * anDirection[ 2 ] );
-    FLT r2 = ( x * x ) + ( z * z );
-
-    if ( t <= nLow || t >= nHigh || r2 > m_nRadius * m_nRadius || r2 < m_nInner * m_nInner )
-        return FALSE;
-    nT = t;
-    return TRUE;
+    return RayShared::LocalHit<FLT>( RayShared::LOCAL_DISC, anShape, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CDisc::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-    (void)anPoint;
-    anNormal[ 0 ] = 0.0;
-    anNormal[ 1 ] = 1.0;
-    anNormal[ 2 ] = 0.0;
+    const FLT anShape[ 8 ] = { m_nRadius, m_nInner, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+
+    RayShared::LocalNormal<FLT>( RayShared::LOCAL_DISC, anShape, anPoint, anNormal );
 }
 
 void CDisc::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    FLT nRadial = SQRT( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
+    const FLT anShape[ 8 ] = { m_nRadius, m_nInner, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
 
-    nU = 0.5 + ( (FLT)atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] ) / ( 2.0 * PI ) );
-    nV = ( nRadial - m_nInner ) / ( m_nRadius - m_nInner );
+    RayShared::LocalCoords<FLT>( RayShared::LOCAL_DISC, anShape, anPoint, nU, nV );
 }
 
 void CDisc::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )

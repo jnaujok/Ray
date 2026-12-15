@@ -29,6 +29,7 @@
 #include "SharedLights.h"
 #include "SharedTextures.h"
 #include "SharedEnvironment.h"
+#include "SharedLocalShapes.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -44,7 +45,7 @@ namespace
     typedef TColor<float>   C3;
 
         // The snapshot's kinds (SceneSnapshot.h).
-    enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3 };
+    enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3, SHAPE_CONE = 4, SHAPE_LOCAL = 5 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
@@ -147,6 +148,25 @@ namespace
 
             return BoxNormal<float>( oPoint, Load3( oShape.anCenter ), aoAxes, oShape.anHalf );
         }
+        if ( oShape.nKind == SHAPE_LOCAL )
+        {
+                // In its frame, turned back (CLocalShape::NormalAt); an open
+                // shape shows the side the ray sees (CLocalShape::Shade).
+            float anAt[ 3 ];
+            float anNormal[ 3 ];
+
+            ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
+            LocalNormal<float>( oShape.nLocalKind, oShape.anLocal, anAt, anNormal );
+
+            V3 oNormal = Normalized( FromLocalDirection<float>( oShape.anAxes, anNormal ) );
+
+            if ( ! oShape.bClosed && Dot( oNormal, oDirection ) > 0.0f )
+                oNormal = Scale( oNormal, -1.0f );
+            return oNormal;
+        }
+        if ( oShape.nKind == SHAPE_CONE )
+            return ConeNormal<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ),
+                                      oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0 );
 
             // A mesh face (CTriangle::NormalAt): its own, or its corners'
             // blended by the point's barycentric weights.
@@ -224,6 +244,16 @@ namespace
 
             BoxCoords<float>( oPoint, Load3( oShape.anCenter ), aoAxes, oShape.anHalf, nU, nV );
         }
+        else if ( oShape.nKind == SHAPE_LOCAL )
+        {
+            float anAt[ 3 ];
+
+            ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
+            LocalCoords<float>( oShape.nLocalKind, oShape.anLocal, anAt, nU, nV );
+        }
+        else if ( oShape.nKind == SHAPE_CONE )
+            ConeCoords<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ),
+                               oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0, nU, nV );
         else
         {
                 // A mesh face's corners' coordinates, by the point's
@@ -260,7 +290,7 @@ namespace
         // A texture's color at a point of a shape: oAt in its texture
         // space, oPoint in the scene (CSolidTexture::ColorAt and the kinds'
         // patterns, CCheckerTexture::ColorAt).
-    __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
+    __device__ __noinline__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
     {
         if ( oTexture.nKind == TEXTURE_CHECKER )
         {
@@ -1049,7 +1079,7 @@ extern "C" __global__ void __raygen__pixel( void )
 
     unsigned long long anCounts[ COUNT_KINDS ];
     SPending           aoStack[ STACK ];
-    int                nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : 1;
+    int                nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : ( params.nGrid < 0 ) ? 5 : 1;
     uint64_t           nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
     C3                 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
     double             nWidth = (double)params.nWidth;
@@ -1066,8 +1096,15 @@ extern "C" __global__ void __raygen__pixel( void )
 
         if ( params.nGrid > 0 )
             StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
+        else if ( params.nGrid < 0 && nRay < 4 )
+        {
+                // The "corners" sampler: each corner (its rays traced again
+                // by each pixel sharing it, as they come out the same).
+            dU = (double)( nRay & 1 );
+            dV = (double)( nRay >> 1 );
+        }
         else
-            dU = dV = 0.5;      // the "none" sampler: the pixel's middle
+            dU = dV = 0.5;      // the pixel's middle
 
         double nImageX = nX + dU;
         double nImageY = nY + dV;
@@ -1133,10 +1170,23 @@ extern "C" __global__ void __intersection__analytic( void )
     int    nShape = params.pAnalytic[ optixGetPrimitiveIndex() ];
     SHit  *pHit = HitOf();
 
-    if ( nShape == pHit->nDenyShape )
-        return;
-
     const GShape &oShape = params.pShapes[ nShape ];
+    float         nMinimum = 0.0f;
+
+        // The shape a ray leaves is left out, unless (an open cone) the ray
+        // can meet it again past a little way off.
+    if ( nShape == pHit->nDenyShape )
+    {
+        if ( oShape.nMinimumT < 0.0f )
+            return;
+
+            // The CPU's minimum is below float's resolution: at least a few
+            // of float's steps at the ray's start, as a path's nudge is.
+        float3 oStart = optixGetWorldRayOrigin();
+        float  nFloat = NUDGE * ( 1.0f + fabsf( oStart.x ) + fabsf( oStart.y ) + fabsf( oStart.z ) );
+
+        nMinimum = fmaxf( oShape.nMinimumT, nFloat );
+    }
     float3        oOrigin = optixGetWorldRayOrigin();
     float3        oWay = optixGetWorldRayDirection();
     V3            oFrom = Vec3<float>( oOrigin.x, oOrigin.y, oOrigin.z );
@@ -1158,6 +1208,28 @@ extern "C" __global__ void __intersection__analytic( void )
         V3 aoAxes[ 3 ] = { Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ) };
 
         bHit = BoxHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), aoAxes, oShape.anHalf, nLimit, nT );
+    }
+    else if ( oShape.nKind == SHAPE_CONE )
+        bHit = ConeHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ),
+                               Load3( oShape.anAxes + 6 ), oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0,
+                               nMinimum, nLimit, nT );
+    else if ( oShape.nKind == SHAPE_LOCAL )
+    {
+            // In its frame, with a unit direction (CLocalShape::Hit).
+        float nLength = Magnitude( oDirection );
+        float anOrigin[ 3 ];
+        float anWay[ 3 ];
+        float nUnitT;
+
+        ToLocal<float>( oFrom, Load3( oShape.anCenter ), oShape.anAxes, anOrigin );
+        DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anWay[ nAxis ] /= nLength;
+        if ( nLength > 0.0f && LocalHit<float>( oShape.nLocalKind, oShape.anLocal, anOrigin, anWay, nMinimum * nLength, nLimit * nLength, nUnitT ) )
+        {
+            nT = nUnitT / nLength;
+            bHit = ( nT > nMinimum && nT < nLimit );
+        }
     }
     if ( bHit )
         optixReportIntersection( nT, 0 );
