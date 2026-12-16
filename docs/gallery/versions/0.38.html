@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.10",
+  "date": "2026-12-16",
+  "summary": "Haze that scatters light on the GPU: spotlight beams, halos round lamps and glowing balls and sunlit mist, drawing the CPU's own sample points through haze math shared by both. The new gpu_beams_test scene matches the CPU to 58.9 dB at 720×480, 93.2 seconds against 100.3 on 16 CPU threads.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.10-haze-scatter-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_beams_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 100.3 s) and the GPU, a laptop's RTX 3050 (right, 93.2 s), matching to 58.9 dB. Scattering haze over the scene, a denser box of it at the back right and a glowing ball with its halo."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.9",
   "date": "2026-12-16",
   "summary": "Haze and volumes on the GPU: even haze, ground mist, boxes and ellipsoids of haze and textured smoke dim and tint every ray and every lamp's light, as on the CPU, through haze math now shared by both. The new gpu_haze_test scene matches the CPU to 62.8 dB at 720×480, 16.8 seconds against 36.5 on 16 CPU threads.",

@@ -57,7 +57,7 @@ namespace
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
-    enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_SPOT = 2, KIND_SHADOW_AREA = 3, KIND_SHADOW_SUN = 4, KIND_SHADOW_SKY = 5, KIND_SHADOW_GLOW = 6, KIND_INDIRECT = 8,
+    enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_SPOT = 2, KIND_SHADOW_AREA = 3, KIND_SHADOW_SUN = 4, KIND_SHADOW_SKY = 5, KIND_SHADOW_GLOW = 6, KIND_SHADOW_HAZE = 7, KIND_INDIRECT = 8,
            KIND_REFLECTION = 9, KIND_REFRACTION = 10 };
         // RaySampling::EPurpose.
     const uint64_t PURPOSE_REFLECT = 0x5245464CULL;
@@ -68,6 +68,7 @@ namespace
     const uint64_t PURPOSE_GLOW = 0x474C4F57ULL;
     const uint64_t PURPOSE_PATH = 0x50415448ULL;
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
+    const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
         // CTransparentMaterial's step past the surface.
     const float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
@@ -953,7 +954,7 @@ namespace
         {
             float nOther;
 
-            SamplePointF( oRay.oSample, nDepth, (uint64_t)0x48415A45ULL + 0xFFFFFFULL, nJitter, nOther );
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_HAZE + 0xFFFFFFULL, nJitter, nOther );
         }
 
             // The volumes the ray crosses, by where it enters them, farthest
@@ -990,6 +991,206 @@ namespace
             oAdd = HazeThrough<float>( oHaze.oHaze, oAdd, nPast );
             nThrough *= nPast;
         }
+    }
+
+        // The light of the scene's lamps and glowing objects a haze
+        // scatters toward the eye along nLength of a ray from oOrigin along
+        // the unit oDirection (CScene::ScatteredAlong); nWhich is the
+        // haze's number there (0 the scene's, then its volumes from 1).
+    __device__ C3 ScatteredAlong( const SPending &oRay, int nDepth, const GHaze &oHaze, uint64_t nWhich, const V3 &oOrigin, const V3 &oDirection,
+                                  float nLength, unsigned long long *pnCounts )
+    {
+        C3 oScattered = Color<float>( 0.0f, 0.0f, 0.0f );
+
+        if ( ! ( oHaze.oHaze.nScatter > 0.0f ) || ! HazeHasDensity<float>( oHaze.oHaze ) || ! ( nLength > 0.0f ) )
+            return oScattered;
+
+            // Haze in a box scatters only along the stretch of the ray inside
+            // it, and the air before it lets everything through.
+        float nInside;
+        float nOutside;
+
+        if ( ! HazeClip<float>( oHaze.oHaze, oOrigin, oDirection, nLength, nInside, nOutside ) )
+            return oScattered;
+
+        SHazeDensity oMap = { &oHaze.oDensity };
+        int          nSteps = oHaze.oHaze.nSteps;
+        float        nScatter = oHaze.oHaze.nScatter;
+        V3           oStart = Add( oOrigin, Scale( oDirection, nInside ) );
+        int          nSources = params.nLights + params.nGlowing;
+
+        nLength = nOutside - nInside;
+        for ( int nSource = 0; nSource < nSources; nSource++ )
+        {
+            bool  bLight = nSource < params.nLights;
+            float nFirstU;
+            float nFirstV;
+            float nFirstA;
+            float nFirstB;
+            V3    oCenter;
+            bool  bSun = false;
+            int   nGlowShape = -1;
+
+                // One point of the unit square picks where along the ray each
+                // step falls, another the point of an area light (or the
+                // direction toward a glowing object) it is lit from.
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_HAZE + (uint64_t)nSource + ( nWhich << 48 ), nFirstU, nFirstV );
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_HAZE + ( (uint64_t)nSource << 24 ) + 0x10000ULL + ( nWhich << 48 ), nFirstA, nFirstB );
+            if ( bLight )
+            {
+                const GLight &oLamp = params.pLights[ nSource ];
+                V3            oToLight = ( oLamp.nKind == LIGHT_SUN ) ? Scale( Normalized( Load3( oLamp.anDirection ) ), -SUN_DISTANCE ) :
+                                                                          Sub( Load3( oLamp.anPosition ), oStart );
+
+                    // Sunlight, and a lamp whose light doesn't weaken with
+                    // distance, light the haze the same far along the ray.
+                bSun = Magnitude( oToLight ) >= RAY_FAR_AWAY_F * 0.5f || oLamp.nAttenuation == 0;
+                oCenter = Add( oStart, oToLight );
+            }
+            else
+            {
+                nGlowShape = params.pGlowing[ nSource - params.nLights ];
+                if ( nGlowShape < 0 )
+                    continue;
+
+                const GShape &oGlowing = params.pShapes[ nGlowShape ];
+
+                oCenter = Scale( Add( Load3( oGlowing.anMinimum ), Load3( oGlowing.anMaximum ) ), 0.5f );
+            }
+
+            float nThrough = 1.0f;
+            float nOffset = 0.0f;
+            float nNearest = 0.0f;
+            float nAngleA = 0.0f;
+            float nAngleB = 0.0f;
+
+            if ( bSun )
+            {
+                nThrough = HazeTransmittance<float>( oHaze.oHaze, oStart, oDirection, nLength, 0.5f, oMap );
+                if ( ! ( nThrough < 1.0f ) )
+                    continue;
+            }
+            else if ( ! HazeEquiangular<float>( oStart, oDirection, oCenter, nLength, nOffset, nNearest, nAngleA, nAngleB ) )
+                continue;
+            for ( int nStep = 0; nStep < nSteps; nStep++ )
+            {
+                float nU;
+                float nV;
+                float nA;
+                float nB;
+                float nT;
+                float nFactor;
+
+                Spread<float>( nFirstU, nFirstV, nStep, nU, nV );
+                Spread<float>( nFirstA, nFirstB, nStep, nA, nB );
+                if ( bSun )
+                {
+                    nT = HazeDistanceForDepth<float>( oHaze.oHaze, oStart, oDirection, HazeSunDepth<float>( nU, nThrough ), RAY_FAR_AWAY_F, oMap );
+                    if ( nT > nLength )
+                        nT = nLength;
+                    nFactor = nScatter * ( 1.0f - nThrough );
+                }
+                else
+                {
+                    float nChance;
+
+                    HazeEquiangularStep<float>( nU, nOffset, nNearest, nAngleA, nAngleB, nLength, nT, nChance );
+
+                    V3 oAt = Add( oStart, Scale( oDirection, nT ) );
+
+                    nFactor = nScatter * HazeDensityAt<float>( oHaze.oHaze, oAt, oMap ) *
+                              HazeTransmittance<float>( oHaze.oHaze, oStart, oDirection, nT, 0.5f, oMap ) / nChance;
+                }
+                if ( ! ( nFactor > 0.0f ) )
+                    continue;
+
+                V3   oAt = Add( oStart, Scale( oDirection, nT ) );
+                V3   oToLight;
+                C3   oLight;
+                SHit oHit;
+
+                if ( bLight )
+                {
+                    const GLight &oLamp = params.pLights[ nSource ];
+
+                    if ( oLamp.nSamples > 0 )
+                    {
+                        V3 oOn;
+
+                        if ( oLamp.nKind == LIGHT_SUN )
+                            oOn = SunPoint<float>( oAt, Load3( oLamp.anDirection ), oLamp.nAngle, SUN_DISTANCE, nA, nB );
+                        else if ( oLamp.nKind == LIGHT_RECTANGLE )
+                        {
+                            if ( ! RectangleLightPoint<float>( oAt, Load3( oLamp.anPosition ), Load3( oLamp.anEdge1 ), Load3( oLamp.anEdge2 ), nA, nB,
+                                                               oOn ) )
+                                continue;
+                        }
+                        else
+                            oOn = SphereLightPoint<float>( oAt, Load3( oLamp.anPosition ), oLamp.nRadius, nA, nB );
+                        oToLight = Sub( oOn, oAt );
+                    }
+                    else if ( oLamp.nKind == LIGHT_SUN )
+                        oToLight = Scale( Normalized( Load3( oLamp.anDirection ) ), -SUN_DISTANCE );
+                    else
+                        oToLight = Sub( Load3( oLamp.anPosition ), oAt );
+
+                        // Outside a spot light's cone the haze gets nothing
+                        // from it: no shadow ray.
+                    float nReach = Magnitude( oToLight );
+                    C3    oShade = LoadC( oLamp.anColor );
+
+                    if ( oLamp.nKind == LIGHT_SPOT )
+                        oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLamp.anDirection ), oToLight ), oLamp.nAngle,
+                                                                      oLamp.nFalloff, oLamp.nProfile, oLamp.nExponent, oLamp.nSpread,
+                                                                      oLamp.nHotspot, oLamp.nRim, params.pProfileTables + oLamp.nFirstTable,
+                                                                      oLamp.nTable ) );
+                    oShade = Scale( oShade, Fade<float>( oLamp.nAttenuation, oLamp.nDistance, nReach ) );
+                    if ( IsBlack( oShade ) || ! ( nReach > 0.0f ) )
+                        continue;
+                    Count( pnCounts, KIND_SHADOW_HAZE );
+                    Trace( oAt, Scale( oToLight, 1.0f / nReach ), nReach, -1, -1, true, oHit );
+                    if ( oHit.nShape >= 0 )
+                        continue;
+                    oLight = Scale( oShade, LightThrough( oAt, oToLight ) );
+                }
+                else
+                {
+                    const GShape &oGlowing = params.pShapes[ nGlowShape ];
+                    V3            oAim;
+                    float         nWeight;
+                    float         nReach;
+
+                    if ( ! AimAt( oGlowing, oAt, nA, nB, oAim, nWeight, nReach ) )
+                        continue;
+                    Count( pnCounts, KIND_SHADOW_HAZE );
+                    Trace( oAt, oAim, nReach, -1, -1, false, oHit );
+                    if ( oHit.nShape != nGlowShape )
+                        continue;
+
+                    V3 oHitPoint = Add( oAt, Scale( oAim, oHit.nT ) );
+
+                    nWeight = AimWeight( oGlowing, oHit.nTriangle, oAt, oAim, oHitPoint, nWeight );
+                    if ( ! ( nWeight > 0.0f ) )
+                        continue;
+                    oToLight = Sub( oHitPoint, oAt );
+                    oLight = Scale( Scale( GlowOf( oGlowing, oHit.nTriangle, oAt, oHitPoint, oAim ), nWeight / Pi<float>() ),
+                                    LightThrough( oAt, oToLight ) );
+                }
+
+                float nDistance = Magnitude( oToLight );
+
+                if ( ! ( nDistance > 0.0f ) )
+                    continue;
+
+                    // A lamp of color c lights the haze as it would a matte
+                    // white surface facing it: the haze sends on pi c times
+                    // the phase function.
+                float nPhase = HazePhase<float>( oHaze.oHaze, Dot( Scale( oToLight, 1.0f / nDistance ), oDirection ) );
+
+                oScattered = Add( oScattered, Scale( oLight, nFactor * nPhase * Pi<float>() / (float)nSteps ) );
+            }
+        }
+        return oScattered;
     }
 
         // Light from the scene's lights at a point (CObjects::PointLightShade
@@ -1622,6 +1823,24 @@ namespace
                               Magnitude( Scale( oRay.oDirection, oHit.nT ) );
 
             ThroughAir( oRay, nDepth, nDistance, oAdd, nThrough );
+
+                // And the lamps' light the haze scatters toward the eye on
+                // the way.
+            float nLength = Magnitude( oRay.oDirection );
+
+            if ( nLength > 0.0f )
+            {
+                V3 oDirection = Scale( oRay.oDirection, 1.0f / nLength );
+
+                for ( int nHaze = 0; nHaze < params.nHazes; nHaze++ )
+                {
+                    const GHaze &oHaze = params.pHazes[ nHaze ];
+
+                    if ( oHaze.oHaze.nScatter > 0.0f && ( oHaze.oHaze.nScatterDepth <= 0 || nDepth <= oHaze.oHaze.nScatterDepth ) )
+                        oAdd = Add( oAdd, ScatteredAlong( oRay, nDepth, oHaze, (uint64_t)( params.bHaze ? nHaze : nHaze + 1 ), oRay.oOrigin, oDirection,
+                                                          nDistance, pnCounts ) );
+                }
+            }
             oPixel = Add( oPixel, Mul( oRay.oWeight, oAdd ) );
             oRay.oWeight = Scale( oRay.oWeight, nThrough );
         }

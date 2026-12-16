@@ -138,8 +138,8 @@ bool SSceneSnapshot::Build( CScene &oScene )
         oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )
     {
-            // The scene's haze, then its volumes; each says how it dims and
-            // tints a ray. Light scattered toward the eye isn't carried yet.
+            // The scene's haze, then its volumes: how each dims and tints a
+            // ray, and the lamp light it scatters toward the eye.
         const std::vector<std::shared_ptr<const CHaze>> &apVolumes = oScene.GetVolumes();
 
         for ( size_t nVolume = 0; nVolume <= apVolumes.size(); nVolume++ )
@@ -149,8 +149,6 @@ bool SSceneSnapshot::Build( CScene &oScene )
 
             if ( pHaze == NULL )
                 continue;
-            if ( pHaze->GetScatter() > 0.0 )
-                Unsupported( "haze that scatters light" );
             oHaze.oHaze = pHaze->Shared();
             if ( pHaze->GetDensityMap().IsMapped() && ! pHaze->GetDensityMap().Snapshot( *this, oHaze.oDensity ) )
                 continue;

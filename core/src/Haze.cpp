@@ -45,6 +45,9 @@ void CHaze::Share( void )
     oHaze.bEllipsoid = m_bEllipsoid ? 1 : 0;
     oHaze.nFade = (double)m_nFade;
     oHaze.nAnisotropy = (double)m_nAnisotropy;
+    oHaze.nScatter = (double)m_nScatter;
+    oHaze.nSteps = m_nSteps;
+    oHaze.nScatterDepth = m_nScatterDepth;
 }
 
 namespace

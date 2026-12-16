@@ -56,6 +56,9 @@ namespace RayShared
         int         bEllipsoid;         // only the ellipsoid in the bounds
         T           nFade;              // how far in from the edge the density thins
         T           nAnisotropy;
+        T           nScatter;           // the share of its density that scatters lamp light toward the eye
+        int         nSteps;             // places along a ray each lamp's light is sampled
+        int         nScatterDepth;      // the most bounces from the camera a ray scatters along (0: any)
     };
 
         /// Whether the haze is marched (CHaze::IsMarched).
@@ -383,6 +386,56 @@ namespace RayShared
     template <class T> RAY_HD_INLINE TColor<T> HazeThrough( const THaze<T> &oHaze, const TColor<T> &oColor, T nTransmittance )
     {
         return Add( Scale( oColor, nTransmittance ), Scale( oHaze.oColor, (T)1.0 - nTransmittance ) );
+    }
+
+    RAY_HD_INLINE double Log( double nValue ) { return log( nValue ); }
+    RAY_HD_INLINE float  Log( float nValue ) { return logf( nValue ); }
+
+        /// Equiangular sampling along a ray toward a point light (Kulla and
+        /// Fajardo, 2012), as CScene::ScatteredAlong sets it up: where the
+        /// ray from oStart along the unit oAlong comes nearest oCenter
+        /// (nOffset along it, nNearest away) and the angles its ends make
+        /// there. False if the stretch of nLength makes no angle.
+    template <class T> RAY_HD bool HazeEquiangular( const TVec3<T> &oStart, const TVec3<T> &oAlong, const TVec3<T> &oCenter, T nLength,
+                                                    T &nOffset, T &nNearest, T &nAngleA, T &nAngleB )
+    {
+        TVec3<T> oToCenter = Sub( oCenter, oStart );
+
+        nOffset = Dot( oToCenter, oAlong );
+
+        TVec3<T> oFoot = Add( oStart, Scale( oAlong, nOffset ) );
+        TVec3<T> oAcross = Sub( oCenter, oFoot );
+
+        nNearest = Magnitude( oAcross );
+        if ( nNearest < (T)1e-9 * ( (T)1.0 + Magnitude( oToCenter ) ) )
+            nNearest = (T)1e-9 * ( (T)1.0 + Magnitude( oToCenter ) );
+        nAngleA = Atan2( - nOffset, nNearest );
+        nAngleB = Atan2( nLength - nOffset, nNearest );
+        return nAngleB > nAngleA;
+    }
+
+        /// The step at nU (0 to 1) of an equiangular setup: how far along
+        /// the ray it falls (within 0 to nLength), and the chance density of
+        /// picking it there.
+    template <class T> RAY_HD void HazeEquiangularStep( T nU, T nOffset, T nNearest, T nAngleA, T nAngleB, T nLength, T &nT, T &nChance )
+    {
+        T nAngle = nAngleA + ( nU * ( nAngleB - nAngleA ) );
+        T nFromFoot = nNearest * Tan( nAngle );
+
+        nT = nOffset + nFromFoot;
+        if ( nT < (T)0.0 )
+            nT = (T)0.0;
+        if ( nT > nLength )
+            nT = nLength;
+        nChance = nNearest / ( ( nAngleB - nAngleA ) * ( ( nNearest * nNearest ) + ( nFromFoot * nFromFoot ) ) );
+    }
+
+        /// The optical depth a sunlit step at nU falls at, picked by the
+        /// share of the light the haze lets through (nThrough along all of
+        /// it).
+    template <class T> RAY_HD_INLINE T HazeSunDepth( T nU, T nThrough )
+    {
+        return - Log( (T)1.0 - ( nU * ( (T)1.0 - nThrough ) ) );
     }
 }
 

@@ -644,6 +644,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.bEllipsoid = oFrom.bEllipsoid;
         oTo.nFade = (float)oFrom.nFade;
         oTo.nAnisotropy = (float)oFrom.nAnisotropy;
+        oTo.nScatter = (float)oFrom.nScatter;
+        oTo.nSteps = oFrom.nSteps;
+        oTo.nScatterDepth = oFrom.nScatterDepth;
         aoHazes[ nHaze ].oDensity = Scalar( oSnapshot.aoHazes[ nHaze ].oDensity );
     }
     m_nHazes = (int)aoHazes.size();

@@ -789,6 +789,49 @@
         "outliers": 0.002,
         "brightness": 0.002
       }
+    },
+    {
+      "name": "gpu_beams",
+      "scene": "scenes/gpu_beams_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
+    },
+    {
+      "name": "clouds_test",
+      "scene": "scenes/clouds_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
+    },
+    {
+      "name": "smoke_test",
+      "scene": "scenes/smoke_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
     }
   ]
 }
