@@ -51,8 +51,8 @@ namespace RayShared
         /// and 1 / g^2 where g^3 = g + 1, from the shift.
     RAY_HD_INLINE void AdaptivePoint( double dShiftU, double dShiftV, int nRay, double &dU, double &dV )
     {
-        dU = dShiftU + ( 0.75487766624669276005 * ( nRay + 1 ) );
-        dV = dShiftV + ( 0.56984029099805326591 * ( nRay + 1 ) );
+        dU = AddD( dShiftU, MulD( 0.75487766624669276005, (double)( nRay + 1 ) ) );
+        dV = AddD( dShiftV, MulD( 0.56984029099805326591, (double)( nRay + 1 ) ) );
         dU -= floor( dU );
         dV -= floor( dV );
     }
@@ -71,13 +71,13 @@ namespace RayShared
     RAY_HD_INLINE bool AdaptiveAdd( SAdaptiveState &oState, double dR, double dG, double dB, int nMinimum, int nMaximum, double dThreshold,
                                     bool bChannels, const double *adFactor )
     {
-        double dBrightness = AdaptiveCap( ( 0.2126 * dR ) + ( 0.7152 * dG ) + ( 0.0722 * dB ) );
+        double dBrightness = AdaptiveCap( AddD( AddD( MulD( 0.2126, dR ), MulD( 0.7152, dG ) ), MulD( 0.0722, dB ) ) );
 
         oState.adSum[ 0 ] += dR;
         oState.adSum[ 1 ] += dG;
         oState.adSum[ 2 ] += dB;
         oState.dBrightness += dBrightness;
-        oState.dSquares += dBrightness * dBrightness;
+        oState.dSquares = AddD( oState.dSquares, MulD( dBrightness, dBrightness ) );
         if ( bChannels )
         {
             double adValue[ 3 ] = { dR, dG, dB };
@@ -87,7 +87,7 @@ namespace RayShared
                 double dValue = AdaptiveCap( adValue[ nChannel ] );
 
                 oState.adChannel[ nChannel ] += dValue;
-                oState.adChannelSquares[ nChannel ] += dValue * dValue;
+                oState.adChannelSquares[ nChannel ] = AddD( oState.adChannelSquares[ nChannel ], MulD( dValue, dValue ) );
             }
         }
         oState.nRays++;
@@ -104,7 +104,7 @@ namespace RayShared
             {
                     // The original rule, kept exactly.
                 double dMean = oState.dBrightness / nRays;
-                double dVariance = ( oState.dSquares - ( dMean * oState.dBrightness ) ) / ( nRays - 1 );
+                double dVariance = ( oState.dSquares - MulD( dMean, oState.dBrightness ) ) / ( nRays - 1 );
 
                 if ( dVariance < 0.0 )
                     dVariance = 0.0;
@@ -122,7 +122,7 @@ namespace RayShared
                     double dSum = bChannels ? oState.adChannel[ nValue ] : oState.dBrightness;
                     double dSquares = bChannels ? oState.adChannelSquares[ nValue ] : oState.dSquares;
                     double dMean = dSum / nRays;
-                    double dVariance = ( dSquares - ( dMean * dSum ) ) / ( nRays - 1 );
+                    double dVariance = ( dSquares - MulD( dMean, dSum ) ) / ( nRays - 1 );
 
                     if ( dVariance > dWorst )
                         dWorst = dVariance;
