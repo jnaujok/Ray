@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.12",
+  "date": "2026-12-16",
+  "summary": "The torus on the GPU: its quartic solved in double by a root search shared with the CPU, which finds the CPU's roots bit for bit. The new gpu_torus_test scene matches the CPU to 57.5 dB at 720×480, 7.9 seconds against 10.3 on 16 CPU threads.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.12-torus-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_torus_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 10.3 s) and the GPU, a laptop's RTX 3050 (right, 7.9 s), matching to 57.5 dB. A marble doughnut, a tilted ring in a cells texture, a gold ring on its rim and a thin glowing ring on the floor."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.11",
   "date": "2026-12-16",
   "summary": "Neon tubes' light on the GPU: shadow rays aimed at a tube along its middle line as the CPU aims them, through code now shared by both. glow_test's neon tubes go from 32 to 74 dB; the whole scene matches to 39.5 dB at 640×480 (nine samples a pixel of a bright lamp's noise), 67.8 seconds against 155.4 on 16 CPU threads.",

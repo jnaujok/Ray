@@ -31,6 +31,7 @@ class CTorus : public CLocalShape
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = (double)m_nMajor; anShape[ 1 ] = (double)m_nMinor; return 3; }
         virtual void        ShapeToJson( IASLib::CObjectNode &oNode );
         virtual BOOL        ShapeFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ShapeFields( void );
