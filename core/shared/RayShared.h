@@ -59,6 +59,17 @@ namespace RayShared
     RAY_HD_INLINE double Pow( double nBase, double nPower ) { return pow( nBase, nPower ); }
     RAY_HD_INLINE float  Pow( float nBase, float nPower ) { return powf( nBase, nPower ); }
 
+        // A double product or sum the GPU must not fuse into a multiply-add
+        // (nvcc contracts by default; Ray's CPU builds don't): sample points
+        // and the adaptive sampler's sums must come out bit for bit the CPU's.
+#if defined( __CUDA_ARCH__ )
+    RAY_HD_INLINE double MulD( double nA, double nB ) { return __dmul_rn( nA, nB ); }
+    RAY_HD_INLINE double AddD( double nA, double nB ) { return __dadd_rn( nA, nB ); }
+#else
+    RAY_HD_INLINE double MulD( double nA, double nB ) { return nA * nB; }
+    RAY_HD_INLINE double AddD( double nA, double nB ) { return nA + nB; }
+#endif
+
         /// A point or direction.
     template <class T>
     struct TVec3

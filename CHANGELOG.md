@@ -10,8 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
-### Added
+## [2026-alpha-0.38.4.6] - 2026-12-16
 
+The adaptive sampler on the GPU (roadmap 0.38.4, #60): rays until each pixel settles, as
+`CAdaptiveSampler` decides it. Its math moved into the shared code first
+(`core/shared/SharedAdaptive.h`: the pixel's shift of the R2 sequence, where each ray falls, the
+running sums and the stopping rule, with or without channels and Student's t); the CPU calls it,
+every image byte for byte the same. Each GPU thread runs one pixel's rays in one loop for every
+sampler, keeping the sums in double, so it draws the CPU's sample points. 62 of the 120 sample
+scenes can now go to the GPU (with `--integrator path`).
+
+![cornell_path with the adaptive sampler on the CPU and on the GPU](docs/images/changelog/0.38.4.6-adaptive-cpu-gpu.jpg)
+
+`cornell_path` at 640×640 with `adaptive:min=16,max=256,threshold=0.004,confidence=0.95,channels=rgb`:
+the CPU on 16 threads (left, 604 s) and the GPU, a laptop's RTX 3050 (right, 91.9 s, 6.6 times as
+fast), matching to 46.9 dB. Look for nothing: the noise falls in the same places.
+
+- **Exact sample points:** nvcc fuses a multiply and an add into one operation by default, which
+  Ray's CPU builds never do, so from a pixel's third ray on the GPU's sample points came out a bit
+  apart from the CPU's and every path after them differed. The shared code's double products and
+  sums (`MulD`, `AddD` in `RayShared.h`) now round each step on the GPU as the CPU does.
+- **GPU speed and compile time:** a material's number and color settings moved out of its record
+  into tables of their own, so the record the GPU reads at every hit is small again. This won back
+  most of 0.38.4.5's slowdown (`cornell_path_hd` 19.5 s in 0.38.4.5, 15–16 s now, 13.9 s in
+  0.38.4.4) and cut the driver's first compile of the GPU program from about 120 s to 44 s.
+- The adaptive sampler through a real lens is still named unsupported (the toy car showcase waits
+  on it, next); the helmet showcase waits on passes (its denoiser), in 0.38.5.
+- `tests/reference/gpu_tolerances.json` has 46 cases, `gpu_gltf_adaptive` (72.0 dB) and
+  `cornell_adaptive` (43.2 dB) among them.
+
+### Added
+- The adaptive sampler with `--device cuda` (through a pinhole).
 - **Unreal plugin: glowing meshes as lights, and light bounced between surfaces.** The Ray Path
   Tracer pass's new **Emissive Light Samples** setting (default 0, as before) gives an emissive
   mesh's `glow` that many shadow rays, so it lights the level as a lamp of its own shape, with soft
@@ -28,6 +57,10 @@ Every change that alters rendered output shows its before and after images here.
   [beside Unreal's own pass](docs/images/unreal/dolly_bounce_side_by_side.mp4).
 
   ![The test level as before, with the glowing cube as a light, and with one bounce of light between surfaces](docs/images/changelog/unreal-glow-bounce.jpg)
+
+### Changed
+- `CAdaptiveSampler` calls the shared code; the CPU's images are unchanged (349 tests).
+- The GPU's materials keep their settings in tables of their own (faster, quicker to compile).
 
 ## [2026-alpha-0.38.4.5] - 2026-12-15
 

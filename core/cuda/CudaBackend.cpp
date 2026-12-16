@@ -198,6 +198,8 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oGlowing;
         SDeviceBuffer           m_oTextures;
         SDeviceBuffer           m_oBumps;
+        SDeviceBuffer           m_oScalars;
+        SDeviceBuffer           m_oColorSettings;
         SDeviceBuffer           m_oMaterialSets;
         SDeviceBuffer           m_oTriangleSets;
         SDeviceBuffer           m_oFaceColors;
@@ -211,6 +213,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oFilmWavelengths;
         SDeviceBuffer           m_oFilmWeights;
         SDeviceBuffer           m_oSheenTable;
+        SDeviceBuffer           m_oAdaptiveFactor;
         SDeviceBuffer           m_oTextureWeights;
         SDeviceBuffer           m_oPermute;
         SDeviceBuffer           m_oRampColors;
@@ -265,7 +268,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary };
 
@@ -489,6 +492,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             anAnalytic.push_back( (int)nShape );
         }
     }
+    std::vector<RayGpu::GScalar>       aoScalars;
+    std::vector<RayGpu::GColorSetting> aoColorSettings;
+
     for ( size_t nMaterial = 0; nMaterial < aoMaterials.size(); nMaterial++ )
     {
         const RaySnapshot::SMaterial   &oFrom = oSnapshot.aoMaterials[ nMaterial ];
@@ -512,14 +518,29 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nTexture = oFrom.nTexture;
         oTo.nTextureScale = (float)oFrom.nTextureScale;
         oTo.nTextureOffset = (float)oFrom.nTextureOffset;
-        for ( int nScalar = 0; nScalar < RaySnapshot::SCALARS; nScalar++ )
-            oTo.aoScalars[ nScalar ] = Scalar( oFrom.aoScalars[ nScalar ] );
-        for ( int nColor = 0; nColor < RaySnapshot::COLORS; nColor++ )
+        oTo.nFirstScalar = -1;
+        oTo.nFirstColorSetting = -1;
+        if ( oFrom.nKind == RaySnapshot::MATERIAL_PBR || oFrom.nKind == RaySnapshot::MATERIAL_LAYERED )
         {
-            Copy3( oTo.aoColors[ nColor ].anColor, oFrom.aoColors[ nColor ].anColor );
-            oTo.aoColors[ nColor ].nTexture = oFrom.aoColors[ nColor ].nTexture;
-            oTo.aoColors[ nColor ].nScale = (float)oFrom.aoColors[ nColor ].nScale;
-            oTo.aoColors[ nColor ].nOffset = (float)oFrom.aoColors[ nColor ].nOffset;
+            int nScalars = ( oFrom.nKind == RaySnapshot::MATERIAL_PBR ) ? 3 : RaySnapshot::SCALARS;
+
+            oTo.nFirstScalar = (int)aoScalars.size();
+            for ( int nScalar = 0; nScalar < nScalars; nScalar++ )
+                aoScalars.push_back( Scalar( oFrom.aoScalars[ nScalar ] ) );
+        }
+        if ( oFrom.nKind == RaySnapshot::MATERIAL_LAYERED )
+        {
+            oTo.nFirstColorSetting = (int)aoColorSettings.size();
+            for ( int nColor = 0; nColor < RaySnapshot::COLORS; nColor++ )
+            {
+                RayGpu::GColorSetting oSetting;
+
+                Copy3( oSetting.anColor, oFrom.aoColors[ nColor ].anColor );
+                oSetting.nTexture = oFrom.aoColors[ nColor ].nTexture;
+                oSetting.nScale = (float)oFrom.aoColors[ nColor ].nScale;
+                oSetting.nOffset = (float)oFrom.aoColors[ nColor ].nOffset;
+                aoColorSettings.push_back( oSetting );
+            }
         }
         oTo.nFirstBase = oFrom.nFirstBase;
         oTo.nBases = oFrom.nBases;
@@ -685,6 +706,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
          ! UploadVector( m_oBumps, aoBumps, strError ) ||
+         ! UploadVector( m_oScalars, aoScalars, strError ) ||
+         ! UploadVector( m_oColorSettings, aoColorSettings, strError ) ||
          ! UploadVector( m_oMaterialSets, aoMaterialSets, strError ) ||
          ! UploadVector( m_oTriangleSets, oSnapshot.anTriangleSets, strError ) ||
          ! UploadVector( m_oFaceColors, anFaceColors, strError ) ||
@@ -802,6 +825,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pGlowing = (const int *)m_oGlowing.pData;
     oLaunch.pTextures = (const RayGpu::GTexture *)m_oTextures.pData;
     oLaunch.pBumps = (const RayGpu::GBump *)m_oBumps.pData;
+    oLaunch.pScalars = (const RayGpu::GScalar *)m_oScalars.pData;
+    oLaunch.pColorSettings = (const RayGpu::GColorSetting *)m_oColorSettings.pData;
     oLaunch.pMaterialSets = (const RayGpu::GMaterialSet *)m_oMaterialSets.pData;
     oLaunch.pTriangleSets = (const int *)m_oTriangleSets.pData;
     oLaunch.pFaceColors = (const float *)m_oFaceColors.pData;
@@ -838,6 +863,18 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nWidth = ( oCamera.nWidth > 0 ) ? oCamera.nWidth : 1;
     oLaunch.nHeight = ( oCamera.nHeight > 0 ) ? oCamera.nHeight : 1;
     oLaunch.nGrid = oCamera.nGrid;
+    oLaunch.bAdaptive = oCamera.bAdaptive;
+    oLaunch.nAdaptiveMinimum = oCamera.nAdaptiveMinimum;
+    oLaunch.nAdaptiveMaximum = oCamera.nAdaptiveMaximum;
+    oLaunch.dAdaptiveThreshold = oCamera.nAdaptiveThreshold;
+    oLaunch.bAdaptiveChannels = oCamera.bAdaptiveChannels;
+    oLaunch.pAdaptiveFactor = NULL;
+    if ( ! oCamera.adAdaptiveFactor.empty() )
+    {
+        if ( ! UploadVector( m_oAdaptiveFactor, oCamera.adAdaptiveFactor, strError ) )
+            return FALSE;
+        oLaunch.pAdaptiveFactor = (const double *)m_oAdaptiveFactor.pData;
+    }
     oLaunch.nSeedKey = oCamera.nSeedKey;
     oLaunch.nNoiseSeed = oCamera.nNoiseSeed;
     oLaunch.nClamp = (float)oCamera.nClamp;
@@ -1048,6 +1085,8 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )
             pCounts->anCounts[ nKind ] = (uint64_t)anCounts[ nKind ];
     }
+    if ( m_oLaunch.bAdaptive )
+        return (long long)anCounts[ 0 ];        // the camera rays it took
     return ( m_oLaunch.nGrid > 0 ) ? nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? nPixels * 5 : nPixels;
 
 Failed:

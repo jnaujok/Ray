@@ -687,6 +687,34 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "gpu_gltf_adaptive",
+      "scene": "scenes/gpu_gltf_test.ray",
+      "args": [
+        "--aa",
+        "adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb"
+      ],
+      "tolerance": {
+        "mean_abs": 0.8,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_adaptive",
+      "scene": "scenes/cornell_path.ray",
+      "args": [
+        "--aa",
+        "adaptive:min=9,max=64,threshold=0.01"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.01,
+        "brightness": 0.005
+      }
     }
   ]
 }

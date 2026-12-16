@@ -709,8 +709,9 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   camera rays traced by the CPU's own lens code. *2026-alpha-0.38.4.2:* bump maps, height and
   normal. *2026-alpha-0.38.4.3:* meshes' parts, face colors, cut-outs and instances.
   *2026-alpha-0.38.4.4:* glTF's PBR materials, model images, combine textures and textured number
-  settings. *2026-alpha-0.38.4.5:* layered materials (coat, film, sheen). The adaptive sampler,
-  textured influences, haze and the other shapes follow in 0.38.4's next steps.
+  settings. *2026-alpha-0.38.4.5:* layered materials (coat, film, sheen). *2026-alpha-0.38.4.6:* the adaptive
+  sampler (through a pinhole). The adaptive sampler through a lens, textured influences, haze and the
+  other shapes follow in 0.38.4's next steps.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and

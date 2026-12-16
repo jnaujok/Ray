@@ -243,6 +243,12 @@ namespace RaySnapshot
         double      nClamp = 0.0;               // CCamera::ClampSample's limit (0: none)
         int         bLens = 0;                  // a real lens: the camera's rays come from CCamera::PrimaryRay on the host
         int         nChannels = 1;              // a chromatic lens's three
+        int         bAdaptive = 0;              // the adaptive sampler (nSeedKey its seeded key): rays until the pixel settles
+        int         nAdaptiveMinimum = 9;
+        int         nAdaptiveMaximum = 64;
+        double      nAdaptiveThreshold = 0.01;
+        int         bAdaptiveChannels = 0;
+        std::vector<double> adAdaptiveFactor;   // Student's t by ray count, or empty
     };
 }
 

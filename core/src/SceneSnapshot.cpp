@@ -31,6 +31,7 @@
 #include "StratifiedSampler.h"
 #include "CenterSampler.h"
 #include "CornerSampler.h"
+#include "AdaptiveSampler.h"
 #include "AmbientMaterial.h"
 #include "SpecularMaterial.h"
 #include "MetalMaterial.h"
@@ -183,6 +184,23 @@ bool SSceneSnapshot::Build( CScene &oScene )
 
         oShot.nGrid = pStratified->GetGrid();
         oShot.nSeedKey = ( oShot.nNoiseSeed == 0 ) ? nKey : RayShared::Mix( nKey ^ oShot.nNoiseSeed );
+    }
+    else if ( CAdaptiveSampler *pAdaptive = dynamic_cast<CAdaptiveSampler *>( &oSceneCamera.GetSampler() ) )
+    {
+            // Its seed's key, seeded as the tile tracer arms it; a lens's
+            // rays are made on the host by the ray, so not with it yet.
+        uint64_t nKey = RayShared::Mix( (uint64_t)(uint32_t)pAdaptive->GetSeed() );
+
+        oShot.bAdaptive = 1;
+        oShot.nGrid = 1;
+        oShot.nSeedKey = ( oShot.nNoiseSeed == 0 ) ? nKey : RayShared::Mix( nKey ^ oShot.nNoiseSeed );
+        oShot.nAdaptiveMinimum = pAdaptive->GetMinimum();
+        oShot.nAdaptiveMaximum = pAdaptive->GetMaximum();
+        oShot.nAdaptiveThreshold = (double)pAdaptive->GetThreshold();
+        oShot.bAdaptiveChannels = pAdaptive->GetChannels() ? 1 : 0;
+        oShot.adAdaptiveFactor = pAdaptive->GetFactors();
+        if ( oShot.bLens )
+            Unsupported( "the adaptive sampler through a lens" );
     }
     else if ( dynamic_cast<CCenterSampler *>( &oSceneCamera.GetSampler() ) )
         oShot.nGrid = 0;
