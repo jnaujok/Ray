@@ -63,6 +63,7 @@
 #include "WebpImage.h"
 #include "BumpMap.h"
 #include "Csg.h"
+#include "SharedPolynomial.h"
 #include "ModelFile.h"
 #include "LayersTexture.h"
 #include "FaceColorTexture.h"
@@ -5242,6 +5243,59 @@ static void ShapeChecks( void )
     Check( nRoots == 4 && ABS( anRoots[ 0 ] - 1 ) < 1e-12 && ABS( anRoots[ 1 ] - 2 ) < 1e-12 && ABS( anRoots[ 2 ] - 3 ) < 1e-12 &&
            ABS( anRoots[ 3 ] - 4 ) < 1e-12, "a quartic's four roots are found exactly, in order" );
     Check( CLocalShape::PolynomialRoots( anQuartic, 4, 4.5, 9.0, anRoots ) == 0, "no root is found outside the range asked" );
+
+        // The shared plain search (the GPU's) finds the CPU's roots bit for
+        // bit: random quartics and sextics with roots in and out of range,
+        // close pairs, double roots and ranges that clip them.
+    {
+        uint64_t nState = 0x9E3779B97F4A7C15ULL;
+        auto     Next = [ &nState ]( void ) -> double {
+            nState = ( nState * 6364136223846793005ULL ) + 1442695040888963407ULL;
+            return (double)( nState >> 11 ) / 9007199254740992.0;
+        };
+        BOOL     bSame = TRUE;
+        int      nFound = 0;
+
+        for ( int nTry = 0; nTry < 20000 && bSame; nTry++ )
+        {
+            int    nDegree = ( nTry % 3 == 2 ) ? 6 : 4;
+            double anPoly[ 7 ] = { 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
+            int    nHave = 0;
+
+                // A product of (x - r) factors, some repeated or close.
+            for ( int k = 0; k < nDegree; k++ )
+            {
+                double r = ( k > 0 && Next() < 0.15 ) ? ( Next() < 0.5 ? 0.0 : 1e-7 ) : ( Next() * 8.0 ) - 4.0;
+                double anNext[ 7 ] = {};
+
+                if ( k > 0 && r < 1.0 && r >= 0.0 && r <= 1e-7 )
+                    r = r + 0.5;
+                for ( int i = 0; i <= nHave; i++ )
+                {
+                    anNext[ i + 1 ] += anPoly[ i ];
+                    anNext[ i ] -= r * anPoly[ i ];
+                }
+                nHave++;
+                for ( int i = 0; i <= nHave; i++ )
+                    anPoly[ i ] = anNext[ i ];
+            }
+            if ( Next() < 0.3 )
+                anPoly[ 0 ] += ( Next() - 0.5 ) * 2.0;
+
+            double nLow = ( Next() * 6.0 ) - 5.0;
+            double nHigh = nLow + ( Next() * 8.0 );
+            double anCpu[ 6 ];
+            double anShared[ 6 ];
+            int    nCpu = CLocalShape::PolynomialRoots( anPoly, nDegree, nLow, nHigh, anCpu );
+            int    nShared = RayShared::TPolynomialRoots<6>::Find( anPoly, nDegree, nLow, nHigh, anShared );
+
+            bSame = ( nCpu == nShared );
+            for ( int k = 0; bSame && k < nCpu; k++ )
+                bSame = ( memcmp( &anCpu[ k ], &anShared[ k ], sizeof( double ) ) == 0 );
+            nFound += nCpu;
+        }
+        Check( bSame && nFound > 10000, "the shared plain root search finds the CPU's roots bit for bit" );
+    }
 
         // With a tolerance (a lathe's hits): the same roots, to within it,
         // for the quartic and for a degree-6 polynomial with roots close

@@ -714,7 +714,8 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   *2026-alpha-0.38.4.8:* textured material influences. *2026-alpha-0.38.4.9:* haze and volumes
   (dimming and tinting). *2026-alpha-0.38.4.10:* the lamp, sun and glow light haze scatters toward
   the eye (beams and halos). *2026-alpha-0.38.4.11:* neon tubes' light aimed at along their middle
-  line, as on the CPU. The other shapes follow in 0.38.4's next steps.
+  line, as on the CPU. *2026-alpha-0.38.4.12:* the torus, its quartic solved in double by a root
+  search shared with the CPU. The other shapes follow in 0.38.4's next steps.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and

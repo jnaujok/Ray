@@ -10,6 +10,7 @@
 
 #include "Torus.h"
 #include "SceneJson.h"
+#include "SharedLocalShapes.h"
 
 #include <math.h>
 
@@ -45,87 +46,43 @@ BOOL CTorus::PrepareShape( void )
     return TRUE;
 }
 
+    // The hit, normal and coordinates are the shared code's
+    // (SharedLocalShapes.h), which the GPU runs too; the CPU finds the
+    // quartic's roots with its faster search (the same roots).
+namespace
+{
+    struct SRoots
+    {
+        int operator()( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots ) const
+        {
+            return CLocalShape::PolynomialRoots( anCoeffs, nDegree, nLow, nHigh, anRoots );
+        }
+    };
+}
+
 BOOL CTorus::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-        // Where the ray is inside the bounding sphere.
-    double nOuter = m_nMajor + m_nMinor;
-    double b = ( anOrigin[ 0 ] * anDirection[ 0 ] ) + ( anOrigin[ 1 ] * anDirection[ 1 ] ) + ( anOrigin[ 2 ] * anDirection[ 2 ] );
-    double c = ( anOrigin[ 0 ] * anOrigin[ 0 ] ) + ( anOrigin[ 1 ] * anOrigin[ 1 ] ) + ( anOrigin[ 2 ] * anOrigin[ 2 ] ) - ( nOuter * nOuter );
-    double nDet = ( b * b ) - c;
+    SRoots oRoots;
+    double nAt;
 
-    if ( nDet < 0.0 )
+    if ( ! RayShared::TorusHit( oRoots, (double)m_nMajor, (double)m_nMinor, anOrigin, anDirection, nLow, nHigh, nAt ) )
         return FALSE;
-
-    double nRoot = sqrt( nDet );
-    double nEnter = -b - nRoot, nLeave = -b + nRoot;
-
-    if ( nLeave <= nLow || nEnter >= nHigh )
-        return FALSE;
-
-        // The quartic in s, measured from where the ray enters the sphere
-        // (or from where it starts, inside it), so its numbers stay small.
-    double nStart = ( nEnter > 0.0 ) ? nEnter : 0.0;
-    double o[ 3 ] = { anOrigin[ 0 ] + ( nStart * anDirection[ 0 ] ),
-                      anOrigin[ 1 ] + ( nStart * anDirection[ 1 ] ),
-                      anOrigin[ 2 ] + ( nStart * anDirection[ 2 ] ) };
-    const FLT *d = anDirection;
-    double R2 = m_nMajor * m_nMajor;
-    double nB = ( o[ 0 ] * d[ 0 ] ) + ( o[ 1 ] * d[ 1 ] ) + ( o[ 2 ] * d[ 2 ] );
-    double nK = ( o[ 0 ] * o[ 0 ] ) + ( o[ 1 ] * o[ 1 ] ) + ( o[ 2 ] * o[ 2 ] ) + R2 - ( m_nMinor * m_nMinor );
-    double nAcross = ( d[ 0 ] * d[ 0 ] ) + ( d[ 2 ] * d[ 2 ] );
-    double nOD = ( o[ 0 ] * d[ 0 ] ) + ( o[ 2 ] * d[ 2 ] );
-    double nOO = ( o[ 0 ] * o[ 0 ] ) + ( o[ 2 ] * o[ 2 ] );
-    double anCoeffs[ 5 ];
-
-        // ( |P|^2 + R^2 - r^2 )^2 = 4 R^2 ( Px^2 + Pz^2 ), P = o + s d.
-    anCoeffs[ 4 ] = 1.0;
-    anCoeffs[ 3 ] = 4.0 * nB;
-    anCoeffs[ 2 ] = ( 4.0 * nB * nB ) + ( 2.0 * nK ) - ( 4.0 * R2 * nAcross );
-    anCoeffs[ 1 ] = ( 4.0 * nB * nK ) - ( 8.0 * R2 * nOD );
-    anCoeffs[ 0 ] = ( nK * nK ) - ( 4.0 * R2 * nOO );
-
-    double nFrom = ( nLow - nStart > 0.0 ) ? nLow - nStart : 0.0;
-    double nTo = ( ( nHigh < nLeave ) ? nHigh : nLeave ) - nStart;
-    double anRoots[ 4 ];
-    int    nRoots = PolynomialRoots( anCoeffs, 4, nFrom, nTo, anRoots );
-
-    for ( int n = 0; n < nRoots; n++ )
-    {
-        double t = anRoots[ n ] + nStart;
-
-        if ( t > nLow && t < nHigh )
-        {
-            nT = t;
-            return TRUE;
-        }
-    }
-    return FALSE;
+    nT = (FLT)nAt;
+    return TRUE;
 }
 
 void CTorus::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-    FLT nRadial = SQRT( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
+    FLT anShape[ 2 ] = { m_nMajor, m_nMinor };
 
-        // Away from the nearest point on the circle at the tube's heart.
-    if ( nRadial < 1e-300 )
-    {
-        anNormal[ 0 ] = 0.0;
-        anNormal[ 1 ] = ( anPoint[ 1 ] >= 0.0 ) ? 1.0 : -1.0;
-        anNormal[ 2 ] = 0.0;
-        return;
-    }
-    anNormal[ 0 ] = anPoint[ 0 ] - ( m_nMajor * anPoint[ 0 ] / nRadial );
-    anNormal[ 1 ] = anPoint[ 1 ];
-    anNormal[ 2 ] = anPoint[ 2 ] - ( m_nMajor * anPoint[ 2 ] / nRadial );
+    RayShared::LocalNormal<FLT>( RayShared::LOCAL_TORUS, anShape, anPoint, anNormal );
 }
 
 void CTorus::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    FLT nRadial = SQRT( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
-    FLT nTube = (FLT)atan2( (double)anPoint[ 1 ], (double)( nRadial - m_nMajor ) );
+    FLT anShape[ 2 ] = { m_nMajor, m_nMinor };
 
-    nU = 0.5 + ( (FLT)atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] ) / ( 2.0 * PI ) );
-    nV = ( nTube >= 0.0 ) ? nTube / ( 2.0 * PI ) : 1.0 + ( nTube / ( 2.0 * PI ) );
+    RayShared::LocalCoords<FLT>( RayShared::LOCAL_TORUS, anShape, anPoint, nU, nV );
 }
 
 void CTorus::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )

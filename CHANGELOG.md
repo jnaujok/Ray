@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.12] - 2026-12-16
+
+The torus on the GPU (roadmap 0.38.4, #60). A ray meets a torus where a quartic is zero, and float
+loses a thin ring, so the GPU solves it in double, as the CPU does. The torus's hit, normal and
+surface coordinates moved into the shared code (`LOCAL_TORUS` in `SharedLocalShapes.h`), and a new
+`SharedPolynomial.h` holds the plain root search that `CLocalShape::PolynomialRoots` speeds up: the
+derivative's roots split the range into stretches that only rise or fall, and each root is bisected
+down to neighboring doubles, each product and sum rounded on its own. The CPU keeps its faster
+search, which skips only work it can prove changes nothing; `format_test` checks that the two find
+the same roots, bit for bit (38,789 roots of random quartics and sextics). CPU images are byte for
+byte the same.
+
+![gpu_torus_test on the CPU and on the GPU](docs/images/changelog/0.38.4.12-torus-cpu-gpu.jpg)
+
+The new `scenes/gpu_torus_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 10.3 s) and the GPU, a laptop's RTX 3050 (right, 7.9 s), matching to 57.5 dB. A marble
+doughnut, a tilted ring in a cells texture, a gold ring standing on its rim and a thin glowing ring
+on the floor. Look for nothing: they are the same.
+
+- 70 of the 124 sample scenes can go to the GPU (with `--integrator path`), `caustics_test` among
+  them.
+- `tests/reference/gpu_tolerances.json` has 57 cases: `gpu_torus` (49.6 dB) and `caustics_test`
+  (72.6 dB) are new.
+
+### Added
+- The torus with `--device cuda`.
+
 ## [2026-alpha-0.38.4.11] - 2026-12-16
 
 Neon tubes' light on the GPU (roadmap 0.38.4, #60): a surface lit by a neon tube (a round `sweep`
