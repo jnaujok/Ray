@@ -87,6 +87,15 @@ namespace RayGpu
         float       nMax;
     };
 
+        // A color a texture may drive (RaySnapshot::SColorSetting).
+    struct GColorSetting
+    {
+        float       anColor[ 3 ];
+        int         nTexture;
+        float       nScale;
+        float       nOffset;
+    };
+
         // A bump map (RaySnapshot::SBump).
     struct GBump
     {
@@ -126,7 +135,11 @@ namespace RayGpu
         int         nTexture;
         float       nTextureScale;
         float       nTextureOffset;
-        GScalar     aoScalars[ 3 ];     // pbr: metallic, roughness, ior
+        GScalar     aoScalars[ 8 ];     // pbr: metallic, roughness, ior; layered: RaySnapshot::SCALAR_COAT_WEIGHT on
+        GColorSetting aoColors[ 2 ];    // layered: the coat's tint, the sheen's color
+        int         nFirstBase;         // layered: its base materials
+        int         nBases;
+        int         nLayers;            // layered: RaySnapshot::LAYER_ flags
     };
 
         // A solid texture (RaySnapshot::STexture).
@@ -211,6 +224,9 @@ namespace RayGpu
         const float        *pFaceImageUVs;          // six a face
         const float        *pFaceFactors;           // three a face
         const float        *pFaceAlpha;             // two a face
+        const float        *pFilmWavelengths;
+        const float        *pFilmWeights;
+        const float        *pSheenTable;
         const int          *pTextureChildren;
         const float        *pTextureWeights;
         const unsigned char *pPermute;

@@ -45,6 +45,7 @@
 #include "FaceColorTexture.h"
 #include "CombineTexture.h"
 #include "PbrMaterial.h"
+#include "LayeredMaterial.h"
 #include "ModelFile.h"
 #include "Sampling.h"
 
@@ -334,6 +335,10 @@ namespace
         // can't carry.
     BOOL SnapshotList( SSceneSnapshot &oSnapshot, CMaterialList &oMaterials, int &nCount )
     {
+            // The list's records go in together, after any a material adds
+            // for itself (a layered material's base).
+        std::vector<RaySnapshot::SMaterial> aoList;
+
         nCount = 0;
         for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
         {
@@ -354,19 +359,27 @@ namespace
                 return FALSE;
             }
             oMaterial.nInfluence = (double)oMaterials.GetInfluence( nMaterial );
-            oSnapshot.aoMaterials.push_back( oMaterial );
+            aoList.push_back( oMaterial );
             nCount++;
         }
+        oSnapshot.aoMaterials.insert( oSnapshot.aoMaterials.end(), aoList.begin(), aoList.end() );
         return TRUE;
     }
+}
+
+bool SSceneSnapshot::AddMaterials( CMaterialList &oMaterials, int &nFirst, int &nCount )
+{
+    if ( ! SnapshotList( *this, oMaterials, nCount ) )
+        return false;
+    nFirst = (int)aoMaterials.size() - nCount;
+    return true;
 }
 
 int SSceneSnapshot::AddMaterialSet( CMaterialList &oMaterials, const CBumpMap *pBump )
 {
     RaySnapshot::SMaterialSet oSet;
 
-    oSet.nFirst = (int)aoMaterials.size();
-    if ( ! SnapshotList( *this, oMaterials, oSet.nCount ) )
+    if ( ! AddMaterials( oMaterials, oSet.nFirst, oSet.nCount ) )
         return -1;
     if ( pBump )
     {
@@ -388,7 +401,7 @@ BOOL CObjects::SnapshotMaterials( SSceneSnapshot &oSnapshot, RaySnapshot::SShape
         for ( int nIndex = 0; nIndex < 12; nIndex++ )
             oShape.anTextureFrame[ nIndex ] = (double)m_pTextureFrame->anMatrix[ nIndex ];
     }
-    return SnapshotList( oSnapshot, m_oMaterials, oShape.nMaterials );
+    return oSnapshot.AddMaterials( m_oMaterials, oShape.nFirstMaterial, oShape.nMaterials ) ? TRUE : FALSE;
 }
 
     // The analytic shapes.
@@ -676,6 +689,62 @@ BOOL CDiffuseMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMateri
     oMaterial.nKind = RaySnapshot::MATERIAL_DIFFUSE;
     Put( oMaterial.anColor, m_oColor.Get() );
     return SnapshotColor( oSnapshot, m_oColor, oMaterial );
+}
+
+BOOL CMaterial::SnapshotColorSetting( SSceneSnapshot &oSnapshot, const CColorMap &oColor, RaySnapshot::SColorSetting &oSetting )
+{
+    RaySnapshot::SMaterial oRecord;
+
+    Put( oSetting.anColor, oColor.Get() );
+    if ( ! SnapshotColor( oSnapshot, oColor, oRecord ) )
+        return FALSE;
+    oSetting.nTexture = oRecord.nTexture;
+    oSetting.nScale = oRecord.nTextureScale;
+    oSetting.nOffset = oRecord.nTextureOffset;
+    return TRUE;
+}
+
+    // A coat, film and sheen over its base materials (CLayeredMaterial),
+    // which go in ahead of it.
+BOOL CLayeredMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    for ( int nMaterial = 0; nMaterial < m_oBase.GetSize(); nMaterial++ )
+    {
+        CMaterial *pBase = m_oBase[ nMaterial ];
+
+        if ( pBase && pBase->ClassType() == ClassType() )
+        {
+            oSnapshot.Unsupported( "layered materials within layered materials" );
+            return FALSE;
+        }
+        if ( pBase && pBase->Glows() )
+        {
+            oSnapshot.Unsupported( "layered materials over a glow" );
+            return FALSE;
+        }
+    }
+    if ( ! oSnapshot.AddMaterials( m_oBase, oMaterial.nFirstBase, oMaterial.nBases ) )
+        return FALSE;
+    if ( oSnapshot.anSheenTable.empty() )
+    {
+        oSnapshot.anFilmWavelengths.assign( FilmWavelengths(), FilmWavelengths() + RayShared::FILM_WAVELENGTHS );
+        oSnapshot.anFilmWeights.assign( FilmWeights(), FilmWeights() + RayShared::FILM_WAVELENGTHS * 3 );
+        oSnapshot.anSheenTable.assign( SheenTable(), SheenTable() + RayShared::SHEEN_COSINES * RayShared::SHEEN_ROUGHNESSES );
+    }
+    oMaterial.nKind = RaySnapshot::MATERIAL_LAYERED;
+    oMaterial.nLayers = ( m_bCoat ? RaySnapshot::LAYER_COAT : 0 ) | ( m_bFilm ? RaySnapshot::LAYER_FILM : 0 ) |
+                        ( m_bSheen ? RaySnapshot::LAYER_SHEEN : 0 ) | ( m_bHighlight ? RaySnapshot::LAYER_HIGHLIGHT : 0 ) |
+                        ( m_bCoatTinted ? RaySnapshot::LAYER_TINTED : 0 ) | ( LitBySky() ? RaySnapshot::LAYER_LIT_BY_SKY : 0 );
+    return ( m_nCoatWeight.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_COAT_WEIGHT ] ) &&
+             m_nCoatIOR.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_COAT_IOR ] ) &&
+             m_nCoatRoughness.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_COAT_ROUGHNESS ] ) &&
+             m_nFilmWeight.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_FILM_WEIGHT ] ) &&
+             m_nFilmThickness.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_FILM_THICKNESS ] ) &&
+             m_nFilmIOR.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_FILM_IOR ] ) &&
+             m_nFilmOver.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_FILM_OVER ] ) &&
+             m_nSheenRoughness.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_SHEEN_ROUGHNESS ] ) &&
+             SnapshotColorSetting( oSnapshot, m_oCoatTint, oMaterial.aoColors[ RaySnapshot::COLOR_COAT_TINT ] ) &&
+             SnapshotColorSetting( oSnapshot, m_oSheenColor, oMaterial.aoColors[ RaySnapshot::COLOR_SHEEN ] ) ) ? TRUE : FALSE;
 }
 
 BOOL CPbrMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )

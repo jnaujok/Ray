@@ -46,6 +46,7 @@
 #include "Material.h"
 #include "MaterialList.h"
 #include "Globals.h"
+#include "SharedLayers.h"
 
 class CLayeredMaterial : public CMaterial
 {
@@ -71,21 +72,8 @@ class CLayeredMaterial : public CMaterial
         CScalarMap          m_nFilmOver;
         BOOL                m_bFilmOverGiven;
 
-            // The layers' settings at one point.
-        struct SAt
-        {
-            FLT             nTopWeight;         // how much of the top interface there is (0: none)
-            FLT             nCoatIOR;
-            FLT             nRoughness;         // the top interface's roughness
-            BOOL            bFilm;
-            FLT             nFilmWeight;
-            FLT             nThickness;
-            FLT             nFilmIOR;
-            FLT             nOver;              // the index under the film
-            CColor          oTint;              // what the coat's tint does to the light through it
-            CColor          oSheen;             // black: no sheen
-            FLT             nSheenRoughness;
-        };
+            // The layers' settings at one point (SharedLayers.h).
+        typedef RayShared::TLayerAt<FLT> SAt;
         void                Settings( CVector &oIntersect, CObjects *pIntersect, SAt &oAt );
             // The top interface's reflectance in each channel at this cosine.
         void                TopReflectance( const SAt &oAt, FLT nCos, FLT anR[ 3 ] );
@@ -98,6 +86,7 @@ class CLayeredMaterial : public CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual BOOL        LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal );
         virtual BOOL        LitBySky( void );
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
         virtual BOOL        Glows( void );
         virtual int         LightSamples( void );
         virtual CColor      GlowEstimate( void );
@@ -123,6 +112,12 @@ class CLayeredMaterial : public CMaterial
             /// The Charlie sheen's value (times pi, in Ray's units, where a
             /// white diffuse surface is 1) for these cosines.
         static FLT          Sheen( FLT nNDotL, FLT nNDotV, FLT nNDotH, FLT nRoughness );
+            /// The film's wavelengths and their red, green and blue weights
+            /// (three a wavelength), and the sheen's albedo table, as the
+            /// shared code reads them (SharedLayers.h).
+        static const FLT   *FilmWavelengths( void );
+        static const FLT   *FilmWeights( void );
+        static const FLT   *SheenTable( void );
 };
 
 #endif

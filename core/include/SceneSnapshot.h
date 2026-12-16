@@ -47,7 +47,8 @@ namespace RaySnapshot
         MATERIAL_AMBIENT = 4,       // the path tracer leaves it out (it stands in for bounced light)
         MATERIAL_SPECULAR = 5,
         MATERIAL_METAL = 6,
-        MATERIAL_PBR = 7            // metallic-roughness: aoScalars metallic, roughness, ior
+        MATERIAL_PBR = 7,           // metallic-roughness: aoScalars metallic, roughness, ior
+        MATERIAL_LAYERED = 8        // a coat, film and sheen over nBases base materials from nFirstBase
     };
 
     enum ETexture
@@ -113,7 +114,24 @@ namespace RaySnapshot
         double      nMax = 1e300;
     };
 
-    enum { SCALAR_METALLIC = 0, SCALAR_ROUGHNESS = 1, SCALAR_IOR = 2, SCALARS = 3 };
+    enum { SCALAR_METALLIC = 0, SCALAR_ROUGHNESS = 1, SCALAR_IOR = 2,
+           SCALAR_COAT_WEIGHT = 0, SCALAR_COAT_IOR = 1, SCALAR_COAT_ROUGHNESS = 2, SCALAR_FILM_WEIGHT = 3, SCALAR_FILM_THICKNESS = 4,
+           SCALAR_FILM_IOR = 5, SCALAR_FILM_OVER = 6, SCALAR_SHEEN_ROUGHNESS = 7, SCALARS = 8 };
+
+        // A color setting a texture may drive (a CColorMap read through
+        // CMaterial::ColorAt: the material's own texture first).
+    struct SColorSetting
+    {
+        double      anColor[ 3 ] = { 1, 1, 1 };
+        int         nTexture = -1;
+        double      nScale = 1.0;
+        double      nOffset = 0.0;
+    };
+
+    enum { COLOR_COAT_TINT = 0, COLOR_SHEEN = 1, COLORS = 2 };
+
+        // A layered material's parts (nLayers).
+    enum { LAYER_COAT = 1, LAYER_FILM = 2, LAYER_SHEEN = 4, LAYER_HIGHLIGHT = 8, LAYER_TINTED = 16, LAYER_LIT_BY_SKY = 32 };
 
         // One material of a shape, with its share (influence).
     struct SMaterial
@@ -135,7 +153,11 @@ namespace RaySnapshot
         int         nTexture = -1;                      // its color's texture, in aoTextures, or -1
         double      nTextureScale = 1.0;                // and what the texture's color is scaled by
         double      nTextureOffset = 0.0;               // and moved by (a color map's)
-        SScalar     aoScalars[ SCALARS ];               // pbr: metallic, roughness, ior
+        SScalar     aoScalars[ SCALARS ];               // pbr: metallic, roughness, ior; layered: SCALAR_COAT_WEIGHT on
+        SColorSetting aoColors[ COLORS ];               // layered: the coat's tint, the sheen's color
+        int         nFirstBase = 0;                     // layered: its base materials, in aoMaterials
+        int         nBases = 0;
+        int         nLayers = 0;                        // layered: LAYER_ flags
     };
 
         // An object, flattened.
@@ -329,6 +351,9 @@ struct SSceneSnapshot
     std::vector<double>                     anFaceImageUVs;         // six a face
     std::vector<double>                     anFaceFactors;          // three a face: the base color image's factor
     std::vector<double>                     anFaceAlpha;            // two a face: its part's base alpha, and its cutoff (-1: not cut)
+    std::vector<double>                     anFilmWavelengths;      // layered materials: the film's wavelengths, their weights
+    std::vector<double>                     anFilmWeights;          // (three a wavelength) and the sheen's albedo table (SharedLayers.h)
+    std::vector<double>                     anSheenTable;
     std::vector<int>                        anTextureChildren;      // combine textures' parts, in aoTextures
     std::vector<double>                     anTextureWeights;
     std::vector<int>                        anTriangleSets;         // a face's material set, or -1 for its mesh's own
@@ -354,6 +379,9 @@ struct SSceneSnapshot
     size_t              Bytes( void ) const;
         /// Notes a part it can't carry, once.
     void                Unsupported( const std::string &strWhat );
+        /// Adds a list of materials to aoMaterials, nCount of them from
+        /// nFirst. FALSE (noted) if one can't be carried.
+    bool                AddMaterials( class CMaterialList &oMaterials, int &nFirst, int &nCount );
         /// Adds a list of materials (and a bump, or NULL) as a material
         /// set, returning its index, or -1 (noted) if it can't be carried.
     int                 AddMaterialSet( class CMaterialList &oMaterials, const class CBumpMap *pBump );

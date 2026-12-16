@@ -13,7 +13,7 @@ class CScene;
 class CLight;
 class CObjects;
 struct SSceneSnapshot;
-namespace RaySnapshot { struct SMaterial; }
+namespace RaySnapshot { struct SMaterial; struct SColorSetting; }
 
 namespace IASLib
 {
@@ -76,6 +76,8 @@ class CMaterial
             // Its color's texture (its "texture", else a textured color map)
             // into oMaterial (SceneSnapshot.h). FALSE if it can't be carried.
         BOOL                SnapshotColor( SSceneSnapshot &oSnapshot, const CColorMap &oColor, RaySnapshot::SMaterial &oMaterial );
+            // Another color setting into oSetting, as ColorAt reads it.
+        BOOL                SnapshotColorSetting( SSceneSnapshot &oSnapshot, const CColorMap &oColor, RaySnapshot::SColorSetting &oSetting );
             // Whether a light along oToLight could add anything through the
             // GetColor that takes a light, with the same arguments: FALSE only
             // when that GetColor would give black for any light (a light
