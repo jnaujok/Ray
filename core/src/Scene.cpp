@@ -13,6 +13,7 @@
 
 #include "RaySettings.h"
 #include "Scene.h"
+#include "SharedHaze.h"
 #include "Simd.h"
 #include "Polarizer.h"
 #include "DirectionalLight.h"
@@ -859,6 +860,16 @@ CColor CScene::ThroughAir( const CColor &oColor, const CVector &oOrigin, const C
     return oSeen;
 }
 
+namespace
+{
+    RayShared::TVec3<double> HazeVec( const CVector &oVector )
+    {
+        CVector oCopy( oVector );
+
+        return RayShared::Vec3<double>( (double)oCopy.GetX(), (double)oCopy.GetY(), (double)oCopy.GetZ() );
+    }
+}
+
 CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, const CVector &oOrigin, const CVector &oDirection,
                                FLT nLength )
 {
@@ -948,22 +959,8 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, 
         }
         else
         {
-            CVector oToCenter( oCenter - oStart );
-            CVector oFoot;
-
-            nOffset = oToCenter.Dot( oAlong );
-            CVector oToFoot( oAlong * nOffset );
-
-            oFoot = oStart + oToFoot;
-
-            CVector oAcross( oCenter - oFoot );
-
-            nNearest = oAcross.Magnitude();
-            if ( nNearest < 1e-9 * ( 1.0 + oToCenter.Magnitude() ) )
-                nNearest = 1e-9 * ( 1.0 + oToCenter.Magnitude() );
-            nAngleA = (FLT)atan2( (double)( - nOffset ), (double)nNearest );
-            nAngleB = (FLT)atan2( (double)( nLength - nOffset ), (double)nNearest );
-            if ( ! ( nAngleB > nAngleA ) )
+            if ( ! RayShared::HazeEquiangular<double>( HazeVec( oStart ), HazeVec( oAlong ), HazeVec( oCenter ), nLength, nOffset, nNearest,
+                                                       nAngleA, nAngleB ) )
                 continue;
         }
 
@@ -984,7 +981,7 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, 
                     // Picked by the share of the light let through: the
                     // haze's scattering over that chance is the scatter
                     // times all the haze holds back along the ray.
-                FLT nDepth = - (FLT)log( 1.0 - (double)( nU * ( 1.0 - nThrough ) ) );
+                FLT nDepth = RayShared::HazeSunDepth<double>( nU, nThrough );
 
                 nT = pHaze->DistanceForDepth( oStart, oAlong, nDepth );
                 if ( nT > nLength )
@@ -993,18 +990,12 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, 
             }
             else
             {
-                FLT     nAngle = nAngleA + ( nU * ( nAngleB - nAngleA ) );
-                FLT     nFromFoot = nNearest * (FLT)tan( (double)nAngle );
+                FLT     nChance;
 
-                nT = nOffset + nFromFoot;
-                if ( nT < 0.0 )
-                    nT = 0.0;
-                if ( nT > nLength )
-                    nT = nLength;
+                RayShared::HazeEquiangularStep<double>( nU, nOffset, nNearest, nAngleA, nAngleB, nLength, nT, nChance );
 
                 CVector oStep( oAlong * nT );
                 CVector oAt( oStart + oStep );
-                FLT     nChance = nNearest / ( ( nAngleB - nAngleA ) * ( ( nNearest * nNearest ) + ( nFromFoot * nFromFoot ) ) );
 
                 nFactor = nScatter * pHaze->DensityAt( oAt ) * pHaze->Transmittance( oStart, oAlong, nT ) / nChance;
             }

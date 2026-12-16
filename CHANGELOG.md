@@ -10,6 +10,35 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.10] - 2026-12-16
+
+Haze that scatters light on the GPU (roadmap 0.38.4, #60): a haze or volume with a `scatter` now
+sends the light of the scene's lamps, its sun and its glowing objects toward the eye on the GPU as
+on the CPU: spotlight beams, halos round lamps and glowing balls, sunlit mist. The GPU follows
+`CScene::ScatteredAlong` step for step, drawing the same sample points: a sunlit step falls by the
+share of light the haze lets through, a lamp's or glowing object's crowds toward the place nearest
+it (equiangular sampling), and each step sends a shadow ray to the light. The equiangular setup and
+step and the sunlit step's depth moved into the shared code (`SharedHaze.h`) first; the CPU calls
+them, every image byte for byte the same.
+
+![gpu_beams_test on the CPU and on the GPU](docs/images/changelog/0.38.4.10-haze-scatter-cpu-gpu.jpg)
+
+The new `scenes/gpu_beams_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 100.3 s) and the GPU, a laptop's RTX 3050 (right, 93.2 s), matching to 58.9 dB. Scattering
+haze over the whole scene, a denser box of it at the back right and a small glowing ball with its
+halo. Look for nothing: they are the same. Scattering costs a shadow ray per step, per light, per
+bounce, and the GPU gains little over 16 CPU threads here; making that cheaper is for later.
+
+- 68 of the 123 sample scenes can go to the GPU (with `--integrator path`), `clouds_test` and
+  `smoke_test` among the new ones.
+- `tests/reference/gpu_tolerances.json` has 54 cases: `gpu_beams` (56.2 dB), `clouds_test`
+  (72.7 dB) and `smoke_test` (75.6 dB) are new.
+- Known: `glow_test` runs on the GPU but its neon tubes' glow differs from the CPU's (32 dB, with
+  or without haze); the neon tubes are next on the list.
+
+### Added
+- Haze and volumes that scatter light, with `--device cuda`.
+
 ## [2026-alpha-0.38.4.9] - 2026-12-16
 
 Haze and volumes on the GPU (roadmap 0.38.4, #60): the scene's haze and its volumes dim and tint

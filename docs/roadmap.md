@@ -712,8 +712,8 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   settings. *2026-alpha-0.38.4.5:* layered materials (coat, film, sheen). *2026-alpha-0.38.4.6:* the adaptive
   sampler (through a pinhole). *2026-alpha-0.38.4.7:* the adaptive sampler through a lens, in rounds.
   *2026-alpha-0.38.4.8:* textured material influences. *2026-alpha-0.38.4.9:* haze and volumes
-  (dimming and tinting; light they scatter follows). Haze's scattered light and the other shapes
-  follow in 0.38.4's next steps.
+  (dimming and tinting). *2026-alpha-0.38.4.10:* the lamp, sun and glow light haze scatters toward
+  the eye (beams and halos). The other shapes follow in 0.38.4's next steps.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and
