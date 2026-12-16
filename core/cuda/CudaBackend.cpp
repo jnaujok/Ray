@@ -25,6 +25,7 @@
 #include "Camera.h"
 #include "Sampling.h"
 #include "SharedSampling.h"
+#include "SharedAdaptive.h"
 
 #include <cuda_runtime.h>
 #include <optix.h>
@@ -236,7 +237,11 @@ class CCudaBackend : public IRenderBackend
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
-        void                    LensRays( CScene &oScene, const STile &oTile, std::vector<float> &anRays );
+        void                    LensRays( CScene &oScene, const std::vector<int> &anPixels, int nFirstRay, int nRays, std::vector<float> &anRays );
+        BOOL                    TraceAdaptiveRounds( CScene &oScene, const std::vector<int> &anTilePixels, long long nPixels, std::string &strError );
+        SDeviceBuffer           m_oActive;
+        SDeviceBuffer           m_oAdaptiveStates;
+        SDeviceBuffer           m_oSettled;
 
     public:
                                 CCudaBackend( void ) { memset( &m_oTable, 0, sizeof( m_oTable ) ); memset( &m_oLaunch, 0, sizeof( m_oLaunch ) ); }
@@ -270,7 +275,7 @@ void CCudaBackend::Forget( void )
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
-                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary };
+                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
@@ -926,18 +931,15 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     return TRUE;
 }
 
-    // A real lens's camera rays for a tile, as the tile tracer makes them
-    // (CRay::CreateRayAt through CCamera::PrimaryRay), on the host: the lens
-    // is traced in double by the CPU's own code, so the GPU's camera rays are
-    // the CPU's. Eight numbers a ray: origin, direction, weight, and a
-    // negative last for a ray the lens blocks. Spread over the host's threads.
-void CCudaBackend::LensRays( CScene &oScene, const STile &oTile, std::vector<float> &anRays )
+    // A real lens's camera rays for some pixels (x, y pairs), as the tile
+    // tracer makes them (CRay::CreateRayAt through CCamera::PrimaryRay), on
+    // the host: the lens is traced in double by the CPU's own code, so the
+    // GPU's camera rays are the CPU's. Each pixel's rays nFirstRay on (the
+    // adaptive sampler's round; 0 for the others), nRays of them. Eight
+    // numbers a ray: origin, direction, weight, and a negative last for a ray
+    // the lens blocks. Spread over the host's threads.
+void CCudaBackend::LensRays( CScene &oScene, const std::vector<int> &anPixels, int nFirstRay, int nRays, std::vector<float> &anRays )
 {
-    std::vector<int> anPixels;
-
-    oTile.ForEach( [ & ]( int nX, int nY ) { anPixels.push_back( nX ); anPixels.push_back( nY ); } );
-
-    int         nRays = ( m_oLaunch.nGrid > 0 ) ? m_oLaunch.nGrid * m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? 5 : 1;
     size_t      nCount = anPixels.size() / 2;
     CCamera    &oCamera = oScene.GetCamera();
     FLT         nWidth = (FLT)m_oLaunch.nWidth;
@@ -960,13 +962,19 @@ void CCudaBackend::LensRays( CScene &oScene, const STile &oTile, std::vector<flo
             int         nX = anPixels[ nPixel * 2 ];
             int         nY = anPixels[ nPixel * 2 + 1 ];
             uint64_t    nPixelKey = RayShared::StratifiedPixelKey( m_oLaunch.nSeedKey, nX, nY );
+            double      dShiftU = 0.0;
+            double      dShiftV = 0.0;
 
+            if ( m_oLaunch.bAdaptive )
+                RayShared::AdaptiveShift( m_oLaunch.nSeedKey, nX, nY, dShiftU, dShiftV );
             for ( int nRay = 0; nRay < nRays; nRay++ )
             {
                 double dU = 0.5;
                 double dV = 0.5;
 
-                if ( m_oLaunch.nGrid > 0 )
+                if ( m_oLaunch.bAdaptive )
+                    RayShared::AdaptivePoint( dShiftU, dShiftV, nFirstRay + nRay, dU, dV );
+                else if ( m_oLaunch.nGrid > 0 )
                     RayShared::StratifiedPoint( nPixelKey, nRay, m_oLaunch.nGrid, dU, dV );
                 else if ( m_oLaunch.nGrid < 0 && nRay < 4 )
                 {
@@ -1022,6 +1030,78 @@ void CCudaBackend::LensRays( CScene &oScene, const STile &oTile, std::vector<flo
         aoThreads[ nThread ].join();
 }
 
+    // The adaptive sampler through a lens, round by round: each round the
+    // host traces the lens for the next rays of the pixels still settling,
+    // and the GPU adds them to each pixel's sums (kept on the GPU), saying
+    // which have enough. The first round is the sampler's least rays.
+BOOL CCudaBackend::TraceAdaptiveRounds( CScene &oScene, const std::vector<int> &anTilePixels, long long nPixels, std::string &strError )
+{
+    const int        ROUND_RAYS = 8;
+    std::vector<int> anActive( (size_t)nPixels );
+    std::vector<int> anPixels( anTilePixels );
+    std::vector<unsigned char> anSettled( (size_t)nPixels, 0 );
+    std::vector<float> anLens;
+    int              nFirstRay = 0;
+    int              nRays = ( m_oLaunch.nAdaptiveMinimum > 0 ) ? m_oLaunch.nAdaptiveMinimum : 1;
+
+    for ( long long nPixel = 0; nPixel < nPixels; nPixel++ )
+        anActive[ (size_t)nPixel ] = (int)nPixel;
+    if ( ! m_oAdaptiveStates.Alloc( (size_t)nPixels * sizeof( RayShared::SAdaptiveState ), strError ) ||
+         ! m_oSettled.Alloc( (size_t)nPixels, strError ) )
+        return FALSE;
+    m_oLaunch.pAdaptiveStates = (RayShared::SAdaptiveState *)m_oAdaptiveStates.pData;
+    m_oLaunch.pSettled = (unsigned char *)m_oSettled.pData;
+    while ( ! anActive.empty() && nFirstRay < m_oLaunch.nAdaptiveMaximum )
+    {
+        if ( nFirstRay + nRays > m_oLaunch.nAdaptiveMaximum )
+            nRays = m_oLaunch.nAdaptiveMaximum - nFirstRay;
+        LensRays( oScene, anPixels, nFirstRay, nRays, anLens );
+        if ( ! UploadVector( m_oPrimary, anLens, strError ) || ! UploadVector( m_oActive, anActive, strError ) )
+            return FALSE;
+        m_oLaunch.pPrimary = (const float *)m_oPrimary.pData;
+        m_oLaunch.pActive = (const int *)m_oActive.pData;
+        m_oLaunch.nActive = (int)anActive.size();
+        m_oLaunch.nRoundFirst = nFirstRay;
+        m_oLaunch.nRoundRays = nRays;
+        for ( long long nFirst = 0; nFirst < (long long)anActive.size(); nFirst += LAUNCH_PIXELS )
+        {
+            long long nCount = ( (long long)anActive.size() - nFirst < LAUNCH_PIXELS ) ? (long long)anActive.size() - nFirst : LAUNCH_PIXELS;
+
+            m_oLaunch.nFirst = (int)nFirst;
+            if ( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ) != cudaSuccess ||
+                 optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ) !=
+                     OPTIX_SUCCESS ||
+                 cudaStreamSynchronize( m_pStream ) != cudaSuccess )
+                return FALSE;
+        }
+        if ( cudaMemcpy( &anSettled[ 0 ], m_oSettled.pData, anSettled.size(), cudaMemcpyDeviceToHost ) != cudaSuccess )
+            return FALSE;
+
+            // The pixels still settling, for the next round.
+        std::vector<int> anNext;
+        std::vector<int> anNextPixels;
+
+        for ( size_t nAt = 0; nAt < anActive.size(); nAt++ )
+        {
+            if ( ! anSettled[ (size_t)anActive[ nAt ] ] )
+            {
+                anNext.push_back( anActive[ nAt ] );
+                anNextPixels.push_back( anPixels[ nAt * 2 ] );
+                anNextPixels.push_back( anPixels[ nAt * 2 + 1 ] );
+            }
+        }
+        anActive.swap( anNext );
+        anPixels.swap( anNextPixels );
+        nFirstRay += nRays;
+        nRays = ( nFirstRay > ROUND_RAYS ) ? nFirstRay : ROUND_RAYS;     // doubling: few rounds, at most twice the rays a pixel takes
+    }
+    m_oLaunch.pActive = NULL;
+    m_oLaunch.nActive = 0;
+    m_oLaunch.nRoundRays = 0;
+    m_oLaunch.nRoundFirst = 0;
+    return TRUE;
+}
+
 long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
 {
     std::string         strError;
@@ -1030,6 +1110,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     std::vector<float>  anOut( (size_t)nPixels * 3, 0.0f );
     std::vector<float>  anLens;
     unsigned long long  anCounts[ RayGpu::COUNT_KINDS ];
+    long long           nLaunch = nPixels;      // pixels for the one launch
 
     anColors.assign( (size_t)nPixels * 3, 0.0 );
     if ( pCounts )
@@ -1048,13 +1129,10 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     if ( ! m_oColors.Alloc( (size_t)nPixels * 3 * sizeof( float ), strError ) )
         goto Failed;
     m_oLaunch.pPrimary = NULL;
-    if ( m_bLens )
-    {
-        LensRays( oScene, oTile, anLens );
-        if ( ! UploadVector( m_oPrimary, anLens, strError ) )
-            goto Failed;
-        m_oLaunch.pPrimary = (const float *)m_oPrimary.pData;
-    }
+    m_oLaunch.nRoundFirst = 0;
+    m_oLaunch.nRoundRays = 0;
+    m_oLaunch.pActive = NULL;
+    m_oLaunch.nActive = 0;
     if ( cudaMemsetAsync( m_oCounts.pData, 0, sizeof( anCounts ), m_pStream ) != cudaSuccess )
         goto Failed;
     m_oLaunch.nLeft = oTile.nLeft;
@@ -1064,9 +1142,33 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     m_oLaunch.pPixels = anPixels.empty() ? NULL : (const int *)m_oPixels.pData;
     m_oLaunch.nPixels = (int)nPixels;
     m_oLaunch.pColors = (float *)m_oColors.pData;
-    for ( long long nFirst = 0; nFirst < nPixels; nFirst += LAUNCH_PIXELS )
+    if ( m_bLens && m_oLaunch.bAdaptive )
     {
-        long long nCount = ( nPixels - nFirst < LAUNCH_PIXELS ) ? nPixels - nFirst : LAUNCH_PIXELS;
+            // The adaptive sampler through a lens goes in rounds, so the host
+            // traces the lens only for the rays the pixels take.
+        std::vector<int> anTilePixels;
+
+        anTilePixels.reserve( (size_t)nPixels * 2 );
+        oTile.ForEach( [ & ]( int nX, int nY ) { anTilePixels.push_back( nX ); anTilePixels.push_back( nY ); } );
+        if ( ! TraceAdaptiveRounds( oScene, anTilePixels, nPixels, strError ) )
+            goto Failed;
+        nLaunch = 0;        // (launched, round by round)
+    }
+    else if ( m_bLens )
+    {
+        std::vector<int> anTilePixels;
+        int              nRays = ( m_oLaunch.nGrid > 0 ) ? m_oLaunch.nGrid * m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? 5 : 1;
+
+        anTilePixels.reserve( (size_t)nPixels * 2 );
+        oTile.ForEach( [ & ]( int nX, int nY ) { anTilePixels.push_back( nX ); anTilePixels.push_back( nY ); } );
+        LensRays( oScene, anTilePixels, 0, nRays, anLens );
+        if ( ! UploadVector( m_oPrimary, anLens, strError ) )
+            goto Failed;
+        m_oLaunch.pPrimary = (const float *)m_oPrimary.pData;
+    }
+    for ( long long nFirst = 0; nFirst < nLaunch; nFirst += LAUNCH_PIXELS )
+    {
+        long long nCount = ( nLaunch - nFirst < LAUNCH_PIXELS ) ? nLaunch - nFirst : LAUNCH_PIXELS;
 
         m_oLaunch.nFirst = (int)nFirst;
         if ( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ) != cudaSuccess ||

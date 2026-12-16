@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.38.4.7",
+    "date": "2026-12-16",
+    "summary": "The adaptive sampler through a real lens on the GPU, in rounds: the CPU traces the lens only for the rays each pixel still needs, and the GPU keeps each pixel's sums between rounds, taking exactly the CPU's rays in its order. anamorphic_test at 960×400 matches the CPU to 54.7 dB, 10.7 seconds against 11.6 on 16 CPU threads.",
+    "shots": [
+      {
+        "src": "../images/changelog/0.38.4.7-lens-adaptive-cpu-gpu.jpg",
+        "wide": true,
+        "title": "anamorphic_test with the adaptive sampler on the CPU and on the GPU",
+        "cap": "Path-traced through its anamorphic attachment at 960×400, adaptive (16 to 100 rays a pixel, threshold 0.004 at 95%): the CPU on 16 threads (above, 11.6 s) and the GPU, a laptop's RTX 3050 (below, 10.7 s), matching to 54.7 dB."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.38.4.6",
     "date": "2026-12-16",
     "summary": "The adaptive sampler on the GPU: rays until each pixel settles, its math moved into the shared code with the CPU keeping every image byte for byte, and the GPU's double sums rounded as the CPU's so it draws the same sample points. cornell_path at 640×640 with up to 256 rays a pixel matches the CPU to 46.9 dB, 91.9 seconds against 604 on 16 CPU threads. The GPU's materials also got faster and quicker to compile again; 62 of the 120 sample scenes can now go to the GPU.",

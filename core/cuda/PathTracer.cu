@@ -1833,10 +1833,19 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
 extern "C" __global__ void __raygen__pixel( void )
 {
     uint3 oIndex = optixGetLaunchIndex();
-    int   nPixel = (int)oIndex.x + params.nFirst;
+    int   nSlot = (int)oIndex.x + params.nFirst;      // its place in this launch's rays (pPrimary)
+    int   nPixel = nSlot;
     int   nX;
     int   nY;
 
+        // A round of the adaptive sampler through a lens: the pixels still
+        // settling.
+    if ( params.pActive )
+    {
+        if ( nSlot >= params.nActive )
+            return;
+        nPixel = params.pActive[ nSlot ];
+    }
     if ( params.pPixels )
     {
         if ( nPixel >= params.nPixels )
@@ -1869,13 +1878,27 @@ extern "C" __global__ void __raygen__pixel( void )
     double         dShiftU = 0.0;
     double         dShiftV = 0.0;
 
+    int            nFirstRay = 0;
+    int            nLastRay = 0x7fffffff;
+    bool           bSettled = false;
+
     if ( params.bAdaptive )
     {
         nRays = 1;
         AdaptiveStart( oState );
         AdaptiveShift( params.nSeedKey, nX, nY, dShiftU, dShiftV );
+        if ( params.nRoundRays > 0 )
+        {
+                // Through a lens, a round's rays, which the host made (eight
+                // numbers each, nRoundRays a pixel), on from the pixel's sums.
+            nRays = params.nRoundRays;
+            nFirstRay = params.nRoundFirst;
+            nLastRay = nFirstRay + params.nRoundRays;
+            if ( nFirstRay > 0 )
+                oState = params.pAdaptiveStates[ nPixel ];
+        }
     }
-    for ( int nRay = 0; ; nRay++ )
+    for ( int nRay = nFirstRay; nRay < nLastRay; nRay++ )
     {
             // Where the ray falls in its pixel (the sampler's point).
         double dU;
@@ -1897,21 +1920,30 @@ extern "C" __global__ void __raygen__pixel( void )
         else
             dU = dV = 0.5;      // the pixel's middle
 
-        C3 oColor = CameraRay( nPixel, nRays, params.bAdaptive ? 0 : nRay, nX + dU, nY + dV, aoStack, anCounts );
+        C3 oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, aoStack, anCounts );
 
         if ( ! params.bAdaptive )
             oSum = Add( oSum, oColor );
         else if ( AdaptiveAdd( oState, (double)oColor.r, (double)oColor.g, (double)oColor.b, params.nAdaptiveMinimum, params.nAdaptiveMaximum,
                                params.dAdaptiveThreshold, params.bAdaptiveChannels != 0, params.pAdaptiveFactor ) )
+        {
+            bSettled = true;
             break;
+        }
     }
-    if ( params.bAdaptive )
+    if ( params.bAdaptive && params.nRoundRays > 0 )
+    {
+        params.pSettled[ nPixel ] = bSettled ? 1 : 0;
+        if ( ! bSettled )
+            params.pAdaptiveStates[ nPixel ] = oState;
+    }
+    if ( params.bAdaptive && ( bSettled || params.nRoundRays == 0 ) )
     {
         pnOut[ 0 ] = (float)( oState.adSum[ 0 ] / oState.nRays );
         pnOut[ 1 ] = (float)( oState.adSum[ 1 ] / oState.nRays );
         pnOut[ 2 ] = (float)( oState.adSum[ 2 ] / oState.nRays );
     }
-    else
+    else if ( ! params.bAdaptive )
     {
         float nShare = 1.0f / (float)nRays;
 
