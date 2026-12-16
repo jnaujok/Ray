@@ -503,8 +503,8 @@ namespace
         if ( IsBlack( oLight ) || ! PbrFacing<float>( oEye, oToLight, oPoint, oNormal, oView, oToLt, oFacing, nNDotL, nNDotV ) )
             return Color<float>( 0.0f, 0.0f, 0.0f );
         return PbrLit<float>( oView, oToLt, oFacing, nNDotL, nNDotV, oLight, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
-                              ScalarAt( oMaterial.aoScalars[ 0 ], oShape, nTriangle, oPoint ), ScalarAt( oMaterial.aoScalars[ 1 ], oShape, nTriangle, oPoint ),
-                              ScalarAt( oMaterial.aoScalars[ 2 ], oShape, nTriangle, oPoint ), false,
+                              ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 0 ], oShape, nTriangle, oPoint ), ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 1 ], oShape, nTriangle, oPoint ),
+                              ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint ), false,
                               [] ( const V3 &, const V3 &, float ) { return 1.0f; } );
     }
 
@@ -567,7 +567,7 @@ namespace
     }
 
         // A layered material's settings at a point (CLayeredMaterial::Settings).
-    __device__ TLayerAt<float> LayerSettings( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    __device__ __noinline__ TLayerAt<float> LayerSettings( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
     {
         TLayerAt<float> oAt;
         bool            bCoat = ( oMaterial.nLayers & 1 ) != 0;
@@ -587,14 +587,14 @@ namespace
         oAt.nSheenRoughness = 0.0f;
         if ( bCoat )
         {
-            float nWeight = LayerClamp01( ScalarAt( oMaterial.aoScalars[ 0 ], oShape, nTriangle, oPoint ) );
+            float nWeight = LayerClamp01( ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 0 ], oShape, nTriangle, oPoint ) );
 
             oAt.nTopWeight = nWeight;
-            oAt.nCoatIOR = ScalarAt( oMaterial.aoScalars[ 1 ], oShape, nTriangle, oPoint );
-            oAt.nRoughness = ScalarAt( oMaterial.aoScalars[ 2 ], oShape, nTriangle, oPoint );
+            oAt.nCoatIOR = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 1 ], oShape, nTriangle, oPoint );
+            oAt.nRoughness = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint );
             if ( oMaterial.nLayers & 16 )
             {
-                C3 oTint = SettingColor( oMaterial.aoColors[ 0 ], oShape, nTriangle, oPoint );
+                C3 oTint = SettingColor( params.pColorSettings[ oMaterial.nFirstColorSetting + 0 ], oShape, nTriangle, oPoint );
 
                 oAt.oTint = Color<float>( ( 1.0f - nWeight ) + ( nWeight * oTint.r ), ( 1.0f - nWeight ) + ( nWeight * oTint.g ),
                                           ( 1.0f - nWeight ) + ( nWeight * oTint.b ) );
@@ -602,17 +602,17 @@ namespace
         }
         if ( bFilm )
         {
-            oAt.nFilmWeight = LayerClamp01( ScalarAt( oMaterial.aoScalars[ 3 ], oShape, nTriangle, oPoint ) );
-            oAt.nThickness = ScalarAt( oMaterial.aoScalars[ 4 ], oShape, nTriangle, oPoint );
-            oAt.nFilmIOR = ScalarAt( oMaterial.aoScalars[ 5 ], oShape, nTriangle, oPoint );
-            oAt.nOver = bCoat ? oAt.nCoatIOR : ScalarAt( oMaterial.aoScalars[ 6 ], oShape, nTriangle, oPoint );
+            oAt.nFilmWeight = LayerClamp01( ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 3 ], oShape, nTriangle, oPoint ) );
+            oAt.nThickness = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 4 ], oShape, nTriangle, oPoint );
+            oAt.nFilmIOR = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 5 ], oShape, nTriangle, oPoint );
+            oAt.nOver = bCoat ? oAt.nCoatIOR : ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 6 ], oShape, nTriangle, oPoint );
             if ( ! bCoat )
                 oAt.nTopWeight = oAt.nFilmWeight;
         }
         if ( oMaterial.nLayers & 4 )
         {
-            oAt.oSheen = SettingColor( oMaterial.aoColors[ 1 ], oShape, nTriangle, oPoint );
-            oAt.nSheenRoughness = ScalarAt( oMaterial.aoScalars[ 7 ], oShape, nTriangle, oPoint );
+            oAt.oSheen = SettingColor( params.pColorSettings[ oMaterial.nFirstColorSetting + 1 ], oShape, nTriangle, oPoint );
+            oAt.nSheenRoughness = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 7 ], oShape, nTriangle, oPoint );
         }
         return oAt;
     }
@@ -654,22 +654,38 @@ namespace
 
             if ( oMaterial.nInfluence == 0.0f )
                 continue;
-            if ( oMaterial.nKind == MATERIAL_LAYERED )
+            V3 oMaterialNormal = oNormal;
+
+            if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+            {
+                oSum = Add( oSum, Scale( DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) ),
+                                         oMaterial.nInfluence ) );
+            }
+            else if ( oMaterial.nKind == MATERIAL_SPECULAR && ! IsBlack( oLight ) )
+            {
+                V3    oH;
+                V3    oView;
+                float nVDotH;
+                float nNDotL;
+                float nRs;
+
+                if ( ! Highlight<float>( oEye, oToLight, oPoint, oMaterialNormal, oMaterial.nPower, oMaterial.nIndex, oH, nVDotH, oView, nNDotL,
+                                         nRs ) )
+                    continue;
+                oSum = Add( oSum, Scale( Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), oMaterial.nInfluence ) );
+            }
+            else if ( oMaterial.nKind == MATERIAL_PBR )
+                oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal ), oMaterial.nInfluence ) );
+            else if ( oMaterial.nKind == MATERIAL_LAYERED )
                 oSum = Add( oSum, Scale( LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), oMaterial.nInfluence ) );
-            else
-                oSum = Add( oSum, Scale( MaterialLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), oMaterial.nInfluence ) );
         }
         return oSum;
     }
 
         // Whether a material is lit by lights at all, and by the sky (and
         // bounced light: LitBySky), and its albedo for the path's roulette.
-    __device__ bool IsLit( const GMaterial &oMaterial )
+    __device__ __noinline__ bool LayeredIsLit( const GMaterial &oMaterial )
     {
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR )
-            return true;
-        if ( oMaterial.nKind != MATERIAL_LAYERED )
-            return false;
         if ( oMaterial.nLayers & 4 )
             return true;
         if ( ( oMaterial.nLayers & 8 ) && ( oMaterial.nLayers & 3 ) )
@@ -684,39 +700,51 @@ namespace
         return false;
     }
 
+    __device__ bool IsLit( const GMaterial &oMaterial )
+    {
+        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR )
+            return true;
+        return ( oMaterial.nKind == MATERIAL_LAYERED ) && LayeredIsLit( oMaterial );
+    }
+
     __device__ bool LitBySky( const GMaterial &oMaterial )
     {
         return oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_PBR ||
                ( oMaterial.nKind == MATERIAL_LAYERED && ( oMaterial.nLayers & 32 ) );
     }
 
-    __device__ C3 AlbedoOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    __device__ __noinline__ C3 LayeredAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
     {
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_PBR )
-            return ColorOf( oMaterial, oShape, nTriangle, oPoint );
-
         C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
-        if ( oMaterial.nKind == MATERIAL_LAYERED )
+        for ( int nBase = 0; nBase < oMaterial.nBases; nBase++ )
         {
-            for ( int nBase = 0; nBase < oMaterial.nBases; nBase++ )
-            {
-                const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nBase ];
+            const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nBase ];
 
-                if ( oPart.nKind == MATERIAL_DIFFUSE || oPart.nKind == MATERIAL_PBR )
-                    oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), oPart.nInfluence ) );
-            }
+            if ( oPart.nKind == MATERIAL_DIFFUSE || oPart.nKind == MATERIAL_PBR )
+                oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), oPart.nInfluence ) );
         }
         return oSum;
+    }
+
+    __device__ C3 AlbedoOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.nKind == MATERIAL_LAYERED )
+            return LayeredAlbedo( oMaterial, oShape, nTriangle, oPoint );
+        return ColorOf( oMaterial, oShape, nTriangle, oPoint );
     }
 
         // A sky-lit or bounce-lit material's light (its GetColor with a light).
     __device__ C3 SkyLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
                             const V3 &oPoint, const V3 &oNormal )
     {
-        if ( oMaterial.nKind == MATERIAL_LAYERED )
-            return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
-        return MaterialLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
+        V3 oMaterialNormal = oNormal;
+
+        if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+            return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
+        if ( oMaterial.nKind == MATERIAL_PBR )
+            return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+        return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
     }
 
         // Whether any of its materials a light shades (LitFromAny, loosely:
@@ -845,7 +873,7 @@ namespace
 
         // Light from the scene's lights at a point (CObjects::PointLightShade
         // and AreaLightShade), and from its glowing objects (GlowShade).
-    __device__ __noinline__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
+    __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
                                unsigned long long *pnCounts )
     {
         const GShape &oShape = params.pShapes[ nShape ];
@@ -1061,7 +1089,7 @@ namespace
 
         // The path integrator's next bounce off a matte surface
         // (CObjects::PathBounce).
-    __device__ __noinline__ void PathBounce( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
+    __device__ void PathBounce( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
                                 SPending *aoStack, int &nTop )
     {
         const GShape &oShape = params.pShapes[ nShape ];
@@ -1231,7 +1259,7 @@ namespace
                 // (CPbrMaterial::GetColor without a light).
             V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
             V3       oFacing = Normalized( oNormal );
-            float    nRoughness = ScalarAt( oMaterial.aoScalars[ 1 ], oShape, nTriangle, oPoint );
+            float    nRoughness = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 1 ], oShape, nTriangle, oPoint );
             float    nAlpha = nRoughness * nRoughness;
             V3       oMicro;
             SPending oReflect;
@@ -1252,8 +1280,8 @@ namespace
             float nDielectric;
             float nCos;
             float nMost = PbrMirror<float>( oView, oMicro, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
-                                            ScalarAt( oMaterial.aoScalars[ 0 ], oShape, nTriangle, oPoint ),
-                                            ScalarAt( oMaterial.aoScalars[ 2 ], oShape, nTriangle, oPoint ), anF, nDielectric, nCos );
+                                            ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 0 ], oShape, nTriangle, oPoint ),
+                                            ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint ), anF, nDielectric, nCos );
 
             if ( nMost <= 0.0f )
                 return;
@@ -1514,11 +1542,205 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
+            if ( oMaterial.nInfluence == 0.0f )
+                continue;
             if ( oMaterial.nKind == MATERIAL_LAYERED )
+            {
                 LayeredView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, bGlowSkipped, oPixel, aoStack, nTop );
-            else
-                ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, Color<float>( 1.0f, 1.0f, 1.0f ), 1.0f, bGlowSkipped,
-                              oPixel, aoStack, nTop );
+                continue;
+            }
+
+            float nInfluence = oRay.nInfluence * fabsf( oMaterial.nInfluence );
+
+            if ( oMaterial.nKind == MATERIAL_GLOW )
+            {
+                if ( bGlowSkipped )
+                    continue;
+
+                float nIntensity = GlowEdge<float>( oMaterial.nIntensity, oMaterial.nEdge, Sub( oPoint, oRay.oOrigin ), oNormal );
+
+                oPixel = Add( oPixel, Mul( oRay.oWeight, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), oMaterial.nInfluence ) ) );
+            }
+            else if ( oMaterial.nKind == MATERIAL_REFLECTIVE )
+            {
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oUnit = Normalized( oNormal );
+                V3       oReflection = MirrorDirection<float>( oView, oUnit );
+                SPending oReflect;
+
+                if ( oMaterial.nRoughness > 0.0f )
+                {
+                    float nU;
+                    float nV;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
+                    oReflection = RoughMirror<float>( oView, oUnit, oReflection, oMaterial.nRoughness, nU, nV );
+                }
+
+                C3 oWeight = Scale( oRay.oWeight, oMaterial.nInfluence );
+
+                if ( oMaterial.bFilter )
+                    oWeight = Mul( oWeight, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
+                oReflect.oOrigin = oPoint;
+                oReflect.oDirection = Normalized( oReflection );
+                oReflect.oWeight = oWeight;
+                oReflect.nInfluence = nInfluence;
+                oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
+                oReflect.nDepth = nDepth;
+                oReflect.nBounce = oRay.nBounce;
+                oReflect.bPathDiffuse = 0;
+                oReflect.nDenyShape = nShape;
+                oReflect.nDenyTriangle = nTriangle;
+                oReflect.nInsideShape = -1;
+                oReflect.nInsideTriangle = -1;
+                oReflect.nKind = KIND_REFLECTION;
+                Push( aoStack, nTop, oReflect );
+            }
+            else if ( oMaterial.nKind == MATERIAL_PBR )
+            {
+                    // A metallic-roughness surface's clear reflection
+                    // (CPbrMaterial::GetColor without a light).
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oFacing = Normalized( oNormal );
+                float    nRoughness = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 1 ], oShape, nTriangle, oPoint );
+                float    nAlpha = nRoughness * nRoughness;
+                V3       oMicro;
+                SPending oReflect;
+
+                if ( Dot( oFacing, oView ) > 0.0f )
+                    oFacing = Scale( oFacing, -1.0f );
+                oMicro = oFacing;
+                if ( nAlpha > 0.0f )
+                {
+                    float nU;
+                    float nV;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
+                    oMicro = MetalMicro<float>( oView, oFacing, nAlpha, nU, nV );
+                }
+
+                float anF[ 3 ];
+                float nDielectric;
+                float nCos;
+                float nMost = PbrMirror<float>( oView, oMicro, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
+                                                ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 0 ], oShape, nTriangle, oPoint ),
+                                                ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint ), anF, nDielectric, nCos );
+
+                if ( nMost <= 0.0f )
+                    continue;
+                oReflect.oOrigin = oPoint;
+                oReflect.oDirection = Normalized( Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) ) );
+                oReflect.oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), Color<float>( anF[ 0 ], anF[ 1 ], anF[ 2 ] ) );
+                oReflect.nInfluence = nInfluence * nMost;
+                oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
+                oReflect.nDepth = nDepth;
+                oReflect.nBounce = oRay.nBounce;
+                oReflect.bPathDiffuse = 0;
+                oReflect.nDenyShape = nShape;
+                oReflect.nDenyTriangle = nTriangle;
+                oReflect.nInsideShape = -1;
+                oReflect.nInsideTriangle = -1;
+                oReflect.nKind = KIND_REFLECTION;
+                Push( aoStack, nTop, oReflect );
+            }
+            else if ( oMaterial.nKind == MATERIAL_METAL )
+            {
+                    // A conductor (CMetalMaterial): the mirror direction about
+                    // its facing normal, or a microfacet when rough, each
+                    // color weighed by the metal's Fresnel reflectance there.
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oFacing = Normalized( oNormal );
+                V3       oMicro;
+                SPending oReflect;
+
+                if ( Dot( oFacing, oView ) > 0.0f )
+                    oFacing = Scale( oFacing, -1.0f );
+                oMicro = oFacing;
+                if ( oMaterial.nRoughness > 0.0f )
+                {
+                    float nU;
+                    float nV;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
+                    oMicro = MetalMicro<float>( oView, oFacing, oMaterial.nRoughness, nU, nV );
+                }
+
+                V3    oReflection = Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) );
+                float nCos = -Dot( oMicro, oView );
+                C3    oTint = ColorOf( oMaterial, oShape, nTriangle, oPoint );
+                C3    oShare = Color<float>( ConductorReflectance<float>( nCos, oMaterial.anN[ 0 ], oMaterial.anK[ 0 ] ) * oTint.r,
+                                             ConductorReflectance<float>( nCos, oMaterial.anN[ 1 ], oMaterial.anK[ 1 ] ) * oTint.g,
+                                             ConductorReflectance<float>( nCos, oMaterial.anN[ 2 ], oMaterial.anK[ 2 ] ) * oTint.b );
+
+                oReflect.oOrigin = oPoint;
+                oReflect.oDirection = Normalized( oReflection );
+                oReflect.oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), oShare );
+                oReflect.nInfluence = nInfluence;
+                oReflect.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFLECT );
+                oReflect.nDepth = nDepth;
+                oReflect.nBounce = oRay.nBounce;
+                oReflect.bPathDiffuse = 0;
+                oReflect.nDenyShape = nShape;
+                oReflect.nDenyTriangle = nTriangle;
+                oReflect.nInsideShape = -1;
+                oReflect.nInsideTriangle = -1;
+                oReflect.nKind = KIND_REFLECTION;
+                Push( aoStack, nTop, oReflect );
+            }
+            else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
+            {
+                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                V3       oUnit = Normalized( oNormal );
+                bool     bLeaving = ( oRay.nInsideShape == nShape && oRay.nInsideTriangle == nTriangle );
+                V3       oTransmit;
+                bool     bPasses = Refract<float>( oView, oUnit, oMaterial.nIndex, oTransmit );
+                SPending oThrough;
+
+                if ( oMaterial.nRoughness > 0.0f )
+                {
+                    float nU;
+                    float nV;
+                    V3    oRough;
+
+                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFRACT, nU, nV );
+
+                    V3    oMicro = Microfacet<float>( oUnit, oMaterial.nRoughness, nU, nV );
+                    float nSide = Dot( oUnit, oView );
+
+                    if ( ( Dot( oMicro, oView ) > 0.0f ) == ( nSide > 0.0f ) )
+                    {
+                        bool  bRoughPasses = Refract<float>( oView, oMicro, oMaterial.nIndex, oRough );
+                        float nOut = Dot( oUnit, oRough );
+
+                        if ( bRoughPasses ? ( ( nOut > 0.0f ) == ( nSide > 0.0f ) ) : ( ( nOut > 0.0f ) != ( nSide > 0.0f ) ) )
+                        {
+                            oTransmit = oRough;
+                            bPasses = bRoughPasses;
+                        }
+                    }
+                }
+
+                C3 oWeight = Mul( Scale( oRay.oWeight, oMaterial.nInfluence ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
+
+                if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
+                    oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
+                                                                Magnitude( Sub( oPoint, oRay.oOrigin ) ) + TRANSMIT_STEP,
+                                                                oMaterial.nAttenuationDistance ) );
+                oThrough.oOrigin = Add( oPoint, Scale( oTransmit, TRANSMIT_STEP ) );
+                oThrough.oDirection = Normalized( oTransmit );
+                oThrough.oWeight = oWeight;
+                oThrough.nInfluence = nInfluence;
+                oThrough.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFRACT );
+                oThrough.nDepth = nDepth;
+                oThrough.nBounce = oRay.nBounce;
+                oThrough.bPathDiffuse = 0;
+                oThrough.nDenyShape = -1;
+                oThrough.nDenyTriangle = -1;
+                oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
+                oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
+                oThrough.nKind = KIND_REFRACTION;
+                Push( aoStack, nTop, oThrough );
+            }
         }
     }
 }

@@ -135,8 +135,9 @@ namespace RayGpu
         int         nTexture;
         float       nTextureScale;
         float       nTextureOffset;
-        GScalar     aoScalars[ 8 ];     // pbr: metallic, roughness, ior; layered: RaySnapshot::SCALAR_COAT_WEIGHT on
-        GColorSetting aoColors[ 2 ];    // layered: the coat's tint, the sheen's color
+        int         nFirstScalar;       // its number settings in pScalars (pbr: metallic, roughness, ior; layered:
+                                        // RaySnapshot::SCALAR_COAT_WEIGHT on), kept apart so the record stays small
+        int         nFirstColorSetting; // layered: the coat's tint and the sheen's color, in pColorSettings
         int         nFirstBase;         // layered: its base materials
         int         nBases;
         int         nLayers;            // layered: RaySnapshot::LAYER_ flags
@@ -215,6 +216,8 @@ namespace RayGpu
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GTexture     *pTextures;
         const GBump        *pBumps;
+        const GScalar      *pScalars;
+        const GColorSetting *pColorSettings;
         const GMaterialSet *pMaterialSets;
         const int          *pTriangleSets;
         const float        *pFaceColors;
