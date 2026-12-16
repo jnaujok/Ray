@@ -16,6 +16,9 @@
 #   /Game/RayTest/LevelConfig  the Ray pass (Level, its AOVs), 4 temporal
 #                              samples, a PNG output, and with
 #                              RAY_TEST_UNREAL=1 Unreal's own deferred pass too
+# RAY_TEST_GLOW_LIGHT=n makes the glowing cube a light (n shadow rays), and
+# RAY_TEST_BOUNCES=n bounces light between surfaces n times
+# (RAY_TEST_BOUNCE_SAMPLES rays an object, default 4).
 # Settings from the environment, as make_mrq_test.py: RAY_TEST_OUTPUT,
 # RAY_TEST_WIDTH, RAY_TEST_HEIGHT, RAY_TEST_FRAMES, RAY_TEST_SAMPLES; and
 # RAY_TEST_EV100 (the exposure, 2), RAY_TEST_DENOISE=1 (Open Image Denoise)
@@ -36,6 +39,9 @@ DENOISE = os.environ.get("RAY_TEST_DENOISE", "0") == "1"   # Open Image Denoise
 EXR = os.environ.get("RAY_TEST_EXR", "0") == "1"           # a multi-layer EXR beside the PNGs
 LOOK = os.environ.get("RAY_TEST_LOOK", "")                 # a Ray Camera on the cine camera: "summicron", "helios" or "pye"
 STOPS = float(os.environ.get("RAY_TEST_STOPS", "0"))       # its medium's exposure, in stops more than its own
+GLOW_LIGHT = int(os.environ.get("RAY_TEST_GLOW_LIGHT", "0"))  # shadow rays to the glowing cube, so it lights the level
+BOUNCES = int(os.environ.get("RAY_TEST_BOUNCES", "0"))     # light bounced between surfaces (color bleeding)
+BOUNCE_SAMPLES = int(os.environ.get("RAY_TEST_BOUNCE_SAMPLES", "4"))
 FOLDER = "/Game/RayTest"
 
 CAMERA_LOCATION = unreal.Vector(-520.0, -260.0, 230.0)
@@ -245,6 +251,9 @@ ray.set_editor_property("light_samples", 8)
 ray.set_editor_property("sky_samples", 16)
 ray.set_editor_property("denoise", DENOISE)
 ray.set_editor_property("denoiser", unreal.RayDenoiser.OPEN_IMAGE_DENOISE)
+ray.set_editor_property("emissive_light_samples", GLOW_LIGHT)
+ray.set_editor_property("indirect_bounces", BOUNCES)
+ray.set_editor_property("indirect_samples", BOUNCE_SAMPLES)
 if UNREAL_PASS:
     config.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
 config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)

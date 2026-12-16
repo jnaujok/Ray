@@ -182,7 +182,7 @@ const FRayMaterials::FBaked& FRayMaterials::Bake(const UMaterialInterface* InMat
 }
 
 void FRayMaterials::Translate(const UMaterialInterface* InMaterial, double InEmissiveScale, TArray<TSharedPtr<FJsonValue>>& OutMaterials,
-	TSharedPtr<FJsonObject>& OutBump)
+	TSharedPtr<FJsonObject>& OutBump, int32 InGlowSamples)
 {
 	const FBaked& Material = Bake(InMaterial);
 	TSharedRef<FJsonObject> Pbr = MakeShared<FJsonObject>();
@@ -231,6 +231,11 @@ void FRayMaterials::Translate(const UMaterialInterface* InMaterial, double InEmi
 			Glow->SetArrayField(TEXT("color"), JsonColor(Material.Emissive.Constant));
 		}
 		Glow->SetNumberField(TEXT("intensity"), FMath::Clamp(Material.EmissiveScale * InEmissiveScale, 0.0, 1000000.0));
+		if (InGlowSamples > 0)
+		{
+				// A lamp of its own shape: shadow rays aimed at its faces.
+			Glow->SetNumberField(TEXT("samples"), FMath::Min(InGlowSamples, 256));
+		}
 		OutMaterials.Add(MakeShared<FJsonValueObject>(Glow));
 	}
 	if (!Material.Normal.File.IsEmpty())

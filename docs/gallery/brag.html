@@ -133,6 +133,10 @@ const SHOTS = [
   { src: "../images/cloth/tablecloth.jpg", title: "Gingham on a cafe table",
     cap: "A tablecloth 100 masses across, dropped over a round table by the XPBD cloth solver: the skirt falls straight from the edge and gathers into folds, the corners pooling on the floor.",
     meta: "1920 x 1440, 1,886 CPU-seconds (and 65 to work out the cloth), 2026-alpha-0.34.1" },
+  { src: "../images/unreal/dolly_bounce_side_by_side.mp4", video: true, poster: "../images/unreal/dolly_bounce_poster.jpg",
+    title: "Unreal's dolly shot, traced by Ray",
+    cap: "The Unreal Engine test level through Movie Render Queue, Unreal's own pass on the left and Ray's on the right: the camera dollies in as the gold sphere slides fast (blurred over the shutter), the glowing cube lights the floor as a lamp, and light bounced between surfaces reddens the box's shaded side. Played at speed, then at a quarter.",
+    meta: "640 x 480, 24 frames at 24 a second, 64 rays a pixel, denoised, 82 minutes on 16 cores, 2026-alpha-0.38.4.5" },
 ];
 const main = document.getElementById("shots");
 for (const s of SHOTS) {

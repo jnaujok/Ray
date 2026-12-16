@@ -18,7 +18,9 @@
 # deferred pass together, and checks that Ray sees what Unreal does: the sky
 # over each column of the image ends within a few pixels of where Unreal's
 # does, the picture is as bright at the same exposure, and the red, blue and
-# gold materials come over. Needs Python 3 with Pillow, and a GPU for
+# gold materials come over; then that the glowing cube lights the floor as a
+# lamp and that light bounced between surfaces reaches the box's shaded side
+# (Emissive Light Samples, Indirect Bounces). Needs Python 3 with Pillow, and a GPU for
 # Unreal's pass.
 set -eu
 ENGINE=${1:-$HOME/UnrealEngine}
@@ -191,6 +193,43 @@ if all(ray):
     moved = sum(sum(abs(a - b) for a, b in zip(p, q)) for p, q in zip(ray[0].getdata(), ray[2].getdata())) / (320 * 240 * 3)
     check(moved > 2.0, f"the dolly and the sliding sphere change frame 2 (mean difference {moved:.1f} of 255)")
 print("MRQ level test " + ("FAILED" if failures else "passed"))
+sys.exit(1 if failures else 0)
+CHECK
+
+# The glowing cube as a light, and light bounced between surfaces: one frame
+# of the level with Emissive Light Samples and Indirect Bounces, against the
+# level test's frame 0 (the same view, rays and denoiser).
+LIT=$HOST/Saved/RayBounceTest
+rm -rf "$LIT"
+RAY_TEST_OUTPUT=$LIT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
+RAY_TEST_DENOISE=1 RAY_TEST_GLOW_LIGHT=8 RAY_TEST_BOUNCES=1 RAY_TEST_BOUNCE_SAMPLES=2 \
+    "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
+    -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_bounce_test.log" 2>&1
+"$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
+    -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
+    -nosplash -windowed -resx=320 -resy=240 -stdout > "$HOST/Saved/render_mrq_bounce_test.log" 2>&1
+python3 - "$LIT" "$LEVEL" <<'CHECK'
+import glob, sys
+from PIL import Image, ImageStat
+failures = 0
+def check(ok, what):
+    global failures
+    print(("ok: " if ok else "FAILED: ") + what)
+    failures += 0 if ok else 1
+def frame(out):
+    found = sorted(glob.glob(f"{out}/Ray.*0000.png"))
+    return Image.open(found[0]).convert("RGB") if found else None
+lit, plain = frame(sys.argv[1]), frame(sys.argv[2])
+check(lit is not None and plain is not None, "the level rendered with the glowing cube as a light and bounced light")
+if lit and plain:
+    def mean(image, box):
+        return [round(v) for v in ImageStat.Stat(image.crop(box)).mean]
+    floor_lit, floor_plain = mean(lit, (235, 178, 295, 200)), mean(plain, (235, 178, 295, 200))
+    check(sum(floor_lit) > sum(floor_plain) + 25, f"the glowing cube lights the floor round it ({floor_plain} to {floor_lit})")
+    side_lit, side_plain = mean(lit, (150, 100, 180, 150)), mean(plain, (150, 100, 180, 150))
+    check(side_lit[0] > 2 * side_plain[0] and side_lit[0] > 1.5 * side_lit[1],
+          f"light bounced off the floor reaches the red box's shaded side ({side_plain} to {side_lit})")
+print("MRQ bounce test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK
 

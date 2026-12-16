@@ -26,10 +26,11 @@ public:
 
 	/**
 	 * The Ray materials (and a bump, or null) for an Unreal material; InEmissiveScale turns Unreal's emissive
-	 * (luminance) into Ray's glow at the scene's exposure.
+	 * (luminance) into Ray's glow at the scene's exposure; with InGlowSamples, the glow lights the scene too,
+	 * with that many shadow rays aimed at it.
 	 */
 	void Translate(const UMaterialInterface* InMaterial, double InEmissiveScale, TArray<TSharedPtr<FJsonValue>>& OutMaterials,
-		TSharedPtr<FJsonObject>& OutBump);
+		TSharedPtr<FJsonObject>& OutBump, int32 InGlowSamples = 0);
 
 	/** Materials baked so far, and why any couldn't be. */
 	int32 GetBakedCount() const { return Baked.Num(); }

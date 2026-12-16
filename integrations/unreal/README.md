@@ -45,6 +45,8 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 | Scene File | | The Ray scene (`.ray`) to render with Ray Scene File; relative paths are from the project's folder |
 | Default Lighting | on | With Level: a sun and a pale sky of Ray's own when nothing in the level gives light (or Translate Lights is off) |
 | Translate Lights, Translate Materials | on, on | Bring over the level's lights and sky light, and the meshes' materials (off: a plain grey) |
+| Emissive Light Samples | 0 | Shadow rays a point sends to each emissive mesh, so it lights the level as a lamp of its own shape, with soft shadows (Ray's `glow` with `samples`); 0: it glows but lights nothing |
+| Indirect Bounces, Indirect Samples, Indirect Objects, Indirect Distance | 0, 4, 4, 500 cm | Light bounced between surfaces (Ray's `indirect`, the `"objects"` method): colors bleed from one surface onto another and shadows get fill light. Each point gathers from the Indirect Objects nearby objects that fill the most of its view, within Indirect Distance, with Indirect Samples rays each at the first bounce (one after); 0 bounces is off |
 | Material Bake Size | 256 | Pixels a side materials are baked at |
 | Auto Exposure, Exposure EV100 | on, 10 | Ray has no exposure of its own, so every light, the sky and emissive surfaces are scaled by one: auto puts a white surface square to the brightest light at about 0.7; off, a pixel is luminance / (1.2 × 2^EV100), Unreal's manual exposure |
 | Light Samples, Sky Samples | 4, 8 | Shadow rays a point sends to each area light (rect lights, and lights with a source radius or angle), and to the sky light's sky (0: the sky is only seen) |
@@ -87,7 +89,10 @@ With Scene Source set to Level, on each output frame the pass reads the world MR
   read from the sky light's captured irradiance, lighting the scene with Sky Samples shadow rays.
   Ray's lights are given as what a surface square to them receives, so every light, the sky and
   emissive materials are scaled by the exposure: a pixel is luminance × 1 / (1.2 × 2^EV100), a white
-  diffuse surface's luminance its illuminance / π.
+  diffuse surface's luminance its illuminance / π. With Emissive Light Samples, an emissive mesh's
+  `glow` gets that many `samples`, so it lights the level from its own faces; with Indirect
+  Bounces, the scene's `settings.indirect` bounces light between surfaces (colors bleeding from one
+  onto another), at every diffuse point a ray finds.
 - **Materials.** Each material a mesh section wears is baked once a shot by Unreal's own material
   baker (the `MaterialBaking` module, editor builds) over UV 0: base color, metallic, roughness,
   a tangent-space normal and emissive, into textures in the shot's folder (a property the graph
