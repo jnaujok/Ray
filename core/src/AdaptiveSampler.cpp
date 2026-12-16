@@ -19,30 +19,6 @@
 #include <math.h>
 
 #define MAXIMUM_RAYS        4096
-    // A brightness above this counts as this, so a pixel with a tiny, very
-    // bright highlight in it still settles.
-#define BRIGHTNESS_CAP      4.0
-
-namespace
-{
-        // SplitMix64's finalizer, as in the other samplers.
-    uint64_t Mix( uint64_t nValue )
-    {
-        nValue += 0x9E3779B97F4A7C15ULL;
-        nValue = ( nValue ^ ( nValue >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
-        nValue = ( nValue ^ ( nValue >> 27 ) ) * 0x94D049BB133111EBULL;
-        return nValue ^ ( nValue >> 31 );
-    }
-
-    double Unit( uint64_t nValue )
-    {
-        return (double)( nValue >> 11 ) * ( 1.0 / 9007199254740992.0 );
-    }
-
-        // The R2 sequence's steps: 1 / g and 1 / g^2, where g^3 = g + 1.
-    const double s_dStepU = 0.75487766624669276005;
-    const double s_dStepV = 0.56984029099805326591;
-}
 
 CAdaptiveSampler::CAdaptiveSampler( void ) :
     m_nMinimum( 9 ),
@@ -54,16 +30,11 @@ CAdaptiveSampler::CAdaptiveSampler( void ) :
     m_nWidth( 0 ),
     m_nHeight( 0 ),
     m_nPixel( 0 ),
-    m_nRays( 0 ),
-    m_dBrightness( 0.0 ),
-    m_dSquares( 0.0 ),
     m_nConfidence( 0.0 ),
     m_bChannels( FALSE )
 {
-    m_adSum[ 0 ] = m_adSum[ 1 ] = m_adSum[ 2 ] = 0.0;
+    RayShared::AdaptiveStart( m_oState );
     m_adShift[ 0 ] = m_adShift[ 1 ] = 0.0;
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        m_adChannel[ nChannel ] = m_adChannelSquares[ nChannel ] = 0.0;
 }
 
 double CAdaptiveSampler::StudentT( double dConfidence, int nFreedom )
@@ -161,19 +132,14 @@ long long CAdaptiveSampler::Begin( int nLeft, int nTop, int nWidth, int nHeight 
 
 void CAdaptiveSampler::StartPixel( void )
 {
-    m_nRays = 0;
-    m_adSum[ 0 ] = m_adSum[ 1 ] = m_adSum[ 2 ] = 0.0;
-    m_dBrightness = m_dSquares = 0.0;
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        m_adChannel[ nChannel ] = m_adChannelSquares[ nChannel ] = 0.0;
+        // The shared code's (SharedAdaptive.h), as the GPU's.
+    RayShared::AdaptiveStart( m_oState );
     if ( m_nWidth > 0 )
     {
-        int         nX = m_nLeft + ( m_nPixel % m_nWidth );
-        int         nY = m_nTop + ( m_nPixel / m_nWidth );
-        uint64_t    nKey = Mix( Mix( RaySampling::Seeded( Mix( (uint64_t)(uint32_t)m_nSeed ) ) ^ (uint64_t)(uint32_t)nX ) ^ (uint64_t)(uint32_t)nY );
+        int nX = m_nLeft + ( m_nPixel % m_nWidth );
+        int nY = m_nTop + ( m_nPixel / m_nWidth );
 
-        m_adShift[ 0 ] = Unit( nKey );
-        m_adShift[ 1 ] = Unit( Mix( nKey ) );
+        RayShared::AdaptiveShift( RaySampling::Seeded( RayShared::Mix( (uint64_t)(uint32_t)m_nSeed ) ), nX, nY, m_adShift[ 0 ], m_adShift[ 1 ] );
     }
 }
 
@@ -184,99 +150,29 @@ BOOL CAdaptiveSampler::NextRay( CScene &oScene, CRay &oRay )
 
     int     nX = m_nLeft + ( m_nPixel % m_nWidth );
     int     nY = m_nTop + ( m_nPixel / m_nWidth );
-    double  dU = m_adShift[ 0 ] + ( s_dStepU * ( m_nRays + 1 ) );
-    double  dV = m_adShift[ 1 ] + ( s_dStepV * ( m_nRays + 1 ) );
+    double  dU;
+    double  dV;
 
-    dU -= floor( dU );
-    dV -= floor( dV );
+    RayShared::AdaptivePoint( m_adShift[ 0 ], m_adShift[ 1 ], m_oState.nRays, dU, dV );
     oRay.CreateRayAt( oScene, nX + (FLT)dU, nY + (FLT)dV, nX, nY );
         // Of at most m_nMaximum: a pixel that stops early has taken some of
         // the strata, in a shuffled order, so its wavelengths still spread.
-    oRay.SetSampleIndex( m_nRays, m_nMaximum );
+    oRay.SetSampleIndex( m_oState.nRays, m_nMaximum );
     return TRUE;
 }
 
 void CAdaptiveSampler::PutSample( CPixelWriter &oWriter, int nTagX, int nTagY, const CColor &oColor )
 {
-    CColor  oSample( oColor );
-    double  dBrightness = ( 0.2126 * (double)oSample.GetR() ) + ( 0.7152 * (double)oSample.GetG() ) + ( 0.0722 * (double)oSample.GetB() );
+    CColor oSample( oColor );
 
-    if ( ! ( dBrightness > 0.0 ) )
-        dBrightness = 0.0;
-    else if ( dBrightness > BRIGHTNESS_CAP )
-        dBrightness = BRIGHTNESS_CAP;
-
-    m_adSum[ 0 ] += (double)oSample.GetR();
-    m_adSum[ 1 ] += (double)oSample.GetG();
-    m_adSum[ 2 ] += (double)oSample.GetB();
-    m_dBrightness += dBrightness;
-    m_dSquares += dBrightness * dBrightness;
-    if ( m_bChannels )
+    if ( RayShared::AdaptiveAdd( m_oState, (double)oSample.GetR(), (double)oSample.GetG(), (double)oSample.GetB(), m_nMinimum, m_nMaximum,
+                                 (double)m_nThreshold, m_bChannels ? true : false, m_adFactor.empty() ? NULL : &m_adFactor[ 0 ] ) )
     {
-        double adValue[ 3 ] = { (double)oSample.GetR(), (double)oSample.GetG(), (double)oSample.GetB() };
+        int nRays = m_oState.nRays;
 
-        for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        {
-            double dValue = adValue[ nChannel ];
-
-            if ( ! ( dValue > 0.0 ) )
-                dValue = 0.0;
-            else if ( dValue > BRIGHTNESS_CAP )
-                dValue = BRIGHTNESS_CAP;
-            m_adChannel[ nChannel ] += dValue;
-            m_adChannelSquares[ nChannel ] += dValue * dValue;
-        }
-    }
-    m_nRays++;
-
-        // Done once it has its least, and the error in its average
-        // brightness, sqrt( variance / n ), is under the threshold, or it
-        // has its most.
-    BOOL bDone = ( m_nRays >= m_nMaximum ) ? TRUE : FALSE;
-
-    if ( ! bDone && m_nRays >= m_nMinimum )
-    {
-        if ( ! m_bChannels && m_adFactor.empty() )
-        {
-                // The original rule, kept exactly.
-            double dMean = m_dBrightness / m_nRays;
-            double dVariance = ( m_dSquares - ( dMean * m_dBrightness ) ) / ( m_nRays - 1 );
-
-            if ( dVariance < 0.0 )
-                dVariance = 0.0;
-            bDone = ( sqrt( dVariance / m_nRays ) <= (double)m_nThreshold ) ? TRUE : FALSE;
-        }
-        else
-        {
-                // The largest variance among the measured values, times
-                // Student's t when a confidence is set.
-            double  dWorst = 0.0;
-            int     nValues = m_bChannels ? 3 : 1;
-
-            for ( int nValue = 0; nValue < nValues; nValue++ )
-            {
-                double dSum = m_bChannels ? m_adChannel[ nValue ] : m_dBrightness;
-                double dSquares = m_bChannels ? m_adChannelSquares[ nValue ] : m_dSquares;
-                double dMean = dSum / m_nRays;
-                double dVariance = ( dSquares - ( dMean * dSum ) ) / ( m_nRays - 1 );
-
-                if ( dVariance > dWorst )
-                    dWorst = dVariance;
-            }
-
-            double dError = sqrt( dWorst / m_nRays );
-
-            if ( ! m_adFactor.empty() )
-                dError *= m_adFactor[ (size_t)m_nRays ];
-            bDone = ( dError <= (double)m_nThreshold ) ? TRUE : FALSE;
-        }
-    }
-
-    if ( bDone )
-    {
-        CRayCountMap::Record( nTagX, nTagY, m_nRays );
-        oWriter.PutPixel( nTagX, nTagY, CColor( (FLT)( m_adSum[ 0 ] / m_nRays ), (FLT)( m_adSum[ 1 ] / m_nRays ),
-                                                (FLT)( m_adSum[ 2 ] / m_nRays ) ) );
+        CRayCountMap::Record( nTagX, nTagY, nRays );
+        oWriter.PutPixel( nTagX, nTagY, CColor( (FLT)( m_oState.adSum[ 0 ] / nRays ), (FLT)( m_oState.adSum[ 1 ] / nRays ),
+                                                (FLT)( m_oState.adSum[ 2 ] / nRays ) ) );
         m_nPixel++;
         StartPixel();
     }

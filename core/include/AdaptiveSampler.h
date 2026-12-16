@@ -47,6 +47,8 @@
 
 #include "PixelSampler.h"
 
+#include "SharedAdaptive.h"
+
 #include <vector>
 
 class CAdaptiveSampler : public CPixelSampler
@@ -61,15 +63,10 @@ class CAdaptiveSampler : public CPixelSampler
         int                     m_nWidth;
         int                     m_nHeight;
         int                     m_nPixel;           // The pixel being sampled, in reading order.
-        int                     m_nRays;            // Its rays so far.
-        double                  m_adSum[ 3 ];       // their colors added up,
-        double                  m_dBrightness;      // their brightnesses,
-        double                  m_dSquares;         // and the brightnesses squared
+        RayShared::SAdaptiveState m_oState;         // Its rays so far and their sums (SharedAdaptive.h).
         double                  m_adShift[ 2 ];     // the pixel's shift of the sequence
         FLT                     m_nConfidence;      // 0: plain standard error
         BOOL                    m_bChannels;        // measure red, green and blue apart
-        double                  m_adChannel[ 3 ];   // each channel, capped, added up,
-        double                  m_adChannelSquares[ 3 ];    // and squared
         std::vector<double>     m_adFactor;         // Student's t by ray count, when confidence is set
 
         void                    MakeFactors( void );
