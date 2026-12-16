@@ -527,7 +527,7 @@ namespace
         // What one material sends back of a light along oToLight at oPoint,
         // seen from oEye (its GetColor with a light: the matte ones and
         // highlights answer it).
-    __device__ C3 MaterialLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
+    __device__ __noinline__ C3 MaterialLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
                                  const V3 &oPoint, const V3 &oNormal )
     {
         V3 oMaterialNormal = oNormal;
@@ -620,7 +620,7 @@ namespace
         // A layered material lit (CLayeredMaterial::GetColor with a light):
         // its base materials' light, through the layers, with the sheen and
         // the top's highlight.
-    __device__ C3 LayeredLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
+    __device__ __noinline__ C3 LayeredLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
                                 const V3 &oPoint, const V3 &oNormal )
     {
         if ( IsBlack( oLight ) )
@@ -845,7 +845,7 @@ namespace
 
         // Light from the scene's lights at a point (CObjects::PointLightShade
         // and AreaLightShade), and from its glowing objects (GlowShade).
-    __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
+    __device__ __noinline__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
                                unsigned long long *pnCounts )
     {
         const GShape &oShape = params.pShapes[ nShape ];
@@ -1061,7 +1061,7 @@ namespace
 
         // The path integrator's next bounce off a matte surface
         // (CObjects::PathBounce).
-    __device__ void PathBounce( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
+    __device__ __noinline__ void PathBounce( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
                                 SPending *aoStack, int &nTop )
     {
         const GShape &oShape = params.pShapes[ nShape ];
@@ -1171,7 +1171,7 @@ namespace
         // view: a mirror's, glass's or a metal's ray on, a glow's color),
         // its weight scaled by oScale and its influence by nInfluenceScale (a
         // layered material's base, under the layers).
-    __device__ void ViewMaterial( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
+    __device__ __noinline__ void ViewMaterial( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
                                   const V3 &oNormal, const GMaterial &oMaterial, const C3 &oScale, float nInfluenceScale, bool bGlowSkipped,
                                   C3 &oPixel, SPending *aoStack, int &nTop )
     {
@@ -1375,7 +1375,7 @@ namespace
         // A layered material's view (CLayeredMaterial::GetColor without a
         // light): its base materials' rays on, through the top (and under the
         // sheen), then the top's own reflection.
-    __device__ void LayeredView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
+    __device__ __noinline__ void LayeredView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
                                  const V3 &oNormal, const GMaterial &oMaterial, bool bGlowSkipped, C3 &oPixel, SPending *aoStack, int &nTop )
     {
         if ( oMaterial.nInfluence == 0.0f )
@@ -1636,58 +1636,61 @@ extern "C" __global__ void __raygen__pixel( void )
 
     for ( int nKind = 0; nKind < COUNT_KINDS; nKind++ )
         anCounts[ nKind ] = 0;
+        // One loop for every sampler, so the tracer is compiled once: the
+        // stratified, none and corners samplers' fixed rays, or the adaptive
+        // sampler's until the pixel settles (CAdaptiveSampler,
+        // SharedAdaptive.h).
+    int            nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : ( params.nGrid < 0 ) ? 5 : 1;
+    uint64_t       nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
+    C3             oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+    SAdaptiveState oState;
+    double         dShiftU = 0.0;
+    double         dShiftV = 0.0;
+
     if ( params.bAdaptive )
     {
-        SAdaptiveState oState;
-        double         dShiftU;
-        double         dShiftV;
-
+        nRays = 1;
         AdaptiveStart( oState );
         AdaptiveShift( params.nSeedKey, nX, nY, dShiftU, dShiftV );
-        for ( ;; )
+    }
+    for ( int nRay = 0; ; nRay++ )
+    {
+            // Where the ray falls in its pixel (the sampler's point).
+        double dU;
+        double dV;
+
+        if ( params.bAdaptive )
+            AdaptivePoint( dShiftU, dShiftV, nRay, dU, dV );
+        else if ( nRay >= nRays )
+            break;
+        else if ( params.nGrid > 0 )
+            StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
+        else if ( params.nGrid < 0 && nRay < 4 )
         {
-            double dU;
-            double dV;
-
-            AdaptivePoint( dShiftU, dShiftV, oState.nRays, dU, dV );
-
-            C3 oColor = CameraRay( nPixel, 1, 0, nX + dU, nY + dV, aoStack, anCounts );
-
-            if ( AdaptiveAdd( oState, (double)oColor.r, (double)oColor.g, (double)oColor.b, params.nAdaptiveMinimum, params.nAdaptiveMaximum,
-                              params.dAdaptiveThreshold, params.bAdaptiveChannels != 0, params.pAdaptiveFactor ) )
-                break;
+                // The "corners" sampler: each corner (its rays traced again
+                // by each pixel sharing it, as they come out the same).
+            dU = (double)( nRay & 1 );
+            dV = (double)( nRay >> 1 );
         }
+        else
+            dU = dV = 0.5;      // the pixel's middle
+
+        C3 oColor = CameraRay( nPixel, nRays, params.bAdaptive ? 0 : nRay, nX + dU, nY + dV, aoStack, anCounts );
+
+        if ( ! params.bAdaptive )
+            oSum = Add( oSum, oColor );
+        else if ( AdaptiveAdd( oState, (double)oColor.r, (double)oColor.g, (double)oColor.b, params.nAdaptiveMinimum, params.nAdaptiveMaximum,
+                               params.dAdaptiveThreshold, params.bAdaptiveChannels != 0, params.pAdaptiveFactor ) )
+            break;
+    }
+    if ( params.bAdaptive )
+    {
         pnOut[ 0 ] = (float)( oState.adSum[ 0 ] / oState.nRays );
         pnOut[ 1 ] = (float)( oState.adSum[ 1 ] / oState.nRays );
         pnOut[ 2 ] = (float)( oState.adSum[ 2 ] / oState.nRays );
     }
     else
     {
-        int      nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : ( params.nGrid < 0 ) ? 5 : 1;
-        uint64_t nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
-        C3       oSum = Color<float>( 0.0f, 0.0f, 0.0f );
-
-        for ( int nRay = 0; nRay < nRays; nRay++ )
-        {
-                // Where the ray falls in its pixel (the sampler's point).
-            double dU;
-            double dV;
-
-            if ( params.nGrid > 0 )
-                StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
-            else if ( params.nGrid < 0 && nRay < 4 )
-            {
-                    // The "corners" sampler: each corner (its rays traced
-                    // again by each pixel sharing it, as they come out the
-                    // same).
-                dU = (double)( nRay & 1 );
-                dV = (double)( nRay >> 1 );
-            }
-            else
-                dU = dV = 0.5;      // the pixel's middle
-            oSum = Add( oSum, CameraRay( nPixel, nRays, nRay, nX + dU, nY + dV, aoStack, anCounts ) );
-        }
-
         float nShare = 1.0f / (float)nRays;
 
         pnOut[ 0 ] = oSum.r * nShare;
