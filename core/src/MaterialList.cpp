@@ -90,6 +90,11 @@ BOOL CMaterialList::IsInfluenceMapped( int nIndex ) const
     return ( nIndex >= 0 && (size_t)nIndex < m_apInfluenceMap.size() && m_apInfluenceMap[ (size_t)nIndex ] ) ? TRUE : FALSE;
 }
 
+const CScalarMap *CMaterialList::InfluenceMap( int nIndex ) const
+{
+    return IsInfluenceMapped( nIndex ) ? m_apInfluenceMap[ (size_t)nIndex ].get() : NULL;
+}
+
 FLT CMaterialList::InfluenceAt( int nIndex, CMapPoint &oAt )
 {
     if ( IsInfluenceMapped( nIndex ) )
