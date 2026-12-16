@@ -211,6 +211,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oFilmWavelengths;
         SDeviceBuffer           m_oFilmWeights;
         SDeviceBuffer           m_oSheenTable;
+        SDeviceBuffer           m_oAdaptiveFactor;
         SDeviceBuffer           m_oTextureWeights;
         SDeviceBuffer           m_oPermute;
         SDeviceBuffer           m_oRampColors;
@@ -265,7 +266,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary };
 
@@ -838,6 +839,18 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nWidth = ( oCamera.nWidth > 0 ) ? oCamera.nWidth : 1;
     oLaunch.nHeight = ( oCamera.nHeight > 0 ) ? oCamera.nHeight : 1;
     oLaunch.nGrid = oCamera.nGrid;
+    oLaunch.bAdaptive = oCamera.bAdaptive;
+    oLaunch.nAdaptiveMinimum = oCamera.nAdaptiveMinimum;
+    oLaunch.nAdaptiveMaximum = oCamera.nAdaptiveMaximum;
+    oLaunch.dAdaptiveThreshold = oCamera.nAdaptiveThreshold;
+    oLaunch.bAdaptiveChannels = oCamera.bAdaptiveChannels;
+    oLaunch.pAdaptiveFactor = NULL;
+    if ( ! oCamera.adAdaptiveFactor.empty() )
+    {
+        if ( ! UploadVector( m_oAdaptiveFactor, oCamera.adAdaptiveFactor, strError ) )
+            return FALSE;
+        oLaunch.pAdaptiveFactor = (const double *)m_oAdaptiveFactor.pData;
+    }
     oLaunch.nSeedKey = oCamera.nSeedKey;
     oLaunch.nNoiseSeed = oCamera.nNoiseSeed;
     oLaunch.nClamp = (float)oCamera.nClamp;
@@ -1048,6 +1061,8 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )
             pCounts->anCounts[ nKind ] = (uint64_t)anCounts[ nKind ];
     }
+    if ( m_oLaunch.bAdaptive )
+        return (long long)anCounts[ 0 ];        // the camera rays it took
     return ( m_oLaunch.nGrid > 0 ) ? nPixels * (long long)m_oLaunch.nGrid * (long long)m_oLaunch.nGrid : ( m_oLaunch.nGrid < 0 ) ? nPixels * 5 : nPixels;
 
 Failed:

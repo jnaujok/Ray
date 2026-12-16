@@ -248,6 +248,12 @@ namespace RayGpu
         int                 nWidth;
         int                 nHeight;
         int                 nGrid;                  // the stratified sampler's (0: one ray at each pixel's middle, -1: corners too)
+        int                 bAdaptive;              // the adaptive sampler instead (SharedAdaptive.h)
+        int                 nAdaptiveMinimum;
+        int                 nAdaptiveMaximum;
+        double              dAdaptiveThreshold;
+        int                 bAdaptiveChannels;
+        const double       *pAdaptiveFactor;        // Student's t by ray count, or NULL
         const float        *pPrimary;               // a real lens's camera rays, made on the host: eight numbers a ray
                                                     // (origin, direction, weight, channel), the tile's pixels' samples' channels
         int                 nChannels;              // 1, or a chromatic lens's 3

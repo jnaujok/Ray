@@ -32,6 +32,7 @@
 #include "SharedLocalShapes.h"
 #include "SharedBump.h"
 #include "SharedLayers.h"
+#include "SharedAdaptive.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -1529,7 +1530,84 @@ __device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel,
     return pnPrimary[ ( ( ( (size_t)nPixel * nRays ) + nRay ) * nChannels + nChannel ) * 8 + 7 ] < 0.0f;
 }
 
-    // One thread a pixel: every ray of its stratified sampler, averaged.
+    // One camera ray through (nImageX, nImageY) and everything it leads to
+    // (its channels, through a real lens), its color clamped.
+__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, SPending *aoStack, unsigned long long *pnCounts )
+{
+    double nWidth = (double)params.nWidth;
+    double nHeight = (double)params.nHeight;
+    float  nScreenX = (float)( ( ( nImageX * 2.0 ) / nWidth ) - 1.0 );
+    float  nScreenY = (float)( 1.0 - ( ( nImageY * 2.0 ) / nHeight ) );
+    V3     oDirection = Add( Add( Load3( params.anForward ), Scale( Load3( params.anRight ), nScreenX * params.nHalfWidth ) ),
+                             Scale( Load3( params.anTop ), nScreenY * params.nHalfHeight ) );
+    C3       oColor = Color<float>( 0.0f, 0.0f, 0.0f );
+    double   nPixelX = floor( nImageX );
+    double   nPixelY = floor( nImageY );
+    uint64_t nKey = PixelKey( (int)nPixelX, (int)nPixelY );
+
+    Normalize( oDirection );
+
+        // Through a real lens, the camera's ray for each channel was made on
+        // the host (CCamera::PrimaryRay); a chromatic lens's three each keep
+        // only their own channel of what they see.
+    for ( int nChannel = 0; nChannel < params.nChannels; nChannel++ )
+    {
+        SPending oCamera;
+        int      nTop = 0;
+        C3       oSeen = Color<float>( 0.0f, 0.0f, 0.0f );
+        float    nWeight = 1.0f;
+
+        oCamera.oOrigin = Load3( params.anPosition );
+        oCamera.oDirection = oDirection;
+        if ( params.pPrimary )
+        {
+            const float *pnRay = params.pPrimary + ( ( ( (size_t)nPixel * nRays ) + nRay ) * params.nChannels + nChannel ) * 8;
+
+            oCamera.oOrigin = Load3( pnRay );
+            oCamera.oDirection = Load3( pnRay + 3 );
+            nWeight = pnRay[ 6 ];
+        }
+        oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
+            // A ray the lens blocks has no influence: it traces as black.
+        oCamera.nInfluence = ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) ? 0.0f : 1.0f;
+        oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
+        oCamera.oSample.nU = nImageX - nPixelX;
+        oCamera.oSample.nV = nImageY - nPixelY;
+        oCamera.nDepth = 0;
+        oCamera.nBounce = 0;
+        oCamera.bPathDiffuse = 0;
+        oCamera.nDenyShape = -1;
+        oCamera.nDenyTriangle = -1;
+        oCamera.nInsideShape = -1;
+        oCamera.nInsideTriangle = -1;
+        oCamera.nKind = KIND_CAMERA;
+        aoStack[ nTop++ ] = oCamera;
+        while ( nTop > 0 )
+        {
+            SPending oNext = aoStack[ --nTop ];
+
+            TraceOne( oNext, oSeen, aoStack, nTop, pnCounts );
+        }
+        if ( params.nChannels == 1 )
+            oColor = ( nWeight != 1.0f ) ? Scale( oSeen, nWeight ) : oSeen;
+        else if ( nChannel == 0 )
+            oColor.r = oSeen.r * nWeight;
+        else if ( nChannel == 1 )
+            oColor.g = oSeen.g * nWeight;
+        else
+            oColor.b = oSeen.b * nWeight;
+    }
+    if ( params.nClamp > 0.0f )
+    {
+        oColor.r = fminf( oColor.r, params.nClamp );
+        oColor.g = fminf( oColor.g, params.nClamp );
+        oColor.b = fminf( oColor.b, params.nClamp );
+    }
+    return oColor;
+}
+
+    // One thread a pixel: every ray of its sampler, averaged; the adaptive
+    // sampler's until the pixel settles (CAdaptiveSampler, SharedAdaptive.h).
 extern "C" __global__ void __raygen__pixel( void )
 {
     uint3 oIndex = optixGetLaunchIndex();
@@ -1554,111 +1632,68 @@ extern "C" __global__ void __raygen__pixel( void )
 
     unsigned long long anCounts[ COUNT_KINDS ];
     SPending           aoStack[ STACK ];
-    int                nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : ( params.nGrid < 0 ) ? 5 : 1;
-    uint64_t           nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
-    C3                 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
-    double             nWidth = (double)params.nWidth;
-    double             nHeight = (double)params.nHeight;
+    float             *pnOut = params.pColors + (size_t)nPixel * 3;
 
     for ( int nKind = 0; nKind < COUNT_KINDS; nKind++ )
         anCounts[ nKind ] = 0;
-    for ( int nRay = 0; nRay < nRays; nRay++ )
+    if ( params.bAdaptive )
     {
-            // Where the ray falls in its pixel (the sampler's point), and
-            // the pinhole's ray through it (CRay::CreateRayAt).
-        double dU;
-        double dV;
+        SAdaptiveState oState;
+        double         dShiftU;
+        double         dShiftV;
 
-        if ( params.nGrid > 0 )
-            StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
-        else if ( params.nGrid < 0 && nRay < 4 )
+        AdaptiveStart( oState );
+        AdaptiveShift( params.nSeedKey, nX, nY, dShiftU, dShiftV );
+        for ( ;; )
         {
-                // The "corners" sampler: each corner (its rays traced again
-                // by each pixel sharing it, as they come out the same).
-            dU = (double)( nRay & 1 );
-            dV = (double)( nRay >> 1 );
+            double dU;
+            double dV;
+
+            AdaptivePoint( dShiftU, dShiftV, oState.nRays, dU, dV );
+
+            C3 oColor = CameraRay( nPixel, 1, 0, nX + dU, nY + dV, aoStack, anCounts );
+
+            if ( AdaptiveAdd( oState, (double)oColor.r, (double)oColor.g, (double)oColor.b, params.nAdaptiveMinimum, params.nAdaptiveMaximum,
+                              params.dAdaptiveThreshold, params.bAdaptiveChannels != 0, params.pAdaptiveFactor ) )
+                break;
         }
-        else
-            dU = dV = 0.5;      // the pixel's middle
-
-        double nImageX = nX + dU;
-        double nImageY = nY + dV;
-        float  nScreenX = (float)( ( ( nImageX * 2.0 ) / nWidth ) - 1.0 );
-        float  nScreenY = (float)( 1.0 - ( ( nImageY * 2.0 ) / nHeight ) );
-        V3     oDirection = Add( Add( Load3( params.anForward ), Scale( Load3( params.anRight ), nScreenX * params.nHalfWidth ) ),
-                                 Scale( Load3( params.anTop ), nScreenY * params.nHalfHeight ) );
-        C3       oColor = Color<float>( 0.0f, 0.0f, 0.0f );
-        double   nPixelX = floor( nImageX );
-        double   nPixelY = floor( nImageY );
-        uint64_t nKey = PixelKey( (int)nPixelX, (int)nPixelY );
-
-        Normalize( oDirection );
-
-            // Through a real lens, the camera's ray for each channel was made
-            // on the host (CCamera::PrimaryRay); a chromatic lens's three each
-            // keep only their own channel of what they see.
-        for ( int nChannel = 0; nChannel < params.nChannels; nChannel++ )
-        {
-            SPending oCamera;
-            int      nTop = 0;
-            C3       oSeen = Color<float>( 0.0f, 0.0f, 0.0f );
-            float    nWeight = 1.0f;
-
-            oCamera.oOrigin = Load3( params.anPosition );
-            oCamera.oDirection = oDirection;
-            if ( params.pPrimary )
-            {
-                const float *pnRay = params.pPrimary + ( ( ( (size_t)nPixel * nRays ) + nRay ) * params.nChannels + nChannel ) * 8;
-
-                oCamera.oOrigin = Load3( pnRay );
-                oCamera.oDirection = Load3( pnRay + 3 );
-                nWeight = pnRay[ 6 ];
-            }
-            oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
-                // A ray the lens blocks has no influence: it traces as black.
-            oCamera.nInfluence = ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) ? 0.0f : 1.0f;
-            oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
-            oCamera.oSample.nU = nImageX - nPixelX;
-            oCamera.oSample.nV = nImageY - nPixelY;
-            oCamera.nDepth = 0;
-            oCamera.nBounce = 0;
-            oCamera.bPathDiffuse = 0;
-            oCamera.nDenyShape = -1;
-            oCamera.nDenyTriangle = -1;
-            oCamera.nInsideShape = -1;
-            oCamera.nInsideTriangle = -1;
-            oCamera.nKind = KIND_CAMERA;
-            aoStack[ nTop++ ] = oCamera;
-            while ( nTop > 0 )
-            {
-                SPending oNext = aoStack[ --nTop ];
-
-                TraceOne( oNext, oSeen, aoStack, nTop, anCounts );
-            }
-            if ( params.nChannels == 1 )
-                oColor = ( nWeight != 1.0f ) ? Scale( oSeen, nWeight ) : oSeen;
-            else if ( nChannel == 0 )
-                oColor.r = oSeen.r * nWeight;
-            else if ( nChannel == 1 )
-                oColor.g = oSeen.g * nWeight;
-            else
-                oColor.b = oSeen.b * nWeight;
-        }
-        if ( params.nClamp > 0.0f )
-        {
-            oColor.r = fminf( oColor.r, params.nClamp );
-            oColor.g = fminf( oColor.g, params.nClamp );
-            oColor.b = fminf( oColor.b, params.nClamp );
-        }
-        oSum = Add( oSum, oColor );
+        pnOut[ 0 ] = (float)( oState.adSum[ 0 ] / oState.nRays );
+        pnOut[ 1 ] = (float)( oState.adSum[ 1 ] / oState.nRays );
+        pnOut[ 2 ] = (float)( oState.adSum[ 2 ] / oState.nRays );
     }
+    else
+    {
+        int      nRays = ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : ( params.nGrid < 0 ) ? 5 : 1;
+        uint64_t nPixelKey = StratifiedPixelKey( params.nSeedKey, nX, nY );
+        C3       oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
-    float *pnOut = params.pColors + (size_t)nPixel * 3;
-    float  nShare = 1.0f / (float)nRays;
+        for ( int nRay = 0; nRay < nRays; nRay++ )
+        {
+                // Where the ray falls in its pixel (the sampler's point).
+            double dU;
+            double dV;
 
-    pnOut[ 0 ] = oSum.r * nShare;
-    pnOut[ 1 ] = oSum.g * nShare;
-    pnOut[ 2 ] = oSum.b * nShare;
+            if ( params.nGrid > 0 )
+                StratifiedPoint( nPixelKey, nRay, params.nGrid, dU, dV );
+            else if ( params.nGrid < 0 && nRay < 4 )
+            {
+                    // The "corners" sampler: each corner (its rays traced
+                    // again by each pixel sharing it, as they come out the
+                    // same).
+                dU = (double)( nRay & 1 );
+                dV = (double)( nRay >> 1 );
+            }
+            else
+                dU = dV = 0.5;      // the pixel's middle
+            oSum = Add( oSum, CameraRay( nPixel, nRays, nRay, nX + dU, nY + dV, aoStack, anCounts ) );
+        }
+
+        float nShare = 1.0f / (float)nRays;
+
+        pnOut[ 0 ] = oSum.r * nShare;
+        pnOut[ 1 ] = oSum.g * nShare;
+        pnOut[ 2 ] = oSum.b * nShare;
+    }
     for ( int nKind = 0; nKind < COUNT_KINDS; nKind++ )
     {
         if ( anCounts[ nKind ] )

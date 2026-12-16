@@ -89,6 +89,14 @@ class CAdaptiveSampler : public CPixelSampler
             /// of freedom (a Cornish-Fisher expansion of the normal quantile;
             /// within 2% of the exact value from 3 degrees of freedom up).
         static double           StudentT( double dConfidence, int nFreedom );
+
+            /// Its settings, as a render backend reads them.
+        int                     GetMinimum( void ) const { return m_nMinimum; }
+        int                     GetMaximum( void ) const { return m_nMaximum; }
+        FLT                     GetThreshold( void ) const { return m_nThreshold; }
+        int                     GetSeed( void ) const { return m_nSeed; }
+        BOOL                    GetChannels( void ) const { return m_bChannels; }
+        const std::vector<double> &GetFactors( void ) const { return m_adFactor; }
 };
 
 #endif // __ADAPTIVESAMPLER_H__
