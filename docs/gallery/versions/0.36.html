@@ -27,7 +27,7 @@
     "date": "2026-12-14",
     "summary": "The Ray Camera, finishing 0.36 (Ray in Unreal Engine 5's Movie Render Queue). A component on an Unreal Cine Camera has the Ray pass see through one of Ray's own camera bodies (the Apollo Hasselblads, the Mitchell BNC, the Leica M3, the view cameras, the Polaroids, the BBC's Pye Mk III), real lenses traced element by element (the Zeiss Apollo lenses, Speed Panchro, Super Baltar, Helios, the Noctiluxes, the K35s and more) with anamorphic attachments, coatings, ghosts and flare, and films, sensors or camera tubes with Wratten filters, each list filled from RayCore's new catalogs. Focus distance and aperture follow the Cine Camera, so Sequencer's focus pulls carry over. No reference render changes, so there is no torture render.",
     "shots": [
-      {
+      {"src": "../images/unreal/dolly_bounce_side_by_side.mp4", "video": true, "poster": "../images/unreal/dolly_bounce_poster.jpg", "wide": true, "title": "The dolly shot as an animation (added 2026-12-16)", "cap": "The test level's whole shot through Movie Render Queue, 24 frames at 24 a second: Unreal's own pass on the left, Ray's on the right (640\u00d7480, 64 rays a pixel, denoised, 82 minutes on 16 cores). The camera dollies in while the gold sphere slides past, blurred over the shutter; with the plugin's Emissive Light Samples and Indirect Bounces (PR 88), the glowing cube lights the floor as a lamp and light bounced off the floor reddens the box's shaded side. Played at speed, then at a quarter."}, {
         "src": "../images/unreal/ray_camera.jpg",
         "wide": true,
         "title": "Ray's cameras on Unreal's",

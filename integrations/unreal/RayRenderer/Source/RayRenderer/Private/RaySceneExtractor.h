@@ -20,7 +20,10 @@
 // sky as Ray's sky. Ray has no exposure of its own, so every light, the sky
 // and emissive surfaces are scaled by Unreal's: a pixel is luminance (cd/m2)
 // times 1 / (1.2 x 2^EV100), and a white diffuse surface's luminance is its
-// illuminance / pi.
+// illuminance / pi. An emissive mesh can light the level too, as a Ray glow
+// with shadow rays aimed at its faces (EmissiveLightSamples), and light can
+// bounce between surfaces as Ray's indirect light (IndirectBounces), so
+// colors bleed from one surface onto another.
 
 #pragma once
 
@@ -47,6 +50,13 @@ struct FRaySceneOptions
 	int32 SkySamples = 8;
 	double SkyScale = 1.0;
 	int32 MaterialBakeSize = 256;
+	/** Shadow rays to each emissive mesh (Ray's glow `samples`); 0: it glows but lights nothing. */
+	int32 EmissiveLightSamples = 0;
+	/** Ray's indirect light (settings.indirect, the "objects" method): bounces (0: off), rays, objects, reach in meters. */
+	int32 IndirectBounces = 0;
+	int32 IndirectSamples = 4;
+	int32 IndirectObjects = 4;
+	double IndirectDistance = 5.0;
 };
 
 class FRayMaterials;

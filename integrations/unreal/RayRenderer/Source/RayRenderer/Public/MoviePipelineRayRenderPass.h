@@ -84,6 +84,26 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
 	bool bTranslateMaterials = true;
 
+	/** Shadow rays a point sends to each emissive mesh, so it lights the level as a lamp of its own shape (soft shadows); 0: it glows but lights nothing. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && bTranslateMaterials", ClampMin = "0", ClampMax = "256"))
+	int32 EmissiveLightSamples = 0;
+
+	/** Bounces of light between surfaces (Ray's indirect light: colors bleed from one surface onto another, shadows get fill light); 0 is off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level", ClampMin = "0", ClampMax = "8"))
+	int32 IndirectBounces = 0;
+
+	/** Rays a point gathers bounced light with, from each of the nearby objects that fill the most of its view. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && IndirectBounces > 0", ClampMin = "1", ClampMax = "256"))
+	int32 IndirectSamples = 4;
+
+	/** How many of the nearby objects a point gathers bounced light from (those that fill the most of its view). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && IndirectBounces > 0", ClampMin = "1", ClampMax = "64"))
+	int32 IndirectObjects = 4;
+
+	/** How far away, in centimeters, an object still sends a point bounced light. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && IndirectBounces > 0", ClampMin = "1.0"))
+	float IndirectDistance = 500.0f;
+
 	/** The size materials are baked at, in pixels a side. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && bTranslateMaterials", ClampMin = "16", ClampMax = "4096"))
 	int32 MaterialBakeSize = 256;

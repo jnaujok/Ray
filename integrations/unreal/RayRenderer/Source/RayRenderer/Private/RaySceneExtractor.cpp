@@ -552,6 +552,17 @@ bool FRaySceneExtractor::BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InV
 	Settings->SetNumberField(TEXT("imageHeight"), InOptions.Height);
 	Settings->SetNumberField(TEXT("maximumDepth"), InOptions.MaxDepth);
 	Settings->SetNumberField(TEXT("depthThreshold"), 0.01);
+	if (InOptions.IndirectBounces > 0)
+	{
+			// Light bounced between surfaces: each point gathers from the
+			// nearby objects that fill the most of its view.
+		TSharedRef<FJsonObject> Indirect = MakeShared<FJsonObject>();
+		Indirect->SetNumberField(TEXT("bounces"), FMath::Clamp(InOptions.IndirectBounces, 1, 8));
+		Indirect->SetNumberField(TEXT("samples"), FMath::Clamp(InOptions.IndirectSamples, 1, 256));
+		Indirect->SetNumberField(TEXT("objects"), FMath::Clamp(InOptions.IndirectObjects, 1, 64));
+		Indirect->SetNumberField(TEXT("distance"), FMath::Clamp(InOptions.IndirectDistance, 0.01, 1000000.0));
+		Settings->SetObjectField(TEXT("indirect"), Indirect);
+	}
 	Scene->SetObjectField(TEXT("settings"), Settings);
 
 		// The camera: where it is when the shutter opens, moved to where it
@@ -603,7 +614,7 @@ bool FRaySceneExtractor::BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InV
 		TArray<TSharedPtr<FJsonValue>> Worn;
 		TSharedPtr<FJsonObject> Bump;
 
-		Materials->Translate(InComponent->GetMaterial(InMaterialIndex), Exposure, Worn, Bump);
+		Materials->Translate(InComponent->GetMaterial(InMaterialIndex), Exposure, Worn, Bump, InOptions.EmissiveLightSamples);
 		InObject->SetArrayField(TEXT("materials"), Worn);
 		if (Bump)
 		{
