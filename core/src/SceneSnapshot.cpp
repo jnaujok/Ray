@@ -361,11 +361,6 @@ namespace
             RaySnapshot::SMaterial  oMaterial;
             CMaterial              *pMaterial = oMaterials[ nMaterial ];
 
-            if ( oMaterials.IsInfluenceMapped( nMaterial ) )
-            {
-                oSnapshot.Unsupported( "textured material influences" );
-                return FALSE;
-            }
             int    nNoted = oSnapshot.nNotes;
 
             if ( pMaterial == NULL || ! pMaterial->Snapshot( oSnapshot, oMaterial ) )
@@ -375,6 +370,10 @@ namespace
                 return FALSE;
             }
             oMaterial.nInfluence = (double)oMaterials.GetInfluence( nMaterial );
+            oMaterial.oInfluence.nValue = oMaterial.nInfluence;
+            if ( oMaterials.IsInfluenceMapped( nMaterial ) &&
+                 ! oMaterials.InfluenceMap( nMaterial )->Snapshot( oSnapshot, oMaterial.oInfluence ) )
+                return FALSE;
             aoList.push_back( oMaterial );
             nCount++;
         }

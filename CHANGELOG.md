@@ -10,6 +10,32 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.8] - 2026-12-16
+
+Textured material influences on the GPU (roadmap 0.38.4, #60). A material's share of a surface
+(`influence`) can be a texture's channel, scaled and moved, as any number setting can; the scene
+snapshot now carries it as a textured number, and the GPU reads it at the point it shades, wherever
+it used the constant: lights, glows, the sky's light, mirrors', glass's and metals' rays on and a
+layered material's bases.
+
+![gpu_influence_test on the CPU and on the GPU](docs/images/changelog/0.38.4.8-influence-cpu-gpu.jpg)
+
+The new `scenes/gpu_influence_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 22.9 s) and the GPU, a laptop's RTX 3050 (right, 11.9 s), matching to 60.1 dB. A floor of
+two colors and a gold ball checkered by solid checker textures' influences, copper veined by a
+marble's brightness and a ball glowing where a noise is bright. Look for nothing: they are the same.
+
+- 62 of the 121 sample scenes can go to the GPU (with `--integrator path`): the new one. Each
+  scene with a textured influence also has something else the GPU can't render yet (the Whitted
+  integrator, haze, a torus).
+- `tests/reference/gpu_tolerances.json` has 49 cases, `gpu_influence` (54.0 dB) among them.
+- Known: a glow with a negative influence (a constant one too) differs between the CPU and the
+  GPU (39 dB); the test scene keeps its influences from 0 up.
+
+### Added
+- Textured material influences with `--device cuda`.
+- `scenes/gpu_influence_test.ray`.
+
 ## [2026-alpha-0.38.4.7] - 2026-12-16
 
 The adaptive sampler through a real lens on the GPU (roadmap 0.38.4, #60). The CPU makes a lens's

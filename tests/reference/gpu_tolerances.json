@@ -751,6 +751,17 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "gpu_influence",
+      "scene": "scenes/gpu_influence_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
     }
   ]
 }

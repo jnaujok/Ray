@@ -63,6 +63,8 @@ class CMaterialList
             // Material nIndex's influence at a point: its constant, or its
             // texture there.
         FLT             InfluenceAt( int nIndex, CMapPoint &oAt );
+            /// The texture driving a material's influence, or NULL for its constant.
+        const CScalarMap *InfluenceMap( int nIndex ) const;
 
             // The materials as a JSON array of objects, each with its "type"
             // and "influence".

@@ -138,6 +138,7 @@ namespace RaySnapshot
     {
         int         nKind = MATERIAL_DIFFUSE;
         double      nInfluence = 1.0;
+        SScalar     oInfluence;                         // and the texture driving it (nTexture -1: the constant)
         double      anColor[ 3 ] = { 0.5, 0.5, 0.5 };  // diffuse's, a mirror's filter, glass's tint, the glow's (times its spectrum)
         double      nRoughness = 0.0;                   // a mirror's or glass's GGX roughness
         double      nIndex = 1.0;                       // glass's index of refraction

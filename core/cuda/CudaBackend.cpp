@@ -525,6 +525,12 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nTextureOffset = (float)oFrom.nTextureOffset;
         oTo.nFirstScalar = -1;
         oTo.nFirstColorSetting = -1;
+        oTo.nInfluenceScalar = -1;
+        if ( oFrom.oInfluence.nTexture >= 0 )
+        {
+            oTo.nInfluenceScalar = (int)aoScalars.size();
+            aoScalars.push_back( Scalar( oFrom.oInfluence ) );
+        }
         if ( oFrom.nKind == RaySnapshot::MATERIAL_PBR || oFrom.nKind == RaySnapshot::MATERIAL_LAYERED )
         {
             int nScalars = ( oFrom.nKind == RaySnapshot::MATERIAL_PBR ) ? 3 : RaySnapshot::SCALARS;

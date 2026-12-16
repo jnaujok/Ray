@@ -122,6 +122,7 @@ namespace RayGpu
     {
         int         nKind;
         float       nInfluence;
+        int         nInfluenceScalar;   // the texture driving it, in pScalars, or -1: nInfluence
         float       anColor[ 3 ];
         float       nRoughness;
         float       nIndex;
