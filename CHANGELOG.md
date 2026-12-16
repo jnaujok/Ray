@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.9] - 2026-12-16
+
+Haze and volumes on the GPU (roadmap 0.38.4, #60): the scene's haze and its volumes dim and tint
+every ray the GPU traces, camera rays and bounces alike, and the light on its way from each lamp
+and glowing object, as on the CPU. Even haze, haze thinning with height, haze in a box or an
+ellipsoid, and textured smoke (marched, each ray's steps read where its sample puts them) all go.
+Haze's math moved into the shared code first (`core/shared/SharedHaze.h`: the stretch in the box,
+the density, the closed-form and marched depth, the transmittance and how a color is seen through
+it); `CHaze` calls it, every image byte for byte the same. Haze that scatters lamp light toward the
+eye (beams and halos) is the next step.
+
+![gpu_haze_test on the CPU and on the GPU](docs/images/changelog/0.38.4.9-haze-cpu-gpu.jpg)
+
+The new `scenes/gpu_haze_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 36.5 s) and the GPU, a laptop's RTX 3050 (right, 16.8 s), matching to 62.8 dB. Ground mist
+over the floor, a pale blue ellipsoid round the marble ball, a puff of textured smoke beside the
+gold and an orange box of haze round the cells box. Look for nothing: they are the same.
+
+- 64 of the 122 sample scenes can go to the GPU (with `--integrator path`): `haze_test` and the new
+  one. The other haze scenes scatter light, or have a directional light.
+- `tests/reference/gpu_tolerances.json` has 51 cases, `gpu_haze` (61.2 dB) and `haze_test`
+  (66.9 dB) among them.
+- Known: a haze with an untextured density and a `fade` has no density at all on the CPU (its
+  reader sets the density before it knows the haze is marched); no sample scene has one, and the
+  GPU does the same.
+
+### Added
+- Haze and volumes (without scattered light) with `--device cuda`.
+- `scenes/gpu_haze_test.ray`.
+
+### Changed
+- `CHaze`'s math is in `core/shared/SharedHaze.h`; images are byte for byte the same.
+
 ## [2026-alpha-0.38.4.8] - 2026-12-16
 
 Textured material influences on the GPU (roadmap 0.38.4, #60). A material's share of a surface

@@ -200,6 +200,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oTextures;
         SDeviceBuffer           m_oBumps;
         SDeviceBuffer           m_oScalars;
+        SDeviceBuffer           m_oHazes;
         SDeviceBuffer           m_oColorSettings;
         SDeviceBuffer           m_oMaterialSets;
         SDeviceBuffer           m_oTriangleSets;
@@ -231,6 +232,8 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oPrimary;
         BOOL                    m_bLens = FALSE;
         int                     m_nChannels = 1;
+        int                     m_nHazes = 0;
+        int                     m_bHaze = 0;
         RayGpu::GLaunch         m_oLaunch;
         BOOL                    m_bPrepared = FALSE;
 
@@ -273,7 +276,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -620,6 +623,32 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.bAdd = oFrom.bAdd;
     }
 
+    static_assert( (int)RayGpu::HAZES == (int)RaySnapshot::HAZES, "the GPU traces through as many hazes as the snapshot carries" );
+    std::vector<RayGpu::GHaze> aoHazes( oSnapshot.aoHazes.size() );
+
+    for ( size_t nHaze = 0; nHaze < aoHazes.size(); nHaze++ )
+    {
+        const RayShared::THaze<double> &oFrom = oSnapshot.aoHazes[ nHaze ].oHaze;
+        RayShared::THaze<float>        &oTo = aoHazes[ nHaze ].oHaze;
+
+        memset( &aoHazes[ nHaze ], 0, sizeof( aoHazes[ nHaze ] ) );
+        oTo.oColor = RayShared::Color<float>( (float)oFrom.oColor.r, (float)oFrom.oColor.g, (float)oFrom.oColor.b );
+        oTo.nDensity = (float)oFrom.nDensity;
+        oTo.nHeightFalloff = (float)oFrom.nHeightFalloff;
+        oTo.nBaseHeight = (float)oFrom.nBaseHeight;
+        oTo.bMapped = oFrom.bMapped;
+        oTo.nStep = (float)oFrom.nStep;
+        oTo.bBounded = oFrom.bBounded;
+        oTo.oMin = RayShared::Vec3<float>( (float)oFrom.oMin.x, (float)oFrom.oMin.y, (float)oFrom.oMin.z );
+        oTo.oMax = RayShared::Vec3<float>( (float)oFrom.oMax.x, (float)oFrom.oMax.y, (float)oFrom.oMax.z );
+        oTo.bEllipsoid = oFrom.bEllipsoid;
+        oTo.nFade = (float)oFrom.nFade;
+        oTo.nAnisotropy = (float)oFrom.nAnisotropy;
+        aoHazes[ nHaze ].oDensity = Scalar( oSnapshot.aoHazes[ nHaze ].oDensity );
+    }
+    m_nHazes = (int)aoHazes.size();
+    m_bHaze = oSnapshot.bHaze;
+
     std::vector<RayGpu::GBump> aoBumps( oSnapshot.aoBumps.size() );
 
     for ( size_t nBump = 0; nBump < aoBumps.size(); nBump++ )
@@ -717,7 +746,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
          ! UploadVector( m_oBumps, aoBumps, strError ) ||
-         ! UploadVector( m_oScalars, aoScalars, strError ) ||
+         ! UploadVector( m_oScalars, aoScalars, strError ) || ! UploadVector( m_oHazes, aoHazes, strError ) ||
          ! UploadVector( m_oColorSettings, aoColorSettings, strError ) ||
          ! UploadVector( m_oMaterialSets, aoMaterialSets, strError ) ||
          ! UploadVector( m_oTriangleSets, oSnapshot.anTriangleSets, strError ) ||
@@ -837,6 +866,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pTextures = (const RayGpu::GTexture *)m_oTextures.pData;
     oLaunch.pBumps = (const RayGpu::GBump *)m_oBumps.pData;
     oLaunch.pScalars = (const RayGpu::GScalar *)m_oScalars.pData;
+    oLaunch.pHazes = (const RayGpu::GHaze *)m_oHazes.pData;
+    oLaunch.nHazes = m_nHazes;
+    oLaunch.bHaze = m_bHaze;
     oLaunch.pColorSettings = (const RayGpu::GColorSetting *)m_oColorSettings.pData;
     oLaunch.pMaterialSets = (const RayGpu::GMaterialSet *)m_oMaterialSets.pData;
     oLaunch.pTriangleSets = (const int *)m_oTriangleSets.pData;

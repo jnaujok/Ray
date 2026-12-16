@@ -14,6 +14,7 @@
 #include <stdint.h>
 
 #include "SharedAdaptive.h"
+#include "SharedHaze.h"
 
 namespace RayGpu
 {
@@ -87,6 +88,16 @@ namespace RayGpu
         float       nOffset;
         float       nMin;
         float       nMax;
+    };
+
+        // The most hazes it traces through (RaySnapshot::HAZES).
+    enum { HAZES = 8 };
+
+        // A haze or a volume (RaySnapshot::SHaze).
+    struct GHaze
+    {
+        RayShared::THaze<float> oHaze;
+        GScalar     oDensity;
     };
 
         // A color a texture may drive (RaySnapshot::SColorSetting).
@@ -266,6 +277,12 @@ namespace RayGpu
         uint64_t            nSeedKey;
         uint64_t            nNoiseSeed;
         float               nClamp;
+
+            // Haze (RaySnapshot::SSceneSnapshot::aoHazes): the scene's, then
+            // its volumes.
+        const GHaze        *pHazes;
+        int                 nHazes;
+        int                 bHaze;
 
             // The environment (RaySnapshot::SEnvironment).
         int                 bEnvironment;

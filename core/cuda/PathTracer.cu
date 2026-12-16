@@ -29,6 +29,7 @@
 #include "SharedLights.h"
 #include "SharedTextures.h"
 #include "SharedEnvironment.h"
+#include "SharedHaze.h"
 #include "SharedLocalShapes.h"
 #include "SharedBump.h"
 #include "SharedLayers.h"
@@ -879,6 +880,118 @@ namespace
         nV = (float)dV;
     }
 
+        // A haze's textured density at a point in scene space
+        // (CScalarMap::At, with no object).
+    struct SHazeDensity
+    {
+        const GScalar  *pDensity;
+
+        __device__ float operator()( const V3 &oAt ) const
+        {
+            GShape oNone;
+
+            memset( &oNone, 0, sizeof( oNone ) );
+            oNone.nTriangleSets = -1;
+            return ScalarAt( *pDensity, oNone, -1, oAt );
+        }
+    };
+
+    const float RAY_FAR_AWAY_F = 1.0e6f;
+
+        // How much of a light's light gets from it to oPoint through the
+        // haze (CScene::LightThrough); oToLight is as long as the way there.
+    __device__ float LightThrough( const V3 &oPoint, const V3 &oToLight )
+    {
+        if ( params.nHazes == 0 )
+            return 1.0f;
+
+        float nDistance = Magnitude( oToLight );
+        float nThrough = 1.0f;
+
+        if ( ! ( nDistance > 0.0f ) )
+            return 1.0f;
+
+        V3 oPath = Scale( oToLight, 1.0f / nDistance );
+
+        for ( int nHaze = 0; nHaze < params.nHazes; nHaze++ )
+        {
+            const GHaze &oHaze = params.pHazes[ nHaze ];
+
+                // Sunlight in haze that is the same everywhere isn't dimmed
+                // (Haze.h).
+            if ( nDistance >= RAY_FAR_AWAY_F * 0.5f && oHaze.oHaze.nHeightFalloff <= 0.0f && ! oHaze.oHaze.bBounded )
+                continue;
+
+            SHazeDensity oMap = { &oHaze.oDensity };
+
+            nThrough *= HazeTransmittance<float>( oHaze.oHaze, oPoint, oPath, nDistance, 0.5f, oMap );
+        }
+        return nThrough;
+    }
+
+        // What the haze does to what a ray sees nDistance along it
+        // (CScene::ThroughAir): the seen color becomes it times nThrough,
+        // plus oAdd. The scene's haze first, then its volumes, farthest
+        // first.
+    __device__ void ThroughAir( const SPending &oRay, int nDepth, float nDistance, C3 &oAdd, float &nThrough )
+    {
+        oAdd = Color<float>( 0.0f, 0.0f, 0.0f );
+        nThrough = 1.0f;
+
+        float nLength = Magnitude( oRay.oDirection );
+
+        if ( params.nHazes == 0 || ! ( nLength > 0.0f ) )
+            return;
+
+        V3    oDirection = Scale( oRay.oDirection, 1.0f / nLength );
+        float nJitter = 0.5f;
+        bool  bMarched = false;
+
+        for ( int nHaze = 0; nHaze < params.nHazes; nHaze++ )
+            bMarched = bMarched || HazeIsMarched<float>( params.pHazes[ nHaze ].oHaze );
+        if ( bMarched )
+        {
+            float nOther;
+
+            SamplePointF( oRay.oSample, nDepth, (uint64_t)0x48415A45ULL + 0xFFFFFFULL, nJitter, nOther );
+        }
+
+            // The volumes the ray crosses, by where it enters them, farthest
+            // first (ties by their order).
+        int   anOrder[ HAZES ];
+        float anStart[ HAZES ];
+        int   nCrossed = 0;
+
+        for ( int nHaze = params.bHaze ? 1 : 0; nHaze < params.nHazes; nHaze++ )
+        {
+            float nStart;
+            float nEnd;
+
+            if ( ! HazeClip<float>( params.pHazes[ nHaze ].oHaze, oRay.oOrigin, oDirection, nDistance, nStart, nEnd ) )
+                continue;
+
+            int nAt = nCrossed++;
+
+            while ( nAt > 0 && anStart[ nAt - 1 ] < nStart )
+            {
+                anStart[ nAt ] = anStart[ nAt - 1 ];
+                anOrder[ nAt ] = anOrder[ nAt - 1 ];
+                nAt--;
+            }
+            anStart[ nAt ] = nStart;
+            anOrder[ nAt ] = nHaze;
+        }
+        for ( int nStep = params.bHaze ? -1 : 0; nStep < nCrossed; nStep++ )
+        {
+            const GHaze &oHaze = params.pHazes[ ( nStep < 0 ) ? 0 : anOrder[ nStep ] ];
+            SHazeDensity oMap = { &oHaze.oDensity };
+            float        nPast = HazeTransmittance<float>( oHaze.oHaze, oRay.oOrigin, oDirection, nDistance, nJitter, oMap );
+
+            oAdd = HazeThrough<float>( oHaze.oHaze, oAdd, nPast );
+            nThrough *= nPast;
+        }
+    }
+
         // Light from the scene's lights at a point (CObjects::PointLightShade
         // and AreaLightShade), and from its glowing objects (GlowShade).
     __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
@@ -966,6 +1079,7 @@ namespace
                 Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oHit );
                 if ( oHit.nShape >= 0 )
                     continue;
+                oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
                 oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare ), oToLight, oPoint, oNormal ) );
             }
         }
@@ -1022,9 +1136,9 @@ namespace
                     continue;
 
                 V3 oToLight = Sub( oHitPoint, oPoint );
+                C3 oLight = Scale( Scale( oGlow, nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
 
-                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oGlow, nWeight / ( Pi<float>() * (float)nSamples ) ), oToLight, oPoint,
-                                       oNormal ) );
+                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal ) );
             }
         }
 
@@ -1485,7 +1599,8 @@ namespace
         Push( aoStack, nTop, oReflect );
     }
 
-    __device__ void TraceOne( const SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts )
+        // (oRay is the caller's copy: its weight is dimmed by any haze.)
+    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts )
     {
         int nDepth = oRay.nDepth + 1;
 
@@ -1496,6 +1611,20 @@ namespace
         SHit oHit;
 
         Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oHit );
+
+            // What it sees, through any haze on the way: the haze's own
+            // color added, and the ray's weight dimmed for what lies beyond.
+        if ( params.nHazes > 0 )
+        {
+            C3    oAdd;
+            float nThrough;
+            float nDistance = ( oHit.nShape < 0 ) ? RAY_FAR_AWAY_F :
+                              Magnitude( Scale( oRay.oDirection, oHit.nT ) );
+
+            ThroughAir( oRay, nDepth, nDistance, oAdd, nThrough );
+            oPixel = Add( oPixel, Mul( oRay.oWeight, oAdd ) );
+            oRay.oWeight = Scale( oRay.oWeight, nThrough );
+        }
         if ( oHit.nShape < 0 )
         {
                 // What it sees of the environment, or the background (CScene::

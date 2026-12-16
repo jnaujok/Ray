@@ -762,6 +762,33 @@
         "outliers": 0.002,
         "brightness": 0.002
       }
+    },
+    {
+      "name": "gpu_haze",
+      "scene": "scenes/gpu_haze_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
+    },
+    {
+      "name": "haze_test",
+      "scene": "scenes/haze_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.002,
+        "brightness": 0.002
+      }
     }
   ]
 }

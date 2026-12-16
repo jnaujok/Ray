@@ -12,6 +12,7 @@
 #include "SceneSnapshot.h"
 #include "Scene.h"
 #include "Environment.h"
+#include "Haze.h"
 #include "BumpMap.h"
 #include "Camera.h"
 #include "Light.h"
@@ -136,7 +137,30 @@ bool SSceneSnapshot::Build( CScene &oScene )
     if ( oScene.GetEnvironment() )
         oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )
-        Unsupported( "haze" );
+    {
+            // The scene's haze, then its volumes; each says how it dims and
+            // tints a ray. Light scattered toward the eye isn't carried yet.
+        const std::vector<std::shared_ptr<const CHaze>> &apVolumes = oScene.GetVolumes();
+
+        for ( size_t nVolume = 0; nVolume <= apVolumes.size(); nVolume++ )
+        {
+            const CHaze        *pHaze = ( nVolume == 0 ) ? oScene.GetHaze() : apVolumes[ nVolume - 1 ].get();
+            RaySnapshot::SHaze  oHaze;
+
+            if ( pHaze == NULL )
+                continue;
+            if ( pHaze->GetScatter() > 0.0 )
+                Unsupported( "haze that scatters light" );
+            oHaze.oHaze = pHaze->Shared();
+            if ( pHaze->GetDensityMap().IsMapped() && ! pHaze->GetDensityMap().Snapshot( *this, oHaze.oDensity ) )
+                continue;
+            if ( nVolume == 0 )
+                bHaze = 1;
+            aoHazes.push_back( oHaze );
+        }
+        if ( aoHazes.size() > (size_t)RaySnapshot::HAZES )
+            Unsupported( "more than " + std::to_string( RaySnapshot::HAZES - 1 ) + " volumes" );
+    }
         // (A path finds caustics along itself: the photon map, if the
         // scene asks for one, isn't read by the path integrator.)
     if ( oScene.HasMotion() )

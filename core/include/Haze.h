@@ -66,6 +66,7 @@
 #include "Color.h"
 #include "Maps.h"
 #include "Vector.h"
+#include "SharedHaze.h"
 
 namespace IASLib
 {
@@ -91,6 +92,10 @@ class CHaze
         CVector     m_oMax;
         BOOL        m_bEllipsoid;       // only the ellipsoid in the bounds
         FLT         m_nFade;            // how far in from the edge the density thins
+        RayShared::THaze<double> m_oShared;     // the settings as the shared code's, made by Share
+
+            // Fills m_oShared from the settings.
+        void        Share( void );
 
             // How much of the density is left at a point in the bounds: 1,
             // or less near the edge of a faded haze; 0 outside its shape.
@@ -104,6 +109,9 @@ class CHaze
     public:
                     CHaze( void );
 
+            /// Its settings as the shared code's (SharedHaze.h).
+        const RayShared::THaze<double> &Shared( void ) const { return m_oShared; }
+
         const CColor &GetColor( void ) const { return m_oColor; }
         FLT         GetDensity( void ) const { return m_nDensity; }
             /// Whether the density is a texture (so the haze is marched).
@@ -112,6 +120,8 @@ class CHaze
         BOOL        HasDensity( void ) const { return ( m_oDensity.IsMapped() || m_nDensity > 0.0 ) ? TRUE : FALSE; }
         BOOL        IsBounded( void ) const { return m_bBounded; }
         FLT         GetStep( void ) const { return m_nStep; }
+            /// The density, when it is a texture.
+        const CScalarMap &GetDensityMap( void ) const { return m_oDensity; }
             /// The stretch nStart to nEnd of the ray from oOrigin along the
             /// unit vector oDirection, up to nLength, that is in the haze's
             /// bounds (all of it, with none); FALSE if none is.
