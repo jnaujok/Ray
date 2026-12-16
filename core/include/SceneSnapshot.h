@@ -202,6 +202,10 @@ namespace RaySnapshot
         int         bHasUV = 1;                 // CObjects::SurfaceCoords answers (a mesh: with its corners' coordinates)
         int         bTextureFrame = 0;          // textures read the point through anTextureFrame (CObjects::TextureSpace)
         double      anTextureFrame[ 12 ] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
+        int         nFirstSpine = -1;           // a round tube (CSweep): its middle line's points begin here in anSpines, or -1
+        int         nSpinePoints = 0;
+        double      nSweepRadius = 0.0;
+        int         nSweepSegments = 0;
     };
 
         // A light.
@@ -357,6 +361,7 @@ struct SSceneSnapshot
     std::vector<double>                     anFaceNormals;
     std::vector<double>                     anCornerNormals;
     std::vector<double>                     anAreaSums;
+    std::vector<double>                     anSpines;               // round tubes' middle lines, three numbers a point
     std::vector<int>                        anTriangleShape;        // each triangle's shape
     std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;

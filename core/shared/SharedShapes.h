@@ -206,6 +206,119 @@ namespace RayShared
         nWeight = (T)2.0 * Pi<T>() * nSpan;
     }
 
+        /// A piece of a round tube's middle line, oA to oB, as CSweep::AimAt
+        /// weighs it seen from oFrom: about the angle it fills (its sine,
+        /// while that is less than a right angle; the angle itself past one).
+    template <class T>
+    RAY_HD_INLINE T SweepShare( const TVec3<T> &oFrom, const TVec3<T> &oA, const TVec3<T> &oB )
+    {
+        T nAX = oA.x - oFrom.x;
+        T nAY = oA.y - oFrom.y;
+        T nAZ = oA.z - oFrom.z;
+        T nALength = Sqrt( ( nAX * nAX ) + ( nAY * nAY ) + ( nAZ * nAZ ) );
+        T nBX = oB.x - oFrom.x;
+        T nBY = oB.y - oFrom.y;
+        T nBZ = oB.z - oFrom.z;
+        T nBLength = Sqrt( ( nBX * nBX ) + ( nBY * nBY ) + ( nBZ * nBZ ) );
+        T nCX = ( nAY * nBZ ) - ( nAZ * nBY );
+        T nCY = ( nAZ * nBX ) - ( nAX * nBZ );
+        T nCZ = ( nAX * nBY ) - ( nAY * nBX );
+        T nSin = Sqrt( ( nCX * nCX ) + ( nCY * nCY ) + ( nCZ * nCZ ) );
+        T nCos = ( nAX * nBX ) + ( nAY * nBY ) + ( nAZ * nBZ );
+        T nLengths = nALength * nBLength;
+
+        if ( ! ( nLengths > (T)0.0 ) )
+            return (T)0.0;
+        return ( nCos > (T)0.0 ) ? nSin / nLengths : Atan2( nSin, nCos );
+    }
+
+        /// A direction from oFrom toward a round tube of nRadius (nSegments
+        /// faces round) along the nPoints points oSpine( i ) gives
+        /// (CSweep::AimAt): a piece of its middle line by about the angle
+        /// it fills, a place along it evenly by angle, and a point across
+        /// it. nWeight is the solid angle the direction stands for.
+    template <class T, class TSpine>
+    RAY_HD bool SweepAim( const TSpine &oSpine, int nPoints, T nRadius, int nSegments, const TVec3<T> &oFrom, T nU, T nV,
+                          TVec3<T> &oDirection, T &nWeight, T &nReach )
+    {
+        int nPieces = nPoints - 1;
+        T   nTotal = (T)0.0;
+
+        for ( int i = 0; i < nPieces; i++ )
+            nTotal = nTotal + SweepShare<T>( oFrom, oSpine( i ), oSpine( i + 1 ) );
+        if ( ! ( nTotal > (T)0.0 ) )
+            return false;
+
+            // The piece, then the place along it, from nU.
+        T   nPick = nU * nTotal;
+        int nPiece = 0;
+        T   nShare = SweepShare<T>( oFrom, oSpine( 0 ), oSpine( 1 ) );
+
+        while ( nPiece + 1 < nPieces && nPick >= nShare )
+        {
+            nPick = nPick - nShare;
+            nPiece++;
+            nShare = SweepShare<T>( oFrom, oSpine( nPiece ), oSpine( nPiece + 1 ) );
+        }
+        if ( ! ( nShare > (T)0.0 ) )
+            return false;
+
+        T        nPart = nPick / nShare;
+        TVec3<T> oStart = oSpine( nPiece );
+        TVec3<T> oLine = Sub( oSpine( nPiece + 1 ), oStart );
+        T        nLength = Magnitude( oLine );
+
+        if ( nPart > (T)1.0 )
+            nPart = (T)1.0;
+        if ( ! ( nLength > (T)0.0 ) )
+            return false;
+        oLine = Scale( oLine, (T)1.0 / nLength );
+
+        T        nFoot = Dot( Sub( oFrom, oStart ), oLine );
+        TVec3<T> oFootAt = Add( oStart, Scale( oLine, nFoot ) );
+        T        nNearest = Magnitude( Sub( oFrom, oFootAt ) );
+
+        if ( ! ( nNearest > (T)1e-12 * ( (T)1.0 + nLength ) ) )
+            return false;
+
+            // Even by angle along the piece (equiangular).
+        T nAngleA = Atan2( - nFoot, nNearest );
+        T nAngleB = Atan2( nLength - nFoot, nNearest );
+        T nAngle = nAngleB - nAngleA;
+        T nAlong = nFoot + ( nNearest * Tan( nAngleA + ( nPart * nAngle ) ) );
+
+        if ( nAlong < (T)0.0 )
+            nAlong = (T)0.0;
+        if ( nAlong > nLength )
+            nAlong = nLength;
+
+        TVec3<T> oMiddle = Add( oStart, Scale( oLine, nAlong ) );
+        TVec3<T> oToMiddle = Sub( oMiddle, oFrom );
+        T        nDistance = Magnitude( oToMiddle );
+
+        if ( ! ( nDistance > nRadius ) )
+            return false;
+
+            // Across the tube, square to its line and to the line of sight,
+            // within the faceted tube's inner radius so the ray meets it.
+        TVec3<T> oSide = Cross( oLine, oToMiddle );
+        T        nSide = Magnitude( oSide );
+        T        nInner = nRadius * Cos( Pi<T>() / (T)nSegments ) * (T)0.98;
+        TVec3<T> oAim = oMiddle;
+
+        if ( nSide > (T)0.0 )
+            oAim = Add( oMiddle, Scale( oSide, ( ( (T)2.0 * nV ) - (T)1.0 ) * nInner / nSide ) );
+        oDirection = Normalized( Sub( oAim, oFrom ) );
+
+        T nHalfWidth = nRadius / nDistance;
+
+        if ( nHalfWidth > (T)1.0 )
+            nHalfWidth = (T)1.0;
+        nWeight = (T)2.0 * Asin( nHalfWidth ) * nAngle * nTotal / nShare;
+        nReach = ( ( nDistance + nRadius ) * (T)1.0001 ) + (T)1e-9;
+        return true;
+    }
+
         /// The chance per solid angle that AimAtBall picks the direction
         /// oAlong (CMesh::AimWeight's cone): 0 outside the cone.
     template <class T>

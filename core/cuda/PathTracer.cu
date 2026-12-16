@@ -773,9 +773,25 @@ namespace
         return false;
     }
 
-        // A direction toward a glowing shape (CObjects::AimAt, CMesh::AimAt).
+        // A round tube's middle line, for SweepAim.
+    struct SSpine
+    {
+        const float *pnPoints;
+
+        __device__ V3 operator()( int nPoint ) const { return Load3( pnPoints + ( 3 * nPoint ) ); }
+    };
+
+        // A direction toward a glowing shape (CObjects::AimAt, CMesh::AimAt,
+        // CSweep::AimAt).
     __device__ bool AimAt( const GShape &oShape, const V3 &oFrom, float nU, float nV, V3 &oDirection, float &nWeight, float &nReach )
     {
+        if ( oShape.nFirstSpine >= 0 )
+        {
+            SSpine oSpine = { params.pSpines + ( 3 * oShape.nFirstSpine ) };
+
+            return SweepAim<float>( oSpine, oShape.nSpinePoints, oShape.nSweepRadius, oShape.nSweepSegments, oFrom, nU, nV, oDirection, nWeight,
+                                    nReach );
+        }
         V3 oMinimum = Load3( oShape.anMinimum );
         V3 oMaximum = Load3( oShape.anMaximum );
         V3 oCenter = Scale( Add( oMinimum, oMaximum ), 0.5f );
@@ -844,7 +860,7 @@ namespace
         // weighed together).
     __device__ float AimWeight( const GShape &oShape, int nTriangle, const V3 &oFrom, const V3 &oDirection, const V3 &oHit, float nWeight )
     {
-        if ( oShape.nKind != SHAPE_MESH )
+        if ( oShape.nKind != SHAPE_MESH || oShape.nFirstSpine >= 0 )
             return nWeight;
 
         float nDistance = Magnitude( Sub( oHit, oFrom ) );
