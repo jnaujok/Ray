@@ -208,6 +208,9 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oFaceFactors;
         SDeviceBuffer           m_oFaceAlpha;
         SDeviceBuffer           m_oTextureChildren;
+        SDeviceBuffer           m_oFilmWavelengths;
+        SDeviceBuffer           m_oFilmWeights;
+        SDeviceBuffer           m_oSheenTable;
         SDeviceBuffer           m_oTextureWeights;
         SDeviceBuffer           m_oPermute;
         SDeviceBuffer           m_oRampColors;
@@ -262,7 +265,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary };
 
@@ -511,6 +514,16 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nTextureOffset = (float)oFrom.nTextureOffset;
         for ( int nScalar = 0; nScalar < RaySnapshot::SCALARS; nScalar++ )
             oTo.aoScalars[ nScalar ] = Scalar( oFrom.aoScalars[ nScalar ] );
+        for ( int nColor = 0; nColor < RaySnapshot::COLORS; nColor++ )
+        {
+            Copy3( oTo.aoColors[ nColor ].anColor, oFrom.aoColors[ nColor ].anColor );
+            oTo.aoColors[ nColor ].nTexture = oFrom.aoColors[ nColor ].nTexture;
+            oTo.aoColors[ nColor ].nScale = (float)oFrom.aoColors[ nColor ].nScale;
+            oTo.aoColors[ nColor ].nOffset = (float)oFrom.aoColors[ nColor ].nOffset;
+        }
+        oTo.nFirstBase = oFrom.nFirstBase;
+        oTo.nBases = oFrom.nBases;
+        oTo.nLayers = oFrom.nLayers;
     }
     for ( size_t nLight = 0; nLight < aoLights.size(); nLight++ )
     {
@@ -611,6 +624,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<float> anFaceImageUVs( oSnapshot.anFaceImageUVs.begin(), oSnapshot.anFaceImageUVs.end() );
     std::vector<float> anFaceFactors( oSnapshot.anFaceFactors.begin(), oSnapshot.anFaceFactors.end() );
     std::vector<float> anFaceAlpha( oSnapshot.anFaceAlpha.begin(), oSnapshot.anFaceAlpha.end() );
+    std::vector<float> anFilmWavelengths( oSnapshot.anFilmWavelengths.begin(), oSnapshot.anFilmWavelengths.end() );
+    std::vector<float> anFilmWeights( oSnapshot.anFilmWeights.begin(), oSnapshot.anFilmWeights.end() );
+    std::vector<float> anSheenTable( oSnapshot.anSheenTable.begin(), oSnapshot.anSheenTable.end() );
     std::vector<float> anTextureWeights( oSnapshot.anTextureWeights.begin(), oSnapshot.anTextureWeights.end() );
     std::vector<RayGpu::GCutout> aoCutouts( oSnapshot.aoCutouts.size() );
 
@@ -679,6 +695,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oFaceFactors, anFaceFactors, strError ) ||
          ! UploadVector( m_oFaceAlpha, anFaceAlpha, strError ) ||
          ! UploadVector( m_oTextureChildren, oSnapshot.anTextureChildren, strError ) ||
+         ! UploadVector( m_oFilmWavelengths, anFilmWavelengths, strError ) ||
+         ! UploadVector( m_oFilmWeights, anFilmWeights, strError ) ||
+         ! UploadVector( m_oSheenTable, anSheenTable, strError ) ||
          ! UploadVector( m_oTextureWeights, anTextureWeights, strError ) ||
          ! UploadVector( m_oPermute, oSnapshot.abPermute, strError ) || ! UploadVector( m_oRampColors, anRampColors, strError ) ||
          ! UploadVector( m_oProfileTables, anProfileTables, strError ) ||
@@ -793,6 +812,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pFaceFactors = (const float *)m_oFaceFactors.pData;
     oLaunch.pFaceAlpha = (const float *)m_oFaceAlpha.pData;
     oLaunch.pTextureChildren = (const int *)m_oTextureChildren.pData;
+    oLaunch.pFilmWavelengths = (const float *)m_oFilmWavelengths.pData;
+    oLaunch.pFilmWeights = (const float *)m_oFilmWeights.pData;
+    oLaunch.pSheenTable = (const float *)m_oSheenTable.pData;
     oLaunch.pTextureWeights = (const float *)m_oTextureWeights.pData;
     oLaunch.pPermute = (const unsigned char *)m_oPermute.pData;
     oLaunch.pRampColors = (const float *)m_oRampColors.pData;

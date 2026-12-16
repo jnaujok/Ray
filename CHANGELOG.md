@@ -10,6 +10,38 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.5] - 2026-12-15
+
+Layered materials on the GPU (roadmap 0.38.4, #60): a clear coat (tinted or not, rough or not),
+an iridescent thin film and a sheen over any base materials the GPU carries, as glTF's
+clearcoat, iridescence and sheen extensions give them. `CLayeredMaterial`'s math moved into the
+shared code first (`core/shared/SharedLayers.h`: the coat's and film's reflectance, the film's
+color over 32 wavelengths, the sheen's lobe and albedo, and what the layers make of the light the
+base sends back), the CPU calling it with every image byte for byte the same. The film's
+wavelength weights and the sheen's albedo table are worked out once on the host and handed to the
+GPU. 61 of the 120 sample scenes can now go to the GPU.
+
+![gltf_materials_test on the CPU and on the GPU](docs/images/changelog/0.38.4.5-layered-cpu-gpu.jpg)
+
+`gltf_materials_test` (path-traced) at 1120×256 with 64 samples a pixel: the CPU on 16 threads
+(above, 23.4 s) and the GPU, a laptop's RTX 3050 (below, 13.5 s), matching to 56.0 dB. Look for
+nothing: the clear-coated, sheen and iridescent spheres are the same.
+
+- The GPU's material code is restructured: one function shades a material's view (a mirror's,
+  glass's, metal's or PBR surface's ray on, a glow's color) with its weight scaled, so a layered
+  material runs its base materials through it under the layers, then adds the top's reflection;
+  another lights a material, so the lights, the sky and the path's bounce all see a layered
+  material's coat, sheen and highlight.
+- A layered material over a glow, or within another layered material, is still named unsupported.
+- `tests/reference/gpu_tolerances.json` has 44 cases, `gltf_materials` (52.1 dB at 320×240) among
+  them. The helmet and toy car showcases now wait only on the adaptive sampler.
+
+### Added
+- Layered materials (coat, film, sheen) with `--device cuda`.
+
+### Changed
+- `CLayeredMaterial` calls the shared code; the CPU's images are unchanged.
+
 ## [2026-alpha-0.38.4.4] - 2026-12-15
 
 glTF models on the GPU (roadmap 0.38.4, #60): the metallic-roughness (`pbr`) material, number

@@ -671,6 +671,22 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "gltf_materials",
+      "scene": "scenes/gltf_materials_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.8,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

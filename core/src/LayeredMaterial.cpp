@@ -8,6 +8,7 @@
     #include "Globals.h"
 
 #include "LayeredMaterial.h"
+#include "SharedBridge.h"
 #include "Polarizer.h"
 #include "Scene.h"
 #include "SceneJson.h"
@@ -33,17 +34,6 @@ namespace
         return ( nValue < 0.0 ) ? 0.0 : ( nValue > 1.0 ) ? 1.0 : nValue;
     }
 
-    FLT MaxOf( CColor &oColor )
-    {
-        FLT nMax = oColor.GetR();
-
-        if ( oColor.GetG() > nMax )
-            nMax = oColor.GetG();
-        if ( oColor.GetB() > nMax )
-            nMax = oColor.GetB();
-        return nMax;
-    }
-
         // The unit vector from oFrom to oTo.
     CVector UnitBetween( const CVector &oFrom, const CVector &oTo )
     {
@@ -53,26 +43,6 @@ namespace
 
         oDelta.Normalize();
         return oDelta;
-    }
-
-        // An interface's amplitude reflection coefficients from index nI to
-        // nJ, for the cosines on either side.
-    void Amplitudes( double dNI, double dCosI, double dNJ, double dCosJ, double &dS, double &dP )
-    {
-        double dSDen = ( dNI * dCosI ) + ( dNJ * dCosJ );
-        double dPDen = ( dNJ * dCosI ) + ( dNI * dCosJ );
-
-        dS = ( dSDen != 0.0 ) ? ( ( dNI * dCosI ) - ( dNJ * dCosJ ) ) / dSDen : 1.0;
-        dP = ( dPDen != 0.0 ) ? ( ( dNJ * dCosI ) - ( dNI * dCosJ ) ) / dPDen : 1.0;
-    }
-
-        // The cosine of the refracted angle in index nTo for light at cosine
-        // nCos in air; -1 if it can't get in.
-    double Refracted( double dCos, double dTo )
-    {
-        double dSin2 = ( 1.0 - ( dCos * dCos ) ) / ( dTo * dTo );
-
-        return ( dSin2 >= 1.0 ) ? -1.0 : sqrt( 1.0 - dSin2 );
     }
 }
 
@@ -113,111 +83,51 @@ CLayeredMaterial::~CLayeredMaterial( void )
 
 FLT CLayeredMaterial::Reflectance( FLT nCos, FLT nIOR )
 {
-    double dCos = ( nCos < 0.0 ) ? -(double)nCos : (double)nCos;
-
-    if ( dCos > 1.0 )
-        dCos = 1.0;
-
-    double dIn = Refracted( dCos, (double)nIOR );
-
-    if ( dIn < 0.0 )
-        return 1.0;
-
-    double dS, dP;
-
-    Amplitudes( 1.0, dCos, (double)nIOR, dIn, dS, dP );
-    return (FLT)( 0.5 * ( ( dS * dS ) + ( dP * dP ) ) );
+    return RayShared::LayerReflectance<FLT>( nCos, nIOR );
 }
 
 FLT CLayeredMaterial::FilmReflectance( FLT nCos, FLT nFilm, FLT nThickness, FLT nOver, FLT nWavelength )
 {
-    double dCos = ( nCos < 0.0 ) ? -(double)nCos : (double)nCos;
-
-    if ( dCos > 1.0 )
-        dCos = 1.0;
-
-    double dCosFilm = Refracted( dCos, (double)nFilm );
-    double dCosOver = Refracted( dCos, (double)nOver );
-
-        // Indices of 1 or more never turn light back inside (air is the
-        // least), so both always exist; guard all the same.
-    if ( dCosFilm < 0.0 || dCosOver < 0.0 )
-        return 1.0;
-
-    double dS01, dP01, dS12, dP12;
-
-    Amplitudes( 1.0, dCos, (double)nFilm, dCosFilm, dS01, dP01 );
-    Amplitudes( (double)nFilm, dCosFilm, (double)nOver, dCosOver, dS12, dP12 );
-
-        // The phase the round trip through the film adds, and the Airy sum
-        // of every reflection inside it, for each polarization.
-    double dPhase = 4.0 * 3.14159265358979323846 * (double)nFilm * (double)nThickness * dCosFilm / (double)nWavelength;
-    double dCosPhase = cos( dPhase );
-    double adR[ 2 ];
-    double adA[ 2 ] = { dS01, dP01 };
-    double adB[ 2 ] = { dS12, dP12 };
-
-    for ( int nPolar = 0; nPolar < 2; nPolar++ )
-    {
-        double dA = adA[ nPolar ], dB = adB[ nPolar ];
-        double dNumerator = ( dA * dA ) + ( dB * dB ) + ( 2.0 * dA * dB * dCosPhase );
-        double dDenominator = 1.0 + ( dA * dA * dB * dB ) + ( 2.0 * dA * dB * dCosPhase );
-
-        adR[ nPolar ] = ( dDenominator > 0.0 ) ? dNumerator / dDenominator : 1.0;
-    }
-    return (FLT)( 0.5 * ( adR[ 0 ] + adR[ 1 ] ) );
+    return RayShared::FilmReflectance<FLT>( nCos, nFilm, nThickness, nOver, nWavelength );
 }
 
-void CLayeredMaterial::FilmColor( FLT nCos, FLT nFilm, FLT nThickness, FLT nOver, FLT anRGB[ 3 ] )
+namespace
 {
-    double adSum[ 3 ] = { 0.0, 0.0, 0.0 };
-    FLT    nStep = ( RaySpectrum::LONGEST - RaySpectrum::SHORTEST ) / (FLT)FILM_WAVELENGTHS;
-
-    for ( int nAt = 0; nAt < FILM_WAVELENGTHS; nAt++ )
+        // The film's wavelengths, evenly across the visible range, and each
+        // one's weights.
+    struct SFilmTable
     {
-        FLT nWavelength = RaySpectrum::SHORTEST + ( ( (FLT)nAt + 0.5 ) * nStep );
-        FLT anWeight[ 3 ];
-        FLT nR = FilmReflectance( nCos, nFilm, nThickness, nOver, nWavelength );
+        FLT anWavelengths[ RayShared::FILM_WAVELENGTHS ];
+        FLT anWeights[ RayShared::FILM_WAVELENGTHS * 3 ];
 
-        RaySpectrum::Weights( nWavelength, anWeight );
-        for ( int nChannel = 0; nChannel < 3; nChannel++ )
-            adSum[ nChannel ] += (double)nR * (double)anWeight[ nChannel ];
-    }
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        anRGB[ nChannel ] = Clamp01( (FLT)( adSum[ nChannel ] / (double)FILM_WAVELENGTHS ) );
-}
-
-FLT CLayeredMaterial::Sheen( FLT nNDotL, FLT nNDotV, FLT nNDotH, FLT nRoughness )
-{
-    if ( nNDotL <= 0.0 || nNDotV <= 0.0 )
-        return 0.0;
-
-    double dRough = ( nRoughness < SHEEN_ROUGHNESS ) ? (double)SHEEN_ROUGHNESS : (double)nRoughness;
-    double dInvAlpha = 1.0 / ( dRough * dRough );
-    double dSin2 = 1.0 - ( (double)nNDotH * (double)nNDotH );
-
-    if ( dSin2 < 0.0 )
-        dSin2 = 0.0;
-
-        // The Charlie distribution, and the visibility term glTF's sample
-        // viewer uses (Ashikhmin's), times pi for Ray's units.
-    double dD = ( 2.0 + dInvAlpha ) * pow( dSin2, 0.5 * dInvAlpha ) / ( 2.0 * 3.14159265358979323846 );
-    double dV = 1.0 / ( 4.0 * ( (double)nNDotL + (double)nNDotV - ( (double)nNDotL * (double)nNDotV ) ) );
-
-    return (FLT)( 3.14159265358979323846 * dD * dV );
-}
-
-FLT CLayeredMaterial::SheenAlbedo( FLT nCos, FLT nRoughness )
-{
-        // The directional albedo, integrated once over the hemisphere for
-        // a grid of view cosines and roughnesses, then read bilinearly.
-    enum { COSINES = 32, ROUGHNESSES = 16, STEPS = 96 };
-    struct STable
-    {
-        FLT anE[ COSINES ][ ROUGHNESSES ];
-
-        STable( void )
+        SFilmTable( void )
         {
+            FLT nStep = ( RaySpectrum::LONGEST - RaySpectrum::SHORTEST ) / (FLT)RayShared::FILM_WAVELENGTHS;
+
+            for ( int nAt = 0; nAt < RayShared::FILM_WAVELENGTHS; nAt++ )
+            {
+                anWavelengths[ nAt ] = RaySpectrum::SHORTEST + ( ( (FLT)nAt + 0.5 ) * nStep );
+                RaySpectrum::Weights( anWavelengths[ nAt ], &anWeights[ nAt * 3 ] );
+            }
+        }
+    };
+
+    const SFilmTable &FilmTable( void )
+    {
+        static const SFilmTable s_oTable;
+
+        return s_oTable;
+    }
+
+        // The sheen's directional albedo, integrated once over the
+        // hemisphere for a grid of view cosines and roughnesses.
+    struct SSheenTable
+    {
+        FLT anE[ RayShared::SHEEN_COSINES * RayShared::SHEEN_ROUGHNESSES ];
+
+        SSheenTable( void )
+        {
+            enum { COSINES = RayShared::SHEEN_COSINES, ROUGHNESSES = RayShared::SHEEN_ROUGHNESSES, STEPS = 96 };
             double dPi = 3.14159265358979323846;
 
             for ( int nC = 0; nC < COSINES; nC++ )
@@ -242,49 +152,65 @@ FLT CLayeredMaterial::SheenAlbedo( FLT nCos, FLT nRoughness )
                             double adH[ 3 ] = { dSinV + ( dSinL * cos( dPhi ) ), dSinL * sin( dPhi ), dCosV + dCosL };
                             double dLength = sqrt( ( adH[ 0 ] * adH[ 0 ] ) + ( adH[ 1 ] * adH[ 1 ] ) + ( adH[ 2 ] * adH[ 2 ] ) );
                             double dCosH = ( dLength > 0.0 ) ? adH[ 2 ] / dLength : 0.0;
-                            double dF = Sheen( (FLT)dCosL, (FLT)dCosV, (FLT)dCosH, nRough ) / dPi;
+                            double dF = CLayeredMaterial::Sheen( (FLT)dCosL, (FLT)dCosV, (FLT)dCosH, nRough ) / dPi;
 
                             dSum += dF * dCosL * dSinL * ( 0.5 * dPi / STEPS ) * ( 2.0 * dPi / STEPS );
                         }
                     }
-                    anE[ nC ][ nR ] = Clamp01( (FLT)dSum );
+                    anE[ nC * ROUGHNESSES + nR ] = Clamp01( (FLT)dSum );
                 }
             }
         }
     };
-    static const STable s_oTable;
+}
 
-    FLT nC = Clamp01( ABS( nCos ) ) * COSINES - 0.5;
-    FLT nR = Clamp01( nRoughness ) * ROUGHNESSES - 0.5;
-    int nC0 = (int)floor( nC ), nR0 = (int)floor( nR );
-    FLT nFC = nC - nC0, nFR = nR - nR0;
-    int nC1 = nC0 + 1, nR1 = nR0 + 1;
+const FLT *CLayeredMaterial::FilmWavelengths( void )
+{
+    return FilmTable().anWavelengths;
+}
 
-    nC0 = ( nC0 < 0 ) ? 0 : ( nC0 >= COSINES ) ? COSINES - 1 : nC0;
-    nC1 = ( nC1 < 0 ) ? 0 : ( nC1 >= COSINES ) ? COSINES - 1 : nC1;
-    nR0 = ( nR0 < 0 ) ? 0 : ( nR0 >= ROUGHNESSES ) ? ROUGHNESSES - 1 : nR0;
-    nR1 = ( nR1 < 0 ) ? 0 : ( nR1 >= ROUGHNESSES ) ? ROUGHNESSES - 1 : nR1;
+const FLT *CLayeredMaterial::FilmWeights( void )
+{
+    return FilmTable().anWeights;
+}
 
-    FLT nLow = s_oTable.anE[ nC0 ][ nR0 ] * ( 1.0 - nFR ) + s_oTable.anE[ nC0 ][ nR1 ] * nFR;
-    FLT nHigh = s_oTable.anE[ nC1 ][ nR0 ] * ( 1.0 - nFR ) + s_oTable.anE[ nC1 ][ nR1 ] * nFR;
+const FLT *CLayeredMaterial::SheenTable( void )
+{
+    static const SSheenTable s_oTable;
 
-    return nLow * ( 1.0 - nFC ) + nHigh * nFC;
+    return s_oTable.anE;
+}
+
+void CLayeredMaterial::FilmColor( FLT nCos, FLT nFilm, FLT nThickness, FLT nOver, FLT anRGB[ 3 ] )
+{
+    RayShared::FilmColor<FLT, FLT>( nCos, nFilm, nThickness, nOver, FilmWavelengths(), FilmWeights(), anRGB );
+}
+
+FLT CLayeredMaterial::Sheen( FLT nNDotL, FLT nNDotV, FLT nNDotH, FLT nRoughness )
+{
+    return RayShared::SheenLobe<FLT>( nNDotL, nNDotV, nNDotH, nRoughness );
+}
+
+FLT CLayeredMaterial::SheenAlbedo( FLT nCos, FLT nRoughness )
+{
+    return RayShared::SheenAlbedo<FLT, FLT>( SheenTable(), nCos, nRoughness );
 }
 
 void CLayeredMaterial::Settings( CVector &oIntersect, CObjects *pIntersect, SAt &oAt )
 {
     CMapPoint oMap( oIntersect, pIntersect );
 
+    oAt.bCoat = m_bCoat ? 1 : 0;
     oAt.nTopWeight = 0.0;
     oAt.nCoatIOR = 1.0;
     oAt.nRoughness = 0.0;
-    oAt.bFilm = m_bFilm;
+    oAt.bFilm = m_bFilm ? 1 : 0;
     oAt.nFilmWeight = 0.0;
     oAt.nThickness = 0.0;
     oAt.nFilmIOR = 1.0;
     oAt.nOver = 1.0;
-    oAt.oTint.Set( 1.0, 1.0, 1.0 );
-    oAt.oSheen.Set( 0.0, 0.0, 0.0 );
+    oAt.oTint = RayShared::Color<FLT>( 1.0, 1.0, 1.0 );
+    oAt.oSheen = RayShared::Color<FLT>( 0.0, 0.0, 0.0 );
     oAt.nSheenRoughness = 0.0;
     if ( m_bCoat )
     {
@@ -297,9 +223,9 @@ void CLayeredMaterial::Settings( CVector &oIntersect, CObjects *pIntersect, SAt 
         {
             CColor oTint( ColorAt( m_oCoatTint, oIntersect, pIntersect ) );
 
-            oAt.oTint.Set( ( 1.0 - nWeight ) + ( nWeight * oTint.GetR() ),
-                           ( 1.0 - nWeight ) + ( nWeight * oTint.GetG() ),
-                           ( 1.0 - nWeight ) + ( nWeight * oTint.GetB() ) );
+            oAt.oTint = RayShared::Color<FLT>( ( 1.0 - nWeight ) + ( nWeight * oTint.GetR() ),
+                                               ( 1.0 - nWeight ) + ( nWeight * oTint.GetG() ),
+                                               ( 1.0 - nWeight ) + ( nWeight * oTint.GetB() ) );
         }
     }
     if ( m_bFilm )
@@ -315,30 +241,14 @@ void CLayeredMaterial::Settings( CVector &oIntersect, CObjects *pIntersect, SAt 
     {
         CColor oSheen( ColorAt( m_oSheenColor, oIntersect, pIntersect ) );
 
-        oAt.oSheen = oSheen;
+        oAt.oSheen = RayBridge::Col( oSheen );
         oAt.nSheenRoughness = m_nSheenRoughness.At( oMap );
     }
 }
 
 void CLayeredMaterial::TopReflectance( const SAt &oAt, FLT nCos, FLT anR[ 3 ] )
 {
-    anR[ 0 ] = anR[ 1 ] = anR[ 2 ] = 0.0;
-    if ( oAt.nTopWeight <= 0.0 )
-        return;
-
-    FLT nCoat = m_bCoat ? Reflectance( nCos, oAt.nCoatIOR ) : 0.0;
-
-    anR[ 0 ] = anR[ 1 ] = anR[ 2 ] = nCoat;
-    if ( oAt.bFilm )
-    {
-        FLT anFilm[ 3 ];
-
-        FilmColor( nCos, oAt.nFilmIOR, oAt.nThickness, oAt.nOver, anFilm );
-        for ( int nChannel = 0; nChannel < 3; nChannel++ )
-            anR[ nChannel ] = m_bCoat ? ( nCoat * ( 1.0 - oAt.nFilmWeight ) ) + ( anFilm[ nChannel ] * oAt.nFilmWeight ) : anFilm[ nChannel ];
-    }
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        anR[ nChannel ] = Clamp01( anR[ nChannel ] * oAt.nTopWeight );
+    RayShared::TopReflectance<FLT, FLT>( oAt, nCos, FilmWavelengths(), FilmWeights(), anR );
 }
 
 CColor CLayeredMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
@@ -388,10 +298,10 @@ CColor CLayeredMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector 
     FLT nSheenScale = 1.0;
 
     if ( m_bSheen )
-        nSheenScale = 1.0 - ( MaxOf( oAt.oSheen ) * SheenAlbedo( nCosView, oAt.nSheenRoughness ) );
-    oReturn.Set( oBase.GetR() * ( 1.0 - anView[ 0 ] ) * oAt.oTint.GetR() * nSheenScale,
-                 oBase.GetG() * ( 1.0 - anView[ 1 ] ) * oAt.oTint.GetG() * nSheenScale,
-                 oBase.GetB() * ( 1.0 - anView[ 2 ] ) * oAt.oTint.GetB() * nSheenScale );
+        nSheenScale = 1.0 - ( RayShared::LayerMaxOf<FLT>( oAt.oSheen ) * SheenAlbedo( nCosView, oAt.nSheenRoughness ) );
+    oReturn.Set( oBase.GetR() * ( 1.0 - anView[ 0 ] ) * oAt.oTint.r * nSheenScale,
+                 oBase.GetG() * ( 1.0 - anView[ 1 ] ) * oAt.oTint.g * nSheenScale,
+                 oBase.GetB() * ( 1.0 - anView[ 2 ] ) * oAt.oTint.b * nSheenScale );
 
     if ( bGlowOnly || oAt.nTopWeight <= 0.0 )
         return oReturn;
@@ -475,93 +385,31 @@ CColor CLayeredMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &
     }
 
     SAt     oAt;
-    CVector oView( UnitBetween( oIntersect, CVector( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ) ) );
-    CVector oToLt( oToLight );
-    CVector oFacing( oNormal );
 
     Settings( oIntersect, pIntersect, oAt );
-    oToLt.Normalize();
-    oFacing.Normalize();
-    if ( oFacing.Dot( oView ) < 0.0 )
-        oFacing = oFacing * -1.0;
 
-    FLT nNDotV = oFacing.Dot( oView );
-    FLT nNDotL = oFacing.Dot( oToLt );
-    FLT anView[ 3 ], anLight[ 3 ];
+        // The layers over it (the shared code's, SharedLayers.h, as the GPU's).
+    const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
+    BOOL    bPolarize = ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH ) ? TRUE : FALSE;
+    FLT     nPolarIOR = m_bCoat ? oAt.nCoatIOR : oAt.nFilmIOR;
 
-    TopReflectance( oAt, nNDotV, anView );
-    TopReflectance( oAt, nNDotL, anLight );
+    return RayBridge::Color( RayShared::LayerLit<FLT, FLT>( oAt, RayBridge::Col( oBase ), RayBridge::Col( oLt ),
+                                                            RayBridge::Vec( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ),
+                                                            RayBridge::Vec( oToLight ), RayBridge::Vec( oIntersect ), RayBridge::Vec( oNormal ),
+                                                            m_bSheen ? true : false, m_bHighlight ? true : false, bGather ? true : false,
+                                                            FilmWavelengths(), FilmWeights(), SheenTable(),
+                                                            [ & ]( const RayBridge::SVec &oView, const RayBridge::SVec &oHalf )
+                                                            {
+                                                                if ( ! bPolarize )
+                                                                    return (FLT)1.0;
 
-    FLT anThrough[ 3 ];
+                                                                CVector oViewed( RayBridge::Vector( oView ) );
+                                                                CVector oSeen( oViewed * -1.0 );
+                                                                CVector oHalfway( RayBridge::Vector( oHalf ) );
 
-    for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        anThrough[ nChannel ] = ( 1.0 - anView[ nChannel ] ) * ( 1.0 - anLight[ nChannel ] );
-
-    FLT nSheenScale = 1.0;
-
-    if ( m_bSheen )
-    {
-        FLT nMax = MaxOf( oAt.oSheen );
-        FLT nByView = 1.0 - ( nMax * SheenAlbedo( nNDotV, oAt.nSheenRoughness ) );
-        FLT nByLight = 1.0 - ( nMax * SheenAlbedo( nNDotL, oAt.nSheenRoughness ) );
-
-        nSheenScale = ( nByView < nByLight ) ? nByView : nByLight;
-    }
-
-    CColor oReturn( oBase.GetR() * anThrough[ 0 ] * oAt.oTint.GetR() * nSheenScale,
-                    oBase.GetG() * anThrough[ 1 ] * oAt.oTint.GetG() * nSheenScale,
-                    oBase.GetB() * anThrough[ 2 ] * oAt.oTint.GetB() * nSheenScale );
-
-    if ( bGather || nNDotL <= 0.0 || nNDotV <= 0.0 )
-        return oReturn;
-
-    CVector oHalf = oToLt + oView;
-
-    oHalf.Normalize();
-
-    FLT nNDotH = oFacing.Dot( oHalf );
-
-    if ( m_bSheen )
-    {
-        FLT nSheen = Sheen( nNDotL, nNDotV, nNDotH, oAt.nSheenRoughness ) * nNDotL;
-
-        oReturn = oReturn + CColor( oLt.GetR() * oAt.oSheen.GetR() * nSheen * anThrough[ 0 ] * oAt.oTint.GetR(),
-                                    oLt.GetG() * oAt.oSheen.GetG() * nSheen * anThrough[ 1 ] * oAt.oTint.GetG(),
-                                    oLt.GetB() * oAt.oSheen.GetB() * nSheen * anThrough[ 2 ] * oAt.oTint.GetB() );
-    }
-    if ( m_bHighlight && oAt.nTopWeight > 0.0 && nNDotH > 0.0 )
-    {
-            // GGX with height-correlated Smith visibility, times pi for
-            // Ray's units, with the top interface's reflectance at the half
-            // angle.
-        double dAlpha = (double)( ( oAt.nRoughness > HIGHLIGHT_ROUGHNESS ) ? oAt.nRoughness : HIGHLIGHT_ROUGHNESS );
-        double dA2 = dAlpha * dAlpha;
-        double dCosH2 = (double)nNDotH * (double)nNDotH;
-        double dDen = ( dCosH2 * ( dA2 - 1.0 ) ) + 1.0;
-        double dD = dA2 / ( 3.14159265358979323846 * dDen * dDen );
-        double dL = (double)nNDotL, dV = (double)nNDotV;
-        double dVis = 0.5 / ( ( dL * sqrt( ( dV * dV * ( 1.0 - dA2 ) ) + dA2 ) ) + ( dV * sqrt( ( dL * dL * ( 1.0 - dA2 ) ) + dA2 ) ) );
-        FLT    nSpecular = (FLT)( 3.14159265358979323846 * dD * dVis * dL );
-        FLT    anHalf[ 3 ];
-
-        TopReflectance( oAt, oView.Dot( oHalf ), anHalf );
-
-            // Seen through a polarizer: the light the facet reflects to the
-            // eye is polarized across the plane through the eye and the
-            // half vector.
-        const RayPolarizer::SState *pPolarizer = RayPolarizer::Armed();
-
-        if ( pPolarizer && oViewIncident.GetDepth() == RayPolarizer::CAMERA_DEPTH )
-        {
-            CVector oSeen( oView * -1.0 );
-
-            nSpecular *= RayPolarizer::Reflection( *pPolarizer, oSeen, oHalf, oView.Dot( oHalf ), m_bCoat ? oAt.nCoatIOR : oAt.nFilmIOR );
-        }
-        oReturn = oReturn + CColor( oLt.GetR() * anHalf[ 0 ] * nSpecular,
-                                    oLt.GetG() * anHalf[ 1 ] * nSpecular,
-                                    oLt.GetB() * anHalf[ 2 ] * nSpecular );
-    }
-    return oReturn;
+                                                                return RayPolarizer::Reflection( *pPolarizer, oSeen, oHalfway, oViewed.Dot( oHalfway ),
+                                                                                                 nPolarIOR );
+                                                            } ) );
 }
 
 BOOL CLayeredMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, const CVector &oIntersect, const CVector &oNormal )
