@@ -10,6 +10,36 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.7] - 2026-12-16
+
+The adaptive sampler through a real lens on the GPU (roadmap 0.38.4, #60). The CPU makes a lens's
+camera rays (its own lens code, in double), so the GPU can't ask for them one at a time as a pixel
+settles; it goes in rounds instead. The first round is each pixel's least rays; after each, the GPU
+says which pixels have enough, and the next round's rays, twice as many as the pixel has taken so
+far, are traced through the lens only for the pixels still settling. Each pixel's sums wait on the
+GPU between rounds. The pixels take exactly the CPU's rays in the CPU's order, so the stopping
+rule sees what it sees on the CPU.
+
+![anamorphic_test with the adaptive sampler on the CPU and on the GPU](docs/images/changelog/0.38.4.7-lens-adaptive-cpu-gpu.jpg)
+
+`anamorphic_test` (path-traced, through its anamorphic attachment) at 960×400 with
+`adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb`: the CPU on 16 threads
+(above, 11.6 s) and the GPU, a laptop's RTX 3050 (below, 10.7 s), matching to 54.7 dB. Look for
+nothing: the oval bokeh and the checkered ball are the same. A lens's scenes stay about as fast
+on the GPU as on the CPU, as the lens itself is traced on the CPU.
+
+- Making every pixel's most rays up front instead, and letting the GPU take what it needs, was
+  twice as slow at 160×120 (8.3 s against 4.2 s), so it was dropped.
+- 61 of the 120 sample scenes can go to the GPU (with `--integrator path`). 0.38.4.6 counted 62:
+  a check that ran out of time missed `classic_nefertiti_turntable`'s animation. The toy car
+  showcase, which the lens sampler was meant to free, also has a denoiser, so it waits with the
+  helmet on passes, in 0.38.5.
+- `tests/reference/gpu_tolerances.json` has 48 cases, `lens_adaptive` (43.7 dB) and
+  `anamorphic_adaptive` (52.7 dB) among them.
+
+### Added
+- The adaptive sampler through a real lens with `--device cuda`.
+
 ## [2026-alpha-0.38.4.6] - 2026-12-16
 
 The adaptive sampler on the GPU (roadmap 0.38.4, #60): rays until each pixel settles, as

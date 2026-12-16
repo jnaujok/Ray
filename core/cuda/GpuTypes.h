@@ -13,6 +13,8 @@
 
 #include <stdint.h>
 
+#include "SharedAdaptive.h"
+
 namespace RayGpu
 {
         // A shape (RaySnapshot::SShape).
@@ -298,6 +300,18 @@ namespace RayGpu
         int                 nFirst;                 // this launch's first pixel (launches go a share of a tile at a time)
         float              *pColors;                // three a pixel, in the tile's order
         unsigned long long *pCounts;                // COUNT_KINDS
+
+            // The adaptive sampler through a lens, in rounds: the host makes
+            // rays nRoundFirst on (nRoundRays of them) for the pixels still
+            // settling, listed in pActive (nActive, the tile's pixel numbers);
+            // their sums carry over in pAdaptiveStates, and pSettled says
+            // which have enough. nRoundRays 0: one launch, every ray.
+        int                 nRoundFirst;
+        int                 nRoundRays;
+        const int          *pActive;
+        int                 nActive;
+        RayShared::SAdaptiveState *pAdaptiveStates; // one a tile pixel
+        unsigned char      *pSettled;               // one a tile pixel
     };
 }
 

@@ -187,8 +187,8 @@ bool SSceneSnapshot::Build( CScene &oScene )
     }
     else if ( CAdaptiveSampler *pAdaptive = dynamic_cast<CAdaptiveSampler *>( &oSceneCamera.GetSampler() ) )
     {
-            // Its seed's key, seeded as the tile tracer arms it; a lens's
-            // rays are made on the host by the ray, so not with it yet.
+            // Its seed's key, seeded as the tile tracer arms it; through a
+            // lens, the host makes each pixel's rays for its most.
         uint64_t nKey = RayShared::Mix( (uint64_t)(uint32_t)pAdaptive->GetSeed() );
 
         oShot.bAdaptive = 1;
@@ -199,8 +199,6 @@ bool SSceneSnapshot::Build( CScene &oScene )
         oShot.nAdaptiveThreshold = (double)pAdaptive->GetThreshold();
         oShot.bAdaptiveChannels = pAdaptive->GetChannels() ? 1 : 0;
         oShot.adAdaptiveFactor = pAdaptive->GetFactors();
-        if ( oShot.bLens )
-            Unsupported( "the adaptive sampler through a lens" );
     }
     else if ( dynamic_cast<CCenterSampler *>( &oSceneCamera.GetSampler() ) )
         oShot.nGrid = 0;
