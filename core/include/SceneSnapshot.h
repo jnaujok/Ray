@@ -19,6 +19,7 @@
 #ifndef __SCENESNAPSHOT_H__
 #define __SCENESNAPSHOT_H__
 
+#include "SharedHaze.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -28,6 +29,9 @@ class CScene;
 
 namespace RaySnapshot
 {
+        // The most hazes a GPU traces through: the scene's own and its volumes.
+    enum { HAZES = 8 };
+
     enum EShape
     {
         SHAPE_SPHERE = 0,
@@ -300,6 +304,14 @@ namespace RaySnapshot
         int         bRepeat = 1;
     };
 
+        // A haze or a volume (CHaze): its settings as the shared code's,
+        // and its density's texture when it has one.
+    struct SHaze
+    {
+        RayShared::THaze<double> oHaze;
+        SScalar     oDensity;
+    };
+
         // The environment: a gradient sky or an equirectangular picture,
         // and the light the whole sky sends each way a surface can face.
     struct SEnvironment
@@ -349,6 +361,8 @@ struct SSceneSnapshot
     std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;
     RaySnapshot::SEnvironment               oEnvironment;
+    int                                     bHaze = 0;              // aoHazes starts with the scene's haze
+    std::vector<RaySnapshot::SHaze>         aoHazes;                // the scene's haze, then its volumes
     std::vector<RaySnapshot::SBump>         aoBumps;
     std::vector<RaySnapshot::SMaterialSet>  aoMaterialSets;
     std::vector<RaySnapshot::SCutout>       aoCutouts;

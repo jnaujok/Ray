@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.9",
+  "date": "2026-12-16",
+  "summary": "Haze and volumes on the GPU: even haze, ground mist, boxes and ellipsoids of haze and textured smoke dim and tint every ray and every lamp's light, as on the CPU, through haze math now shared by both. The new gpu_haze_test scene matches the CPU to 62.8 dB at 720×480, 16.8 seconds against 36.5 on 16 CPU threads.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.9-haze-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_haze_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 36.5 s) and the GPU, a laptop's RTX 3050 (right, 16.8 s), matching to 62.8 dB. Ground mist, a pale blue ellipsoid round the marble, textured smoke beside the gold and an orange box of haze round the cells box."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.8",
   "date": "2026-12-16",
   "summary": "Textured material influences on the GPU: a material's share of a surface can follow a texture, and the GPU reads it at each point it shades, as the CPU does. The new gpu_influence_test scene matches the CPU to 60.1 dB at 720×480, 11.9 seconds against 22.9 on 16 CPU threads.",
