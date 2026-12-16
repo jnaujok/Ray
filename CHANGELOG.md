@@ -10,6 +10,25 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **Unreal plugin: glowing meshes as lights, and light bounced between surfaces.** The Ray Path
+  Tracer pass's new **Emissive Light Samples** setting (default 0, as before) gives an emissive
+  mesh's `glow` that many shadow rays, so it lights the level as a lamp of its own shape, with soft
+  shadows. **Indirect Bounces** (default 0, off), **Indirect Samples**, **Indirect Objects** and
+  **Indirect Distance** turn on Ray's `indirect` light for the level, so light carries from surface
+  to surface and colors bleed (the red box's shaded side lit by the floor, the floor warmed by the
+  box). The test level (`tests/make_mrq_level_test.py`) takes `RAY_TEST_GLOW_LIGHT`,
+  `RAY_TEST_BOUNCES` and `RAY_TEST_BOUNCE_SAMPLES`, and `test_mrq.sh` checks that the glowing cube
+  lights the floor and that bounced light reaches the box's shaded side. No core change, so no
+  reference render or torture render changes. Rendered with both, the 0.36 test level's dolly as a
+  24-frame animation (640×480, 64 rays a pixel, Open Image Denoise, one bounce with one gathering
+  ray an object, 8 shadow rays to the cube: 82 minutes on pico-dev's 16 cores, about 3½ minutes a
+  frame): [Ray alone](docs/images/unreal/dolly_bounce.mp4) and
+  [beside Unreal's own pass](docs/images/unreal/dolly_bounce_side_by_side.mp4).
+
+  ![The test level as before, with the glowing cube as a light, and with one bounce of light between surfaces](docs/images/changelog/unreal-glow-bounce.jpg)
+
 ## [2026-alpha-0.38.4.5] - 2026-12-15
 
 Layered materials on the GPU (roadmap 0.38.4, #60): a clear coat (tinted or not, rough or not),

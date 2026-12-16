@@ -236,6 +236,11 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		Options.ExposureEV100 = ExposureEV100;
 		Options.LightSamples = LightSamples;
 		Options.SkySamples = SkySamples;
+		Options.EmissiveLightSamples = bTranslateMaterials ? EmissiveLightSamples : 0;
+		Options.IndirectBounces = IndirectBounces;
+		Options.IndirectSamples = IndirectSamples;
+		Options.IndirectObjects = IndirectObjects;
+		Options.IndirectDistance = IndirectDistance * 0.01;
 			// The camera the shot is cut to, and a Ray Camera on it.
 		const URayCameraComponent* RayCamera = nullptr;
 		APlayerController* Controller = GetPipeline()->GetWorld()->GetFirstPlayerController();

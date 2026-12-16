@@ -617,6 +617,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   materials baked by Unreal's material baker into Ray's metallic-roughness model), and Open Image
   Denoise cleans each frame; MRQ's EXR output writes the AOVs as layers of one multi-layer file. A
   Ray Camera component on a Cine Camera puts Ray's own camera bodies, real lenses and films on it.
+  Emissive meshes can light the level as lamps of their own shape, and light can bounce between
+  surfaces so colors bleed (Emissive Light Samples, Indirect Bounces): the test level's dolly
+  rendered that way is [a 24-frame animation](docs/images/unreal/dolly_bounce.mp4).
 
   <img src="docs/images/unreal/ray_camera.jpg" alt="Unreal's Cine Camera beside the Ray Camera with a Summicron 35 mm on Kodachrome and as the BBC's Pye Mk III" width="640">
 
