@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.11] - 2026-12-16
+
+Neon tubes' light on the GPU (roadmap 0.38.4, #60): a surface lit by a neon tube (a round `sweep`
+or `neon` with glow samples) is now lit on the GPU as on the CPU. The CPU aims its shadow rays at a
+tube along its middle line (each piece by about the angle it fills, a place along it evenly by
+angle, a point across it), while the GPU aimed at it as at any mesh, over its faces by area: the
+same light on average but different noise, which put `glow_test` at 32 dB. The aiming moved into
+the shared code (`SweepAim` in `SharedShapes.h`), the snapshot carries each tube's middle line, and
+the GPU aims the same way; CPU images are byte for byte the same.
+
+![glow_test on the CPU and on the GPU](docs/images/changelog/0.38.4.11-neon-cpu-gpu.jpg)
+
+`scenes/glow_test.ray` at 640×480 with the path integrator and its own 3×3 sampler: the CPU on 16
+threads (left, 155.4 s) and the GPU, a laptop's RTX 3050 (right, 67.8 s), matching to 39.5 dB.
+The neon tubes alone now match to 74 dB (from 32). What is left is the noise of nine samples a
+pixel lit by a bright glowing lamp: at 144 samples a pixel the GPU's image is within 0.8 (of 255,
+RMS) of the CPU's, and at nine both are as noisy as each other (8.8 and 9.2 RMS against it).
+
+- `tests/reference/gpu_tolerances.json` has 55 cases: `glow_test` (39.4 dB) is new, with a
+  looser mean difference for its noise.
+
+### Fixed
+- `--device cuda` lit surfaces near neon tubes with different noise from the CPU's.
+
 ## [2026-alpha-0.38.4.10] - 2026-12-16
 
 Haze that scatters light on the GPU (roadmap 0.38.4, #60): a haze or volume with a `scatter` now

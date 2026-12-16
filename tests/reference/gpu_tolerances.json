@@ -832,6 +832,22 @@
         "outliers": 0.002,
         "brightness": 0.002
       }
+    },
+    {
+      "name": "glow_test",
+      "scene": "scenes/glow_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 2.0,
+        "psnr": 36.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

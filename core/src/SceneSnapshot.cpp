@@ -50,6 +50,7 @@
 #include "LayeredMaterial.h"
 #include "ModelFile.h"
 #include "Sampling.h"
+#include "Sweep.h"
 
 #include <string.h>
 #include <map>
@@ -109,7 +110,7 @@ std::string SSceneSnapshot::Unsupported( void ) const
 size_t SSceneSnapshot::Bytes( void ) const
 {
     return sizeof( *this ) + aoShapes.size() * sizeof( RaySnapshot::SShape ) + aoMaterials.size() * sizeof( RaySnapshot::SMaterial ) +
-           ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() ) * sizeof( double ) +
+           ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
            anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
            ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size();
 }
@@ -716,6 +717,29 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
             oSnapshot.anTriangleUVs.push_back( oGeometry.anCornerUVs.empty() ? 0.0 : (double)oGeometry.anCornerUVs[ (size_t)nFace * 6 + nAt ] );
     }
     return SnapshotMaterials( oSnapshot, oShape );
+}
+
+    // A sweep is a mesh; a round tube's glow is also aimed at along its
+    // middle line (CSweep::AimAt), which goes with it.
+BOOL CSweep::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    if ( ! CMesh::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+    if ( m_bOutline || m_aoSpine.size() < 2 )
+        return TRUE;
+    oShape.nFirstSpine = (int)( oSnapshot.anSpines.size() / 3 );
+    oShape.nSpinePoints = (int)m_aoSpine.size();
+    oShape.nSweepRadius = (double)m_nRadius;
+    oShape.nSweepSegments = m_nSegments;
+    for ( size_t nPoint = 0; nPoint < m_aoSpine.size(); nPoint++ )
+    {
+        CVector oPoint( m_aoSpine[ nPoint ] );
+
+        oSnapshot.anSpines.push_back( (double)oPoint.GetX() );
+        oSnapshot.anSpines.push_back( (double)oPoint.GetY() );
+        oSnapshot.anSpines.push_back( (double)oPoint.GetZ() );
+    }
+    return TRUE;
 }
 
     // The materials: plain colors and numbers only (no texture, no map).

@@ -53,6 +53,10 @@ namespace RayGpu
         int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
         int         nCutout;            // mesh: its cut-out, or -1
         int         nFirstFace;         // mesh: its faces' model images, coordinates, factors and alpha, or -1
+        int         nFirstSpine;        // a round tube: its middle line's points from here in pSpines, or -1
+        int         nSpinePoints;
+        float       nSweepRadius;
+        int         nSweepSegments;
     };
 
         // A mesh's alpha cut-out (RaySnapshot::SCutout).
@@ -223,6 +227,7 @@ namespace RayGpu
         const float        *pFaceNormals;           // three a triangle
         const float        *pCornerNormals;         // nine a triangle
         const float        *pAreaSums;              // one a triangle, running within its mesh
+        const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
         const int          *pAnalytic;              // custom primitive -> shape
