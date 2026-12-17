@@ -10,6 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.18] - 2026-12-17
+
+Bezier patches and B-spline surfaces on the GPU (roadmap 0.38.4, #60). `CBezier`'s tracer (the
+tree of nearly flat pieces, each piece's start from its corners' triangles, Newton's method to the
+surface, the normal, and finding where a point is on the surface) moved into the shared code
+(`SharedBezier.h`). The CPU runs it in double as before, and its images are byte for byte the
+same. The GPU (`LOCAL_BEZIER`, its patches, points, pieces and tree in lists of their own, with
+float copies) runs the same search in float and takes Newton's last steps in double to the CPU's
+tolerance. It keeps only the hit point, so it finds the patch and (u, v) for the normal by meeting
+the point again with a short ray, and for textures by the CPU's own search, in float with a double
+finish.
+
+![patches_test on the CPU and on the GPU](docs/images/changelog/0.38.4.18-patches-cpu-gpu.jpg)
+
+`scenes/patches_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads (left, 11.6 s)
+and the GPU, a laptop's RTX 3050 (right, 18.8 s), matching to 68.6 dB. Look for nothing: they are
+the same. Patches are the one shape the GPU is slower at: each ray runs its own Newton's method,
+so the GPU's threads drift apart, and the last steps need double, which this card runs at 1/64 of
+float's speed. 0.38.5, which runs the GPU beside the CPU's threads, sends the tiles a patch
+surface covers to the CPU first.
+
+- 85 of the 129 sample scenes can go to the GPU (with `--integrator path`), `patches_test`
+  (60.3 dB) and `nurbs_test` (71.9 dB) among them.
+- `tests/reference/gpu_tolerances.json` has 72 cases: `patches_test` and `nurbs_test` are new.
+
+### Added
+- Bezier patches and B-spline surfaces with `--device cuda`.
+
+### Changed
+- `CBezier` (and so `CBSpline`) traces, and finds points on its surface, through the shared code.
+
 ## [2026-alpha-0.38.4.17] - 2026-12-17
 
 Implicit surfaces on the GPU (roadmap 0.38.4, #60). The stack machine that runs a compiled formula,

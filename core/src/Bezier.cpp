@@ -21,43 +21,6 @@ namespace
 {
     const int s_nMaxDegree = 15;
 
-        // The Bernstein polynomials of degree n at t, and their slopes.
-    void Basis( int n, double t, double *anB, double *anDB )
-    {
-        double anLower[ s_nMaxDegree + 1 ];
-        double s = 1.0 - t;
-
-            // Built up degree by degree; anLower ends as degree n - 1.
-        anLower[ 0 ] = 1.0;
-        for ( int nDegree = 1; nDegree < n; nDegree++ )
-        {
-            double nCarry = 0.0;
-
-            for ( int i = 0; i < nDegree; i++ )
-            {
-                double nOld = anLower[ i ];
-
-                anLower[ i ] = nCarry + ( s * nOld );
-                nCarry = t * nOld;
-            }
-            anLower[ nDegree ] = nCarry;
-        }
-        if ( n == 0 )
-        {
-            anB[ 0 ] = 1.0;
-            anDB[ 0 ] = 0.0;
-            return;
-        }
-        for ( int i = 0; i <= n; i++ )
-        {
-            double nLeft = ( i > 0 ) ? anLower[ i - 1 ] : 0.0;
-            double nRight = ( i < n ) ? anLower[ i ] : 0.0;
-
-            anB[ i ] = ( t * nLeft ) + ( s * nRight );
-            anDB[ i ] = n * ( nLeft - nRight );
-        }
-    }
-
     inline double Dot3( const double a[ 3 ], const double b[ 3 ] )
     {
         return ( a[ 0 ] * b[ 0 ] ) + ( a[ 1 ] * b[ 1 ] ) + ( a[ 2 ] * b[ 2 ] );
@@ -109,52 +72,6 @@ namespace
                 anRight[ ( n - nLevel ) * nStride + c ] = anWork[ ( n - nLevel ) * 4 + c ];
             }
         }
-    }
-
-        // A ray against the slab box: the stretch of t inside it.
-    inline BOOL BoxStretch( const double anLow[ 3 ], const double anHigh[ 3 ], const double anOrigin[ 3 ], const double anInverse[ 3 ],
-                            double &nIn, double &nOut )
-    {
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-        {
-            double a = ( anLow[ nAxis ] - anOrigin[ nAxis ] ) * anInverse[ nAxis ];
-            double b = ( anHigh[ nAxis ] - anOrigin[ nAxis ] ) * anInverse[ nAxis ];
-
-            if ( a > b )
-                std::swap( a, b );
-            if ( a != a || b != b )
-            {
-                    // A direction along the slab: inside only if the origin is.
-                if ( anOrigin[ nAxis ] < anLow[ nAxis ] || anOrigin[ nAxis ] > anHigh[ nAxis ] )
-                    return FALSE;
-                continue;
-            }
-            nIn = ( a > nIn ) ? a : nIn;
-            nOut = ( b < nOut ) ? b : nOut;
-            if ( nIn > nOut )
-                return FALSE;
-        }
-        return TRUE;
-    }
-
-        // Solves the 3x3 system with columns a, b, c for x; FALSE if it is
-        // singular.
-    BOOL Solve3( const double a[ 3 ], const double b[ 3 ], const double c[ 3 ], const double r[ 3 ], double x[ 3 ] )
-    {
-        double anBC[ 3 ], anCA[ 3 ], anAB[ 3 ];
-
-        Cross3( b, c, anBC );
-        double nDet = Dot3( a, anBC );
-        double nScale = sqrt( Dot3( a, a ) * Dot3( b, b ) * Dot3( c, c ) );
-
-        if ( ! ( ABS( nDet ) > 1e-14 * nScale ) )
-            return FALSE;
-        Cross3( c, a, anCA );
-        Cross3( a, b, anAB );
-        x[ 0 ] = Dot3( r, anBC ) / nDet;
-        x[ 1 ] = Dot3( r, anCA ) / nDet;
-        x[ 2 ] = Dot3( r, anAB ) / nDet;
-        return TRUE;
     }
 
         // Reads a point as [x, y, z] or [x, y, z, w] into four homogeneous
@@ -213,71 +130,25 @@ CBezier::~CBezier( void )
 
 void CBezier::Evaluate( const SPatch &oPatch, double u, double v, double anPoint[ 3 ], double anDu[ 3 ], double anDv[ 3 ] )
 {
-    double anBU[ s_nMaxDegree + 1 ], anDBU[ s_nMaxDegree + 1 ];
-    double anBV[ s_nMaxDegree + 1 ], anDBV[ s_nMaxDegree + 1 ];
-    double anH[ 4 ] = { 0.0, 0.0, 0.0, 0.0 };
-    double anHU[ 4 ] = { 0.0, 0.0, 0.0, 0.0 };
-    double anHV[ 4 ] = { 0.0, 0.0, 0.0, 0.0 };
-    int    nRow = oPatch.nDegreeU + 1;
-
-    Basis( oPatch.nDegreeU, u, anBU, anDBU );
-    Basis( oPatch.nDegreeV, v, anBV, anDBV );
-    for ( int j = 0; j <= oPatch.nDegreeV; j++ )
-    {
-        for ( int i = 0; i < nRow; i++ )
-        {
-            const double *p = &oPatch.anPoints[ (size_t)( ( j * nRow ) + i ) * 4 ];
-            double        nB = anBU[ i ] * anBV[ j ];
-            double        nBU = anDBU[ i ] * anBV[ j ];
-            double        nBV = anBU[ i ] * anDBV[ j ];
-
-            for ( int c = 0; c < 4; c++ )
-            {
-                anH[ c ] += nB * p[ c ];
-                anHU[ c ] += nBU * p[ c ];
-                anHV[ c ] += nBV * p[ c ];
-            }
-        }
-    }
-        // Divided out: S = H / w, S' = (H' - S w') / w.
-    for ( int c = 0; c < 3; c++ )
-    {
-        anPoint[ c ] = anH[ c ] / anH[ 3 ];
-        anDu[ c ] = ( anHU[ c ] - ( anPoint[ c ] * anHU[ 3 ] ) ) / anH[ 3 ];
-        anDv[ c ] = ( anHV[ c ] - ( anPoint[ c ] * anHV[ 3 ] ) ) / anH[ 3 ];
-    }
+    RayShared::BezierEvaluate( oPatch.nDegreeU, oPatch.nDegreeV, &oPatch.anPoints[ 0 ], u, v, anPoint, anDu, anDv );
 }
 
 void CBezier::Normal( const SPatch &oPatch, double u, double v, double anNormal[ 3 ] )
 {
-    double anPoint[ 3 ], anDu[ 3 ], anDv[ 3 ];
-    double nStep = 0.0;
+    RayShared::BezierNormal( oPatch.nDegreeU, oPatch.nDegreeV, &oPatch.anPoints[ 0 ], u, v, anNormal );
+}
 
-    for ( int nTry = 0; nTry < 8; nTry++ )
-    {
-        double uu = u + ( ( 0.5 - u ) * nStep );
-        double vv = v + ( ( 0.5 - v ) * nStep );
+RayShared::TBezier<CBezier::SSource> CBezier::View( void ) const
+{
+    RayShared::TBezier<SSource> oBezier;
 
-        Evaluate( oPatch, uu, vv, anPoint, anDu, anDv );
-        Cross3( anDu, anDv, anNormal );
-
-        double nLength = sqrt( Dot3( anNormal, anNormal ) );
-        double nScale = sqrt( Dot3( anDu, anDu ) * Dot3( anDv, anDv ) );
-
-            // Where an edge shrinks to a point the slope along it vanishes:
-            // look a little further inside the patch each time.
-        if ( nLength > 1e-10 * nScale && nLength > 0.0 )
-        {
-            anNormal[ 0 ] /= nLength;
-            anNormal[ 1 ] /= nLength;
-            anNormal[ 2 ] /= nLength;
-            return;
-        }
-        nStep = ( nStep == 0.0 ) ? 1e-6 : nStep * 10.0;
-    }
-    anNormal[ 0 ] = 0.0;
-    anNormal[ 1 ] = 1.0;
-    anNormal[ 2 ] = 0.0;
+    oBezier.oPatches.pPatches = m_aoScaled.empty() ? NULL : &m_aoScaled[ 0 ];
+    oBezier.pPieces = m_aoPieces.empty() ? NULL : &m_aoPieces[ 0 ];
+    oBezier.pNodes = m_aoNodes.empty() ? NULL : &m_aoNodes[ 0 ];
+    oBezier.pOrder = m_anOrder.empty() ? NULL : &m_anOrder[ 0 ];
+    oBezier.nNodes = (int)m_aoNodes.size();
+    oBezier.nSize = m_nSize;
+    return oBezier;
 }
 
 BOOL CBezier::CheckPatch( const SPatch &oPatch, std::string &strError )
@@ -653,201 +524,18 @@ int CBezier::BuildNode( int nFirst, int nCount )
     return nIndex;
 }
 
-BOOL CBezier::PieceHit( const SPiece &oPiece, const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow, double nHigh,
-                        double &nT, double &u, double &v )
-{
-    const SPatch &oPatch = m_aoScaled[ (size_t)oPiece.nPatch ];
-    double        anStarts[ 2 ][ 3 ];
-    int           nStarts = 0;
-
-        // A start from the triangles of the piece's corners: (u0,v0), (u1,v0),
-        // (u1,v1) and (u0,v0), (u1,v1), (u0,v1). A near miss still starts it.
-    static const int s_anTriangles[ 2 ][ 3 ] = { { 0, 1, 2 }, { 0, 2, 3 } };
-    static const double s_anU[ 4 ] = { 0.0, 1.0, 1.0, 0.0 };
-    static const double s_anV[ 4 ] = { 0.0, 0.0, 1.0, 1.0 };
-
-    for ( int nTriangle = 0; nTriangle < 2 && nStarts == 0; nTriangle++ )
-    {
-        const int *anK = s_anTriangles[ nTriangle ];
-        double     e1[ 3 ], e2[ 3 ], p[ 3 ], q[ 3 ], s[ 3 ];
-
-        for ( int c = 0; c < 3; c++ )
-        {
-            e1[ c ] = oPiece.anCorners[ anK[ 1 ] ][ c ] - oPiece.anCorners[ anK[ 0 ] ][ c ];
-            e2[ c ] = oPiece.anCorners[ anK[ 2 ] ][ c ] - oPiece.anCorners[ anK[ 0 ] ][ c ];
-            s[ c ] = anOrigin[ c ] - oPiece.anCorners[ anK[ 0 ] ][ c ];
-        }
-        Cross3( anDirection, e2, p );
-
-        double nDet = Dot3( e1, p );
-
-        if ( ! ( ABS( nDet ) > 1e-30 ) )
-            continue;
-
-        double b = Dot3( s, p ) / nDet;
-
-        Cross3( s, e1, q );
-
-        double c = Dot3( anDirection, q ) / nDet;
-        double a = 1.0 - b - c;
-
-        if ( a < -0.25 || b < -0.25 || c < -0.25 )
-            continue;
-            // Barycentric weights to the corners' (u, v), then to the patch.
-        double su = ( a * s_anU[ anK[ 0 ] ] ) + ( b * s_anU[ anK[ 1 ] ] ) + ( c * s_anU[ anK[ 2 ] ] );
-        double sv = ( a * s_anV[ anK[ 0 ] ] ) + ( b * s_anV[ anK[ 1 ] ] ) + ( c * s_anV[ anK[ 2 ] ] );
-
-        anStarts[ nStarts ][ 0 ] = oPiece.anRange[ 0 ] + ( su * ( oPiece.anRange[ 2 ] - oPiece.anRange[ 0 ] ) );
-        anStarts[ nStarts ][ 1 ] = oPiece.anRange[ 1 ] + ( sv * ( oPiece.anRange[ 3 ] - oPiece.anRange[ 1 ] ) );
-        anStarts[ nStarts ][ 2 ] = Dot3( e2, q ) / nDet;
-        nStarts++;
-    }
-        // A ray that doesn't pass near the corners' triangles misses the
-        // piece: it is within a small fraction of flat. Otherwise the
-        // piece's middle is a second start, if the first doesn't converge.
-    if ( nStarts == 0 )
-        return FALSE;
-    {
-        double anMiddle[ 3 ];
-
-        for ( int c = 0; c < 3; c++ )
-            anMiddle[ c ] = 0.25 * ( oPiece.anCorners[ 0 ][ c ] + oPiece.anCorners[ 1 ][ c ] + oPiece.anCorners[ 2 ][ c ] +
-                                     oPiece.anCorners[ 3 ][ c ] ) - anOrigin[ c ];
-        anStarts[ nStarts ][ 0 ] = 0.5 * ( oPiece.anRange[ 0 ] + oPiece.anRange[ 2 ] );
-        anStarts[ nStarts ][ 1 ] = 0.5 * ( oPiece.anRange[ 1 ] + oPiece.anRange[ 3 ] );
-        anStarts[ nStarts ][ 2 ] = Dot3( anMiddle, anDirection );
-        nStarts++;
-    }
-
-    double nTolerance = 1e-11 * ( m_nSize + ABS( anOrigin[ 0 ] ) + ABS( anOrigin[ 1 ] ) + ABS( anOrigin[ 2 ] ) );
-
-    for ( int nStart = 0; nStart < nStarts; nStart++ )
-    {
-        double uu = anStarts[ nStart ][ 0 ], vv = anStarts[ nStart ][ 1 ], tt = anStarts[ nStart ][ 2 ];
-        BOOL   bConverged = FALSE;
-
-        double nLast = 1e300;
-        int    nWorse = 0;
-
-        for ( int nStep = 0; nStep < 16; nStep++ )
-        {
-            double anPoint[ 3 ], anDu[ 3 ], anDv[ 3 ], anF[ 3 ], anBack[ 3 ], anX[ 3 ];
-
-            Evaluate( oPatch, uu, vv, anPoint, anDu, anDv );
-            for ( int c = 0; c < 3; c++ )
-            {
-                anF[ c ] = anPoint[ c ] - ( anOrigin[ c ] + ( tt * anDirection[ c ] ) );
-                anBack[ c ] = -anDirection[ c ];
-                anF[ c ] = -anF[ c ];
-            }
-            double nResidual = sqrt( Dot3( anF, anF ) );
-
-            if ( nResidual <= nTolerance )
-            {
-                bConverged = TRUE;
-                break;
-            }
-                // Moving away from the surface three steps running: no root
-                // near this start.
-            nWorse = ( nResidual >= nLast ) ? nWorse + 1 : 0;
-            if ( nWorse >= 3 )
-                break;
-            nLast = nResidual;
-            if ( ! Solve3( anDu, anDv, anBack, anF, anX ) )
-                break;
-            uu += anX[ 0 ];
-            vv += anX[ 1 ];
-            tt += anX[ 2 ];
-                // Kept near the patch, so a wild step can come back.
-            uu = ( uu < -0.5 ) ? -0.5 : ( uu > 1.5 ) ? 1.5 : uu;
-            vv = ( vv < -0.5 ) ? -0.5 : ( vv > 1.5 ) ? 1.5 : vv;
-        }
-        if ( ! bConverged )
-            continue;
-            // Anywhere on the patch counts; past its edges is a surface
-            // the patch doesn't have.
-        if ( uu < -1e-9 || uu > 1.0 + 1e-9 || vv < -1e-9 || vv > 1.0 + 1e-9 )
-            continue;
-        if ( ! ( tt > nLow && tt < nHigh ) )
-            continue;
-        nT = tt;
-        u = ( uu < 0.0 ) ? 0.0 : ( uu > 1.0 ) ? 1.0 : uu;
-        v = ( vv < 0.0 ) ? 0.0 : ( vv > 1.0 ) ? 1.0 : vv;
-        return TRUE;
-    }
-    return FALSE;
-}
-
 BOOL CBezier::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ], FLT nLow, FLT nHigh, FLT &nT, CRay *pRay )
 {
-    double anOrigin[ 3 ], anDirection[ 3 ], anInverse[ 3 ];
-    double nBest = nHigh;
-    int    nBestPatch = -1;
-    double nBestU = 0.0, nBestV = 0.0;
+    double anOrigin[ 3 ], anDirection[ 3 ];
+    double nBest, nBestU, nBestV;
+    int    nBestPatch;
 
-    if ( m_aoNodes.empty() )
-        return FALSE;
     for ( int c = 0; c < 3; c++ )
     {
         anOrigin[ c ] = anOriginIn[ c ];
         anDirection[ c ] = anDirectionIn[ c ];
-        anInverse[ c ] = 1.0 / anDirection[ c ];
     }
-
-    int anStack[ 128 ];
-    int nTop = 0;
-
-    anStack[ nTop++ ] = 0;
-    while ( nTop > 0 )
-    {
-        const SNode &oNode = m_aoNodes[ (size_t)anStack[ --nTop ] ];
-        double       nIn = nLow, nOut = nBest;
-
-        if ( ! BoxStretch( oNode.anLow, oNode.anHigh, anOrigin, anInverse, nIn, nOut ) )
-            continue;
-        if ( oNode.nLeft >= 0 )
-        {
-                // The nearer child first, so a hit there cuts the farther
-                // one short.
-            const SNode &oLeft = m_aoNodes[ (size_t)oNode.nLeft ];
-            const SNode &oRight = m_aoNodes[ (size_t)oNode.nRight ];
-            double       nLeftIn = nLow, nLeftOut = nBest, nRightIn = nLow, nRightOut = nBest;
-            BOOL         bLeft = BoxStretch( oLeft.anLow, oLeft.anHigh, anOrigin, anInverse, nLeftIn, nLeftOut );
-            BOOL         bRight = BoxStretch( oRight.anLow, oRight.anHigh, anOrigin, anInverse, nRightIn, nRightOut );
-
-            if ( nTop + 2 > 128 )
-                continue;
-            if ( bLeft && bRight )
-            {
-                anStack[ nTop++ ] = ( nLeftIn <= nRightIn ) ? oNode.nRight : oNode.nLeft;
-                anStack[ nTop++ ] = ( nLeftIn <= nRightIn ) ? oNode.nLeft : oNode.nRight;
-            }
-            else if ( bLeft )
-                anStack[ nTop++ ] = oNode.nLeft;
-            else if ( bRight )
-                anStack[ nTop++ ] = oNode.nRight;
-            continue;
-        }
-        for ( int n = oNode.nFirst; n < oNode.nFirst + oNode.nCount; n++ )
-        {
-            const SPiece &oPiece = m_aoPieces[ (size_t)m_anOrder[ (size_t)n ] ];
-            double        nPieceIn = nLow, nPieceOut = nBest;
-            double        t, u, v;
-
-            if ( ! BoxStretch( oPiece.anLow, oPiece.anHigh, anOrigin, anInverse, nPieceIn, nPieceOut ) )
-                continue;
-            if ( PieceHit( oPiece, anOrigin, anDirection, nLow, nBest, t, u, v ) )
-            {
-                nBest = t;
-                nBestPatch = oPiece.nPatch;
-                nBestU = u;
-                nBestV = v;
-                if ( pRay && pRay->IsAnyHit() )
-                    nTop = 0;
-            }
-        }
-    }
-    if ( nBestPatch < 0 )
+    if ( ! RayShared::BezierHit( RayShared::SBezierExact(), View(), anOrigin, anDirection, nLow, nHigh, pRay && pRay->IsAnyHit(), nBest, nBestPatch, nBestU, nBestV ) )
         return FALSE;
 
     double anPoint[ 3 ];
@@ -895,88 +583,7 @@ BOOL CBezier::Locate( const double anPoint[ 3 ], int &nPatch, double &u, double 
     }
 
         // Otherwise the nearest point of the pieces whose boxes hold it.
-    double nBest = 1e-3 * m_nSize;
-    BOOL   bFound = FALSE;
-    double nRoom = 1e-4 * m_nSize;
-    int    anStack[ 128 ];
-    int    nTop = 0;
-
-    if ( m_aoNodes.empty() )
-        return FALSE;
-    anStack[ nTop++ ] = 0;
-    while ( nTop > 0 )
-    {
-        const SNode &oNode = m_aoNodes[ (size_t)anStack[ --nTop ] ];
-        BOOL         bInside = TRUE;
-
-        for ( int c = 0; c < 3; c++ )
-        {
-            if ( anPoint[ c ] < oNode.anLow[ c ] - nRoom || anPoint[ c ] > oNode.anHigh[ c ] + nRoom )
-                bInside = FALSE;
-        }
-        if ( ! bInside )
-            continue;
-        if ( oNode.nLeft >= 0 )
-        {
-            if ( nTop + 2 <= 128 )
-            {
-                anStack[ nTop++ ] = oNode.nRight;
-                anStack[ nTop++ ] = oNode.nLeft;
-            }
-            continue;
-        }
-        for ( int n = oNode.nFirst; n < oNode.nFirst + oNode.nCount; n++ )
-        {
-            const SPiece &oPiece = m_aoPieces[ (size_t)m_anOrder[ (size_t)n ] ];
-            const SPatch &oPatch = m_aoScaled[ (size_t)oPiece.nPatch ];
-            BOOL          bInPiece = TRUE;
-
-            for ( int c = 0; c < 3; c++ )
-            {
-                if ( anPoint[ c ] < oPiece.anLow[ c ] - nRoom || anPoint[ c ] > oPiece.anHigh[ c ] + nRoom )
-                    bInPiece = FALSE;
-            }
-            if ( ! bInPiece )
-                continue;
-
-                // Gauss-Newton toward the nearest point of the patch.
-            double uu = 0.5 * ( oPiece.anRange[ 0 ] + oPiece.anRange[ 2 ] );
-            double vv = 0.5 * ( oPiece.anRange[ 1 ] + oPiece.anRange[ 3 ] );
-            double nDistance = 1e300;
-
-            for ( int nStep = 0; nStep < 25; nStep++ )
-            {
-                double anS[ 3 ], anDu[ 3 ], anDv[ 3 ], anF[ 3 ];
-
-                Evaluate( oPatch, uu, vv, anS, anDu, anDv );
-                for ( int c = 0; c < 3; c++ )
-                    anF[ c ] = anS[ c ] - anPoint[ c ];
-                nDistance = sqrt( Dot3( anF, anF ) );
-                if ( nDistance <= 1e-12 * m_nSize )
-                    break;
-
-                double a = Dot3( anDu, anDu ), b = Dot3( anDu, anDv ), d = Dot3( anDv, anDv );
-                double ru = -Dot3( anDu, anF ), rv = -Dot3( anDv, anF );
-                double nDet = ( a * d ) - ( b * b );
-
-                if ( ! ( ABS( nDet ) > 1e-30 ) )
-                    break;
-                uu += ( ( d * ru ) - ( b * rv ) ) / nDet;
-                vv += ( ( a * rv ) - ( b * ru ) ) / nDet;
-                uu = ( uu < 0.0 ) ? 0.0 : ( uu > 1.0 ) ? 1.0 : uu;
-                vv = ( vv < 0.0 ) ? 0.0 : ( vv > 1.0 ) ? 1.0 : vv;
-            }
-            if ( nDistance < nBest )
-            {
-                nBest = nDistance;
-                nPatch = oPiece.nPatch;
-                u = uu;
-                v = vv;
-                bFound = TRUE;
-            }
-        }
-    }
-    return bFound;
+    return RayShared::BezierLocate( View(), anPoint, nPatch, u, v ) ? TRUE : FALSE;
 }
 
 void CBezier::LocalNormal( const FLT anPointIn[ 3 ], FLT anNormal[ 3 ] )

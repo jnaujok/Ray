@@ -22,6 +22,7 @@
 #include "SharedHaze.h"
 #include "SharedLathe.h"
 #include "SharedFields.h"
+#include "SharedBezier.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -390,6 +391,12 @@ struct SSceneSnapshot
     std::vector<RayShared::SBlobBall>       aoBlobBalls;
     std::vector<RayShared::SImplicitRecord> aoImplicits;            // implicit surfaces (SHAPE_LOCAL, LOCAL_IMPLICIT)
     std::vector<RayShared::SExprOp>         aoImplicitOps;          // and their formulas' programs
+    std::vector<RayShared::SBezierRecord>   aoBeziers;              // patch surfaces (SHAPE_LOCAL, LOCAL_BEZIER)
+    std::vector<RayShared::SBezierPatch>    aoBezierPatches;        // their patches,
+    std::vector<double>                     anBezierPoints;         // the patches' points (four numbers each),
+    std::vector<RayShared::SBezierPiece>    aoBezierPieces;         // the flat pieces,
+    std::vector<RayShared::SBezierNode>     aoBezierNodes;          // the pieces' trees
+    std::vector<int>                        anBezierOrder;          // and the trees' leaves' pieces
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

@@ -44,6 +44,8 @@
 #define __BEZIER_H__
 
 #include "LocalShape.h"
+#include "SharedBezier.h"
+#include "SharedLocalShapes.h"
 
 #include <memory>
 #include <string>
@@ -69,24 +71,22 @@ class CBezier : public CLocalShape
         };
 
     protected:
-            // A nearly flat piece of a patch, for the tree.
-        struct SPiece
+            // A nearly flat piece of a patch, and the tree's nodes
+            // (SharedBezier.h).
+        typedef RayShared::SBezierPiece SPiece;
+        typedef RayShared::SBezierNode  SNode;
+
+            // The scaled patches, as the shared code reads them.
+        struct SSource
         {
-            int                 nPatch;
-            double              anRange[ 4 ];   // u0, v0, u1, v1 on the patch
-            double              anLow[ 3 ];
-            double              anHigh[ 3 ];
-            double              anCorners[ 4 ][ 3 ];    // the surface at (u0,v0), (u1,v0), (u1,v1), (u0,v1)
+            const SPatch   *pPatches;
+
+            int             DegreeU( int n ) const { return pPatches[ n ].nDegreeU; }
+            int             DegreeV( int n ) const { return pPatches[ n ].nDegreeV; }
+            const double   *Points( int n ) const { return &pPatches[ n ].anPoints[ 0 ]; }
         };
-        struct SNode
-        {
-            double              anLow[ 3 ];
-            double              anHigh[ 3 ];
-            int                 nLeft;          // a child, or -1 for a leaf
-            int                 nRight;
-            int                 nFirst;         // a leaf's pieces, in m_anOrder
-            int                 nCount;
-        };
+        RayShared::TBezier<SSource> View( void ) const;
+
             // What the scene gave, kept to write back as it came.
         std::string             m_strFile;
         std::string             m_strFilePath;
@@ -135,8 +135,6 @@ class CBezier : public CLocalShape
         BOOL                Locate( const double anPoint[ 3 ], int &nPatch, double &u, double &v );
         void                BuildTree( void );
         int                 BuildNode( int nFirst, int nCount );
-        BOOL                PieceHit( const SPiece &oPiece, const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow,
-                                      double nHigh, double &nT, double &u, double &v );
 
     public:
                             DYNAMIC_OBJECTS( CBezier );
@@ -148,6 +146,8 @@ class CBezier : public CLocalShape
             /// Whether a shadow ray meets the patches: stops at the first hit
             /// found rather than the nearest.
         virtual BOOL        Occludes( CRay &oRay, CObjects *pIgnore );
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = 0.0; return RayShared::LOCAL_BEZIER; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
 
             /// Sets the patches directly (in the shape's own frame) and
             /// prepares them; FALSE (with RayJson::Fail) if one is bad.
