@@ -198,6 +198,13 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oBlobBalls;
         SDeviceBuffer           m_oImplicits;
         SDeviceBuffer           m_oImplicitOps;
+        SDeviceBuffer           m_oBeziers;
+        SDeviceBuffer           m_oBezierPatches;
+        SDeviceBuffer           m_oBezierPoints;
+        SDeviceBuffer           m_oBezierPointsF;
+        SDeviceBuffer           m_oBezierPieces;
+        SDeviceBuffer           m_oBezierNodes;
+        SDeviceBuffer           m_oBezierOrder;
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
         SDeviceBuffer           m_oSkyPixels;
@@ -284,7 +291,7 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
@@ -770,6 +777,24 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         return FALSE;
     }
 
+        // The patch surfaces' float copies (SharedBezier.h), their boxes
+        // widened by a millionth of each surface's size.
+    std::vector<float>                    anBezierPointsF( oSnapshot.anBezierPoints.begin(), oSnapshot.anBezierPoints.end() );
+    std::vector<RayShared::SBezierPieceF> aoBezierPiecesF( oSnapshot.aoBezierPieces.size() );
+    std::vector<RayShared::SBezierNodeF>  aoBezierNodesF( oSnapshot.aoBezierNodes.size() );
+
+    for ( size_t nRecord = 0; nRecord < oSnapshot.aoBeziers.size(); nRecord++ )
+    {
+        const RayShared::SBezierRecord &oRecord = oSnapshot.aoBeziers[ nRecord ];
+        size_t                          nPieceEnd = ( nRecord + 1 < oSnapshot.aoBeziers.size() ) ? (size_t)oSnapshot.aoBeziers[ nRecord + 1 ].nFirstPiece
+                                                                                                  : oSnapshot.aoBezierPieces.size();
+        double                          nPad = 1e-6 * oRecord.nSize;
+
+        for ( size_t n = (size_t)oRecord.nFirstPiece; n < nPieceEnd; n++ )
+            aoBezierPiecesF[ n ] = RayShared::BezierPieceF( oSnapshot.aoBezierPieces[ n ], nPad );
+        for ( int n = 0; n < oRecord.nNodes; n++ )
+            aoBezierNodesF[ (size_t)( oRecord.nFirstNode + n ) ] = RayShared::BezierNodeF( oSnapshot.aoBezierNodes[ (size_t)( oRecord.nFirstNode + n ) ], nPad );
+    }
     if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
          ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
          ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
@@ -779,6 +804,13 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oLatheRegion, oSnapshot.anLatheRegion, strError ) ||
          ! UploadVector( m_oBlobs, oSnapshot.aoBlobs, strError ) || ! UploadVector( m_oBlobBalls, oSnapshot.aoBlobBalls, strError ) ||
          ! UploadVector( m_oImplicits, oSnapshot.aoImplicits, strError ) || ! UploadVector( m_oImplicitOps, oSnapshot.aoImplicitOps, strError ) ||
+         ! UploadVector( m_oBeziers, oSnapshot.aoBeziers, strError ) ||
+         ! UploadVector( m_oBezierPatches, oSnapshot.aoBezierPatches, strError ) ||
+         ! UploadVector( m_oBezierPoints, oSnapshot.anBezierPoints, strError ) ||
+         ! UploadVector( m_oBezierPointsF, anBezierPointsF, strError ) ||
+         ! UploadVector( m_oBezierPieces, aoBezierPiecesF, strError ) ||
+         ! UploadVector( m_oBezierNodes, aoBezierNodesF, strError ) ||
+         ! UploadVector( m_oBezierOrder, oSnapshot.anBezierOrder, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
@@ -904,6 +936,13 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pBlobBalls = (const RayShared::SBlobBall *)m_oBlobBalls.pData;
     oLaunch.pImplicits = (const RayShared::SImplicitRecord *)m_oImplicits.pData;
     oLaunch.pImplicitOps = (const RayShared::SExprOp *)m_oImplicitOps.pData;
+    oLaunch.pBeziers = (const RayShared::SBezierRecord *)m_oBeziers.pData;
+    oLaunch.pBezierPatches = (const RayShared::SBezierPatch *)m_oBezierPatches.pData;
+    oLaunch.pBezierPoints = (const double *)m_oBezierPoints.pData;
+    oLaunch.pBezierPointsF = (const float *)m_oBezierPointsF.pData;
+    oLaunch.pBezierPieces = (const RayShared::SBezierPieceF *)m_oBezierPieces.pData;
+    oLaunch.pBezierNodes = (const RayShared::SBezierNodeF *)m_oBezierNodes.pData;
+    oLaunch.pBezierOrder = (const int *)m_oBezierOrder.pData;
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;

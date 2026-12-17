@@ -55,6 +55,7 @@
 #include "Triangle.h"
 #include "Lathe.h"
 #include "Blob.h"
+#include "Bezier.h"
 #include "Implicit.h"
 
 #include <string.h>
@@ -1401,5 +1402,48 @@ BOOL CImplicit::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape
     oSnapshot.aoImplicitOps.insert( oSnapshot.aoImplicitOps.end(), aoProgram.begin(), aoProgram.end() );
     oShape.anLocal[ 0 ] = (double)oSnapshot.aoImplicits.size();
     oSnapshot.aoImplicits.push_back( oRecord );
+    return TRUE;
+}
+
+BOOL CBezier::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    for ( size_t n = 0; n < m_aoScaled.size(); n++ )
+    {
+        if ( m_aoScaled[ n ].nDegreeU > RayShared::BEZIER_MAX_DEGREE || m_aoScaled[ n ].nDegreeV > RayShared::BEZIER_MAX_DEGREE )
+        {
+            oSnapshot.Unsupported( "a Bezier patch of degree over " + std::to_string( (int)RayShared::BEZIER_MAX_DEGREE ) );
+            return FALSE;
+        }
+    }
+    if ( ! CLocalShape::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+
+    RayShared::SBezierRecord oRecord;
+
+    oRecord.nFirstPatch = (int)oSnapshot.aoBezierPatches.size();
+    oRecord.nPatches = (int)m_aoScaled.size();
+    oRecord.nFirstPiece = (int)oSnapshot.aoBezierPieces.size();
+    oRecord.nFirstNode = (int)oSnapshot.aoBezierNodes.size();
+    oRecord.nNodes = (int)m_aoNodes.size();
+    oRecord.nFirstOrder = (int)oSnapshot.anBezierOrder.size();
+    oRecord.nSize = m_nSize;
+    for ( size_t n = 0; n < m_aoScaled.size(); n++ )
+    {
+        const SPatch           &oPatch = m_aoScaled[ n ];
+        RayShared::SBezierPatch oOut;
+
+        oOut.nDegreeU = oPatch.nDegreeU;
+        oOut.nDegreeV = oPatch.nDegreeV;
+        oOut.nFirstPoint = (int)( oSnapshot.anBezierPoints.size() / 4 );
+        for ( int i = 0; i < 4; i++ )
+            oOut.anUV[ i ] = oPatch.anUV[ i ];
+        oSnapshot.anBezierPoints.insert( oSnapshot.anBezierPoints.end(), oPatch.anPoints.begin(), oPatch.anPoints.end() );
+        oSnapshot.aoBezierPatches.push_back( oOut );
+    }
+    oSnapshot.aoBezierPieces.insert( oSnapshot.aoBezierPieces.end(), m_aoPieces.begin(), m_aoPieces.end() );
+    oSnapshot.aoBezierNodes.insert( oSnapshot.aoBezierNodes.end(), m_aoNodes.begin(), m_aoNodes.end() );
+    oSnapshot.anBezierOrder.insert( oSnapshot.anBezierOrder.end(), m_anOrder.begin(), m_anOrder.end() );
+    oShape.anLocal[ 0 ] = (double)oSnapshot.aoBeziers.size();
+    oSnapshot.aoBeziers.push_back( oRecord );
     return TRUE;
 }

@@ -1070,6 +1070,38 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "patches_test",
+      "scene": "scenes/patches_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "nurbs_test",
+      "scene": "scenes/nurbs_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

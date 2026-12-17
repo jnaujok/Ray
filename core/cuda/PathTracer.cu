@@ -239,6 +239,12 @@ namespace
         return ImplicitOf<float>( oRecord, params.pImplicitOps );
     }
 
+    __device__ __forceinline__ SBezierFast BezierView( const GShape &oShape )
+    {
+        return BezierFastOf( params.pBeziers[ (int)oShape.anLocal[ 0 ] ], params.pBezierPatches, params.pBezierPoints, params.pBezierPointsF,
+                             params.pBezierPieces, params.pBezierNodes, params.pBezierOrder );
+    }
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
     {
             // A csg's part, where it is subtracted (or its own part is
@@ -268,7 +274,42 @@ namespace
             float anNormal[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_IMPLICIT )
+            if ( oShape.nLocalKind == LOCAL_BEZIER )
+            {
+                    // Where the point is on the surface: met again by a short
+                    // ray through it (the CPU keeps what its ray found; here
+                    // only the point is kept), else CBezier::Locate's search.
+                    // Then the patch's normal there, in double.
+                SBezierFast oBezier = BezierView( oShape );
+                double                     anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
+                double                     anWay[ 3 ] = { 0.0, 1.0, 0.0 };
+                double                     u, v;
+                int                        nPatch;
+
+                float  anWayIn[ 3 ];
+                double anBack[ 3 ], anGo[ 3 ], nAt;
+                double nNear = 1e-4 * oBezier.nSize;
+                bool   bFound;
+
+                DirectionToLocal<float>( oDirection, oShape.anAxes, anWayIn );
+
+                double nWay = sqrt( ( (double)anWayIn[ 0 ] * anWayIn[ 0 ] ) + ( (double)anWayIn[ 1 ] * anWayIn[ 1 ] ) + ( (double)anWayIn[ 2 ] * anWayIn[ 2 ] ) );
+
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                    anGo[ nAxis ] = anWayIn[ nAxis ] / nWay;
+                    anBack[ nAxis ] = anPoint[ nAxis ] - ( nNear * anGo[ nAxis ] );
+                }
+                bFound = ( nWay > 0.0 ) && BezierHitFast( oBezier, anBack, anGo, 0.0, 2.0 * nNear, nAt, nPatch, u, v );
+                if ( ! bFound )
+                    bFound = BezierLocateFast( oBezier, anPoint, nPatch, u, v );
+                if ( bFound )
+                    BezierNormal( oBezier.pPatches[ nPatch ].nDegreeU, oBezier.pPatches[ nPatch ].nDegreeV,
+                                  oBezier.pPoints + ( (size_t)oBezier.pPatches[ nPatch ].nFirstPoint * 4 ), u, v, anWay );
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    anNormal[ nAxis ] = (float)anWay[ nAxis ];
+            }
+            else if ( oShape.nLocalKind == LOCAL_IMPLICIT )
             {
                 float            nScale;
                 TImplicit<float> oImplicit = ImplicitView( oShape, nScale );
@@ -408,6 +449,22 @@ namespace
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
             if ( oShape.nLocalKind == LOCAL_BLOB || oShape.nLocalKind == LOCAL_IMPLICIT )
                 FieldCoords<float>( anAt, nU, nV );
+            else if ( oShape.nLocalKind == LOCAL_BEZIER )
+            {
+                SBezierFast oBezier = BezierView( oShape );
+                double                     anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
+                double                     u, v;
+                int                        nPatch;
+
+                nU = nV = 0.0f;
+                if ( BezierLocateFast( oBezier, anPoint, nPatch, u, v ) )
+                {
+                    const double *anUV = oBezier.pPatches[ nPatch ].anUV;
+
+                    nU = (float)( anUV[ 0 ] + ( u * ( anUV[ 2 ] - anUV[ 0 ] ) ) );
+                    nV = (float)( anUV[ 1 ] + ( v * ( anUV[ 3 ] - anUV[ 1 ] ) ) );
+                }
+            }
             else if ( oShape.nLocalKind == LOCAL_LATHE )
             {
                 SLatheRoots oRoots;
@@ -2507,7 +2564,20 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
         DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anWay[ nAxis ] /= nLength;
-        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_IMPLICIT )
+        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BEZIER )
+        {
+            double anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
+            double anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
+            double nAt, u, v;
+            int    nPatch;
+
+            if ( BezierHitFast( BezierView( oShape ), anFrom, anGo, (double)( nMinimum * nLength ), (double)( nLimit * nLength ), nAt, nPatch, u, v ) )
+            {
+                nT = (float)nAt / nLength;
+                bHit = ( nT > nMinimum && nT < nLimit );
+            }
+        }
+        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_IMPLICIT )
         {
                 // At size 1, as CFieldShape::LocalHit works it.
             float            nScale;

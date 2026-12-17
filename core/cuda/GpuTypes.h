@@ -17,6 +17,7 @@
 #include "SharedHaze.h"
 #include "SharedLathe.h"
 #include "SharedFields.h"
+#include "SharedBezier.h"
 
 namespace RayGpu
 {
@@ -242,6 +243,13 @@ namespace RayGpu
         const RayShared::SBlobBall   *pBlobBalls;
         const RayShared::SImplicitRecord *pImplicits;   // implicit surfaces, and their programs
         const RayShared::SExprOp     *pImplicitOps;
+        const RayShared::SBezierRecord *pBeziers;   // patch surfaces, and their lists
+        const RayShared::SBezierPatch *pBezierPatches;
+        const double                 *pBezierPoints;
+        const float                  *pBezierPointsF;     // the points, pieces and trees in float
+        const RayShared::SBezierPieceF *pBezierPieces;
+        const RayShared::SBezierNodeF *pBezierNodes;
+        const int                    *pBezierOrder;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
