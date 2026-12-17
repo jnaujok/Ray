@@ -36,6 +36,16 @@ class CRoundedBox : public CLocalShape
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );
+        virtual int         SnapshotLocal( double anShape[ 8 ] )
+                            {
+                                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                                {
+                                    anShape[ nAxis ] = (double)m_anInner[ nAxis ];
+                                    anShape[ 4 + nAxis ] = (double)m_anHalf[ nAxis ];
+                                }
+                                anShape[ 3 ] = (double)m_nRadius;
+                                return 4;
+                            }
         virtual BOOL        IsConvex( void ) { return TRUE; }
         virtual void        ShapeToJson( IASLib::CObjectNode &oNode );
         virtual BOOL        ShapeFromJson( const IASLib::CJsonNode &oNode );

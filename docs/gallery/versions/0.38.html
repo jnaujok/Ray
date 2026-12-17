@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.14",
+  "date": "2026-12-17",
+  "summary": "Rounded boxes, superquadrics and single triangles on the GPU, the first two through hit tests now shared with the CPU. The new gpu_quadrics_test scene matches the CPU to 53.7 dB at 720×480, 43.5 seconds against 104.7 on 16 CPU threads; 76 of 126 scenes can now go to the GPU.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.14-quadrics-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_quadrics_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 104.7 s) and the GPU, a laptop's RTX 3050 (right, 43.5 s), matching to 53.7 dB. A marble rounded box, a gold superquadric, a pinched star, a glass rounded box with a scoop taken out, and a checkered triangle."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.13",
   "date": "2026-12-16",
   "summary": "Constructive solid geometry on the GPU: nested csgs, subtracted parts with their insides turned out, childMaterials, glass. The new gpu_csg_test scene matches the CPU to 58.4 dB at 720×480, 8.4 seconds against 16.9 on 16 CPU threads; csg_test now runs on the GPU too.",

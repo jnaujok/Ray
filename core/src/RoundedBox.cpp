@@ -10,6 +10,7 @@
 
 #include "RoundedBox.h"
 #include "SceneJson.h"
+#include "SharedLocalShapes.h"
 
 #include <math.h>
 
@@ -55,221 +56,21 @@ BOOL CRoundedBox::PrepareShape( void )
     return TRUE;
 }
 
-    // Widens [nEnter, nLeave] to hold [t1, t2] (when t1 < t2).
-static void Widen( double t1, double t2, double &nEnter, double &nLeave, BOOL &bAny )
-{
-    if ( ! ( t2 > t1 ) )
-        return;
-    if ( ! bAny || t1 < nEnter )
-        nEnter = t1;
-    if ( ! bAny || t2 > nLeave )
-        nLeave = t2;
-    bAny = TRUE;
-}
-
-    // The stretch of a unit ray inside the box of half sizes anHalf about the
-    // origin; FALSE if it misses.
-static BOOL Slabs( const FLT o[ 3 ], const FLT d[ 3 ], const double anHalf[ 3 ], double &t1, double &t2 )
-{
-    t1 = -1e300;
-    t2 = 1e300;
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        if ( d[ nAxis ] == 0.0 )
-        {
-            if ( ABS( o[ nAxis ] ) > anHalf[ nAxis ] )
-                return FALSE;
-            continue;
-        }
-
-        double a = ( -anHalf[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
-        double b = ( anHalf[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
-
-        if ( a > b )
-        {
-            double nSwap = a;
-
-            a = b;
-            b = nSwap;
-        }
-        t1 = ( a > t1 ) ? a : t1;
-        t2 = ( b < t2 ) ? b : t2;
-    }
-    return ( t2 > t1 ) ? TRUE : FALSE;
-}
-
+    // Its hit, normal and coordinates are the shared code's, which the GPU
+    // runs too (2026-alpha-0.38.4.14).
 BOOL CRoundedBox::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-    const FLT *o = anOrigin, *d = anDirection;
-    double     r = m_nRadius;
-    double     nEnter = 0.0, nLeave = 0.0;
-    BOOL       bAny = FALSE;
-    double     t1, t2;
-
-        // The three slabs: the inner box grown by the radius along one axis.
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        double anHalf[ 3 ] = { m_anInner[ 0 ], m_anInner[ 1 ], m_anInner[ 2 ] };
-
-        anHalf[ nAxis ] += r;
-        if ( Slabs( o, d, anHalf, t1, t2 ) )
-            Widen( t1, t2, nEnter, nLeave, bAny );
-    }
-
-        // The twelve edge cylinders, along each axis at each corner of the
-        // inner box's cross-section.
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        int    j = ( nAxis + 1 ) % 3, k = ( nAxis + 2 ) % 3;
-        double a = ( d[ j ] * d[ j ] ) + ( d[ k ] * d[ k ] );
-
-        if ( a < 1e-300 )
-            continue;
-        for ( int nCorner = 0; nCorner < 4; nCorner++ )
-        {
-            double cj = ( nCorner & 1 ) ? m_anInner[ j ] : -m_anInner[ j ];
-            double ck = ( nCorner & 2 ) ? m_anInner[ k ] : -m_anInner[ k ];
-            double oj = o[ j ] - cj, ok = o[ k ] - ck;
-            double b = ( oj * d[ j ] ) + ( ok * d[ k ] );
-            double c = ( oj * oj ) + ( ok * ok ) - ( r * r );
-            double nDet = ( b * b ) - ( a * c );
-
-            if ( nDet < 0.0 )
-                continue;
-
-            double nRoot = sqrt( nDet );
-            double s1 = ( -b - nRoot ) / a, s2 = ( -b + nRoot ) / a;
-
-                // Clipped to the edge's length along its axis.
-            if ( d[ nAxis ] != 0.0 )
-            {
-                double a1 = ( -m_anInner[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
-                double a2 = ( m_anInner[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
-
-                if ( a1 > a2 )
-                {
-                    double nSwap = a1;
-
-                    a1 = a2;
-                    a2 = nSwap;
-                }
-                s1 = ( a1 > s1 ) ? a1 : s1;
-                s2 = ( a2 < s2 ) ? a2 : s2;
-            }
-            else if ( ABS( o[ nAxis ] ) > m_anInner[ nAxis ] )
-                continue;
-            Widen( s1, s2, nEnter, nLeave, bAny );
-        }
-    }
-
-        // The eight corner spheres.
-    for ( int nCorner = 0; nCorner < 8; nCorner++ )
-    {
-        double oc[ 3 ];
-
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-            oc[ nAxis ] = o[ nAxis ] - ( ( nCorner & ( 1 << nAxis ) ) ? m_anInner[ nAxis ] : -m_anInner[ nAxis ] );
-
-        double b = ( oc[ 0 ] * d[ 0 ] ) + ( oc[ 1 ] * d[ 1 ] ) + ( oc[ 2 ] * d[ 2 ] );
-        double c = ( oc[ 0 ] * oc[ 0 ] ) + ( oc[ 1 ] * oc[ 1 ] ) + ( oc[ 2 ] * oc[ 2 ] ) - ( r * r );
-        double nDet = ( b * b ) - c;
-
-        if ( nDet < 0.0 )
-            continue;
-
-        double nRoot = sqrt( nDet );
-
-        Widen( -b - nRoot, -b + nRoot, nEnter, nLeave, bAny );
-    }
-
-    if ( ! bAny )
-        return FALSE;
-    if ( nEnter > nLow && nEnter < nHigh )
-    {
-        nT = nEnter;
-        return TRUE;
-    }
-    if ( nEnter <= nLow && nLeave > nLow && nLeave < nHigh )
-    {
-        nT = nLeave;
-        return TRUE;
-    }
-    return FALSE;
+    return RayShared::RoundedBoxHit<FLT>( m_anInner, m_nRadius, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CRoundedBox::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-        // Away from the nearest point of the inner box.
-    FLT nLength = 0.0;
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        FLT nClamped = anPoint[ nAxis ];
-
-        if ( nClamped > m_anInner[ nAxis ] )
-            nClamped = m_anInner[ nAxis ];
-        if ( nClamped < -m_anInner[ nAxis ] )
-            nClamped = -m_anInner[ nAxis ];
-        anNormal[ nAxis ] = anPoint[ nAxis ] - nClamped;
-        nLength += anNormal[ nAxis ] * anNormal[ nAxis ];
-    }
-    if ( nLength > 1e-24 * m_nRadius * m_nRadius )
-        return;
-
-        // Inside the inner box (not on the surface): the nearest face.
-    int nBest = 0;
-    FLT nGap = 1e300;
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        FLT nThis = m_anHalf[ nAxis ] - ABS( anPoint[ nAxis ] );
-
-        anNormal[ nAxis ] = 0.0;
-        if ( nThis < nGap )
-        {
-            nGap = nThis;
-            nBest = nAxis;
-        }
-    }
-    anNormal[ nBest ] = ( anPoint[ nBest ] >= 0.0 ) ? 1.0 : -1.0;
+    RayShared::RoundedBoxNormal<FLT>( m_anInner, m_nRadius, m_anHalf, anPoint, anNormal );
 }
 
 void CRoundedBox::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    FLT anNormal[ 3 ], anLocal[ 3 ];
-    int nAxis = 0;
-
-    LocalNormal( anPoint, anNormal );
-    for ( int n = 0; n < 3; n++ )
-    {
-        anLocal[ n ] = anPoint[ n ] / m_anHalf[ n ];
-        if ( ABS( anNormal[ n ] ) > ABS( anNormal[ nAxis ] ) )
-            nAxis = n;
-    }
-
-    int nSign = ( anNormal[ nAxis ] >= 0.0 ) ? 1 : -1;
-    FLT nAcross, nUp;
-
-        // As a box's faces: across and up as seen from outside each.
-    switch ( nAxis )
-    {
-        case 0:
-            nAcross = anLocal[ 2 ] * nSign;
-            nUp = anLocal[ 1 ];
-            break;
-
-        case 1:
-            nAcross = anLocal[ 0 ];
-            nUp = anLocal[ 2 ] * nSign;
-            break;
-
-        default:
-            nAcross = -anLocal[ 0 ] * nSign;
-            nUp = anLocal[ 1 ];
-            break;
-    }
-    nU = 0.5 + ( nAcross / 2.0 );
-    nV = 0.5 + ( nUp / 2.0 );
+    RayShared::RoundedBoxCoords<FLT>( m_anInner, m_nRadius, m_anHalf, anPoint, nU, nV );
 }
 
 void CRoundedBox::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )
