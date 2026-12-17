@@ -89,6 +89,9 @@ class CCsg : public CObjects
             // bowl shadows and reflects its own inside.
         virtual BOOL            Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore );
         virtual BOOL            GetBounds( CVector &oMinimum, CVector &oMaximum );
+            // For a render backend: its parts (each closed, none a mesh) as
+            // shapes of their own, which it walks as Find does.
+        virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
         virtual BOOL            SurfaceCoords( CVector &oPoint, FLT &nU, FLT &nV );
             // A part's own colors and texture space carry through, as its
             // surface coordinates do.

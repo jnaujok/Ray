@@ -31,6 +31,8 @@ namespace RaySnapshot
 {
         // The most hazes a GPU traces through: the scene's own and its volumes.
     enum { HAZES = 8 };
+        // The deepest csgs nest (a csg in a csg in a csg).
+    enum { CSG_DEPTH = 3 };
 
     enum EShape
     {
@@ -39,7 +41,8 @@ namespace RaySnapshot
         SHAPE_BOX = 2,
         SHAPE_MESH = 3,
         SHAPE_CONE = 4,             // and cylinders: anCenter its base, anAxes its axis then the two across it
-        SHAPE_LOCAL = 5             // a shape in a frame of its own: anCenter, anAxes its frame's rows, nLocalKind, anLocal
+        SHAPE_LOCAL = 5,            // a shape in a frame of its own: anCenter, anAxes its frame's rows, nLocalKind, anLocal
+        SHAPE_CSG = 6               // constructive solid geometry: its parts in anCsgParts (2026-alpha-0.38.4.13)
     };
 
     enum EMaterial
@@ -206,6 +209,11 @@ namespace RaySnapshot
         int         nSpinePoints = 0;
         double      nSweepRadius = 0.0;
         int         nSweepSegments = 0;
+        int         nCsgRoot = -1;              // a csg's part: the outermost csg it is in (its shape); not traced on its own
+        int         nCsgOperation = 0;          // a csg: CCsg::EOperation
+        int         nFirstPart = 0;             // a csg: its parts' shapes from here in anCsgParts
+        int         nParts = 0;
+        double      nCsgEpsilon = 0.0;          // a csg: a hair, for its size (CCsg's)
     };
 
         // A light.
@@ -362,6 +370,8 @@ struct SSceneSnapshot
     std::vector<double>                     anCornerNormals;
     std::vector<double>                     anAreaSums;
     std::vector<double>                     anSpines;               // round tubes' middle lines, three numbers a point
+    std::vector<int>                        anCsgParts;             // csgs' parts' shapes, each csg's in order
+    int                                     nCsgDepth = 0;          // while a csg's parts are taken: how deep
     std::vector<int>                        anTriangleShape;        // each triangle's shape
     std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;

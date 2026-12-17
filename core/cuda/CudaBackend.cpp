@@ -190,6 +190,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oCornerNormals;
         SDeviceBuffer           m_oAreaSums;
         SDeviceBuffer           m_oSpines;
+        SDeviceBuffer           m_oCsgParts;
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
         SDeviceBuffer           m_oSkyPixels;
@@ -276,7 +277,7 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
@@ -472,11 +473,25 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nSpinePoints = oFrom.nSpinePoints;
         oTo.nSweepRadius = (float)oFrom.nSweepRadius;
         oTo.nSweepSegments = oFrom.nSweepSegments;
+        oTo.nCsgRoot = oFrom.nCsgRoot;
+        oTo.nCsgOperation = oFrom.nCsgOperation;
+        oTo.nFirstPart = oFrom.nFirstPart;
+        oTo.nParts = oFrom.nParts;
+            // A csg's crossings, past each other by its hair or, where that is
+            // below float's resolution, a few of float's steps at its size.
+        if ( oFrom.nKind == RaySnapshot::SHAPE_CSG )
+        {
+            double nSize = fabs( oFrom.anMaximum[ 0 ] - oFrom.anMinimum[ 0 ] ) + fabs( oFrom.anMaximum[ 1 ] - oFrom.anMinimum[ 1 ] ) +
+                           fabs( oFrom.anMaximum[ 2 ] - oFrom.anMinimum[ 2 ] ) + fabs( oFrom.anMinimum[ 0 ] ) + fabs( oFrom.anMinimum[ 1 ] ) +
+                           fabs( oFrom.anMinimum[ 2 ] );
+
+            oTo.nCsgStep = (float)(std::max)( oFrom.nCsgEpsilon, 2e-6 * ( 1.0 + nSize ) );
+        }
         for ( int nIndex = 0; nIndex < 8; nIndex++ )
             oTo.anLocal[ nIndex ] = (float)oFrom.anLocal[ nIndex ];
         for ( int nIndex = 0; nIndex < 12; nIndex++ )
             oTo.anTextureFrame[ nIndex ] = (float)oFrom.anTextureFrame[ nIndex ];
-        if ( oFrom.nKind != RaySnapshot::SHAPE_MESH )
+        if ( oFrom.nKind != RaySnapshot::SHAPE_MESH && oFrom.nCsgRoot < 0 )
         {
                 // Its box for the tree: its bounds, or (a plane) all but
                 // everywhere.
@@ -752,6 +767,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
          ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
          ! UploadVector( m_oAreaSums, anAreaSums, strError ) || ! UploadVector( m_oSpines, anSpines, strError ) ||
+         ! UploadVector( m_oCsgParts, oSnapshot.anCsgParts, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
@@ -869,6 +885,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pCornerNormals = (const float *)m_oCornerNormals.pData;
     oLaunch.pAreaSums = (const float *)m_oAreaSums.pData;
     oLaunch.pSpines = (const float *)m_oSpines.pData;
+    oLaunch.pCsgParts = (const int *)m_oCsgParts.pData;
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;

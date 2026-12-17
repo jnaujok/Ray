@@ -57,6 +57,11 @@ namespace RayGpu
         int         nSpinePoints;
         float       nSweepRadius;
         int         nSweepSegments;
+        int         nCsgRoot;           // a csg's part: the outermost csg it is in, or -1
+        int         nCsgOperation;      // a csg: CCsg::EOperation
+        int         nFirstPart;         // a csg: its parts from here in pCsgParts
+        int         nParts;
+        float       nCsgStep;           // a csg: how far past a crossing the next is looked for
     };
 
         // A mesh's alpha cut-out (RaySnapshot::SCutout).
@@ -227,6 +232,7 @@ namespace RayGpu
         const float        *pFaceNormals;           // three a triangle
         const float        *pCornerNormals;         // nine a triangle
         const float        *pAreaSums;              // one a triangle, running within its mesh
+        const int          *pCsgParts;              // csgs' parts' shapes
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle

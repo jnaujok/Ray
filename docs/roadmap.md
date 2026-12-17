@@ -715,7 +715,14 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   (dimming and tinting). *2026-alpha-0.38.4.10:* the lamp, sun and glow light haze scatters toward
   the eye (beams and halos). *2026-alpha-0.38.4.11:* neon tubes' light aimed at along their middle
   line, as on the CPU. *2026-alpha-0.38.4.12:* the torus, its quartic solved in double by a root
-  search shared with the CPU. The other shapes follow in 0.38.4's next steps.
+  search shared with the CPU. *2026-alpha-0.38.4.13:* constructive solid geometry made of analytic
+  shapes and other csgs, every part's crossings walked as the CPU walks them. The other shapes
+  follow in 0.38.4's next steps, then the lens: a real lens's rays traced through its glass on the
+  GPU (the lens's plan and surfaces moved into the shared code), where they are now made on the CPU
+  and handed over, and with it Ray's first zoom lens: a prescription whose groups move with a
+  `focalLength` setting, on the CPU and the GPU alike, and a Technicolor film stock (three-strip
+  dye transfer, its saturated reds and greens) in the film table (all added at Jeffrey's ask,
+  2026-12-16).
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and

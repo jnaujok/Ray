@@ -49,7 +49,10 @@ namespace
     typedef TColor<float>   C3;
 
         // The snapshot's kinds (SceneSnapshot.h).
-    enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3, SHAPE_CONE = 4, SHAPE_LOCAL = 5 };
+    enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3, SHAPE_CONE = 4, SHAPE_LOCAL = 5, SHAPE_CSG = 6 };
+        // A csg's surface seen from its other side: the hit's triangle
+        // (no csg part is a mesh).
+    enum { CSG_FLIPPED = -2 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
@@ -162,7 +165,18 @@ namespace
 
         // A shape's normal at a point on it (each shape's Shade), and for a
         // mesh the side seen.
+    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection );
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
+    {
+            // A csg's part, where it is subtracted (or its own part is
+            // turned): inside out (CCsg::SurfaceNormal).
+        if ( nTriangle == CSG_FLIPPED )
+            return Scale( ShapeNormal( oShape, -1, oPoint, oDirection ), -1.0f );
+        return ShapeNormal( oShape, nTriangle, oPoint, oDirection );
+    }
+
+    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
     {
         if ( oShape.nKind == SHAPE_SPHERE )
             return Normalized( Sub( oPoint, Load3( oShape.anCenter ) ) );
@@ -2330,36 +2344,11 @@ extern "C" __global__ void __raygen__pixel( void )
     }
 }
 
-    // The analytic shapes, through the shared hit tests.
-extern "C" __global__ void __intersection__analytic( void )
+    // A shape's nearest hit in (nMinimum, nLimit) along a ray (its own hit
+    // test, one of the shared code's).
+__device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oDirection, float nMinimum, float nLimit, float &nT )
 {
-    int    nShape = params.pAnalytic[ optixGetPrimitiveIndex() ];
-    SHit  *pHit = HitOf();
-
-    const GShape &oShape = params.pShapes[ nShape ];
-    float         nMinimum = 0.0f;
-
-        // The shape a ray leaves is left out, unless (an open cone) the ray
-        // can meet it again past a little way off.
-    if ( nShape == pHit->nDenyShape )
-    {
-        if ( oShape.nMinimumT < 0.0f )
-            return;
-
-            // The CPU's minimum is below float's resolution: at least a few
-            // of float's steps at the ray's start, as a path's nudge is.
-        float3 oStart = optixGetWorldRayOrigin();
-        float  nFloat = NUDGE * ( 1.0f + fabsf( oStart.x ) + fabsf( oStart.y ) + fabsf( oStart.z ) );
-
-        nMinimum = fmaxf( oShape.nMinimumT, nFloat );
-    }
-    float3        oOrigin = optixGetWorldRayOrigin();
-    float3        oWay = optixGetWorldRayDirection();
-    V3            oFrom = Vec3<float>( oOrigin.x, oOrigin.y, oOrigin.z );
-    V3            oDirection = Vec3<float>( oWay.x, oWay.y, oWay.z );
-    float         nLimit = optixGetRayTmax();
-    float         nT;
-    bool          bHit = false;
+    bool bHit = false;
 
     if ( oShape.nKind == SHAPE_SPHERE )
     {
@@ -2397,8 +2386,297 @@ extern "C" __global__ void __intersection__analytic( void )
             bHit = ( nT > nMinimum && nT < nLimit );
         }
     }
-    if ( bHit )
-        optixReportIntersection( nT, 0 );
+    return bHit;
+}
+
+    // A csg's first surface in (nMinimum, nLimit) along a ray (CCsg::Find):
+    // every crossing of each part, found by asking the part again from just
+    // past the one before, then walked in order until the solid's inside
+    // changes. nLeaf is the part crossed there (the innermost, through
+    // nested csgs) and bFlip whether its normal is turned inside out. Each
+    // depth of nesting is its own function (no recursion).
+enum { CSG_DEPTH = 3, CSG_CROSSINGS = 48, CSG_PART_CROSSINGS = 16 };
+
+__device__ bool CsgInside( int nOperation, const unsigned char *abInside, int nParts )
+{
+    if ( nOperation == 0 )
+    {
+        for ( int n = 0; n < nParts; n++ )
+            if ( abInside[ n ] )
+                return true;
+        return false;
+    }
+    if ( nOperation == 1 )
+    {
+        for ( int n = 0; n < nParts; n++ )
+            if ( ! abInside[ n ] )
+                return false;
+        return true;
+    }
+    if ( ! abInside[ 0 ] )
+        return false;
+    for ( int n = 1; n < nParts; n++ )
+        if ( abInside[ n ] )
+            return false;
+    return true;
+}
+
+template <int DEPTH>
+__device__ bool CsgFind( const GShape &oCsg, const V3 &oOrigin, const V3 &oDirection, float nMinimum, float nLimit, float &nHitT, int &nHitLeaf,
+                         bool &bHitFlip );
+
+    // Where a ray enters a shape's box (0 if it starts in it), or -1 if it
+    // misses it.
+__device__ float CsgBoxEntry( const GShape &oShape, const V3 &oOrigin, const V3 &oDirection )
+{
+    float anOrigin[ 3 ] = { oOrigin.x, oOrigin.y, oOrigin.z };
+    float anWay[ 3 ] = { oDirection.x, oDirection.y, oDirection.z };
+    float nNear = 0.0f;
+    float nFar = 1e30f;
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        if ( anWay[ nAxis ] == 0.0f )
+        {
+            if ( anOrigin[ nAxis ] < oShape.anMinimum[ nAxis ] || anOrigin[ nAxis ] > oShape.anMaximum[ nAxis ] )
+                return -1.0f;
+            continue;
+        }
+
+        float nInverse = 1.0f / anWay[ nAxis ];
+        float nT0 = ( oShape.anMinimum[ nAxis ] - anOrigin[ nAxis ] ) * nInverse;
+        float nT1 = ( oShape.anMaximum[ nAxis ] - anOrigin[ nAxis ] ) * nInverse;
+
+        nNear = fmaxf( nNear, fminf( nT0, nT1 ) );
+        nFar = fminf( nFar, fmaxf( nT0, nT1 ) );
+    }
+    return ( nNear <= nFar ) ? nNear : -1.0f;
+}
+
+    // A csg's part's first crossing ahead. A sphere is tested about its
+    // center, which float keeps steadier for a ray from far off than the
+    // shared test's form (a crossing found from far off that the next probe,
+    // from near, wouldn't find would leave the ray inside it).
+template <int DEPTH>
+__device__ bool CsgPartHit( int nPart, const V3 &oFrom, const V3 &oDirection, float &nT, int &nLeaf, bool &bFlip )
+{
+    const GShape &oPart = params.pShapes[ nPart ];
+
+    if ( oPart.nKind == SHAPE_CSG )
+        return CsgFind<DEPTH - 1>( oPart, oFrom, oDirection, 0.0f, 1e30f, nT, nLeaf, bFlip );
+    nLeaf = nPart;
+    bFlip = false;
+    if ( oPart.nKind == SHAPE_SPHERE )
+    {
+        V3    oOff = Sub( oFrom, Load3( oPart.anCenter ) );
+        float nA = Dot( oDirection, oDirection );
+        float nB = Dot( oDirection, oOff );
+        float nC = Dot( oOff, oOff ) - ( oPart.nRadius * oPart.nRadius );
+        float nDet = ( nB * nB ) - ( nA * nC );
+
+        if ( nDet < 0.0f || nA <= 0.0f )
+            return false;
+
+        float nRoot = sqrtf( nDet );
+        float nQ = ( nB > 0.0f ) ? -( nB + nRoot ) : ( nRoot - nB );
+        float nT1 = nC / nQ;
+        float nT2 = nQ / nA;
+
+        if ( nQ == 0.0f )
+            nT1 = nT2 = 0.0f;
+        if ( nT1 > nT2 )
+        {
+            float nSwap = nT1;
+
+            nT1 = nT2;
+            nT2 = nSwap;
+        }
+        nT = ( nT1 > 0.0f ) ? nT1 : nT2;
+        return nT > 0.0f;
+    }
+    return AnalyticHit( oPart, oFrom, oDirection, 0.0f, 1e30f, nT );
+}
+
+template <int DEPTH>
+__device__ bool CsgFind( const GShape &oCsg, const V3 &oOrigin, const V3 &oDirection, float nMinimum, float nLimit, float &nHitT, int &nHitLeaf,
+                         bool &bHitFlip )
+{
+    float nLength = Magnitude( oDirection );
+
+    if ( ! ( nLength > 0.0f ) || oCsg.nParts <= 0 || oCsg.nParts > CSG_CROSSINGS )
+        return false;
+
+    float         nFrom = nMinimum / nLength;
+    float         nStep = oCsg.nCsgStep / nLength;
+    float         anT[ CSG_CROSSINGS ];
+    unsigned char anPart[ CSG_CROSSINGS ];
+    int           anLeaf[ CSG_CROSSINGS ];
+    unsigned char abFlip[ CSG_CROSSINGS ];
+    unsigned char abInside[ CSG_CROSSINGS ];
+    int           nCrossings = 0;
+
+        // Every crossing of every part ahead of the ray's start.
+    for ( int nPart = 0; nPart < oCsg.nParts; nPart++ )
+    {
+        int           nShape = params.pCsgParts[ oCsg.nFirstPart + nPart ];
+        float         nAt = 0.0f;
+        int           nCount = 0;
+        float         nEntry = CsgBoxEntry( params.pShapes[ nShape ], oOrigin, oDirection );
+        bool          bOutside = ( nEntry != 0.0f );
+
+            // A ray that starts outside the part's box is outside the part,
+            // and is asked first from just before the box (nearer the part,
+            // where float is steadier).
+        if ( nEntry < 0.0f )
+        {
+            abInside[ nPart ] = 0;
+            if ( oCsg.nCsgOperation == 1 || ( oCsg.nCsgOperation == 2 && nPart == 0 ) )
+                return false;
+            continue;
+        }
+        if ( bOutside )
+            nAt = fmaxf( 0.0f, nEntry - nStep );
+
+        while ( nCount < CSG_PART_CROSSINGS )
+        {
+            float nT;
+            int   nLeaf;
+            bool  bFlip;
+
+            if ( ! CsgPartHit<DEPTH>( nShape, Add( oOrigin, Scale( oDirection, nAt ) ), oDirection, nT, nLeaf, bFlip ) )
+                break;
+
+            float nCross = nAt + nT;
+
+                // In order of where (then of which part), as they come: an
+                // insertion, kept stable.
+            if ( nCrossings < CSG_CROSSINGS )
+            {
+                int nPlace = nCrossings;
+
+                while ( nPlace > 0 && anT[ nPlace - 1 ] > nCross )
+                {
+                    anT[ nPlace ] = anT[ nPlace - 1 ];
+                    anPart[ nPlace ] = anPart[ nPlace - 1 ];
+                    anLeaf[ nPlace ] = anLeaf[ nPlace - 1 ];
+                    abFlip[ nPlace ] = abFlip[ nPlace - 1 ];
+                    nPlace--;
+                }
+                anT[ nPlace ] = nCross;
+                anPart[ nPlace ] = (unsigned char)nPart;
+                anLeaf[ nPlace ] = nLeaf;
+                abFlip[ nPlace ] = bFlip ? 1 : 0;
+                nCrossings++;
+            }
+            nCount++;
+            nAt = nCross + nStep;
+        }
+            // A ray from outside crosses in and out: an odd count lost a
+            // grazing crossing's other half, so the last goes too.
+        if ( bOutside && ( nCount & 1 ) )
+        {
+            for ( int nIndex = nCrossings - 1; nIndex >= 0; nIndex-- )
+            {
+                if ( anPart[ nIndex ] != (unsigned char)nPart )
+                    continue;
+                for ( int nMove = nIndex; nMove + 1 < nCrossings; nMove++ )
+                {
+                    anT[ nMove ] = anT[ nMove + 1 ];
+                    anPart[ nMove ] = anPart[ nMove + 1 ];
+                    anLeaf[ nMove ] = anLeaf[ nMove + 1 ];
+                    abFlip[ nMove ] = abFlip[ nMove + 1 ];
+                }
+                nCrossings--;
+                break;
+            }
+            nCount--;
+        }
+            // An odd number of crossings ahead: the ray starts inside.
+        abInside[ nPart ] = (unsigned char)( nCount & 1 );
+        if ( nCount == 0 && ( oCsg.nCsgOperation == 1 || ( oCsg.nCsgOperation == 2 && nPart == 0 ) ) )
+            return false;
+    }
+
+    bool bInside = CsgInside( oCsg.nCsgOperation, abInside, oCsg.nParts );
+
+    for ( int nIndex = 0; nIndex < nCrossings; nIndex++ )
+    {
+        if ( anT[ nIndex ] >= nLimit )
+            break;
+        abInside[ anPart[ nIndex ] ] ^= 1;
+
+        bool bNow = CsgInside( oCsg.nCsgOperation, abInside, oCsg.nParts );
+
+        if ( bNow == bInside )
+            continue;
+        bInside = bNow;
+        if ( anT[ nIndex ] < nFrom )
+            continue;
+
+        bool bSubtracted = ( oCsg.nCsgOperation == 2 && anPart[ nIndex ] > 0 );
+
+        nHitT = anT[ nIndex ];
+        nHitLeaf = anLeaf[ nIndex ];
+        bHitFlip = ( abFlip[ nIndex ] != 0 ) != bSubtracted;
+        return true;
+    }
+    return false;
+}
+
+    // Deeper than the snapshot lets csgs nest: never asked.
+template <>
+__device__ bool CsgFind<0>( const GShape &oCsg, const V3 &oOrigin, const V3 &oDirection, float nMinimum, float nLimit, float &nHitT, int &nHitLeaf,
+                            bool &bHitFlip )
+{
+    return false;
+}
+
+    // The analytic shapes, through the shared hit tests.
+extern "C" __global__ void __intersection__analytic( void )
+{
+    int    nShape = params.pAnalytic[ optixGetPrimitiveIndex() ];
+    SHit  *pHit = HitOf();
+
+    const GShape &oShape = params.pShapes[ nShape ];
+    float         nMinimum = 0.0f;
+
+        // The shape a ray leaves is left out, unless (an open cone) the ray
+        // can meet it again past a little way off.
+    if ( nShape == pHit->nDenyShape )
+    {
+        if ( oShape.nMinimumT < 0.0f )
+            return;
+
+            // The CPU's minimum is below float's resolution: at least a few
+            // of float's steps at the ray's start, as a path's nudge is.
+        float3 oStart = optixGetWorldRayOrigin();
+        float  nFloat = NUDGE * ( 1.0f + fabsf( oStart.x ) + fabsf( oStart.y ) + fabsf( oStart.z ) );
+
+        nMinimum = fmaxf( oShape.nMinimumT, nFloat );
+    }
+    float3        oOrigin = optixGetWorldRayOrigin();
+    float3        oWay = optixGetWorldRayDirection();
+    V3            oFrom = Vec3<float>( oOrigin.x, oOrigin.y, oOrigin.z );
+    V3            oDirection = Vec3<float>( oWay.x, oWay.y, oWay.z );
+    float         nLimit = optixGetRayTmax();
+    float         nT;
+
+    if ( oShape.nKind == SHAPE_CSG )
+    {
+        int  nLeaf;
+        bool bFlip;
+
+            // Leaving it: only the surface left is passed over
+            // (CCsg::Intersect, ignoring itself).
+        float nFrom = ( nShape == pHit->nDenyShape || ( pHit->nDenyShape >= 0 && params.pShapes[ pHit->nDenyShape ].nCsgRoot == nShape ) ) ?
+                      oShape.nCsgStep * 10.0f : 0.0f;
+
+        if ( CsgFind<CSG_DEPTH>( oShape, oFrom, oDirection, nFrom, nLimit, nT, nLeaf, bFlip ) )
+            optixReportIntersection( nT, 0, (unsigned int)nLeaf, bFlip ? 1u : 0u );
+        return;
+    }
+    if ( AnalyticHit( oShape, oFrom, oDirection, nMinimum, nLimit, nT ) )
+        optixReportIntersection( nT, 0, (unsigned int)nShape, 0u );
 }
 
 extern "C" __global__ void __closesthit__analytic( void )
@@ -2406,8 +2684,8 @@ extern "C" __global__ void __closesthit__analytic( void )
     SHit *pHit = HitOf();
 
     pHit->nT = optixGetRayTmax();
-    pHit->nShape = params.pAnalytic[ optixGetPrimitiveIndex() ];
-    pHit->nTriangle = -1;
+    pHit->nShape = (int)optixGetAttribute_0();
+    pHit->nTriangle = optixGetAttribute_1() ? CSG_FLIPPED : -1;
 }
 
 extern "C" __global__ void __anyhit__analytic( void )
@@ -2417,7 +2695,8 @@ extern "C" __global__ void __anyhit__analytic( void )
     if ( pHit->bAny )
     {
         pHit->nT = optixGetRayTmax();
-        pHit->nShape = params.pAnalytic[ optixGetPrimitiveIndex() ];
+        pHit->nShape = (int)optixGetAttribute_0();
+        pHit->nTriangle = optixGetAttribute_1() ? CSG_FLIPPED : -1;
         optixTerminateRay();
     }
 }
