@@ -902,6 +902,65 @@
         "outliers": 0.005,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "shapes_test",
+      "scene": "scenes/shapes_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "triangle",
+      "scene": "scenes/triangle.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "triangle2",
+      "scene": "scenes/triangle2.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "gpu_quadrics",
+      "scene": "scenes/gpu_quadrics_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.3,
+        "psnr": 45.0,
+        "outliers": 0.005,
+        "brightness": 0.005
+      }
     }
   ]
 }

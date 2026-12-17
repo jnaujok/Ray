@@ -52,6 +52,7 @@
 #include "Sampling.h"
 #include "Sweep.h"
 #include "Csg.h"
+#include "Triangle.h"
 
 #include <string.h>
 #include <map>
@@ -1270,4 +1271,50 @@ BOOL CCsg::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         }
     }
     return TRUE;
+}
+
+    // A triangle on its own is a mesh of one face, which the GPU traces on
+    // its hardware as a mesh's (CTriangle::HitFace, NormalAt).
+BOOL CTriangle::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    const CVector *apCorners[ 3 ] = { &m_oCorner1, &m_oCorner2, &m_oCorner3 };
+    const CVector *apNormals[ 3 ] = { &m_oNormal1, &m_oNormal2, &m_oNormal3 };
+
+    oShape.nKind = RaySnapshot::SHAPE_MESH;
+    oShape.bHasUV = m_bHasUVs ? 1 : 0;
+    oShape.bDoubleSided = m_bDoubleSided ? 1 : 0;
+    oShape.bSmooth = m_bSmooth ? 1 : 0;
+    oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 9 );
+    oShape.nTriangles = 1;
+    for ( int nCorner = 0; nCorner < 3; nCorner++ )
+    {
+        double anAt[ 3 ];
+
+        Put( anAt, *apCorners[ nCorner ] );
+        oSnapshot.anTriangles.insert( oSnapshot.anTriangles.end(), anAt, anAt + 3 );
+        Put( anAt, m_bSmooth ? *apNormals[ nCorner ] : m_oSurfaceNormal );
+        oSnapshot.anCornerNormals.insert( oSnapshot.anCornerNormals.end(), anAt, anAt + 3 );
+    }
+
+    double  anNormal[ 3 ];
+    CVector oSide1 = m_oCorner2 - m_oCorner1;
+    CVector oSide2 = m_oCorner3 - m_oCorner1;
+    CVector oCross = oSide1.Cross( oSide2 );
+
+    Put( anNormal, m_oSurfaceNormal );
+    oSnapshot.anFaceNormals.insert( oSnapshot.anFaceNormals.end(), anNormal, anNormal + 3 );
+    oSnapshot.anAreaSums.push_back( (double)( oCross.Magnitude() * 0.5 ) );
+    oSnapshot.anTriangleShape.push_back( (int)oSnapshot.aoShapes.size() );
+    for ( int nAt = 0; nAt < 6; nAt++ )
+        oSnapshot.anTriangleUVs.push_back( m_bHasUVs ? (double)m_anUVs[ nAt ] : 0.0 );
+    if ( m_bHasFaceColor )
+    {
+        double anColor[ 3 ];
+
+        oShape.nFirstColor = (int)( oSnapshot.anFaceColors.size() / 4 );
+        Put( anColor, m_oFaceColor );
+        oSnapshot.anFaceColors.insert( oSnapshot.anFaceColors.end(), anColor, anColor + 3 );
+        oSnapshot.anFaceColors.push_back( 1.0 );
+    }
+    return SnapshotMaterials( oSnapshot, oShape );
 }

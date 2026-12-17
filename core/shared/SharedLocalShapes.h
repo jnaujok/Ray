@@ -24,11 +24,430 @@ namespace RayShared
         LOCAL_DISC = 0,         // radius, inner radius
         LOCAL_PARABOLOID = 1,   // radius, height, capped, k (radius^2 / height)
         LOCAL_HYPERBOLOID = 2,  // radius, top radius, height, capped, k
-        LOCAL_TORUS = 3         // major radius, minor radius (2026-alpha-0.38.4.12)
+        LOCAL_TORUS = 3,        // major radius, minor radius (2026-alpha-0.38.4.12)
+        LOCAL_ROUNDED_BOX = 4,  // the inner box's half sizes (3), radius, half sizes (3) (2026-alpha-0.38.4.14)
+        LOCAL_SUPERQUADRIC = 5  // radii (3), e1, e2 (2026-alpha-0.38.4.14)
     };
 
     RAY_HD_INLINE double LocalTiny( double ) { return 1e-300; }
     RAY_HD_INLINE float  LocalTiny( float ) { return 1e-30f; }
+    RAY_HD_INLINE double LocalHuge( double ) { return 1e300; }
+    RAY_HD_INLINE float  LocalHuge( float ) { return 1e30f; }
+
+        /// Widens [nEnter, nLeave] to hold [t1, t2] (when t1 < t2): a rounded
+        /// box is every piece's stretches together (CRoundedBox).
+    template <class T>
+    RAY_HD_INLINE void RoundedWiden( T t1, T t2, T &nEnter, T &nLeave, bool &bAny )
+    {
+        if ( ! ( t2 > t1 ) )
+            return;
+        if ( ! bAny || t1 < nEnter )
+            nEnter = t1;
+        if ( ! bAny || t2 > nLeave )
+            nLeave = t2;
+        bAny = true;
+    }
+
+        /// The stretch of a unit ray inside the box of half sizes anHalf
+        /// about the origin; false if it misses.
+    template <class T>
+    RAY_HD_INLINE bool RoundedSlabs( const T o[ 3 ], const T d[ 3 ], const T anHalf[ 3 ], T &t1, T &t2 )
+    {
+        t1 = -LocalHuge( (T)0.0 );
+        t2 = LocalHuge( (T)0.0 );
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            if ( d[ nAxis ] == (T)0.0 )
+            {
+                if ( Abs( o[ nAxis ] ) > anHalf[ nAxis ] )
+                    return false;
+                continue;
+            }
+
+            T a = ( -anHalf[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
+            T b = ( anHalf[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
+
+            if ( a > b )
+            {
+                T nSwap = a;
+
+                a = b;
+                b = nSwap;
+            }
+            t1 = ( a > t1 ) ? a : t1;
+            t2 = ( b < t2 ) ? b : t2;
+        }
+        return t2 > t1;
+    }
+
+        /// A superquadric's field (radii anRadius, exponents e1 and e2): below
+        /// 0 inside, 0 on it (CSuperquadric::Field).
+    template <class T>
+    RAY_HD_INLINE T SuperField( const T anRadius[ 3 ], T e1, T e2, const T anPoint[ 3 ] )
+    {
+        T x = Abs( anPoint[ 0 ] / anRadius[ 0 ] );
+        T y = Abs( anPoint[ 1 ] / anRadius[ 1 ] );
+        T z = Abs( anPoint[ 2 ] / anRadius[ 2 ] );
+        T nAround = Pow( x, (T)2.0 / e2 ) + Pow( z, (T)2.0 / e2 );
+        T nF = Pow( nAround, e2 / e1 ) + Pow( y, (T)2.0 / e1 );
+
+        return Pow( nF, e1 / (T)2.0 ) - (T)1.0;
+    }
+
+    template <class T>
+    RAY_HD_INLINE T SuperFieldAlong( const T anRadius[ 3 ], T e1, T e2, const T o[ 3 ], const T d[ 3 ], T t )
+    {
+        T anPoint[ 3 ] = { o[ 0 ] + ( t * d[ 0 ] ), o[ 1 ] + ( t * d[ 1 ] ), o[ 2 ] + ( t * d[ 2 ] ) };
+
+        return SuperField<T>( anRadius, e1, e2, anPoint );
+    }
+
+        /// Where the field changes sign in [a, b] (fa its value at a).
+    template <class T>
+    RAY_HD_INLINE T SuperBisect( const T anRadius[ 3 ], T e1, T e2, const T o[ 3 ], const T d[ 3 ], T a, T b, T fa )
+    {
+        for ( int nStep = 0; nStep < 100; nStep++ )
+        {
+            T m = ( a + b ) / (T)2.0;
+
+            if ( m <= a || m >= b )
+                break;
+
+            T fm = SuperFieldAlong<T>( anRadius, e1, e2, o, d, m );
+
+            if ( ( fm < (T)0.0 ) == ( fa < (T)0.0 ) )
+            {
+                a = m;
+                fa = fm;
+            }
+            else
+                b = m;
+        }
+        return ( a + b ) / (T)2.0;
+    }
+
+        /// A superquadric: the nearest t in (nLow, nHigh) on a unit ray
+        /// (CSuperquadric::LocalHit). A convex one is entered once, found by
+        /// the field's lowest point along the ray; a pinched one is stepped
+        /// through for the first change.
+    template <class T>
+    RAY_HD_INLINE bool SuperquadricHit( const T anRadius[ 3 ], T e1, T e2, const T o[ 3 ], const T d[ 3 ], T nLow, T nHigh, T &nT )
+    {
+        T nEnter = nLow, nLeave = nHigh;
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T nHalf = anRadius[ nAxis ] * ( (T)1.0 + (T)1e-9 );
+
+            if ( d[ nAxis ] == (T)0.0 )
+            {
+                if ( Abs( o[ nAxis ] ) > nHalf )
+                    return false;
+                continue;
+            }
+
+            T t1 = ( -nHalf - o[ nAxis ] ) / d[ nAxis ];
+            T t2 = ( nHalf - o[ nAxis ] ) / d[ nAxis ];
+
+            if ( t1 > t2 )
+            {
+                T nSwap = t1;
+
+                t1 = t2;
+                t2 = nSwap;
+            }
+            nEnter = ( t1 > nEnter ) ? t1 : nEnter;
+            nLeave = ( t2 < nLeave ) ? t2 : nLeave;
+        }
+        if ( ! ( nLeave > nEnter ) )
+            return false;
+
+        T nStart = SuperFieldAlong<T>( anRadius, e1, e2, o, d, nEnter );
+        T nRoot = (T)0.0;
+
+        if ( e1 <= (T)2.0 && e2 <= (T)2.0 )
+        {
+            if ( nStart < (T)0.0 )
+            {
+                if ( SuperFieldAlong<T>( anRadius, e1, e2, o, d, nLeave ) < (T)0.0 )
+                    return false;
+                nRoot = SuperBisect<T>( anRadius, e1, e2, o, d, nEnter, nLeave, nStart );
+            }
+            else
+            {
+                const T nGolden = (T)0.6180339887498949;
+                T       a = nEnter, b = nLeave;
+                T       c = b - ( nGolden * ( b - a ) ), dd = a + ( nGolden * ( b - a ) );
+                T       fc = SuperFieldAlong<T>( anRadius, e1, e2, o, d, c ), fd = SuperFieldAlong<T>( anRadius, e1, e2, o, d, dd );
+
+                for ( int nStep = 0; nStep < 80 && fc >= (T)0.0 && fd >= (T)0.0; nStep++ )
+                {
+                    if ( fc < fd )
+                    {
+                        b = dd;
+                        dd = c;
+                        fd = fc;
+                        c = b - ( nGolden * ( b - a ) );
+                        fc = SuperFieldAlong<T>( anRadius, e1, e2, o, d, c );
+                    }
+                    else
+                    {
+                        a = c;
+                        c = dd;
+                        fc = fd;
+                        dd = a + ( nGolden * ( b - a ) );
+                        fd = SuperFieldAlong<T>( anRadius, e1, e2, o, d, dd );
+                    }
+                }
+
+                T nInside = ( fc < fd ) ? c : dd;
+
+                if ( SuperFieldAlong<T>( anRadius, e1, e2, o, d, nInside ) > (T)0.0 )
+                    return false;
+                nRoot = SuperBisect<T>( anRadius, e1, e2, o, d, nEnter, nInside, nStart );
+            }
+        }
+        else
+        {
+            const int nSteps = 256;
+            T         a = nEnter, fa = nStart;
+            bool      bFound = false;
+
+            for ( int nStep = 1; nStep <= nSteps; nStep++ )
+            {
+                T b = nEnter + ( ( nLeave - nEnter ) * nStep / nSteps );
+                T fb = SuperFieldAlong<T>( anRadius, e1, e2, o, d, b );
+
+                if ( ( fb < (T)0.0 ) != ( fa < (T)0.0 ) )
+                {
+                    nRoot = SuperBisect<T>( anRadius, e1, e2, o, d, a, b, fa );
+                    bFound = true;
+                    break;
+                }
+                a = b;
+                fa = fb;
+            }
+            if ( ! bFound )
+                return false;
+        }
+        if ( ! ( nRoot > nLow && nRoot < nHigh ) )
+            return false;
+        nT = nRoot;
+        return true;
+    }
+
+        /// How far a gradient by central differences steps, for the shape's
+        /// size: what double resolves, and float's coarser.
+    RAY_HD_INLINE double GradientStep( double ) { return 1e-6; }
+    RAY_HD_INLINE float  GradientStep( float ) { return 3e-4f; }
+
+        /// A superquadric's normal: its field's gradient by central
+        /// differences (CSuperquadric::LocalNormal).
+    template <class T>
+    RAY_HD_INLINE void SuperquadricNormal( const T anRadius[ 3 ], T e1, T e2, const T anPoint[ 3 ], T anNormal[ 3 ] )
+    {
+        T nStep = GradientStep( (T)0.0 ) * ( anRadius[ 0 ] + anRadius[ 1 ] + anRadius[ 2 ] );
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T anAbove[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
+            T anBelow[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
+
+            anAbove[ nAxis ] += nStep;
+            anBelow[ nAxis ] -= nStep;
+            anNormal[ nAxis ] = SuperField<T>( anRadius, e1, e2, anAbove ) - SuperField<T>( anRadius, e1, e2, anBelow );
+        }
+        if ( anNormal[ 0 ] == (T)0.0 && anNormal[ 1 ] == (T)0.0 && anNormal[ 2 ] == (T)0.0 )
+            anNormal[ 1 ] = (T)1.0;
+    }
+
+        /// A superquadric's surface coordinates: around and up, as a ball's.
+    template <class T>
+    RAY_HD_INLINE void SuperquadricCoords( const T anRadius[ 3 ], const T anPoint[ 3 ], T &nU, T &nV )
+    {
+        T x = anPoint[ 0 ] / anRadius[ 0 ], y = anPoint[ 1 ] / anRadius[ 1 ], z = anPoint[ 2 ] / anRadius[ 2 ];
+
+        nU = (T)0.5 + ( Atan2( z, x ) / ( (T)2.0 * Pi<T>() ) );
+        nV = (T)0.5 + ( Atan2( y, Sqrt( ( x * x ) + ( z * z ) ) ) / Pi<T>() );
+    }
+
+        /// A rounded box (anInner its inner box's half sizes, r its radius):
+        /// the nearest t in (nLow, nHigh) on a unit ray (CRoundedBox::LocalHit).
+        /// It is the union of three slabs, twelve edge cylinders and eight
+        /// corner balls, all convex, so its stretch is theirs together.
+    template <class T>
+    RAY_HD_INLINE bool RoundedBoxHit( const T anInner[ 3 ], T r, const T o[ 3 ], const T d[ 3 ], T nLow, T nHigh, T &nT )
+    {
+        T    nEnter = (T)0.0, nLeave = (T)0.0;
+        bool bAny = false;
+        T    t1, t2;
+
+            // The three slabs: the inner box grown by the radius along one axis.
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T anHalf[ 3 ] = { anInner[ 0 ], anInner[ 1 ], anInner[ 2 ] };
+
+            anHalf[ nAxis ] += r;
+            if ( RoundedSlabs<T>( o, d, anHalf, t1, t2 ) )
+                RoundedWiden<T>( t1, t2, nEnter, nLeave, bAny );
+        }
+
+            // The twelve edge cylinders, along each axis at each corner of the
+            // inner box's cross-section.
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            int j = ( nAxis + 1 ) % 3, k = ( nAxis + 2 ) % 3;
+            T   a = ( d[ j ] * d[ j ] ) + ( d[ k ] * d[ k ] );
+
+            if ( a < LocalTiny( a ) )
+                continue;
+            for ( int nCorner = 0; nCorner < 4; nCorner++ )
+            {
+                T cj = ( nCorner & 1 ) ? anInner[ j ] : -anInner[ j ];
+                T ck = ( nCorner & 2 ) ? anInner[ k ] : -anInner[ k ];
+                T oj = o[ j ] - cj, ok = o[ k ] - ck;
+                T b = ( oj * d[ j ] ) + ( ok * d[ k ] );
+                T c = ( oj * oj ) + ( ok * ok ) - ( r * r );
+                T nDet = ( b * b ) - ( a * c );
+
+                if ( nDet < (T)0.0 )
+                    continue;
+
+                T nRoot = Sqrt( nDet );
+                T s1 = ( -b - nRoot ) / a, s2 = ( -b + nRoot ) / a;
+
+                    // Clipped to the edge's length along its axis.
+                if ( d[ nAxis ] != (T)0.0 )
+                {
+                    T a1 = ( -anInner[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
+                    T a2 = ( anInner[ nAxis ] - o[ nAxis ] ) / d[ nAxis ];
+
+                    if ( a1 > a2 )
+                    {
+                        T nSwap = a1;
+
+                        a1 = a2;
+                        a2 = nSwap;
+                    }
+                    s1 = ( a1 > s1 ) ? a1 : s1;
+                    s2 = ( a2 < s2 ) ? a2 : s2;
+                }
+                else if ( Abs( o[ nAxis ] ) > anInner[ nAxis ] )
+                    continue;
+                RoundedWiden<T>( s1, s2, nEnter, nLeave, bAny );
+            }
+        }
+
+            // The eight corner balls.
+        for ( int nCorner = 0; nCorner < 8; nCorner++ )
+        {
+            T oc[ 3 ];
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                oc[ nAxis ] = o[ nAxis ] - ( ( nCorner & ( 1 << nAxis ) ) ? anInner[ nAxis ] : -anInner[ nAxis ] );
+
+            T b = ( oc[ 0 ] * d[ 0 ] ) + ( oc[ 1 ] * d[ 1 ] ) + ( oc[ 2 ] * d[ 2 ] );
+            T c = ( oc[ 0 ] * oc[ 0 ] ) + ( oc[ 1 ] * oc[ 1 ] ) + ( oc[ 2 ] * oc[ 2 ] ) - ( r * r );
+            T nDet = ( b * b ) - c;
+
+            if ( nDet < (T)0.0 )
+                continue;
+
+            T nRoot = Sqrt( nDet );
+
+            RoundedWiden<T>( -b - nRoot, -b + nRoot, nEnter, nLeave, bAny );
+        }
+
+        if ( ! bAny )
+            return false;
+        if ( nEnter > nLow && nEnter < nHigh )
+        {
+            nT = nEnter;
+            return true;
+        }
+        if ( nEnter <= nLow && nLeave > nLow && nLeave < nHigh )
+        {
+            nT = nLeave;
+            return true;
+        }
+        return false;
+    }
+
+        /// A rounded box's normal (CRoundedBox::LocalNormal): away from the
+        /// nearest point of the inner box, or inside it the nearest face.
+    template <class T>
+    RAY_HD_INLINE void RoundedBoxNormal( const T anInner[ 3 ], T r, const T anHalf[ 3 ], const T anPoint[ 3 ], T anNormal[ 3 ] )
+    {
+        T nLength = (T)0.0;
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T nClamped = anPoint[ nAxis ];
+
+            if ( nClamped > anInner[ nAxis ] )
+                nClamped = anInner[ nAxis ];
+            if ( nClamped < -anInner[ nAxis ] )
+                nClamped = -anInner[ nAxis ];
+            anNormal[ nAxis ] = anPoint[ nAxis ] - nClamped;
+            nLength += anNormal[ nAxis ] * anNormal[ nAxis ];
+        }
+        if ( nLength > (T)1e-24 * r * r )
+            return;
+
+        int nBest = 0;
+        T   nGap = LocalHuge( (T)0.0 );
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T nThis = anHalf[ nAxis ] - Abs( anPoint[ nAxis ] );
+
+            anNormal[ nAxis ] = (T)0.0;
+            if ( nThis < nGap )
+            {
+                nGap = nThis;
+                nBest = nAxis;
+            }
+        }
+        anNormal[ nBest ] = ( anPoint[ nBest ] >= (T)0.0 ) ? (T)1.0 : (T)-1.0;
+    }
+
+        /// A rounded box's surface coordinates (CRoundedBox::LocalCoords): as
+        /// a box's faces, across and up as seen from outside each.
+    template <class T>
+    RAY_HD_INLINE void RoundedBoxCoords( const T anInner[ 3 ], T r, const T anHalf[ 3 ], const T anPoint[ 3 ], T &nU, T &nV )
+    {
+        T   anNormal[ 3 ], anLocal[ 3 ];
+        int nAxis = 0;
+
+        RoundedBoxNormal<T>( anInner, r, anHalf, anPoint, anNormal );
+        for ( int n = 0; n < 3; n++ )
+        {
+            anLocal[ n ] = anPoint[ n ] / anHalf[ n ];
+            if ( Abs( anNormal[ n ] ) > Abs( anNormal[ nAxis ] ) )
+                nAxis = n;
+        }
+
+        T nSign = ( anNormal[ nAxis ] >= (T)0.0 ) ? (T)1.0 : (T)-1.0;
+        T nAcross, nUp;
+
+        if ( nAxis == 0 )
+        {
+            nAcross = anLocal[ 2 ] * nSign;
+            nUp = anLocal[ 1 ];
+        }
+        else if ( nAxis == 1 )
+        {
+            nAcross = anLocal[ 0 ];
+            nUp = anLocal[ 2 ] * nSign;
+        }
+        else
+        {
+            nAcross = -anLocal[ 0 ] * nSign;
+            nUp = anLocal[ 1 ];
+        }
+        nU = (T)0.5 + ( nAcross / (T)2.0 );
+        nV = (T)0.5 + ( nUp / (T)2.0 );
+    }
 
         /// The nearest t in (nLow, nHigh) where a unit ray from o along d
         /// meets a ring of radius nMajor about y, its tube nMinor thick
@@ -177,6 +596,10 @@ namespace RayShared
             nT = (T)nAt;
             return true;
         }
+        if ( nKind == LOCAL_SUPERQUADRIC )
+            return SuperquadricHit<T>( anShape, anShape[ 3 ], anShape[ 4 ], o, d, nLow, nHigh, nT );
+        if ( nKind == LOCAL_ROUNDED_BOX )
+            return RoundedBoxHit<T>( anShape, anShape[ 3 ], o, d, nLow, nHigh, nT );
         if ( nKind == LOCAL_DISC )
         {
             T nRadius = anShape[ 0 ];
@@ -324,6 +747,17 @@ namespace RayShared
             return;
         }
 
+        if ( nKind == LOCAL_SUPERQUADRIC )
+        {
+            SuperquadricNormal<T>( anShape, anShape[ 3 ], anShape[ 4 ], anPoint, anNormal );
+            return;
+        }
+        if ( nKind == LOCAL_ROUNDED_BOX )
+        {
+            RoundedBoxNormal<T>( anShape, anShape[ 3 ], anShape + 4, anPoint, anNormal );
+            return;
+        }
+
         int nCap = LocalCap<T>( nKind, anShape, anPoint );
 
         if ( nKind == LOCAL_DISC || nCap != 0 )
@@ -365,6 +799,17 @@ namespace RayShared
 
             nU = (T)0.5 + ( Atan2( anPoint[ 2 ], anPoint[ 0 ] ) / ( (T)2.0 * Pi<T>() ) );
             nV = ( nTube >= (T)0.0 ) ? nTube / ( (T)2.0 * Pi<T>() ) : (T)1.0 + ( nTube / ( (T)2.0 * Pi<T>() ) );
+            return;
+        }
+
+        if ( nKind == LOCAL_SUPERQUADRIC )
+        {
+            SuperquadricCoords<T>( anShape, anPoint, nU, nV );
+            return;
+        }
+        if ( nKind == LOCAL_ROUNDED_BOX )
+        {
+            RoundedBoxCoords<T>( anShape, anShape[ 3 ], anShape + 4, anPoint, nU, nV );
             return;
         }
 

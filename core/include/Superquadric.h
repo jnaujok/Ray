@@ -37,17 +37,19 @@ class CSuperquadric : public CLocalShape
         FLT                 m_nE2;
         FLT                 m_anRadius[ 3 ];
 
-            // G: below 0 inside, above outside.
-        double              Field( const double anPoint[ 3 ] ) const;
-        double              FieldAlong( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], double t ) const;
-            // Where the field crosses 0 between a (field fa) and b.
-        double              Bisect( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], double a, double b, double fa ) const;
-
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT );
         virtual void        LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] );
         virtual void        LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV );
         virtual void        LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] );
+        virtual int         SnapshotLocal( double anShape[ 8 ] )
+                            {
+                                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                                    anShape[ nAxis ] = (double)m_anRadius[ nAxis ];
+                                anShape[ 3 ] = (double)m_nE1;
+                                anShape[ 4 ] = (double)m_nE2;
+                                return 5;
+                            }
         virtual BOOL        IsConvex( void ) { return ( m_nE1 <= 2.0 && m_nE2 <= 2.0 ) ? TRUE : FALSE; }
         virtual void        ShapeToJson( IASLib::CObjectNode &oNode );
         virtual BOOL        ShapeFromJson( const IASLib::CJsonNode &oNode );

@@ -10,6 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.14] - 2026-12-17
+
+Rounded boxes, superquadrics and single triangles on the GPU (roadmap 0.38.4, #60). The rounded
+box's hit (three slabs, twelve edge cylinders and eight corner balls, their stretches together),
+normal and surface coordinates, and the superquadric's (its field found along the ray by a golden
+section search and bisection, or stepped through for a pinched one; its normal the field's
+gradient) moved into the shared code (`LOCAL_ROUNDED_BOX`, `LOCAL_SUPERQUADRIC` in
+`SharedLocalShapes.h`), which the CPU now runs in double with its own operations in its order. On
+the GPU, in float, the superquadric's gradient steps farther (3e-4 of its size, not 1e-6). A
+triangle on its own goes to the GPU as a mesh of one face, traced on its hardware as a mesh's are.
+CPU images are byte for byte the same. Lathes, whose profile solver is larger, are the next step.
+
+![gpu_quadrics_test on the CPU and on the GPU](docs/images/changelog/0.38.4.14-quadrics-cpu-gpu.jpg)
+
+The new `scenes/gpu_quadrics_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 104.7 s) and the GPU, a laptop's RTX 3050 (right, 43.5 s), matching to 53.7 dB. A marble
+rounded box, a gold superquadric cylinder, a blue pinched star, a glass rounded box with a
+superquadric scoop taken out (a csg) and a checkered triangle behind them. Look for nothing: they
+are the same.
+
+- 76 of the 126 sample scenes can go to the GPU (with `--integrator path`), `shapes_test`
+  (45.8 dB), `triangle` and `triangle2` among them.
+- `tests/reference/gpu_tolerances.json` has 63 cases: `gpu_quadrics` (47.1 dB), `shapes_test`,
+  `triangle` and `triangle2` are new.
+
+### Added
+- Rounded boxes, superquadrics and single triangles with `--device cuda`.
+
+### Changed
+- `CRoundedBox` and `CSuperquadric` trace through the shared code.
+
 ## [2026-alpha-0.38.4.13] - 2026-12-16
 
 Constructive solid geometry on the GPU (roadmap 0.38.4, #60). A csg's parts go to the GPU as shapes

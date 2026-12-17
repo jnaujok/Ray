@@ -88,6 +88,8 @@ class CTriangle : public CObjects
 
         virtual BOOL        Intersect( CRay &oRay, CVector &oIntersect );
         virtual BOOL        GetBounds( CVector &oMinimum, CVector &oMaximum );
+            // For a render backend: a mesh of one face (2026-alpha-0.38.4.14).
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
         virtual BOOL        Place( const SPlacement &oPlace );
         virtual BOOL        SurfaceNormal( CVector &oPoint, CVector &oNormal ) { oNormal = NormalAt( oPoint ); return TRUE; }
             // The corners' surface coordinates blended by barycentric

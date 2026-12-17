@@ -10,6 +10,7 @@
 
 #include "Superquadric.h"
 #include "SceneJson.h"
+#include "SharedLocalShapes.h"
 
 #include <math.h>
 
@@ -50,182 +51,21 @@ BOOL CSuperquadric::PrepareShape( void )
     return TRUE;
 }
 
-double CSuperquadric::Field( const double anPoint[ 3 ] ) const
-{
-    double x = ABS( anPoint[ 0 ] / m_anRadius[ 0 ] );
-    double y = ABS( anPoint[ 1 ] / m_anRadius[ 1 ] );
-    double z = ABS( anPoint[ 2 ] / m_anRadius[ 2 ] );
-    double nAround = pow( x, 2.0 / m_nE2 ) + pow( z, 2.0 / m_nE2 );
-    double nF = pow( nAround, m_nE2 / m_nE1 ) + pow( y, 2.0 / m_nE1 );
-
-    return pow( nF, m_nE1 / 2.0 ) - 1.0;
-}
-
-double CSuperquadric::FieldAlong( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], double t ) const
-{
-    double anPoint[ 3 ] = { anOrigin[ 0 ] + ( t * anDirection[ 0 ] ),
-                            anOrigin[ 1 ] + ( t * anDirection[ 1 ] ),
-                            anOrigin[ 2 ] + ( t * anDirection[ 2 ] ) };
-
-    return Field( anPoint );
-}
-
-double CSuperquadric::Bisect( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], double a, double b, double fa ) const
-{
-    for ( int nStep = 0; nStep < 100; nStep++ )
-    {
-        double m = ( a + b ) / 2.0;
-
-        if ( m <= a || m >= b )
-            break;
-
-        double fm = FieldAlong( anOrigin, anDirection, m );
-
-        if ( ( fm < 0.0 ) == ( fa < 0.0 ) )
-        {
-            a = m;
-            fa = fm;
-        }
-        else
-            b = m;
-    }
-    return ( a + b ) / 2.0;
-}
-
+    // Its hit, normal and coordinates are the shared code's, which the GPU
+    // runs too (2026-alpha-0.38.4.14).
 BOOL CSuperquadric::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
 {
-        // The stretch of the ray inside the bounding box.
-    double nEnter = nLow, nLeave = nHigh;
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        double nHalf = m_anRadius[ nAxis ] * ( 1.0 + 1e-9 );
-
-        if ( anDirection[ nAxis ] == 0.0 )
-        {
-            if ( ABS( anOrigin[ nAxis ] ) > nHalf )
-                return FALSE;
-            continue;
-        }
-
-        double t1 = ( -nHalf - anOrigin[ nAxis ] ) / anDirection[ nAxis ];
-        double t2 = ( nHalf - anOrigin[ nAxis ] ) / anDirection[ nAxis ];
-
-        if ( t1 > t2 )
-        {
-            double nSwap = t1;
-
-            t1 = t2;
-            t2 = nSwap;
-        }
-        nEnter = ( t1 > nEnter ) ? t1 : nEnter;
-        nLeave = ( t2 < nLeave ) ? t2 : nLeave;
-    }
-    if ( ! ( nLeave > nEnter ) )
-        return FALSE;
-
-    double nStart = FieldAlong( anOrigin, anDirection, nEnter );
-    double nRoot;
-
-    if ( IsConvex() )
-    {
-        if ( nStart < 0.0 )
-        {
-                // From inside: the one place it leaves.
-            if ( FieldAlong( anOrigin, anDirection, nLeave ) < 0.0 )
-                return FALSE;
-            nRoot = Bisect( anOrigin, anDirection, nEnter, nLeave, nStart );
-        }
-        else
-        {
-                // The lowest point along the ray: if it is inside, the ray
-                // enters between the box and there.
-            const double nGolden = 0.6180339887498949;
-            double       a = nEnter, b = nLeave;
-            double       c = b - ( nGolden * ( b - a ) ), d = a + ( nGolden * ( b - a ) );
-            double       fc = FieldAlong( anOrigin, anDirection, c ), fd = FieldAlong( anOrigin, anDirection, d );
-
-            for ( int nStep = 0; nStep < 80 && fc >= 0.0 && fd >= 0.0; nStep++ )
-            {
-                if ( fc < fd )
-                {
-                    b = d;
-                    d = c;
-                    fd = fc;
-                    c = b - ( nGolden * ( b - a ) );
-                    fc = FieldAlong( anOrigin, anDirection, c );
-                }
-                else
-                {
-                    a = c;
-                    c = d;
-                    fc = fd;
-                    d = a + ( nGolden * ( b - a ) );
-                    fd = FieldAlong( anOrigin, anDirection, d );
-                }
-            }
-
-            double nInside = ( fc < fd ) ? c : d;
-
-            if ( FieldAlong( anOrigin, anDirection, nInside ) > 0.0 )
-                return FALSE;
-            nRoot = Bisect( anOrigin, anDirection, nEnter, nInside, nStart );
-        }
-    }
-    else
-    {
-            // Pinched shapes: step through the box for the first change.
-        const int nSteps = 256;
-        double    a = nEnter, fa = nStart;
-        BOOL      bFound = FALSE;
-
-        for ( int nStep = 1; nStep <= nSteps; nStep++ )
-        {
-            double b = nEnter + ( ( nLeave - nEnter ) * nStep / nSteps );
-            double fb = FieldAlong( anOrigin, anDirection, b );
-
-            if ( ( fb < 0.0 ) != ( fa < 0.0 ) )
-            {
-                nRoot = Bisect( anOrigin, anDirection, a, b, fa );
-                bFound = TRUE;
-                break;
-            }
-            a = b;
-            fa = fb;
-        }
-        if ( ! bFound )
-            return FALSE;
-    }
-    if ( ! ( nRoot > nLow && nRoot < nHigh ) )
-        return FALSE;
-    nT = nRoot;
-    return TRUE;
+    return RayShared::SuperquadricHit<FLT>( m_anRadius, m_nE1, m_nE2, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CSuperquadric::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-        // The field's gradient, by central differences.
-    double nStep = 1e-6 * ( m_anRadius[ 0 ] + m_anRadius[ 1 ] + m_anRadius[ 2 ] );
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        double anAbove[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
-        double anBelow[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
-
-        anAbove[ nAxis ] += nStep;
-        anBelow[ nAxis ] -= nStep;
-        anNormal[ nAxis ] = (FLT)( Field( anAbove ) - Field( anBelow ) );
-    }
-    if ( anNormal[ 0 ] == 0.0 && anNormal[ 1 ] == 0.0 && anNormal[ 2 ] == 0.0 )
-        anNormal[ 1 ] = 1.0;
+    RayShared::SuperquadricNormal<FLT>( m_anRadius, m_nE1, m_nE2, anPoint, anNormal );
 }
 
 void CSuperquadric::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    FLT x = anPoint[ 0 ] / m_anRadius[ 0 ], y = anPoint[ 1 ] / m_anRadius[ 1 ], z = anPoint[ 2 ] / m_anRadius[ 2 ];
-
-    nU = 0.5 + ( (FLT)atan2( (double)z, (double)x ) / ( 2.0 * PI ) );
-    nV = 0.5 + ( (FLT)atan2( (double)y, sqrt( (double)( ( x * x ) + ( z * z ) ) ) ) / PI );
+    RayShared::SuperquadricCoords<FLT>( m_anRadius, anPoint, nU, nV );
 }
 
 void CSuperquadric::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )
