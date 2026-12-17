@@ -51,6 +51,7 @@
 #include "ModelFile.h"
 #include "Sampling.h"
 #include "Sweep.h"
+#include "Csg.h"
 
 #include <string.h>
 #include <map>
@@ -1140,4 +1141,133 @@ BOOL CRectangleLight::SnapshotLight( RaySnapshot::SLight &oLight )
     Put( oLight.anEdge2, m_oEdge2 );
     oLight.nSamples = m_nSamples;
     return SnapshotOptions( oLight );
+}
+
+    // A csg: its parts follow as shapes of their own, before it, which only
+    // it traces. The outermost csg hands its leaves (the parts that are not
+    // csgs) what CCsg::Shade gives them: its bump map and, unless each part
+    // keeps its own (childMaterials), its materials and texture frame.
+namespace
+{
+    void CsgLeaves( SSceneSnapshot &oSnapshot, int nCsg, std::vector<int> &anLeaves )
+    {
+        const RaySnapshot::SShape &oCsg = oSnapshot.aoShapes[ (size_t)nCsg ];
+
+        for ( int nPart = 0; nPart < oCsg.nParts; nPart++ )
+        {
+            int nShape = oSnapshot.anCsgParts[ (size_t)( oCsg.nFirstPart + nPart ) ];
+
+            if ( oSnapshot.aoShapes[ (size_t)nShape ].nKind == RaySnapshot::SHAPE_CSG )
+                CsgLeaves( oSnapshot, nShape, anLeaves );
+            anLeaves.push_back( nShape );
+        }
+    }
+}
+
+BOOL CCsg::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    if ( ! m_bPrepared )
+        Prepare();
+    if ( m_apParts.empty() || ! m_bHasBounds )
+    {
+        oSnapshot.Unsupported( "unbounded csgs" );
+        return FALSE;
+    }
+    if ( GlowSamples() > 0 )
+    {
+        oSnapshot.Unsupported( "glowing csgs" );
+        return FALSE;
+    }
+    if ( oSnapshot.nCsgDepth >= RaySnapshot::CSG_DEPTH )
+    {
+        oSnapshot.Unsupported( "csgs nested more than " + std::to_string( RaySnapshot::CSG_DEPTH ) + " deep" );
+        return FALSE;
+    }
+
+    std::vector<int> anParts;
+    BOOL             bTaken = TRUE;
+    size_t           nShapesBefore = oSnapshot.aoShapes.size();
+    size_t           nPartsBefore = oSnapshot.anCsgParts.size();
+
+    oSnapshot.nCsgDepth++;
+    for ( size_t nPart = 0; nPart < m_apParts.size() && bTaken; nPart++ )
+    {
+        CObjects           *pPart = m_apParts[ nPart ];
+        RaySnapshot::SShape oPart;
+        int                 nNoted = oSnapshot.nNotes;
+        CVector             oMinimum;
+        CVector             oMaximum;
+
+        oPart.bClosed = pPart->IsClosed() ? 1 : 0;
+        if ( ! pPart->Snapshot( oSnapshot, oPart ) )
+        {
+            if ( oSnapshot.nNotes == nNoted )
+                oSnapshot.Unsupported( TypeOf( pPart->ClassType() ) + " objects in a csg" );
+            bTaken = FALSE;
+            break;
+        }
+        if ( oPart.nKind == RaySnapshot::SHAPE_MESH || oPart.nKind == RaySnapshot::SHAPE_PLANE || ! pPart->GetBounds( oMinimum, oMaximum ) )
+        {
+            oSnapshot.Unsupported( TypeOf( pPart->ClassType() ) + " objects in a csg" );
+            bTaken = FALSE;
+            break;
+        }
+        Put( oPart.anMinimum, oMinimum );
+        Put( oPart.anMaximum, oMaximum );
+        anParts.push_back( (int)oSnapshot.aoShapes.size() );
+        oSnapshot.aoShapes.push_back( oPart );
+    }
+    oSnapshot.nCsgDepth--;
+        // Not carried: none of its parts are left behind as shapes.
+    if ( ! bTaken )
+    {
+        oSnapshot.aoShapes.resize( nShapesBefore );
+        oSnapshot.anCsgParts.resize( nPartsBefore );
+        return FALSE;
+    }
+
+    oShape.nKind = RaySnapshot::SHAPE_CSG;
+    oShape.bClosed = 1;
+    oShape.nCsgOperation = m_nOperation;
+    oShape.nFirstPart = (int)oSnapshot.anCsgParts.size();
+    oShape.nParts = (int)anParts.size();
+    oShape.nCsgEpsilon = (double)m_nEpsilon;
+    oSnapshot.anCsgParts.insert( oSnapshot.anCsgParts.end(), anParts.begin(), anParts.end() );
+    if ( ! SnapshotMaterials( oSnapshot, oShape ) )
+    {
+        oSnapshot.aoShapes.resize( nShapesBefore );
+        oSnapshot.anCsgParts.resize( nPartsBefore );
+        return FALSE;
+    }
+    if ( oSnapshot.nCsgDepth > 0 )
+        return TRUE;
+
+        // The outermost: it goes in next.
+    int              nRoot = (int)oSnapshot.aoShapes.size();
+    std::vector<int> anLeaves;
+
+    oSnapshot.aoShapes.push_back( oShape );
+    CsgLeaves( oSnapshot, nRoot, anLeaves );
+    oSnapshot.aoShapes.pop_back();
+    for ( size_t nAt = 0; nAt < anLeaves.size(); nAt++ )
+    {
+        RaySnapshot::SShape &oLeaf = oSnapshot.aoShapes[ (size_t)anLeaves[ nAt ] ];
+
+        oLeaf.nCsgRoot = nRoot;
+        if ( oLeaf.nKind == RaySnapshot::SHAPE_CSG )
+            continue;
+        oLeaf.nBump = oShape.nBump;
+        if ( ! m_bChildMaterials )
+        {
+            oLeaf.nFirstMaterial = oShape.nFirstMaterial;
+            oLeaf.nMaterials = oShape.nMaterials;
+        }
+        if ( oShape.bTextureFrame )
+        {
+            oLeaf.bTextureFrame = 1;
+            for ( int nIndex = 0; nIndex < 12; nIndex++ )
+                oLeaf.anTextureFrame[ nIndex ] = oShape.anTextureFrame[ nIndex ];
+        }
+    }
+    return TRUE;
 }

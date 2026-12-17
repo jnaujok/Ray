@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.13",
+  "date": "2026-12-16",
+  "summary": "Constructive solid geometry on the GPU: nested csgs, subtracted parts with their insides turned out, childMaterials, glass. The new gpu_csg_test scene matches the CPU to 58.4 dB at 720×480, 8.4 seconds against 16.9 on 16 CPU threads; csg_test now runs on the GPU too.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.13-csg-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_csg_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 16.9 s) and the GPU, a laptop's RTX 3050 (right, 8.4 s), matching to 58.4 dB. A marble block with a bore and a torus groove, a gold Steinmetz solid, a glass ball with a cone bitten out, and a rounded cube with three holes through it."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.12",
   "date": "2026-12-16",
   "summary": "The torus on the GPU: its quartic solved in double by a root search shared with the CPU, which finds the CPU's roots bit for bit. The new gpu_torus_test scene matches the CPU to 57.5 dB at 720×480, 7.9 seconds against 10.3 on 16 CPU threads.",

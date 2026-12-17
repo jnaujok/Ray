@@ -10,6 +10,38 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.13] - 2026-12-16
+
+Constructive solid geometry on the GPU (roadmap 0.38.4, #60). A csg's parts go to the GPU as shapes
+of their own that only it traces (`SHAPE_CSG`, its parts listed in `anCsgParts`), and one GPU
+primitive walks them as `CCsg::Find` does: every crossing of each part, each found by asking the
+part again from just past the one before, sorted, then walked until the solid's inside changes.
+Nested csgs (three deep) are walked by a function for each depth, without recursion. The part
+crossed there is what is shaded, its normal turned inside out where it is subtracted, with the
+csg's materials and bump map or, with `childMaterials`, its own. Parts may be spheres, boxes,
+cylinders, cones, the other analytic shapes and tori; a csg with a mesh, text or another shape the
+GPU can't carry stays on the CPU, which names it. Float needed two guards the CPU's double doesn't:
+a part is first asked from just before its box, and a sphere part is tested about its center, so a
+ray grazing a part doesn't find one crossing of the pair and leave it inside (faint rings, before
+the fix). CPU images are byte for byte the same.
+
+![gpu_csg_test on the CPU and on the GPU](docs/images/changelog/0.38.4.13-csg-cpu-gpu.jpg)
+
+The new `scenes/gpu_csg_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads (left,
+16.9 s) and the GPU, a laptop's RTX 3050 (right, 8.4 s), matching to 58.4 dB. A marble block with a
+red bore and a blue torus groove (`childMaterials`), a gold Steinmetz solid (three cylinders'
+intersection), a glass ball with a cone bitten out and a smaller ball inside it, and a cells-textured
+rounded cube with three holes through it (a csg in a csg). Look for nothing: they are the same.
+
+- 72 of the 125 sample scenes can go to the GPU (with `--integrator path`), `csg_test` among them
+  (58.8 dB).
+- `tests/reference/gpu_tolerances.json` has 59 cases: `gpu_csg` (50.2 dB) and `csg_test` are new.
+- The roadmap adds a step at the end of 0.38.4, at Jeffrey's ask: a real lens's rays traced through
+  its glass on the GPU, with Ray's first zoom lens and a Technicolor film stock.
+
+### Added
+- Csgs with `--device cuda`.
+
 ## [2026-alpha-0.38.4.12] - 2026-12-16
 
 The torus on the GPU (roadmap 0.38.4, #60). A ray meets a torus where a quartic is zero, and float
