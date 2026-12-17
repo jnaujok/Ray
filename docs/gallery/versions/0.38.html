@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.17",
+  "date": "2026-12-17",
+  "summary": "Implicit surfaces on the GPU: the formula stack machine, with its exact slopes for normals, is now shared code the GPU runs in float. The new gpu_implicit_test scene matches the CPU to 51.8 dB at 720×480, 130.7 seconds against 205.8 on 16 CPU threads; 83 of 129 scenes can now go to the GPU.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.17-implicit-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_implicit_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 205.8 s) and the GPU, a laptop's RTX 3050 (right, 130.7 s), matching to 51.8 dB. A torus as a formula, a Schwarz P lattice cut by a box, a sphere rippled by sines, and a ball on a cube made with min."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.16",
   "date": "2026-12-17",
   "summary": "Fractals (Mandelbulb, Menger sponge, Sierpinski tetrahedron) and blobs on the GPU, through code now shared with the CPU: fractals sphere traced in float, blobs' roots found in float and polished in double. The new gpu_fields_test scene matches the CPU to 47.2 dB at 720×480, 77.8 seconds against 554.1 on 16 CPU threads; 81 of 128 scenes can now go to the GPU.",

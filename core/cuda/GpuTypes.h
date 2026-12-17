@@ -240,6 +240,8 @@ namespace RayGpu
         const double       *pLatheRegion;
         const RayShared::SBlobRecord *pBlobs;       // blobs, and their balls
         const RayShared::SBlobBall   *pBlobBalls;
+        const RayShared::SImplicitRecord *pImplicits;   // implicit surfaces, and their programs
+        const RayShared::SExprOp     *pImplicitOps;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle

@@ -10,6 +10,38 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.17] - 2026-12-17
+
+Implicit surfaces on the GPU (roadmap 0.38.4, #60). The stack machine that runs a compiled formula,
+with its exact slopes for normals, moved out of `CExpression` into the shared code
+(`SharedExpression.h`), and the implicit surface's march (short steps, longer where its Lipschitz
+bound allows, then halving) and normal into `SharedFields.h`. The CPU runs them in double, and its
+images are byte for byte the same. The GPU runs the same program in float: an implicit surface's
+record (`LOCAL_IMPLICIT`) points into a list of the scene's programs. A csg on the GPU no longer
+treats an implicit surface as closed: its box cuts it open, so a ray can enter it through the box's
+side with no crossing, which the CPU counts as it is.
+
+![gpu_implicit_test on the CPU and on the GPU](docs/images/changelog/0.38.4.17-implicit-cpu-gpu.jpg)
+
+The new `scenes/gpu_implicit_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 205.8 s) and the GPU, a laptop's RTX 3050 (right, 130.7 s), matching to 51.8 dB. A torus
+written as a formula, a Schwarz P lattice cut by a box (a csg), a sphere rippled by sines, and a
+ball on a cube made with `min`. Look for nothing: they are the same.
+
+- 83 of the 129 sample scenes can go to the GPU (with `--integrator path`), `implicit_test`
+  (52.1 dB) among them.
+- `tests/reference/gpu_tolerances.json` has 70 cases: `implicit_test` and `gpu_implicit` (49.4 dB)
+  are new.
+
+### Added
+- Implicit surfaces with `--device cuda`.
+
+### Changed
+- `CExpression` runs its program, and `CImplicit` traces, through the shared code.
+
+### Fixed
+- A csg on the GPU with an implicit surface as a part: rays entering it through its box's side.
+
 ## [2026-alpha-0.38.4.16] - 2026-12-17
 
 Fractals and blobs on the GPU (roadmap 0.38.4, #60). What the field shapes share (the box a ray is

@@ -27,6 +27,8 @@
 
 #include "FieldShape.h"
 #include "Expression.h"
+#include "SharedFields.h"
+#include "SharedLocalShapes.h"
 
 #include <string>
 #include <utility>
@@ -53,6 +55,9 @@ class CImplicit : public CFieldShape
         virtual void        FieldToJson( IASLib::CObjectNode &oNode );
         virtual BOOL        FieldFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ShapeFields( void );
+            /// The surface as the shared code takes it (SharedFields.h).
+        RayShared::TImplicit<double> View( void ) const;
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = 0.0; return RayShared::LOCAL_IMPLICIT; }
 
     public:
                             DYNAMIC_OBJECTS( CImplicit );
@@ -65,6 +70,7 @@ class CImplicit : public CFieldShape
         BOOL                Set( const CVector &oCenter, const std::string &strFormula, const CVector &oBounds, int nSteps,
                                  FLT nLipschitz, FLT nScale );
         virtual BOOL        IsClosed( void ) { return TRUE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
 };
 
 #endif // __IMPLICIT_H__

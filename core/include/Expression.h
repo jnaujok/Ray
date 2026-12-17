@@ -28,6 +28,8 @@
 #ifndef __EXPRESSION_H__
 #define __EXPRESSION_H__
 
+#include "SharedExpression.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -35,11 +37,7 @@
 class CExpression
 {
     public:
-        struct SOp
-        {
-            int                 nCode;
-            double              nValue;
-        };
+        typedef RayShared::SExprOp SOp;
 
                             CExpression( void );
 
@@ -58,8 +56,11 @@ class CExpression
             /// function), so it can't be a parameter.
         static bool         IsReserved( const std::string &strName );
 
+            /// The program, for a backend that runs it (SharedExpression.h).
+        const std::vector<SOp> &Program( void ) const { return m_aoProgram; }
+
             /// The deepest the stack may go.
-        enum { MAX_DEPTH = 64 };
+        enum { MAX_DEPTH = RayShared::EXPR_MAX_DEPTH };
 
     private:
         std::vector<SOp>    m_aoProgram;

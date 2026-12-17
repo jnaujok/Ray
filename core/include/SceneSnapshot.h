@@ -388,6 +388,8 @@ struct SSceneSnapshot
     std::vector<double>                     anLatheRegion;          // x, y a point
     std::vector<RayShared::SBlobRecord>     aoBlobs;                // blobs (SHAPE_LOCAL, LOCAL_BLOB)
     std::vector<RayShared::SBlobBall>       aoBlobBalls;
+    std::vector<RayShared::SImplicitRecord> aoImplicits;            // implicit surfaces (SHAPE_LOCAL, LOCAL_IMPLICIT)
+    std::vector<RayShared::SExprOp>         aoImplicitOps;          // and their formulas' programs
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

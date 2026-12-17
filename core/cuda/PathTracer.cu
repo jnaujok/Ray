@@ -231,6 +231,14 @@ namespace
         return BlobOf( oRecord, params.pBlobBalls );
     }
 
+    __device__ __forceinline__ TImplicit<float> ImplicitView( const GShape &oShape, float &nScale )
+    {
+        const SImplicitRecord &oRecord = params.pImplicits[ (int)oShape.anLocal[ 0 ] ];
+
+        nScale = (float)oRecord.nScale;
+        return ImplicitOf<float>( oRecord, params.pImplicitOps );
+    }
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
     {
             // A csg's part, where it is subtracted (or its own part is
@@ -260,7 +268,21 @@ namespace
             float anNormal[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_BLOB )
+            if ( oShape.nLocalKind == LOCAL_IMPLICIT )
+            {
+                float            nScale;
+                TImplicit<float> oImplicit = ImplicitView( oShape, nScale );
+                float            anUnit[ 3 ] = { anAt[ 0 ] / nScale, anAt[ 1 ] / nScale, anAt[ 2 ] / nScale };
+
+                ImplicitNormal( oImplicit, anUnit, anNormal );
+                if ( ! ( ( anNormal[ 0 ] * anNormal[ 0 ] ) + ( anNormal[ 1 ] * anNormal[ 1 ] ) + ( anNormal[ 2 ] * anNormal[ 2 ] ) > 0.0f ) )
+                {
+                    anNormal[ 0 ] = 0.0f;
+                    anNormal[ 1 ] = 1.0f;
+                    anNormal[ 2 ] = 0.0f;
+                }
+            }
+            else if ( oShape.nLocalKind == LOCAL_BLOB )
             {
                 double nScale;
                 SBlob  oBlob = BlobView( oShape, nScale );
@@ -384,7 +406,7 @@ namespace
             float anAt[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_BLOB )
+            if ( oShape.nLocalKind == LOCAL_BLOB || oShape.nLocalKind == LOCAL_IMPLICIT )
                 FieldCoords<float>( anAt, nU, nV );
             else if ( oShape.nLocalKind == LOCAL_LATHE )
             {
@@ -2485,7 +2507,26 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
         DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anWay[ nAxis ] /= nLength;
-        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BLOB )
+        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_IMPLICIT )
+        {
+                // At size 1, as CFieldShape::LocalHit works it.
+            float            nScale;
+            TImplicit<float> oImplicit = ImplicitView( oShape, nScale );
+            float            anFrom[ 3 ] = { anOrigin[ 0 ] / nScale, anOrigin[ 1 ] / nScale, anOrigin[ 2 ] / nScale };
+            float            nLow = nMinimum * nLength, nHigh = nLimit * nLength;
+            float            nAt;
+
+            if ( ImplicitHit( oImplicit, anFrom, anWay, nLow / nScale, nHigh / nScale, nAt ) )
+            {
+                nAt *= nScale;
+                if ( nAt > nLow && nAt < nHigh )
+                {
+                    nT = nAt / nLength;
+                    bHit = ( nT > nMinimum && nT < nLimit );
+                }
+            }
+        }
+        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BLOB )
         {
                 // At size 1, as CFieldShape::LocalHit works it.
             double       nScale;
@@ -2715,8 +2756,12 @@ __device__ bool CsgFind( const GShape &oCsg, const V3 &oOrigin, const V3 &oDirec
             nAt = nCross + nStep;
         }
             // A ray from outside crosses in and out: an odd count lost a
-            // grazing crossing's other half, so the last goes too.
-        if ( bOutside && ( nCount & 1 ) )
+            // grazing crossing's other half, so the last goes too. Not an
+            // implicit surface's: its box cuts it open, so a ray may enter it
+            // through the box's side with no crossing, as the CPU counts it.
+        bool bCutOpen = ( params.pShapes[ nShape ].nKind == SHAPE_LOCAL && params.pShapes[ nShape ].nLocalKind == LOCAL_IMPLICIT );
+
+        if ( bOutside && ! bCutOpen && ( nCount & 1 ) )
         {
             for ( int nIndex = nCrossings - 1; nIndex >= 0; nIndex-- )
             {

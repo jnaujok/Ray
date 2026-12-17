@@ -196,6 +196,8 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oLatheRegion;
         SDeviceBuffer           m_oBlobs;
         SDeviceBuffer           m_oBlobBalls;
+        SDeviceBuffer           m_oImplicits;
+        SDeviceBuffer           m_oImplicitOps;
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
         SDeviceBuffer           m_oSkyPixels;
@@ -282,7 +284,7 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
@@ -776,6 +778,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oLathes, oSnapshot.aoLathes, strError ) || ! UploadVector( m_oLathePieces, oSnapshot.aoLathePieces, strError ) ||
          ! UploadVector( m_oLatheRegion, oSnapshot.anLatheRegion, strError ) ||
          ! UploadVector( m_oBlobs, oSnapshot.aoBlobs, strError ) || ! UploadVector( m_oBlobBalls, oSnapshot.aoBlobBalls, strError ) ||
+         ! UploadVector( m_oImplicits, oSnapshot.aoImplicits, strError ) || ! UploadVector( m_oImplicitOps, oSnapshot.aoImplicitOps, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
@@ -899,6 +902,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pLatheRegion = (const double *)m_oLatheRegion.pData;
     oLaunch.pBlobs = (const RayShared::SBlobRecord *)m_oBlobs.pData;
     oLaunch.pBlobBalls = (const RayShared::SBlobBall *)m_oBlobBalls.pData;
+    oLaunch.pImplicits = (const RayShared::SImplicitRecord *)m_oImplicits.pData;
+    oLaunch.pImplicitOps = (const RayShared::SExprOp *)m_oImplicitOps.pData;
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
