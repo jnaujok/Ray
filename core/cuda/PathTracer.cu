@@ -174,6 +174,63 @@ namespace
         return LatheOf( params.pLathes[ (int)oShape.anLocal[ 0 ] ], params.pLathePieces, params.pLatheRegion );
     }
 
+        // A blob (SharedFields.h): its events sorted by insertion, and each
+        // stretch's polynomial's roots found in float and polished by
+        // Newton's steps in double, as a lathe's are.
+    struct SBlobGpu
+    {
+        __device__ void Sort( SBlobEvent *pEvents, int nEvents ) const
+        {
+            for ( int i = 1; i < nEvents; i++ )
+            {
+                SBlobEvent oEvent = pEvents[ i ];
+                int        j = i - 1;
+
+                while ( j >= 0 && BlobEarlier( oEvent, pEvents[ j ] ) )
+                {
+                    pEvents[ j + 1 ] = pEvents[ j ];
+                    j--;
+                }
+                pEvents[ j + 1 ] = oEvent;
+            }
+        }
+
+        __device__ int Roots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots ) const
+        {
+            float anC[ 7 ], anFound[ 7 ];
+            int   nFound;
+
+            for ( int i = 0; i <= nDegree; i++ )
+                anC[ i ] = (float)anCoeffs[ i ];
+            nFound = TLatheRoots<float, 6>::Find( anC, nDegree, (float)nLow, (float)nHigh, anFound, 1e-6f * (float)( nHigh - nLow ) );
+            for ( int i = 0; i < nFound; i++ )
+            {
+                double s = anFound[ i ];
+
+                for ( int nStep = 0; nStep < 4; nStep++ )
+                {
+                    double f = PolynomialAt( anCoeffs, nDegree, s ), d = 0.0;
+
+                    for ( int k = nDegree; k >= 1; k-- )
+                        d = ( d * s ) + ( k * anCoeffs[ k ] );
+                    if ( d == 0.0 )
+                        break;
+                    s -= f / d;
+                }
+                anRoots[ i ] = s;
+            }
+            return nFound;
+        }
+    };
+
+    __device__ __forceinline__ SBlob BlobView( const GShape &oShape, double &nScale )
+    {
+        const SBlobRecord &oRecord = params.pBlobs[ (int)oShape.anLocal[ 0 ] ];
+
+        nScale = oRecord.nScale;
+        return BlobOf( oRecord, params.pBlobBalls );
+    }
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
     {
             // A csg's part, where it is subtracted (or its own part is
@@ -203,7 +260,24 @@ namespace
             float anNormal[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_LATHE )
+            if ( oShape.nLocalKind == LOCAL_BLOB )
+            {
+                double nScale;
+                SBlob  oBlob = BlobView( oShape, nScale );
+                double anPoint[ 3 ] = { anAt[ 0 ] / nScale, anAt[ 1 ] / nScale, anAt[ 2 ] / nScale };
+                double anWay[ 3 ];
+
+                BlobNormal( oBlob, anPoint, anWay );
+                if ( ! ( ( anWay[ 0 ] * anWay[ 0 ] ) + ( anWay[ 1 ] * anWay[ 1 ] ) + ( anWay[ 2 ] * anWay[ 2 ] ) > 0.0 ) )
+                {
+                    anWay[ 0 ] = 0.0;
+                    anWay[ 1 ] = 1.0;
+                    anWay[ 2 ] = 0.0;
+                }
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    anNormal[ nAxis ] = (float)anWay[ nAxis ];
+            }
+            else if ( oShape.nLocalKind == LOCAL_LATHE )
             {
                 SLatheRoots oRoots;
                 double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
@@ -310,7 +384,9 @@ namespace
             float anAt[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_LATHE )
+            if ( oShape.nLocalKind == LOCAL_BLOB )
+                FieldCoords<float>( anAt, nU, nV );
+            else if ( oShape.nLocalKind == LOCAL_LATHE )
             {
                 SLatheRoots oRoots;
                 double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
@@ -2409,7 +2485,32 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
         DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anWay[ nAxis ] /= nLength;
-        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_LATHE )
+        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BLOB )
+        {
+                // At size 1, as CFieldShape::LocalHit works it.
+            double       nScale;
+            SBlob        oBlob = BlobView( oShape, nScale );
+            SBlobEvent   aoEvents[ 2 * BLOB_GPU_BALLS ];
+            double       anB[ BLOB_GPU_BALLS ], anC[ BLOB_GPU_BALLS ];
+            int          anActive[ BLOB_GPU_BALLS + 1 ];
+            SBlobScratch oScratch = { aoEvents, anB, anC, anActive };
+            SBlobGpu     oBackend;
+            double       anFrom[ 3 ] = { anOrigin[ 0 ] / nScale, anOrigin[ 1 ] / nScale, anOrigin[ 2 ] / nScale };
+            double       anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
+            double       nLow = (double)( nMinimum * nLength ), nHigh = (double)( nLimit * nLength );
+            double       nAt;
+
+            if ( BlobHit( oBackend, oBlob, oScratch, anFrom, anGo, nLow / nScale, nHigh / nScale, nAt ) )
+            {
+                nAt *= nScale;
+                if ( nAt > nLow && nAt < nHigh )
+                {
+                    nT = (float)nAt / nLength;
+                    bHit = ( nT > nMinimum && nT < nLimit );
+                }
+            }
+        }
+        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_LATHE )
         {
             SLatheRoots oRoots;
             double      anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };

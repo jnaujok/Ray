@@ -988,6 +988,56 @@
         "outliers": 0.005,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "fractal_test",
+      "scene": "scenes/fractal_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--aa",
+        "stratified:grid=4"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "blob_test",
+      "scene": "scenes/blob_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "gpu_fields",
+      "scene": "scenes/gpu_fields_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120",
+        "--aa",
+        "stratified:grid=4"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.015,
+        "brightness": 0.01
+      }
     }
   ]
 }

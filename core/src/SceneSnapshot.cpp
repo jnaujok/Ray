@@ -54,6 +54,7 @@
 #include "Csg.h"
 #include "Triangle.h"
 #include "Lathe.h"
+#include "Blob.h"
 
 #include <string.h>
 #include <map>
@@ -1350,5 +1351,33 @@ BOOL CLathe::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     oSnapshot.anLatheRegion.insert( oSnapshot.anLatheRegion.end(), m_anRegion.begin(), m_anRegion.end() );
     oShape.anLocal[ 0 ] = (double)oSnapshot.aoLathes.size();
     oSnapshot.aoLathes.push_back( oRecord );
+    return TRUE;
+}
+
+BOOL CBlob::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+        // The GPU's hit test works in room for so many balls a ray.
+    if ( m_aoBalls.size() > RayShared::BLOB_GPU_BALLS )
+    {
+        oSnapshot.Unsupported( "a blob of more than " + std::to_string( (int)RayShared::BLOB_GPU_BALLS ) + " balls" );
+        return FALSE;
+    }
+    if ( ! CLocalShape::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+
+    RayShared::SBlobRecord oRecord;
+
+    oRecord.nScale = m_nScale;
+    oRecord.nThreshold = m_nThreshold;
+    for ( int i = 0; i < 3; i++ )
+    {
+        oRecord.anLow[ i ] = m_anLow[ i ];
+        oRecord.anHigh[ i ] = m_anHigh[ i ];
+    }
+    oRecord.nFirstBall = (int)oSnapshot.aoBlobBalls.size();
+    oRecord.nBalls = (int)m_aoBalls.size();
+    oSnapshot.aoBlobBalls.insert( oSnapshot.aoBlobBalls.end(), m_aoBalls.begin(), m_aoBalls.end() );
+    oShape.anLocal[ 0 ] = (double)oSnapshot.aoBlobs.size();
+    oSnapshot.aoBlobs.push_back( oRecord );
     return TRUE;
 }

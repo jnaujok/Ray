@@ -111,144 +111,56 @@ void CBlob::FieldBounds( double anLow[ 3 ], double anHigh[ 3 ] ) const
 
 namespace
 {
-    struct SEvent
+        // The CPU's side of the shared hit test: std::sort, and CLocalShape's
+        // root search.
+    struct SBackend
     {
-        double  t;
-        int     nBall;
-    };
+        void Sort( RayShared::SBlobEvent *pEvents, int nEvents ) const
+        {
+            std::sort( pEvents, pEvents + nEvents, RayShared::BlobEarlier );
+        }
 
-    bool EarlierEvent( const SEvent &a, const SEvent &b )
-    {
-        return ( a.t < b.t ) || ( a.t == b.t && a.nBall < b.nBall );
-    }
+        int Roots( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots ) const
+        {
+            return CLocalShape::PolynomialRoots( anCoeffs, nDegree, nLow, nHigh, anRoots );
+        }
+    };
 }
 
+    // The blob as the shared code reads it.
+RayShared::SBlob CBlob::View( void ) const
+{
+    RayShared::SBlob oBlob;
+
+    oBlob.pBalls = m_aoBalls.empty() ? NULL : &m_aoBalls[ 0 ];
+    oBlob.nBalls = (int)m_aoBalls.size();
+    oBlob.nThreshold = m_nThreshold;
+    for ( int i = 0; i < 3; i++ )
+    {
+        oBlob.anLow[ i ] = m_anLow[ i ];
+        oBlob.anHigh[ i ] = m_anHigh[ i ];
+    }
+    return oBlob;
+}
+
+    // Its hit and normal are the shared code's, which the GPU runs too
+    // (2026-alpha-0.38.4.16).
 BOOL CBlob::FieldHit( const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow, double nHigh, double &nT ) const
 {
-    double nFrom = nLow, nTo = nHigh;
+    size_t                              nBalls = m_aoBalls.size();
+    std::vector<RayShared::SBlobEvent>  aoEvents( 2 * nBalls );
+    std::vector<double>                 anB( nBalls ), anC( nBalls );
+    std::vector<int>                    anActive( nBalls + 1 );
+    RayShared::SBlobScratch             oScratch = { aoEvents.empty() ? NULL : &aoEvents[ 0 ], anB.empty() ? NULL : &anB[ 0 ],
+                                                     anC.empty() ? NULL : &anC[ 0 ], &anActive[ 0 ] };
+    SBackend                            oBackend;
 
-    if ( ! ClipToBox( anOrigin, anDirection, m_anLow, m_anHigh, nFrom, nTo ) )
-    {
-            // Inside only negative balls the sum can't reach the threshold,
-            // but a ray may start inside the box and leave it.
-        return FALSE;
-    }
-
-        // Where the ray enters and leaves each ball it crosses.
-    std::vector<SEvent> aoEvents;
-    std::vector<double> anB( m_aoBalls.size() ), anC( m_aoBalls.size() );
-
-    for ( size_t n = 0; n < m_aoBalls.size(); n++ )
-    {
-        const SBall &oBall = m_aoBalls[ n ];
-        double       o[ 3 ] = { anOrigin[ 0 ] - oBall.anCenter[ 0 ], anOrigin[ 1 ] - oBall.anCenter[ 1 ],
-                                anOrigin[ 2 ] - oBall.anCenter[ 2 ] };
-        double       b = ( o[ 0 ] * anDirection[ 0 ] ) + ( o[ 1 ] * anDirection[ 1 ] ) + ( o[ 2 ] * anDirection[ 2 ] );
-        double       c = ( o[ 0 ] * o[ 0 ] ) + ( o[ 1 ] * o[ 1 ] ) + ( o[ 2 ] * o[ 2 ] );
-        double       nDet = ( b * b ) - c + ( oBall.nRadius * oBall.nRadius );
-
-        anB[ n ] = b;
-        anC[ n ] = c;
-        if ( nDet <= 0.0 )
-            continue;
-
-        double nRoot = sqrt( nDet );
-        SEvent oIn = { -b - nRoot, (int)n }, oOut = { -b + nRoot, -1 - (int)n };
-
-        if ( oOut.t <= nLow || oIn.t >= nHigh )
-            continue;
-        aoEvents.push_back( oIn );
-        aoEvents.push_back( oOut );
-    }
-    if ( aoEvents.empty() )
-        return FALSE;
-    std::sort( aoEvents.begin(), aoEvents.end(), EarlierEvent );
-
-        // Between each pair of events the same balls count: their sum is one
-        // polynomial in s = t - (the stretch's start).
-    std::vector<int> anActive;
-
-    for ( size_t e = 0; e + 1 < aoEvents.size(); e++ )
-    {
-        const SEvent &oEvent = aoEvents[ e ];
-
-        if ( oEvent.nBall >= 0 )
-            anActive.push_back( oEvent.nBall );
-        else
-            anActive.erase( std::remove( anActive.begin(), anActive.end(), -1 - oEvent.nBall ), anActive.end() );
-
-        double tStart = oEvent.t, tEnd = aoEvents[ e + 1 ].t;
-
-        if ( anActive.empty() || tEnd <= nLow || tEnd <= tStart )
-            continue;
-        if ( tStart >= nHigh )
-            break;
-
-        double anPoly[ 7 ] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-
-        for ( size_t a = 0; a < anActive.size(); a++ )
-        {
-            int          n = anActive[ a ];
-            const SBall &oBall = m_aoBalls[ n ];
-            double       nAlpha = 1.0 / ( oBall.nRadius * oBall.nRadius );
-            double       nBeta = tStart + anB[ n ];
-            double       nGamma = ( tStart * tStart ) + ( 2.0 * anB[ n ] * tStart ) + anC[ n ];
-                // 1 - q = u0 + u1 s + u2 s^2, then cubed.
-            double       u[ 3 ] = { 1.0 - ( nAlpha * nGamma ), -2.0 * nAlpha * nBeta, -nAlpha };
-            double       u2[ 5 ] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
-            double       u3[ 7 ] = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-
-            for ( int i = 0; i < 3; i++ )
-                for ( int j = 0; j < 3; j++ )
-                    u2[ i + j ] += u[ i ] * u[ j ];
-            for ( int i = 0; i < 5; i++ )
-                for ( int j = 0; j < 3; j++ )
-                    u3[ i + j ] += u2[ i ] * u[ j ];
-            for ( int i = 0; i < 7; i++ )
-                anPoly[ i ] += oBall.nStrength * u3[ i ];
-        }
-        anPoly[ 0 ] -= m_nThreshold;
-
-        double nFromS = ( nLow > tStart ) ? nLow - tStart : 0.0;
-        double nToS = ( ( nHigh < tEnd ) ? nHigh : tEnd ) - tStart;
-        double anRoots[ 6 ];
-        int    nRoots = PolynomialRoots( anPoly, 6, nFromS, nToS, anRoots );
-
-        for ( int r = 0; r < nRoots; r++ )
-        {
-            double t = anRoots[ r ] + tStart;
-
-            if ( t > nLow && t < nHigh )
-            {
-                nT = t;
-                return TRUE;
-            }
-        }
-    }
-    return FALSE;
+    return RayShared::BlobHit( oBackend, View(), oScratch, anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CBlob::FieldNormal( const double anPoint[ 3 ], double anNormal[ 3 ] ) const
 {
-        // The field is threshold - sum, so its gradient, outward, is minus
-        // the sum's: each ball adds 6 s (1 - q)^2 (p - c) / R^2.
-    anNormal[ 0 ] = anNormal[ 1 ] = anNormal[ 2 ] = 0.0;
-    for ( size_t n = 0; n < m_aoBalls.size(); n++ )
-    {
-        const SBall &oBall = m_aoBalls[ n ];
-        double       d[ 3 ] = { anPoint[ 0 ] - oBall.anCenter[ 0 ], anPoint[ 1 ] - oBall.anCenter[ 1 ],
-                                anPoint[ 2 ] - oBall.anCenter[ 2 ] };
-        double       nAlpha = 1.0 / ( oBall.nRadius * oBall.nRadius );
-        double       q = ( ( d[ 0 ] * d[ 0 ] ) + ( d[ 1 ] * d[ 1 ] ) + ( d[ 2 ] * d[ 2 ] ) ) * nAlpha;
-
-        if ( q < 1.0 )
-        {
-            double nWeight = 6.0 * oBall.nStrength * ( 1.0 - q ) * ( 1.0 - q ) * nAlpha;
-
-            for ( int i = 0; i < 3; i++ )
-                anNormal[ i ] += nWeight * d[ i ];
-        }
-    }
+    RayShared::BlobNormal( View(), anPoint, anNormal );
 }
 
 const char *const *CBlob::ShapeFields( void )

@@ -10,6 +10,7 @@
     #include "Globals.h"
 
 #include "FieldShape.h"
+#include "SharedFields.h"
 #include "SceneJson.h"
 
 #include <math.h>
@@ -70,20 +71,7 @@ void CFieldShape::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 
 void CFieldShape::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    double nR = sqrt( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 1 ] * anPoint[ 1 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
-
-    if ( ! ( nR > 0.0 ) )
-    {
-        nU = 0.5;
-        nV = 0.5;
-        return;
-    }
-
-    double nUp = anPoint[ 1 ] / nR;
-
-    nUp = ( nUp > 1.0 ) ? 1.0 : ( nUp < -1.0 ) ? -1.0 : nUp;
-    nU = 0.5 + ( atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] ) / ( 2.0 * 3.14159265358979323846 ) );
-    nV = 0.5 + ( asin( nUp ) / 3.14159265358979323846 );
+    RayShared::FieldCoords<double>( anPoint, nU, nV );
 }
 
 void CFieldShape::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )
@@ -114,31 +102,7 @@ BOOL CFieldShape::ShapeFromJson( const IASLib::CJsonNode &oNode )
 BOOL CFieldShape::ClipToBox( const double anOrigin[ 3 ], const double anDirection[ 3 ], const double anLow[ 3 ],
                              const double anHigh[ 3 ], double &nLow, double &nHigh )
 {
-    for ( int i = 0; i < 3; i++ )
-    {
-        if ( anDirection[ i ] == 0.0 )
-        {
-            if ( anOrigin[ i ] < anLow[ i ] || anOrigin[ i ] > anHigh[ i ] )
-                return FALSE;
-            continue;
-        }
-
-        double t1 = ( anLow[ i ] - anOrigin[ i ] ) / anDirection[ i ];
-        double t2 = ( anHigh[ i ] - anOrigin[ i ] ) / anDirection[ i ];
-
-        if ( t1 > t2 )
-        {
-            double t = t1;
-
-            t1 = t2;
-            t2 = t;
-        }
-        nLow = ( t1 > nLow ) ? t1 : nLow;
-        nHigh = ( t2 < nHigh ) ? t2 : nHigh;
-        if ( nLow > nHigh )
-            return FALSE;
-    }
-    return TRUE;
+    return RayShared::FieldClip<double>( anOrigin, anDirection, anLow, anHigh, nLow, nHigh ) ? TRUE : FALSE;
 }
 
 void CFieldShape::FieldGradient( const double anPoint[ 3 ], double nStep, double anGradient[ 3 ] ) const

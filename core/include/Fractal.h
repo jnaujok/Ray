@@ -33,6 +33,7 @@
 #define __FRACTAL_H__
 
 #include "FieldShape.h"
+#include "SharedFields.h"
 
 class CFractal : public CFieldShape
 {
@@ -58,6 +59,9 @@ class CFractal : public CFieldShape
         virtual BOOL        FieldFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ShapeFields( void );
 
+        RayShared::TFractal<double> View( void ) const;
+            // For a render backend (2026-alpha-0.38.4.16).
+        virtual int         SnapshotLocal( double anShape[ 8 ] );
             /// Each kind's default iterations.
         static int          DefaultIterations( int nKind );
 

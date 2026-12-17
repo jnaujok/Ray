@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.16",
+  "date": "2026-12-17",
+  "summary": "Fractals (Mandelbulb, Menger sponge, Sierpinski tetrahedron) and blobs on the GPU, through code now shared with the CPU: fractals sphere traced in float, blobs' roots found in float and polished in double. The new gpu_fields_test scene matches the CPU to 47.2 dB at 720×480, 77.8 seconds against 554.1 on 16 CPU threads; 81 of 128 scenes can now go to the GPU.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.16-fields-cpu-gpu.jpg",
+      "wide": true,
+      "title": "gpu_fields_test on the CPU and on the GPU",
+      "cap": "720×480, 64 samples a pixel: the CPU on 16 threads (left, 554.1 s) and the GPU, a laptop's RTX 3050 (right, 77.8 s), matching to 47.2 dB. A Mandelbulb, a checkered Menger sponge, a blob dented by a negative ball, a blob with a ball taken out (a csg) and a Sierpinski tetrahedron."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.15",
   "date": "2026-12-17",
   "summary": "Lathes on the GPU, through a hit test now shared with the CPU; the GPU finds each root of a lathe's degree-six polynomial in float and polishes it in double, since a laptop GPU is slow at double. The new gpu_lathe_test scene matches the CPU to 58.5 dB at 720×480, 17.5 seconds against 21.8 on 16 CPU threads; 78 of 127 scenes can now go to the GPU.",

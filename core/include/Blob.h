@@ -22,18 +22,15 @@
 #define __BLOB_H__
 
 #include "FieldShape.h"
+#include "SharedFields.h"
+#include "SharedLocalShapes.h"
 
 #include <vector>
 
 class CBlob : public CFieldShape
 {
     public:
-        struct SBall
-        {
-            double              anCenter[ 3 ];
-            double              nRadius;
-            double              nStrength;
-        };
+        typedef RayShared::SBlobBall SBall;
 
     protected:
         std::vector<SBall>  m_aoBalls;
@@ -50,6 +47,8 @@ class CBlob : public CFieldShape
         virtual void        FieldToJson( IASLib::CObjectNode &oNode );
         virtual BOOL        FieldFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ShapeFields( void );
+        RayShared::SBlob    View( void ) const;
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = 0.0; return RayShared::LOCAL_BLOB; }
 
     public:
                             DYNAMIC_OBJECTS( CBlob );
@@ -63,6 +62,9 @@ class CBlob : public CFieldShape
             /// frame, at size 1).
         double              Sum( const double anPoint[ 3 ] ) const;
         virtual BOOL        IsClosed( void ) { return TRUE; }
+            // For a render backend: its balls go in a list of their own
+            // (2026-alpha-0.38.4.16).
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
 };
 
 #endif // __BLOB_H__
