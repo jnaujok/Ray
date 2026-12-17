@@ -55,6 +55,7 @@
 #include "Triangle.h"
 #include "Lathe.h"
 #include "Blob.h"
+#include "Implicit.h"
 
 #include <string.h>
 #include <map>
@@ -1379,5 +1380,26 @@ BOOL CBlob::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     oSnapshot.aoBlobBalls.insert( oSnapshot.aoBlobBalls.end(), m_aoBalls.begin(), m_aoBalls.end() );
     oShape.anLocal[ 0 ] = (double)oSnapshot.aoBlobs.size();
     oSnapshot.aoBlobs.push_back( oRecord );
+    return TRUE;
+}
+
+BOOL CImplicit::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    if ( ! CLocalShape::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+
+    const std::vector<CExpression::SOp> &aoProgram = m_oExpression.Program();
+    RayShared::SImplicitRecord           oRecord;
+
+    oRecord.nScale = m_nScale;
+    for ( int i = 0; i < 3; i++ )
+        oRecord.anHalf[ i ] = m_anHalf[ i ];
+    oRecord.nSteps = m_nSteps;
+    oRecord.nLipschitz = m_nLipschitz;
+    oRecord.nFirstOp = (int)oSnapshot.aoImplicitOps.size();
+    oRecord.nOps = (int)aoProgram.size();
+    oSnapshot.aoImplicitOps.insert( oSnapshot.aoImplicitOps.end(), aoProgram.begin(), aoProgram.end() );
+    oShape.anLocal[ 0 ] = (double)oSnapshot.aoImplicits.size();
+    oSnapshot.aoImplicits.push_back( oRecord );
     return TRUE;
 }

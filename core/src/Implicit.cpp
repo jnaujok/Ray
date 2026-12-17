@@ -84,93 +84,28 @@ void CImplicit::FieldBounds( double anLow[ 3 ], double anHigh[ 3 ] ) const
     }
 }
 
-BOOL CImplicit::FieldHit( const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow, double nHigh, double &nT ) const
+RayShared::TImplicit<double> CImplicit::View( void ) const
 {
-    double anLow[ 3 ], anHigh[ 3 ];
-    double nFrom = nLow, nTo = nHigh;
-
-    FieldBounds( anLow, anHigh );
-    if ( ! ClipToBox( anOrigin, anDirection, anLow, anHigh, nFrom, nTo ) )
-        return FALSE;
-
-    double nDiagonal = 2.0 * sqrt( ( anHigh[ 0 ] * anHigh[ 0 ] ) + ( anHigh[ 1 ] * anHigh[ 1 ] ) + ( anHigh[ 2 ] * anHigh[ 2 ] ) );
-    double nShort = nDiagonal / m_nSteps;
-    double t = nFrom;
-    double p[ 3 ];
-    double f;
+    RayShared::TImplicit<double> oImplicit;
+    const std::vector<CExpression::SOp> &aoProgram = m_oExpression.Program();
 
     for ( int i = 0; i < 3; i++ )
-        p[ i ] = anOrigin[ i ] + ( t * anDirection[ i ] );
-    f = Field( p );
+        oImplicit.anHalf[ i ] = m_anHalf[ i ];
+    oImplicit.nSteps = m_nSteps;
+    oImplicit.nLipschitz = m_nLipschitz;
+    oImplicit.pProgram = aoProgram.empty() ? NULL : &aoProgram[ 0 ];
+    oImplicit.nOps = (int)aoProgram.size();
+    return oImplicit;
+}
 
-        // Each step is the short step, or longer where the Lipschitz bound
-        // says the surface can't be nearer. The count is limited, for a
-        // formula that isn't finite anywhere along the ray.
-    for ( int nStep = 0; t < nTo && nStep < ( 4 * m_nSteps ) + 16; nStep++ )
-    {
-        double nStepLength = nShort;
-
-        if ( m_nLipschitz > 0.0 && ABS( f ) / m_nLipschitz > nShort )
-            nStepLength = ABS( f ) / m_nLipschitz;
-
-        double tNext = ( t + nStepLength < nTo ) ? t + nStepLength : nTo;
-        double q[ 3 ];
-
-        for ( int i = 0; i < 3; i++ )
-            q[ i ] = anOrigin[ i ] + ( tNext * anDirection[ i ] );
-
-        double fNext = Field( q );
-
-        if ( fNext == 0.0 && tNext > nLow )
-        {
-            nT = tNext;
-            return TRUE;
-        }
-        if ( ( f < 0.0 ) != ( fNext < 0.0 ) && f == f && fNext == fNext )
-        {
-                // Bisection between the two steps, down to rounding.
-            double a = t, b = tNext, fa = f;
-
-            for ( int nHalf = 0; nHalf < 100; nHalf++ )
-            {
-                double m = ( a + b ) / 2.0;
-
-                if ( m <= a || m >= b )
-                    break;
-
-                double r[ 3 ];
-
-                for ( int i = 0; i < 3; i++ )
-                    r[ i ] = anOrigin[ i ] + ( m * anDirection[ i ] );
-
-                double fm = Field( r );
-
-                if ( ( fm < 0.0 ) == ( fa < 0.0 ) )
-                {
-                    a = m;
-                    fa = fm;
-                }
-                else
-                    b = m;
-            }
-            nT = ( a + b ) / 2.0;
-            if ( nT > nLow && nT < nHigh )
-                return TRUE;
-        }
-        t = tNext;
-        f = fNext;
-    }
-    return FALSE;
+BOOL CImplicit::FieldHit( const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow, double nHigh, double &nT ) const
+{
+    return RayShared::ImplicitHit( View(), anOrigin, anDirection, nLow, nHigh, nT ) ? TRUE : FALSE;
 }
 
 void CImplicit::FieldNormal( const double anPoint[ 3 ], double anNormal[ 3 ] ) const
 {
-    m_oExpression.Gradient( anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ], anNormal );
-
-        // A gradient that isn't finite (a cusp, sqrt at 0): differences.
-    if ( ! ( anNormal[ 0 ] == anNormal[ 0 ] && anNormal[ 1 ] == anNormal[ 1 ] && anNormal[ 2 ] == anNormal[ 2 ] ) ||
-         ABS( anNormal[ 0 ] ) > 1e300 || ABS( anNormal[ 1 ] ) > 1e300 || ABS( anNormal[ 2 ] ) > 1e300 )
-        FieldGradient( anPoint, 1e-6 * ( m_anHalf[ 0 ] + m_anHalf[ 1 ] + m_anHalf[ 2 ] ), anNormal );
+    RayShared::ImplicitNormal( View(), anPoint, anNormal );
 }
 
 const char *const *CImplicit::ShapeFields( void )

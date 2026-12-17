@@ -16,11 +16,36 @@
 
 namespace
 {
+        // The operations, as the shared stack machine numbers them.
     enum EOp
     {
-        OP_CONST, OP_X, OP_Y, OP_Z, OP_NEG, OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_POW,
-        OP_SIN, OP_COS, OP_TAN, OP_ASIN, OP_ACOS, OP_ATAN, OP_ATAN2, OP_SQRT, OP_ABS, OP_EXP, OP_LOG,
-        OP_MIN, OP_MAX, OP_FLOOR, OP_CLAMP, OP_MIX, OP_SMOOTHSTEP
+        OP_CONST = RayShared::EXPR_CONST,
+        OP_X = RayShared::EXPR_X,
+        OP_Y = RayShared::EXPR_Y,
+        OP_Z = RayShared::EXPR_Z,
+        OP_NEG = RayShared::EXPR_NEG,
+        OP_ADD = RayShared::EXPR_ADD,
+        OP_SUB = RayShared::EXPR_SUB,
+        OP_MUL = RayShared::EXPR_MUL,
+        OP_DIV = RayShared::EXPR_DIV,
+        OP_POW = RayShared::EXPR_POW,
+        OP_SIN = RayShared::EXPR_SIN,
+        OP_COS = RayShared::EXPR_COS,
+        OP_TAN = RayShared::EXPR_TAN,
+        OP_ASIN = RayShared::EXPR_ASIN,
+        OP_ACOS = RayShared::EXPR_ACOS,
+        OP_ATAN = RayShared::EXPR_ATAN,
+        OP_ATAN2 = RayShared::EXPR_ATAN2,
+        OP_SQRT = RayShared::EXPR_SQRT,
+        OP_ABS = RayShared::EXPR_ABS,
+        OP_EXP = RayShared::EXPR_EXP,
+        OP_LOG = RayShared::EXPR_LOG,
+        OP_MIN = RayShared::EXPR_MIN,
+        OP_MAX = RayShared::EXPR_MAX,
+        OP_FLOOR = RayShared::EXPR_FLOOR,
+        OP_CLAMP = RayShared::EXPR_CLAMP,
+        OP_MIX = RayShared::EXPR_MIX,
+        OP_SMOOTHSTEP = RayShared::EXPR_SMOOTHSTEP
     };
 
     struct SFunction
@@ -311,170 +336,6 @@ namespace
             }
     };
 
-        // A number with its slopes along x, y and z, for exact gradients.
-    struct SDual
-    {
-        double v, g[ 3 ];
-    };
-
-    inline SDual   Constant( double n, SDual * ) { SDual d = { n, { 0.0, 0.0, 0.0 } }; return d; }
-    inline double  Constant( double n, double * ) { return n; }
-
-        // f(a) with derivative f'(a).
-    inline SDual Chain( const SDual &a, double nValue, double nSlope )
-    {
-        SDual d = { nValue, { nSlope * a.g[ 0 ], nSlope * a.g[ 1 ], nSlope * a.g[ 2 ] } };
-        return d;
-    }
-
-    inline double Add( double a, double b ) { return a + b; }
-    inline double Sub( double a, double b ) { return a - b; }
-    inline double Mul( double a, double b ) { return a * b; }
-    inline double Div( double a, double b ) { return a / b; }
-    inline double Neg( double a ) { return -a; }
-    inline double Pow( double a, double b ) { return pow( a, b ); }
-    inline double Sin( double a ) { return sin( a ); }
-    inline double Cos( double a ) { return cos( a ); }
-    inline double Tan( double a ) { return tan( a ); }
-    inline double Asin( double a ) { return asin( a ); }
-    inline double Acos( double a ) { return acos( a ); }
-    inline double Atan( double a ) { return atan( a ); }
-    inline double Atan2( double a, double b ) { return atan2( a, b ); }
-    inline double Sqrt( double a ) { return sqrt( a ); }
-    inline double Abs( double a ) { return fabs( a ); }
-    inline double Exp( double a ) { return exp( a ); }
-    inline double Log( double a ) { return log( a ); }
-    inline double Floor( double a ) { return floor( a ); }
-    inline double Min( double a, double b ) { return ( b < a ) ? b : a; }
-    inline double Max( double a, double b ) { return ( b > a ) ? b : a; }
-
-    inline SDual Add( const SDual &a, const SDual &b )
-    {
-        SDual d = { a.v + b.v, { a.g[ 0 ] + b.g[ 0 ], a.g[ 1 ] + b.g[ 1 ], a.g[ 2 ] + b.g[ 2 ] } };
-        return d;
-    }
-    inline SDual Sub( const SDual &a, const SDual &b )
-    {
-        SDual d = { a.v - b.v, { a.g[ 0 ] - b.g[ 0 ], a.g[ 1 ] - b.g[ 1 ], a.g[ 2 ] - b.g[ 2 ] } };
-        return d;
-    }
-    inline SDual Mul( const SDual &a, const SDual &b )
-    {
-        SDual d = { a.v * b.v, { ( a.g[ 0 ] * b.v ) + ( a.v * b.g[ 0 ] ), ( a.g[ 1 ] * b.v ) + ( a.v * b.g[ 1 ] ),
-                                 ( a.g[ 2 ] * b.v ) + ( a.v * b.g[ 2 ] ) } };
-        return d;
-    }
-    inline SDual Div( const SDual &a, const SDual &b )
-    {
-        double nB2 = b.v * b.v;
-        SDual  d = { a.v / b.v, { ( ( a.g[ 0 ] * b.v ) - ( a.v * b.g[ 0 ] ) ) / nB2, ( ( a.g[ 1 ] * b.v ) - ( a.v * b.g[ 1 ] ) ) / nB2,
-                                  ( ( a.g[ 2 ] * b.v ) - ( a.v * b.g[ 2 ] ) ) / nB2 } };
-        return d;
-    }
-    inline SDual Neg( const SDual &a ) { return Chain( a, -a.v, -1.0 ); }
-    inline SDual Pow( const SDual &a, const SDual &b )
-    {
-        double nValue = pow( a.v, b.v );
-
-            // A constant exponent: b a^(b-1), which also works for a <= 0.
-        if ( b.g[ 0 ] == 0.0 && b.g[ 1 ] == 0.0 && b.g[ 2 ] == 0.0 )
-            return Chain( a, nValue, ( b.v == 0.0 ) ? 0.0 : b.v * pow( a.v, b.v - 1.0 ) );
-
-        double nLog = log( a.v );
-        SDual  d;
-
-        d.v = nValue;
-        for ( int i = 0; i < 3; i++ )
-            d.g[ i ] = nValue * ( ( b.g[ i ] * nLog ) + ( b.v * a.g[ i ] / a.v ) );
-        return d;
-    }
-    inline SDual Sin( const SDual &a ) { return Chain( a, sin( a.v ), cos( a.v ) ); }
-    inline SDual Cos( const SDual &a ) { return Chain( a, cos( a.v ), -sin( a.v ) ); }
-    inline SDual Tan( const SDual &a ) { double c = cos( a.v ); return Chain( a, tan( a.v ), 1.0 / ( c * c ) ); }
-    inline SDual Asin( const SDual &a ) { return Chain( a, asin( a.v ), 1.0 / sqrt( 1.0 - ( a.v * a.v ) ) ); }
-    inline SDual Acos( const SDual &a ) { return Chain( a, acos( a.v ), -1.0 / sqrt( 1.0 - ( a.v * a.v ) ) ); }
-    inline SDual Atan( const SDual &a ) { return Chain( a, atan( a.v ), 1.0 / ( 1.0 + ( a.v * a.v ) ) ); }
-    inline SDual Atan2( const SDual &y, const SDual &x )
-    {
-        double nR2 = ( x.v * x.v ) + ( y.v * y.v );
-        SDual  d;
-
-        d.v = atan2( y.v, x.v );
-        for ( int i = 0; i < 3; i++ )
-            d.g[ i ] = ( nR2 > 0.0 ) ? ( ( x.v * y.g[ i ] ) - ( y.v * x.g[ i ] ) ) / nR2 : 0.0;
-        return d;
-    }
-    inline SDual Sqrt( const SDual &a ) { double s = sqrt( a.v ); return Chain( a, s, ( s > 0.0 ) ? 0.5 / s : 0.0 ); }
-    inline SDual Abs( const SDual &a ) { return Chain( a, fabs( a.v ), ( a.v < 0.0 ) ? -1.0 : 1.0 ); }
-    inline SDual Exp( const SDual &a ) { double e = exp( a.v ); return Chain( a, e, e ); }
-    inline SDual Log( const SDual &a ) { return Chain( a, log( a.v ), 1.0 / a.v ); }
-    inline SDual Floor( const SDual &a ) { return Chain( a, floor( a.v ), 0.0 ); }
-    inline SDual Min( const SDual &a, const SDual &b ) { return ( b.v < a.v ) ? b : a; }
-    inline SDual Max( const SDual &a, const SDual &b ) { return ( b.v > a.v ) ? b : a; }
-
-    template <typename T> T Clamp( const T &x, const T &lo, const T &hi ) { return Min( Max( x, lo ), hi ); }
-
-    template <typename T> T Mix( const T &a, const T &b, const T &t ) { return Add( a, Mul( Sub( b, a ), t ) ); }
-
-    template <typename T> T Smoothstep( const T &e0, const T &e1, const T &x )
-    {
-        T t = Clamp( Div( Sub( x, e0 ), Sub( e1, e0 ) ), Constant( 0.0, (T *)NULL ), Constant( 1.0, (T *)NULL ) );
-
-        return Mul( Mul( t, t ), Sub( Constant( 3.0, (T *)NULL ), Mul( Constant( 2.0, (T *)NULL ), t ) ) );
-    }
-
-        // Runs the program on a stack of T (double, or SDual for slopes).
-    template <typename T> T Run( const std::vector<CExpression::SOp> &aoProgram, const T &x, const T &y, const T &z )
-    {
-        T      aoStack[ CExpression::MAX_DEPTH ];
-        int    nTop = 0;
-
-        for ( size_t n = 0; n < aoProgram.size(); n++ )
-        {
-            const CExpression::SOp &oOp = aoProgram[ n ];
-
-            switch ( oOp.nCode )
-            {
-                case OP_CONST:  aoStack[ nTop++ ] = Constant( oOp.nValue, (T *)NULL ); break;
-                case OP_X:      aoStack[ nTop++ ] = x; break;
-                case OP_Y:      aoStack[ nTop++ ] = y; break;
-                case OP_Z:      aoStack[ nTop++ ] = z; break;
-                case OP_NEG:    aoStack[ nTop - 1 ] = Neg( aoStack[ nTop - 1 ] ); break;
-                case OP_ADD:    nTop--; aoStack[ nTop - 1 ] = Add( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_SUB:    nTop--; aoStack[ nTop - 1 ] = Sub( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_MUL:    nTop--; aoStack[ nTop - 1 ] = Mul( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_DIV:    nTop--; aoStack[ nTop - 1 ] = Div( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_POW:    nTop--; aoStack[ nTop - 1 ] = Pow( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_ATAN2:  nTop--; aoStack[ nTop - 1 ] = Atan2( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_MIN:    nTop--; aoStack[ nTop - 1 ] = Min( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_MAX:    nTop--; aoStack[ nTop - 1 ] = Max( aoStack[ nTop - 1 ], aoStack[ nTop ] ); break;
-                case OP_SIN:    aoStack[ nTop - 1 ] = Sin( aoStack[ nTop - 1 ] ); break;
-                case OP_COS:    aoStack[ nTop - 1 ] = Cos( aoStack[ nTop - 1 ] ); break;
-                case OP_TAN:    aoStack[ nTop - 1 ] = Tan( aoStack[ nTop - 1 ] ); break;
-                case OP_ASIN:   aoStack[ nTop - 1 ] = Asin( aoStack[ nTop - 1 ] ); break;
-                case OP_ACOS:   aoStack[ nTop - 1 ] = Acos( aoStack[ nTop - 1 ] ); break;
-                case OP_ATAN:   aoStack[ nTop - 1 ] = Atan( aoStack[ nTop - 1 ] ); break;
-                case OP_SQRT:   aoStack[ nTop - 1 ] = Sqrt( aoStack[ nTop - 1 ] ); break;
-                case OP_ABS:    aoStack[ nTop - 1 ] = Abs( aoStack[ nTop - 1 ] ); break;
-                case OP_EXP:    aoStack[ nTop - 1 ] = Exp( aoStack[ nTop - 1 ] ); break;
-                case OP_LOG:    aoStack[ nTop - 1 ] = Log( aoStack[ nTop - 1 ] ); break;
-                case OP_FLOOR:  aoStack[ nTop - 1 ] = Floor( aoStack[ nTop - 1 ] ); break;
-                case OP_CLAMP:
-                    nTop -= 2;
-                    aoStack[ nTop - 1 ] = Clamp( aoStack[ nTop - 1 ], aoStack[ nTop ], aoStack[ nTop + 1 ] );
-                    break;
-                case OP_MIX:
-                    nTop -= 2;
-                    aoStack[ nTop - 1 ] = Mix( aoStack[ nTop - 1 ], aoStack[ nTop ], aoStack[ nTop + 1 ] );
-                    break;
-                case OP_SMOOTHSTEP:
-                    nTop -= 2;
-                    aoStack[ nTop - 1 ] = Smoothstep( aoStack[ nTop - 1 ], aoStack[ nTop ], aoStack[ nTop + 1 ] );
-                    break;
-            }
-        }
-        return aoStack[ 0 ];
-    }
 }
 
 CExpression::CExpression( void )
@@ -515,7 +376,7 @@ double CExpression::Value( double x, double y, double z ) const
 {
     if ( m_aoProgram.empty() )
         return 0.0;
-    return Run<double>( m_aoProgram, x, y, z );
+    return RayShared::ExprRun<double>( &m_aoProgram[ 0 ], (int)m_aoProgram.size(), x, y, z );
 }
 
 double CExpression::Gradient( double x, double y, double z, double anGradient[ 3 ] ) const
@@ -526,12 +387,5 @@ double CExpression::Gradient( double x, double y, double z, double anGradient[ 3
         return 0.0;
     }
 
-    SDual dx = { x, { 1.0, 0.0, 0.0 } };
-    SDual dy = { y, { 0.0, 1.0, 0.0 } };
-    SDual dz = { z, { 0.0, 0.0, 1.0 } };
-    SDual d = Run<SDual>( m_aoProgram, dx, dy, dz );
-
-    for ( int i = 0; i < 3; i++ )
-        anGradient[ i ] = d.g[ i ];
-    return d.v;
+    return RayShared::ExprGradient<double>( &m_aoProgram[ 0 ], (int)m_aoProgram.size(), x, y, z, anGradient );
 }

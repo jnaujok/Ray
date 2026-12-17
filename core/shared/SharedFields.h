@@ -15,6 +15,7 @@
 #define RAY_SHARED_FIELDS_H
 
 #include "RayShared.h"
+#include "SharedExpression.h"
 
 namespace RayShared
 {
@@ -562,6 +563,162 @@ namespace RayShared
             oBlob.anHigh[ i ] = oRecord.anHigh[ i ];
         }
         return oBlob;
+    }
+        /// An implicit surface (CImplicit): where its formula, a program for
+        /// the shared stack machine, is zero inside its box.
+    template <class T>
+    struct TImplicit
+    {
+        T               anHalf[ 3 ];        // the box's half-sizes
+        int             nSteps;
+        T               nLipschitz;         // 0: none
+        const SExprOp  *pProgram;
+        int             nOps;
+    };
+
+        /// What a backend keeps of an implicit surface; its program is in a
+        /// list of its own, from nFirstOp.
+    struct SImplicitRecord
+    {
+        double  nScale;
+        double  anHalf[ 3 ];
+        int     nSteps;
+        double  nLipschitz;
+        int     nFirstOp;
+        int     nOps;
+    };
+
+    template <class T>
+    RAY_HD_INLINE TImplicit<T> ImplicitOf( const SImplicitRecord &oRecord, const SExprOp *pOps )
+    {
+        TImplicit<T> oImplicit;
+
+        for ( int i = 0; i < 3; i++ )
+            oImplicit.anHalf[ i ] = (T)oRecord.anHalf[ i ];
+        oImplicit.nSteps = oRecord.nSteps;
+        oImplicit.nLipschitz = (T)oRecord.nLipschitz;
+        oImplicit.pProgram = pOps + oRecord.nFirstOp;
+        oImplicit.nOps = oRecord.nOps;
+        return oImplicit;
+    }
+
+    template <class T>
+    RAY_HD_INLINE T ImplicitField( const TImplicit<T> &oImplicit, const T anPoint[ 3 ] )
+    {
+        return ExprRun<T>( oImplicit.pProgram, oImplicit.nOps, anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] );
+    }
+
+        /// The first crossing along the ray from nLow to nHigh, at size 1
+        /// (CImplicit::FieldHit): short steps (longer where the Lipschitz
+        /// bound allows), then halving down to rounding.
+    template <class T>
+    RAY_HD_INLINE bool ImplicitHit( const TImplicit<T> &oImplicit, const T anOrigin[ 3 ], const T anDirection[ 3 ], T nLow, T nHigh, T &nT )
+    {
+        T anLow[ 3 ], anHigh[ 3 ];
+        T nFrom = nLow, nTo = nHigh;
+
+        for ( int i = 0; i < 3; i++ )
+        {
+            anHigh[ i ] = oImplicit.anHalf[ i ];
+            anLow[ i ] = -oImplicit.anHalf[ i ];
+        }
+        if ( ! FieldClip( anOrigin, anDirection, anLow, anHigh, nFrom, nTo ) )
+            return false;
+
+        T nDiagonal = (T)2.0 * Sqrt( ( anHigh[ 0 ] * anHigh[ 0 ] ) + ( anHigh[ 1 ] * anHigh[ 1 ] ) + ( anHigh[ 2 ] * anHigh[ 2 ] ) );
+        T nShort = nDiagonal / oImplicit.nSteps;
+        T t = nFrom;
+        T p[ 3 ];
+        T f;
+
+        for ( int i = 0; i < 3; i++ )
+            p[ i ] = anOrigin[ i ] + ( t * anDirection[ i ] );
+        f = ImplicitField( oImplicit, p );
+
+            // The count is limited, for a formula that isn't finite anywhere
+            // along the ray.
+        for ( int nStep = 0; t < nTo && nStep < ( 4 * oImplicit.nSteps ) + 16; nStep++ )
+        {
+            T nStepLength = nShort;
+
+            if ( oImplicit.nLipschitz > (T)0.0 && Abs( f ) / oImplicit.nLipschitz > nShort )
+                nStepLength = Abs( f ) / oImplicit.nLipschitz;
+
+            T tNext = ( t + nStepLength < nTo ) ? t + nStepLength : nTo;
+            T q[ 3 ];
+
+            for ( int i = 0; i < 3; i++ )
+                q[ i ] = anOrigin[ i ] + ( tNext * anDirection[ i ] );
+
+            T fNext = ImplicitField( oImplicit, q );
+
+            if ( fNext == (T)0.0 && tNext > nLow )
+            {
+                nT = tNext;
+                return true;
+            }
+            if ( ( f < (T)0.0 ) != ( fNext < (T)0.0 ) && f == f && fNext == fNext )
+            {
+                T a = t, b = tNext, fa = f;
+
+                for ( int nHalf = 0; nHalf < 100; nHalf++ )
+                {
+                    T m = ( a + b ) / (T)2.0;
+
+                    if ( m <= a || m >= b )
+                        break;
+
+                    T r[ 3 ];
+
+                    for ( int i = 0; i < 3; i++ )
+                        r[ i ] = anOrigin[ i ] + ( m * anDirection[ i ] );
+
+                    T fm = ImplicitField( oImplicit, r );
+
+                    if ( ( fm < (T)0.0 ) == ( fa < (T)0.0 ) )
+                    {
+                        a = m;
+                        fa = fm;
+                    }
+                    else
+                        b = m;
+                }
+                nT = ( a + b ) / (T)2.0;
+                if ( nT > nLow && nT < nHigh )
+                    return true;
+            }
+            t = tNext;
+            f = fNext;
+        }
+        return false;
+    }
+
+    template <class T> RAY_HD_INLINE T ImplicitHuge( void );
+    template <> RAY_HD_INLINE double ImplicitHuge<double>( void ) { return 1e300; }
+    template <> RAY_HD_INLINE float ImplicitHuge<float>( void ) { return 1e30f; }
+
+        /// The normal at size 1 (CImplicit::FieldNormal): the formula's exact
+        /// gradient, or differences where that isn't finite.
+    template <class T>
+    RAY_HD_INLINE void ImplicitNormal( const TImplicit<T> &oImplicit, const T anPoint[ 3 ], T anNormal[ 3 ] )
+    {
+        ExprGradient<T>( oImplicit.pProgram, oImplicit.nOps, anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ], anNormal );
+        if ( ! ( anNormal[ 0 ] == anNormal[ 0 ] && anNormal[ 1 ] == anNormal[ 1 ] && anNormal[ 2 ] == anNormal[ 2 ] ) ||
+             Abs( anNormal[ 0 ] ) > ImplicitHuge<T>() || Abs( anNormal[ 1 ] ) > ImplicitHuge<T>() || Abs( anNormal[ 2 ] ) > ImplicitHuge<T>() )
+        {
+                // CFieldShape::FieldGradient.
+            T nStep = (T)1e-6 * ( oImplicit.anHalf[ 0 ] + oImplicit.anHalf[ 1 ] + oImplicit.anHalf[ 2 ] );
+
+            for ( int i = 0; i < 3; i++ )
+            {
+                T anA[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
+                T anB[ 3 ] = { anPoint[ 0 ], anPoint[ 1 ], anPoint[ 2 ] };
+
+                anA[ i ] += nStep;
+                anB[ i ] -= nStep;
+                anNormal[ i ] = ( ImplicitField( oImplicit, anA ) - ImplicitField( oImplicit, anB ) ) / ( (T)2.0 * nStep );
+            }
+        }
     }
 }
 

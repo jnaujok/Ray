@@ -30,7 +30,8 @@ namespace RayShared
         LOCAL_SUPERQUADRIC = 5, // radii (3), e1, e2 (2026-alpha-0.38.4.14)
         LOCAL_LATHE = 6,        // its record's place in the backend's lathes (2026-alpha-0.38.4.15); the backend traces it (SharedLathe.h)
         LOCAL_FRACTAL = 7,      // scale, kind, iterations, power, bailout, epsilon, maximum steps, step factor (2026-alpha-0.38.4.16, SharedFields.h)
-        LOCAL_BLOB = 8          // its record's place in the backend's blobs (2026-alpha-0.38.4.16); the backend traces it (SharedFields.h)
+        LOCAL_BLOB = 8,         // its record's place in the backend's blobs (2026-alpha-0.38.4.16); the backend traces it (SharedFields.h)
+        LOCAL_IMPLICIT = 9      // its record's place in the backend's implicit surfaces (2026-alpha-0.38.4.17); the backend traces it (SharedFields.h)
     };
 
     RAY_HD_INLINE double LocalTiny( double ) { return 1e-300; }

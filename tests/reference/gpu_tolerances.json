@@ -1038,6 +1038,38 @@
         "outliers": 0.015,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "implicit_test",
+      "scene": "scenes/implicit_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "gpu_implicit",
+      "scene": "scenes/gpu_implicit_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

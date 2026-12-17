@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 20 | 2026-12-15 to 2026-12-17 |
+| [alpha 0.38](versions/0.38.md) | 21 | 2126-12-15 to 2126-12-17 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,5 +95,5 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.4–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer (0.38.1 the shared code, 0.38.2 first light and 0.38.3 materials, textures, lights and environments are done; 0.38.4 has begun with more shapes, real lenses, bump maps, meshes’ parts, glTF, layered materials the adaptive sampler, through a lens too, textured influences, haze with its scattered light, neon tubes’ light, the torus, csgs, rounded boxes, superquadrics, triangles, lathes, fractals and blobs; then implicit surfaces and patches, then a real lens traced on the GPU, with a zoom lens and Technicolor film) | Planned |
+| alpha 0.38.4–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer (0.38.1 the shared code, 0.38.2 first light and 0.38.3 materials, textures, lights and environments are done; 0.38.4 has begun with more shapes, real lenses, bump maps, meshes’ parts, glTF, layered materials the adaptive sampler, through a lens too, textured influences, haze with its scattered light, neon tubes’ light, the torus, csgs, rounded boxes, superquadrics, triangles, lathes, fractals, blobs and implicit surfaces; then Bezier and B-spline patches, then a real lens traced on the GPU, with a zoom lens and Technicolor film) | Planned |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |
