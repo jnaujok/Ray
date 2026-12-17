@@ -10,6 +10,40 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.16] - 2026-12-17
+
+Fractals and blobs on the GPU (roadmap 0.38.4, #60). What the field shapes share (the box a ray is
+clipped to, the surface coordinates on a sphere about the center), the fractals' distance
+estimates (the Mandelbulb, the Menger sponge and the Sierpinski tetrahedron), their sphere
+tracing and normals, and the blob's hit test (the balls it passes through sorted by where the ray
+enters and leaves them, each stretch's sum a polynomial of degree six) and normal moved into the
+shared code (`SharedFields.h`). The CPU runs it in double with its own sort and root search, and
+its images are byte for byte the same. On the GPU a fractal is sphere traced in float, and a
+blob's balls go in a list of their own (`LOCAL_BLOB`, up to 32 balls a blob; more stay on the CPU,
+which says so), its roots found in float and polished in double, as a lathe's are. A Mandelbulb's
+detail is chaotic, so at one sample a pixel float's rounding sends some of its rays down other
+paths: its tolerance cases are traced at 16 samples a pixel, where the noise averages out.
+
+![gpu_fields_test on the CPU and on the GPU](docs/images/changelog/0.38.4.16-fields-cpu-gpu.jpg)
+
+The new `scenes/gpu_fields_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 554.1 s) and the GPU, a laptop's RTX 3050 (right, 77.8 s), matching to 47.2 dB. A blue
+Mandelbulb, a checkered Menger sponge, a red blob with a negative ball pressing a dent in it, a
+green blob with a ball taken out (a csg) and a white Sierpinski tetrahedron. Look for nothing:
+they are the same.
+
+- 81 of the 128 sample scenes can go to the GPU (with `--integrator path`), `fractal_test`
+  (43.4 dB) and `blob_test` (53.5 dB) among them.
+- `tests/reference/gpu_tolerances.json` has 68 cases: `fractal_test`, `blob_test` and
+  `gpu_fields` (41.1 dB) are new.
+
+### Added
+- Fractals and blobs with `--device cuda`.
+
+### Changed
+- `CFractal` and `CBlob` trace through the shared code, and `CFieldShape` clips rays and works out
+  surface coordinates through it.
+
 ## [2026-alpha-0.38.4.15] - 2026-12-17
 
 Lathes on the GPU (roadmap 0.38.4, #60). The lathe's hit test (each piece of its profile, spun

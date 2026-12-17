@@ -719,8 +719,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   shapes and other csgs, every part's crossings walked as the CPU walks them.
   *2026-alpha-0.38.4.14:* rounded boxes and superquadrics (their hit tests moved into the shared
   code) and single triangles. *2026-alpha-0.38.4.15:* lathes, their profile's pieces solved in
-  double by code shared with the CPU, the GPU finding each root in float first. Bezier and
-  B-spline patches, blobs, implicit surfaces, fractals and the other shapes follow in 0.38.4's
+  double by code shared with the CPU, the GPU finding each root in float first.
+  *2026-alpha-0.38.4.16:* fractals (the Mandelbulb, Menger sponge and Sierpinski tetrahedron,
+  sphere traced in float) and blobs, their shared code the CPU's own. Implicit surfaces (their
+  formulas run on the GPU), Bezier and B-spline patches and the other shapes follow in 0.38.4's
   next steps, then the lens: a real lens's rays traced through its glass on the
   GPU (the lens's plan and surfaces moved into the shared code), where they are now made on the CPU
   and handed over, and with it Ray's first zoom lens: a prescription whose groups move with a

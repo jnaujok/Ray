@@ -16,6 +16,7 @@
 
 #include "RayShared.h"
 #include "SharedPolynomial.h"
+#include "SharedFields.h"
 
 namespace RayShared
 {
@@ -27,7 +28,9 @@ namespace RayShared
         LOCAL_TORUS = 3,        // major radius, minor radius (2026-alpha-0.38.4.12)
         LOCAL_ROUNDED_BOX = 4,  // the inner box's half sizes (3), radius, half sizes (3) (2026-alpha-0.38.4.14)
         LOCAL_SUPERQUADRIC = 5, // radii (3), e1, e2 (2026-alpha-0.38.4.14)
-        LOCAL_LATHE = 6         // its record's place in the backend's lathes (2026-alpha-0.38.4.15); the backend traces it (SharedLathe.h)
+        LOCAL_LATHE = 6,        // its record's place in the backend's lathes (2026-alpha-0.38.4.15); the backend traces it (SharedLathe.h)
+        LOCAL_FRACTAL = 7,      // scale, kind, iterations, power, bailout, epsilon, maximum steps, step factor (2026-alpha-0.38.4.16, SharedFields.h)
+        LOCAL_BLOB = 8          // its record's place in the backend's blobs (2026-alpha-0.38.4.16); the backend traces it (SharedFields.h)
     };
 
     RAY_HD_INLINE double LocalTiny( double ) { return 1e-300; }
@@ -584,6 +587,8 @@ namespace RayShared
     template <class T>
     RAY_HD_INLINE bool LocalHit( int nKind, const T *anShape, const T o[ 3 ], const T d[ 3 ], T nLow, T nHigh, T &nT )
     {
+        if ( nKind == LOCAL_FRACTAL )
+            return FractalLocalHit<T>( anShape, o, d, nLow, nHigh, nT );
         if ( nKind == LOCAL_TORUS )
         {
             double anOrigin[ 3 ] = { (double)o[ 0 ], (double)o[ 1 ], (double)o[ 2 ] };
@@ -730,6 +735,11 @@ namespace RayShared
     template <class T>
     RAY_HD_INLINE void LocalNormal( int nKind, const T *anShape, const T anPoint[ 3 ], T anNormal[ 3 ] )
     {
+        if ( nKind == LOCAL_FRACTAL )
+        {
+            FractalLocalNormal<T>( anShape, anPoint, anNormal );
+            return;
+        }
         if ( nKind == LOCAL_TORUS )
         {
             T nRadial = Sqrt( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
@@ -785,6 +795,11 @@ namespace RayShared
     template <class T>
     RAY_HD_INLINE void LocalCoords( int nKind, const T *anShape, const T anPoint[ 3 ], T &nU, T &nV )
     {
+        if ( nKind == LOCAL_FRACTAL )
+        {
+            FieldCoords<T>( anPoint, nU, nV );
+            return;
+        }
         if ( nKind == LOCAL_DISC )
         {
             T nRadial = Sqrt( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );

@@ -21,6 +21,7 @@
 
 #include "SharedHaze.h"
 #include "SharedLathe.h"
+#include "SharedFields.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -385,6 +386,8 @@ struct SSceneSnapshot
     std::vector<RayShared::SLatheRecord>    aoLathes;               // lathes (SHAPE_LOCAL, LOCAL_LATHE)
     std::vector<RayShared::SLathePiece>     aoLathePieces;
     std::vector<double>                     anLatheRegion;          // x, y a point
+    std::vector<RayShared::SBlobRecord>     aoBlobs;                // blobs (SHAPE_LOCAL, LOCAL_BLOB)
+    std::vector<RayShared::SBlobBall>       aoBlobBalls;
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

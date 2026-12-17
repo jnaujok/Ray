@@ -16,6 +16,7 @@
 #include "SharedAdaptive.h"
 #include "SharedHaze.h"
 #include "SharedLathe.h"
+#include "SharedFields.h"
 
 namespace RayGpu
 {
@@ -237,6 +238,8 @@ namespace RayGpu
         const RayShared::SLatheRecord *pLathes;     // lathes, and their pieces and regions
         const RayShared::SLathePiece  *pLathePieces;
         const double       *pLatheRegion;
+        const RayShared::SBlobRecord *pBlobs;       // blobs, and their balls
+        const RayShared::SBlobBall   *pBlobBalls;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
