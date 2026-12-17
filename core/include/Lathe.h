@@ -33,24 +33,15 @@
 
 #include "LocalShape.h"
 #include "Profile.h"
+#include "SharedLathe.h"
+#include "SharedLocalShapes.h"
 
 class CLathe : public CLocalShape
 {
     protected:
             // A piece of the closed (or open) loop in r and y, as
             // polynomials in its parameter s from 0 to 1.
-        struct SPiece
-        {
-            int     nDegree;            // 1 to 3
-            double  anR[ 4 ];
-            double  anY[ 4 ];
-            double  nRMin;              // the r range and the y range of its control points,
-            double  nRMax;              // which hold the piece (as its Bezier hull)
-            double  nYMin;
-            double  nYMax;
-            double  nV0;                // v at s = 0 and s = 1
-            double  nV1;
-        };
+        typedef RayShared::SLathePiece SPiece;
 
         Profile::SPath      m_oProfile;
         BOOL                m_bSmooth;
@@ -60,6 +51,7 @@ class CLathe : public CLocalShape
             // Worked out by PrepareShape.
         std::vector<SPiece> m_aoPieces;
         Outline::Polygon    m_oRegion;          // the area the profile closes in r-y, for the end faces
+        std::vector<double> m_anRegion;         // the same, x then y a point, for the shared code
         BOOL                m_bClosed;
         BOOL                m_bPartial;
         double              m_nOrient;          // 1, or -1 if the closed loop runs clockwise in r-y
@@ -69,11 +61,8 @@ class CLathe : public CLocalShape
         double              m_anEndNormal[ 2 ][ 3 ];    // the end faces' outward normals (partial sweep)
         double              m_anEndAlong[ 2 ][ 3 ];     // the direction in each end face away from the axis
 
-        BOOL                PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 3 ], double nLow, double nHigh, double &nBest );
-        BOOL                InSweep( double x, double z ) const;
-        BOOL                InRegion( double r, double y ) const;
-            // The nearest point of the loop to (r, y): which piece and its s.
-        double              Nearest( double r, double y, int &nPiece, double &s ) const;
+        RayShared::SLathe   View( void ) const;
+        virtual int         SnapshotLocal( double anShape[ 8 ] ) { anShape[ 0 ] = 0.0; return RayShared::LOCAL_LATHE; }
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
@@ -98,6 +87,9 @@ class CLathe : public CLocalShape
 
         virtual BOOL        IsClosed( void ) { return m_bClosed; }
         virtual BOOL        Occludes( CRay &oRay, CObjects *pIgnore );
+            // For a render backend: its pieces and region go in lists of
+            // their own (2026-alpha-0.38.4.15).
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );
 };
 
 #endif // __LATHE_H__

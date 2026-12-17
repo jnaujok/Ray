@@ -53,6 +53,7 @@
 #include "Sweep.h"
 #include "Csg.h"
 #include "Triangle.h"
+#include "Lathe.h"
 
 #include <string.h>
 #include <map>
@@ -1317,4 +1318,37 @@ BOOL CTriangle::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape
         oSnapshot.anFaceColors.push_back( 1.0 );
     }
     return SnapshotMaterials( oSnapshot, oShape );
+}
+
+BOOL CLathe::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    RayShared::SLatheRecord oRecord;
+    RayShared::SLathe       oLathe = View();
+
+    if ( ! CLocalShape::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+    oRecord.nOrient = oLathe.nOrient;
+    oRecord.nRMax = oLathe.nRMax;
+    oRecord.nYMin = oLathe.nYMin;
+    oRecord.nYMax = oLathe.nYMax;
+    oRecord.nSweep = oLathe.nSweep;
+    for ( int k = 0; k < 2; k++ )
+    {
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            oRecord.anEndNormal[ k ][ nAxis ] = oLathe.anEndNormal[ k ][ nAxis ];
+            oRecord.anEndAlong[ k ][ nAxis ] = oLathe.anEndAlong[ k ][ nAxis ];
+        }
+    }
+    oRecord.bClosed = oLathe.bClosed;
+    oRecord.bPartial = oLathe.bPartial;
+    oRecord.nFirstPiece = (int)oSnapshot.aoLathePieces.size();
+    oRecord.nPieces = oLathe.nPieces;
+    oRecord.nFirstRegion = (int)( oSnapshot.anLatheRegion.size() / 2 );
+    oRecord.nRegion = oLathe.nRegion;
+    oSnapshot.aoLathePieces.insert( oSnapshot.aoLathePieces.end(), m_aoPieces.begin(), m_aoPieces.end() );
+    oSnapshot.anLatheRegion.insert( oSnapshot.anLatheRegion.end(), m_anRegion.begin(), m_anRegion.end() );
+    oShape.anLocal[ 0 ] = (double)oSnapshot.aoLathes.size();
+    oSnapshot.aoLathes.push_back( oRecord );
+    return TRUE;
 }

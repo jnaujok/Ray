@@ -26,7 +26,8 @@ namespace RayShared
         LOCAL_HYPERBOLOID = 2,  // radius, top radius, height, capped, k
         LOCAL_TORUS = 3,        // major radius, minor radius (2026-alpha-0.38.4.12)
         LOCAL_ROUNDED_BOX = 4,  // the inner box's half sizes (3), radius, half sizes (3) (2026-alpha-0.38.4.14)
-        LOCAL_SUPERQUADRIC = 5  // radii (3), e1, e2 (2026-alpha-0.38.4.14)
+        LOCAL_SUPERQUADRIC = 5, // radii (3), e1, e2 (2026-alpha-0.38.4.14)
+        LOCAL_LATHE = 6         // its record's place in the backend's lathes (2026-alpha-0.38.4.15); the backend traces it (SharedLathe.h)
     };
 
     RAY_HD_INLINE double LocalTiny( double ) { return 1e-300; }

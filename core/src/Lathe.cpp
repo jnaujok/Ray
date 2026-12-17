@@ -10,6 +10,7 @@
 
 #include "Lathe.h"
 #include "SceneJson.h"
+#include "SharedLathe.h"
 
 #include <cmath>
 
@@ -19,59 +20,22 @@ DYNAMIC_IMPLEMENTS( CLathe, "lathe" );
 namespace
 {
     const double s_nTwoPi = 2.0 * PI;
-    const double s_nReach = 1e-9;       // how far past its ends a piece's parameter is searched
-        // How closely a hit's piece parameter is found before the Newton
-        // steps in PieceHit polish it to rounding: they double its digits
-        // each step, so a start this close needs only one or two.
-    const double s_nHitTolerance = 1e-10;
 
-    double Poly( const double *anC, int nDegree, double s )
+    double Poly( const double *anC, int nDegree, double s ) { return RayShared::LathePoly( anC, nDegree, s ); }
+    double Slope( const double *anC, int nDegree, double s ) { return RayShared::LatheSlope( anC, nDegree, s ); }
+
+        // The CPU's root search: CLocalShape's, which stops once a root is
+        // known to the tolerance the hit's Newton steps polish from.
+    struct SRoots
     {
-        double v = 0.0;
+            // How small a Newton step ends the polish of a hit: to rounding.
+        double Close( void ) const { return 1e-15; }
 
-        for ( int i = nDegree; i >= 0; i-- )
-            v = ( v * s ) + anC[ i ];
-        return v;
-    }
-
-    double Slope( const double *anC, int nDegree, double s )
-    {
-        double v = 0.0;
-
-        for ( int i = nDegree; i >= 1; i-- )
-            v = ( v * s ) + ( i * anC[ i ] );
-        return v;
-    }
-
-        // The product of two polynomials.
-    int Multiply( const double *anA, int nA, const double *anB, int nB, double *anOut )
-    {
-        for ( int i = 0; i <= nA + nB; i++ )
-            anOut[ i ] = 0.0;
-        for ( int i = 0; i <= nA; i++ )
+        int operator()( const double *anCoeffs, int nDegree, double nLow, double nHigh, double *anRoots, double nTolerance ) const
         {
-            for ( int j = 0; j <= nB; j++ )
-                anOut[ i + j ] += anA[ i ] * anB[ j ];
+            return CLocalShape::PolynomialRoots( anCoeffs, nDegree, nLow, nHigh, anRoots, nTolerance );
         }
-        return nA + nB;
-    }
-
-        // The roots in (nLow, nHigh) of a polynomial whose top terms may be
-        // zero (or nearly, beside its other terms).
-    int Roots( double *anC, int nDegree, double nLow, double nHigh, double *anRoots, double nTolerance = 0.0 )
-    {
-        double nMost = 0.0;
-
-        for ( int i = 0; i <= nDegree; i++ )
-            nMost = ( std::fabs( anC[ i ] ) > nMost ) ? std::fabs( anC[ i ] ) : nMost;
-        if ( nMost == 0.0 )
-            return 0;
-        while ( nDegree > 0 && std::fabs( anC[ nDegree ] ) <= 1e-13 * nMost )
-            nDegree--;
-        if ( nDegree == 0 )
-            return 0;
-        return CLocalShape::PolynomialRoots( anC, nDegree, nLow, nHigh, anRoots, nTolerance );
-    }
+    };
 }
 
 CLathe::CLathe( void ) :
@@ -166,6 +130,12 @@ BOOL CLathe::PrepareShape( void )
         m_oRegion.push_back( p );
     }
     m_nOrient = ( m_bClosed && Outline::SignedArea2( m_oRegion ) < 0.0 ) ? -1.0 : 1.0;
+    m_anRegion.clear();
+    for ( const Outline::SPoint &oPoint : m_oRegion )
+    {
+        m_anRegion.push_back( oPoint.x );
+        m_anRegion.push_back( oPoint.y );
+    }
 
         // Each piece as polynomials, its bounds, and v by length along.
     std::vector<double> anLength;
@@ -233,286 +203,44 @@ BOOL CLathe::PrepareShape( void )
     return TRUE;
 }
 
-BOOL CLathe::InSweep( double x, double z ) const
+    // The lathe as the shared code reads it.
+RayShared::SLathe CLathe::View( void ) const
 {
-    if ( ! m_bPartial )
-        return TRUE;
+    RayShared::SLathe oLathe;
 
-    double nAngle = std::atan2( z, x );
-
-    if ( nAngle < 0.0 )
-        nAngle += s_nTwoPi;
-    return nAngle <= m_nSweep + 1e-9 || nAngle >= s_nTwoPi - 1e-9;
-}
-
-BOOL CLathe::InRegion( double r, double y ) const
-{
-    BOOL   bInside = FALSE;
-    size_t nN = m_oRegion.size();
-
-    for ( size_t i = 0, j = nN - 1; i < nN; j = i++ )
+    oLathe.pPieces = m_aoPieces.empty() ? NULL : &m_aoPieces[ 0 ];
+    oLathe.nPieces = (int)m_aoPieces.size();
+    oLathe.pRegion = m_anRegion.empty() ? NULL : &m_anRegion[ 0 ];
+    oLathe.nRegion = (int)( m_anRegion.size() / 2 );
+    oLathe.bClosed = m_bClosed ? 1 : 0;
+    oLathe.bPartial = m_bPartial ? 1 : 0;
+    oLathe.nOrient = m_nOrient;
+    oLathe.nRMax = m_nRMax;
+    oLathe.nYMin = m_nYMin;
+    oLathe.nYMax = m_nYMax;
+    oLathe.nSweep = (double)m_nSweep;
+    for ( int k = 0; k < 2; k++ )
     {
-        const Outline::SPoint &a = m_oRegion[ i ], &b = m_oRegion[ j ];
-
-        if ( ( a.y > y ) != ( b.y > y ) && r < a.x + ( ( b.x - a.x ) * ( y - a.y ) / ( b.y - a.y ) ) )
-            bInside = ! bInside;
-    }
-    return bInside;
-}
-
-BOOL CLathe::PieceHit( const SPiece &oPiece, const FLT anO[ 3 ], const FLT anD[ 3 ], double nLow, double nHigh, double &nBest )
-{
-    double ox = anO[ 0 ], oy = anO[ 1 ], oz = anO[ 2 ], dx = anD[ 0 ], dy = anD[ 1 ], dz = anD[ 2 ];
-    double A = ( dx * dx ) + ( dz * dz ), B = 2.0 * ( ( ox * dx ) + ( oz * dz ) ), C = ( ox * ox ) + ( oz * oz );
-    double nMargin = 1e-9 * ( m_nRMax + ( m_nYMax - m_nYMin ) );
-    double ta = nLow, tb = nHigh;
-
-        // Only where the ray is within the piece's height and reach.
-    if ( std::fabs( dy ) > 1e-12 )
-    {
-        double t1 = ( oPiece.nYMin - nMargin - oy ) / dy, t2 = ( oPiece.nYMax + nMargin - oy ) / dy;
-
-        ta = ( ( t1 < t2 ) ? t1 : t2 );
-        tb = ( ( t1 < t2 ) ? t2 : t1 );
-        ta = ( ta > nLow ) ? ta : nLow;
-        tb = ( tb < nHigh ) ? tb : nHigh;
-        if ( ta > tb )
-            return FALSE;
-    }
-    else if ( oy < oPiece.nYMin - nMargin || oy > oPiece.nYMax + nMargin )
-        return FALSE;
-
-    double tm = ta;
-
-    if ( A > 0.0 )
-    {
-        tm = -B / ( 2.0 * A );
-        tm = ( tm < ta ) ? ta : ( tm > tb ) ? tb : tm;
-    }
-    if ( ( A * tm * tm ) + ( B * tm ) + C > ( oPiece.nRMax + nMargin ) * ( oPiece.nRMax + nMargin ) )
-        return FALSE;
-
-    int     d = oPiece.nDegree;
-    double  anY[ 4 ], anYY[ 7 ], anRR[ 7 ], anQ[ 7 ], anRoots[ 7 ];
-    int     nRoots;
-    BOOL    bLevel = std::fabs( dy ) < 1e-7;
-
-    for ( int i = 0; i <= 3; i++ )
-        anY[ i ] = oPiece.anY[ i ];
-    anY[ 0 ] -= oy;
-    if ( A < 1e-12 )
-    {
-            // A ray along the axis stays the same distance from it: the
-            // piece's s where its radius is that distance. (Squared, the
-            // radius would only touch zero at a pole, which bisection
-            // can't find.)
-        double anC[ 4 ] = { oPiece.anR[ 0 ] - std::sqrt( C ), oPiece.anR[ 1 ], oPiece.anR[ 2 ], oPiece.anR[ 3 ] };
-
-        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
-        bLevel = FALSE;
-    }
-    else if ( bLevel )
-    {
-            // A ray across the axis at one height: the piece's s where its
-            // height is the ray's (Newton below takes up the small slope).
-        double anC[ 4 ] = { anY[ 0 ], anY[ 1 ], anY[ 2 ], anY[ 3 ] };
-
-        nRoots = Roots( anC, d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
-    }
-    else
-    {
-            // dy^2 ( x^2 + z^2 - r(s)^2 ) with t = ( y(s) - oy ) / dy.
-        Multiply( anY, d, anY, d, anYY );
-        Multiply( oPiece.anR, d, oPiece.anR, d, anRR );
-        for ( int i = 0; i <= 2 * d; i++ )
-            anQ[ i ] = ( A * anYY[ i ] ) + ( ( i <= d ) ? B * dy * anY[ i ] : 0.0 ) + ( dy * dy * ( ( ( i == 0 ) ? C : 0.0 ) - anRR[ i ] ) );
-        nRoots = Roots( anQ, 2 * d, -s_nReach, 1.0 + s_nReach, anRoots, s_nHitTolerance );
-    }
-
-    BOOL bFound = FALSE;
-
-    for ( int n = 0; n < nRoots; n++ )
-    {
-        double s = anRoots[ n ];
-        double r = Poly( oPiece.anR, d, s );
-        double y = Poly( oPiece.anY, d, s );
-        double anT[ 2 ];
-        int    nT = 0;
-
-        if ( A < 1e-12 )
-            anT[ nT++ ] = ( y - oy ) / dy;
-        else
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
         {
-            double nDet = ( B * B ) - ( 4.0 * A * ( C - ( r * r ) ) );
-
-            if ( nDet < 0.0 )
-                nDet = 0.0;
-
-            double nRoot = std::sqrt( nDet );
-
-            anT[ nT++ ] = ( -B - nRoot ) / ( 2.0 * A );
-            anT[ nT++ ] = ( -B + nRoot ) / ( 2.0 * A );
-            if ( ! bLevel )
-            {
-                    // The one at the right height.
-                if ( std::fabs( oy + ( dy * anT[ 1 ] ) - y ) < std::fabs( oy + ( dy * anT[ 0 ] ) - y ) )
-                    anT[ 0 ] = anT[ 1 ];
-                nT = 1;
-            }
-        }
-        for ( int k = 0; k < nT; k++ )
-        {
-            double t = anT[ k ], si = s;
-
-                // Newton on ( x^2 + z^2 - r(s)^2, oy + dy t - y(s) ).
-            for ( int nStep = 0; nStep < 6; nStep++ )
-            {
-                double rr = Poly( oPiece.anR, d, si ), r1 = Slope( oPiece.anR, d, si );
-                double yy = Poly( oPiece.anY, d, si ), y1 = Slope( oPiece.anY, d, si );
-                double F1 = ( A * t * t ) + ( B * t ) + C - ( rr * rr ), F2 = oy + ( dy * t ) - yy;
-                double J00 = ( 2.0 * A * t ) + B, J01 = -2.0 * rr * r1, J10 = dy, J11 = -y1;
-                double nDet = ( J00 * J11 ) - ( J01 * J10 );
-
-                if ( std::fabs( nDet ) < 1e-300 )
-                    break;
-
-                double dt = ( ( F1 * J11 ) - ( J01 * F2 ) ) / nDet, ds = ( ( J00 * F2 ) - ( J10 * F1 ) ) / nDet;
-
-                t -= dt;
-                si -= ds;
-                if ( std::fabs( dt ) < 1e-15 * ( 1.0 + std::fabs( t ) ) && std::fabs( ds ) < 1e-15 )
-                    break;
-            }
-            if ( si < -1e-6 || si > 1.0 + 1e-6 || ! ( t > nLow ) || ! ( t < nBest ) )
-                continue;
-
-            double x = ox + ( t * dx ), z = oz + ( t * dz );
-
-            if ( ! InSweep( x, z ) )
-                continue;
-            nBest = t;
-            bFound = TRUE;
+            oLathe.anEndNormal[ k ][ nAxis ] = m_anEndNormal[ k ][ nAxis ];
+            oLathe.anEndAlong[ k ][ nAxis ] = m_anEndAlong[ k ][ nAxis ];
         }
     }
-    return bFound;
+    return oLathe;
 }
 
+    // Its hit, normal and coordinates are the shared code's, which the GPU
+    // runs too (2026-alpha-0.38.4.15).
 BOOL CLathe::LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT, BOOL bAnyHit )
 {
-    double nBest = nHigh;
-    BOOL   bFound = FALSE;
+    SRoots oRoots;
+    double nAt;
 
-    for ( const SPiece &oPiece : m_aoPieces )
-    {
-        if ( PieceHit( oPiece, anOrigin, anDirection, nLow, nHigh, nBest ) )
-        {
-            bFound = TRUE;
-            if ( bAnyHit )
-                break;
-        }
-    }
-    if ( m_bClosed && m_bPartial && ! ( bFound && bAnyHit ) )
-    {
-        for ( int k = 0; k < 2; k++ )
-        {
-            const double *n = m_anEndNormal[ k ];
-            double        nDenominator = ( anDirection[ 0 ] * n[ 0 ] ) + ( anDirection[ 2 ] * n[ 2 ] );
-
-            if ( std::fabs( nDenominator ) < 1e-15 )
-                continue;
-
-            double t = -( ( anOrigin[ 0 ] * n[ 0 ] ) + ( anOrigin[ 2 ] * n[ 2 ] ) ) / nDenominator;
-
-            if ( ! ( t > nLow ) || ! ( t < nBest ) )
-                continue;
-
-            double x = anOrigin[ 0 ] + ( t * anDirection[ 0 ] ), y = anOrigin[ 1 ] + ( t * anDirection[ 1 ] );
-            double z = anOrigin[ 2 ] + ( t * anDirection[ 2 ] );
-            double r = ( x * m_anEndAlong[ k ][ 0 ] ) + ( z * m_anEndAlong[ k ][ 2 ] );
-
-            if ( r >= 0.0 && InRegion( r, y ) )
-            {
-                nBest = t;
-                bFound = TRUE;
-            }
-        }
-    }
-    if ( bFound )
-        nT = nBest;
-    return bFound;
-}
-
-double CLathe::Nearest( double r, double y, int &nPiece, double &s ) const
-{
-    double nBest = 1e300;
-
-    nPiece = 0;
-    s = 0.0;
-    for ( size_t n = 0; n < m_aoPieces.size(); n++ )
-    {
-        const SPiece &oPiece = m_aoPieces[ n ];
-        int           d = oPiece.nDegree;
-
-            // A piece lies in its control points' box, so none of its points
-            // can be nearer than the box. Skip it if the box is farther than
-            // the best so far, allowing for rounding in how the candidates'
-            // distances are worked out (so the answer is exactly what
-            // looking at every piece gives).
-        if ( nBest < 1e300 )
-        {
-            double nSlack = 1e-13 * ( std::fabs( r ) + std::fabs( y ) + std::fabs( oPiece.anR[ 0 ] ) + std::fabs( oPiece.anR[ 1 ] ) +
-                                      std::fabs( oPiece.anR[ 2 ] ) + std::fabs( oPiece.anR[ 3 ] ) + std::fabs( oPiece.anY[ 0 ] ) +
-                                      std::fabs( oPiece.anY[ 1 ] ) + std::fabs( oPiece.anY[ 2 ] ) + std::fabs( oPiece.anY[ 3 ] ) + 1e-300 );
-            double nGapR = ( r < oPiece.nRMin ) ? oPiece.nRMin - r : ( r > oPiece.nRMax ) ? r - oPiece.nRMax : 0.0;
-            double nGapY = ( y < oPiece.nYMin ) ? oPiece.nYMin - y : ( y > oPiece.nYMax ) ? y - oPiece.nYMax : 0.0;
-
-            nGapR = ( nGapR > nSlack ) ? nGapR - nSlack : 0.0;
-            nGapY = ( nGapY > nSlack ) ? nGapY - nSlack : 0.0;
-            if ( ( ( nGapR * nGapR ) + ( nGapY * nGapY ) ) * ( 1.0 - 1e-12 ) > nBest )
-                continue;
-        }
-        double        anR[ 4 ], anY[ 4 ], anR1[ 3 ], anY1[ 3 ], anA[ 6 ], anB[ 6 ], anG[ 6 ], anRoots[ 6 ];
-        double        anCandidates[ 8 ] = { 0.0, 1.0 };
-        int           nCandidates = 2;
-
-        for ( int i = 0; i <= 3; i++ )
-        {
-            anR[ i ] = oPiece.anR[ i ];
-            anY[ i ] = oPiece.anY[ i ];
-        }
-        anR[ 0 ] -= r;
-        anY[ 0 ] -= y;
-        for ( int i = 1; i <= d; i++ )
-        {
-            anR1[ i - 1 ] = i * oPiece.anR[ i ];
-            anY1[ i - 1 ] = i * oPiece.anY[ i ];
-        }
-
-            // Where the distance stops changing: ( P - p ) . P' = 0.
-        int nG = Multiply( anR, d, anR1, d - 1, anA );
-
-        Multiply( anY, d, anY1, d - 1, anB );
-        for ( int i = 0; i <= nG; i++ )
-            anG[ i ] = anA[ i ] + anB[ i ];
-
-        int nRoots = Roots( anG, nG, 0.0, 1.0, anRoots );
-
-        for ( int k = 0; k < nRoots; k++ )
-            anCandidates[ nCandidates++ ] = anRoots[ k ];
-        for ( int k = 0; k < nCandidates; k++ )
-        {
-            double dr = Poly( anR, d, anCandidates[ k ] ), dyy = Poly( anY, d, anCandidates[ k ] );
-            double nDistance = ( dr * dr ) + ( dyy * dyy );
-
-            if ( nDistance < nBest )
-            {
-                nBest = nDistance;
-                nPiece = (int)n;
-                s = anCandidates[ k ];
-            }
-        }
-    }
-    return std::sqrt( nBest );
+    if ( ! RayShared::LatheHit( oRoots, View(), anOrigin, anDirection, nLow, nHigh, nAt, bAnyHit ? true : false ) )
+        return FALSE;
+    nT = nAt;
+    return TRUE;
 }
 
 BOOL CLathe::Occludes( CRay &oRay, CObjects *pIgnore )
@@ -536,71 +264,16 @@ BOOL CLathe::Occludes( CRay &oRay, CObjects *pIgnore )
 
 void CLathe::LocalNormal( const FLT anPoint[ 3 ], FLT anNormal[ 3 ] )
 {
-    double r = std::sqrt( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
-    int    nPiece;
-    double s;
-    double nDistance = Nearest( r, anPoint[ 1 ], nPiece, s );
+    SRoots oRoots;
 
-    if ( m_bClosed && m_bPartial )
-    {
-        for ( int k = 0; k < 2; k++ )
-        {
-            double nAlong = ( anPoint[ 0 ] * m_anEndAlong[ k ][ 0 ] ) + ( anPoint[ 2 ] * m_anEndAlong[ k ][ 2 ] );
-            double nOff = std::fabs( ( anPoint[ 0 ] * m_anEndNormal[ k ][ 0 ] ) + ( anPoint[ 2 ] * m_anEndNormal[ k ][ 2 ] ) );
-
-            if ( nAlong >= -1e-9 && nOff < nDistance )
-            {
-                anNormal[ 0 ] = m_anEndNormal[ k ][ 0 ];
-                anNormal[ 1 ] = 0.0;
-                anNormal[ 2 ] = m_anEndNormal[ k ][ 2 ];
-                return;
-            }
-        }
-    }
-
-    const SPiece &oPiece = m_aoPieces[ (size_t)nPiece ];
-    double        r1 = Slope( oPiece.anR, oPiece.nDegree, s ), y1 = Slope( oPiece.anY, oPiece.nDegree, s );
-
-    if ( std::hypot( r1, y1 ) < 1e-12 )
-    {
-            // A piece whose end has no slope (control points on top of
-            // it): the slope just inside.
-        double si = ( s < 0.5 ) ? s + 1e-4 : s - 1e-4;
-
-        r1 = Slope( oPiece.anR, oPiece.nDegree, si );
-        y1 = Slope( oPiece.anY, oPiece.nDegree, si );
-    }
-
-    double nr = y1 * m_nOrient, ny = -r1 * m_nOrient;
-    double c = 1.0, sn = 0.0;
-
-    if ( r > 1e-300 )
-    {
-        c = anPoint[ 0 ] / r;
-        sn = anPoint[ 2 ] / r;
-    }
-    anNormal[ 0 ] = nr * c;
-    anNormal[ 1 ] = ny;
-    anNormal[ 2 ] = nr * sn;
+    RayShared::LatheNormal( oRoots, View(), anPoint, anNormal );
 }
 
 void CLathe::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
-    double r = std::sqrt( ( anPoint[ 0 ] * anPoint[ 0 ] ) + ( anPoint[ 2 ] * anPoint[ 2 ] ) );
-    double nAngle = std::atan2( (double)anPoint[ 2 ], (double)anPoint[ 0 ] );
-    int    nPiece;
-    double s;
+    SRoots oRoots;
 
-    if ( nAngle < 0.0 )
-        nAngle += s_nTwoPi;
-    if ( m_bPartial && nAngle > m_nSweep )
-        nAngle = ( nAngle - m_nSweep < s_nTwoPi - nAngle ) ? m_nSweep : 0.0;
-    Nearest( r, anPoint[ 1 ], nPiece, s );
-    nU = nAngle / m_nSweep;
-
-    const SPiece &oPiece = m_aoPieces[ (size_t)nPiece ];
-
-    nV = oPiece.nV0 + ( s * ( oPiece.nV1 - oPiece.nV0 ) );
+    RayShared::LatheCoords( oRoots, View(), anPoint, nU, nV );
 }
 
 void CLathe::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )

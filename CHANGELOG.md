@@ -10,6 +10,36 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.15] - 2026-12-17
+
+Lathes on the GPU (roadmap 0.38.4, #60). The lathe's hit test (each piece of its profile, spun
+round the axis, meets a ray where a polynomial of degree up to six is zero), its end faces, its
+normal and its surface coordinates (both from the profile's nearest point) moved into the shared
+code (`SharedLathe.h`); the CPU runs it in double with its own root search, in its order, and its
+images are byte for byte the same. The GPU carries each lathe's pieces and end-face outline in
+lists of their own (`LOCAL_LATHE`). Its sums stay in double, which a laptop's GPU does at a
+small fraction of its float speed, so it finds each root in float first (regula falsi between the
+polynomial's turning points) and polishes it with the CPU's Newton steps in double. That took
+`lathe_test` at 720×480 from 75 s to 38 s on the GPU: level with the CPU's 16 threads, not ahead.
+
+![gpu_lathe_test on the CPU and on the GPU](docs/images/changelog/0.38.4.15-lathe-cpu-gpu.jpg)
+
+The new `scenes/gpu_lathe_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads
+(left, 21.8 s) and the GPU, a laptop's RTX 3050 (right, 17.5 s), matching to 58.5 dB. A blue
+vase turned 220 degrees and capped, an open checkered bowl, a red lathe with a ball taken out of it
+(a csg) and a green drop. Look for nothing: they are the same.
+
+- 78 of the 127 sample scenes can go to the GPU (with `--integrator path`), `lathe_test`
+  (46.5 dB) among them.
+- `tests/reference/gpu_tolerances.json` has 65 cases: `lathe_test` and `gpu_lathe` (50.3 dB) are
+  new.
+
+### Added
+- Lathes with `--device cuda`.
+
+### Changed
+- `CLathe` traces through the shared code.
+
 ## [2026-alpha-0.38.4.14] - 2026-12-17
 
 Rounded boxes, superquadrics and single triangles on the GPU (roadmap 0.38.4, #60). The rounded

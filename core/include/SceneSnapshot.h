@@ -20,6 +20,7 @@
 #define __SCENESNAPSHOT_H__
 
 #include "SharedHaze.h"
+#include "SharedLathe.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -381,6 +382,9 @@ struct SSceneSnapshot
     std::vector<RaySnapshot::SBump>         aoBumps;
     std::vector<RaySnapshot::SMaterialSet>  aoMaterialSets;
     std::vector<RaySnapshot::SCutout>       aoCutouts;
+    std::vector<RayShared::SLatheRecord>    aoLathes;               // lathes (SHAPE_LOCAL, LOCAL_LATHE)
+    std::vector<RayShared::SLathePiece>     aoLathePieces;
+    std::vector<double>                     anLatheRegion;          // x, y a point
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

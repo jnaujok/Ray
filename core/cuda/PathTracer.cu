@@ -30,6 +30,7 @@
 #include "SharedTextures.h"
 #include "SharedEnvironment.h"
 #include "SharedHaze.h"
+#include "SharedLathe.h"
 #include "SharedLocalShapes.h"
 #include "SharedBump.h"
 #include "SharedLayers.h"
@@ -167,6 +168,12 @@ namespace
         // mesh the side seen.
     __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection );
 
+        // A lathe (SharedLathe.h), its profile's pieces solved in double.
+    __device__ __forceinline__ SLathe LatheView( const GShape &oShape )
+    {
+        return LatheOf( params.pLathes[ (int)oShape.anLocal[ 0 ] ], params.pLathePieces, params.pLatheRegion );
+    }
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
     {
             // A csg's part, where it is subtracted (or its own part is
@@ -196,7 +203,18 @@ namespace
             float anNormal[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            LocalNormal<float>( oShape.nLocalKind, oShape.anLocal, anAt, anNormal );
+            if ( oShape.nLocalKind == LOCAL_LATHE )
+            {
+                SLatheRoots oRoots;
+                double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
+                double      anWay[ 3 ];
+
+                LatheNormal( oRoots, LatheView( oShape ), anPoint, anWay );
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    anNormal[ nAxis ] = (float)anWay[ nAxis ];
+            }
+            else
+                LocalNormal<float>( oShape.nLocalKind, oShape.anLocal, anAt, anNormal );
 
             V3 oNormal = Normalized( FromLocalDirection<float>( oShape.anAxes, anNormal ) );
 
@@ -292,7 +310,18 @@ namespace
             float anAt[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            LocalCoords<float>( oShape.nLocalKind, oShape.anLocal, anAt, nU, nV );
+            if ( oShape.nLocalKind == LOCAL_LATHE )
+            {
+                SLatheRoots oRoots;
+                double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
+                double      nAtU, nAtV;
+
+                LatheCoords( oRoots, LatheView( oShape ), anPoint, nAtU, nAtV );
+                nU = (float)nAtU;
+                nV = (float)nAtV;
+            }
+            else
+                LocalCoords<float>( oShape.nLocalKind, oShape.anLocal, anAt, nU, nV );
         }
         else if ( oShape.nKind == SHAPE_CONE )
             ConeCoords<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ),
@@ -2380,7 +2409,20 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
         DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anWay[ nAxis ] /= nLength;
-        if ( nLength > 0.0f && LocalHit<float>( oShape.nLocalKind, oShape.anLocal, anOrigin, anWay, nMinimum * nLength, nLimit * nLength, nUnitT ) )
+        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_LATHE )
+        {
+            SLatheRoots oRoots;
+            double      anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
+            double      anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
+            double      nAt;
+
+            if ( LatheHit( oRoots, LatheView( oShape ), anFrom, anGo, (double)( nMinimum * nLength ), (double)( nLimit * nLength ), nAt, false ) )
+            {
+                nT = (float)nAt / nLength;
+                bHit = ( nT > nMinimum && nT < nLimit );
+            }
+        }
+        else if ( nLength > 0.0f && LocalHit<float>( oShape.nLocalKind, oShape.anLocal, anOrigin, anWay, nMinimum * nLength, nLimit * nLength, nUnitT ) )
         {
             nT = nUnitT / nLength;
             bHit = ( nT > nMinimum && nT < nLimit );
