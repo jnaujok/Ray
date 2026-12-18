@@ -1234,6 +1234,70 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "motion_blur",
+      "note": "Moving objects blurred over the shutter (2026-alpha-0.38.4.23)",
+      "scene": "scenes/motion_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x160"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "animation_blur",
+      "note": "Animated objects blurred over the shutter (2026-alpha-0.38.4.23)",
+      "scene": "scenes/animation_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--frame",
+        "0"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "prism_spectral",
+      "note": "Abbe dispersion in glass, traced spectrally (2026-alpha-0.38.4.23)",
+      "scene": "scenes/prism_test.ray",
+      "args": [
+        "--integrator",
+        "path"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "spectral_lens",
+      "note": "A chromatic lens traced spectrally, from a moving camera (2026-alpha-0.38.4.23)",
+      "scene": "scenes/spectral_lens_test.ray",
+      "args": [
+        "--integrator",
+        "path"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

@@ -9,33 +9,17 @@
 #include "Globals.h"
 
 #include "Spectrum.h"
+#include "SharedSpectrum.h"
 
 #include <math.h>
 
 namespace
 {
-        // One lobe of the fit: a Gaussian with a different width on each
-        // side of its peak.
-    double Lobe( double dWavelength, double dPeak, double dBelow, double dAbove )
-    {
-        double dSpread = ( dWavelength - dPeak ) / ( ( dWavelength < dPeak ) ? dBelow : dAbove );
-
-        return exp( -0.5 * dSpread * dSpread );
-    }
-
-        // The CIE 1931 2-degree color matching functions, by Wyman, Sloan and
-        // Shirley's multi-lobe fit ("Simple Analytic Approximations to the
-        // CIE XYZ Color Matching Functions", 2013), turned to linear sRGB.
+        // The CIE 1931 color matching functions' fit, turned to linear
+        // sRGB: shared with the GPU (SharedSpectrum.h).
     void LinearRGB( double dWavelength, double adRGB[ 3 ] )
     {
-        double dX = ( 1.056 * Lobe( dWavelength, 599.8, 37.9, 31.0 ) ) + ( 0.362 * Lobe( dWavelength, 442.0, 16.0, 26.7 ) ) -
-                    ( 0.065 * Lobe( dWavelength, 501.1, 20.4, 26.2 ) );
-        double dY = ( 0.821 * Lobe( dWavelength, 568.8, 46.9, 40.5 ) ) + ( 0.286 * Lobe( dWavelength, 530.9, 16.3, 31.1 ) );
-        double dZ = ( 1.217 * Lobe( dWavelength, 437.0, 11.8, 36.0 ) ) + ( 0.681 * Lobe( dWavelength, 459.0, 26.0, 13.8 ) );
-
-        adRGB[ 0 ] = ( 3.2406 * dX ) - ( 1.5372 * dY ) - ( 0.4986 * dZ );
-        adRGB[ 1 ] = ( -0.9689 * dX ) + ( 1.8758 * dY ) + ( 0.0415 * dZ );
-        adRGB[ 2 ] = ( 0.0557 * dX ) - ( 0.2040 * dY ) + ( 1.0570 * dZ );
+        RayShared::SpectrumLinearRGB( dWavelength, adRGB );
     }
 
         // The average of each over the range, found once by summing it at
@@ -81,6 +65,12 @@ void RaySpectrum::Weights( FLT nNanometers, FLT anRGB[ 3 ] )
         anRGB[ nIndex ] = (FLT)( adRGB[ nIndex ] / oAverage.adAverage[ nIndex ] );
 }
 
+void RaySpectrum::Averages( double adAverage[ 3 ] )
+{
+    for ( int nIndex = 0; nIndex < 3; nIndex++ )
+        adAverage[ nIndex ] = Average().adAverage[ nIndex ];
+}
+
 void RaySpectrum::PartWeights( int nPart, FLT nWhere, FLT &nNanometers, FLT anRGB[ 3 ] )
 {
     nNanometers = PartWavelength( nPart, nWhere );
@@ -89,7 +79,7 @@ void RaySpectrum::PartWeights( int nPart, FLT nWhere, FLT &nNanometers, FLT anRG
 
 FLT RaySpectrum::PartWavelength( int nPart, FLT nWhere )
 {
-    return SHORTEST + ( ( ( nPart + nWhere ) / PARTS ) * ( LONGEST - SHORTEST ) );
+    return RayShared::SpectrumPartWavelength<FLT>( nPart, nWhere );
 }
 
 namespace

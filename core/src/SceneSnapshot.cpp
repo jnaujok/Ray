@@ -59,6 +59,8 @@
 #include "Blob.h"
 #include "Bezier.h"
 #include "Implicit.h"
+#include "Moving.h"
+#include "Spectrum.h"
 
 #include <string.h>
 #include <map>
@@ -168,8 +170,9 @@ bool SSceneSnapshot::Build( CScene &oScene )
     }
         // (A path finds caustics along itself: the photon map, if the
         // scene asks for one, isn't read by the path integrator.)
-    if ( oScene.HasMotion() )
-        Unsupported( "motion" );
+        // Motion blur (2026-alpha-0.38.4.23): each sample's time in the
+        // shutter picks the step of the moving objects' copies it meets.
+    this->oCamera.bMotion = oScene.HasMotion() ? 1 : 0;
         // (Passes, the denoiser's guides, the GPU fills in too: 2026-alpha-0.38.4.22.)
 
         // The camera: an exact pinhole, the stratified sampler.
@@ -201,12 +204,17 @@ bool SSceneSnapshot::Build( CScene &oScene )
     oShot.nChannels = oSceneCamera.GetChannels();
     if ( oSceneCamera.IsPanorama() )
         Unsupported( "a panorama camera" );
+        // Traced spectrally (2026-alpha-0.38.4.23): a chromatic lens's rays,
+        // and dispersive glass's, split into wavelengths.
     if ( oSceneCamera.IsSpectral() )
-        Unsupported( "spectral tracing" );
+    {
+        oShot.bSpectral = 1;
+        RaySpectrum::Averages( oShot.anSpectrumAverage );
+    }
     if ( oSceneCamera.GetFilters().IsOn() )
         Unsupported( "camera filters" );
     if ( oSceneCamera.Moves() )
-        Unsupported( "a moving camera" );
+        Put( oShot.anMove, oSceneCamera.GetMove() );
 
     RayPolarizer::SState oPolarizer;
 
@@ -249,21 +257,21 @@ bool SSceneSnapshot::Build( CScene &oScene )
         // The objects, and which of them glow to light the scene.
     const std::vector<int> &anGlowingObjects = oScene.GetGlowing();
 
-    for ( int nObject = 0; nObject < oScene.GetObjectCount(); nObject++ )
-    {
-        CObjects           *pObject = oScene.GetObjectAt( nObject );
+        // One shape an object (or a moving object's copy, at its step of
+        // the shutter).
+    auto AddShape = [ & ]( CObjects *pObject, int nObject, int nStep, int nSteps ) {
         RaySnapshot::SShape oShape;
 
-        if ( pObject == NULL )
-            continue;
         oShape.nObject = nObject;
+        oShape.nMotionStep = nStep;
+        oShape.nMotionSteps = nSteps;
         oShape.nFirstMaterial = (int)aoMaterials.size();
         oShape.bClosed = pObject->IsClosed() ? 1 : 0;
         if ( pObject->GetBump() )
         {
             oShape.nBump = pObject->GetBump()->Snapshot( *this );
             if ( oShape.nBump < 0 )
-                continue;
+                return;
         }
         int    nNoted = nNotes;
 
@@ -272,7 +280,7 @@ bool SSceneSnapshot::Build( CScene &oScene )
                 // Named for what failed in it (a material), or else its kind.
             if ( nNotes == nNoted )
                 Unsupported( TypeOf( pObject->ClassType() ) + " objects" );
-            continue;
+            return;
         }
 
         CVector oMinimum;
@@ -285,6 +293,37 @@ bool SSceneSnapshot::Build( CScene &oScene )
         }
         oShape.nGlowSamples = pObject->GlowSamples();
         aoShapes.push_back( oShape );
+    };
+
+    for ( int nObject = 0; nObject < oScene.GetObjectCount(); nObject++ )
+    {
+        CObjects *pObject = oScene.GetObjectAt( nObject );
+
+        if ( pObject == NULL )
+            continue;
+
+            // A moving or animated object: its copies, each a shape there
+            // only at its own step of the shutter (2026-alpha-0.38.4.23).
+        if ( CMoving *pMoving = dynamic_cast<CMoving *>( pObject ) )
+        {
+            int nSteps = pMoving->GetBuiltSteps();
+
+                // (Its copies lighting the scene as they move: not yet.)
+            if ( nSteps > 1 && pMoving->GlowSamples() > 0 )
+            {
+                Unsupported( "glowing moving objects" );
+                continue;
+            }
+            for ( int nStep = 0; nStep < nSteps; nStep++ )
+            {
+                const std::vector<CObjects *> &apCopies = pMoving->GetStep( nStep );
+
+                for ( size_t nCopy = 0; nCopy < apCopies.size(); nCopy++ )
+                    AddShape( apCopies[ nCopy ], nObject, nStep, nSteps );
+            }
+            continue;
+        }
+        AddShape( pObject, nObject, 0, 1 );
     }
     for ( size_t nGlowing = 0; nGlowing < anGlowingObjects.size(); nGlowing++ )
     {
@@ -883,7 +922,7 @@ BOOL CReflectiveMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMat
 
 BOOL CTransparentMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || m_nAbbe > 0.0 ||
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) ||
          ! m_nIndexOfRefraction.Snapshot( oSnapshot, oMaterial.oIndex ) || ! m_nRoughness.Snapshot( oSnapshot, oMaterial.oRoughness ) )
         return FALSE;
     if ( IsVolume() )
@@ -909,6 +948,7 @@ BOOL CTransparentMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMa
     oMaterial.nKind = RaySnapshot::MATERIAL_TRANSPARENT;
     Put( oMaterial.anColor, m_oColor.Get() );
     oMaterial.nIndex = (double)m_nIndexOfRefraction.Get();
+    oMaterial.nAbbe = (double)m_nAbbe;
     oMaterial.nRoughness = (double)m_nRoughness.Get();
     Put( oMaterial.anAttenuation, m_oAttenuationColor.Get() );
     oMaterial.nAttenuationDistance = (double)m_nAttenuationDistance.Get();

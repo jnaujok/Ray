@@ -43,6 +43,9 @@ namespace RaySpectrum
         /// How a wavelength (in nanometers) looks, as linear red, green and
         /// blue, scaled so their average over the range is 1 each.
     void        Weights( FLT nNanometers, FLT anRGB[ 3 ] );
+        /// The fit's average red, green and blue over the range, which
+        /// Weights divides by (for the GPU backend).
+    void        Averages( double adAverage[ 3 ] );
         /// The wavelength of part nPart (0 to PARTS - 1) of a split, at
         /// nWhere (0 up to 1) evenly across that part.
     FLT         PartWavelength( int nPart, FLT nWhere );

@@ -35,6 +35,7 @@
 #include "SharedBump.h"
 #include "SharedLayers.h"
 #include "SharedAdaptive.h"
+#include "SharedSpectrum.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -80,6 +81,8 @@ namespace
     const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
     const uint64_t PURPOSE_VOLUME = 0x564F4C55ULL;
     const uint64_t PURPOSE_PICK = 0x5049434BULL;
+    const uint64_t PURPOSE_SHUTTER = 0x53485554ULL;
+    const uint64_t PURPOSE_WAVELENGTH = 0x57415645ULL;
         // CTransparentMaterial's step past the surface.
     const float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
@@ -103,7 +106,21 @@ namespace
         int     nDenyShape;         // left out: this shape (or only its triangle nDenyTriangle, if a mesh's)
         int     nDenyTriangle;
         int     bAny;               // a shadow ray: any hit will do
+        double  dTime;              // its time in the shutter (motion blur)
     };
+
+        // Whether a shape is there at a ray's time in the shutter: a moving
+        // object's copy only in its own step (CMoving::Now).
+    __device__ __forceinline__ bool ThereAt( const GShape &oShape, double dTime )
+    {
+        if ( oShape.nMotionSteps <= 1 )
+            return true;
+
+        int nStep = (int)floor( dTime * (double)oShape.nMotionSteps );
+
+        nStep = ( nStep < 0 ) ? 0 : ( nStep >= oShape.nMotionSteps ) ? oShape.nMotionSteps - 1 : nStep;
+        return nStep == oShape.nMotionStep;
+    }
 
     __device__ __forceinline__ SHit *HitOf( void )
     {
@@ -115,7 +132,8 @@ namespace
 
         // Traces one ray: the nearest hit (or any, for a shadow ray) closer
         // than nLimit, leaving out the denied shape or triangle.
-    __device__ void Trace( const V3 &oOrigin, const V3 &oDirection, float nLimit, int nDenyShape, int nDenyTriangle, bool bAny, SHit &oHit )
+    __device__ void Trace( const V3 &oOrigin, const V3 &oDirection, float nLimit, int nDenyShape, int nDenyTriangle, bool bAny, double dTime,
+                           SHit &oHit )
     {
         unsigned long long nPointer = reinterpret_cast<unsigned long long>( &oHit );
         unsigned int       nLow = (unsigned int)nPointer;
@@ -127,6 +145,7 @@ namespace
         oHit.nDenyShape = nDenyShape;
         oHit.nDenyTriangle = nDenyTriangle;
         oHit.bAny = bAny ? 1 : 0;
+        oHit.dTime = dTime;
         optixTrace( (OptixTraversableHandle)params.nTraversable, F3( oOrigin ), F3( oDirection ), 0.0f, nLimit, 0.0f,
                     OptixVisibilityMask( 255 ), bAny ? OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT : OPTIX_RAY_FLAG_NONE, 0, 1, 0, nLow, nHigh );
     }
@@ -152,7 +171,33 @@ namespace
         int             nKind;              // what it counts as
         float           nConeWidth;         // texture filtering: its footprint's width at its origin
         float           nConeSpread;        // and its growth with distance (CRay's)
+        double          dTime;              // its camera sample's time in the shutter (motion blur)
+        int             nChannel;           // the wavelengths it carries (CLens::EChannel: all, a color, or one)
+        int             nSampleIndex;       // which of its pixel's samples it came from (CRay::SetSampleIndex)
+        int             nSampleCount;       // of these (0: none)
     };
+
+        // Where in each part of the range a split's wavelengths fall, for a
+        // ray's sample (CRay::WavelengthOffset).
+    __device__ __forceinline__ double WavelengthOffset( const SPending &oRay )
+    {
+        return SampleStratum<double>( oRay.oSample.nKey, PURPOSE_WAVELENGTH, (uint32_t)oRay.nSampleIndex, (uint32_t)oRay.nSampleCount,
+                                      oRay.oSample.nU, oRay.oSample.nV, 1, true );
+    }
+
+        // How a part of a spectral split looks (RaySpectrum::PartWeights):
+        // its wavelength's channel, and its weights.
+    __device__ __forceinline__ int SpectralPart( int nPart, double nWhere, C3 &oWeights )
+    {
+        double dNanometers = SpectrumPartWavelength<double>( nPart, nWhere );
+        double adRGB[ 3 ];
+
+        SpectrumLinearRGB( dNanometers, adRGB );
+        oWeights = Color<float>( (float)( adRGB[ 0 ] / (double)params.anSpectrumAverage[ 0 ] ),
+                                 (float)( adRGB[ 1 ] / (double)params.anSpectrumAverage[ 1 ] ),
+                                 (float)( adRGB[ 2 ] / (double)params.anSpectrumAverage[ 2 ] ) );
+        return WavelengthChannel<double>( dNanometers );
+    }
 
         // The materials (and bump) a shape's face wears: a part's, or the
         // shape's own (CMesh::FaceMaterials).
@@ -1810,7 +1855,7 @@ namespace
                     if ( IsBlack( oShade ) || ! ( nReach > 0.0f ) )
                         continue;
                     Count( pnCounts, KIND_SHADOW_HAZE );
-                    Trace( oAt, Scale( oToLight, 1.0f / nReach ), nReach, -1, -1, true, oHit );
+                    Trace( oAt, Scale( oToLight, 1.0f / nReach ), nReach, -1, -1, true, oRay.dTime, oHit );
                     if ( oHit.nShape >= 0 )
                         continue;
                     oLight = Scale( oShade, LightThrough( oAt, oToLight ) );
@@ -1825,7 +1870,7 @@ namespace
                     if ( ! AimAt( oGlowing, oAt, nA, nB, oAim, nWeight, nReach ) )
                         continue;
                     Count( pnCounts, KIND_SHADOW_HAZE );
-                    Trace( oAt, oAim, nReach, -1, -1, false, oHit );
+                    Trace( oAt, oAim, nReach, -1, -1, false, oRay.dTime, oHit );
                     if ( oHit.nShape != nGlowShape )
                         continue;
 
@@ -2102,7 +2147,7 @@ namespace
                 if ( IsBlack( oShade ) )
                     continue;
                 Count( pnCounts, nKind );
-                Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oHit );
+                Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oRay.dTime, oHit );
                 if ( oHit.nShape >= 0 )
                     continue;
                 oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
@@ -2155,7 +2200,7 @@ namespace
                 if ( Dot( oDirection, oUp ) <= 0.0f )
                     continue;
                 Count( pnCounts, KIND_SHADOW_GLOW );
-                Trace( oPoint, oDirection, nReach, nShape, nTriangle, false, oHit );
+                Trace( oPoint, oDirection, nReach, nShape, nTriangle, false, oRay.dTime, oHit );
                 if ( oHit.nShape != nGlowShape )
                     continue;
 
@@ -2207,7 +2252,7 @@ namespace
                 V3    oDirection = Add( Add( Scale( oFirst, nX ), Scale( oSecond, nY ) ), Scale( oUp, nAlong ) );
 
                 Count( pnCounts, KIND_SHADOW_SKY );
-                Trace( oPoint, Normalized( oDirection ), SUN_DISTANCE, nShape, nTriangle, true, oHit );
+                Trace( oPoint, Normalized( oDirection ), SUN_DISTANCE, nShape, nTriangle, true, oRay.dTime, oHit );
                 if ( oHit.nShape < 0 )
                     nOpen++;
             }
@@ -2245,6 +2290,10 @@ namespace
         if ( nTop < STACK )
         {
             aoStack[ nTop ] = oRay;
+            aoStack[ nTop ].dTime = oParent.dTime;      // a camera sample's rays all trace at its time,
+            aoStack[ nTop ].nChannel = oParent.nChannel;    // in its wavelengths (CRay::InheritSample)
+            aoStack[ nTop ].nSampleIndex = oParent.nSampleIndex;
+            aoStack[ nTop ].nSampleCount = oParent.nSampleCount;
             if ( params.nConeSpread > 0.0f && ( oParent.nConeSpread != 0.0f || oParent.nConeWidth != 0.0f ) )
             {
                 aoStack[ nTop ].nConeWidth = oParent.nConeWidth + ( oParent.nConeSpread * Magnitude( Sub( oRay.oOrigin, oParent.oOrigin ) ) );
@@ -2719,7 +2768,7 @@ namespace
 
         SHit oHit;
 
-        Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oHit );
+        Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit );
 
             // What it sees, through any haze on the way: the haze's own
             // color added, and the ray's weight dimmed for what lies beyond.
@@ -2970,59 +3019,89 @@ namespace
             }
             else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
             {
-                V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
-                V3       oUnit = Normalized( oNormal );
-                bool     bLeaving = ( oRay.nInsideShape == nShape && oRay.nInsideTriangle == nTriangle );
-                V3       oTransmit;
-                bool     bPasses = Refract<float>( oView, oUnit, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oTransmit );
-                SPending oThrough;
+                    // Dispersive glass bends each wavelength its own way
+                    // (CTransparentMaterial::GetColor): a ray in every
+                    // channel goes on as three, red, green and blue, each
+                    // keeping only its own channel of what it sees, or
+                    // traced spectrally as four single wavelengths, each
+                    // weighed by how it looks. From here on each stays in
+                    // its channel.
+                bool    bSplit = ( oMaterial.nAbbe > 0.0f && oRay.nChannel == CHANNEL_ALL );
+                int     nParts = bSplit ? ( params.bSpectral ? SPECTRUM_PARTS : 3 ) : 1;
+                double  nWhere = ( bSplit && params.bSpectral ) ? WavelengthOffset( oRay ) : 0.0;
 
-                if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
+                for ( int nPart = 0; nPart < nParts; nPart++ )
                 {
-                    float nU;
-                    float nV;
-                    V3    oRough;
+                    SPending oSplit = oRay;
+                    C3       oPartWeight = Color<float>( 1.0f, 1.0f, 1.0f );
 
-                    SamplePointF( oRay.oSample, nDepth, PURPOSE_REFRACT, nU, nV );
-
-                    V3    oMicro = Microfacet<float>( oUnit, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
-                    float nSide = Dot( oUnit, oView );
-
-                    if ( ( Dot( oMicro, oView ) > 0.0f ) == ( nSide > 0.0f ) )
+                    if ( bSplit && params.bSpectral )
                     {
-                        bool  bRoughPasses = Refract<float>( oView, oMicro, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oRough );
-                        float nOut = Dot( oUnit, oRough );
+                        oSplit.nChannel = SpectralPart( nPart, nWhere, oPartWeight );
+                        oPartWeight = Scale( oPartWeight, 1.0f / (float)SPECTRUM_PARTS );
+                    }
+                    else if ( bSplit )
+                    {
+                        oSplit.nChannel = CHANNEL_RED + nPart;
+                        oPartWeight = Color<float>( ( nPart == 0 ) ? 1.0f : 0.0f, ( nPart == 1 ) ? 1.0f : 0.0f, ( nPart == 2 ) ? 1.0f : 0.0f );
+                    }
 
-                        if ( bRoughPasses ? ( ( nOut > 0.0f ) == ( nSide > 0.0f ) ) : ( ( nOut > 0.0f ) != ( nSide > 0.0f ) ) )
+                    float    nGlassIndex = DispersedIndex<float>( MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oMaterial.nAbbe, oSplit.nChannel );
+                    V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
+                    V3       oUnit = Normalized( oNormal );
+                    bool     bLeaving = ( oRay.nInsideShape == nShape && oRay.nInsideTriangle == nTriangle );
+                    V3       oTransmit;
+                    bool     bPasses = Refract<float>( oView, oUnit, nGlassIndex, oTransmit );
+                    SPending oThrough;
+
+                    if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
+                    {
+                        float nU;
+                        float nV;
+                        V3    oRough;
+
+                        SamplePointF( oRay.oSample, nDepth, PURPOSE_REFRACT, nU, nV );
+
+                        V3    oMicro = Microfacet<float>( oUnit, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
+                        float nSide = Dot( oUnit, oView );
+
+                        if ( ( Dot( oMicro, oView ) > 0.0f ) == ( nSide > 0.0f ) )
                         {
-                            oTransmit = oRough;
-                            bPasses = bRoughPasses;
+                            bool  bRoughPasses = Refract<float>( oView, oMicro, nGlassIndex, oRough );
+                            float nOut = Dot( oUnit, oRough );
+
+                            if ( bRoughPasses ? ( ( nOut > 0.0f ) == ( nSide > 0.0f ) ) : ( ( nOut > 0.0f ) != ( nSide > 0.0f ) ) )
+                            {
+                                oTransmit = oRough;
+                                bPasses = bRoughPasses;
+                            }
                         }
                     }
+
+                    C3 oWeight = Mul( Mul( Scale( oRay.oWeight, Influence( oMaterial, oShape, nTriangle, oPoint ) ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ),
+                                      oPartWeight );
+
+                    if ( bLeaving && oMaterial.bVolume )
+                        oWeight = Mul( oWeight, VolumeThrough( oMaterial, oShape, nTriangle, oRay, nDepth, oPoint ) );
+                    else if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
+                        oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
+                                                                    Magnitude( Sub( oPoint, oRay.oOrigin ) ) + TRANSMIT_STEP,
+                                                                    oMaterial.nAttenuationDistance ) );
+                    oThrough.oOrigin = Add( oPoint, Scale( oTransmit, TRANSMIT_STEP ) );
+                    oThrough.oDirection = Normalized( oTransmit );
+                    oThrough.oWeight = oWeight;
+                    oThrough.nInfluence = nInfluence;
+                    oThrough.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFRACT );
+                    oThrough.nDepth = nDepth;
+                    oThrough.nBounce = oRay.nBounce;
+                    oThrough.bPathDiffuse = 0;
+                    oThrough.nDenyShape = -1;
+                    oThrough.nDenyTriangle = -1;
+                    oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
+                    oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
+                    oThrough.nKind = KIND_REFRACTION;
+                    Push( aoStack, nTop, oThrough, oSplit );
                 }
-
-                C3 oWeight = Mul( Scale( oRay.oWeight, Influence( oMaterial, oShape, nTriangle, oPoint ) ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
-
-                if ( bLeaving && oMaterial.bVolume )
-                    oWeight = Mul( oWeight, VolumeThrough( oMaterial, oShape, nTriangle, oRay, nDepth, oPoint ) );
-                else if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
-                    oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
-                                                                Magnitude( Sub( oPoint, oRay.oOrigin ) ) + TRANSMIT_STEP,
-                                                                oMaterial.nAttenuationDistance ) );
-                oThrough.oOrigin = Add( oPoint, Scale( oTransmit, TRANSMIT_STEP ) );
-                oThrough.oDirection = Normalized( oTransmit );
-                oThrough.oWeight = oWeight;
-                oThrough.nInfluence = nInfluence;
-                oThrough.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_REFRACT );
-                oThrough.nDepth = nDepth;
-                oThrough.nBounce = oRay.nBounce;
-                oThrough.bPathDiffuse = 0;
-                oThrough.nDenyShape = -1;
-                oThrough.nDenyTriangle = -1;
-                oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
-                oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
-                oThrough.nKind = KIND_REFRACTION;
-                Push( aoStack, nTop, oThrough, oRay );
             }
         }
     }
@@ -3037,8 +3116,8 @@ __device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel,
 
     // One camera ray through (nImageX, nImageY) and everything it leads to
     // (its channels, through a real lens), its color clamped.
-__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, SPending *aoStack, unsigned long long *pnCounts,
-                         SPassSample *pPass )
+__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, int nSampleIndex, int nSampleCount, SPending *aoStack,
+                         unsigned long long *pnCounts, SPassSample *pPass )
 {
     double nWidth = (double)params.nWidth;
     double nHeight = (double)params.nHeight;
@@ -3052,6 +3131,24 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
     uint64_t nKey = PixelKey( (int)nPixelX, (int)nPixelY );
 
     Normalize( oDirection );
+
+        // The sample's time in the shutter (CRay::ShutterTime), and, traced
+        // spectrally through a chromatic lens, where its wavelengths fall
+        // (CRay::WavelengthOffset).
+    uint64_t nSampleKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
+    double   dSampleU = nImageX - nPixelX;
+    double   dSampleV = nImageY - nPixelY;
+    double   dTime = 0.0;
+    double   nWhere = 0.0;
+    bool     bSpectral = ( params.nChannels == SPECTRUM_PARTS );
+
+    if ( ! ( nSampleCount > 0 && nSampleIndex >= 0 && nSampleIndex < nSampleCount ) )
+        nSampleIndex = nSampleCount = 0;     // as CRay::SetSampleIndex keeps it
+    if ( params.bMotion )
+        dTime = SampleStratum<double>( nSampleKey, PURPOSE_SHUTTER, (uint32_t)nSampleIndex, (uint32_t)nSampleCount, dSampleU, dSampleV, 7, false );
+    if ( bSpectral )
+        nWhere = SampleStratum<double>( nSampleKey, PURPOSE_WAVELENGTH, (uint32_t)nSampleIndex, (uint32_t)nSampleCount, dSampleU, dSampleV, 1,
+                                        true );
 
         // Through a real lens, the camera's ray for each channel was made on
         // the host (CCamera::PrimaryRay); a chromatic lens's three each keep
@@ -3093,13 +3190,24 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
             oCamera.oDirection = Load3( pnRay + 3 );
             nWeight = pnRay[ 6 ];
         }
+            // A camera that moves over the shutter starts the ray from
+            // where it is at the sample's time (CRay::MoveOrigin).
+        if ( dTime != 0.0 )
+            oCamera.oOrigin = Add( oCamera.oOrigin, Scale( Load3( params.anMove ), (float)dTime ) );
+        oCamera.dTime = dTime;
+        oCamera.nSampleIndex = nSampleIndex;
+        oCamera.nSampleCount = nSampleCount;
+
+        C3 oPartWeights = Color<float>( 1.0f, 1.0f, 1.0f );
+
+        oCamera.nChannel = bSpectral ? SpectralPart( nChannel, nWhere, oPartWeights ) : ( params.nChannels == 3 ) ? nChannel + 1 : CHANNEL_ALL;
         oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
             // A ray the lens blocks has no influence: it traces as black.
         oCamera.nInfluence = ( bBlocked || ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) )
                                  ? 0.0f : 1.0f;
-        oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
-        oCamera.oSample.nU = nImageX - nPixelX;
-        oCamera.oSample.nV = nImageY - nPixelY;
+        oCamera.oSample.nKey = nSampleKey;
+        oCamera.oSample.nU = dSampleU;
+        oCamera.oSample.nV = dSampleV;
         oCamera.nDepth = 0;
         oCamera.nBounce = 0;
         oCamera.bPathDiffuse = 0;
@@ -3117,7 +3225,17 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
 
             TraceOne( oNext, oSeen, aoStack, nTop, pnCounts, pPass );
         }
-        if ( params.nChannels == 1 )
+        if ( bSpectral )
+        {
+                // Each wavelength weighed by how it looks, the four averaged
+                // (CTileTracer).
+            oColor.r += oSeen.r * oPartWeights.r * nWeight;
+            oColor.g += oSeen.g * oPartWeights.g * nWeight;
+            oColor.b += oSeen.b * oPartWeights.b * nWeight;
+            if ( nChannel == SPECTRUM_PARTS - 1 )
+                oColor = Scale( oColor, 1.0f / (float)SPECTRUM_PARTS );
+        }
+        else if ( params.nChannels == 1 )
             oColor = ( nWeight != 1.0f ) ? Scale( oSeen, nWeight ) : oSeen;
         else if ( nChannel == 0 )
             oColor.r = oSeen.r * nWeight;
@@ -3231,7 +3349,13 @@ extern "C" __global__ void __raygen__pixel( void )
 
         oPass.bHit = false;
 
-        C3 oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, aoStack, anCounts, params.pPasses ? &oPass : NULL );
+            // Which of the pixel's samples it is, of how many, as the
+            // sampler tells the ray (CRay::SetSampleIndex): the stratified
+            // sampler's cell, the adaptive sampler's ray of its most.
+        int nSampleIndex = nRay;
+        int nSampleCount = params.bAdaptive ? params.nAdaptiveMaximum : ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : 0;
+        C3  oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, nSampleIndex, nSampleCount, aoStack, anCounts,
+                                params.pPasses ? &oPass : NULL );
 
         if ( params.pPasses )
         {
@@ -3252,7 +3376,15 @@ extern "C" __global__ void __raygen__pixel( void )
         }
 
         if ( ! params.bAdaptive )
+        {
+                // Each sample's channels kept to 0 up to 65536, as the CPU's
+                // pixel sums keep them (CPixelAccumulator::Add): a spectral
+                // sample can come out below zero.
+            oColor.r = ( oColor.r > 0.0f ) ? fminf( oColor.r, 65536.0f ) : 0.0f;
+            oColor.g = ( oColor.g > 0.0f ) ? fminf( oColor.g, 65536.0f ) : 0.0f;
+            oColor.b = ( oColor.b > 0.0f ) ? fminf( oColor.b, 65536.0f ) : 0.0f;
             oSum = Add( oSum, oColor );
+        }
         else if ( AdaptiveAdd( oState, (double)oColor.r, (double)oColor.g, (double)oColor.b, params.nAdaptiveMinimum, params.nAdaptiveMaximum,
                                params.dAdaptiveThreshold, params.bAdaptiveChannels != 0, params.pAdaptiveFactor ) )
         {
@@ -3657,6 +3789,9 @@ extern "C" __global__ void __intersection__analytic( void )
     const GShape &oShape = params.pShapes[ nShape ];
     float         nMinimum = 0.0f;
 
+    if ( ! ThereAt( oShape, pHit->dTime ) )
+        return;
+
         // The shape a ray leaves is left out, unless (an open cone) the ray
         // can meet it again past a little way off.
     if ( nShape == pHit->nDenyShape )
@@ -3733,6 +3868,11 @@ extern "C" __global__ void __anyhit__triangle( void )
     }
     const GShape &oShape = params.pShapes[ nShape ];
 
+    if ( ! ThereAt( oShape, pHit->dTime ) )
+    {
+        optixIgnoreIntersection();
+        return;
+    }
         // A cut-out's face is passed over where its picture's channel is
         // below the cutoff (CMesh::CutAway), at the hit's surface
         // coordinates.

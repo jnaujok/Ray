@@ -439,46 +439,15 @@ FLT CRay::WavelengthOffset( void ) const
 {
         // The pixel's own shuffle: its key (not the ray's depth, so a
         // primary ray and the rays it makes agree on a sample's stratum).
-    uint64_t    nHash = RaySampling::Mix( m_nSampleKey ^ RaySampling::Mix( (uint64_t)RaySampling::PURPOSE_WAVELENGTH ) );
-
-    if ( m_nSampleCount > 1 )
-    {
-        uint32_t    nStratum = RaySampling::Permute( m_nSampleIndex, m_nSampleCount, (uint32_t)( nHash >> 32 ) );
-        FLT         nJitter = RaySampling::Unit( RaySampling::Mix( nHash ^ RaySampling::Mix( (uint64_t)m_nSampleIndex + 1 ) ) );
-
-        return ( (FLT)nStratum + nJitter ) / (FLT)m_nSampleCount;
-    }
-
-    uint64_t    nBitsU;
-    uint64_t    nBitsV;
-    double      dU = (double)m_nSampleU;
-    double      dV = (double)m_nSampleV;
-
-    memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
-    memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
-    return RaySampling::Unit( RaySampling::Mix( RaySampling::Mix( nHash ^ nBitsU ) ^ nBitsV ) );
+        // The formula is shared with the GPU (SharedSampling.h).
+    return RayShared::SampleStratum<FLT>( m_nSampleKey, (uint64_t)RaySampling::PURPOSE_WAVELENGTH, m_nSampleIndex, m_nSampleCount,
+                                          (double)m_nSampleU, (double)m_nSampleV, 1, true );
 }
 
 FLT CRay::ShutterTime( void ) const
 {
-    uint64_t    nHash = RaySampling::Mix( m_nSampleKey ^ RaySampling::Mix( (uint64_t)RaySampling::PURPOSE_SHUTTER ) );
-
-    if ( m_nSampleCount > 1 )
-    {
-        uint32_t    nStratum = RaySampling::Permute( m_nSampleIndex, m_nSampleCount, (uint32_t)( nHash >> 32 ) );
-        FLT         nJitter = RaySampling::Unit( RaySampling::Mix( nHash ^ RaySampling::Mix( (uint64_t)m_nSampleIndex + 7 ) ) );
-
-        return ( (FLT)nStratum + nJitter ) / (FLT)m_nSampleCount;
-    }
-
-    uint64_t    nBitsU;
-    uint64_t    nBitsV;
-    double      dU = (double)m_nSampleU;
-    double      dV = (double)m_nSampleV;
-
-    memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
-    memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
-    return RaySampling::Unit( RaySampling::Mix( RaySampling::Mix( nHash ^ nBitsV ) ^ nBitsU ) );
+    return RayShared::SampleStratum<FLT>( m_nSampleKey, (uint64_t)RaySampling::PURPOSE_SHUTTER, m_nSampleIndex, m_nSampleCount,
+                                          (double)m_nSampleU, (double)m_nSampleV, 7, false );
 }
 
 void CRay::MoveOrigin( const CVector &oMove, FLT nTime )

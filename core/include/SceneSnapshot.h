@@ -169,6 +169,7 @@ namespace RaySnapshot
         double      anColor[ 3 ] = { 0.5, 0.5, 0.5 };  // diffuse's, a mirror's filter, glass's tint, the glow's (times its spectrum)
         double      nRoughness = 0.0;                   // a mirror's or glass's GGX roughness
         double      nIndex = 1.0;                       // glass's index of refraction
+        double      nAbbe = 0.0;                        // and its Abbe number (0: it doesn't disperse) (2026-alpha-0.38.4.23)
         int         bFilter = 0;                        // a mirror filters its reflection by its color
         double      anAttenuation[ 3 ] = { 1.0, 1.0, 1.0 };   // glass's attenuationColor
         double      nAttenuationDistance = 0.0;         // and attenuationDistance (0: none)
@@ -202,6 +203,8 @@ namespace RaySnapshot
         int         nFirstMaterial = 0;         // its materials, in aoMaterials
         int         nMaterials = 0;
         int         bClosed = 0;                // CObjects::IsClosed: a path off it may meet it again
+        int         nMotionStep = 0;            // a moving or animated object's copy: the step of the shutter it is in,
+        int         nMotionSteps = 1;           // of its object's steps (CMoving::Now); 1: there at every time
         double      anCenter[ 3 ] = { 0, 0, 0 };    // sphere, box; a plane's point
         double      nRadius = 0.0;              // sphere
         double      anNormal[ 3 ] = { 0, 1, 0 };    // plane
@@ -292,6 +295,10 @@ namespace RaySnapshot
         uint64_t    nNoiseSeed = 0;             // the scene's noise seed (0: none)
         double      nClamp = 0.0;               // CCamera::ClampSample's limit (0: none)
         double      nConeSpread = 0.0;          // texture filtering: a camera ray's footprint's growth with distance (CRay::CreateRay)
+        int         bSpectral = 0;              // traced spectrally: splits make wavelengths (RaySpectrum), not red, green and blue
+        double      anSpectrumAverage[ 3 ] = { 1, 1, 1 };  // and the color matching fit's averages (RaySpectrum::Weights)
+        int         bMotion = 0;                // motion blur: each sample is traced at its time in the shutter (CRay::ShutterTime)
+        double      anMove[ 3 ] = { 0, 0, 0 };  // and the camera moves by this over the shutter (CCamera::GetMove)
         int         bLens = 0;                  // a real lens: the camera's rays come from CCamera::PrimaryRay on the host
         int         nChannels = 1;              // a chromatic lens's three
         int         bAdaptive = 0;              // the adaptive sampler (nSeedKey its seeded key): rays until the pixel settles
