@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 22 | 2026-12-15 to 2026-12-17 |
+| [alpha 0.38](versions/0.38.md) | 23 | 2026-12-15 to 2026-12-17 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,5 +95,15 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.4–0.38.5 | A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer (0.38.1 the shared code, 0.38.2 first light and 0.38.3 materials, textures, lights and environments are done; 0.38.4 has begun with more shapes, real lenses, bump maps, meshes’ parts, glTF, layered materials the adaptive sampler, through a lens too, textured influences, haze with its scattered light, neon tubes’ light, the torus, csgs, rounded boxes, superquadrics, triangles, lathes, fractals, blobs, implicit surfaces and Bezier and B-spline patches; then a real lens traced on the GPU, with a zoom lens and Technicolor film) | Planned |
+| alpha 0.38.4.20 | Ray's first zoom lens (its groups move with a focalLength setting, on the CPU and the GPU) and Technicolor three-strip film | In progress |
+| alpha 0.38.4.21 | The torture test on the GPU with the path tracer, closing what it still lacks there (spectral tracing, motion, the older materials and lights, and more); its wall time against the CPU's and 0.37's 24 minutes | Planned |
+| alpha 0.38.5 | Where the GPU pays off: progressive previews in the editor and Unreal, the GPU as a tile engine beside CPU threads (tiles a patch surface covers going to the CPU first), OptiX's denoiser as an option, and CPU-against-GPU timings | Planned |
+| alpha 0.38.6 | A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged | Planned |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |
+| alpha 0.39.5 | The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's | Planned |
+| alpha 1.0.0 | Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Planned |
+| alpha 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
+| alpha 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
+| alpha 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
+| alpha 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |
+| alpha 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |

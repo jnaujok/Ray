@@ -77,6 +77,7 @@
 
 #include "Globals.h"
 #include "LensPlan.h"
+#include "SharedLens.h"
 
 #include <cstdint>
 #include <memory>
@@ -370,6 +371,8 @@ class CLens
         void                    FilmPoint( FLT nX, FLT nY, FLT anPoint[ 3 ] ) const;
             /// How far toward the lens curved film is at nRadius mm from its center.
         FLT                     FilmSag( FLT nRadius ) const;
+            /// The film and movements as the shared code takes them.
+        RayShared::SLensFilm    Film( void ) const;
             // What RayFromStart found for a ray's first try.
         enum EAim { AIM_BLOCKED = -1, AIM_ALONE = 0, AIM_TRACE = 1 };
         struct SAim
@@ -522,6 +525,12 @@ class CLens
             /// scene units, if none was given), and the exposure. FALSE, with
             /// a reason in strError, if the lens can't be used so.
         BOOL                    Prepare( FLT nDefaultFocus, std::string &strError );
+            /// The prepared lens as the shared code traces it (SharedLens.h):
+            /// its record (the lens's own numbers), surfaces, exit pupils and
+            /// pass tables. FALSE for one it can't (not prepared, or with
+            /// ghosts).
+        BOOL                    Snapshot( RayShared::SLensRecord &oRecord, std::vector<RayShared::SLensSurface> &aoSurfaces,
+                                          std::vector<RayShared::SLensPupil> &aoPupils, std::vector<double> aanPass[ 4 ] ) const;
 
             /// The ray for a point on the image (nScreenX from -1 at the left
             /// to 1 at the right, nScreenY from -1 at the bottom to 1 at the

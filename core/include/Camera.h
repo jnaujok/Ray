@@ -197,6 +197,11 @@ class CCamera : public CObjects
         void        PrepareLensRays( CScene &oScene, int nRays, const FLT *anImageX, const FLT *anImageY );
             /// Where on the lens a sample at an image point goes (0 to 1 each way).
         void        LensPoint( FLT nImageX, FLT nImageY, FLT &nLensU, FLT &nLensV ) const;
+            /// The camera and its lens as the shared code makes their rays
+            /// (SharedLens.h's LensCameraRay), with the noise seed nNoise: FALSE
+            /// without a lens, or with one the shared code can't trace.
+        BOOL        LensSnapshot( uint64_t nNoise, RayShared::SLensRecord &oRecord, std::vector<RayShared::SLensSurface> &aoSurfaces,
+                                  std::vector<RayShared::SLensPupil> &aoPupils, std::vector<double> aanPass[ 4 ] ) const;
             /// The lens's RayFor, or what PrepareLensRays traced for it.
         BOOL        LensRay( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
                              int nChannel, FLT *pnWeight ) const;

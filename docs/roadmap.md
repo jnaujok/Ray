@@ -727,14 +727,24 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   *2026-alpha-0.38.4.18:* Bezier patches and B-spline surfaces, through the CPU's own piece tree
   and Newton's method, shared; the GPU searches in float and finishes in double. Patches are the
   one shape the GPU is slower at (about half the speed of 16 CPU threads): 0.38.5 sends the tiles a
-  patch surface covers to CPU threads first. Then the lens: a real lens's rays traced through its glass on the
-  GPU (the lens's plan and surfaces moved into the shared code), where they are now made on the CPU
-  and handed over, and with it Ray's first zoom lens: a prescription whose groups move with a
+  patch surface covers to CPU threads first. *2026-alpha-0.38.4.19:* a real lens's rays traced
+  through its glass on the GPU, in float, by the CPU's own lens code (moved into the shared code,
+  `SharedLens.h`), where they were made on the CPU and handed over (bokeh 3.3 times faster, the
+  anamorphic as fast). Lenses with ghosts and a mirror with no lens still make their rays on the
+  CPU. Next (0.38.4.20), Ray's first zoom lens: a prescription whose groups move with a
   `focalLength` setting, on the CPU and the GPU alike, and a Technicolor film stock (three-strip
   dye transfer, its saturated reds and greens) in the film table (all added at Jeffrey's ask,
-  2026-12-16).
+  2026-12-16). Last, 0.38.4.21: the torture test on the GPU with the path tracer, closing what it
+  still lacks there (weighted light sampling, spectral tracing, motion, checker, image and cavity
+  textures where it uses them, reflective, transparent, printed, subsurface and regolith
+  materials, a layered material over a glow, and the older spot and directional lights), its wall
+  time against the CPU's on the same path tracer and 0.37's full-size render (19,768 CPU seconds,
+  24 minutes on 16 threads) (Jeffrey, 2026-12-18).
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
+- **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the
+  same shared code the GPU uses, for previews and drafts; the default stays double and byte for
+  byte. Kept only if it measures faster. Then 0.38 is tagged. *M.*
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and
   reflection and refraction as an explicit stack in place of recursion, with the adaptive sampler.
   *L.*
@@ -744,3 +754,37 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
 - **0.39.4: the rest, and parity.** Subsurface scattering, glow and neon, lens flare, and a table of
   which backend renders which feature; under `auto`, a scene using a CPU-only feature renders on
   the CPU. *L.*
+- **0.39.5: the torture test on the GPU with Ray's own integrator.** The full-size torture render
+  on the GPU, its wall time against the CPU's and 0.37's (Jeffrey, 2026-12-18). *S to M.*
+
+## 1.0.0: the first release
+
+When 0.39 is done, Ray leaves alpha: the next version is 1.0.0 RC1, and versions drop the
+`2026-alpha-` prefix (Jeffrey, 2026-12-17). 1.0 is about shipping what is there (Jeffrey,
+2026-12-18):
+
+- **Bundled releases.** `raythrower`, `rayengine` and `ray-editor` packaged for Windows, Linux and
+  macOS (installers and archives, the `.deb`, `.rpm` and Flatpak), and the Ray Path Tracer plugin
+  for Unreal Engine packaged with its RayCore for each platform, ready to drop into a project.
+- **User guides.** Getting started, writing scenes, cameras, lenses and film, rendering on the
+  CPU, engines and the GPU, the editor, and Ray in Unreal's Movie Render Queue.
+- **Release candidates** until the bundles and guides hold up, then 1.0.0.
+
+## 1.1 to 1.5: the speed push
+
+From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet
+measured). Every step keeps the default images byte for byte, except 1.5's.
+
+- **1.1: GPU quick wins.** Profile first; overlap the CPU's work with the GPU's launches; any-hit
+  programs off for opaque triangles, so the RT cores' fast path runs; less local memory per
+  thread; an intersection program for each kind of shape, the torus solved in float first; compact
+  the scene's lists.
+- **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
+  course; link-time and profile-guided optimization; fewer allocations while tracing.
+- **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and
+  a wavefront path tracer as an experiment.
+- **1.4: the CPU's own.** Faster noise, and float nodes in the scene's tree where they give the
+  same hits.
+- **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's
+  denoiser, all behind one opt-in `raythrower` flag (`--fast`) that trades exact images for
+  speed; without it renders are as before (Jeffrey, 2026-12-17).

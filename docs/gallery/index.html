@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.38", releases: 22, from: "2026-12-15", to: "2026-12-17" },
+  { v: "0.38", releases: 23, from: "2026-12-15", to: "2026-12-17" },
   { v: "0.37", releases: 4, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.35", releases: 4, from: "2026-12-13", to: "2026-12-14" },
@@ -161,8 +161,18 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.38.4–0.38.5", what: "A GPU backend (CUDA and OptiX), path tracer first, sharing its materials, shapes, lenses and lights with the CPU renderer (0.38.1 the shared code, 0.38.2 first light and 0.38.3 materials, textures, lights and environments are done; 0.38.4 has begun with more shapes, real lenses, bump maps, meshes\u2019 parts, glTF, layered materials the adaptive sampler, through a lens too, textured influences, haze with its scattered light, neon tubes’ light, the torus, csgs, rounded boxes, superquadrics, triangles, lathes, fractals, blobs, implicit surfaces and Bezier and B-spline patches; then a real lens traced on the GPU, with a zoom lens and Technicolor film)", state: "Planned" },
+  { v: "0.38.4.20", what: "Ray's first zoom lens (its groups move with a focalLength setting, on the CPU and the GPU) and Technicolor three-strip film", state: "In progress" },
+  { v: "0.38.4.21", what: "The torture test on the GPU with the path tracer, closing what it still lacks there (spectral tracing, motion, the older materials and lights, and more); its wall time against the CPU's and 0.37's 24 minutes", state: "Planned" },
+  { v: "0.38.5", what: "Where the GPU pays off: progressive previews in the editor and Unreal, the GPU as a tile engine beside CPU threads (tiles a patch surface covers going to the CPU first), OptiX's denoiser as an option, and CPU-against-GPU timings", state: "Planned" },
+  { v: "0.38.6", what: "A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged", state: "Planned" },
   { v: "0.39.1–0.39.4", what: "Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU", state: "Planned" },
+  { v: "0.39.5", what: "The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's", state: "Planned" },
+  { v: "1.0.0", what: "Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides", state: "Planned" },
+  { v: "1.1", what: "GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape", state: "Planned" },
+  { v: "1.2", what: "CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations", state: "Planned" },
+  { v: "1.3", what: "Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment", state: "Planned" },
+  { v: "1.4", what: "The CPU's own: faster noise, and float nodes in the scene's tree", state: "Planned" },
+  { v: "1.5", what: "Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag", state: "Planned" },
 ];
 
 // Releases: the menu loads a version's page into #releases, opening on the newest version
@@ -205,7 +215,7 @@ showVersion(pick.value);
 
 // Planned
 const pl = document.getElementById("plan-list");
-for (const p of PLANNED) pl.append(el("li", {}, [el("span", { className: "ver", textContent: "alpha " + p.v }), el("span", { textContent: p.what }), el("span", { className: "state", textContent: p.state })]));
+for (const p of PLANNED) pl.append(el("li", {}, [el("span", { className: "ver", textContent: ( p.v.startsWith( "1." ) ? "" : "alpha " ) + p.v }), el("span", { textContent: p.what }), el("span", { className: "state", textContent: p.state })]));
 
 // Loupe
 const stage = document.getElementById("stage");
