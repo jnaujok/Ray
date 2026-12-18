@@ -66,6 +66,7 @@ class CPrintedMaterial : public CMaterial
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );
         virtual BOOL        LitBySky( void ) { return TRUE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
         virtual BOOL        Glows( void );
         virtual BOOL        StandsInForBounces( void );
         virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject );

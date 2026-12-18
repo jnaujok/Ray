@@ -10,6 +10,51 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.24] - 2026-12-18
+
+The fourth step toward the torture test on the GPU (roadmap 0.38.4): the printed, subsurface and
+regolith materials. Nothing in the torture test is refused on the GPU now.
+
+- **The regolith material on the GPU** (lunar soil: Hapke's shadow-hiding surge and its blend with
+  Oren-Nayar), its brightness factor and lit color moved into shared code
+  (`RayShared::RegolithFactor`, `RegolithLit`), which the CPU now calls. `tranquility_test`
+  matches to 58.2 dB.
+- **The printed material on the GPU**: its layers texture (`RayShared::LayersPattern`) and the
+  bead's tilted normal (`RayShared::PrintedTilt`), in scene or model space, both shared code the
+  CPU calls too. A tilted normal can face away from a light that still reaches the surface, so a
+  printed object's light samples aren't skipped there, as on the CPU. `benchy_test` matches to
+  67.3 dB.
+- **The subsurface material on the GPU**: each shaded point sends the CPU's probes (the same
+  distances, directions and axes, drawn from the same sample numbers) through its own shape alone,
+  finds every point a probe meets, and lights each as white matte, weighed by the diffusion
+  profile over the chance of finding it. The profile, its sampling and the probes' chance are
+  shared code (`SubsurfaceProfile`, `SubsurfaceSample`, `SubsurfaceProbeChance`). The GPU has no
+  photon map, so a probe's point gets no caustics there. `subsurface_test` matches to 76.8 dB,
+  its probe ray counts within 0.001% of the CPU's.
+- `regolith`, `printed`, `subsurface` and `torture_path` (the whole torture test at 160×120) are
+  new GPU tolerance cases (88 in all). The torture test matches to 54.2 dB at 320×240.
+
+![subsurface_test and benchy_test on the CPU and the GPU](docs/images/changelog/0.38.4.24-materials-cpu-gpu.jpg)
+
+With the path tracer at 480×360: the CPU on 16 threads (left) and the RTX 3050 (right), wall times
+including the GPU's start-up. `subsurface_test` (two subsurface balls and a green slab, light spreading under their surfaces) matches to
+76.9 dB; `benchy_test` (the printed Benchy's layers) to 71.2 dB. Scenes this small finish too fast
+for the GPU to pay off; the torture test at 160×120 takes 126 s there against 52 s on the CPU,
+which 0.38.4.25 looks into.
+
+- The CPU's images are unchanged: every reference render matches byte for byte.
+- Next, 0.38.4.25: the torture test on the GPU, its wall time against the CPU's.
+
+### Added
+- GPU: the regolith, printed and subsurface materials and the layers texture.
+- `core/shared/SharedMaterials.h`: the regolith factor, the printed tilt and the subsurface
+  profile; `SharedTextures.h`: the layers pattern.
+- GPU tolerance cases `regolith`, `printed`, `subsurface` and `torture_path`.
+
+### Changed
+- The regolith, printed, layers and subsurface classes compute through the shared code; the CPU's
+  numbers are unchanged.
+
 ## [2026-alpha-0.38.4.23] - 2026-12-18
 
 The third step toward the torture test on the GPU (roadmap 0.38.4): motion blur, a moving camera,

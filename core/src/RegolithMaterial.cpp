@@ -5,6 +5,8 @@
 
 #include "RegolithMaterial.h"
 #include "SceneJson.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include <math.h>
 
@@ -21,41 +23,13 @@ m_nOrenNayarWeight( 0.65 )
 
 FLT CRegolithMaterial::Factor( FLT nMu0, FLT nMu, FLT nPhase ) const
 {
-    if ( ! ( nMu0 > 0.0 ) || ( nMu0 + nMu ) <= 0.0 )
-        return 0.0;
-    if ( nMu < 0.0 )
-        nMu = 0.0;
-
-    double dSurge = (double)m_nSurge / ( 1.0 + tan( 0.5 * (double)nPhase ) / (double)m_nWidth );
-
-    return (FLT)( ( 2.0 * nMu0 / ( nMu0 + nMu ) ) * ( 1.0 + dSurge ) / ( 1.0 + (double)m_nSurge ) );
+    return RayShared::RegolithFactor<FLT>( nMu0, nMu, nPhase, 0.0, m_nSurge, m_nWidth, 0.0, m_nOrenNayarWeight );
 }
 
 FLT CRegolithMaterial::Factor( FLT nMu0, FLT nMu, FLT nPhase, FLT nCosAzimuth ) const
 {
-    if ( ! ( m_nOrenNayar > 0.0 ) )
-        return Factor( nMu0, nMu, nPhase );
-    if ( ! ( nMu0 > 0.0 ) || ( nMu0 + nMu ) <= 0.0 )
-        return 0.0;
-    if ( nMu < 0.0 )
-        nMu = 0.0;
-
-        // Oren-Nayar's qualitative model, scaled so it is 1 seen and lit
-        // straight on (as the Lommel-Seeliger term is), then blended.
-    double dSigma2 = (double)m_nOrenNayar * (double)m_nOrenNayar;
-    double dA = 1.0 - 0.5 * dSigma2 / ( dSigma2 + 0.33 );
-    double dB = 0.45 * dSigma2 / ( dSigma2 + 0.09 );
-    double dThetaI = acos( (double)( nMu0 > 1.0 ? 1.0 : nMu0 ) );
-    double dThetaR = acos( (double)( nMu > 1.0 ? 1.0 : nMu ) );
-    double dAlpha = ( dThetaI > dThetaR ) ? dThetaI : dThetaR;
-    double dBeta = ( dThetaI > dThetaR ) ? dThetaR : dThetaI;
-    double dCos = ( nCosAzimuth > 0.0 ) ? (double)nCosAzimuth : 0.0;
-    double dOren = (double)nMu0 * ( dA + dB * dCos * sin( dAlpha ) * tan( dBeta ) ) / dA;
-    double dLommel = 2.0 * (double)nMu0 / ( (double)nMu0 + (double)nMu );
-    double dWeight = (double)m_nOrenNayarWeight;
-    double dSurge = (double)m_nSurge / ( 1.0 + tan( 0.5 * (double)nPhase ) / (double)m_nWidth );
-
-    return (FLT)( ( ( 1.0 - dWeight ) * dLommel + dWeight * dOren ) * ( 1.0 + dSurge ) / ( 1.0 + (double)m_nSurge ) );
+        // The shared code's (SharedMaterials.h), as the GPU works it out.
+    return RayShared::RegolithFactor<FLT>( nMu0, nMu, nPhase, nCosAzimuth, m_nSurge, m_nWidth, m_nOrenNayar, m_nOrenNayarWeight );
 }
 
 CColor CRegolithMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
@@ -104,47 +78,15 @@ BOOL CRegolithMaterial::LitFrom( CRay &oViewIncident, const CVector &oToLight, c
 CColor CRegolithMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
 {
     CColor  oBlack( 0, 0, 0 );
-    CColor  oLt( oLight );
 
-    if ( oLt == oBlack )
+    if ( oLight == oBlack )
         return oBlack;
 
-    CVector oToLt;
-    CVector oToEye;
-    CVector oNrm;
-
-    Directions( oViewIncident, oToLight, oIntersect, oNormal, oToLt, oToEye, oNrm );
-
-    FLT nMu0 = oNrm.Dot( oToLt );
-    FLT nMu = oNrm.Dot( oToEye );
-    FLT nCos = oToLt.Dot( oToEye );
-
-    if ( nCos > 1.0 )
-        nCos = 1.0;
-    if ( nCos < -1.0 )
-        nCos = -1.0;
-
-    FLT nFactor;
-
-    if ( m_nOrenNayar > 0.0 )
-    {
-            // The azimuth between light and viewer about the normal.
-        CVector oNl = oNrm * nMu0;
-        CVector oNv = oNrm * nMu;
-        CVector oLp = oToLt - oNl;
-        CVector oVp = oToEye - oNv;
-        FLT     nLen = oLp.Magnitude() * oVp.Magnitude();
-        FLT     nCosAz = ( nLen > 1e-12 ) ? oLp.Dot( oVp ) / nLen : 0.0;
-
-        nFactor = Factor( nMu0, nMu, (FLT)acos( (double)nCos ), nCosAz );
-    }
-    else
-        nFactor = Factor( nMu0, nMu, (FLT)acos( (double)nCos ) );
-
-    if ( ! ( nFactor > 0.0 ) )
-        return oBlack;
-    oLt = oLt * nFactor;
-    return oLt * ColorAt( m_oColor, oIntersect, pIntersect );
+        // The shared code's (SharedMaterials.h), as the GPU works it out.
+    return RayBridge::Color( RayShared::RegolithLit<FLT>( RayBridge::Vec( oViewIncident.GetX(), oViewIncident.GetY(), oViewIncident.GetZ() ),
+                                                          RayBridge::Col( oLight ), RayBridge::Vec( oToLight ), RayBridge::Vec( oIntersect ),
+                                                          RayBridge::Vec( oNormal ), RayBridge::Col( ColorAt( m_oColor, oIntersect, pIntersect ) ),
+                                                          m_nSurge, m_nWidth, m_nOrenNayar, m_nOrenNayarWeight ) );
 }
 
 

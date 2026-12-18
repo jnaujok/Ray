@@ -405,6 +405,177 @@ namespace RayShared
         }
         return nMost;
     }
+
+        /// A printed surface's normal tilted by its bead (CPrintedMaterial::
+        /// Tilted, 2026-alpha-0.38.4.24): oPoint where the layers are
+        /// measured, along oAxis in layers nLayerHeight apart, the slope
+        /// nBead times the bead's, down oSceneAxis (the axis in the scene).
+    template <class T>
+    RAY_HD_INLINE TVec3<T> PrintedTilt( const TVec3<T> &oPoint, const TVec3<T> &oAxis, const TVec3<T> &oSceneAxis, T nLayerHeight, T nBead,
+                                        const TVec3<T> &oNormal )
+    {
+        T nAlong = Dot( oPoint, oAxis ) / nLayerHeight;
+        T nFraction = nAlong - Floor( nAlong );
+        T nSlope = nBead * ( (T)-4.0 * ( ( (T)2.0 * nFraction ) - (T)1.0 ) );
+
+            // The height's gradient, along the surface only; the normal tilts
+            // down it.
+        T nLength = Magnitude( oNormal );
+
+        if ( nLength == (T)0.0 )
+            return oNormal;
+
+        TVec3<T> oUnit = Scale( oNormal, (T)1.0 / nLength );
+        TVec3<T> oGradient = Scale( oSceneAxis, nSlope );
+        TVec3<T> oNormalPart = Scale( oUnit, Dot( oGradient, oUnit ) );
+        TVec3<T> oAlong = Sub( oGradient, oNormalPart );
+        TVec3<T> oTilted = Sub( oUnit, oAlong );
+
+        Normalize( oTilted );
+        return oTilted;
+    }
+
+        /// Burley's normalized diffusion profile R(r) for spread d
+        /// (CSubsurfaceMaterial::Profile, 2026-alpha-0.38.4.24).
+    template <class T>
+    RAY_HD_INLINE T SubsurfaceProfile( T nR, T nD )
+    {
+        if ( ! ( nR > (T)0.0 ) || ! ( nD > (T)0.0 ) )
+            return (T)0.0;
+        return ( Exp( -nR / nD ) + Exp( -nR / ( (T)3.0 * nD ) ) ) / ( (T)8.0 * Pi<T>() * nD * nR );
+    }
+
+        /// Its chance per unit distance when sampled, 2 pi r R(r)
+        /// (CSubsurfaceMaterial::ProfileChance).
+    template <class T>
+    RAY_HD_INLINE T SubsurfaceProfileChance( T nR, T nD )
+    {
+        if ( ! ( nR >= (T)0.0 ) || ! ( nD > (T)0.0 ) )
+            return (T)0.0;
+        return ( Exp( -nR / nD ) + Exp( -nR / ( (T)3.0 * nD ) ) ) / ( (T)4.0 * nD );
+    }
+
+        /// A distance drawn from the profile with nU in [0, 1): a quarter an
+        /// exponential of scale d, three quarters one of scale 3d
+        /// (CSubsurfaceMaterial::SampleProfile).
+    template <class T>
+    RAY_HD_INLINE T SubsurfaceSample( T nU, T nD )
+    {
+        if ( nU < (T)0.25 )
+            return -nD * Log( (T)1.0 - ( nU * (T)4.0 ) );
+        return (T)-3.0 * nD * Log( (T)1.0 - ( ( nU - (T)0.25 ) / (T)0.75 ) );
+    }
+
+        /// The chance of a probe along one of the three axes aoAxes finding
+        /// a point at offset oOffset from the shaded point whose normal is
+        /// oNormalAt, per unit of surface there, the probes' distances drawn
+        /// for each color in turn (spreads anD).
+    template <class T>
+    RAY_HD_INLINE T SubsurfaceProbeChance( const TVec3<T> &oOffset, const TVec3<T> &oNormalAt, const TVec3<T> *aoAxes, const T *anD )
+    {
+        const T anAxis[ 3 ] = { (T)0.75, (T)0.125, (T)0.125 };
+        T       nChance = (T)0.0;
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            T nAlong = Dot( oOffset, aoAxes[ nAxis ] );
+            T nRest = Dot( oOffset, oOffset ) - ( nAlong * nAlong );
+            T nAcross = Sqrt( ( nRest > (T)0.0 ) ? nRest : (T)0.0 );
+            T nFacing = Abs( Dot( oNormalAt, aoAxes[ nAxis ] ) );
+            T nDisc = (T)0.0;
+
+            if ( nAcross < (T)1e-12 )
+                nAcross = (T)1e-12;
+            for ( int nChannel = 0; nChannel < 3; nChannel++ )
+                nDisc += SubsurfaceProfileChance<T>( nAcross, anD[ nChannel ] ) / (T)3.0;
+            nChance += anAxis[ nAxis ] * nFacing * nDisc / ( (T)2.0 * Pi<T>() * nAcross );
+        }
+        return nChance;
+    }
+
+        /// The regolith material's brightness factor (CRegolithMaterial::
+        /// Factor) for cosines nMu0 (light) and nMu (viewer) and phase angle
+        /// nPhase: Lommel-Seeliger with Hapke's opposition surge of strength
+        /// nSurge and width nWidth, blended with Oren-Nayar's model of
+        /// roughness nOrenNayar (0: off) by nWeight, which also needs the
+        /// cosine of the azimuth between light and viewer (2026-alpha-0.38.4.24).
+    template <class T>
+    RAY_HD_INLINE T RegolithFactor( T nMu0, T nMu, T nPhase, T nCosAzimuth, T nSurge, T nWidth, T nOrenNayar, T nWeight )
+    {
+        if ( ! ( nMu0 > (T)0.0 ) || ( nMu0 + nMu ) <= (T)0.0 )
+            return (T)0.0;
+        if ( nMu < (T)0.0 )
+            nMu = (T)0.0;
+
+        T nSurgeNow = nSurge / ( (T)1.0 + Tan( (T)0.5 * nPhase ) / nWidth );
+
+        if ( ! ( nOrenNayar > (T)0.0 ) )
+            return ( ( (T)2.0 * nMu0 / ( nMu0 + nMu ) ) * ( (T)1.0 + nSurgeNow ) / ( (T)1.0 + nSurge ) );
+
+            // Oren-Nayar's qualitative model, scaled so it is 1 seen and lit
+            // straight on (as the Lommel-Seeliger term is), then blended.
+        T nSigma2 = nOrenNayar * nOrenNayar;
+        T nA = (T)1.0 - (T)0.5 * nSigma2 / ( nSigma2 + (T)0.33 );
+        T nB = (T)0.45 * nSigma2 / ( nSigma2 + (T)0.09 );
+        T nThetaI = Acos( ( nMu0 > (T)1.0 ? (T)1.0 : nMu0 ) );
+        T nThetaR = Acos( ( nMu > (T)1.0 ? (T)1.0 : nMu ) );
+        T nAlpha = ( nThetaI > nThetaR ) ? nThetaI : nThetaR;
+        T nBeta = ( nThetaI > nThetaR ) ? nThetaR : nThetaI;
+        T nCos = ( nCosAzimuth > (T)0.0 ) ? nCosAzimuth : (T)0.0;
+        T nOren = nMu0 * ( nA + nB * nCos * Sin( nAlpha ) * Tan( nBeta ) ) / nA;
+        T nLommel = (T)2.0 * nMu0 / ( nMu0 + nMu );
+
+        return ( ( ( (T)1.0 - nWeight ) * nLommel + nWeight * nOren ) * ( (T)1.0 + nSurgeNow ) / ( (T)1.0 + nSurge ) );
+    }
+
+        /// A regolith surface of color oColor lit by oLight along oToLight,
+        /// seen from oEye (CRegolithMaterial::GetColor with a light).
+    template <class T>
+    RAY_HD_INLINE TColor<T> RegolithLit( const TVec3<T> &oEye, const TColor<T> &oLight, const TVec3<T> &oToLight, const TVec3<T> &oAt,
+                                         const TVec3<T> &oNormal, const TColor<T> &oColor, T nSurge, T nWidth, T nOrenNayar, T nWeight )
+    {
+        if ( IsBlack( oLight ) )
+            return Color<T>( 0.0, 0.0, 0.0 );
+
+            // The unit vectors to the light and the eye, and the unit normal
+            // of the side the eye sees.
+        TVec3<T> oToLt = oToLight;
+        TVec3<T> oToEye = Vec3<T>( oEye.x - oAt.x, oEye.y - oAt.y, oEye.z - oAt.z );
+        TVec3<T> oNrm = oNormal;
+
+        Normalize( oToLt );
+        Normalize( oToEye );
+        Normalize( oNrm );
+        if ( Dot( oNrm, oToEye ) < (T)0.0 )
+            oNrm = Scale( oNrm, (T)-1.0 );
+
+        T nMu0 = Dot( oNrm, oToLt );
+        T nMu = Dot( oNrm, oToEye );
+        T nCos = Dot( oToLt, oToEye );
+
+        if ( nCos > (T)1.0 )
+            nCos = (T)1.0;
+        if ( nCos < (T)-1.0 )
+            nCos = (T)-1.0;
+
+        T nCosAz = (T)0.0;
+
+        if ( nOrenNayar > (T)0.0 )
+        {
+                // The azimuth between light and viewer about the normal.
+            TVec3<T> oLp = Sub( oToLt, Scale( oNrm, nMu0 ) );
+            TVec3<T> oVp = Sub( oToEye, Scale( oNrm, nMu ) );
+            T        nLen = Magnitude( oLp ) * Magnitude( oVp );
+
+            nCosAz = ( nLen > (T)1e-12 ) ? Dot( oLp, oVp ) / nLen : (T)0.0;
+        }
+
+        T nFactor = RegolithFactor<T>( nMu0, nMu, Acos( nCos ), nCosAz, nSurge, nWidth, nOrenNayar, nWeight );
+
+        if ( ! ( nFactor > (T)0.0 ) )
+            return Color<T>( 0.0, 0.0, 0.0 );
+        return Mul( Scale( oLight, nFactor ), oColor );
+    }
 }
 
 #endif // RAY_SHARED_MATERIALS_H

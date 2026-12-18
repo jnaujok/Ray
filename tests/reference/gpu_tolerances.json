@@ -1298,6 +1298,72 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "regolith",
+      "note": "Lunar soil: the regolith material, with its Oren-Nayar blend (2026-alpha-0.38.4.24)",
+      "scene": "scenes/tranquility_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "printed",
+      "note": "A 3D print: the printed material, its layers and bead (2026-alpha-0.38.4.24)",
+      "scene": "scenes/benchy_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "320x240"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "subsurface",
+      "note": "Light under the surface: the subsurface material's probes (2026-alpha-0.38.4.24)",
+      "scene": "scenes/subsurface_test.ray",
+      "args": [
+        "--integrator",
+        "path"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "torture_path",
+      "note": "The whole torture test, with the path tracer (2026-alpha-0.38.4.24)",
+      "scene": "scenes/torture_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

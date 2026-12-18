@@ -48,6 +48,8 @@ namespace RayShared
     RAY_HD_INLINE float  Floor( float nValue ) { return floorf( nValue ); }
     RAY_HD_INLINE double Exp( double nValue ) { return exp( nValue ); }
     RAY_HD_INLINE float  Exp( float nValue ) { return expf( nValue ); }
+    RAY_HD_INLINE double Log( double nValue ) { return log( nValue ); }
+    RAY_HD_INLINE float  Log( float nValue ) { return logf( nValue ); }
     RAY_HD_INLINE double Acos( double nValue ) { return acos( nValue ); }
     RAY_HD_INLINE float  Acos( float nValue ) { return acosf( nValue ); }
     RAY_HD_INLINE double Tan( double nValue ) { return tan( nValue ); }

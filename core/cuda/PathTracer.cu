@@ -60,15 +60,20 @@ namespace
         // (no csg part is a mesh).
     enum { CSG_FLIPPED = -2 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
-           MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8 };
+           MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8, MATERIAL_REGOLITH = 9,
+           MATERIAL_PRINTED = 10, MATERIAL_SUBSURFACE = 11 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
-           TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9 };
+           TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10 };
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
     enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_SPOT = 2, KIND_SHADOW_AREA = 3, KIND_SHADOW_SUN = 4, KIND_SHADOW_SKY = 5, KIND_SHADOW_GLOW = 6, KIND_SHADOW_HAZE = 7, KIND_INDIRECT = 8,
-           KIND_REFLECTION = 9, KIND_REFRACTION = 10 };
+           KIND_REFLECTION = 9, KIND_REFRACTION = 10, KIND_SUBSURFACE = 11,
+               // A subsurface probe's point, to be lit as white matte: not
+               // counted (its rays were), and traced only against its shape
+               // (nInsideShape) (2026-alpha-0.38.4.24).
+           KIND_PROBE = 100 };
         // RaySampling::EPurpose.
     const uint64_t PURPOSE_REFLECT = 0x5245464CULL;
     const uint64_t PURPOSE_REFRACT = 0x52465241ULL;
@@ -77,6 +82,7 @@ namespace
     const uint64_t PURPOSE_ENVIRONMENT = 0x454E5649ULL;
     const uint64_t PURPOSE_GLOW = 0x474C4F57ULL;
     const uint64_t PURPOSE_PATH = 0x50415448ULL;
+    const uint64_t PURPOSE_SUBSURFACE = 0x53554253ULL;
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
     const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
     const uint64_t PURPOSE_VOLUME = 0x564F4C55ULL;
@@ -107,6 +113,7 @@ namespace
         int     nDenyTriangle;
         int     bAny;               // a shadow ray: any hit will do
         double  dTime;              // its time in the shutter (motion blur)
+        int     nOnlyShape;         // only this shape (a subsurface probe's), or -1: any
     };
 
         // Whether a shape is there at a ray's time in the shutter: a moving
@@ -133,7 +140,7 @@ namespace
         // Traces one ray: the nearest hit (or any, for a shadow ray) closer
         // than nLimit, leaving out the denied shape or triangle.
     __device__ void Trace( const V3 &oOrigin, const V3 &oDirection, float nLimit, int nDenyShape, int nDenyTriangle, bool bAny, double dTime,
-                           SHit &oHit )
+                           SHit &oHit, int nOnlyShape = -1 )
     {
         unsigned long long nPointer = reinterpret_cast<unsigned long long>( &oHit );
         unsigned int       nLow = (unsigned int)nPointer;
@@ -146,6 +153,7 @@ namespace
         oHit.nDenyTriangle = nDenyTriangle;
         oHit.bAny = bAny ? 1 : 0;
         oHit.dTime = dTime;
+        oHit.nOnlyShape = nOnlyShape;
         optixTrace( (OptixTraversableHandle)params.nTraversable, F3( oOrigin ), F3( oDirection ), 0.0f, nLimit, 0.0f,
                     OptixVisibilityMask( 255 ), bAny ? OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT : OPTIX_RAY_FLAG_NONE, 0, 1, 0, nLow, nHigh );
     }
@@ -878,12 +886,17 @@ namespace
         }
 
         const unsigned char *anPermute = params.pPermute + oTexture.nPermute;
-        float                nX = ( oAt.x - oTexture.anOrigin[ 0 ] ) / ( oTexture.nScale * oTexture.anStretch[ 0 ] );
-        float                nY = ( oAt.y - oTexture.anOrigin[ 1 ] ) / ( oTexture.nScale * oTexture.anStretch[ 1 ] );
-        float                nZ = ( oAt.z - oTexture.anOrigin[ 2 ] ) / ( oTexture.nScale * oTexture.anStretch[ 2 ] );
+            // Printed layers in the scene's space are found from the hit
+            // point itself (CLayersTexture::ColorAt).
+        V3                   oSolid = ( oTexture.nKind == TEXTURE_LAYERS && oTexture.nMode == 0 ) ? oPoint : oAt;
+        float                nX = ( oSolid.x - oTexture.anOrigin[ 0 ] ) / ( oTexture.nScale * oTexture.anStretch[ 0 ] );
+        float                nY = ( oSolid.y - oTexture.anOrigin[ 1 ] ) / ( oTexture.nScale * oTexture.anStretch[ 1 ] );
+        float                nZ = ( oSolid.z - oTexture.anOrigin[ 2 ] ) / ( oTexture.nScale * oTexture.anStretch[ 2 ] );
         float                nPattern;
 
-        if ( oTexture.nKind == TEXTURE_MARBLE )
+        if ( oTexture.nKind == TEXTURE_LAYERS )
+            nPattern = LayersPattern<float>( anPermute, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
+        else if ( oTexture.nKind == TEXTURE_MARBLE )
             nPattern = MarblePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
         else if ( oTexture.nKind == TEXTURE_WOOD )
             nPattern = WoodPattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
@@ -1115,6 +1128,17 @@ namespace
                              oMaterial.nTextureOffset + ( oMaterial.nTextureScale * oColor.b ) );
     }
 
+        // Lunar soil lit (CRegolithMaterial::GetColor with a light,
+        // 2026-alpha-0.38.4.24).
+    __device__ __noinline__ C3 RegolithLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight,
+                                              const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+    {
+        if ( IsBlack( oLight ) )
+            return Color<float>( 0.0f, 0.0f, 0.0f );
+        return RegolithLit<float>( oEye, oLight, oToLight, oPoint, oNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ), oMaterial.anSettings[ 0 ],
+                                   oMaterial.anSettings[ 1 ], oMaterial.anSettings[ 2 ], oMaterial.anSettings[ 3 ] );
+    }
+
         // What one material sends back of a light along oToLight at oPoint,
         // seen from oEye (its GetColor with a light: the matte ones and
         // highlights answer it).
@@ -1139,7 +1163,80 @@ namespace
         }
         if ( oMaterial.nKind == MATERIAL_PBR )
             return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+        if ( oMaterial.nKind == MATERIAL_REGOLITH )
+            return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
         return Color<float>( 0.0f, 0.0f, 0.0f );
+    }
+
+        // A printed surface's normal tilted by its bead (CPrintedMaterial::
+        // Tilted, 2026-alpha-0.38.4.24): its layers measured in the scene, or
+        // in the shape's texture space, whose columns give the axis back in
+        // the scene.
+    __device__ __noinline__ V3 PrintedNormal( const GMaterial &oMaterial, const GShape &oShape, const V3 &oPoint, const V3 &oNormal )
+    {
+        float nBead = oMaterial.anSettings[ 1 ];
+
+        if ( ! ( nBead > 0.0f ) )
+            return oNormal;
+
+        V3 oAxis = Vec3<float>( oMaterial.anSettings[ 2 ], oMaterial.anSettings[ 3 ], oMaterial.anSettings[ 4 ] );
+        V3 oAt = oPoint;
+        V3 oSceneAxis = oAxis;
+
+        if ( oMaterial.anSettings[ 5 ] != 0.0f )
+        {
+            V3    oTexture = TextureSpace( oShape, oPoint );
+            float anAxis[ 3 ];
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                V3 oStep = Vec3<float>( oPoint.x + ( nAxis == 0 ? 1.0f : 0.0f ), oPoint.y + ( nAxis == 1 ? 1.0f : 0.0f ),
+                                        oPoint.z + ( nAxis == 2 ? 1.0f : 0.0f ) );
+
+                anAxis[ nAxis ] = Dot( Sub( TextureSpace( oShape, oStep ), oTexture ), oAxis );
+            }
+            oSceneAxis = Vec3<float>( anAxis[ 0 ], anAxis[ 1 ], anAxis[ 2 ] );
+            oAt = oTexture;
+            if ( Magnitude( oSceneAxis ) == 0.0f )
+                return oNormal;
+            Normalize( oSceneAxis );
+        }
+        return PrintedTilt<float>( oAt, oAxis, oSceneAxis, oMaterial.anSettings[ 0 ], nBead, oNormal );
+    }
+
+        // A printed material lit (CPrintedMaterial::GetColor with a light):
+        // its parts' light under the tilted normal.
+    __device__ __noinline__ C3 PrintedLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight,
+                                             const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+    {
+        V3 oTilted = PrintedNormal( oMaterial, oShape, oPoint, oNormal );
+        C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+
+        for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
+        {
+            const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nPart ];
+            float            nInfluence = Influence( oPart, oShape, nTriangle, oPoint );
+
+            if ( nInfluence == 0.0f )
+                continue;
+            oSum = Add( oSum, Scale( MaterialLight( oPart, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oTilted ), nInfluence ) );
+        }
+        return oSum;
+    }
+
+        // Its albedo (CPrintedMaterial::AlbedoAt): its matte part's.
+    __device__ __noinline__ C3 PrintedAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+
+        for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
+        {
+            const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nPart ];
+
+            if ( oPart.nKind == MATERIAL_DIFFUSE )
+                oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
+        }
+        return oSum;
     }
 
         // A color setting at a point: its own, or its texture's there, scaled
@@ -1287,8 +1384,25 @@ namespace
                 oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             else if ( oMaterial.nKind == MATERIAL_LAYERED )
                 oSum = Add( oSum, Scale( LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+            else if ( oMaterial.nKind == MATERIAL_REGOLITH )
+                oSum = Add( oSum, Scale( RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+            else if ( oMaterial.nKind == MATERIAL_PRINTED )
+                oSum = Add( oSum, Scale( PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
+    }
+
+        // The shape's materials lit, or (a subsurface probe's point) white
+        // matte (RaySubsurface::White).
+    __device__ C3 LitOrWhite( bool bWhite, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint,
+                              const V3 &oNormal )
+    {
+        if ( ! bWhite )
+            return Lit( oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
+
+        V3 oWhiteNormal = oNormal;
+
+        return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oWhiteNormal, Color<float>( 1.0f, 1.0f, 1.0f ) );
     }
 
         // Whether a material is lit by lights at all, and by the sky (and
@@ -1311,14 +1425,16 @@ namespace
 
     __device__ bool IsLit( const GMaterial &oMaterial )
     {
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR )
+        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR ||
+             oMaterial.nKind == MATERIAL_REGOLITH || oMaterial.nKind == MATERIAL_PRINTED )
             return true;
         return ( oMaterial.nKind == MATERIAL_LAYERED ) && LayeredIsLit( oMaterial );
     }
 
     __device__ bool LitBySky( const GMaterial &oMaterial )
     {
-        return oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_PBR ||
+        return oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_PBR || oMaterial.nKind == MATERIAL_REGOLITH ||
+               oMaterial.nKind == MATERIAL_PRINTED ||
                ( oMaterial.nKind == MATERIAL_LAYERED && ( oMaterial.nLayers & 32 ) );
     }
 
@@ -1340,6 +1456,8 @@ namespace
     {
         if ( oMaterial.nKind == MATERIAL_LAYERED )
             return LayeredAlbedo( oMaterial, oShape, nTriangle, oPoint );
+        if ( oMaterial.nKind == MATERIAL_PRINTED )
+            return PrintedAlbedo( oMaterial, oShape, nTriangle, oPoint );
         return ColorOf( oMaterial, oShape, nTriangle, oPoint );
     }
 
@@ -1353,6 +1471,10 @@ namespace
             return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
         if ( oMaterial.nKind == MATERIAL_PBR )
             return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+        if ( oMaterial.nKind == MATERIAL_REGOLITH )
+            return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+        if ( oMaterial.nKind == MATERIAL_PRINTED )
+            return PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
         return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
     }
 
@@ -1919,7 +2041,8 @@ namespace
         return ( nWhich >= 0 ) ? nWhich : params.nLights + ( -1 - nWhich );
     }
 
-    __device__ __noinline__ void PickEmitters( const SPending &oRay, int nDepth, int nShape, const V3 &oPoint, const V3 &oNormal, float *anPick )
+    __device__ __noinline__ void PickEmitters( const SPending &oRay, int nDepth, int nShape, const V3 &oPoint, const V3 &oNormal, bool bTilted,
+                                               float *anPick )
     {
         const float EVEN = 0.1f;
         const int   MOST = MOST_EMITTERS;
@@ -1944,7 +2067,7 @@ namespace
             {
                 V3 oSide = oNormal;
 
-                if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f )
+                if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f && ! bTilted )
                     continue;
             }
             if ( nLength > 0.0f )
@@ -2057,13 +2180,24 @@ namespace
         // oShape is the hit's shape as it is shaded (with its footprint, for
         // texture filtering).
     __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
-                               const V3 &oNormal, unsigned long long *pnCounts )
+                               const V3 &oNormal, unsigned long long *pnCounts, bool bWhite )
     {
         C3            oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         SHit          oHit;
 
-        if ( ! HasLit( oShape, nTriangle ) )
+        if ( ! bWhite && ! HasLit( oShape, nTriangle ) )
             return oSum;
+
+            // A printed surface's bead tilts its normal: it may be lit from
+            // past the shape's own (CPrintedMaterial::LitFrom is always TRUE).
+        bool          bTilted = false;
+        GMaterialSet  oLitSet = SetOf( oShape, nTriangle );
+
+        for ( int nMaterial = 0; nMaterial < oLitSet.nCount; nMaterial++ )
+        {
+            if ( params.pMaterials[ oLitSet.nFirst + nMaterial ].nKind == MATERIAL_PRINTED && ! bWhite )
+                bTilted = true;
+        }
 
             // Weighted light sampling: each light's and glowing object's
             // weight, 0 for one not picked (PickEmitters).
@@ -2071,7 +2205,7 @@ namespace
         bool  bPicks = ( params.nLightPicks > 0 );
 
         if ( bPicks )
-            PickEmitters( oRay, nDepth, nShape, oPoint, oNormal, anPick );
+            PickEmitters( oRay, nDepth, nShape, oPoint, oNormal, bTilted, anPick );
         for ( int nLight = 0; nLight < params.nLights; nLight++ )
         {
             const GLight &oLight = params.pLights[ nLight ];
@@ -2137,7 +2271,7 @@ namespace
 
                 V3 oSide = oNormal;
 
-                if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f )
+                if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f && ! bTilted )
                     continue;
 
                     // The light's color there (CLight::ShadeAt): a spot's beam,
@@ -2151,7 +2285,7 @@ namespace
                 if ( oHit.nShape >= 0 )
                     continue;
                 oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
-                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare * nPick ), oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare * nPick ), oToLight, oPoint, oNormal ) );
             }
         }
 
@@ -2218,7 +2352,7 @@ namespace
                 V3 oToLight = Sub( oHitPoint, oPoint );
                 C3 oLight = Scale( Scale( oGlow, nPick * nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
 
-                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal ) );
             }
         }
 
@@ -2268,6 +2402,13 @@ namespace
 
                 GMaterialSet oSet = SetOf( oShape, nTriangle );
 
+                if ( bWhite )
+                {
+                    V3 oWhiteNormal = oNormal;
+
+                    oSum = Add( oSum, DiffuseLit<float>( oRay.oOrigin, oSky, oUp, oPoint, oWhiteNormal, Color<float>( 1.0f, 1.0f, 1.0f ) ) );
+                    oSet.nCount = 0;
+                }
                 for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
                 {
                     const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
@@ -2733,8 +2874,11 @@ namespace
             return oSum;
         }
         if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_REFLECTIVE || oMaterial.nKind == MATERIAL_TRANSPARENT ||
-             oMaterial.nKind == MATERIAL_METAL || oMaterial.nKind == MATERIAL_PBR )
+             oMaterial.nKind == MATERIAL_METAL || oMaterial.nKind == MATERIAL_PBR || oMaterial.nKind == MATERIAL_REGOLITH ||
+             oMaterial.nKind == MATERIAL_SUBSURFACE )
             return ColorOf( oMaterial, oShape, nTriangle, oPoint );
+        if ( oMaterial.nKind == MATERIAL_PRINTED )
+            return PrintedAlbedo( oMaterial, oShape, nTriangle, oPoint );
         return Color<float>( 0.0f, 0.0f, 0.0f );
     }
 
@@ -2758,21 +2902,179 @@ namespace
         oPass.nDepth = Magnitude( Sub( oPoint, oRay.oOrigin ) );
     }
 
+        // A subsurface material's probes (CSubsurfaceMaterial::GetColor
+        // without a light, 2026-alpha-0.38.4.24): each draws a distance from
+        // the profile, a direction around one of three axes, and a probe
+        // through the shape alone along that axis; each point it meets is
+        // pushed, to be lit as white matte (TraceOne), weighed by the
+        // profile at its distance over the chance of finding it.
+    __device__ void SubsurfaceView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
+                                    const V3 &oNormal, const GMaterial &oMaterial, SPending *aoStack, int &nTop, unsigned long long *pnCounts )
+    {
+        const int anAxes[ 8 ] = { 0, 0, 0, 1, 0, 0, 0, 2 };
+        int       nSamples = oMaterial.nSamples;
+
+        if ( nSamples < 3 )
+            return;
+
+        float nInfluence = Influence( oMaterial, oShape, nTriangle, oPoint );
+        C3    oAlbedo = ColorOf( oMaterial, oShape, nTriangle, oPoint );
+        C3    oSpread = SettingColor( params.pColorSettings[ oMaterial.nFirstColorSetting ], oShape, nTriangle, oPoint );
+        float anD[ 3 ] = { fmaxf( oSpread.r, 1e-9f ), fmaxf( oSpread.g, 1e-9f ), fmaxf( oSpread.b, 1e-9f ) };
+        float nReach = 16.0f * fmaxf( anD[ 0 ], fmaxf( anD[ 1 ], anD[ 2 ] ) );
+        V3    oUp = oNormal;
+        V3    oView = Sub( oPoint, oRay.oOrigin );
+
+        if ( ! ( Magnitude( oUp ) > 0.0f ) )
+            return;
+        Normalize( oUp );
+        if ( Dot( oUp, oView ) > 0.0f )
+            oUp = Scale( oUp, -1.0f );
+
+        V3    aoAxes[ 3 ];
+
+        aoAxes[ 0 ] = oUp;
+        Basis<float>( oUp, aoAxes[ 1 ], aoAxes[ 2 ] );
+
+            // The step past each point a probe meets: the CPU's 1e-7 of the
+            // coordinates' size is below float's resolution.
+        float nScale = 1.0f + fabsf( oPoint.x ) + fabsf( oPoint.y ) + fabsf( oPoint.z );
+        float nStep = fmaxf( NUDGE * nScale, 1e-4f * nReach );
+        int   nFirstAxis = 0;
+        int   nFirstChannel = 0;
+
+        for ( int nSample = 0; nSample < nSamples; nSample++ )
+        {
+            float nU;
+            float nV;
+            float nPick;
+            float nWhich;
+
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_SUBSURFACE + ( 2 * (uint64_t)nSample ), nU, nV );
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_SUBSURFACE + ( 2 * (uint64_t)nSample ) + 1, nPick, nWhich );
+            if ( nSample == 0 )
+            {
+                nFirstAxis = min( 7, (int)( nPick * 8.0f ) );
+                nFirstChannel = min( 2, (int)( nWhich * 3.0f ) );
+            }
+
+            int   nAxis = anAxes[ ( nFirstAxis + nSample ) % 8 ];
+            int   nChannel = ( nFirstChannel + nSample ) % 3;
+            float nR = SubsurfaceSample<float>( nU, anD[ nChannel ] );
+
+            if ( ! ( nR < nReach ) )
+                continue;
+
+            V3    oAxis = aoAxes[ nAxis ];
+            float nTurn = 2.0f * Pi<float>() * nV;
+            V3    oAcross = Add( Scale( aoAxes[ ( nAxis + 1 ) % 3 ], nR * cosf( nTurn ) ), Scale( aoAxes[ ( nAxis + 2 ) % 3 ], nR * sinf( nTurn ) ) );
+            float nHalf = sqrtf( ( nReach * nReach ) - ( nR * nR ) );
+            V3    oDown = Scale( oAxis, -1.0f );
+            V3    aoHits[ 4 ];
+            int   nHits = 0;
+            V3    oFrom = Add( Add( oPoint, oAcross ), Scale( oAxis, nHalf ) );
+            float nLeft = 2.0f * nHalf;
+
+                // Every point along the probe where it meets the shape.
+            while ( nHits < 4 && nLeft > nStep )
+            {
+                SHit oHit;
+
+                Count( pnCounts, KIND_SUBSURFACE );
+                Trace( oFrom, oDown, nLeft, -1, -1, false, oRay.dTime, oHit, nShape );
+                if ( oHit.nShape < 0 )
+                    break;
+                aoHits[ nHits ] = Add( oFrom, Scale( oDown, oHit.nT ) );
+                nLeft -= oHit.nT + nStep;
+                oFrom = Add( aoHits[ nHits ], Scale( oDown, nStep ) );
+                nHits++;
+            }
+
+                // Each of them: its normal, from a ray that meets it, and
+                // seen from outside (a probe that reached it from inside
+                // looks again from the other side).
+            for ( int nChosen = 0; nChosen < nHits; nChosen++ )
+            {
+                V3   oNear = Add( aoHits[ nChosen ], Scale( oDown, -2.0f * nStep ) );
+                SHit oLook;
+
+                Count( pnCounts, KIND_SUBSURFACE );
+                Trace( oNear, oDown, 4.0f * nStep, -1, -1, false, oRay.dTime, oLook, nShape );
+                if ( oLook.nShape < 0 )
+                    continue;
+
+                V3   oSeenAt = Add( oNear, Scale( oDown, oLook.nT ) );
+                V3   oThere = NormalAt( params.pShapes[ oLook.nShape ], oLook.nTriangle, oSeenAt, oDown );
+                bool bNormal = Magnitude( oThere ) > 0.0f;
+                V3   oEye = oNear;
+                V3   oSeenWay = oDown;
+
+                if ( ! bNormal )
+                    oThere = oAxis;
+                Normalize( oThere );
+                if ( bNormal && Dot( oThere, oDown ) > 0.0f )
+                {
+                    V3   oOutside = Add( aoHits[ nChosen ], Scale( oDown, 2.0f * nStep ) );
+                    SHit oBack;
+
+                    Count( pnCounts, KIND_SUBSURFACE );
+                    Trace( oOutside, oAxis, 4.0f * nStep, -1, -1, false, oRay.dTime, oBack, nShape );
+                    if ( oBack.nShape < 0 )
+                        continue;
+                    oEye = oOutside;
+                    oSeenWay = oAxis;
+                    oSeenAt = Add( oOutside, Scale( oAxis, oBack.nT ) );
+                }
+
+                V3    oOff = Sub( oSeenAt, oPoint );
+                float nDistance = Magnitude( oOff );
+                float nChance = SubsurfaceProbeChance<float>( oOff, oThere, aoAxes, anD );
+
+                if ( ! ( nChance > 0.0f ) )
+                    continue;
+
+                float    nShare = nInfluence / ( nChance * (float)nSamples );
+                SPending oProbe;
+
+                oProbe.oOrigin = oEye;
+                oProbe.oDirection = oSeenWay;
+                oProbe.oWeight = Mul( oRay.oWeight, Color<float>( oAlbedo.r * SubsurfaceProfile<float>( nDistance, anD[ 0 ] ) * nShare,
+                                                                  oAlbedo.g * SubsurfaceProfile<float>( nDistance, anD[ 1 ] ) * nShare,
+                                                                  oAlbedo.b * SubsurfaceProfile<float>( nDistance, anD[ 2 ] ) * nShare ) );
+                oProbe.nInfluence = oRay.nInfluence;
+                oProbe.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_SUBSURFACE + ( 2 * (uint64_t)nSample ) + ( (uint64_t)( nChosen + 1 ) << 32 ) );
+                oProbe.nDepth = nDepth;
+                oProbe.nBounce = oRay.nBounce + 1;
+                oProbe.bPathDiffuse = 0;
+                oProbe.nDenyShape = -1;
+                oProbe.nDenyTriangle = -1;
+                oProbe.nInsideShape = nShape;
+                oProbe.nInsideTriangle = -1;
+                oProbe.nKind = KIND_PROBE;
+                Push( aoStack, nTop, oProbe, oRay );
+            }
+        }
+    }
+
     __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass )
     {
-        int nDepth = oRay.nDepth + 1;
+        int  nDepth = oRay.nDepth + 1;
+            // A subsurface probe's point (SubsurfaceView) is shaded straight
+            // off its shape, as the CPU's CObjects::Shade, not traced.
+        bool bProbe = ( oRay.nKind == KIND_PROBE );
 
-        if ( oRay.nInfluence < params.nDepthThreshold || nDepth > params.nMaximumDepth )
+        if ( ! bProbe && ( oRay.nInfluence < params.nDepthThreshold || nDepth > params.nMaximumDepth ) )
             return;
-        Count( pnCounts, oRay.nKind );
+        if ( ! bProbe )
+            Count( pnCounts, oRay.nKind );
 
         SHit oHit;
 
-        Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit );
+        Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit, bProbe ? oRay.nInsideShape : -1 );
 
             // What it sees, through any haze on the way: the haze's own
             // color added, and the ray's weight dimmed for what lies beyond.
-        if ( params.nHazes > 0 )
+        if ( params.nHazes > 0 && ! bProbe )
         {
             C3    oAdd;
             float nThrough;
@@ -2801,6 +3103,8 @@ namespace
             oPixel = Add( oPixel, Mul( oRay.oWeight, oAdd ) );
             oRay.oWeight = Scale( oRay.oWeight, nThrough );
         }
+        if ( oHit.nShape < 0 && bProbe )
+            return;
         if ( oHit.nShape < 0 )
         {
                 // What it sees of the environment, or the background (CScene::
@@ -2839,7 +3143,7 @@ namespace
             // The ray's footprint here, for the textures to average over
             // (CObjects::Shade), if the scene filters them: kept on a copy of
             // the shape.
-        if ( params.bTextureFiltering )
+        if ( params.bTextureFiltering && ! bProbe )
         {
             oFiltered = *pShape;
             SetFootprint( oRay, oFiltered, nTriangle, oPoint, oNormal );
@@ -2856,9 +3160,11 @@ namespace
 
             // Lit by the lights and glowing objects, then the path's next
             // bounce.
-        C3 oDirect = DirectLight( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, pnCounts );
+        C3 oDirect = DirectLight( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, pnCounts, bProbe );
 
         oPixel = Add( oPixel, Mul( oRay.oWeight, oDirect ) );
+        if ( bProbe )
+            return;
         PathBounce( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoStack, nTop );
 
             // The materials that need no light: mirrors, glass, glow (a
@@ -2877,6 +3183,11 @@ namespace
             if ( oMaterial.nKind == MATERIAL_LAYERED )
             {
                 LayeredView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, bGlowSkipped, oPixel, aoStack, nTop );
+                continue;
+            }
+            if ( oMaterial.nKind == MATERIAL_SUBSURFACE )
+            {
+                SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, aoStack, nTop, pnCounts );
                 continue;
             }
 
@@ -3789,7 +4100,7 @@ extern "C" __global__ void __intersection__analytic( void )
     const GShape &oShape = params.pShapes[ nShape ];
     float         nMinimum = 0.0f;
 
-    if ( ! ThereAt( oShape, pHit->dTime ) )
+    if ( ! ThereAt( oShape, pHit->dTime ) || ( pHit->nOnlyShape >= 0 && nShape != pHit->nOnlyShape ) )
         return;
 
         // The shape a ray leaves is left out, unless (an open cone) the ray
@@ -3868,7 +4179,7 @@ extern "C" __global__ void __anyhit__triangle( void )
     }
     const GShape &oShape = params.pShapes[ nShape ];
 
-    if ( ! ThereAt( oShape, pHit->dTime ) )
+    if ( ! ThereAt( oShape, pHit->dTime ) || ( pHit->nOnlyShape >= 0 && nShape != pHit->nOnlyShape ) )
     {
         optixIgnoreIntersection();
         return;

@@ -13,6 +13,8 @@
 
 #include "PrintedMaterial.h"
 #include "SceneJson.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -113,25 +115,9 @@ CVector CPrintedMaterial::Tilted( const CVector &oIntersect, const CVector &oNor
         oSceneAxis.Normalize();
     }
 
-    FLT nAlong = oPoint.Dot( oAxis ) / m_nLayerHeight;
-    FLT nSlope = m_nBead * BeadSlope( nAlong - floor( nAlong ) );
-
-        // The height's gradient, along the surface only; the normal tilts
-        // down it.
-    CVector oUnit( oN );
-    FLT     nLength = oUnit.Magnitude();
-
-    if ( nLength == 0.0 )
-        return oN;
-    oUnit = oUnit * ( 1.0 / nLength );
-
-    CVector oGradient( oSceneAxis * nSlope );
-    CVector oNormalPart( oUnit * oGradient.Dot( oUnit ) );
-    CVector oAlong( oGradient - oNormalPart );
-    CVector oTilted( oUnit - oAlong );
-
-    oTilted.Normalize();
-    return oTilted;
+        // The shared code's (SharedMaterials.h), as the GPU works it out.
+    return RayBridge::Vector( RayShared::PrintedTilt<FLT>( RayBridge::Vec( oPoint ), RayBridge::Vec( oAxis ), RayBridge::Vec( oSceneAxis ),
+                                                           m_nLayerHeight, m_nBead, RayBridge::Vec( oN ) ) );
 }
 
 CColor CPrintedMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect,
