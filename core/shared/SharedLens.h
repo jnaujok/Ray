@@ -25,6 +25,10 @@
 
 #include "RayShared.h"
 
+#if !defined( __CUDACC__ )
+#include <string.h>
+#endif
+
 namespace RayShared
 {
     enum
@@ -48,7 +52,7 @@ namespace RayShared
 #else
         uint64_t nBits;
 
-        __builtin_memcpy( &nBits, &nValue, sizeof( nBits ) );
+        memcpy( &nBits, &nValue, sizeof( nBits ) );
         return nBits;
 #endif
     }
