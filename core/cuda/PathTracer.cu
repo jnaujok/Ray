@@ -62,7 +62,7 @@ namespace
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
-           TEXTURE_CAUSTICS = 8 };
+           TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9 };
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
@@ -79,6 +79,7 @@ namespace
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
     const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
     const uint64_t PURPOSE_VOLUME = 0x564F4C55ULL;
+    const uint64_t PURPOSE_PICK = 0x5049434BULL;
         // CTransparentMaterial's step past the surface.
     const float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
@@ -89,6 +90,7 @@ namespace
     const int STACK = 32;
 
     __device__ __forceinline__ V3 Load3( const float *pn ) { return Vec3<float>( pn[ 0 ], pn[ 1 ], pn[ 2 ] ); }
+    __device__ __forceinline__ void Store3( float *pn, const V3 &oFrom ) { pn[ 0 ] = oFrom.x; pn[ 1 ] = oFrom.y; pn[ 2 ] = oFrom.z; }
     __device__ __forceinline__ C3 LoadC( const float *pn ) { return Color<float>( pn[ 0 ], pn[ 1 ], pn[ 2 ] ); }
     __device__ __forceinline__ float3 F3( const V3 &o ) { return make_float3( o.x, o.y, o.z ); }
 
@@ -148,6 +150,8 @@ namespace
         int             nInsideShape;       // the shape (and triangle) it is inside, or -1
         int             nInsideTriangle;
         int             nKind;              // what it counts as
+        float           nConeWidth;         // texture filtering: its footprint's width at its origin
+        float           nConeSpread;        // and its growth with distance (CRay's)
     };
 
         // The materials (and bump) a shape's face wears: a part's, or the
@@ -526,6 +530,175 @@ namespace
         return true;
     }
 
+        // A point in a shape's texture space (CObjects::TextureSpace).
+    __device__ V3 TextureSpace( const GShape &oShape, const V3 &oPoint )
+    {
+        if ( ! oShape.bTextureFrame )
+            return oPoint;
+
+        const float *m = oShape.anTextureFrame;
+
+        return Vec3<float>( ( m[ 0 ] * oPoint.x ) + ( m[ 1 ] * oPoint.y ) + ( m[ 2 ] * oPoint.z ) + m[ 3 ],
+                            ( m[ 4 ] * oPoint.x ) + ( m[ 5 ] * oPoint.y ) + ( m[ 6 ] * oPoint.z ) + m[ 7 ],
+                            ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
+    }
+
+        // Texture filtering (2026-alpha-0.38.4.22): how far the footprint of
+        // the ray being shaded reaches across its shape where it met it, in
+        // texture space and surface coordinates (0 where the shape has none)
+        // (CObjects::FootprintAt), worked out once there and kept on the copy
+        // of the shape the hit is shaded with, for its textures to average
+        // over. (Kept on the shape, not looked up by the thread's launch
+        // index: OptiX inlines every function that asks for that, and the
+        // textures' code inlined at each of their calls made the program's
+        // first-start compile several times longer.)
+    __device__ __noinline__ void SetFootprint( const SPending &oRay, GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oSmooth )
+    {
+        const float MAXIMUM_STRETCH = 16.0f;
+        float         nCone = ( oRay.nConeSpread == 0.0f && oRay.nConeWidth == 0.0f ) ? 0.0f
+                                  : oRay.nConeWidth + ( oRay.nConeSpread * Magnitude( Sub( oPoint, oRay.oOrigin ) ) );
+        float         nDirection = Magnitude( oRay.oDirection );
+        float         nNormalSize = Magnitude( oSmooth );
+
+        oShape.bFootprint = 0;
+        if ( ! ( nCone > 0.0f && nDirection > 0.0f && nNormalSize > 0.0f ) )
+            return;
+
+        V3    oNormal = Scale( oSmooth, 1.0f / nNormalSize );
+        V3    oDirection = Scale( oRay.oDirection, 1.0f / nDirection );
+        float nCos = Dot( oDirection, oNormal );
+        V3    oAlong = Sub( oDirection, Scale( oNormal, nCos ) );
+        float nAlong = Magnitude( oAlong );
+
+        if ( nAlong < 1e-9f )
+        {
+            V3 oAxis = ( fabsf( oNormal.x ) < 0.9f ) ? Vec3<float>( 1.0f, 0.0f, 0.0f ) : Vec3<float>( 0.0f, 1.0f, 0.0f );
+
+            oAlong = Sub( oAxis, Scale( oNormal, Dot( oAxis, oNormal ) ) );
+            nAlong = Magnitude( oAlong );
+        }
+        oAlong = Scale( oAlong, 1.0f / nAlong );
+
+        V3    oAcross = Cross( oNormal, oAlong );
+        float nStretch = ( fabsf( nCos ) * MAXIMUM_STRETCH > 1.0f ) ? 1.0f / fabsf( nCos ) : MAXIMUM_STRETCH;
+        V3    aoStep[ 2 ] = { Scale( oAlong, nCone * nStretch * 0.5f ), Scale( oAcross, nCone * 0.5f ) };
+        V3    oSpace = TextureSpace( oShape, oPoint );
+        float nU;
+        float nV;
+        bool  bUV = SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
+        float nWidth = 0.0f;
+        float nDU = 0.0f;
+        float nDV = 0.0f;
+
+        for ( int nAxis = 0; nAxis < 2; nAxis++ )
+        {
+            V3 oPlus = Add( oPoint, aoStep[ nAxis ] );
+            V3 oMinus = Sub( oPoint, aoStep[ nAxis ] );
+
+            nWidth = fmaxf( nWidth, 2.0f * fminf( Magnitude( Sub( TextureSpace( oShape, oPlus ), oSpace ) ),
+                                                  Magnitude( Sub( oSpace, TextureSpace( oShape, oMinus ) ) ) ) );
+            if ( bUV )
+            {
+                float nUPlus, nVPlus, nUMinus, nVMinus;
+
+                if ( ! SurfaceUV( oShape, nTriangle, oPlus, nUPlus, nVPlus ) || ! SurfaceUV( oShape, nTriangle, oMinus, nUMinus, nVMinus ) )
+                    bUV = false;
+                else
+                {
+                    nDU = fmaxf( nDU, 2.0f * fminf( fabsf( nUPlus - nU ), fabsf( nU - nUMinus ) ) );
+                    nDV = fmaxf( nDV, 2.0f * fminf( fabsf( nVPlus - nV ), fabsf( nV - nVMinus ) ) );
+                }
+            }
+        }
+        oShape.bFootprint = 1;
+        oShape.nFootWidth = nWidth;
+        oShape.nFootDU = bUV ? nDU : 0.0f;
+        oShape.nFootDV = bUV ? nDV : 0.0f;
+    }
+
+        // The footprint's widths on a shape: false with none on it.
+    __device__ __forceinline__ bool FootprintWidths( const GShape &oShape, float &nWidth, float &nDU, float &nDV )
+    {
+        nWidth = nDU = nDV = 0.0f;
+        if ( ! oShape.bFootprint )
+            return false;
+        nWidth = oShape.nFootWidth;
+        nDU = oShape.nFootDU;
+        nDV = oShape.nFootDV;
+        return true;
+    }
+
+        // How much of [x - width / 2, x + width / 2] lies in odd squares
+        // (CCheckerTexture's OddShare).
+    __device__ float OddUpTo( float nX )
+    {
+        float nPairs = floorf( nX / 2.0f );
+
+        return nPairs + fmaxf( nX - ( 2.0f * nPairs ) - 1.0f, 0.0f );
+    }
+
+    __device__ float OddShare( float nX, float nWidth )
+    {
+        return ( OddUpTo( nX + ( nWidth / 2.0f ) ) - OddUpTo( nX - ( nWidth / 2.0f ) ) ) / nWidth;
+    }
+
+        // A filtered image's mipmap level (1 on, CImageTexture::Bilinear),
+        // bilinear.
+    __device__ C3 MipBilinear( const GTexture &oTexture, int nLevel, float nU, float nV )
+    {
+        int       nWidth = oTexture.nWidth;
+        int       nHeight = oTexture.nHeight;
+        long long nAt = oTexture.nFirstMip;
+
+        for ( int nStep = 1; nStep <= nLevel; nStep++ )
+        {
+            if ( nStep > 1 )
+                nAt += (long long)nWidth * nHeight * 3;
+            nWidth = ( nWidth + 1 ) / 2;
+            nHeight = ( nHeight + 1 ) / 2;
+        }
+
+        const float *pnPixels = params.pMipPixels + nAt;
+        float        nX = ( nU * nWidth ) - 0.5f;
+        float        nY = ( ( 1.0f - nV ) * nHeight ) - 0.5f;
+        float        nX0 = floorf( nX );
+        float        nY0 = floorf( nY );
+        float        nFX = nX - nX0;
+        float        nFY = nY - nY0;
+        C3           aoCorner[ 4 ];
+
+        for ( int nCorner = 0; nCorner < 4; nCorner++ )
+        {
+            int nPX = (int)nX0 + ( nCorner & 1 );
+            int nPY = (int)nY0 + ( nCorner >> 1 );
+
+            if ( oTexture.bRepeat )
+            {
+                nPX = ( ( nPX % nWidth ) + nWidth ) % nWidth;
+                nPY = ( ( nPY % nHeight ) + nHeight ) % nHeight;
+            }
+            else
+            {
+                nPX = ( nPX < 0 ) ? 0 : ( nPX >= nWidth ) ? nWidth - 1 : nPX;
+                nPY = ( nPY < 0 ) ? 0 : ( nPY >= nHeight ) ? nHeight - 1 : nPY;
+            }
+            aoCorner[ nCorner ] = LoadC( pnPixels + ( ( (size_t)nPY * (size_t)nWidth ) + (size_t)nPX ) * 3 );
+        }
+
+        C3 oUpper = Add( Scale( aoCorner[ 0 ], 1.0f - nFX ), Scale( aoCorner[ 1 ], nFX ) );
+        C3 oLower = Add( Scale( aoCorner[ 2 ], 1.0f - nFX ), Scale( aoCorner[ 3 ], nFX ) );
+
+        return Add( Scale( oUpper, 1.0f - nFY ), Scale( oLower, nFY ) );
+    }
+
+    __device__ C3 ImageLevel( const GTexture &oTexture, int nLevel, float nU, float nV )
+    {
+        if ( nLevel <= 0 )
+            return ImageBilinear<float>( params.pImages + oTexture.nImage, oTexture.nWidth, oTexture.nHeight, oTexture.bRepeat != 0,
+                                         oTexture.bSrgb != 0, nU, nV );
+        return MipBilinear( oTexture, nLevel, nU, nV );
+    }
+
         // A texture's color at a point of a shape: oAt in its texture
         // space, oPoint in the scene (CSolidTexture::ColorAt and the kinds'
         // patterns, CCheckerTexture::ColorAt).
@@ -536,6 +709,42 @@ namespace
             float nU;
             float nV;
             bool  bUV = ( oTexture.nMode == 0 ) && SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
+            float nWidth;
+            float nDU;
+            float nDV;
+
+                // With a footprint, the share of the patch it covers in the
+                // second color's squares, over a box as wide as it
+                // (CCheckerTexture::ColorAt).
+            if ( FootprintWidths( oShape, nWidth, nDU, nDV ) &&
+                 ( ! bUV ? ( nWidth / oTexture.nScale > 1e-6f ) : ( fmaxf( nDU, nDV ) / oTexture.nScale > 1e-6f ) ) )
+            {
+                float nEven;
+
+                if ( ! bUV )
+                {
+                    float nBox = nWidth / oTexture.nScale;
+
+                    nEven = ( 1.0f - 2.0f * OddShare( ( oAt.x / oTexture.nScale ) + 1e-6f, nBox ) ) *
+                            ( 1.0f - 2.0f * OddShare( ( oAt.y / oTexture.nScale ) + 1e-6f, nBox ) ) *
+                            ( 1.0f - 2.0f * OddShare( ( oAt.z / oTexture.nScale ) + 1e-6f, nBox ) );
+                }
+                else
+                {
+                    float nSU = nU / oTexture.nScale, nWU = nDU / oTexture.nScale;
+                    float nSV = nV / oTexture.nScale, nWV = nDV / oTexture.nScale;
+                    float nShareU = ( nWU > 1e-6f ) ? OddShare( nSU, nWU ) : (float)( (long long)floorf( nSU ) & 1 );
+                    float nShareV = ( nWV > 1e-6f ) ? OddShare( nSV, nWV ) : (float)( (long long)floorf( nSV ) & 1 );
+
+                    nEven = ( 1.0f - 2.0f * nShareU ) * ( 1.0f - 2.0f * nShareV );
+                }
+
+                float nOdd = ( 1.0f - nEven ) / 2.0f;
+
+                return Add( Scale( LoadC( params.pRampColors + oTexture.nFirstColor * 3 ), 1.0f - nOdd ),
+                            Scale( LoadC( params.pRampColors + ( oTexture.nFirstColor + 1 ) * 3 ), nOdd ) );
+            }
+
             int   nSquare = CheckerSquare<float>( ! bUV, oAt, nU, nV, oTexture.nScale );
 
             return LoadC( params.pRampColors + ( oTexture.nFirstColor + nSquare ) * 3 );
@@ -587,9 +796,36 @@ namespace
                 // (CImageTexture::ColorAt, unfiltered).
             float nU;
             float nV;
+            float nWidth;
+            float nDU;
+            float nDV;
+            bool  bUV = SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
 
-            if ( ! SurfaceUV( oShape, nTriangle, oPoint, nU, nV ) )
+            if ( ! bUV )
                 nU = nV = 0.0f;
+
+                // A footprint wider than a pixel of the image is looked up
+                // in the mipmap levels either side of its width, blended.
+            if ( oTexture.nFirstMip >= 0 && bUV && FootprintWidths( oShape, nWidth, nDU, nDV ) &&
+                 ( nDU > 0.0f || nDV > 0.0f ) )
+            {
+                float nTexels = fmaxf( nDU * fabsf( oTexture.anUVScale[ 0 ] ) * oTexture.nWidth, nDV * fabsf( oTexture.anUVScale[ 1 ] ) * oTexture.nHeight );
+
+                if ( nTexels > 1.0f )
+                {
+                    float nLevel = log2f( nTexels );
+
+                    nU = nU * oTexture.anUVScale[ 0 ] + oTexture.anUVOffset[ 0 ];
+                    nV = nV * oTexture.anUVScale[ 1 ] + oTexture.anUVOffset[ 1 ];
+                    if ( nLevel >= (float)oTexture.nMipLevels )
+                        return ImageLevel( oTexture, oTexture.nMipLevels, nU, nV );
+
+                    int   nLower = (int)floorf( nLevel );
+                    float nBlend = nLevel - (float)nLower;
+
+                    return Add( Scale( ImageLevel( oTexture, nLower, nU, nV ), 1.0f - nBlend ), Scale( ImageLevel( oTexture, nLower + 1, nU, nV ), nBlend ) );
+                }
+            }
             nU = nU * oTexture.anUVScale[ 0 ] + oTexture.anUVOffset[ 0 ];
             nV = nV * oTexture.anUVScale[ 1 ] + oTexture.anUVOffset[ 1 ];
             return ImageBilinear<float>( params.pImages + oTexture.nImage, oTexture.nWidth, oTexture.nHeight, oTexture.bRepeat != 0,
@@ -613,19 +849,6 @@ namespace
         else
             nPattern = NoisePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, nX, nY, nZ );
         return Ramp<float>( params.pRampColors + oTexture.nFirstColor * 3, oTexture.nColors, nPattern );
-    }
-
-        // A point in a shape's texture space (CObjects::TextureSpace).
-    __device__ V3 TextureSpace( const GShape &oShape, const V3 &oPoint )
-    {
-        if ( ! oShape.bTextureFrame )
-            return oPoint;
-
-        const float *m = oShape.anTextureFrame;
-
-        return Vec3<float>( ( m[ 0 ] * oPoint.x ) + ( m[ 1 ] * oPoint.y ) + ( m[ 2 ] * oPoint.z ) + m[ 3 ],
-                            ( m[ 4 ] * oPoint.x ) + ( m[ 5 ] * oPoint.y ) + ( m[ 6 ] * oPoint.z ) + m[ 7 ],
-                            ( m[ 8 ] * oPoint.x ) + ( m[ 9 ] * oPoint.y ) + ( m[ 10 ] * oPoint.z ) + m[ 11 ] );
     }
 
     __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint );
@@ -655,10 +878,111 @@ namespace
                          } );
     }
 
+        // How hollow a mesh is at a point on a face, by its corners' values
+        // of a kind (CMeshFace::SurfaceCavity): false where it has none.
+    __device__ bool SurfaceCavity( const GShape &oShape, int nTriangle, int nKey, const V3 &oPoint, float &nCavity )
+    {
+        if ( nTriangle < 0 || oShape.nFirstCavity < 0 )
+            return false;
+
+        int nStart = -1;
+
+        for ( int nPair = 0; nPair < oShape.nCavities; nPair++ )
+        {
+            if ( params.pCavityPairs[ ( oShape.nFirstCavity + nPair ) * 2 ] == nKey )
+                nStart = params.pCavityPairs[ ( oShape.nFirstCavity + nPair ) * 2 + 1 ];
+        }
+        if ( nStart < 0 )
+            return false;
+
+        const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
+        V3           oA = Load3( pnCorners );
+        V3           oEdge1 = Sub( Load3( pnCorners + 3 ), oA );
+        V3           oEdge2 = Sub( Load3( pnCorners + 6 ), oA );
+        V3           oToHit = Sub( oPoint, oA );
+        float        n11 = Dot( oEdge1, oEdge1 );
+        float        n12 = Dot( oEdge1, oEdge2 );
+        float        n22 = Dot( oEdge2, oEdge2 );
+        float        nH1 = Dot( oToHit, oEdge1 );
+        float        nH2 = Dot( oToHit, oEdge2 );
+        float        nDenom = ( n11 * n22 ) - ( n12 * n12 );
+
+        if ( nDenom == 0.0f )
+            return false;
+
+        float        nW2 = ( ( n22 * nH1 ) - ( n12 * nH2 ) ) / nDenom;
+        float        nW3 = ( ( n11 * nH2 ) - ( n12 * nH1 ) ) / nDenom;
+        float        nW1 = 1.0f - nW2 - nW3;
+        const float *pnValues = params.pCavityValues + (size_t)nStart + (size_t)( nTriangle - oShape.nFirstTriangle ) * 3;
+
+        nCavity = ( nW1 * pnValues[ 0 ] ) + ( nW2 * pnValues[ 1 ] ) + ( nW3 * pnValues[ 2 ] );
+        return true;
+    }
+
+        // A mesh's hollows (CCavityTexture::ColorAt): the surface's color
+        // blended toward the hollows' color by how hollow it is there.
+    __device__ __noinline__ C3 CavityColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
+    {
+        const float *pnColors = params.pRampColors + oTexture.nFirstColor * 3;
+        int          nChild = oTexture.nFirstChild;
+        C3           oBase = ( oTexture.bAdd & 1 ) ? TextureLeaf( params.pTextures[ params.pTextureChildren[ nChild++ ] ], oShape, nTriangle, oAt, oPoint )
+                                                   : LoadC( pnColors );
+        float        nCavity = 0.0f;
+        float        nLow = oTexture.anCavity[ 0 ];
+        float        nHigh = oTexture.anCavity[ 1 ];
+
+        if ( ! SurfaceCavity( oShape, nTriangle, oTexture.nCavityKey, oPoint, nCavity ) )
+            return oBase;
+        if ( oTexture.bAdd & 2 )
+        {
+            C3    oNoise = TextureLeaf( params.pTextures[ params.pTextureChildren[ nChild ] ], oShape, nTriangle, oAt, oPoint );
+            float nShift = oTexture.anCavity[ 3 ] * ( 2.0f * ( oNoise.r + oNoise.g + oNoise.b ) / 3.0f - 1.0f );
+
+            nLow += nShift;
+            nHigh += nShift;
+        }
+
+        float nT = ( nHigh > nLow ) ? ( nCavity - nLow ) / ( nHigh - nLow ) : ( nCavity >= nHigh ? 1.0f : 0.0f );
+
+        nT = fmaxf( 0.0f, fminf( 1.0f, nT ) );
+        nT = nT * nT * ( 3.0f - 2.0f * nT ) * oTexture.anCavity[ 2 ];
+        if ( oTexture.anCavity[ 5 ] != 0.0f )
+        {
+            float nW;
+            float nWornTo = oTexture.anCavity[ 4 ];
+
+            if ( oTexture.nMode == 2 )
+            {
+                float nTo = ( nWornTo >= 0.0f ) ? nWornTo : fmaxf( nHigh, 0.0f );
+
+                nW = ( nTo > 0.0f ) ? fmaxf( 0.0f, fminf( 1.0f, -nCavity / nTo ) ) : ( nCavity < 0.0f ? 1.0f : 0.0f );
+            }
+            else
+            {
+                float nTo = ( nWornTo >= 0.0f ) ? nWornTo : nLow;
+
+                nW = ( nTo > 0.0f ) ? 1.0f - fmaxf( 0.0f, fminf( 1.0f, nCavity / nTo ) ) : ( nCavity <= 0.0f ? 1.0f : 0.0f );
+            }
+
+            C3 oWorn = LoadC( pnColors + 6 );
+
+            nW = nW * nW * ( 3.0f - 2.0f * nW );
+            oBase = Color<float>( oBase.r * ( 1.0f + nW * ( oWorn.r - 1.0f ) ), oBase.g * ( 1.0f + nW * ( oWorn.g - 1.0f ) ),
+                                  oBase.b * ( 1.0f + nW * ( oWorn.b - 1.0f ) ) );
+        }
+
+        C3 oColor = LoadC( pnColors + 3 );
+
+        return Color<float>( oBase.r + nT * ( oColor.r - oBase.r ), oBase.g + nT * ( oColor.g - oBase.g ), oBase.b + nT * ( oColor.b - oBase.b ) );
+    }
+
         // A texture's color: a combine's parts multiplied (or weighed and
-        // added) and tinted (CCombineTexture::ColorAt), else its own.
+        // added) and tinted (CCombineTexture::ColorAt), a mesh's hollows,
+        // else its own.
     __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
     {
+        if ( oTexture.nKind == TEXTURE_CAVITY )
+            return CavityColor( oTexture, oShape, nTriangle, oAt, oPoint );
         if ( oTexture.nKind != TEXTURE_COMBINE )
             return TextureLeaf( oTexture, oShape, nTriangle, oAt, oPoint );
 
@@ -1531,20 +1855,189 @@ namespace
         return oScattered;
     }
 
+        // A color's brightness (luminance), for weighing lights.
+    __device__ float Brightness( const C3 &oColor )
+    {
+        return ( 0.2126f * fabsf( oColor.r ) ) + ( 0.7152f * fabsf( oColor.g ) ) + ( 0.0722f * fabsf( oColor.b ) );
+    }
+
+        // Weighted light sampling (CObjects::PickedLightShade): a few of the
+        // lights and glowing objects, picked by a guess at the light each
+        // gives here, each weighted by its chance (2026-alpha-0.38.4.22):
+        // anPick has each one's weight (0 if not picked) in its slot.
+    const int MOST_EMITTERS = 64;
+
+        // An emitter's slot in anPick: a light's index, or a glowing
+        // object's after the lights'.
+    __device__ __forceinline__ int Slot( int nWhich )
+    {
+        return ( nWhich >= 0 ) ? nWhich : params.nLights + ( -1 - nWhich );
+    }
+
+    __device__ __noinline__ void PickEmitters( const SPending &oRay, int nDepth, int nShape, const V3 &oPoint, const V3 &oNormal, float *anPick )
+    {
+        const float EVEN = 0.1f;
+        const int   MOST = MOST_EMITTERS;
+        float       anWeight[ MOST_EMITTERS ];
+        int         anWhich[ MOST_EMITTERS ];
+        int         nCount = 0;
+        float       nTotal = 0.0f;
+        V3          oUp = Normalized( oNormal );
+        V3          oView = Sub( oPoint, oRay.oOrigin );
+
+        if ( Dot( oUp, oView ) > 0.0f )
+            oUp = Scale( oUp, -1.0f );
+        for ( int nLight = 0; nLight < params.nLights && nCount < MOST; nLight++ )
+        {
+            const GLight &oLight = params.pLights[ nLight ];
+            V3            oToLight = ( oLight.nKind == LIGHT_SUN ) ? Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE )
+                                                                   : Sub( Load3( oLight.anPosition ), oPoint );
+            float         nWeight = 0.0f;
+            float         nLength = Magnitude( oToLight );
+
+            if ( oLight.nSamples == 0 )
+            {
+                V3 oSide = oNormal;
+
+                if ( IncidentCos<float>( oRay.oOrigin, oToLight, oPoint, oSide ) < 0.0f )
+                    continue;
+            }
+            if ( nLength > 0.0f )
+            {
+                C3 oShade = LightShade( oLight, oPoint, oToLight, ToMiddle( oLight, oPoint ) );
+
+                if ( oLight.nSamples == 0 && IsBlack( oShade ) )
+                    continue;
+                nWeight = Brightness( oShade ) * fmaxf( Dot( oUp, Scale( oToLight, 1.0f / nLength ) ), 0.0f );
+            }
+            if ( ! ( nWeight >= 0.0f ) || nWeight > 1.0e30f )
+                nWeight = 0.0f;
+            nTotal += nWeight;
+            anWeight[ nCount ] = nWeight;
+            anWhich[ nCount++ ] = nLight;
+        }
+        for ( int nGlowing = 0; nGlowing < params.nGlowing && nCount < MOST; nGlowing++ )
+        {
+            int nGlowShape = params.pGlowing[ nGlowing ];
+
+            if ( nGlowShape < 0 || nGlowShape == nShape || params.pShapes[ nGlowShape ].nGlowSamples == 0 )
+                continue;
+
+            const GShape &oGlowing = params.pShapes[ nGlowShape ];
+            float         nWeight = 0.0f;
+            float         nSolid;
+            float         nReach;
+            V3            oAim;
+
+            if ( AimAt( oGlowing, oPoint, 0.5f, 0.5f, oAim, nSolid, nReach ) )
+            {
+                C3           oGlow = Color<float>( 0.0f, 0.0f, 0.0f );
+                GMaterialSet oSet = SetOf( oGlowing, -1 );
+
+                for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
+                {
+                    const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
+
+                    if ( oMaterial.nKind == MATERIAL_GLOW )
+                        oGlow = Add( oGlow, Scale( LoadC( oMaterial.anColor ), oMaterial.nIntensity ) );
+                }
+
+                float nLength = Magnitude( oAim );
+                float nCos = ( nSolid >= 4.0f * Pi<float>() ) ? 1.0f : ( nLength > 0.0f ? fmaxf( Dot( oUp, Scale( oAim, 1.0f / nLength ) ), 0.0f ) : 0.0f );
+
+                nWeight = Brightness( oGlow ) * ( nSolid / Pi<float>() ) * nCos;
+            }
+            if ( ! ( nWeight >= 0.0f ) || nWeight > 1.0e30f )
+                nWeight = 0.0f;
+            nTotal += nWeight;
+            anWeight[ nCount ] = nWeight;
+            anWhich[ nCount++ ] = -1 - nGlowing;
+        }
+        for ( int nEmitter = 0; nEmitter < MOST_EMITTERS; nEmitter++ )
+            anPick[ nEmitter ] = 0.0f;
+        if ( nCount == 0 )
+            return;
+
+        int nPicks = params.nLightPicks;
+
+            // No more of them than picks: every one, once.
+        if ( nCount <= nPicks )
+        {
+            for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+                if ( Slot( anWhich[ nEmitter ] ) < MOST_EMITTERS )
+                    anPick[ Slot( anWhich[ nEmitter ] ) ] = 1.0f;
+            return;
+        }
+        for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+            anWeight[ nEmitter ] = ( nTotal > 0.0f ) ? ( ( 1.0f - EVEN ) * ( anWeight[ nEmitter ] / nTotal ) ) + ( EVEN / (float)nCount ) : 1.0f / (float)nCount;
+
+        float nFirstU;
+        float nFirstV;
+        int   anPicked[ MOST_EMITTERS ];
+
+        for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+            anPicked[ nEmitter ] = 0;
+        SamplePointF( oRay.oSample, nDepth, PURPOSE_PICK, nFirstU, nFirstV );
+        for ( int nPick = 0; nPick < nPicks; nPick++ )
+        {
+            float nU;
+            float nV;
+            int   nChosen = nCount - 1;
+            float nRunning = 0.0f;
+
+            Spread<float>( nFirstU, nFirstV, nPick, nU, nV );
+            for ( int nEmitter = 0; nEmitter < nCount - 1; nEmitter++ )
+            {
+                nRunning += anWeight[ nEmitter ];
+                if ( nU < nRunning )
+                {
+                    nChosen = nEmitter;
+                    break;
+                }
+            }
+            anPicked[ nChosen ]++;
+        }
+
+            // The ones picked, each weighted by its chance; one picked twice
+            // is shaded once and counted twice.
+        for ( int nEmitter = 0; nEmitter < nCount; nEmitter++ )
+        {
+            if ( anPicked[ nEmitter ] != 0 && Slot( anWhich[ nEmitter ] ) < MOST_EMITTERS )
+                anPick[ Slot( anWhich[ nEmitter ] ) ] = (float)anPicked[ nEmitter ] / ( (float)nPicks * anWeight[ nEmitter ] );
+        }
+    }
+
         // Light from the scene's lights at a point (CObjects::PointLightShade
         // and AreaLightShade), and from its glowing objects (GlowShade).
-    __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
-                               unsigned long long *pnCounts )
+        // oShape is the hit's shape as it is shaded (with its footprint, for
+        // texture filtering).
+    __device__ C3 DirectLight( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
+                               const V3 &oNormal, unsigned long long *pnCounts )
     {
-        const GShape &oShape = params.pShapes[ nShape ];
         C3            oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         SHit          oHit;
 
         if ( ! HasLit( oShape, nTriangle ) )
             return oSum;
+
+            // Weighted light sampling: each light's and glowing object's
+            // weight, 0 for one not picked (PickEmitters).
+        float anPick[ MOST_EMITTERS ];
+        bool  bPicks = ( params.nLightPicks > 0 );
+
+        if ( bPicks )
+            PickEmitters( oRay, nDepth, nShape, oPoint, oNormal, anPick );
         for ( int nLight = 0; nLight < params.nLights; nLight++ )
         {
             const GLight &oLight = params.pLights[ nLight ];
+            float         nPick = 1.0f;
+
+            if ( bPicks )
+            {
+                nPick = ( nLight < MOST_EMITTERS ) ? anPick[ nLight ] : 0.0f;
+                if ( nPick == 0.0f )
+                    continue;
+            }
             int           nKind = ( oLight.nKind == LIGHT_SUN ) ? KIND_SHADOW_SUN :
                                   ( oLight.nKind == LIGHT_SPOT ) ? KIND_SHADOW_SPOT :
                                   ( oLight.nKind == LIGHT_POINT ) ? KIND_SHADOW_POINT : KIND_SHADOW_AREA;
@@ -1613,7 +2106,7 @@ namespace
                 if ( oHit.nShape >= 0 )
                     continue;
                 oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
-                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare ), oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare * nPick ), oToLight, oPoint, oNormal ) );
             }
         }
 
@@ -1630,6 +2123,15 @@ namespace
 
             if ( nGlowShape < 0 || nGlowShape == nShape )
                 continue;
+
+            float nPick = 1.0f;
+
+            if ( bPicks )
+            {
+                nPick = ( params.nLights + nGlowing < MOST_EMITTERS ) ? anPick[ params.nLights + nGlowing ] : 0.0f;
+                if ( nPick == 0.0f )
+                    continue;
+            }
 
             const GShape &oGlowing = params.pShapes[ nGlowShape ];
             int           nSamples = ( oRay.bPathDiffuse && oGlowing.nGlowSamples > 1 ) ? 1 : oGlowing.nGlowSamples;
@@ -1669,7 +2171,7 @@ namespace
                     continue;
 
                 V3 oToLight = Sub( oHitPoint, oPoint );
-                C3 oLight = Scale( Scale( oGlow, nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
+                C3 oLight = Scale( Scale( oGlow, nPick * nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
 
                 oSum = Add( oSum, Lit( oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal ) );
             }
@@ -1736,18 +2238,29 @@ namespace
     }
 
         // Pushes a ray to trace, if there is room.
-    __device__ __forceinline__ void Push( SPending *aoStack, int &nTop, const SPending &oRay )
+        // A ray made from oParent goes on the stack; its footprint starts as
+        // wide as its parent's had grown where it starts (CRay::InheritSample).
+    __device__ __forceinline__ void Push( SPending *aoStack, int &nTop, const SPending &oRay, const SPending &oParent )
     {
         if ( nTop < STACK )
-            aoStack[ nTop++ ] = oRay;
+        {
+            aoStack[ nTop ] = oRay;
+            if ( params.nConeSpread > 0.0f && ( oParent.nConeSpread != 0.0f || oParent.nConeWidth != 0.0f ) )
+            {
+                aoStack[ nTop ].nConeWidth = oParent.nConeWidth + ( oParent.nConeSpread * Magnitude( Sub( oRay.oOrigin, oParent.oOrigin ) ) );
+                aoStack[ nTop ].nConeSpread = oParent.nConeSpread;
+            }
+            else
+                aoStack[ nTop ].nConeWidth = aoStack[ nTop ].nConeSpread = 0.0f;
+            nTop++;
+        }
     }
 
         // The path integrator's next bounce off a matte surface
         // (CObjects::PathBounce).
-    __device__ void PathBounce( const SPending &oRay, int nDepth, int nShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
-                                SPending *aoStack, int &nTop )
+    __device__ void PathBounce( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
+                                const V3 &oNormal, SPending *aoStack, int &nTop )
     {
-        const GShape &oShape = params.pShapes[ nShape ];
         float         anAlbedo[ 3 ] = { 0.0f, 0.0f, 0.0f };
         bool          bDiffuse = false;
 
@@ -1844,7 +2357,7 @@ namespace
         oPath.nInsideShape = -1;
         oPath.nInsideTriangle = -1;
         oPath.nKind = KIND_INDIRECT;
-        Push( aoStack, nTop, oPath );
+        Push( aoStack, nTop, oPath, oRay );
     }
 
         // Traces one ray (CScene::TraceRay) and shades what it meets
@@ -1872,6 +2385,13 @@ namespace
             float nIntensity = GlowEdge<float>( oMaterial.nIntensity, oMaterial.nEdge, Sub( oPoint, oRay.oOrigin ), oNormal );
 
             oPixel = Add( oPixel, Mul( oCarried, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) ) );
+        }
+        else if ( oMaterial.nKind == MATERIAL_AMBIENT )
+        {
+                // Under the layers its color shows (CAmbientMaterial::
+                // GetColor); on its own it is left out of a path, and this
+                // is reached only from LayeredView (2026-alpha-0.38.4.22).
+            oPixel = Add( oPixel, Mul( oCarried, Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) ) );
         }
         else if ( oMaterial.nKind == MATERIAL_REFLECTIVE )
         {
@@ -1906,7 +2426,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect );
+            Push( aoStack, nTop, oReflect, oRay );
         }
         else if ( oMaterial.nKind == MATERIAL_PBR )
         {
@@ -1953,7 +2473,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect );
+            Push( aoStack, nTop, oReflect, oRay );
         }
         else if ( oMaterial.nKind == MATERIAL_METAL )
         {
@@ -1997,7 +2517,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect );
+            Push( aoStack, nTop, oReflect, oRay );
         }
         else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
         {
@@ -2053,7 +2573,7 @@ namespace
             oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
             oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
             oThrough.nKind = KIND_REFRACTION;
-            Push( aoStack, nTop, oThrough );
+            Push( aoStack, nTop, oThrough, oRay );
         }
     }
 
@@ -2131,11 +2651,65 @@ namespace
         oReflect.nInsideShape = -1;
         oReflect.nInsideTriangle = -1;
         oReflect.nKind = KIND_REFLECTION;
-        Push( aoStack, nTop, oReflect );
+        Push( aoStack, nTop, oReflect, oRay );
     }
 
         // (oRay is the caller's copy: its weight is dimmed by any haze.)
-    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts )
+        // A sample's passes (Passes.h): its camera ray's first surface.
+    struct SPassSample
+    {
+        bool bHit;
+        C3   oAlbedo;
+        V3   oNormal;
+        float nDepth;
+    };
+
+        // A material's albedo for the passes (CMaterial::AlbedoAt): its
+        // color, a metal's tint, a layered material's bases'; none for the
+        // rest (a glow, ambient, a highlight).
+    __device__ __noinline__ C3 PassAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.nKind == MATERIAL_LAYERED )
+        {
+            C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+
+            for ( int nBase = 0; nBase < oMaterial.nBases; nBase++ )
+            {
+                const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nBase ];
+
+                if ( oPart.nKind == MATERIAL_DIFFUSE || oPart.nKind == MATERIAL_REFLECTIVE || oPart.nKind == MATERIAL_TRANSPARENT ||
+                     oPart.nKind == MATERIAL_METAL || oPart.nKind == MATERIAL_PBR )
+                    oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
+            }
+            return oSum;
+        }
+        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_REFLECTIVE || oMaterial.nKind == MATERIAL_TRANSPARENT ||
+             oMaterial.nKind == MATERIAL_METAL || oMaterial.nKind == MATERIAL_PBR )
+            return ColorOf( oMaterial, oShape, nTriangle, oPoint );
+        return Color<float>( 0.0f, 0.0f, 0.0f );
+    }
+
+    __device__ __noinline__ void FillPass( SPassSample &oPass, const SPending &oRay, const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oNormal )
+    {
+        C3           oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+        float        nLength = Magnitude( oNormal );
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
+        {
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
+            float            nInfluence = Influence( oMaterial, oShape, nTriangle, oPoint );
+
+            if ( nInfluence != 0.0f )
+                oSum = Add( oSum, Scale( PassAlbedo( oMaterial, oShape, nTriangle, oPoint ), nInfluence ) );
+        }
+        oPass.bHit = true;
+        oPass.oAlbedo = Color<float>( fminf( fmaxf( oSum.r, 0.0f ), 1.0f ), fminf( fmaxf( oSum.g, 0.0f ), 1.0f ), fminf( fmaxf( oSum.b, 0.0f ), 1.0f ) );
+        oPass.oNormal = ( nLength > 0.0f ) ? Scale( oNormal, 1.0f / nLength ) : oNormal;
+        oPass.nDepth = Magnitude( Sub( oPoint, oRay.oOrigin ) );
+    }
+
+    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass )
     {
         int nDepth = oRay.nDepth + 1;
 
@@ -2208,18 +2782,35 @@ namespace
 
         int           nShape = oHit.nShape;
         int           nTriangle = oHit.nTriangle;
-        const GShape &oShape = params.pShapes[ nShape ];
+        const GShape *pShape = &params.pShapes[ nShape ];
         V3            oPoint = Add( Scale( oRay.oDirection, oHit.nT ), oRay.oOrigin );
-        V3            oNormal = NormalAt( oShape, nTriangle, oPoint, oRay.oDirection );
+        V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection );
+        GShape        oFiltered;
+
+            // The ray's footprint here, for the textures to average over
+            // (CObjects::Shade), if the scene filters them: kept on a copy of
+            // the shape.
+        if ( params.bTextureFiltering )
+        {
+            oFiltered = *pShape;
+            SetFootprint( oRay, oFiltered, nTriangle, oPoint, oNormal );
+            pShape = &oFiltered;
+        }
+
+        const GShape &oShape = *pShape;
 
         BumpNormal( oShape, nTriangle, oPoint, oRay.oDirection, oNormal );
 
+            // A camera ray's first surface fills in its sample's passes.
+        if ( pPass && ! pPass->bHit && oRay.nKind == KIND_CAMERA )
+            FillPass( *pPass, oRay, oShape, nTriangle, oPoint, oNormal );
+
             // Lit by the lights and glowing objects, then the path's next
             // bounce.
-        C3 oDirect = DirectLight( oRay, nDepth, nShape, nTriangle, oPoint, oNormal, pnCounts );
+        C3 oDirect = DirectLight( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, pnCounts );
 
         oPixel = Add( oPixel, Mul( oRay.oWeight, oDirect ) );
-        PathBounce( oRay, nDepth, nShape, nTriangle, oPoint, oNormal, aoStack, nTop );
+        PathBounce( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoStack, nTop );
 
             // The materials that need no light: mirrors, glass, glow (a
             // glow that lights the scene is left out of a path off a matte
@@ -2284,7 +2875,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect );
+                Push( aoStack, nTop, oReflect, oRay );
             }
             else if ( oMaterial.nKind == MATERIAL_PBR )
             {
@@ -2331,7 +2922,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect );
+                Push( aoStack, nTop, oReflect, oRay );
             }
             else if ( oMaterial.nKind == MATERIAL_METAL )
             {
@@ -2375,7 +2966,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect );
+                Push( aoStack, nTop, oReflect, oRay );
             }
             else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
             {
@@ -2431,7 +3022,7 @@ namespace
                 oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
                 oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
                 oThrough.nKind = KIND_REFRACTION;
-                Push( aoStack, nTop, oThrough );
+                Push( aoStack, nTop, oThrough, oRay );
             }
         }
     }
@@ -2446,7 +3037,8 @@ __device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel,
 
     // One camera ray through (nImageX, nImageY) and everything it leads to
     // (its channels, through a real lens), its color clamped.
-__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, SPending *aoStack, unsigned long long *pnCounts )
+__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, SPending *aoStack, unsigned long long *pnCounts,
+                         SPassSample *pPass )
 {
     double nWidth = (double)params.nWidth;
     double nHeight = (double)params.nHeight;
@@ -2516,12 +3108,14 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         oCamera.nInsideShape = -1;
         oCamera.nInsideTriangle = -1;
         oCamera.nKind = KIND_CAMERA;
+        oCamera.nConeWidth = 0.0f;
+        oCamera.nConeSpread = params.nConeSpread;
         aoStack[ nTop++ ] = oCamera;
         while ( nTop > 0 )
         {
             SPending oNext = aoStack[ --nTop ];
 
-            TraceOne( oNext, oSeen, aoStack, nTop, pnCounts );
+            TraceOne( oNext, oSeen, aoStack, nTop, pnCounts, pPass );
         }
         if ( params.nChannels == 1 )
             oColor = ( nWeight != 1.0f ) ? Scale( oSeen, nWeight ) : oSeen;
@@ -2633,7 +3227,29 @@ extern "C" __global__ void __raygen__pixel( void )
         else
             dU = dV = 0.5;      // the pixel's middle
 
-        C3 oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, aoStack, anCounts );
+        SPassSample oPass;
+
+        oPass.bHit = false;
+
+        C3 oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, aoStack, anCounts, params.pPasses ? &oPass : NULL );
+
+        if ( params.pPasses )
+        {
+            double *pnPass = params.pPasses + (size_t)nPixel * 9;
+
+            pnPass[ 7 ] += 1.0;
+            if ( oPass.bHit )
+            {
+                pnPass[ 0 ] += oPass.oAlbedo.r;
+                pnPass[ 1 ] += oPass.oAlbedo.g;
+                pnPass[ 2 ] += oPass.oAlbedo.b;
+                pnPass[ 3 ] += oPass.oNormal.x;
+                pnPass[ 4 ] += oPass.oNormal.y;
+                pnPass[ 5 ] += oPass.oNormal.z;
+                pnPass[ 6 ] += oPass.nDepth;
+                pnPass[ 8 ] += 1.0;
+            }
+        }
 
         if ( ! params.bAdaptive )
             oSum = Add( oSum, oColor );

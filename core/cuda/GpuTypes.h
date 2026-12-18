@@ -54,6 +54,8 @@ namespace RayGpu
         float       anLocal[ 8 ];
         int         nBump;              // its bump map, or -1
         int         nTriangleSets;      // mesh: its faces' material sets from here in pTriangleSets, or -1
+        int         nFirstCavity;       // mesh: its cavity values' (key, start) pairs from here in pCavityPairs
+        int         nCavities;
         int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
         int         nCutout;            // mesh: its cut-out, or -1
         int         nFirstFace;         // mesh: its faces' model images, coordinates, factors and alpha, or -1
@@ -66,6 +68,15 @@ namespace RayGpu
         int         nFirstPart;         // a csg: its parts from here in pCsgParts
         int         nParts;
         float       nCsgStep;           // a csg: how far past a crossing the next is looked for
+
+            // Texture filtering (2026-alpha-0.38.4.22): set only on the copy
+            // of the hit shape a ray is shaded with, the footprint's widths
+            // there (CObjects::FootprintAt): in texture space, and in surface
+            // coordinates (0 where the shape has none).
+        int         bFootprint;
+        float       nFootWidth;
+        float       nFootDU;
+        float       nFootDV;
     };
 
         // A mesh's alpha cut-out (RaySnapshot::SCutout).
@@ -203,8 +214,14 @@ namespace RayGpu
         int         nChildren;
         int         bAdd;
         float       nLineWidth;
+        int         nCavityKey;
+        float       anCavity[ 6 ];
+        long long   nFirstMip;          // image, filtered: its mipmap levels in pMipPixels, or -1
+        int         nMipLevels;
     };
 
+        // A ray's footprint where it met a shape (SFootprint), for the
+        // textures shading it read.
         // A light (RaySnapshot::SLight).
     struct GLight
     {
@@ -275,6 +292,11 @@ namespace RayGpu
         const GColorSetting *pColorSettings;
         const GMaterialSet *pMaterialSets;
         const int          *pTriangleSets;
+        const int          *pCavityPairs;
+        const float        *pCavityValues;
+        const float        *pMipPixels;
+        int                 bTextureFiltering;      // texture filtering: the scene filters its textures
+        float               nConeSpread;            // texture filtering: a camera ray's footprint's spread (0: no filtering)
         const float        *pFaceColors;
         const GCutout      *pCutouts;
         const GModelImage  *pModelImages;
@@ -294,6 +316,7 @@ namespace RayGpu
         int                 nShapes;
         int                 nLights;
         int                 nGlowing;
+        int                 nLightPicks;            // weighted light sampling's picks (0: every light)
         int                 nTriangles;
 
             // The camera: an exact pinhole (CCamera::RayDirection).
@@ -362,6 +385,10 @@ namespace RayGpu
         int                 nPixels;
         int                 nFirst;                 // this launch's first pixel (launches go a share of a tile at a time)
         float              *pColors;                // three a pixel, in the tile's order
+            // The passes (Passes.h), when the scene asks for them: nine a
+            // tile pixel, the sums of albedo, normal and depth, the samples
+            // and the samples that met a surface; NULL without.
+        double             *pPasses;
         unsigned long long *pCounts;                // COUNT_KINDS
 
             // The adaptive sampler through a lens, in rounds: the host makes

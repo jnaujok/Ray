@@ -42,6 +42,7 @@
 #include "MarbleTexture.h"
 #include "WoodTexture.h"
 #include "CausticsTexture.h"
+#include "CavityTexture.h"
 #include "CellsTexture.h"
 #include "CheckerTexture.h"
 #include "ImageTexture.h"
@@ -140,8 +141,6 @@ bool SSceneSnapshot::Build( CScene &oScene )
     Put( anBackground, oScene.GetBackground() );
     if ( ! bPath )
         Unsupported( "the Whitted integrator" );
-    if ( nLightPicks > 0 )
-        Unsupported( "weighted light sampling" );
     if ( oScene.GetEnvironment() )
         oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )
@@ -171,8 +170,7 @@ bool SSceneSnapshot::Build( CScene &oScene )
         // scene asks for one, isn't read by the path integrator.)
     if ( oScene.HasMotion() )
         Unsupported( "motion" );
-    if ( oSettings.GetPasses() )
-        Unsupported( "passes" );
+        // (Passes, the denoiser's guides, the GPU fills in too: 2026-alpha-0.38.4.22.)
 
         // The camera: an exact pinhole, the stratified sampler.
     RaySnapshot::SCamera &oShot = this->oCamera;
@@ -186,6 +184,17 @@ bool SSceneSnapshot::Build( CScene &oScene )
     oShot.nHeight = oSettings.GetImageHeight();
     oShot.nNoiseSeed = oSettings.NoiseKey();
     oShot.nClamp = (double)oSceneCamera.GetClamp();
+    if ( bTextureFiltering && oShot.nWidth > 0 && oShot.nHeight > 0 )
+    {
+            // The footprint's spread: the angle one pixel takes up at the
+            // middle of the image (CRay::CreateRay).
+        FLT     nAspect = (FLT)oShot.nWidth / (FLT)oShot.nHeight;
+        CVector oMiddle( oSceneCamera.RayDirection( 0.0, 0.0, nAspect ) );
+        CVector oNext( oSceneCamera.RayDirection( 2.0 / (FLT)oShot.nWidth, 0.0, nAspect ) );
+        CVector oApart( oNext - oMiddle );
+
+        oShot.nConeSpread = (double)oApart.Magnitude();
+    }
         // A real lens or a mirrored (direct positive) camera: the camera's
         // rays are made on the host, by CCamera::PrimaryRay.
     oShot.bLens = ( oSceneCamera.GetLens() || oSceneCamera.IsMirrored() ) ? 1 : 0;
@@ -556,10 +565,40 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 
     BOOL bCarried = TRUE;
 
+        // Its corners' cavity values, each kind its textures read, three a
+        // face (CMeshFace::SurfaceCavity) (2026-alpha-0.38.4.22).
     if ( m_bCavityTexture )
     {
-        oSnapshot.Unsupported( "cavity textures" );
-        bCarried = FALSE;
+        std::vector<int> anPairs;
+        int              nFaces = oGeometry.FaceCount();
+
+        for ( int nKind = 0; nKind < 3; nKind++ )
+        {
+            size_t nKeys = ( nKind == 0 ) ? 1 : m_aoBroadKeys.size();
+
+            for ( size_t nKey = 0; nKey < nKeys; nKey++ )
+            {
+                double                    nDistance = ( nKind == 0 ) ? 0.0 : (double)m_aoBroadKeys[ nKey ].first;
+                double                    nCorner = ( nKind == 0 ) ? 0.0 : (double)m_aoBroadKeys[ nKey ].second;
+                const CMesh::SBroad      *pBroad = ( nKind == 0 ) ? NULL : oGeometry.FindBroad( (FLT)nDistance, (FLT)nCorner );
+                const std::vector<float> *pValues = ( nKind == 0 ) ? &oGeometry.anVertexCavity : ! pBroad ? NULL :
+                                                    ( nKind == 1 ) ? &pBroad->anBend : &pBroad->anDepth;
+
+                if ( pValues == NULL || pValues->empty() )
+                    continue;
+                anPairs.push_back( oSnapshot.CavityKey( nKind, nDistance, nCorner ) );
+                anPairs.push_back( (int)oSnapshot.anCavityValues.size() );
+                for ( int nFace = 0; nFace < nFaces; nFace++ )
+                    for ( int nCorner3 = 0; nCorner3 < 3; nCorner3++ )
+                        oSnapshot.anCavityValues.push_back( (double)( *pValues )[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + (size_t)nCorner3 ] ] );
+            }
+        }
+        if ( ! anPairs.empty() )
+        {
+            oShape.nFirstCavity = (int)oSnapshot.anCavityPairs.size();
+            oShape.nCavities = (int)( anPairs.size() / 2 );
+            oSnapshot.anCavityPairs.insert( oSnapshot.anCavityPairs.end(), anPairs.begin(), anPairs.end() );
+        }
     }
     if ( ! bCarried )
         return FALSE;
@@ -788,7 +827,9 @@ BOOL CLayeredMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMateri
             oSnapshot.Unsupported( "layered materials within layered materials" );
             return FALSE;
         }
-        if ( pBase && pBase->Glows() )
+            // A glow under the layers that lights the scene isn't carried
+            // yet; ambient, or a glow that only shows, is (2026-alpha-0.38.4.22).
+        if ( pBase && pBase->Glows() && pBase->LightSamples() > 0 )
         {
             oSnapshot.Unsupported( "layered materials over a glow" );
             return FALSE;
@@ -934,9 +975,10 @@ BOOL CCombineTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture
 
         if ( nChild < 0 )
             return FALSE;
-        if ( oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_COMBINE )
+        if ( oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_COMBINE ||
+             oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_CAVITY )
         {
-            oSnapshot.Unsupported( "combine textures within combine textures" );
+            oSnapshot.Unsupported( "combine or cavity textures within combine textures" );
             return FALSE;
         }
         anChildren.push_back( nChild );
@@ -957,6 +999,86 @@ BOOL CCombineTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture
     oTexture.nColors = 1;
     Put( anColor, m_oColor );
     oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
+    return TRUE;
+}
+
+int SSceneSnapshot::CavityKey( int nKind, double nDistance, double nCorner )
+{
+    for ( size_t nKey = 0; nKey < aoCavityKeys.size(); nKey++ )
+    {
+        const RaySnapshot::SCavityKey &oKey = aoCavityKeys[ nKey ];
+
+        if ( oKey.nKind == nKind && oKey.nDistance == nDistance && oKey.nCorner == nCorner )
+            return (int)nKey;
+    }
+
+    RaySnapshot::SCavityKey oKey;
+
+    oKey.nKind = nKind;
+    oKey.nDistance = nDistance;
+    oKey.nCorner = nCorner;
+    aoCavityKeys.push_back( oKey );
+    return (int)aoCavityKeys.size() - 1;
+}
+
+    // A mesh's hollows (CCavityTexture::ColorAt): its settings, the colors
+    // in the ramp, the surface's texture and the noise as its children; the
+    // mesh carries the values (CMesh::Snapshot).
+BOOL CCavityTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
+{
+    int    nBase = -1;
+    int    nNoise = -1;
+    double anColor[ 3 ];
+
+    if ( m_pTexture )
+    {
+        nBase = oSnapshot.AddTexture( m_pTexture.get() );
+        if ( nBase < 0 )
+            return FALSE;
+    }
+    if ( m_pNoise && m_nJitter != 0.0 )
+    {
+        nNoise = oSnapshot.AddTexture( m_pNoise.get() );
+        if ( nNoise < 0 )
+            return FALSE;
+    }
+    for ( int nChild : { nBase, nNoise } )
+    {
+        if ( nChild >= 0 && ( oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_COMBINE ||
+                              oSnapshot.aoTextures[ (size_t)nChild ].nKind == RaySnapshot::TEXTURE_CAVITY ) )
+        {
+            oSnapshot.Unsupported( "combine or cavity textures within cavity textures" );
+            return FALSE;
+        }
+    }
+    oTexture.nKind = RaySnapshot::TEXTURE_CAVITY;
+    oTexture.nMode = m_nMode;
+    oTexture.nCavityKey = oSnapshot.CavityKey( m_nMode, ( m_nMode == MODE_CAVITY ) ? 0.0 : (double)m_nDistance,
+                                               ( m_nMode == MODE_CAVITY ) ? 0.0 : (double)m_nCorner );
+    oTexture.anCavity[ 0 ] = (double)( ( m_nMode == MODE_FACING ) ? m_nAngle - 0.5 * m_nSoftness : m_nLow );
+    oTexture.anCavity[ 1 ] = (double)( ( m_nMode == MODE_FACING ) ? m_nAngle + 0.5 * m_nSoftness : m_nHigh );
+    oTexture.anCavity[ 2 ] = (double)m_nAmount;
+    oTexture.anCavity[ 3 ] = ( nNoise >= 0 ) ? (double)m_nJitter : 0.0;
+    oTexture.anCavity[ 4 ] = (double)m_nWornTo;
+    oTexture.anCavity[ 5 ] = m_bWorn ? 1.0 : 0.0;
+    oTexture.bAdd = ( nBase >= 0 ? 1 : 0 ) | ( nNoise >= 0 ? 2 : 0 );
+    oTexture.nFirstChild = (int)oSnapshot.anTextureChildren.size();
+    oTexture.nChildren = 0;
+    for ( int nChild : { nBase, nNoise } )
+    {
+        if ( nChild < 0 )
+            continue;
+        oSnapshot.anTextureChildren.push_back( nChild );
+        oSnapshot.anTextureWeights.push_back( 1.0 );
+        oTexture.nChildren++;
+    }
+    oTexture.nFirstColor = (int)( oSnapshot.anRampColors.size() / 3 );
+    oTexture.nColors = 3;
+    for ( const CColor &oColor : { CColor( m_oSurface ), CColor( m_oColor ), CColor( m_oWorn ) } )
+    {
+        Put( anColor, oColor );
+        oSnapshot.anRampColors.insert( oSnapshot.anRampColors.end(), anColor, anColor + 3 );
+    }
     return TRUE;
 }
 
@@ -1013,9 +1135,7 @@ void CWoodTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
 
 BOOL CCheckerTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
 {
-        // Filtered (over each ray's footprint), it isn't carried yet.
-    if ( oSnapshot.bTextureFiltering )
-        return FALSE;
+        // Filtered over each ray's footprint on the GPU too (2026-alpha-0.38.4.22).
     oTexture.nKind = RaySnapshot::TEXTURE_CHECKER;
     oTexture.nScale = (double)m_nSize;
     oTexture.nMode = m_bSolid ? 1 : 0;
@@ -1033,9 +1153,20 @@ BOOL CCheckerTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture
 
 BOOL CImageTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &oTexture ) const
 {
-        // Filtered (mipmaps over each ray's footprint), it isn't carried yet.
-    if ( oSnapshot.bTextureFiltering || ! m_pImage || m_pImage->nWidth <= 0 || m_pImage->nHeight <= 0 )
+    if ( ! m_pImage || m_pImage->nWidth <= 0 || m_pImage->nHeight <= 0 )
         return FALSE;
+        // Filtered over each ray's footprint, its mipmap levels go too
+        // (2026-alpha-0.38.4.22).
+    if ( oSnapshot.bTextureFiltering )
+    {
+        std::shared_ptr<const SMips> pMips = Mips();
+
+        oTexture.nFirstMip = (long long)oSnapshot.anMipPixels.size();
+        oTexture.nMipLevels = (int)pMips->aoLevels.size();
+        for ( size_t nLevel = 0; nLevel < pMips->aoLevels.size(); nLevel++ )
+            oSnapshot.anMipPixels.insert( oSnapshot.anMipPixels.end(), pMips->aoLevels[ nLevel ].anPixels.begin(),
+                                          pMips->aoLevels[ nLevel ].anPixels.end() );
+    }
     oTexture.nKind = RaySnapshot::TEXTURE_IMAGE;
     oTexture.nWidth = m_pImage->nWidth;
     oTexture.nHeight = m_pImage->nHeight;
@@ -1076,9 +1207,12 @@ void CCellsTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
 
 BOOL CAmbientMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-        // Left out of a path: nothing of it is needed.
-    (void)oSnapshot;
+        // Left out of a path, but under a layered material's layers it
+        // shows (CLayeredMaterial::GetColor): its color (2026-alpha-0.38.4.22).
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
+        return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_AMBIENT;
+    Put( oMaterial.anColor, m_oColor.Get() );
     return TRUE;
 }
 

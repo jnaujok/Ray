@@ -20,6 +20,7 @@
 
 #include "RenderBackend.h"
 #include "SceneSnapshot.h"
+#include "Passes.h"
 #include "Scene.h"
 #include "GpuTypes.h"
 #include "Camera.h"
@@ -220,6 +221,9 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oColorSettings;
         SDeviceBuffer           m_oMaterialSets;
         SDeviceBuffer           m_oTriangleSets;
+        SDeviceBuffer           m_oCavityPairs;
+        SDeviceBuffer           m_oCavityValues;
+        SDeviceBuffer           m_oMipPixels;
         SDeviceBuffer           m_oFaceColors;
         SDeviceBuffer           m_oCutouts;
         SDeviceBuffer           m_oModelImages;
@@ -243,6 +247,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oTopTree;
         SDeviceBuffer           m_oParams;
         SDeviceBuffer           m_oColors;
+        SDeviceBuffer           m_oPasses;
         SDeviceBuffer           m_oPixels;
         SDeviceBuffer           m_oCounts;
         SDeviceBuffer           m_oPrimary;
@@ -296,9 +301,9 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
-                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
+                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
@@ -484,6 +489,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nLocalKind = oFrom.nLocalKind;
         oTo.nBump = oFrom.nBump;
         oTo.nTriangleSets = oFrom.nTriangleSets;
+        oTo.nFirstCavity = oFrom.nFirstCavity;
+        oTo.nCavities = oFrom.nCavities;
         oTo.nFirstColor = oFrom.nFirstColor;
         oTo.nCutout = oFrom.nCutout;
         oTo.nFirstFace = oFrom.nFirstFace;
@@ -708,6 +715,11 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nChildren = oFrom.nChildren;
         oTo.bAdd = oFrom.bAdd;
         oTo.nLineWidth = (float)oFrom.nLineWidth;
+        oTo.nCavityKey = oFrom.nCavityKey;
+        oTo.nFirstMip = oFrom.nFirstMip;
+        oTo.nMipLevels = oFrom.nMipLevels;
+        for ( int nAt = 0; nAt < 6; nAt++ )
+            oTo.anCavity[ nAt ] = (float)oFrom.anCavity[ nAt ];
     }
 
     static_assert( (int)RayGpu::HAZES == (int)RaySnapshot::HAZES, "the GPU traces through as many hazes as the snapshot carries" );
@@ -779,6 +791,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<float> anFilmWeights( oSnapshot.anFilmWeights.begin(), oSnapshot.anFilmWeights.end() );
     std::vector<float> anSheenTable( oSnapshot.anSheenTable.begin(), oSnapshot.anSheenTable.end() );
     std::vector<float> anTextureWeights( oSnapshot.anTextureWeights.begin(), oSnapshot.anTextureWeights.end() );
+    std::vector<float> anCavityValues( oSnapshot.anCavityValues.begin(), oSnapshot.anCavityValues.end() );
     std::vector<RayGpu::GCutout> aoCutouts( oSnapshot.aoCutouts.size() );
 
     for ( size_t nCut = 0; nCut < aoCutouts.size(); nCut++ )
@@ -872,6 +885,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oColorSettings, aoColorSettings, strError ) ||
          ! UploadVector( m_oMaterialSets, aoMaterialSets, strError ) ||
          ! UploadVector( m_oTriangleSets, oSnapshot.anTriangleSets, strError ) ||
+         ! UploadVector( m_oCavityPairs, oSnapshot.anCavityPairs, strError ) || ! UploadVector( m_oCavityValues, anCavityValues, strError ) ||
+         ! UploadVector( m_oMipPixels, oSnapshot.anMipPixels, strError ) ||
          ! UploadVector( m_oFaceColors, anFaceColors, strError ) ||
          ! UploadVector( m_oCutouts, aoCutouts, strError ) ||
          ! UploadVector( m_oModelImages, aoModelImages, strError ) ||
@@ -1010,6 +1025,11 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pColorSettings = (const RayGpu::GColorSetting *)m_oColorSettings.pData;
     oLaunch.pMaterialSets = (const RayGpu::GMaterialSet *)m_oMaterialSets.pData;
     oLaunch.pTriangleSets = (const int *)m_oTriangleSets.pData;
+    oLaunch.pCavityPairs = (const int *)m_oCavityPairs.pData;
+    oLaunch.pCavityValues = (const float *)m_oCavityValues.pData;
+    oLaunch.pMipPixels = (const float *)m_oMipPixels.pData;
+    oLaunch.bTextureFiltering = oSnapshot.bTextureFiltering ? 1 : 0;
+    oLaunch.nConeSpread = oSnapshot.bTextureFiltering ? (float)oSnapshot.oCamera.nConeSpread : 0.0f;
     oLaunch.pFaceColors = (const float *)m_oFaceColors.pData;
     oLaunch.pCutouts = (const RayGpu::GCutout *)m_oCutouts.pData;
     oLaunch.pModelImages = (const RayGpu::GModelImage *)m_oModelImages.pData;
@@ -1029,6 +1049,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nShapes = (int)aoShapes.size();
     oLaunch.nLights = (int)aoLights.size();
     oLaunch.nGlowing = (int)oSnapshot.anGlowing.size();
+    oLaunch.nLightPicks = oSnapshot.nLightPicks;
     oLaunch.nTriangles = (int)( anTriangles.size() / 9 );
     Copy3( oLaunch.anPosition, oCamera.anPosition );
     Copy3( oLaunch.anForward, oCamera.anForward );
@@ -1331,6 +1352,8 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     std::vector<float>  anLens;
     unsigned long long  anCounts[ RayGpu::COUNT_KINDS ];
     long long           nLaunch = nPixels;      // pixels for the one launch
+    BOOL                bPasses = oScene.GetSettings().GetPasses();
+    std::vector<double> anPassSums;
 
     anColors.assign( (size_t)nPixels * 3, 0.0 );
     if ( pCounts )
@@ -1362,6 +1385,15 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     m_oLaunch.pPixels = anPixels.empty() ? NULL : (const int *)m_oPixels.pData;
     m_oLaunch.nPixels = (int)nPixels;
     m_oLaunch.pColors = (float *)m_oColors.pData;
+    m_oLaunch.pPasses = NULL;
+    if ( bPasses )
+    {
+            // The passes' sums, zeroed: rounds of the adaptive sampler add on.
+        if ( ! m_oPasses.Alloc( (size_t)nPixels * 9 * sizeof( double ), strError ) ||
+             cudaMemsetAsync( m_oPasses.pData, 0, (size_t)nPixels * 9 * sizeof( double ), m_pStream ) != cudaSuccess )
+            goto Failed;
+        m_oLaunch.pPasses = (double *)m_oPasses.pData;
+    }
     if ( m_bLens && m_oLaunch.bAdaptive )
     {
             // The adaptive sampler through a lens goes in rounds, so the host
@@ -1402,6 +1434,25 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         goto Failed;
     for ( size_t nAt = 0; nAt < anOut.size(); nAt++ )
         anColors[ nAt ] = (double)anOut[ nAt ];
+    if ( bPasses )
+    {
+            // After the colors, each pixel's passes, as CTileTracer gives
+            // them: albedo and normal averaged over all its samples, depth
+            // over those that met a surface (NO_DEPTH if none did).
+        anPassSums.resize( (size_t)nPixels * 9 );
+        if ( cudaMemcpy( &anPassSums[ 0 ], m_oPasses.pData, anPassSums.size() * sizeof( double ), cudaMemcpyDeviceToHost ) != cudaSuccess )
+            goto Failed;
+        anColors.resize( (size_t)nPixels * ( 3 + RayPasses::VALUES ), 0.0 );
+        for ( size_t nPixel = 0; nPixel < (size_t)nPixels; nPixel++ )
+        {
+            const double *pSums = &anPassSums[ nPixel * 9 ];
+            double       *pOut = &anColors[ ( (size_t)nPixels * 3 ) + ( nPixel * RayPasses::VALUES ) ];
+
+            for ( int nValue = 0; nValue < 6; nValue++ )
+                pOut[ nValue ] = ( pSums[ 7 ] > 0.0 ) ? pSums[ nValue ] / pSums[ 7 ] : 0.0;
+            pOut[ 6 ] = ( pSums[ 8 ] > 0.0 ) ? pSums[ 6 ] / pSums[ 8 ] : RayPasses::NO_DEPTH;
+        }
+    }
     if ( pCounts )
     {
         for ( int nKind = 0; nKind < RayGpu::COUNT_KINDS && nKind < CRayCounts::KINDS; nKind++ )

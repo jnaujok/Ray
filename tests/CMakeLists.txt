@@ -463,6 +463,11 @@ add_test(NAME render_maps
 set_tests_properties(render_maps PROPERTIES FIXTURES_SETUP render_maps TIMEOUT 300)
 add_test(NAME roundtrip_maps_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/maps_test.ray ${RENDER_DIR})
 
+# Weighted light sampling over a layered coat and sheen, with textures
+# filtered and the image denoised: the GPU's check scene for them
+# (tools/gpu_check.py); its CPU image is the torture test's parts.
+add_test(NAME roundtrip_picks_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/picks_test.ray ${RENDER_DIR})
+
 # Textures inside glass: art glass swirls, smoky quartz, amber with dark
 # flecks, and veins floating in a clear block.
 add_test(NAME render_volume

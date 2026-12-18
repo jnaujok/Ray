@@ -10,6 +10,55 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.22] - 2026-12-18
+
+The second step toward the torture test on the GPU (roadmap 0.38.4): weighted light sampling, a
+layered material over a glow, cavity textures, texture filtering, and the denoiser's passes.
+
+- **Weighted light sampling on the GPU** (`lightSampling` `weighted`, as the torture test's two
+  picks): each light and glowing object is weighted by a guess at the light it gives the point, a
+  few are picked by those weights with the CPU's own sample numbers, and each one picked is
+  shaded as before and scaled by its chance, as `CObjects::PickedLightShade` does.
+- **A layered material over a glow**: a coat or sheen over an `ambient` base (the torture test's
+  coated UV-grid ball and velvet roll) renders on the GPU; the base's ambient glow shows through
+  the coat as it does on the CPU. A base that samples its glow as a light still renders on the CPU.
+- **Cavity textures on the GPU**: a mesh's per-corner hollowness (its bends, depths and openness,
+  worked out on the CPU as before) goes to the GPU with the mesh, and the texture's ramp, jitter and
+  wear are read there as `CCavityTexture::ColorAt` reads them. `classic_test`'s scanned heads now
+  render there (66 dB).
+- **Texture filtering on the GPU**: each camera ray carries its footprint (its width, growing by a
+  pixel's angle with distance, and passed on to the rays it makes); where it meets a shape, its
+  width across the surface in texture space and surface coordinates is worked out once, as
+  `CObjects::FootprintAt` does, and checker textures average over it (a box filter) and image
+  textures read the mipmap levels either side of it. `filtering_test` matches to 69 dB.
+- **The denoiser's passes from the GPU**: a camera ray's first surface gives its albedo, normal and
+  depth, so a scene with `denoise` (the torture test's camera has it) renders on the GPU and is
+  denoised as on the CPU.
+- `picks_test` (new: the torture test's floor, coated ball and velvet roll under its five lights,
+  two picked, its textures filtered and the image denoised), `filtering_test` and `classic_test`
+  are new GPU tolerance cases.
+- **The GPU's first-start compile stays at about 8 minutes.** OptiX inlines every function that
+  asks for its thread's launch index at each of its calls; a first try that looked the footprint up
+  by the launch index in the texture code tripled the compile. The footprint now travels on the
+  copy of the hit's shape that its textures are read with.
+
+![picks_test and filtering_test on the CPU and the GPU](docs/images/changelog/0.38.4.22-picks-filtering-cpu-gpu.jpg)
+
+With the path tracer: the CPU on 16 threads (left) and the RTX 3050 (right). `picks_test` at
+720×480 (its picked lights, coated ball, velvet roll and filtered checks, denoised) matches to
+55.0 dB and takes 38.0 s on the GPU against 45.9 s; `filtering_test` at 720×360, its distant
+checks and grids averaged to grey alike, matches to 63.2 dB.
+
+- The CPU's images are unchanged: every reference render matches byte for byte.
+- Next, 0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion
+  on the GPU; 0.38.4.24: the printed, subsurface and regolith materials; then 0.38.4.25 renders
+  the torture test there.
+
+### Added
+- GPU: weighted light sampling, layered materials over an ambient base, cavity textures, texture
+  filtering (ray footprints, the checker's box filter, image mipmaps), the denoiser's passes.
+- `scenes/picks_test.ray`, and GPU tolerance cases for it, `filtering_test` and `classic_test`.
+
 ## [2026-alpha-0.38.4.21] - 2026-12-18
 
 The first step toward the torture test on the GPU (roadmap 0.38.4, at Jeffrey's ask): lights'
