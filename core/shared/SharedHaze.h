@@ -388,9 +388,6 @@ namespace RayShared
         return Add( Scale( oColor, nTransmittance ), Scale( oHaze.oColor, (T)1.0 - nTransmittance ) );
     }
 
-    RAY_HD_INLINE double Log( double nValue ) { return log( nValue ); }
-    RAY_HD_INLINE float  Log( float nValue ) { return logf( nValue ); }
-
         /// Equiangular sampling along a ray toward a point light (Kulla and
         /// Fajardo, 2012), as CScene::ScatteredAlong sets it up: where the
         /// ray from oStart along the unit oAlong comes nearest oCenter

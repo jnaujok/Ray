@@ -577,6 +577,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nTexture = oFrom.nTexture;
         oTo.nTextureScale = (float)oFrom.nTextureScale;
         oTo.nTextureOffset = (float)oFrom.nTextureOffset;
+        for ( int nSetting = 0; nSetting < 8; nSetting++ )
+            oTo.anSettings[ nSetting ] = (float)oFrom.anSettings[ nSetting ];
         oTo.nFirstScalar = -1;
         oTo.nFirstColorSetting = -1;
         oTo.nInfluenceScalar = -1;
@@ -593,7 +595,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             for ( int nScalar = 0; nScalar < nScalars; nScalar++ )
                 aoScalars.push_back( Scalar( oFrom.aoScalars[ nScalar ] ) );
         }
-        if ( oFrom.nKind == RaySnapshot::MATERIAL_LAYERED )
+        if ( oFrom.nKind == RaySnapshot::MATERIAL_LAYERED || oFrom.nKind == RaySnapshot::MATERIAL_SUBSURFACE )
         {
             oTo.nFirstColorSetting = (int)aoColorSettings.size();
             for ( int nColor = 0; nColor < RaySnapshot::COLORS; nColor++ )

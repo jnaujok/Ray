@@ -188,6 +188,7 @@ namespace RayGpu
         int         nVolumeColor;       // its attenuationColor, in pColorSettings
         int         nVolumeDistanceScalar;  // its attenuationDistance, in pScalars
         float       nVolumeStep;        // the step it is added up in
+        float       anSettings[ 8 ];    // regolith's and printed's own (RaySnapshot::EMaterial) (2026-alpha-0.38.4.24)
     };
 
         // A solid texture (RaySnapshot::STexture).

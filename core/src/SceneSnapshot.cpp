@@ -34,6 +34,8 @@
 #include "CornerSampler.h"
 #include "AdaptiveSampler.h"
 #include "AmbientMaterial.h"
+#include "RegolithMaterial.h"
+#include "PrintedMaterial.h"
 #include "SpecularMaterial.h"
 #include "MetalMaterial.h"
 #include "DirectionalLight.h"
@@ -1253,6 +1255,40 @@ BOOL CAmbientMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMateri
         return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_AMBIENT;
     Put( oMaterial.anColor, m_oColor.Get() );
+    return TRUE;
+}
+
+    // Lunar soil (2026-alpha-0.38.4.24): its color, the opposition surge and
+    // the Oren-Nayar blend.
+BOOL CRegolithMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
+        return FALSE;
+    oMaterial.nKind = RaySnapshot::MATERIAL_REGOLITH;
+    Put( oMaterial.anColor, m_oColor.Get() );
+    oMaterial.anSettings[ 0 ] = (double)m_nSurge;
+    oMaterial.anSettings[ 1 ] = (double)m_nWidth;
+    oMaterial.anSettings[ 2 ] = (double)m_nOrenNayar;
+    oMaterial.anSettings[ 3 ] = (double)m_nOrenNayarWeight;
+    return TRUE;
+}
+
+    // A 3D print (2026-alpha-0.38.4.24): its ambient, layered diffuse and
+    // specular parts, which go in ahead of it, and its bead's settings.
+BOOL CPrintedMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    CVector oAxis( m_oAxis );
+
+    if ( ! oSnapshot.AddMaterials( m_oParts, oMaterial.nFirstBase, oMaterial.nBases ) )
+        return FALSE;
+    oMaterial.nKind = RaySnapshot::MATERIAL_PRINTED;
+    Put( oMaterial.anColor, m_oColor );
+    oMaterial.anSettings[ 0 ] = (double)m_nLayerHeight;
+    oMaterial.anSettings[ 1 ] = (double)m_nBead;
+    oMaterial.anSettings[ 2 ] = (double)oAxis.GetX();
+    oMaterial.anSettings[ 3 ] = (double)oAxis.GetY();
+    oMaterial.anSettings[ 4 ] = (double)oAxis.GetZ();
+    oMaterial.anSettings[ 5 ] = m_bModelSpace ? 1.0 : 0.0;
     return TRUE;
 }
 

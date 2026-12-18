@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.24",
+  "date": "2026-12-18",
+  "summary": "The fourth step toward the torture test on the GPU: the regolith, printed and subsurface materials there, their formulas now shared code the CPU calls too. A subsurface point's probes are traced through its own shape alone and each point they find is lit as white matte. tranquility_test, benchy_test and subsurface_test match the CPU to 58, 67 and 77 dB, and nothing in the torture test is refused on the GPU now (54 dB at 320x240).",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.24-materials-cpu-gpu.jpg",
+      "wide": true,
+      "title": "subsurface_test and benchy_test on the CPU and on the GPU",
+      "cap": "With the path tracer at 480x360: the CPU on 16 threads (left) and the RTX 3050 (right). The light under the balls' and slab's surfaces and the printed Benchy's layers match, to 76.9 and 71.2 dB."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.23",
   "date": "2026-12-18",
   "summary": "The third step toward the torture test on the GPU: motion blur (moving and animated objects, each copy there only in its step of the shutter), a moving camera, spectral tracing through a chromatic lens, and glass's Abbe dispersion, all on the GPU. motion_test, animation_test, prism_test and the new spectral_lens_test match the CPU to 55, 46, 82 and 49 dB.",

@@ -9,6 +9,8 @@
 
 #include "LayersTexture.h"
 #include "SceneJson.h"
+#include "SceneSnapshot.h"
+#include "SharedTextures.h"
 
 #include <math.h>
 #include <string>
@@ -51,19 +53,25 @@ CColor CLayersTexture::ColorAt( const STexturePoint &oAt ) const
 
 FLT CLayersTexture::Bead( FLT nFraction )
 {
-    FLT nAcross = ( 2.0 * nFraction ) - 1.0;    // -1 at one seam, 1 at the next
-
-    return 1.0 - ( nAcross * nAcross );
+    return RayShared::LayersBead<FLT>( nFraction );
 }
 
 FLT CLayersTexture::Pattern( FLT nX, FLT nY, FLT nZ ) const
 {
+        // The shared code's (SharedTextures.h), as the GPU works it out.
     CVector oAxis( m_oAxis );
-    FLT     nAlong = ( nX * oAxis.GetX() ) + ( nY * oAxis.GetY() ) + ( nZ * oAxis.GetZ() );
 
-    if ( m_nTurbulence != 0.0 )
-        nAlong += m_nTurbulence * Noise( nX / WOBBLE_LAYERS, nY / WOBBLE_LAYERS, nZ / WOBBLE_LAYERS );
-    return Bead( nAlong - floor( nAlong ) );
+    return RayShared::LayersPattern<FLT>( m_anPermute, m_nTurbulence, RayShared::Vec3<FLT>( oAxis.GetX(), oAxis.GetY(), oAxis.GetZ() ), nX, nY, nZ );
+}
+
+void CLayersTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
+{
+    CVector oAxis( m_oAxis );
+
+    oTexture.anAxis[ 0 ] = (double)oAxis.GetX();
+    oTexture.anAxis[ 1 ] = (double)oAxis.GetY();
+    oTexture.anAxis[ 2 ] = (double)oAxis.GetZ();
+    oTexture.nMode = m_bModelSpace ? 1 : 0;
 }
 
 void CLayersTexture::ExtraToJson( IASLib::CObjectNode &oNode ) const

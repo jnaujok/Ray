@@ -37,6 +37,8 @@ class CLayersTexture : public CSolidTexture
         virtual void            ExtraToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            ExtraFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ExtraFields( void ) const;
+        virtual int             SnapshotKind( void ) const { return 10; }
+        virtual void            SnapshotExtra( RaySnapshot::STexture &oTexture ) const;
 
     public:
                                 CLayersTexture( void );

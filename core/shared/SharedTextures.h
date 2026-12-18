@@ -197,6 +197,27 @@ namespace RayShared
 
         return nRing - Floor( nRing );
     }
+        /// A printed layer's rounded bead at a fraction of the way through
+        /// it (CLayersTexture::Bead): 0 at both seams, 1 in the middle.
+    template <class T> RAY_HD_INLINE T LayersBead( T nFraction )
+    {
+        T nAcross = ( (T)2.0 * nFraction ) - (T)1.0;    // -1 at one seam, 1 at the next
+
+        return (T)1.0 - ( nAcross * nAcross );
+    }
+
+        /// Printed layers (CLayersTexture::Pattern, 2026-alpha-0.38.4.24):
+        /// the bead across each layer along oAxis, wobbled by the noise
+        /// twenty layers across.
+    template <class T> RAY_HD_INLINE T LayersPattern( const unsigned char *anPermute, T nTurbulence, const TVec3<T> &oAxis, T nX, T nY, T nZ )
+    {
+        T nAlong = ( nX * oAxis.x ) + ( nY * oAxis.y ) + ( nZ * oAxis.z );
+
+        if ( nTurbulence != (T)0.0 )
+            nAlong += nTurbulence * Noise( anPermute, nX / (T)20.0, nY / (T)20.0, nZ / (T)20.0 );
+        return LayersBead<T>( nAlong - Floor( nAlong ) );
+    }
+
         /// Cells: the point moved by three offset copies of the noise, then
         /// the nearest point's number (nMode 0), its distance (1), or the
         /// gap to the next nearest (2, the cells' edges).

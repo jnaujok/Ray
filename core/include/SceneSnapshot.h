@@ -58,7 +58,11 @@ namespace RaySnapshot
         MATERIAL_SPECULAR = 5,
         MATERIAL_METAL = 6,
         MATERIAL_PBR = 7,           // metallic-roughness: aoScalars metallic, roughness, ior
-        MATERIAL_LAYERED = 8        // a coat, film and sheen over nBases base materials from nFirstBase
+        MATERIAL_LAYERED = 8,       // a coat, film and sheen over nBases base materials from nFirstBase
+        MATERIAL_REGOLITH = 9,      // anSettings: surge, width, orenNayar, orenNayarWeight (2026-alpha-0.38.4.24)
+        MATERIAL_PRINTED = 10,      // its ambient, diffuse and specular parts from nFirstBase, under a tilted normal:
+                                    // anSettings layerHeight, bead, axis x, y, z, model space (2026-alpha-0.38.4.24)
+        MATERIAL_SUBSURFACE = 11    // aoColors[ 0 ] its radius, nSamples its probes (2026-alpha-0.38.4.24)
     };
 
     enum ETexture
@@ -72,8 +76,9 @@ namespace RaySnapshot
         TEXTURE_FACE_COLORS = 6,    // a model's face colors (anFaceColors) or images (nMap, bUV), else the ramp's one color
         TEXTURE_COMBINE = 7,        // anTextureChildren from nFirstChild, multiplied (or added with anTextureWeights), times the ramp's color
         TEXTURE_CAUSTICS = 8,       // the web of lines (2026-alpha-0.38.4.21): nMode its layers, nLineWidth its lines' width
-        TEXTURE_CAVITY = 9          // a mesh's hollows (2026-alpha-0.38.4.22): nCavityKey, anCavity; the ramp's surface, color and worn
+        TEXTURE_CAVITY = 9,         // a mesh's hollows (2026-alpha-0.38.4.22): nCavityKey, anCavity; the ramp's surface, color and worn
                                     // colors; its children the surface's texture (bAdd & 1) and the noise (bAdd & 2)
+        TEXTURE_LAYERS = 10         // printed layers (2026-alpha-0.38.4.24): anAxis, nMode 1 in texture space (else the hit point's)
     };
 
     enum ELight
@@ -193,6 +198,7 @@ namespace RaySnapshot
         SColorSetting oVolumeColor;                     // attenuationColor,
         SScalar     oVolumeDistance;                    // attenuationDistance
         double      nVolumeStep = 0.05;                 // and the step it is added up in
+        double      anSettings[ 8 ] = { 0, 0, 0, 0, 0, 0, 0, 0 };  // regolith's and printed's own (EMaterial) (2026-alpha-0.38.4.24)
     };
 
         // An object, flattened.

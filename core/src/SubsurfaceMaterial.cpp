@@ -10,6 +10,9 @@
 #include "Sampling.h"
 #include "Scene.h"
 #include "SceneJson.h"
+#include "SceneSnapshot.h"
+#include "SharedBridge.h"
+#include "SharedMaterials.h"
 
 #include <cmath>
 
@@ -73,27 +76,20 @@ m_nSamples( 8 )
 {
 }
 
+    // The shared code's (SharedMaterials.h), as the GPU works it out.
 FLT CSubsurfaceMaterial::Profile( FLT nR, FLT nD )
 {
-    if ( ! ( nR > 0.0 ) || ! ( nD > 0.0 ) )
-        return 0.0;
-    return (FLT)( ( exp( (double)( -nR / nD ) ) + exp( (double)( -nR / ( 3.0 * nD ) ) ) ) / ( 8.0 * PI * nD * nR ) );
+    return RayShared::SubsurfaceProfile<FLT>( nR, nD );
 }
 
 FLT CSubsurfaceMaterial::ProfileChance( FLT nR, FLT nD )
 {
-    if ( ! ( nR >= 0.0 ) || ! ( nD > 0.0 ) )
-        return 0.0;
-    return (FLT)( ( exp( (double)( -nR / nD ) ) + exp( (double)( -nR / ( 3.0 * nD ) ) ) ) / ( 4.0 * nD ) );
+    return RayShared::SubsurfaceProfileChance<FLT>( nR, nD );
 }
 
 FLT CSubsurfaceMaterial::SampleProfile( FLT nU, FLT nD )
 {
-        // The profile's chance is a quarter an exponential of scale d and
-        // three quarters one of scale 3d: pick one, then draw from it.
-    if ( nU < 0.25 )
-        return (FLT)( -nD * log( 1.0 - (double)( nU * 4.0 ) ) );
-    return (FLT)( -3.0 * nD * log( 1.0 - (double)( ( nU - 0.25 ) / 0.75 ) ) );
+    return RayShared::SubsurfaceSample<FLT>( nU, nD );
 }
 
 CColor CSubsurfaceMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect )
@@ -107,30 +103,12 @@ namespace
 {
         // The chance of a probe along one of the three axes finding a point
         // at offset oOff from the shaded point whose normal is oAt, per unit
-        // of surface there, the probes' distances drawn for each color in
-        // turn.
+        // of surface there (the shared code's).
     FLT ProbeChance( const CVector &oOff, const CVector &oAt, const CVector *aoAxes, const FLT *anD )
     {
-        static const FLT anAxis[ 3 ] = { 0.75, 0.125, 0.125 };
-        FLT              nChance = 0.0;
-        CVector          oOffset( oOff );
-        CVector          oNormalAt( oAt );
+        RayBridge::SVec aoShared[ 3 ] = { RayBridge::Vec( aoAxes[ 0 ] ), RayBridge::Vec( aoAxes[ 1 ] ), RayBridge::Vec( aoAxes[ 2 ] ) };
 
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-        {
-            CVector oAxis( aoAxes[ nAxis ] );
-            FLT     nAlong = oOffset.Dot( oAxis );
-            FLT     nAcross = (FLT)sqrt( (double)(std::max)( (FLT)0.0, (FLT)( oOffset.Dot( oOffset ) - ( nAlong * nAlong ) ) ) );
-            FLT     nFacing = ABS( oNormalAt.Dot( oAxis ) );
-            FLT     nDisc = 0.0;
-
-            if ( nAcross < 1e-12 )
-                nAcross = 1e-12;
-            for ( int nChannel = 0; nChannel < 3; nChannel++ )
-                nDisc += CSubsurfaceMaterial::ProfileChance( nAcross, anD[ nChannel ] ) / 3.0;
-            nChance += anAxis[ nAxis ] * nFacing * nDisc / ( 2.0 * PI * nAcross );
-        }
-        return nChance;
+        return RayShared::SubsurfaceProbeChance<FLT>( RayBridge::Vec( oOff ), RayBridge::Vec( oAt ), aoShared, anD );
     }
 }
 
@@ -320,6 +298,23 @@ CColor CSubsurfaceMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVect
 
     return CColor( oAlbedo.GetR() * (FLT)( adSum[ 0 ] / m_nSamples ), oAlbedo.GetG() * (FLT)( adSum[ 1 ] / m_nSamples ),
                    oAlbedo.GetB() * (FLT)( adSum[ 2 ] / m_nSamples ) );
+}
+
+    // Light under the surface (2026-alpha-0.38.4.24): its color, its
+    // spread and its probes.
+BOOL CSubsurfaceMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) ||
+         ! SnapshotColorSetting( oSnapshot, m_oRadius, oMaterial.aoColors[ 0 ] ) )
+        return FALSE;
+    CColor oColor( m_oColor.Get() );
+
+    oMaterial.nKind = RaySnapshot::MATERIAL_SUBSURFACE;
+    oMaterial.anColor[ 0 ] = (double)oColor.GetR();
+    oMaterial.anColor[ 1 ] = (double)oColor.GetG();
+    oMaterial.anColor[ 2 ] = (double)oColor.GetB();
+    oMaterial.nSamples = m_nSamples;
+    return TRUE;
 }
 
 void CSubsurfaceMaterial::ToJson( IASLib::CObjectNode &oNode )

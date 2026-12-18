@@ -34,6 +34,7 @@ class CRegolithMaterial : public CMaterial
                             DEFINE_MATERIAL( CRegolithMaterial );
 
         virtual BOOL        LitBySky( void ) { return TRUE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
 
             /// The brightness factor for cosines mu0 (light) and mu (viewer)
             /// and phase angle nPhase (radians), before the color.
