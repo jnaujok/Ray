@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 23 | 2026-12-15 to 2026-12-17 |
+| [alpha 0.38](versions/0.38.md) | 24 | 2026-12-15 to 2026-12-18 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,7 +95,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.4.20 | Ray's first zoom lens (its groups move with a focalLength setting, on the CPU and the GPU) and Technicolor three-strip film | In progress |
 | alpha 0.38.4.21 | The torture test on the GPU with the path tracer, closing what it still lacks there (spectral tracing, motion, the older materials and lights, and more); its wall time against the CPU's and 0.37's 24 minutes | Planned |
 | alpha 0.38.5 | Where the GPU pays off: progressive previews in the editor and Unreal, the GPU as a tile engine beside CPU threads (tiles a patch surface covers going to the CPU first), OptiX's denoiser as an option, and CPU-against-GPU timings | Planned |
 | alpha 0.38.6 | A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged | Planned |

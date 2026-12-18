@@ -23,6 +23,25 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.20",
+  "date": "2026-12-18",
+  "summary": "Ray's first zoom lens, zoom-35-70mm: a 35 to 70 mm f/3.5 to 5.4 of Ray's own two-group design, whose front group moves with a new focalLength setting (on the CPU and the GPU alike), sharp to 0.005 to 0.15 mm wide open. And Technicolor three-strip film: a dye-transfer print over a silver key, its reds and greens deep and its shadows dense.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.20-zoom.jpg",
+      "wide": true,
+      "title": "zoom_test at 35, 50 and 70 mm",
+      "cap": "One camera place, the zoom at 35, 50 and 70 mm: the frame narrows, the background grows and the depth of field shrinks."
+    },
+    {
+      "src": "../images/changelog/0.38.4.20-technicolor.jpg",
+      "wide": true,
+      "title": "Ektachrome MS and Technicolor",
+      "cap": "film_test on Ektachrome MS (left) and on Technicolor (right): deeper, purer colors, darker shadows under the key, and no grain."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.19",
   "date": "2026-12-17",
   "summary": "A real lens traced through its glass on the GPU itself, in float, by the CPU's own lens code (moved into the shared code; the CPU's images byte for byte the same). bokeh_test at 720×480 takes 5.8 s on the GPU against 30.6 s with its lens rays made on the CPU, and 34.0 s on 16 CPU threads, matching to 52.6 dB. The roadmap now runs to 1.5.",

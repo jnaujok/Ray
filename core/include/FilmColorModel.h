@@ -87,6 +87,10 @@ class CFilmColorModel : public CColorModel
             FLT             nSchwarzschild;     // ...as time to this power (Schwarzschild's p)
             const char     *strYear;            // when it came out, for the documentation
             const SInstant *pInstant;           // an instant film's print, or NULL
+                // A dye-transfer print's key: a faint neutral silver image
+                // (from the green record) under the dyes, deepening shadows
+                // and edges, as early Technicolor prints had (0: none).
+            FLT             nKey;
         };
 
             // How a black and white image is shown: a print's toning, or a

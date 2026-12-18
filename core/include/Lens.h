@@ -194,6 +194,17 @@ class CLens
             int                 nSurfaces;
             int                 nFocusSurface;
         };
+            // One entry of the table of zoom lenses: a prescription whose
+            // surface nGap's thickness (the air between its groups) moves
+            // with the focal length, from nShortest to nLongest mm. The
+            // prescription's own thickness is where it rests without one.
+        struct SZoom
+        {
+            const char         *strPrescription;
+            int                 nGap;
+            FLT                 nShortest;
+            FLT                 nLongest;
+        };
 
             // A view camera's movements (see m_oMovements).
         struct SMovements
@@ -235,6 +246,8 @@ class CLens
         FLT                     m_nAttachmentGap;   // mm from it to the lens's front surface
         int                     m_nAttachmentSurfaces;
         int                     m_nFocusSurface;    // the surface whose thickness focuses an anamorphic (-1: none)
+        const SZoom            *m_pZoom;            // the prescription's zoom entry, or NULL
+        FLT                     m_nZoomFocal;       // the focal length a zoom is set to, mm (0: as prescribed)
         FLT                     m_nFocusShift;      // what Prepare adds to that thickness, mm
         std::vector<SSurface>   m_aoSurfaces;       // the attachment's, then the lens's
         BOOL                    m_bAnamorphic;      // some surface is a cylinder
@@ -452,6 +465,13 @@ class CLens
         int                     GetAttachmentSurfaces( void ) const { return m_nAttachmentSurfaces; }
             /// The built-in attachments.
         static const SAttachment *GetAttachments( int &nCount );
+            /// The built-in zoom lenses.
+        static const SZoom     *GetZooms( int &nCount );
+            /// A zoom lens's focal length (mm; 0: as prescribed). Prepare
+            /// moves its groups to it.
+        const SZoom            *GetZoom( void ) const { return m_pZoom; }
+        void                    SetZoomFocalLength( FLT nMillimeters ) { m_nZoomFocal = nMillimeters; m_bPrepared = FALSE; }
+        FLT                     GetZoomFocalLength( void ) const { return m_nZoomFocal; }
             /// Whether a surface is a cylinder, and the anamorphic squeeze:
             /// the y focal length over the x one (1 for a round lens; after
             /// Prepare). The picture's pixels are that much taller than wide

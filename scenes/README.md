@@ -19,6 +19,7 @@ when the binary format was dropped; they are in the repository's history.
 | `xxx.ray` | version 1 | Read with the legacy number format |
 | `huh.ray` | transitional | Version-2 header with legacy numbers; renders blank |
 | `lens_test.ray` | | `scan_test` through a real lens: the built-in double Gauss wide open (f/2), focused on the glass sphere, with 1 scene unit = 10 cm and a 5×5 stratified sampler |
+| `zoom_test.ray` | | `scan_test` through the zoom (`zoom-35-70mm`, 2026-alpha-0.38.4.20) at 35 mm and f/4.5, from the same place as `lens_test`, so more of the scene fits; focused on the glass sphere |
 | `chromatic_test.ray` | | `scan_test` through an uncorrected BK7 singlet (stop behind it), whose colors focus apart: chromatic aberration (traced spectrally), plus the softness of one simple lens |
 | `filtering_test.ray` | | Texture filtering (`textureFiltering`): a fine checkered floor running to the horizon, a far wall tiled with `textures/uv_grid.ppm`, the image on a sphere and solid checks on another, at one ray a pixel so aliasing would show |
 | `denoise_test.ray` | | The denoiser (the camera's `denoise`): `soft_test.ray` at 240×180 with only four random rays a pixel, so its soft shadows, frosted glass and glossy reflections are grainy, smoothed by the denoiser at full strength while the checks, edges and outlines stay sharp |
@@ -105,6 +106,7 @@ when the binary format was dropped; they are in the repository's history.
 | `fractal_test.ray` | | Fractals by sphere tracing: a mandelbulb, a Menger sponge and a Sierpinski tetrahedron, with the `corners` sampler |
 | `apollo_lenses_test.ray` | | The Hasselblad Electric Camera (`body`): the 80 mm Planar at f/4 on Ektachrome MS, looking at three balls and a checkered target in sunlight, with a 3×3 stratified sampler |
 | `film_test.ray` | | Kodak Ektachrome MS (`film` color model) on a 20 mm piece of film: gray steps a stop apart from 0.02 to 1.28, red, green and blue balls, and a far overexposed lamp whose light spreads into a red-orange halo (halation), with grain |
+| `technicolor_test.ray` | | `film_test` on Technicolor three-strip (2026-alpha-0.38.4.20), 1/30 s for its ISO 8: the balls' red, green and blue deep and pure, the gray steps darker in the shadows under the print's silver key, and almost no grain |
 | `reseau_test.ray` | | The Hasselblad Data Camera's Réseau crosses (drawn wider than the plate's own, and with more spread, so they show at this size): a bright white ball blooms over the cross on it, while the cross on a gray ball stays sharp |
 | `tranquility_test.ray` | | Tranquility Base: a lunar module built from boxes, a rounded box and cylinders (gold foil on four legs) beside a flag, on `regolith` in low sunlight (a 0.53° sun) under a black sky, shot with the Data Camera, its 60 mm Biogon, Réseau plate and Ektachrome MS; an imitation of the Apollo 11 views of the LM, not a recovered camera station |
 | `chess_dof_test.ray` | | Depth of field: a full chessboard in the Najdorf Sicilian, English Attack, after 1.e4 c5 2.Nf3 d6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 a6 6.Be3 e5 7.Nb3 Be6 8.f3 Be7 9.Qd2 O-O 10.O-O-O Nbd7 11.g4 b5 (FEN `r2q1rk1/3nbppp/p2pbn2/1p2p3/4P1P1/1NN1BP2/PPPQ3P/2KR1B1R w - - 0 12`), played out by python-chess, the pieces and board Poly Haven's Chess Set (CC0) read from its glTF (`node` picks each piece, and the board), lacquered and polished in the set's own JPEG textures (`image` textures through the models' UVs) on its marble board, through the double Gauss wide open (f/2.02) focused on Black's pawn on e5, with twelve small lights behind the board that blur into bokeh discs; 160×120, a 3×3 stratified sampler. Written by `tools/make_showcase_scenes.py` |
@@ -485,6 +487,7 @@ and networked engines alike), so they need the whole image; HDR files get the li
 | `collodion` | A wet collodion glass negative (1851), ISO about 1, printed on albumen paper; tone `albumen` | wet collodion | 10 s, 0.85 |
 | `dry-plate` | A gelatin dry plate (1880), ISO about 10, "ordinary" (blue-sensitive), on warm-tone paper; tone `warm` | silver bromide: blue, to about 520 nm | 1 s, 0.80 |
 | `verichrome` | Kodak Verichrome (1931), ISO 50 roll film | orthochromatic: blue and green, blind past about 590 nm | 1 s, 0.80 |
+| `technicolor` | Technicolor three-strip (Process 4, 1932 to 1955; 2026-alpha-0.38.4.20), ISO 8, as a dye-transfer print: three black-and-white separations taken at once behind a beam-splitting prism, printed in cyan, magenta and yellow dyes over a faint silver key image (from the green record) that deepens the shadows; deep, pure reds and greens, almost grainless | its own red, green, blue mix (nearly pure separations) | 1 s, 0.90 |
 | `super-xx` | Kodak Super-XX (1940), ISO 100, the stock of *Citizen Kane*'s deep focus | panchromatic: to about 660 nm, with a dip near 500 | 1 s, 0.80 |
 | `tri-x` | Kodak Tri-X (1954), ISO 400, coarse-grained | panchromatic | 1 s, 0.80 |
 | `kodachrome-25` | Kodak Kodachrome 25 (1974), ISO 25 color reversal | three layers peaking at 445, 545 and 645 nm | 1 s, 0.88 |
@@ -582,7 +585,8 @@ tracing.
 
 | Field | Default | |
 |-------|---------|-|
-| `prescription` | | A built-in lens: `"double-gauss-50mm"` (50 mm f/2, US patent 2,673,491, as tabulated by Kolb et al., 1995), one of the Apollo Zeiss lenses or one of the historic lenses below |
+| `prescription` | | A built-in lens: `"double-gauss-50mm"` (50 mm f/2, US patent 2,673,491, as tabulated by Kolb et al., 1995), `"zoom-35-70mm"` (2026-alpha-0.38.4.20: Ray's own 35 to 70 mm f/3.5 to 5.4 zoom, a negative front group and a positive rear group of six elements; set its `focalLength`), one of the Apollo Zeiss lenses or one of the historic lenses below |
+| `focalLength` | as prescribed (50) | A zoom lens's focal length in mm, within its range (`zoom-35-70mm`: 35 to 70; 2026-alpha-0.38.4.20). The front group moves to give it, and the film moves to focus, so the lens opens a little less wide toward the long end (f/3.5 at 35 mm, f/4.3 at 50 mm, f/5.4 at 70 mm)
 | `surfaces` | | Or the lens's own surfaces, front (scene side) to back; give one or the other |
 | `fNumber` | wide open | The aperture; can't be wider than the lens opens |
 | `focusDistance` | the look-at point | Where it focuses, in scene units from the front of the lens |

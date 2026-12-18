@@ -731,10 +731,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   through its glass on the GPU, in float, by the CPU's own lens code (moved into the shared code,
   `SharedLens.h`), where they were made on the CPU and handed over (bokeh 3.3 times faster, the
   anamorphic as fast). Lenses with ghosts and a mirror with no lens still make their rays on the
-  CPU. Next (0.38.4.20), Ray's first zoom lens: a prescription whose groups move with a
-  `focalLength` setting, on the CPU and the GPU alike, and a Technicolor film stock (three-strip
-  dye transfer, its saturated reds and greens) in the film table (all added at Jeffrey's ask,
-  2026-12-16). Last, 0.38.4.21: the torture test on the GPU with the path tracer, closing what it
+  CPU. *2026-alpha-0.38.4.20:* Ray's first zoom lens, `zoom-35-70mm` (Ray's own two-group
+  design, f/3.5 to 5.4), whose front group moves with a `focalLength` setting, on the CPU and the
+  GPU alike, and a Technicolor three-strip film stock (dye transfer over a silver key, its deep reds
+  and greens) in the film table (both added at Jeffrey's ask, 2026-12-16). Last, 0.38.4.21: the torture test on the GPU with the path tracer, closing what it
   still lacks there (weighted light sampling, spectral tracing, motion, checker, image and cavity
   textures where it uses them, reflective, transparent, printed, subsurface and regolith
   materials, a layered material over a glow, and the older spot and directional lights), its wall
