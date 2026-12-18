@@ -18,6 +18,7 @@
 #include "SharedLathe.h"
 #include "SharedFields.h"
 #include "SharedBezier.h"
+#include "SharedLens.h"
 
 namespace RayGpu
 {
@@ -299,6 +300,10 @@ namespace RayGpu
         double              dAdaptiveThreshold;
         int                 bAdaptiveChannels;
         const double       *pAdaptiveFactor;        // Student's t by ray count, or NULL
+        const RayShared::TLensRecord<float>  *pLens;     // a real lens traced on the GPU in float (SharedLens.h), or NULL
+        const RayShared::TLensSurface<float> *pLensSurfaces;
+        const RayShared::TLensPupil<float>   *pLensPupils;
+        const float                          *apLensPass[ 4 ];
         const float        *pPrimary;               // a real lens's camera rays, made on the host: eight numbers a ray
                                                     // (origin, direction, weight, channel), the tile's pixels' samples' channels
         int                 nChannels;              // 1, or a chromatic lens's 3

@@ -2351,7 +2351,27 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
 
         oCamera.oOrigin = Load3( params.anPosition );
         oCamera.oDirection = oDirection;
-        if ( params.pPrimary )
+        bool bBlocked = false;
+
+        if ( params.pLens )
+        {
+                // A real lens, traced here in float by the CPU's own lens
+                // code (SharedLens.h).
+            TLensView<float> oView;
+            float            anFrom[ 3 ], anGo[ 3 ], nLensWeight;
+
+            oView.pLens = params.pLens;
+            oView.pSurfaces = params.pLensSurfaces;
+            oView.pPupils = params.pLensPupils;
+            for ( int nSlot = 0; nSlot < 4; nSlot++ )
+                oView.apPass[ nSlot ] = params.apLensPass[ nSlot ];
+            bBlocked = ! LensCameraRay( oView, nImageX, nImageY, nWidth, nHeight, ( params.nChannels == 3 ) ? nChannel + 1 : 0, anFrom, anGo,
+                                        nLensWeight );
+            oCamera.oOrigin = Vec3<float>( anFrom[ 0 ], anFrom[ 1 ], anFrom[ 2 ] );
+            oCamera.oDirection = Vec3<float>( anGo[ 0 ], anGo[ 1 ], anGo[ 2 ] );
+            nWeight = nLensWeight;
+        }
+        else if ( params.pPrimary )
         {
             const float *pnRay = params.pPrimary + ( ( ( (size_t)nPixel * nRays ) + nRay ) * params.nChannels + nChannel ) * 8;
 
@@ -2361,7 +2381,8 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         }
         oCamera.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
             // A ray the lens blocks has no influence: it traces as black.
-        oCamera.nInfluence = ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) ? 0.0f : 1.0f;
+        oCamera.nInfluence = ( bBlocked || ( params.pPrimary && LensBlocked( params.pPrimary, nPixel, nRays, nRay, params.nChannels, nChannel ) ) )
+                                 ? 0.0f : 1.0f;
         oCamera.oSample.nKey = ( params.nNoiseSeed == 0 ) ? nKey : Mix( nKey ^ params.nNoiseSeed );
         oCamera.oSample.nU = nImageX - nPixelX;
         oCamera.oSample.nV = nImageY - nPixelY;

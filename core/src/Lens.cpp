@@ -2,6 +2,7 @@
 
 #include "Lens.h"
 #include "LensPlan.h"
+#include "SharedLens.h"
 #include "SimdLevel.h"
 #include "SceneJson.h"
 #include "Threading/Thread.h"
@@ -797,64 +798,19 @@ namespace
 
     void RetryPoint( FLT nU, FLT nV, int nTry, FLT &nNextU, FLT &nNextV )
     {
-        double      dU = (double)nU;
-        double      dV = (double)nV;
-        uint64_t    nBitsU, nBitsV;
-
-        memcpy( &nBitsU, &dU, sizeof( nBitsU ) );
-        memcpy( &nBitsV, &dV, sizeof( nBitsV ) );
-
-        uint64_t nKey = nBitsU ^ ( nBitsV * 0x9E3779B97F4A7C15ull ) ^ ( (uint64_t)nTry << 56 );
-
-        for ( int nRound = 0; nRound < 2; nRound++ )
-        {
-            nKey += 0x9E3779B97F4A7C15ull;
-
-            uint64_t nMix = nKey;
-
-            nMix = ( nMix ^ ( nMix >> 30 ) ) * 0xBF58476D1CE4E5B9ull;
-            nMix = ( nMix ^ ( nMix >> 27 ) ) * 0x94D049BB133111EBull;
-            nMix ^= nMix >> 31;
-            ( nRound == 0 ? nNextU : nNextV ) = (FLT)( (double)( nMix >> 11 ) / 9007199254740992.0 );
-        }
+        RayShared::LensRetryPoint( nU, nV, nTry, nNextU, nNextV );
     }
 
         // Shirley and Chiu's concentric map from the unit square to the unit
         // disc, which keeps an even spread even.
     void ConcentricDisc( FLT nU, FLT nV, FLT &nX, FLT &nY )
     {
-        FLT nA = ( 2.0 * nU ) - 1.0;
-        FLT nB = ( 2.0 * nV ) - 1.0;
-        FLT nRadius = 0.0;
-        FLT nAngle = 0.0;
-
-        if ( nA != 0.0 || nB != 0.0 )
-        {
-            if ( ( nA * nA ) > ( nB * nB ) )
-            {
-                nRadius = nA;
-                nAngle = ( PI / 4.0 ) * ( nB / nA );
-            }
-            else
-            {
-                nRadius = nB;
-                nAngle = ( PI / 2.0 ) - ( ( PI / 4.0 ) * ( nA / nB ) );
-            }
-        }
-        nX = nRadius * COS( nAngle );
-        nY = nRadius * SIN( nAngle );
+        RayShared::LensConcentricDisc( nU, nV, nX, nY );
     }
 
     void Normalize( FLT anVector[ 3 ] )
     {
-        FLT nLength = SQRT( ( anVector[ 0 ] * anVector[ 0 ] ) + ( anVector[ 1 ] * anVector[ 1 ] ) + ( anVector[ 2 ] * anVector[ 2 ] ) );
-
-        if ( nLength > 0.0 )
-        {
-            anVector[ 0 ] /= nLength;
-            anVector[ 1 ] /= nLength;
-            anVector[ 2 ] /= nLength;
-        }
+        RayShared::LensNormalize( anVector );
     }
 }
 
@@ -1216,195 +1172,17 @@ FLT CLens::FocalLengthIn( int nChannel ) const
 
 BOOL CLens::IsAspheric( const SSurface &oSurface )
 {
-    if ( oSurface.nConic != 0.0 )
-        return TRUE;
-    for ( int nTerm = 0; nTerm < 5; nTerm++ )
-    {
-        if ( oSurface.anAspheric[ nTerm ] != 0.0 )
-            return TRUE;
-    }
-    return FALSE;
+    return RayShared::LensIsAspheric( oSurface ) ? TRUE : FALSE;
 }
 
 BOOL CLens::AsphereSag( const SSurface &oSurface, FLT nR2, FLT &nSag, FLT *pnSlope )
 {
-    FLT nC = ( oSurface.nRadius != 0.0 ) ? 1.0 / oSurface.nRadius : 0.0;
-    FLT nK = 1.0 + oSurface.nConic;
-    FLT nUnder = 1.0 - ( nK * nC * nC * nR2 );
-
-    if ( nUnder < 0.0 )
-        return FALSE;
-
-    FLT nRoot = SQRT( nUnder );
-    FLT nPower = nR2;                       // r^4 for A4, then r^6, ...
-    FLT nSlope = 0.0;
-
-        // The conic: c r^2 / ( 1 + root ), whose slope in r^2 is
-        // c / ( 2 root ) (the same for every k, as the derivative shows).
-    nSag = ( nC * nR2 ) / ( 1.0 + nRoot );
-    if ( pnSlope )
-        nSlope = ( nRoot > 0.0 ) ? nC / ( 2.0 * nRoot ) : 1e300;
-    for ( int nTerm = 0; nTerm < 5; nTerm++ )
-    {
-            // A_(2m+4) r^(2m+4) = A (r^2)^(m+2); slope (m+2) A (r^2)^(m+1).
-        nSlope += (FLT)( nTerm + 2 ) * oSurface.anAspheric[ nTerm ] * nPower;
-        nPower *= nR2;
-        nSag += oSurface.anAspheric[ nTerm ] * nPower;
-    }
-    if ( pnSlope )
-        *pnSlope = nSlope;
-    return TRUE;
+    return RayShared::LensAsphereSag( oSurface, nR2, nSag, pnSlope ) ? TRUE : FALSE;
 }
 
 BOOL CLens::Meet( int nIndex, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT anHit[ 3 ], FLT anNormal[ 3 ] ) const
 {
-    const SSurface &oSurface = m_aoSurfaces[ (size_t)nIndex ];
-    FLT             nVertex = m_anVertexZ[ (size_t)nIndex ];
-
-    if ( IsAspheric( oSurface ) )
-    {
-            // An asphere: Newton's method on where the ray's depth
-            // behind the vertex plane equals the surface's sag, from
-            // where it meets the vertex plane.
-        if ( anDirection[ 2 ] == 0.0 )
-            return FALSE;
-
-        FLT  nT = ( nVertex - anOrigin[ 2 ] ) / anDirection[ 2 ];
-        BOOL bFound = FALSE;
-
-        for ( int nStep = 0; nStep < 40; nStep++ )
-        {
-            FLT nX = anOrigin[ 0 ] + ( nT * anDirection[ 0 ] );
-            FLT nY = anOrigin[ 1 ] + ( nT * anDirection[ 1 ] );
-            FLT nZ = anOrigin[ 2 ] + ( nT * anDirection[ 2 ] ) - nVertex;
-            FLT nSag, nSlope;
-
-            if ( ! AsphereSag( oSurface, ( nX * nX ) + ( nY * nY ), nSag, &nSlope ) )
-                return FALSE;
-
-            FLT nMiss = nZ - nSag;
-            FLT nRate = anDirection[ 2 ] - ( nSlope * 2.0 * ( ( nX * anDirection[ 0 ] ) + ( nY * anDirection[ 1 ] ) ) );
-
-            if ( nRate == 0.0 )
-                return FALSE;
-
-            FLT nStepT = nMiss / nRate;
-
-            nT -= nStepT;
-            if ( ABS( nStepT ) < 1e-12 * ( 1.0 + ABS( nT ) ) )
-            {
-                bFound = TRUE;
-                break;
-            }
-        }
-        if ( ! bFound || nT <= LENS_EPSILON )
-            return FALSE;
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-            anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-
-        FLT nSag, nSlope;
-
-        if ( ! AsphereSag( oSurface, ( anHit[ 0 ] * anHit[ 0 ] ) + ( anHit[ 1 ] * anHit[ 1 ] ), nSag, &nSlope ) )
-            return FALSE;
-            // The surface is z = vertex + sag( x^2 + y^2 ); its normal,
-            // toward the scene at the vertex, is ( 2 x s', 2 y s', -1 ).
-        anNormal[ 0 ] = 2.0 * anHit[ 0 ] * nSlope;
-        anNormal[ 1 ] = 2.0 * anHit[ 1 ] * nSlope;
-        anNormal[ 2 ] = -1.0;
-        Normalize( anNormal );
-    }
-    else if ( oSurface.nRadius == 0.0 )
-    {
-            // A flat surface.
-        if ( anDirection[ 2 ] == 0.0 )
-            return FALSE;
-
-        FLT nT = ( nVertex - anOrigin[ 2 ] ) / anDirection[ 2 ];
-
-        if ( nT <= LENS_EPSILON )
-            return FALSE;
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-            anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-        anNormal[ 0 ] = 0.0;
-        anNormal[ 1 ] = 0.0;
-        anNormal[ 2 ] = -1.0;
-    }
-    else if ( oSurface.nCylinder != CYLINDER_NONE )
-    {
-            // A cylinder whose axis runs across the lens (along y for one
-            // curved in x-z, along x for one curved in y-z): the circle of
-            // its section, met in that plane.
-        int nAcross = ( oSurface.nCylinder == CYLINDER_X ) ? 0 : 1;
-        FLT nCenterZ = nVertex + oSurface.nRadius;
-        FLT nFromU = anOrigin[ nAcross ];
-        FLT nFromZ = anOrigin[ 2 ] - nCenterZ;
-        FLT nA = ( anDirection[ nAcross ] * anDirection[ nAcross ] ) + ( anDirection[ 2 ] * anDirection[ 2 ] );
-        FLT nB = ( nFromU * anDirection[ nAcross ] ) + ( nFromZ * anDirection[ 2 ] );
-        FLT nC = ( nFromU * nFromU ) + ( nFromZ * nFromZ ) - ( oSurface.nRadius * oSurface.nRadius );
-        FLT nDiscriminant = ( nB * nB ) - ( nA * nC );
-        BOOL bFound = FALSE;
-
-        if ( nA <= 0.0 || nDiscriminant < 0.0 )
-            return FALSE;
-
-        FLT anRoots[ 2 ] = { ( -nB - SQRT( nDiscriminant ) ) / nA, ( -nB + SQRT( nDiscriminant ) ) / nA };
-
-        for ( int nRoot = 0; nRoot < 2 && ! bFound; nRoot++ )
-        {
-            FLT nT = anRoots[ nRoot ];
-
-            if ( nT <= LENS_EPSILON )
-                continue;
-            for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-            if ( ( anHit[ 2 ] - nCenterZ ) * oSurface.nRadius < 0.0 )
-                bFound = TRUE;
-        }
-        if ( ! bFound )
-            return FALSE;
-        anNormal[ 0 ] = anNormal[ 1 ] = 0.0;
-        anNormal[ nAcross ] = anHit[ nAcross ] / oSurface.nRadius;
-        anNormal[ 2 ] = ( anHit[ 2 ] - nCenterZ ) / oSurface.nRadius;
-    }
-    else
-    {
-            // A sphere centered on the axis. Of the two places the ray
-            // meets it, the surface is the one on the vertex's side of
-            // the center.
-        FLT anCenter[ 3 ] = { 0.0, 0.0, nVertex + oSurface.nRadius };
-        FLT anFromCenter[ 3 ] = { anOrigin[ 0 ] - anCenter[ 0 ], anOrigin[ 1 ] - anCenter[ 1 ], anOrigin[ 2 ] - anCenter[ 2 ] };
-        FLT nB = ( anFromCenter[ 0 ] * anDirection[ 0 ] ) + ( anFromCenter[ 1 ] * anDirection[ 1 ] ) + ( anFromCenter[ 2 ] * anDirection[ 2 ] );
-        FLT nC = ( anFromCenter[ 0 ] * anFromCenter[ 0 ] ) + ( anFromCenter[ 1 ] * anFromCenter[ 1 ] ) +
-                 ( anFromCenter[ 2 ] * anFromCenter[ 2 ] ) - ( oSurface.nRadius * oSurface.nRadius );
-        FLT nDiscriminant = ( nB * nB ) - nC;
-        BOOL bFound = FALSE;
-
-        if ( nDiscriminant < 0.0 )
-            return FALSE;
-
-        FLT anRoots[ 2 ] = { -nB - SQRT( nDiscriminant ), -nB + SQRT( nDiscriminant ) };
-
-        for ( int nRoot = 0; nRoot < 2 && ! bFound; nRoot++ )
-        {
-            FLT nT = anRoots[ nRoot ];
-
-            if ( nT <= LENS_EPSILON )
-                continue;
-            for ( int nAxis = 0; nAxis < 3; nAxis++ )
-                anHit[ nAxis ] = anOrigin[ nAxis ] + ( nT * anDirection[ nAxis ] );
-            if ( ( anHit[ 2 ] - anCenter[ 2 ] ) * oSurface.nRadius < 0.0 )
-                bFound = TRUE;
-        }
-        if ( ! bFound )
-            return FALSE;
-
-            // Points toward the scene at the vertex, whatever the sign
-            // of the radius.
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-            anNormal[ nAxis ] = ( anHit[ nAxis ] - anCenter[ nAxis ] ) / oSurface.nRadius;
-    }
-
-    return TRUE;
+    return RayShared::LensMeet( m_aoSurfaces[ (size_t)nIndex ], m_anVertexZ[ (size_t)nIndex ], anOrigin, anDirection, anHit, anNormal ) ? TRUE : FALSE;
 }
 
 BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bForward, BOOL bReflect, FLT nStopRadius, int nChannel,
@@ -1433,45 +1211,9 @@ BOOL CLens::Step( int nIndex, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], BOOL bFor
             return FALSE;
     }
 
-        // Snell's law, with the normal turned against the ray.
-    FLT nCosIn = -( ( anNormal[ 0 ] * anDirection[ 0 ] ) + ( anNormal[ 1 ] * anDirection[ 1 ] ) + ( anNormal[ 2 ] * anDirection[ 2 ] ) );
-
-    if ( nCosIn < 0.0 )
-    {
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-            anNormal[ nAxis ] = -anNormal[ nAxis ];
-        nCosIn = -nCosIn;
-    }
-
-        // A ghost's reflection off the surface (its coating's share of
-        // the light, which the caller weighs it by).
-    if ( bReflect )
-    {
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-        {
-            anDirection[ nAxis ] += 2.0 * nCosIn * anNormal[ nAxis ];
-            anOrigin[ nAxis ] = anHit[ nAxis ];
-        }
-        Normalize( anDirection );
-        if ( panPath )
-            panPath->insert( panPath->end(), anHit, anHit + 3 );
-        return TRUE;
-    }
-
-    FLT nEta = bForward ? ( nBefore / nAfter ) : ( nAfter / nBefore );
-    FLT nSin2Out = nEta * nEta * ( 1.0 - ( nCosIn * nCosIn ) );
-
-    if ( nSin2Out > 1.0 )
+    if ( ! RayShared::LensBend( anHit, anNormal, anOrigin, anDirection, bReflect ? true : false,
+                                bForward ? ( nBefore / nAfter ) : ( nAfter / nBefore ) ) )
         return FALSE;       // totally reflected inside the glass
-
-    FLT nCosOut = SQRT( 1.0 - nSin2Out );
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        anDirection[ nAxis ] = ( nEta * anDirection[ nAxis ] ) + ( ( ( nEta * nCosIn ) - nCosOut ) * anNormal[ nAxis ] );
-        anOrigin[ nAxis ] = anHit[ nAxis ];
-    }
-    Normalize( anDirection );
     if ( panPath )
         panPath->insert( panPath->end(), anHit, anHit + 3 );
     return TRUE;
@@ -1780,31 +1522,12 @@ BOOL CLens::TraceGhost( FLT anOrigin[ 3 ], FLT anDirection[ 3 ], int nFirst, int
 
 FLT CLens::StopEdge( FLT nAngle, FLT nStopRadius ) const
 {
-    if ( m_nBlades < 3 )
-        return nStopRadius;
-
-        // A regular polygon of nBlades sides with the circle's area: its
-        // corners at nCorner from the axis, its edges' middles at nCorner
-        // cos( pi / n ). Rounding bows each edge toward the circle.
-    FLT nSector = 2.0 * PI / (FLT)m_nBlades;
-    FLT nCorner = nStopRadius * SQRT( nSector / SIN( nSector ) );
-    FLT nTurned = nAngle - ( m_nBladeRotation * PI / 180.0 );
-    FLT nWithin = nTurned - ( nSector * floor( nTurned / nSector ) ) - ( 0.5 * nSector );
-    FLT nEdge = nCorner * COS( 0.5 * nSector ) / COS( nWithin );
-
-    return nEdge + ( m_nBladeRounding * ( nStopRadius - nEdge ) );
+    return RayShared::LensStopEdge( m_nBlades, m_nBladeRotation, m_nBladeRounding, nAngle, nStopRadius );
 }
 
 BOOL CLens::InsideStop( FLT nX, FLT nY, FLT nStopRadius ) const
 {
-    FLT nSquare = ( nX * nX ) + ( nY * nY );
-
-    if ( nSquare == 0.0 )
-        return TRUE;
-
-    FLT nEdge = StopEdge( atan2( nY, nX ), nStopRadius );
-
-    return ( nSquare <= nEdge * nEdge ) ? TRUE : FALSE;
+    return RayShared::LensInsideStop( m_nBlades, m_nBladeRotation, m_nBladeRounding, nX, nY, nStopRadius ) ? TRUE : FALSE;
 }
 
 void CLens::GlassAfter( int nIndex, FLT &nIndexD, FLT &nAbbe ) const
@@ -2813,41 +2536,105 @@ FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) c
     return ( nShare > 1.0 ) ? 1.0 : nShare;
 }
 
+BOOL CLens::Snapshot( RayShared::SLensRecord &oRecord, std::vector<RayShared::SLensSurface> &aoSurfaces,
+                      std::vector<RayShared::SLensPupil> &aoPupils, std::vector<double> aanPass[ 4 ] ) const
+{
+    if ( ! m_bPrepared || m_aoSurfaces.empty() || ( m_nGhosts > 0.0 && m_anReflecting.size() >= 2 ) )
+        return FALSE;
+
+    int nCount = (int)m_aoSurfaces.size();
+
+    oRecord.nSurfaces = nCount;
+    oRecord.nAim = (int)AimIndex();
+    oRecord.nStopRadius = m_nStopRadius;
+    oRecord.bBladed = m_bBladed ? 1 : 0;
+    oRecord.nBlades = m_nBlades;
+    oRecord.nBladeRotation = m_nBladeRotation;
+    oRecord.nBladeRounding = m_nBladeRounding;
+    oRecord.bAnamorphic = m_bAnamorphic ? 1 : 0;
+    oRecord.nSqueeze = m_nSqueeze;
+    oRecord.nSensorWidth = m_nSensorWidth;
+    oRecord.nPupilReach = m_nPupilReach;
+    oRecord.oFilm = Film();
+    aoSurfaces.assign( (size_t)nCount, RayShared::SLensSurface() );
+    for ( int nIndex = 0; nIndex < nCount; nIndex++ )
+    {
+        const SSurface          &oSurface = m_aoSurfaces[ (size_t)nIndex ];
+        RayShared::SLensSurface &oOut = aoSurfaces[ (size_t)nIndex ];
+
+        oOut.nRadius = oSurface.nRadius;
+        oOut.nAperture = oSurface.nAperture;
+        oOut.bStop = oSurface.bStop ? 1 : 0;
+        oOut.nConic = oSurface.nConic;
+        for ( int nTerm = 0; nTerm < 5; nTerm++ )
+            oOut.anAspheric[ nTerm ] = oSurface.anAspheric[ nTerm ];
+        oOut.nCylinder = oSurface.nCylinder;
+        oOut.nVertex = m_anVertexZ[ (size_t)nIndex ];
+            // As Step works it out for a ray from the film.
+        for ( int nSlot = 0; nSlot < 4; nSlot++ )
+            oOut.anEta[ nSlot ] = IorAt( nIndex, nSlot ) / IorAt( nIndex - 1, nSlot );
+    }
+
+        // The pupils, if they are the lens's kind (RayFrom's check).
+    size_t nWant = m_bAnamorphic ? (size_t)( PUPIL_CELLS * PUPIL_CELLS ) : (size_t)PUPIL_RINGS;
+
+    aoPupils.clear();
+    oRecord.nRings = 0;
+    for ( int nSlot = 0; nSlot < 4; nSlot++ )
+    {
+        aanPass[ nSlot ].clear();
+        oRecord.anPass[ nSlot ] = 0;
+    }
+    if ( m_pTables && m_pTables->aoRings.size() == nWant )
+    {
+        for ( size_t nRing = 0; nRing < nWant; nRing++ )
+        {
+            const SPupil         &oPupil = m_pTables->aoRings[ nRing ];
+            RayShared::SLensPupil oOut;
+
+            oOut.nCenterX = oPupil.nCenterX;
+            oOut.nCenterY = oPupil.nCenterY;
+            oOut.nHalfX = oPupil.nHalfX;
+            oOut.nHalfY = oPupil.nHalfY;
+            oOut.bOpen = oPupil.bOpen ? 1 : 0;
+            aoPupils.push_back( oOut );
+        }
+        oRecord.nRings = (int)nWant;
+        for ( int nSlot = 0; nSlot < 4; nSlot++ )
+        {
+            aanPass[ nSlot ].assign( m_pTables->anPass[ nSlot ].begin(), m_pTables->anPass[ nSlot ].end() );
+            oRecord.anPass[ nSlot ] = (int)aanPass[ nSlot ].size();
+        }
+    }
+    return TRUE;
+}
+
+RayShared::SLensFilm CLens::Film( void ) const
+{
+    RayShared::SLensFilm oFilm;
+
+    oFilm.nFilmRadius = m_nFilmRadius;
+    oFilm.nSensorZ = m_nSensorZ;
+    oFilm.bMoved = m_bMoved ? 1 : 0;
+    for ( int n = 0; n < 9; n++ )
+    {
+        oFilm.anBackTurn[ n ] = m_anBackTurn[ n ];
+        oFilm.anFrontTurn[ n ] = m_anFrontTurn[ n ];
+    }
+    oFilm.nShift = m_oMovements.nShift;
+    oFilm.nRise = m_oMovements.nRise;
+    oFilm.nPivotZ = m_nPivotZ;
+    return oFilm;
+}
+
 FLT CLens::FilmSag( FLT nRadius ) const
 {
-    if ( m_nFilmRadius == 0.0 )
-        return 0.0;
-
-    FLT nR = ABS( m_nFilmRadius );
-    FLT nSag = nR - SQRT( ( nR * nR ) - ( nRadius * nRadius ) );
-
-    return ( m_nFilmRadius > 0.0 ) ? nSag : -nSag;
+    return RayShared::LensFilmSag( m_nFilmRadius, nRadius );
 }
 
 void CLens::FilmPoint( FLT nX, FLT nY, FLT anPoint[ 3 ] ) const
 {
-    FLT nZ = ( m_nFilmRadius != 0.0 ) ? -FilmSag( SQRT( ( nX * nX ) + ( nY * nY ) ) ) : 0.0;
-
-    if ( ! m_bMoved )
-    {
-        anPoint[ 0 ] = nX;
-        anPoint[ 1 ] = nY;
-        anPoint[ 2 ] = ( m_nFilmRadius != 0.0 ) ? m_nSensorZ + nZ : m_nSensorZ;
-        return;
-    }
-
-        // On the back, turned round the film's center; then seen from the
-        // lens, which is raised, shifted and turned round its stop.
-    FLT anBody[ 3 ];
-
-    for ( int nRow = 0; nRow < 3; nRow++ )
-        anBody[ nRow ] = ( m_anBackTurn[ nRow * 3 ] * nX ) + ( m_anBackTurn[ ( nRow * 3 ) + 1 ] * nY ) + ( m_anBackTurn[ ( nRow * 3 ) + 2 ] * nZ );
-    anBody[ 0 ] -= m_oMovements.nShift;
-    anBody[ 1 ] -= m_oMovements.nRise;
-    anBody[ 2 ] += m_nSensorZ - m_nPivotZ;
-    for ( int nRow = 0; nRow < 3; nRow++ )
-        anPoint[ nRow ] = ( m_anFrontTurn[ nRow ] * anBody[ 0 ] ) + ( m_anFrontTurn[ 3 + nRow ] * anBody[ 1 ] ) + ( m_anFrontTurn[ 6 + nRow ] * anBody[ 2 ] );
-    anPoint[ 2 ] += m_nPivotZ;
+    RayShared::LensFilmPoint( Film(), nX, nY, anPoint );
 }
 
 FLT CLens::GetWorkingStop( void ) const
@@ -2858,22 +2645,7 @@ FLT CLens::GetWorkingStop( void ) const
 void CLens::ToCameraFrame( FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) const
 {
     if ( m_bMoved )
-    {
-            // From the lens's frame back to the camera's.
-        FLT anAt[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] - m_nPivotZ };
-        FLT anWay[ 3 ] = { anDirection[ 0 ], anDirection[ 1 ], anDirection[ 2 ] };
-
-        for ( int nRow = 0; nRow < 3; nRow++ )
-        {
-            anOrigin[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anAt[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anAt[ 1 ] ) +
-                               ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anAt[ 2 ] );
-            anDirection[ nRow ] = ( m_anFrontTurn[ nRow * 3 ] * anWay[ 0 ] ) + ( m_anFrontTurn[ ( nRow * 3 ) + 1 ] * anWay[ 1 ] ) +
-                                  ( m_anFrontTurn[ ( nRow * 3 ) + 2 ] * anWay[ 2 ] );
-        }
-        anOrigin[ 0 ] += m_oMovements.nShift;
-        anOrigin[ 1 ] += m_oMovements.nRise;
-        anOrigin[ 2 ] += m_nPivotZ;
-    }
+        RayShared::LensToCamera( Film(), anOrigin, anDirection );
 }
 
 BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ],
@@ -2901,8 +2673,6 @@ BOOL CLens::RayFor( FLT nScreenX, FLT nScreenY, FLT nAspect, FLT nLensU, FLT nLe
 FLT CLens::PassWeight( int nChannel, int nRing, FLT nFromCenter, int nRow, int nColumn, FLT nAcrossX, FLT nAcrossY, FLT nShare ) const
 {
         // The share that gets through, between this ring's edges.
-    FLT                     nWeight;
-    FLT                     nAcross = ( ( nFromCenter / m_nPupilReach ) * PUPIL_RINGS ) - nRing;
     int                     nSlot = ( nChannel >= CHANNEL_RED && nChannel <= CHANNEL_BLUE ) ? nChannel : CHANNEL_ALL;
 
         // A single wavelength takes the share of the nearest of the three
@@ -2918,22 +2688,8 @@ FLT CLens::PassWeight( int nChannel, int nRing, FLT nFromCenter, int nRow, int n
 
         // A channel that isn't traced (a chromatic lens's all-channel ray)
         // has no share: it is only aimed.
-    if ( anPass.empty() )
-        nWeight = 1.0;
-    else if ( m_bAnamorphic )
-    {
-            // Between the cell's four corners.
-        size_t nCorner = (size_t)( ( nRow * ( PUPIL_CELLS + 1 ) ) + nColumn );
-        size_t nAbove = nCorner + PUPIL_CELLS + 1;
-
-        nWeight = ( ( ( anPass[ nCorner ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nCorner + 1 ] * nAcrossX ) ) * ( 1.0 - nAcrossY ) ) +
-                  ( ( ( anPass[ nAbove ] * ( 1.0 - nAcrossX ) ) + ( anPass[ nAbove + 1 ] * nAcrossX ) ) * nAcrossY );
-    }
-    else
-        nWeight = ( anPass[ (size_t)nRing ] * ( 1.0 - nAcross ) ) + ( anPass[ (size_t)nRing + 1 ] * nAcross );
-    if ( nShare != 1.0 )
-        nWeight *= nShare;
-    return nWeight;
+    return RayShared::LensPassWeight( anPass.empty() ? NULL : &anPass[ 0 ], (int)anPass.size(), m_bAnamorphic ? true : false, m_nPupilReach,
+                                      nRing, nFromCenter, nRow, nColumn, nAcrossX, nAcrossY, nShare );
 }
 
 int CLens::RayFromStart( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin[ 3 ], FLT anDirection[ 3 ], SAim &oAim ) const

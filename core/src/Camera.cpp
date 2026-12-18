@@ -156,31 +156,41 @@ BOOL CCamera::SetLens( CLens *pLens )
     return m_strLensError.empty();
 }
 
-    // SplitMix64's finalizer, and a number from 0 up to 1 from its top bits.
-static uint64_t LensMix( uint64_t nValue )
-{
-    nValue += 0x9E3779B97F4A7C15ULL;
-    nValue = ( nValue ^ ( nValue >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
-    nValue = ( nValue ^ ( nValue >> 27 ) ) * 0x94D049BB133111EBULL;
-    return nValue ^ ( nValue >> 31 );
-}
-
-static FLT LensUnit( uint64_t nValue )
-{
-    return (FLT)( (double)( nValue >> 11 ) * ( 1.0 / 9007199254740992.0 ) );
-}
-
 void CCamera::LensPoint( FLT nImageX, FLT nImageY, FLT &nLensU, FLT &nLensV ) const
 {
-    FLT         nPixelX = (FLT)floor( (double)nImageX );
-    FLT         nPixelY = (FLT)floor( (double)nImageY );
-    uint64_t    nHash = LensMix( LensMix( RaySampling::Seeded( LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ) ^ (uint64_t)(int64_t)nPixelX ) ^
-                                 (uint64_t)(int64_t)nPixelY );
+    RayShared::LensPoint( RaySampling::Seeded( RayShared::LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) ), nImageX, nImageY, nLensU, nLensV );
+}
 
-    nLensU = ( nImageX - nPixelX ) + LensUnit( nHash );
-    nLensV = ( nImageY - nPixelY ) + LensUnit( LensMix( nHash ) );
-    nLensU -= (FLT)floor( (double)nLensU );
-    nLensV -= (FLT)floor( (double)nLensV );
+BOOL CCamera::LensSnapshot( uint64_t nNoise, RayShared::SLensRecord &oRecord, std::vector<RayShared::SLensSurface> &aoSurfaces,
+                            std::vector<RayShared::SLensPupil> &aoPupils, std::vector<double> aanPass[ 4 ] ) const
+{
+    if ( ! m_pLens || m_bPanorama || ! m_pLens->Snapshot( oRecord, aoSurfaces, aoPupils, aanPass ) )
+        return FALSE;
+
+    uint64_t nArmed = RaySampling::NoiseSeed();
+
+    RaySampling::ArmNoiseSeed( nNoise );
+    oRecord.nSeedBase = RaySampling::Seeded( RayShared::LensMix( (uint64_t)(uint32_t)m_pLens->GetSeed() ) );
+    RaySampling::ArmNoiseSeed( nArmed );
+    oRecord.bMirror = m_bMirror ? 1 : 0;
+    oRecord.bReseau = m_oReseau.bOn ? 1 : 0;
+    oRecord.nReseauCount = m_oReseau.nCount;
+    oRecord.nReseauSpacing = m_oReseau.nSpacing;
+    oRecord.nReseauSize = m_oReseau.nSize;
+    oRecord.nReseauLine = m_oReseau.nLineWidth;
+    oRecord.nScale = 1.0 / m_pLens->GetMillimetersPerUnit();
+    auto Put = []( CVector oVector, double anTo[ 3 ] )
+    {
+        anTo[ 0 ] = oVector.GetX();
+        anTo[ 1 ] = oVector.GetY();
+        anTo[ 2 ] = oVector.GetZ();
+    };
+
+    Put( m_oPosition, oRecord.anPosition );
+    Put( m_oRight, oRecord.anRight );
+    Put( m_oTop, oRecord.anTop );
+    Put( m_oForward, oRecord.anForward );
+    return TRUE;
 }
 
 namespace

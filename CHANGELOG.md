@@ -10,6 +10,42 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.19] - 2026-12-17
+
+A real lens traced on the GPU (roadmap 0.38.4). Until now the CPU made every camera ray through a
+lens (`CCamera::PrimaryRay`, through `CLens`) and handed them to the GPU, round by round. `CLens`'s
+geometry (meeting a surface, aspheres and cylinders, the stop and its blades, bending a ray, the
+film's curve and movements, the pupils' pass weights) and the whole camera ray for a lens without
+ghosts moved into the shared code (`core/shared/SharedLens.h`), templated on the scalar. The CPU
+runs it in double, making its own operations in its order, and its images are byte for byte the
+same. The GPU (`CLens::Snapshot`, `CCamera::LensSnapshot`) gets the lens's surfaces, pupils and
+pass tables and traces its own camera rays through the glass in float; the lens point is still
+drawn in double, so it draws the CPU's numbers. A lens with ghosts, and a mirror with no lens,
+still make their rays on the CPU.
+
+![bokeh_test on the CPU and on the GPU](docs/images/changelog/0.38.4.19-lens-cpu-gpu.jpg)
+
+`scenes/bokeh_test.ray` at 720×480 with 64 samples a pixel: the CPU on 16 threads (left, 34.0 s)
+and the GPU, a laptop's RTX 3050 (right, 5.8 s), matching to 52.6 dB. Look for nothing: they are
+the same. With its rays made on the CPU the GPU took 30.6 s, so the lens alone made it 5.3 times
+faster here. At 320×240 the depth-of-field chess scene is a little faster and the anamorphic as
+fast. Traced in double the GPU was slower than the CPU's rays (the anamorphic 4 times), hence
+float.
+
+- All 15 lens cases in `tests/reference/gpu_tolerances.json` match the CPU (39.5 to 68.4 dB);
+  71 of the 72 cases passed on pico-dev (`classic_nefertiti`, which has no lens, couldn't get the
+  1.1 GB it needs while another program held the GPU's memory).
+- The roadmap adds 0.38.4.21 (the torture test on the GPU with the path tracer, its wall time
+  against the CPU's and 0.37's), the single-precision CPU mode as 0.38.6, 0.39.5 (the torture test
+  on the GPU with Ray's own integrator), 1.0.0 (out of alpha: bundled releases and the Unreal
+  plugin, user guides) and the speed push, 1.1 to 1.5; the gallery's plans list them too.
+
+### Added
+- Real lenses traced through their glass on the GPU with `--device cuda`.
+
+### Changed
+- `CLens` and `CCamera::LensPoint` use the shared lens code; images byte for byte the same.
+
 ## [2026-alpha-0.38.4.18] - 2026-12-17
 
 Bezier patches and B-spline surfaces on the GPU (roadmap 0.38.4, #60). `CBezier`'s tracer (the

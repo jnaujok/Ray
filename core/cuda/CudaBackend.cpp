@@ -246,6 +246,10 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oPixels;
         SDeviceBuffer           m_oCounts;
         SDeviceBuffer           m_oPrimary;
+        SDeviceBuffer           m_oLens;            // a real lens traced on the GPU: its record and lists
+        SDeviceBuffer           m_oLensSurfaces;
+        SDeviceBuffer           m_oLensPupils;
+        SDeviceBuffer           m_aoLensPass[ 4 ];
         BOOL                    m_bLens = FALSE;
         int                     m_nChannels = 1;
         int                     m_nHazes = 0;
@@ -294,7 +298,7 @@ void CCudaBackend::Forget( void )
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
-                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oActive, &m_oAdaptiveStates, &m_oSettled };
+                                   &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
@@ -1050,6 +1054,50 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     m_bLens = oSnapshot.oCamera.bLens ? TRUE : FALSE;
     m_nChannels = ( oSnapshot.oCamera.nChannels == 3 ) ? 3 : 1;
     m_oLaunch.nChannels = m_nChannels;
+    m_oLaunch.pLens = NULL;
+    for ( int nSlot = 0; nSlot < 4; nSlot++ )
+        m_oLaunch.apLensPass[ nSlot ] = NULL;
+    if ( m_bLens )
+    {
+            // A lens the shared code traces makes its camera rays on the
+            // GPU; any other (ghosts, or a mirrored camera without a lens)
+            // has them made on the host.
+        std::vector<RayShared::SLensRecord>  aoLens( 1 );
+        std::vector<RayShared::SLensSurface> aoSurfaces;
+        std::vector<RayShared::SLensPupil>   aoPupils;
+        std::vector<double>                  aanPass[ 4 ];
+
+        if ( oScene.GetCamera().LensSnapshot( oScene.GetSettings().NoiseKey(), aoLens[ 0 ], aoSurfaces, aoPupils, aanPass ) )
+        {
+                // In float, as the GPU traces it.
+            std::vector<RayShared::TLensRecord<float>>  aoLensF( 1, RayShared::LensRecordAs<float>( aoLens[ 0 ] ) );
+            std::vector<RayShared::TLensSurface<float>> aoSurfacesF;
+            std::vector<RayShared::TLensPupil<float>>   aoPupilsF;
+
+            for ( size_t n = 0; n < aoSurfaces.size(); n++ )
+                aoSurfacesF.push_back( RayShared::LensSurfaceAs<float>( aoSurfaces[ n ] ) );
+            for ( size_t n = 0; n < aoPupils.size(); n++ )
+                aoPupilsF.push_back( RayShared::LensPupilAs<float>( aoPupils[ n ] ) );
+            if ( ! UploadVector( m_oLens, aoLensF, strError ) || ! UploadVector( m_oLensSurfaces, aoSurfacesF, strError ) ||
+                 ! UploadVector( m_oLensPupils, aoPupilsF, strError ) )
+                return FALSE;
+            for ( int nSlot = 0; nSlot < 4; nSlot++ )
+            {
+                if ( ! aanPass[ nSlot ].empty() )
+                {
+                    std::vector<float> anPassF( aanPass[ nSlot ].begin(), aanPass[ nSlot ].end() );
+
+                    if ( ! UploadVector( m_aoLensPass[ nSlot ], anPassF, strError ) )
+                        return FALSE;
+                    m_oLaunch.apLensPass[ nSlot ] = (const float *)m_aoLensPass[ nSlot ].pData;
+                }
+            }
+            m_oLaunch.pLens = (const RayShared::TLensRecord<float> *)m_oLens.pData;
+            m_oLaunch.pLensSurfaces = (const RayShared::TLensSurface<float> *)m_oLensSurfaces.pData;
+            m_oLaunch.pLensPupils = aoPupils.empty() ? NULL : (const RayShared::TLensPupil<float> *)m_oLensPupils.pData;
+            m_bLens = FALSE;
+        }
+    }
     m_bPrepared = TRUE;
     return TRUE;
 }
