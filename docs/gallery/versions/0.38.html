@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.22.1",
+  "date": "2026-12-18",
+  "summary": "Technicolor's four print layers remixed: a film's new cyan, magenta and yellow settings scale each dye of the print (any color stock's), and key scales Technicolor's silver key, each from 0 (left out) to 4, 1 the stock's own. In scenes, by raythrower --film, and as Print Layers sliders on the Unreal Ray Camera; the GPU takes them too. Every existing image is unchanged.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.22.1-print-layers.jpg",
+      "wide": true,
+      "title": "Technicolor's print layers remixed",
+      "cap": "technicolor_test as the stock comes; with more cyan and magenta, less yellow and half the key; without its key; and with less cyan and magenta, as a faded print."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.22",
   "date": "2026-12-18",
   "summary": "The second step toward the torture test on the GPU: weighted light sampling, a layered coat or sheen over a glowing (ambient) base, cavity textures, texture filtering (each ray's footprint, the checker's box filter and image mipmaps) and the denoiser's passes, all on the GPU. picks_test, filtering_test and classic_test match the CPU to 55, 69 and 66 dB. The GPU's first-start compile stays at about 8 minutes.",

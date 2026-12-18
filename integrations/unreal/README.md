@@ -130,6 +130,7 @@ filled from RayCore's catalogs (`ray_catalog_*`), so they are always what the st
 | Follow Cine Camera, F Number, Focus Distance | Focus distance and aperture follow the Cine Camera's current ones (so Sequencer's focus pulls and iris moves carry over), or are set here |
 | Blades, Coating, Ghosts, Flare | The iris's blades (the shape of out-of-focus highlights stopped down), the glass's coating (none, uncoated, single, multi), the share of rays traced as ghosts, and lens flare traced from the lights through the glass |
 | Medium, Film Stock, Sensor, Tube, Exposure Stops | Record on a film stock or plate (Ektachrome, Kodachrome 25, Velvia, Tri-X, Polaroid, daguerreotype, collodion, …), a digital sensor (CCD, CMOS) or a camera tube (image orthicon, vidicon, Plumbicon), each with its own exposure (its f-stop, not the lens's, so opening the lens only changes the depth of field), moved by Exposure Stops. Default: the body's medium, or with no body plain sRGB |
+| Print Layers: Cyan, Magenta, Yellow, Silver Key | With a film stock, a remix of its print's layers (2026-alpha-0.38.4.22.1): each a share of the stock's own (1), from 0 (the layer left out) to 4. Less cyan warms the print toward red; Silver Key is Technicolor's key image, 0 lifting its shadows and more deepening them (no effect on other stocks). Default: 1, the stock as it is |
 | Filters | Kodak Wratten gelatins and Schott glasses over the lens, in order |
 
 A real lens frames by its own focal length on the film, not by the Cine Camera's field of view: give

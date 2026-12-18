@@ -66,6 +66,7 @@ namespace
         std::string strEngine;
         std::string strSampler;         // Empty: what the scene says.
         std::string strColorModel;      // Empty: what the scene says.
+        std::string strFilm;            // --film: changes to the film's settings
         std::string strIntegrator;      // Empty: what the scene says.
         std::string strSave;
         std::string strSaveJson;
@@ -170,7 +171,11 @@ namespace
         for ( int nIndex = 0; nIndex < nTypes; nIndex++ )
             printf( "                                %-9s %s%s\n", aoModels[ nIndex ].strName, aoModels[ nIndex ].strDescription,
                     ( nIndex == 0 ) ? " (default)" : "" );
-        printf( "  --save <file>               Save the scene (with any --aa, --color or --size) as a\n" );
+        printf( "  --film <settings>           Change the scene's film (or --color film's) settings,\n" );
+        printf( "                              as key=value pairs, such as a color print's layers:\n" );
+        printf( "                              cyan, magenta, yellow and key (0 to 4, 1 the stock's own),\n" );
+        printf( "                              e.g. --film cyan=1.2,key=0\n" );
+        printf( "  --save <file>               Save the scene (with any --aa, --color, --film or --size) as a\n" );
         printf( "                              scene archive, with its textures inside, and exit\n" );
         printf( "  --save-json <file>          Save it as plain JSON, for editing by hand, with the\n" );
         printf( "                              files it uses written beside it, and exit\n" );
@@ -445,24 +450,11 @@ namespace
         return true;
     }
 
-    template <class T> T *MakeModel( const std::string &strSpec, std::string &strError )
+        // Puts "key=value,key=value" into oSettings: true and false as
+        // booleans, numbers as numbers, the rest as text; FALSE, with why,
+        // if a pair is bad.
+    bool ParseSettings( std::string strRest, IASLib::CObjectNode &oSettings, std::string &strError )
     {
-        size_t              nColon = strSpec.find( ':' );
-        std::string         strName = strSpec.substr( 0, nColon );
-        std::unique_ptr<T>  pModel( T::Create( strName.c_str() ) );
-
-        if ( ! pModel )
-        {
-            strError = "there is none called \"" + strName + "\"";
-            return NULL;
-        }
-        if ( nColon == std::string::npos )
-            return pModel.release();
-
-        IASLib::CObjectNode oSettings;
-        std::string         strRest = strSpec.substr( nColon + 1 );
-
-        oSettings.put( "type", strName.c_str() );
         while ( ! strRest.empty() )
         {
             size_t      nComma = strRest.find( ',' );
@@ -473,7 +465,7 @@ namespace
             if ( nEquals == std::string::npos || nEquals == 0 )
             {
                 strError = "settings are given as key=value, not \"" + strPair + "\"";
-                return NULL;
+                return false;
             }
 
             std::string strKey = strPair.substr( 0, nEquals );
@@ -493,6 +485,57 @@ namespace
             else
                 oSettings.put( strKey, strValue.c_str() );
         }
+        return true;
+    }
+
+        // Changes the film settings of a camera's color model (--film):
+        // FALSE, with why, if it isn't film or a setting is bad.
+    bool ApplyFilm( const std::string &strSpec, CCamera &oCamera, std::string &strError )
+    {
+        const CColorModel  &oModel = oCamera.GetColorModel();
+
+        if ( strcmp( oModel.GetName(), "film" ) != 0 )
+        {
+            strError = "the camera doesn't use film (give the scene a film colorModel, or --color film:stock=...)";
+            return false;
+        }
+
+        IASLib::CObjectNode             oSettings;
+        std::unique_ptr<CColorModel>    pModel( oModel.Clone() );
+
+        oModel.ToJson( oSettings );
+        if ( ! ParseSettings( strSpec, oSettings, strError ) )
+            return false;
+        RayJson::ClearError();
+        if ( ! pModel->FromJson( oSettings ) )
+        {
+            strError = RayJson::GetError();
+            RayJson::ClearError();
+            return false;
+        }
+        oCamera.SetColorModel( pModel.release() );
+        return true;
+    }
+
+    template <class T> T *MakeModel( const std::string &strSpec, std::string &strError )
+    {
+        size_t              nColon = strSpec.find( ':' );
+        std::string         strName = strSpec.substr( 0, nColon );
+        std::unique_ptr<T>  pModel( T::Create( strName.c_str() ) );
+
+        if ( ! pModel )
+        {
+            strError = "there is none called \"" + strName + "\"";
+            return NULL;
+        }
+        if ( nColon == std::string::npos )
+            return pModel.release();
+
+        IASLib::CObjectNode oSettings;
+
+        oSettings.put( "type", strName.c_str() );
+        if ( ! ParseSettings( strSpec.substr( nColon + 1 ), oSettings, strError ) )
+            return NULL;
 
         RayJson::ClearError();
         if ( ! pModel->FromJson( oSettings ) )
@@ -620,6 +663,20 @@ namespace
                     return false;
                 }
                 oOptions.strColorModel = strNext;
+                nCount++;
+            }
+            else if ( strArg == "--film" )
+            {
+                IASLib::CObjectNode oTry;
+                std::string         strError;
+
+                if ( ! strNext || ! ParseSettings( strNext, oTry, strError ) )
+                {
+                    fprintf( stderr, "%s needs film settings, such as cyan=1.2,key=0.5%s%s; see --help\n", strArg.c_str(),
+                             strError.empty() ? "" : ": ", strError.c_str() );
+                    return false;
+                }
+                oOptions.strFilm = strNext;
                 nCount++;
             }
             else if ( strArg == "--listen" )
@@ -966,6 +1023,16 @@ int main( int argc, char **argv )
     {
         std::string strError;
         oScene.GetCamera().SetColorModel( MakeModel<CColorModel>( oOptions.strColorModel, strError ) );
+    }
+    if ( ! oOptions.strFilm.empty() )
+    {
+        std::string strError;
+
+        if ( ! ApplyFilm( oOptions.strFilm, oScene.GetCamera(), strError ) )
+        {
+            fprintf( stderr, "--film: %s\n", strError.c_str() );
+            return 1;
+        }
     }
 
     if ( oOptions.nWidth > 0 )

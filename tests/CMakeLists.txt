@@ -803,8 +803,9 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # lake whose glare and sky it darkens); and cloth (a tablecloth over a table,
 # silk over a ball and a flag in a gusting wind, worked out as the scene loads); and a Polaroid (a
 # birthday table through the SX-70 on its integral film, the print forty years old); and the zoom
-# lens at 35 mm, and Technicolor three-strip film.
-foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid zoom technicolor)
+# lens at 35 mm, and Technicolor three-strip film, and its print remixed (more cyan and magenta,
+# less yellow, half the silver key).
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid zoom technicolor technicolor_remix)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -816,6 +817,17 @@ foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers
     set_tests_properties(render_${scene} PROPERTIES FIXTURES_SETUP render_${scene} TIMEOUT 300)
     add_test(NAME roundtrip_${scene}_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ${RENDER_DIR})
 endforeach()
+# The same remix given on the command line (raythrower --film) to the plain Technicolor scene.
+add_test(NAME render_technicolor_film_option
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/technicolor_test.ray
+                 -DFILM=cyan=1.25,magenta=1.1,yellow=0.8,key=0.5
+                 -DOUTPUT=${RENDER_DIR}/technicolor_film_option.raw
+                 -DREFERENCE=${REFERENCE_DIR}/technicolor_remix_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/RenderTest.cmake)
+set_tests_properties(render_technicolor_film_option PROPERTIES TIMEOUT 300)
 # The anamorphic Kowa traces the Nikkor's flare through both lenses, and the AS11 photograph and the
 # lens cutaways are heavy: each can take over five minutes under the sanitizers on loaded CI runners.
 set_tests_properties(render_anamorphic render_as11_40_5927 render_lens_cutaway PROPERTIES TIMEOUT 900)

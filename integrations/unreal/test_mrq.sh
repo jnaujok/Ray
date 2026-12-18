@@ -33,7 +33,7 @@ SCENE=$ROOT/scenes/scan_test.ray
 "$HERE/stage_raycore.sh" "$ROOT/build-raycore"
 cmake --build "$ROOT/build-raycore" --target raythrower --parallel | tail -1
 
-mkdir -p "$HOST/Plugins"
+mkdir -p "$HOST/Plugins" "$HOST/Saved"
 ln -sfn ../../RayRenderer "$HOST/Plugins/RayRenderer"
 cat > "$HOST/RayHost.uproject" <<'PROJECT'
 {
@@ -54,6 +54,14 @@ PROJECT
 # plugin's binaries; copy it.
 mkdir -p "$HERE/RayRenderer/Binaries/Linux"
 cp -P "$HERE"/RayRenderer/Source/ThirdParty/RayCore/lib/Linux/* "$HERE/RayRenderer/Binaries/Linux/"
+# Nor does a first module-only build (a fresh checkout) write the plugin's
+# module list, without which the editor can't find the module: write it with
+# the engine's build id.
+MODULES=$HERE/RayRenderer/Binaries/Linux/UnrealEditor.modules
+if [ ! -f "$MODULES" ]; then
+    BUILD_ID=$(sed -n 's/.*"BuildId": *"\([^"]*\)".*/\1/p' "$ENGINE/Engine/Binaries/Linux/UnrealEditor.modules")
+    printf '{\n\t"BuildId": "%s",\n\t"Modules":\n\t{\n\t\t"RayRenderer": "libUnrealEditor-RayRenderer.so"\n\t}\n}\n' "$BUILD_ID" > "$MODULES"
+fi
 
 rm -rf "$OUT"
 RAY_TEST_SCENE=$SCENE RAY_TEST_OUTPUT=$OUT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 \
@@ -263,5 +271,34 @@ if found:
     check(middle > 30 and corner < middle * 0.6,
           f"the real lens frames it, its corners falling off (middle {middle:.0f}, corner {corner:.0f} of 255)")
 print("MRQ Ray Camera test " + ("FAILED" if failures else "passed"))
+sys.exit(1 if failures else 0)
+CHECK
+
+# The print's layers on the Ray Camera (0.38.4.22.1): Technicolor with its
+# cyan dye deepened and its silver key left out reaches Ray's scene.
+PRINT=$HOST/Saved/RayPrintTest
+rm -rf "$PRINT" "$HOST/Saved/RayRenderer"
+RAY_TEST_OUTPUT=$PRINT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
+RAY_TEST_LOOK=technicolor RAY_TEST_STOPS=6 \
+    "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
+    -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_print_test.log" 2>&1
+"$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
+    -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
+    -nosplash -windowed -resx=160 -resy=120 -stdout > "$HOST/Saved/render_mrq_print_test.log" 2>&1
+python3 - "$PRINT" "$HOST/Saved/Logs/RayHost.log" <<'CHECK'
+import glob, json, re, sys
+out, log = sys.argv[1], sys.argv[2]
+failures = 0
+def check(ok, what):
+    global failures
+    print(("ok: " if ok else "FAILED: ") + what)
+    failures += 0 if ok else 1
+check(len(glob.glob(f"{out}/Ray.*0000.png")) == 1, "the Ray pass rendered Technicolor through the Ray Camera")
+# The Ray Camera logs the film it was given when its print is remixed.
+found = re.findall(r"Ray Camera film: (\{.*\})", open(log, errors="replace").read())
+model = json.loads(found[-1]) if found else {}
+check(model.get("stock") == "technicolor" and model.get("cyan") == 1.5 and model.get("key") == 0 and "magenta" not in model,
+      f"the print's layers reached Ray's film ({model})")
+print("MRQ print layers test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK

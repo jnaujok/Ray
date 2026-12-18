@@ -6,6 +6,8 @@
 #include "GameFramework/Actor.h"
 #include "RayCoreApi.h"
 #include "RayRendererModule.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 namespace
 {
@@ -110,6 +112,30 @@ bool URayCameraComponent::WriteRayCamera(const TSharedRef<FJsonObject>& InCamera
 				Model->SetStringField(TEXT("type"), TEXT("film"));
 				Model->SetStringField(TEXT("stock"), FilmStock);
 				Model->SetNumberField(TEXT("shutter"), 0.004 * Stops);
+				{
+						// The print's layers, written only when changed, so a
+						// black and white stock (which has none) stays valid.
+					const TPair<const TCHAR*, float> Layers[] = { { TEXT("cyan"), PrintCyan }, { TEXT("magenta"), PrintMagenta },
+					                                              { TEXT("yellow"), PrintYellow }, { TEXT("key"), PrintKey } };
+					bool bRemixed = false;
+					for (const TPair<const TCHAR*, float>& Layer : Layers)
+					{
+						if (Layer.Value != 1.0f)
+						{
+							Model->SetNumberField(Layer.Key, FMath::Clamp((double)Layer.Value, 0.0, 4.0));
+							bRemixed = true;
+						}
+					}
+					if (bRemixed)
+					{
+							// Say what the film was given (test_mrq.sh checks it).
+						FString Text;
+						TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+							TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Text);
+						FJsonSerializer::Serialize(Model, Writer);
+						UE_LOG(LogRayRenderer, Log, TEXT("Ray Camera film: %s"), *Text);
+					}
+				}
 				break;
 			case ERayMedium::Sensor:
 				Model->SetStringField(TEXT("type"), TEXT("sensor"));

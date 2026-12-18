@@ -741,6 +741,12 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   textured absorption. *2026-alpha-0.38.4.22:* weighted light sampling, a layered material over a
   glow, cavity textures, texture filtering (checker and image textures over each ray's footprint,
   kept on the hit shape's copy so OptiX doesn't inline the texture code), and the denoiser's passes.
+  *2026-alpha-0.38.4.22.1:* a print's layers remixed (Jeffrey, 2026-12-18): Technicolor's cyan,
+  magenta and yellow dyes and its silver key each scaled (`cyan`, `magenta`, `yellow`, `key`), in
+  scenes, by `raythrower --film` and on the Unreal Ray Camera. *0.38.4.22.2 (planned):* the lab
+  processes used on the other stocks, all opt-in: bleach bypass (skip bleach), ENR, cross-processing,
+  pre-flashing and printer lights (print timing), in scenes, `--film`, ray-editor and the Unreal Ray
+  Camera, for a cinematic look in Unreal.
   Next, 0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion;
   0.38.4.24: the printed, subsurface and regolith materials. Last, 0.38.4.25: the torture test
   rendered on the GPU, its wall time against the CPU's on the same path tracer and 0.37's

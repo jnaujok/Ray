@@ -10,6 +10,45 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.22.1] - 2026-12-18
+
+Technicolor's four print layers, remixed (at Jeffrey's ask): the first step toward the lab
+processes of the other stocks.
+
+**A print's layers**: a `film` color model's new `cyan`, `magenta`, `yellow` and `key` settings, each
+a scale from 0 to 4 on one layer of the print. A dye-transfer print was made by soaking cyan,
+magenta and yellow dyes from three relief matrices (the red, green and blue records) into a blank
+that carried a faint silver key image, and the lab could print each a little heavier or lighter:
+now so can a scene. Each dye's density over the base is scaled (cyan from the red record, magenta
+from the green, yellow from the blue), and `key` scales the silver key (from the green record as
+exposed, so it is unchanged by `magenta`). `1` is the stock's own and every image is byte for byte
+as before; `0` leaves a layer out. The dyes remix any color stock's print or slide; the key belongs
+to Technicolor, the only stock with one. Film is developed on the CPU once the image is traced, so
+a render on the GPU (`--device cuda`) takes the same settings.
+
+![Technicolor's print layers remixed](docs/images/changelog/0.38.4.22.1-print-layers.jpg)
+
+`technicolor_test` as the stock comes (top left); with more cyan and magenta, less yellow and half
+the key (top right: the grays lean blue and the shadows open); without its key (bottom left: the
+dark steps lift); and with less cyan and magenta, as a faded print (bottom right: warm, the blue
+ball paling).
+
+- **`raythrower --film <settings>`** changes the scene's film settings, keeping the rest:
+  `--film cyan=1.2,key=0`, or any other film setting (`development=1.3`).
+- **The Unreal Ray Camera** has Print Layers sliders (Cyan, Magenta, Yellow and Silver Key) under
+  its film stock, written into Ray's scene only when changed (the log then shows the film it was
+  given); `test_mrq.sh` renders Technicolor remixed through it and checks they reach Ray.
+- `test_mrq.sh` runs in a fresh checkout: it makes the host project's `Saved` folder and writes
+  the plugin's module list, which a first module-only build leaves out.
+- New scene `technicolor_remix_test.ray`, with its reference, preview and render test, and
+  `render_technicolor_film_option`, the same remix given to `technicolor_test` by `--film`.
+- The torture test is unchanged: as with film before (0.20), a stock there would change every pixel
+  of it.
+
+### Added
+- A film's `cyan`, `magenta`, `yellow` and `key` print layers, `raythrower --film`, and the Unreal
+  Ray Camera's Print Layers.
+
 ## [2026-alpha-0.38.4.22] - 2026-12-18
 
 The second step toward the torture test on the GPU (roadmap 0.38.4): weighted light sampling, a

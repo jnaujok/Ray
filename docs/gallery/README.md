@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 26 | 2026-12-15 to 2026-12-18 |
+| [alpha 0.38](versions/0.38.md) | 27 | 2026-12-15 to 2026-12-18 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,6 +95,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
+| alpha 0.38.4.22.2 | Lab processes for every film stock, all opt-in: bleach bypass, ENR, cross-processing, pre-flashing and printer lights, in scenes, raythrower --film, ray-editor and the Unreal Ray Camera | Next |
 | alpha 0.38.4.23 | Motion blur (moving and animated objects), spectral tracing and glass's dispersion on the GPU | Next |
 | alpha 0.38.4.24 | The printed, subsurface and regolith materials on the GPU | Planned |
 | alpha 0.38.4.25 | The torture test on the GPU with the path tracer: its wall time against the CPU's on the same path tracer and 0.37's full-size render (24 minutes on 16 threads) | Planned |

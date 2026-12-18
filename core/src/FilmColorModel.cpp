@@ -247,6 +247,9 @@ const CFilmColorModel::STone *CFilmColorModel::GetTones( int &nCount )
     return s_aoTones;
 }
 
+    // The scene's names for a print's layers (SetPrintLayer's order).
+static const char *const s_astrPrintLayers[ 4 ] = { "cyan", "magenta", "yellow", "key" };
+
 CFilmColorModel::CFilmColorModel( void ) :
     m_strStock( s_aoStocks[ 0 ].strName ),
     m_pStock( &s_aoStocks[ 0 ] ),
@@ -264,8 +267,10 @@ CFilmColorModel::CFilmColorModel( void ) :
     m_bReciprocity( TRUE ),
     m_nAge( 0.0 ),
     m_bFrame( TRUE ),
-    m_nProcessing( 1.0 )
+    m_nProcessing( 1.0 ),
+    m_nKeyScale( 1.0 )
 {
+    m_anDyes[ 0 ] = m_anDyes[ 1 ] = m_anDyes[ 2 ] = 1.0;
     SetStock( s_aoStocks[ 0 ].strName );
 }
 
@@ -400,17 +405,34 @@ void CFilmColorModel::DensitiesToLinear( const FLT anDensity[ 3 ], FLT anShown[ 
         }
         return;
     }
-    if ( m_pStock->nKey > 0.0 )
+
+        // The print's layers remixed: each dye's density over the base
+        // scaled (the key still comes from the green record as exposed).
+    const FLT  *pnDye = anDensity;
+    FLT         anDye[ 3 ];
+
+    if ( m_anDyes[ 0 ] != 1.0 || m_anDyes[ 1 ] != 1.0 || m_anDyes[ 2 ] != 1.0 )
+    {
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            anDye[ nChannel ] = m_pStock->nMinDensity + ( anDensity[ nChannel ] - m_pStock->nMinDensity ) * m_anDyes[ nChannel ];
+        pnDye = anDye;
+    }
+
+    FLT nKeyStrength = m_pStock->nKey;
+
+    if ( m_nKeyScale != 1.0 )
+        nKeyStrength *= m_nKeyScale;
+    if ( nKeyStrength > 0.0 )
     {
             // A dye-transfer print's silver key, from the green record.
-        FLT nKey = m_pStock->nKey * ( anDensity[ 1 ] - m_pStock->nMinDensity );
+        FLT nKey = nKeyStrength * ( anDensity[ 1 ] - m_pStock->nMinDensity );
 
         for ( int nChannel = 0; nChannel < 3; nChannel++ )
-            anShown[ nChannel ] = Transmission( anDensity[ nChannel ] + nKey );
+            anShown[ nChannel ] = Transmission( pnDye[ nChannel ] + nKey );
         return;
     }
     for ( int nChannel = 0; nChannel < 3; nChannel++ )
-        anShown[ nChannel ] = Transmission( anDensity[ nChannel ] ) * ( pInstant ? pInstant->anBase[ nChannel ] : 1.0 );
+        anShown[ nChannel ] = Transmission( pnDye[ nChannel ] ) * ( pInstant ? pInstant->anBase[ nChannel ] : 1.0 );
 }
 
 void CFilmColorModel::DensitiesToRGB( const FLT anDensity[ 3 ], BYTE &nRed, BYTE &nGreen, BYTE &nBlue ) const
@@ -785,12 +807,17 @@ void CFilmColorModel::ToJson( IASLib::CObjectNode &oNode ) const
         RayJson::PutBool( oNode, "frame", FALSE );
     if ( m_nProcessing != 1.0 )
         RayJson::PutNumber( oNode, "processing", m_nProcessing );
+    for ( int nLayer = 0; nLayer < 4; nLayer++ )
+    {
+        if ( GetPrintLayer( nLayer ) != 1.0 )
+            RayJson::PutNumber( oNode, s_astrPrintLayers[ nLayer ], GetPrintLayer( nLayer ) );
+    }
 }
 
 BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "stock", "iso", "shutter", "fStop", "width", "grain", "spread", "seed", "tone", "development",
-                                              "reciprocity", "age", "frame", "processing", NULL };
+                                              "reciprocity", "age", "frame", "processing", "cyan", "magenta", "yellow", "key", NULL };
     std::string strStock = m_strStock;
     FLT         nIso = m_nIso;
     FLT         nShutter = m_nShutter;
@@ -807,6 +834,7 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     FLT         nAge = m_nAge;
     BOOL        bFrame = m_bFrame;
     FLT         nProcessing = m_nProcessing;
+    FLT         anLayers[ 4 ] = { m_anDyes[ 0 ], m_anDyes[ 1 ], m_anDyes[ 2 ], m_nKeyScale };
 
     if ( ! oNode.isObject() )
         return TRUE;
@@ -846,6 +874,17 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetBool( oNode, "frame", bFrame, FALSE ) ||
          ! RayJson::GetNumber( oNode, "processing", nProcessing, FALSE ) )
         return FALSE;
+    for ( int nLayer = 0; nLayer < 4; nLayer++ )
+    {
+        if ( ! RayJson::GetNumber( oNode, s_astrPrintLayers[ nLayer ], anLayers[ nLayer ], FALSE ) )
+            return FALSE;
+        if ( ! ( anLayers[ nLayer ] >= 0.0 && anLayers[ nLayer ] <= 4.0 ) )
+        {
+            RayJson::CWhere oWhere( s_astrPrintLayers[ nLayer ] );
+
+            return RayJson::Fail( "a print layer's strength must be from 0 to 4 (1 is the stock's own)" );
+        }
+    }
     if ( ! SetStock( strStock.c_str() ) )
     {
         RayJson::CWhere oWhere( "stock" );
@@ -870,6 +909,8 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     if ( ( oNode.get( "age" ) != NULL || oNode.get( "frame" ) != NULL || oNode.get( "processing" ) != NULL ) &&
          m_pStock->pInstant == NULL )
         return RayJson::Fail( "age, frame and processing belong to instant (Polaroid) stocks" );
+        // A color print's layers do nothing to a black and white stock (so a
+        // camera can keep them as its stock changes).
     if ( ! ( nAge >= 0.0 && nAge <= 100.0 ) )
         return RayJson::Fail( "age (an instant print's, in years) must be from 0 to 100" );
     if ( ! ( nProcessing >= 0.0 && nProcessing <= 3.0 ) )
@@ -902,5 +943,7 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     m_nAge = nAge;
     m_bFrame = bFrame;
     m_nProcessing = nProcessing;
+    for ( int nLayer = 0; nLayer < 4; nLayer++ )
+        SetPrintLayer( nLayer, anLayers[ nLayer ] );
     return TRUE;
 }
