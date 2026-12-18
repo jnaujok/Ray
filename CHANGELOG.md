@@ -10,6 +10,52 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.22.2] - 2026-12-18
+
+The lab's processes for every film stock (at Jeffrey's ask, for a cinematic look in Unreal): five
+treatments labs gave a film or its print, each off by default, so every existing image is byte for
+byte as before.
+
+- **Pre-flashing** (`flash`, 0 to 1): a faint even exposure before the picture, as a share of mid
+  gray's, as cinematographers flashed negatives to soften contrast; it lifts the shadows and lowers
+  their contrast. Any stock.
+- **Printer lights** (`printerRed`, `printerGreen`, `printerBlue`, 0 to 50 points, 25 neutral): the
+  lab's print timing, each point over 25 printing that layer 0.025 log exposure denser (12 points a
+  stop), so raising red prints cooler and raising blue warmer.
+- **Bleach bypass** (`bleachBypass`, 0 to 1): skipping the bleach leaves the developed silver beside
+  the dyes, a neutral density following the image and deepest in the shadows, so blacks are dense,
+  contrast rises and the colors are muted (the look of *Saving Private Ryan* and *Se7en*).
+- **ENR** (`enr`, 0 to 1): Technicolor's partial bleach bypass, its silver kept mostly in the
+  shadows, deepening them while the highlights keep their color.
+- **Cross-processing** (`cross`, 0 to 1): a slide film developed in a negative's chemistry, each
+  layer steeper by its own amount and shifted, so the highlights go yellow-green and the shadows
+  blue-cyan (representative, not measured).
+
+Push and pull processing were already there (`development`). The color processes act on color
+stocks and do nothing to a black-and-white one, so a camera can keep them as its stock changes.
+Film is developed on the CPU once the image is traced, so a render on the GPU takes them too.
+
+![The lab's processes on Ektachrome MS](docs/images/changelog/0.38.4.22.2-lab.jpg)
+
+`film_test` on Ektachrome MS as it comes, pre-flashed (the blacks lifted to a dark gray), printed
+warm, bleach-bypassed (the balls muted, the shadows denser), with ENR (the dark steps deeper, the
+colors kept) and cross-processed (yellow-green grays, garish balls).
+
+- **ray-editor's Render > Film and Lab dialog** sets the scene camera's film: on or off, the stock,
+  the print's layers and every lab process (and development), with *As the Stock Comes* to put them
+  back; a setting at its default stays out of the scene. Its logic (`editor/logic/FilmSettings`,
+  toolkit-free) is checked by `editor_test`.
+- **The Unreal Ray Camera** has Lab sliders (Pre-Flash, Printer Light Red, Green and Blue, Bleach
+  Bypass, ENR, Cross-Process) under its print layers, written into Ray's scene only when changed.
+- `raythrower --film` takes the new settings: `--film bleachBypass=1,printerBlue=28`.
+- New scenes `lab_test.ray` (pre-flashed, printed warm, half bleach-bypassed) and `lab_cross_test.ray`
+  (cross-processed with ENR), with references, previews and render tests.
+- The torture test is unchanged: a film there would change every pixel of it.
+
+### Added
+- A film's `flash`, `printerRed`, `printerGreen`, `printerBlue`, `bleachBypass`, `enr` and `cross`,
+  ray-editor's Film and Lab dialog, and the Unreal Ray Camera's Lab settings.
+
 ## [2026-alpha-0.38.4.22.1] - 2026-12-18
 
 Technicolor's four print layers, remixed (at Jeffrey's ask): the first step toward the lab

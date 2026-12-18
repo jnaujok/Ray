@@ -4,6 +4,7 @@
 #include <wx/glcanvas.h>
 
 #include "Globals.h"
+#include "FilmDialog.h"
 #include "MainFrame.h"
 
 #include "PropertyPanel.h"
@@ -42,6 +43,7 @@ namespace
         ID_RENDER,
         ID_STOP_RENDER,
         ID_SAVE_RENDER,
+        ID_FILM,
         ID_ADD_FIRST = wxID_HIGHEST + 100
     };
 
@@ -131,6 +133,8 @@ CMainFrame::CMainFrame( void )
     pRender->Append( ID_RENDER, "&Render View\tF5" );
     pRender->Append( ID_STOP_RENDER, "&Stop Render\tEsc" );
     pRender->Append( ID_SAVE_RENDER, "Save Render as &PNG..." );
+    pRender->AppendSeparator();
+    pRender->Append( ID_FILM, "&Film and Lab...", "The camera's film stock, its print's layers and the lab's processes" );
 
     pHelp->Append( wxID_ABOUT, "&About Ray Editor" );
 
@@ -203,6 +207,7 @@ CMainFrame::CMainFrame( void )
     Bind( wxEVT_MENU, &CMainFrame::OnRender, this, ID_RENDER );
     Bind( wxEVT_MENU, &CMainFrame::OnStopRender, this, ID_STOP_RENDER );
     Bind( wxEVT_MENU, &CMainFrame::OnSaveRender, this, ID_SAVE_RENDER );
+    Bind( wxEVT_MENU, &CMainFrame::OnFilm, this, ID_FILM );
     Bind( wxEVT_MENU, &CMainFrame::OnAbout, this, wxID_ABOUT );
     Bind( wxEVT_CLOSE_WINDOW, &CMainFrame::OnClose, this );
     Bind( wxEVT_UPDATE_UI, &CMainFrame::OnUpdateUI, this, wxID_SAVE );
@@ -626,6 +631,32 @@ void CMainFrame::OnCameraFromView( wxCommandEvent & )
     if ( ! m_oDocument.SetPart( "camera", RayJson::Write( *pObject ), strError ) )
     {
         ReportError( "Can't move the camera", strError );
+        return;
+    }
+    Rebuild( false );
+}
+
+void CMainFrame::OnFilm( wxCommandEvent & )
+{
+    std::string strCamera = m_oDocument.PartJson( "camera" );
+    std::string strError;
+    std::string strOut;
+    SFilm       oFilm;
+
+    if ( ! ReadFilm( strCamera, oFilm, strError ) )
+    {
+        ReportError( "Can't read the camera's film", strError );
+        return;
+    }
+
+    CFilmDialog oDialog( this, oFilm );
+
+    if ( oDialog.ShowModal() != wxID_OK )
+        return;
+    if ( ! WriteFilm( strCamera, oDialog.GetFilm(), strOut, strError ) ||
+         ! m_oDocument.SetPart( "camera", strOut, strError ) )
+    {
+        ReportError( "Can't change the film", strError );
         return;
     }
     Rebuild( false );

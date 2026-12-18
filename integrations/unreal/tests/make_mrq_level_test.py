@@ -185,11 +185,14 @@ if LOOK:
         # The BBC's Pye Mk III studio camera of 1963: its image orthicon on 405 lines behind a Cooke Ortal.
         ray_camera.set_editor_property("body", "pye-mk3")
     elif LOOK == "technicolor":
-        # Technicolor three-strip with its print remixed (0.38.4.22.1): deeper cyan, no silver key.
+        # Technicolor three-strip with its print remixed (0.38.4.22.1): deeper cyan, no silver key,
         ray_camera.set_editor_property("medium", unreal.RayMedium.FILM)
         ray_camera.set_editor_property("film_stock", "technicolor")
         ray_camera.set_editor_property("print_cyan", 1.5)
         ray_camera.set_editor_property("print_key", 0.0)
+        # and through the lab (0.38.4.22.2): half bleach-bypassed, printed warmer.
+        ray_camera.set_editor_property("lab_bleach_bypass", 0.5)
+        ray_camera.set_editor_property("printer_blue", 28.0)
     else:
         raise RuntimeError(f"unknown look {LOOK}")
 levels.save_current_level()

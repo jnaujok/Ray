@@ -14,6 +14,7 @@
 
 #include "Globals.h"
 #include "EditorDocument.h"
+#include "FilmSettings.h"
 #include "RenderJob.h"
 #include "Tessellator.h"
 #include "ViewCamera.h"
@@ -555,6 +556,55 @@ static void TestRender( void )
     CHECK( oImage.GetMemory()[ 15 ] == 255 );
 }
 
+    // The Film and Lab dialog's logic (2026-alpha-0.38.4.22.2): a camera
+    // with no film gets one, settings at their defaults stay out of the
+    // scene, the rest round-trip, a bad value is refused, and turning film
+    // off takes the color model away.
+static void TestFilm( void )
+{
+    const std::vector<SFilmSetting> &aoSettings = FilmSettings();
+    std::string                     strCamera = "{ \"position\": [ 0, 1, -5 ], \"lookAt\": [ 0, 0, 0 ], \"colorModel\": \"srgb\" }";
+    std::string                     strOut;
+    std::string                     strError;
+    SFilm                           oFilm;
+    std::vector<std::string>        astrNames, astrDescriptions;
+
+    FilmStocks( astrNames, astrDescriptions );
+    CHECK( std::find( astrNames.begin(), astrNames.end(), "technicolor" ) != astrNames.end() );
+    CHECK( ReadFilm( strCamera, oFilm, strError ) && ! oFilm.bFilm && oFilm.anValues.size() == aoSettings.size() );
+
+    oFilm.bFilm = true;
+    oFilm.strStock = "technicolor";
+    for ( size_t nIndex = 0; nIndex < aoSettings.size(); nIndex++ )
+    {
+        if ( std::string( aoSettings[ nIndex ].strName ) == "key" )
+            oFilm.anValues[ nIndex ] = 0.5;
+        else if ( std::string( aoSettings[ nIndex ].strName ) == "bleachBypass" )
+            oFilm.anValues[ nIndex ] = 0.25;
+        else if ( std::string( aoSettings[ nIndex ].strName ) == "printerBlue" )
+            oFilm.anValues[ nIndex ] = 28.0;
+    }
+    CHECK( WriteFilm( strCamera, oFilm, strOut, strError ) );
+    CHECK( strOut.find( "\"key\"" ) != std::string::npos && strOut.find( "\"printerBlue\"" ) != std::string::npos );
+    CHECK( strOut.find( "\"cyan\"" ) == std::string::npos && strOut.find( "\"cross\"" ) == std::string::npos );
+
+    SFilm oBack;
+
+    CHECK( ReadFilm( strOut, oBack, strError ) && oBack.bFilm && oBack.strStock == "technicolor" );
+    CHECK( oBack.anValues == oFilm.anValues );
+
+    SFilm oBad = oFilm;
+
+    oBad.anValues[ 0 ] = 9.0;
+    CHECK( ! WriteFilm( strCamera, oBad, strOut, strError ) && ! strError.empty() );
+
+    std::string strFilm;
+
+    CHECK( WriteFilm( strCamera, oFilm, strFilm, strError ) );
+    oBack.bFilm = false;
+    CHECK( WriteFilm( strFilm, oBack, strOut, strError ) && strOut.find( "colorModel" ) == std::string::npos );
+}
+
 int main( int argc, char *argv[] )
 {
     std::string strScenes = ( argc > 1 ) ? argv[ 1 ] : "scenes";
@@ -567,6 +617,7 @@ int main( int argc, char *argv[] )
     TestMoving( strScenes );
     TestFiles( strScenes, strScratch );
     TestRender();
+    TestFilm();
 
     printf( "%d checks, %d failed\n", g_nChecks, g_nFailures );
     return ( g_nFailures == 0 ) ? 0 : 1;

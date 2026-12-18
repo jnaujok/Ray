@@ -58,6 +58,7 @@ class CMainFrame : public wxFrame
         void            OnAddHaze( wxCommandEvent &oEvent );
         void            OnDuplicate( wxCommandEvent &oEvent );
         void            OnDelete( wxCommandEvent &oEvent );
+        void            OnFilm( wxCommandEvent &oEvent );
         void            OnWireframe( wxCommandEvent &oEvent );
         void            OnSceneCamera( wxCommandEvent &oEvent );
         void            OnFrameAll( wxCommandEvent &oEvent );

@@ -275,7 +275,8 @@ sys.exit(1 if failures else 0)
 CHECK
 
 # The print's layers on the Ray Camera (0.38.4.22.1): Technicolor with its
-# cyan dye deepened and its silver key left out reaches Ray's scene.
+# cyan dye deepened and its silver key left out reaches Ray's scene, and the
+# lab's processes (0.38.4.22.2), half bleach-bypassed and printed warmer.
 PRINT=$HOST/Saved/RayPrintTest
 rm -rf "$PRINT" "$HOST/Saved/RayRenderer"
 RAY_TEST_OUTPUT=$PRINT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
@@ -299,6 +300,8 @@ found = re.findall(r"Ray Camera film: (\{.*\})", open(log, errors="replace").rea
 model = json.loads(found[-1]) if found else {}
 check(model.get("stock") == "technicolor" and model.get("cyan") == 1.5 and model.get("key") == 0 and "magenta" not in model,
       f"the print's layers reached Ray's film ({model})")
+check(model.get("bleachBypass") == 0.5 and model.get("printerBlue") == 28 and "printerRed" not in model and "cross" not in model,
+      "the lab's processes reached Ray's film (0.38.4.22.2)")
 print("MRQ print layers test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK

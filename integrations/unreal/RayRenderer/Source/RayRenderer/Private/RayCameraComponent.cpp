@@ -126,6 +126,20 @@ bool URayCameraComponent::WriteRayCamera(const TSharedRef<FJsonObject>& InCamera
 							bRemixed = true;
 						}
 					}
+						// The lab's processes, likewise only when on.
+					struct FLab { const TCHAR* Name; float Value; float Off; float High; };
+					const FLab Lab[] = { { TEXT("flash"), LabFlash, 0.0f, 1.0f }, { TEXT("printerRed"), PrinterRed, 25.0f, 50.0f },
+					                     { TEXT("printerGreen"), PrinterGreen, 25.0f, 50.0f }, { TEXT("printerBlue"), PrinterBlue, 25.0f, 50.0f },
+					                     { TEXT("bleachBypass"), LabBleachBypass, 0.0f, 1.0f }, { TEXT("enr"), LabEnr, 0.0f, 1.0f },
+					                     { TEXT("cross"), LabCross, 0.0f, 1.0f } };
+					for (const FLab& Process : Lab)
+					{
+						if (Process.Value != Process.Off)
+						{
+							Model->SetNumberField(Process.Name, FMath::Clamp((double)Process.Value, 0.0, (double)Process.High));
+							bRemixed = true;
+						}
+					}
 					if (bRemixed)
 					{
 							// Say what the film was given (test_mrq.sh checks it).

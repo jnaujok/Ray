@@ -79,6 +79,11 @@ properties on the right.
   the finished image is the same as `raythrower`'s. It uses all the processors, through the same tile queue and worker threads as
   `raythrower`. Moving the view or changing the scene stops it (or press Esc). **Save Render as
   PNG** saves the finished image.
+- **Render > Film and Lab...** (2026-alpha-0.38.4.22.2) sets the scene camera's film: whether it
+  records on film, the stock, a color print's layers (cyan, magenta and yellow dyes and Technicolor's
+  silver key) and the lab's processes (push or pull development, pre-flashing, printer lights,
+  bleach bypass, ENR and cross-processing). *As the Stock Comes* puts them all back; a setting at
+  its default stays out of the scene. Render View then shows the view through that film.
 - **Edit:** undo and redo (every change, back to the last open), add objects (sphere, box, plane,
   cylinder, cone, triangle, torus, disc, annulus, paraboloid, hyperboloid, superquadric, rounded box, implicit, blob, fractal, neon tube)
   a csg (a box with a hollow scooped out of it, ready to change) and a mesh (an octahedron, its
