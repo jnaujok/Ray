@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.38", releases: 24, from: "2026-12-15", to: "2026-12-18" },
+  { v: "0.38", releases: 25, from: "2026-12-15", to: "2026-12-18" },
   { v: "0.37", releases: 4, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.35", releases: 4, from: "2026-12-13", to: "2026-12-14" },
@@ -161,7 +161,10 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.38.4.21", what: "The torture test on the GPU with the path tracer, closing what it still lacks there (spectral tracing, motion, the older materials and lights, and more); its wall time against the CPU's and 0.37's 24 minutes", state: "Planned" },
+  { v: "0.38.4.22", what: "Toward the torture test on the GPU: weighted light sampling, a layered material over a glow, cavity textures, and texture filtering over each ray's footprint", state: "Next" },
+  { v: "0.38.4.23", what: "Motion blur (moving and animated objects), spectral tracing and glass's dispersion on the GPU", state: "Planned" },
+  { v: "0.38.4.24", what: "The printed, subsurface and regolith materials on the GPU", state: "Planned" },
+  { v: "0.38.4.25", what: "The torture test on the GPU with the path tracer: its wall time against the CPU's on the same path tracer and 0.37's full-size render (24 minutes on 16 threads)", state: "Planned" },
   { v: "0.38.5", what: "Where the GPU pays off: progressive previews in the editor and Unreal, the GPU as a tile engine beside CPU threads (tiles a patch surface covers going to the CPU first), OptiX's denoiser as an option, and CPU-against-GPU timings", state: "Planned" },
   { v: "0.38.6", what: "A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged", state: "Planned" },
   { v: "0.39.1–0.39.4", what: "Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU", state: "Planned" },

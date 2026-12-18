@@ -10,6 +10,46 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.21] - 2026-12-18
+
+The first step toward the torture test on the GPU (roadmap 0.38.4, at Jeffrey's ask): lights'
+slides and mapped settings, and mirrors and glass whose settings a texture drives.
+
+- **Lights on the GPU take their slides** (a `filter`, as a projector's or a spot's gobo; the
+  shared `LightFilterPoint` reads it where `CLight::FilterAt`, `CSpotLight::FilterAt` and
+  `CDirectionalLight::FilterAt` do), **a mapped `intensity`** and **a mapped `tint`**, read at the
+  lit point. A rectangle light's slide isn't carried yet.
+- **The caustics texture** is shared code now (`RayShared::CausticsPattern`): the CPU calls it,
+  in its own steps, so its images are unchanged, and the GPU draws it.
+- **Mirrors and glass on the GPU** take a textured `roughness`, glass a textured
+  `indexOfRefraction`, and glass whose `attenuationColor` or `attenuationDistance` a texture drives
+  is added up a step at a time through the glass, as `CTransparentMaterial::VolumeTransmittance`
+  does. Glass with an Abbe number (dispersion) still renders on the CPU.
+- `projector_test`, `underwater_test` and `maps_test` now render on the GPU; they are new GPU
+  tolerance cases. `maps_test`'s rough glass, whose roughness and index vary with textures, sends
+  some paths another way in float: it matches to 42 dB, mean brightness within 0.01%.
+
+![projector_test and maps_test on the CPU and the GPU](docs/images/changelog/0.38.4.21-lights-glass-cpu-gpu.jpg)
+
+720×480 with the path tracer: the CPU on 16 threads (left) and the RTX 3050 (right). The slides
+and the textured glass match (82.0 and 42.5 dB). Scenes this small take about as long either way:
+the GPU spends most of its second on starting up.
+
+- The torture test still renders on the CPU. What it still needs on the GPU comes in 0.38.4.22
+  to 0.38.4.24 (weighted light sampling, a layered material over a glow, cavity textures, texture
+  filtering, motion, spectral tracing and dispersion, the printed, subsurface and regolith
+  materials); 0.38.4.25 renders it there and times it against the CPU and 0.37.
+- The CPU's images are unchanged: every reference render matches byte for byte.
+- The GPU's first start compiles its program for about 7 minutes (7 min 14 s, about what it took
+  before this step); the driver caches it, so later starts take under a second.
+
+### Added
+- GPU: light filters, mapped light strength and tint; textured roughness on mirrors and glass,
+  textured index of refraction, and textured absorption through glass; the caustics texture.
+
+### Changed
+- `CCausticsTexture` draws its web through the shared `RayShared::CausticsPattern`.
+
 ## [2026-alpha-0.38.4.20] - 2026-12-18
 
 Ray's first zoom lens and Technicolor film (roadmap 0.38.4, both at Jeffrey's ask).

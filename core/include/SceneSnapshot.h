@@ -70,7 +70,8 @@ namespace RaySnapshot
         TEXTURE_CHECKER = 4,        // two colors in the ramp, nScale the square's size, nMode 1 for solid
         TEXTURE_IMAGE = 5,          // abImages from nImage, nWidth by nHeight
         TEXTURE_FACE_COLORS = 6,    // a model's face colors (anFaceColors) or images (nMap, bUV), else the ramp's one color
-        TEXTURE_COMBINE = 7         // anTextureChildren from nFirstChild, multiplied (or added with anTextureWeights), times the ramp's color
+        TEXTURE_COMBINE = 7,        // anTextureChildren from nFirstChild, multiplied (or added with anTextureWeights), times the ramp's color
+        TEXTURE_CAUSTICS = 8        // the web of lines (2026-alpha-0.38.4.21): nMode its layers, nLineWidth its lines' width
     };
 
     enum ELight
@@ -109,6 +110,7 @@ namespace RaySnapshot
         int         nFirstChild = 0;            // combine: its textures, in anTextureChildren (and weights)
         int         nChildren = 0;
         int         bAdd = 0;
+        double      nLineWidth = 0.12;          // caustics'
     };
 
         // A number setting a texture may drive (CScalarMap): its constant,
@@ -169,6 +171,12 @@ namespace RaySnapshot
         int         nFirstBase = 0;                     // layered: its base materials, in aoMaterials
         int         nBases = 0;
         int         nLayers = 0;                        // layered: LAYER_ flags
+        SScalar     oIndex;                             // glass's index texture (nTexture -1: nIndex) (2026-alpha-0.38.4.21)
+        SScalar     oRoughness;                         // a mirror's or glass's roughness texture (nTexture -1: nRoughness) (2026-alpha-0.38.4.21)
+        int         bVolume = 0;                        // glass whose absorption a texture drives: its
+        SColorSetting oVolumeColor;                     // attenuationColor,
+        SScalar     oVolumeDistance;                    // attenuationDistance
+        double      nVolumeStep = 0.05;                 // and the step it is added up in
     };
 
         // An object, flattened.
@@ -242,6 +250,11 @@ namespace RaySnapshot
         double      nRim = 0.35;
         int         nFirstTable = 0;            // a table profile's, in anProfileTables
         int         nTable = 0;
+        int         nFilter = -1;               // its filter's texture, in aoTextures (2026-alpha-0.38.4.21)
+        int         nFilterKind = 0;            // RayShared::ELightFilter
+        double      nFilterSize = 1.0;
+        SScalar     oIntensity;                 // a mapped strength (nTexture -1: in anColor)
+        SColorSetting oTint;                    // a mapped tint (nTexture -1: in anColor)
     };
 
         // The camera: an exact pinhole (CCamera::RayDirection), sampled by

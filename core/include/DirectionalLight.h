@@ -49,6 +49,7 @@ class CDirectionalLight : public CLight
             // the plane across it; (u, v) are its place in units of "size",
             // 0.5 on the line through the origin.
         virtual void    FilterAt( const CVector &oPoint, const CVector &oToLight, STexturePoint &oAt ) const;
+        virtual int     FilterKind( void ) const { return 2; }
 
     public:
 };

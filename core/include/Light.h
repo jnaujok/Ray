@@ -98,6 +98,9 @@ class CLight : public CObjects
             // The options every light can take, into oLight: FALSE if one is
             // set that a snapshot can't carry yet (a filter, a tint, ...).
         BOOL            SnapshotOptions( RaySnapshot::SLight &oLight ) const;
+            /// Which way the GPU reads its filter (RayShared::ELightFilter),
+            /// or -1 for one it can't (2026-alpha-0.38.4.21).
+        virtual int     FilterKind( void ) const { return 0; }
             // Where the filter is looked up for light reaching oPoint along
             // oToLight (from the point toward the light). Lights override it
             // with their own projection; the default looks all around.
@@ -143,6 +146,9 @@ class CLight : public CObjects
             // The light as a snapshot's record (SceneSnapshot.h), for a
             // render backend. FALSE (the default) for one it can't carry yet.
         virtual BOOL    SnapshotLight( RaySnapshot::SLight &oLight ) { (void)oLight; return FALSE; }
+            /// Its filter's texture and a mapped strength onto the snapshot:
+            /// FALSE (noted) for one it can't carry.
+        BOOL            SnapshotMaps( SSceneSnapshot &oSnapshot, RaySnapshot::SLight &oLight ) const;
             // A table profile's brightness steps (empty for the others).
         const std::vector<FLT> &GetProfileTable( void ) const { return m_anTable; }
 };

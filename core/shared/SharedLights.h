@@ -188,6 +188,71 @@ namespace RayShared
 
         return Add( oPartway, oAcross2 );
     }
+
+        /// Where a light's filter (a slide it shines through) is read for
+        /// a lit point (2026-alpha-0.38.4.21): nKind 0 all around, by the
+        /// direction from the light (CLight::FilterAt), 1 a spot's slide
+        /// across its cone (CSpotLight::FilterAt), 2 the sun's, across its
+        /// beam by the point (CDirectionalLight::FilterAt). oToMiddle runs
+        /// from the point to the light's middle. The GPU's; the CPU keeps
+        /// its own, in the same steps.
+    enum ELightFilter { LIGHT_FILTER_AROUND = 0, LIGHT_FILTER_SPOT = 1, LIGHT_FILTER_SUN = 2 };
+
+    template <class T>
+    RAY_HD_INLINE void LightFilterPoint( int nKind, T nSize, const TVec3<T> &oDirection, T nAngle, const TVec3<T> &oPoint,
+                                         const TVec3<T> &oToMiddle, TVec3<T> &oAt, T &nU, T &nV )
+    {
+        if ( nKind == LIGHT_FILTER_SPOT )
+        {
+            TVec3<T> oAxis = Normalized( oDirection );
+            TVec3<T> oFromLight = Normalized( Scale( oToMiddle, (T)-1.0 ) );
+            TVec3<T> oFirst;
+            TVec3<T> oSecond;
+
+            Basis<T>( oAxis, oFirst, oSecond );
+
+            T nAlong = Dot( oAxis, oFromLight );
+
+            if ( nAlong < (T)1.0e-9 )
+                nAlong = (T)1.0e-9;
+
+            T nEdge = Tan( nAngle * Pi<T>() / (T)180.0 );
+            T nX = ( Dot( oFirst, oFromLight ) / nAlong ) / nEdge;
+            T nY = ( Dot( oSecond, oFromLight ) / nAlong ) / nEdge;
+
+            oAt = Vec3<T>( nX * nSize, nY * nSize, (T)0.0 );
+            nU = (T)0.5 + ( (T)0.5 * nX );
+            nV = (T)0.5 + ( (T)0.5 * nY );
+            return;
+        }
+        if ( nKind == LIGHT_FILTER_SUN )
+        {
+            TVec3<T> oAxis = Normalized( oDirection );
+            TVec3<T> oFirst;
+            TVec3<T> oSecond;
+
+            Basis<T>( oAxis, oFirst, oSecond );
+
+            T        nAlong = Dot( oAxis, oPoint );
+            TVec3<T> oAcross = Sub( oPoint, Scale( oAxis, nAlong ) );
+
+            oAt = Scale( oAcross, (T)1.0 / nSize );
+            nU = ( Dot( oFirst, oPoint ) / nSize ) + (T)0.5;
+            nV = ( Dot( oSecond, oPoint ) / nSize ) + (T)0.5;
+            return;
+        }
+
+        TVec3<T> oFromLight = Normalized( Scale( oToMiddle, (T)-1.0 ) );
+        T        nY = oFromLight.y;
+
+        if ( nY < (T)-1.0 )
+            nY = (T)-1.0;
+        if ( nY > (T)1.0 )
+            nY = (T)1.0;
+        oAt = Scale( oFromLight, nSize );
+        nU = ( Atan2( oFromLight.z, oFromLight.x ) / ( (T)2.0 * Pi<T>() ) ) + (T)0.5;
+        nV = Acos( nY ) / Pi<T>();
+    }
 }
 
 #endif // RAY_SHARED_LIGHTS_H

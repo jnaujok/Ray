@@ -41,6 +41,7 @@
 #include "SolidTexture.h"
 #include "MarbleTexture.h"
 #include "WoodTexture.h"
+#include "CausticsTexture.h"
 #include "CellsTexture.h"
 #include "CheckerTexture.h"
 #include "ImageTexture.h"
@@ -300,9 +301,12 @@ bool SSceneSnapshot::Build( CScene &oScene )
             continue;
         oLight.nLight = nLight;
         oLight.nFirstTable = (int)anProfileTables.size();
-        if ( ! pLight->SnapshotLight( oLight ) )
+        int    nNoted = nNotes;
+
+        if ( ! pLight->SnapshotLight( oLight ) || ! pLight->SnapshotMaps( *this, oLight ) )
         {
-            Unsupported( TypeOf( pLight->ClassType() ) + " lights" );
+            if ( nNotes == nNoted )
+                Unsupported( TypeOf( pLight->ClassType() ) + " lights" );
             continue;
         }
         for ( size_t nAt = 0; nAt < pLight->GetProfileTable().size(); nAt++ )
@@ -827,7 +831,7 @@ BOOL CPbrMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &
 
 BOOL CReflectiveMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( m_nRoughness.IsMapped() || ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) )
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || ! m_nRoughness.Snapshot( oSnapshot, oMaterial.oRoughness ) )
         return FALSE;
     oMaterial.nKind = RaySnapshot::MATERIAL_REFLECTIVE;
     Put( oMaterial.anColor, m_oColor.Get() );
@@ -838,9 +842,29 @@ BOOL CReflectiveMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMat
 
 BOOL CTransparentMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
 {
-    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || m_nIndexOfRefraction.IsMapped() || m_nRoughness.IsMapped() || IsVolume() ||
-         m_nAbbe > 0.0 )
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) || m_nAbbe > 0.0 ||
+         ! m_nIndexOfRefraction.Snapshot( oSnapshot, oMaterial.oIndex ) || ! m_nRoughness.Snapshot( oSnapshot, oMaterial.oRoughness ) )
         return FALSE;
+    if ( IsVolume() )
+    {
+            // Absorption a texture drives (2026-alpha-0.38.4.21): its color
+            // map read as it is, not through the material's own texture.
+        const CTexture *pTexture = m_oAttenuationColor.GetTexture();
+
+        Put( oMaterial.oVolumeColor.anColor, m_oAttenuationColor.Get() );
+        if ( pTexture )
+        {
+            oMaterial.oVolumeColor.nTexture = oSnapshot.AddTexture( pTexture );
+            oMaterial.oVolumeColor.nScale = (double)m_oAttenuationColor.GetScale();
+            oMaterial.oVolumeColor.nOffset = (double)m_oAttenuationColor.GetOffset();
+            if ( oMaterial.oVolumeColor.nTexture < 0 )
+                return FALSE;
+        }
+        if ( ! m_nAttenuationDistance.Snapshot( oSnapshot, oMaterial.oVolumeDistance ) )
+            return FALSE;
+        oMaterial.bVolume = 1;
+        oMaterial.nVolumeStep = (double)m_nAttenuationStep;
+    }
     oMaterial.nKind = RaySnapshot::MATERIAL_TRANSPARENT;
     Put( oMaterial.anColor, m_oColor.Get() );
     oMaterial.nIndex = (double)m_nIndexOfRefraction.Get();
@@ -1039,6 +1063,12 @@ BOOL CImageTexture::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::STexture &
     return TRUE;
 }
 
+void CCausticsTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
+{
+    oTexture.nMode = m_nLayers;
+    oTexture.nLineWidth = (double)m_nWidth;
+}
+
 void CCellsTexture::SnapshotExtra( RaySnapshot::STexture &oTexture ) const
 {
     oTexture.nMode = m_nMode;
@@ -1081,7 +1111,9 @@ BOOL CMetalMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial
     // The lights: their options, then their own fields.
 BOOL CLight::SnapshotOptions( RaySnapshot::SLight &oLight ) const
 {
-    if ( m_pFilter || m_oTint.IsMapped() || m_nIntensity.IsMapped() || HasTint() )
+        // A filter, a tint and a strength (2026-alpha-0.38.4.21: mapped
+        // ones in SnapshotMaps; a rectangle's filter isn't carried yet).
+    if ( m_pFilter && FilterKind() < 0 )
         return FALSE;
 
     CColor oColor( m_oColor );
@@ -1089,7 +1121,14 @@ BOOL CLight::SnapshotOptions( RaySnapshot::SLight &oLight ) const
 
     if ( m_nSpectrum >= 0 )
         oColor = CColor( oColor.GetR() * oSpectrum.GetR(), oColor.GetG() * oSpectrum.GetG(), oColor.GetB() * oSpectrum.GetB() );
-    oColor = oColor * m_nIntensity.Get();
+    if ( HasTint() && ! m_oTint.IsMapped() )
+    {
+        CColor oTint( m_oTint.Get() );
+
+        oColor = CColor( oColor.GetR() * oTint.GetR(), oColor.GetG() * oTint.GetG(), oColor.GetB() * oTint.GetB() );
+    }
+    if ( ! m_nIntensity.IsMapped() )
+        oColor = oColor * m_nIntensity.Get();
     Put( oLight.anPosition, m_oPosition );
     Put( oLight.anColor, oColor );
     oLight.nAttenuation = m_nAttenuation;
@@ -1100,6 +1139,30 @@ BOOL CLight::SnapshotOptions( RaySnapshot::SLight &oLight ) const
     oLight.nHotspot = (double)m_nHotspot;
     oLight.nRim = (double)m_nRim;
     oLight.nTable = (int)m_anTable.size();
+    return TRUE;
+}
+
+BOOL CLight::SnapshotMaps( SSceneSnapshot &oSnapshot, RaySnapshot::SLight &oLight ) const
+{
+    if ( m_pFilter )
+    {
+        oLight.nFilter = oSnapshot.AddTexture( m_pFilter.get() );
+        if ( oLight.nFilter < 0 )
+            return FALSE;
+        oLight.nFilterKind = FilterKind();
+        oLight.nFilterSize = (double)m_nFilterSize;
+    }
+    if ( m_nIntensity.IsMapped() && ! m_nIntensity.Snapshot( oSnapshot, oLight.oIntensity ) )
+        return FALSE;
+    if ( m_oTint.IsMapped() )
+    {
+        Put( oLight.oTint.anColor, m_oTint.Get() );
+        oLight.oTint.nTexture = oSnapshot.AddTexture( m_oTint.GetTexture() );
+        oLight.oTint.nScale = (double)m_oTint.GetScale();
+        oLight.oTint.nOffset = (double)m_oTint.GetOffset();
+        if ( oLight.oTint.nTexture < 0 )
+            return FALSE;
+    }
     return TRUE;
 }
 

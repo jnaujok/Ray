@@ -29,8 +29,9 @@ class CCausticsTexture : public CSolidTexture
         int                     m_nLayers;
 
             // One layer's lines at a point: 1 on a line, 0 away from it.
-        FLT                     Lines( FLT nX, FLT nY, FLT nZ ) const;
         virtual FLT             Pattern( FLT nX, FLT nY, FLT nZ ) const;
+        virtual int             SnapshotKind( void ) const { return 8; }
+        virtual void            SnapshotExtra( RaySnapshot::STexture &oTexture ) const;
         virtual void            ExtraToJson( IASLib::CObjectNode &oNode ) const;
         virtual BOOL            ExtraFromJson( const IASLib::CJsonNode &oNode );
         virtual const char *const *ExtraFields( void ) const;
