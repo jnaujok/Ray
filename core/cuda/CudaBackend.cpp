@@ -27,6 +27,9 @@
 #include "Sampling.h"
 #include "SharedSampling.h"
 #include "SharedAdaptive.h"
+#include "SharedSpectrum.h"
+#include "Lens.h"
+#include "Spectrum.h"
 
 #include <cuda_runtime.h>
 #include <optix.h>
@@ -465,6 +468,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nFirstMaterial = oFrom.nFirstMaterial;
         oTo.nMaterials = oFrom.nMaterials;
         oTo.bClosed = oFrom.bClosed;
+        oTo.nMotionStep = oFrom.nMotionStep;
+        oTo.nMotionSteps = oFrom.nMotionSteps;
         Copy3( oTo.anCenter, oFrom.anCenter );
         oTo.nRadius = (float)oFrom.nRadius;
         Copy3( oTo.anNormal, oFrom.anNormal );
@@ -559,6 +564,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         Copy3( oTo.anColor, oFrom.anColor );
         oTo.nRoughness = (float)oFrom.nRoughness;
         oTo.nIndex = (float)oFrom.nIndex;
+        oTo.nAbbe = (float)oFrom.nAbbe;
         oTo.bFilter = oFrom.bFilter;
         Copy3( oTo.anAttenuation, oFrom.anAttenuation );
         oTo.nAttenuationDistance = (float)oFrom.nAttenuationDistance;
@@ -1030,6 +1036,12 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pMipPixels = (const float *)m_oMipPixels.pData;
     oLaunch.bTextureFiltering = oSnapshot.bTextureFiltering ? 1 : 0;
     oLaunch.nConeSpread = oSnapshot.bTextureFiltering ? (float)oSnapshot.oCamera.nConeSpread : 0.0f;
+    oLaunch.bMotion = oSnapshot.oCamera.bMotion;
+    oLaunch.bSpectral = oSnapshot.oCamera.bSpectral;
+    for ( int nIndex = 0; nIndex < 3; nIndex++ )
+        oLaunch.anSpectrumAverage[ nIndex ] = (float)oSnapshot.oCamera.anSpectrumAverage[ nIndex ];
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        oLaunch.anMove[ nAxis ] = (float)oSnapshot.oCamera.anMove[ nAxis ];
     oLaunch.pFaceColors = (const float *)m_oFaceColors.pData;
     oLaunch.pCutouts = (const RayGpu::GCutout *)m_oCutouts.pData;
     oLaunch.pModelImages = (const RayGpu::GModelImage *)m_oModelImages.pData;
@@ -1122,7 +1134,9 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     if ( ! Upload( oSnapshot, strError ) )
         return FALSE;
     m_bLens = oSnapshot.oCamera.bLens ? TRUE : FALSE;
-    m_nChannels = ( oSnapshot.oCamera.nChannels == 3 ) ? 3 : 1;
+        // A chromatic lens's three channels, or traced spectrally, its four
+        // wavelengths (RaySpectrum::PARTS), made on the host.
+    m_nChannels = ( oSnapshot.oCamera.nChannels == 3 ) ? ( oSnapshot.oCamera.bSpectral ? RayShared::SPECTRUM_PARTS : 3 ) : 1;
     m_oLaunch.nChannels = m_nChannels;
     m_oLaunch.pLens = NULL;
     for ( int nSlot = 0; nSlot < 4; nSlot++ )
@@ -1137,7 +1151,7 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
         std::vector<RayShared::SLensPupil>   aoPupils;
         std::vector<double>                  aanPass[ 4 ];
 
-        if ( oScene.GetCamera().LensSnapshot( oScene.GetSettings().NoiseKey(), aoLens[ 0 ], aoSurfaces, aoPupils, aanPass ) )
+        if ( m_nChannels != RayShared::SPECTRUM_PARTS && oScene.GetCamera().LensSnapshot( oScene.GetSettings().NoiseKey(), aoLens[ 0 ], aoSurfaces, aoPupils, aanPass ) )
         {
                 // In float, as the GPU traces it.
             std::vector<RayShared::TLensRecord<float>>  aoLensF( 1, RayShared::LensRecordAs<float>( aoLens[ 0 ] ) );
@@ -1233,13 +1247,35 @@ void CCudaBackend::LensRays( CScene &oScene, const std::vector<int> &anPixels, i
                 FLT nImageX = anImageX[ (size_t)nRay ];
                 FLT nImageY = anImageY[ (size_t)nRay ];
 
+                    // Traced spectrally, the sample's four wavelengths, where
+                    // its place among the pixel's samples puts them
+                    // (CRay::WavelengthOffset; the sampler's index as the
+                    // GPU has it).
+                FLT nWhere = 0.0;
+
+                if ( m_nChannels == RayShared::SPECTRUM_PARTS )
+                {
+                    FLT      nPixelX = (FLT)floor( (double)nImageX );
+                    FLT      nPixelY = (FLT)floor( (double)nImageY );
+                    uint64_t nKey = RaySampling::Seeded( RayShared::PixelKey( (int)nPixelX, (int)nPixelY ) );
+                    int      nIndex = m_oLaunch.bAdaptive ? nFirstRay + nRay : nRay;
+                    int      nSamples = m_oLaunch.bAdaptive ? m_oLaunch.nAdaptiveMaximum : ( m_oLaunch.nGrid > 0 ) ? m_oLaunch.nGrid * m_oLaunch.nGrid : 0;
+
+                    if ( nSamples <= 0 || nIndex >= nSamples )
+                        nIndex = nSamples = 0;
+                    nWhere = RayShared::SampleStratum<FLT>( nKey, (uint64_t)RaySampling::PURPOSE_WAVELENGTH, (uint32_t)nIndex, (uint32_t)nSamples,
+                                                            (double)( nImageX - nPixelX ), (double)( nImageY - nPixelY ), 1, true );
+                }
                 for ( int nChannel = 0; nChannel < m_nChannels; nChannel++ )
                 {
                     CVector oOrigin;
                     CVector oDirection;
                     FLT     nWeight = 1.0;
+                    int     nLensChannel = ( m_nChannels == 3 ) ? nChannel + 1 :
+                                           ( m_nChannels == RayShared::SPECTRUM_PARTS ) ?
+                                           CLens::WavelengthChannel( RaySpectrum::PartWavelength( nChannel, nWhere ) ) : 0;
                     BOOL    bMade = oCamera.PrimaryRay( ( ( nImageX * 2.0 ) / nWidth ) - 1.0, 1.0 - ( ( nImageY * 2.0 ) / nHeight ), nWidth / nHeight,
-                                                        nImageX, nImageY, oOrigin, oDirection, ( m_nChannels == 3 ) ? nChannel + 1 : 0, &nWeight );
+                                                        nImageX, nImageY, oOrigin, oDirection, nLensChannel, &nWeight );
                     float  *pnRay = &anRays[ ( ( nPixel * (size_t)nRays + (size_t)nRay ) * (size_t)m_nChannels + (size_t)nChannel ) * 8 ];
 
                     pnRay[ 0 ] = (float)oOrigin.GetX();

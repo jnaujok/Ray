@@ -1,6 +1,7 @@
 #include "Globals.h"
 
 #include "Lens.h"
+#include "SharedSpectrum.h"
 #include "LensPlan.h"
 #include "SharedLens.h"
 #include "SimdLevel.h"
@@ -1173,27 +1174,19 @@ const char *CLens::GlassNote( int nGlass )
 
 int CLens::WavelengthChannel( FLT nNanometers )
 {
-    return CHANNEL_SPECTRAL + (int)floor( ( nNanometers * 100.0 ) + 0.5 );
+    return RayShared::WavelengthChannel<FLT>( nNanometers );
 }
 
 FLT CLens::IndexAt( FLT nIor, FLT nAbbe, FLT nMicrometers )
 {
         // Cauchy's n = A + B / wavelength^2, through n at the d line and the
-        // Abbe number V = ( n_d - 1 ) / ( n_F - n_C ).
-    FLT nB = ( nIor - 1.0 ) /
-             ( nAbbe * ( ( 1.0 / ( WAVELENGTH_F * WAVELENGTH_F ) ) - ( 1.0 / ( WAVELENGTH_C * WAVELENGTH_C ) ) ) );
-    FLT nA = nIor - ( nB / ( WAVELENGTH_D * WAVELENGTH_D ) );
-
-    return nA + ( nB / ( nMicrometers * nMicrometers ) );
+        // Abbe number: shared with the GPU (SharedSpectrum.h).
+    return RayShared::AbbeIndexAt<FLT>( nIor, nAbbe, nMicrometers );
 }
 
 FLT CLens::DispersedIndex( FLT nIor, FLT nAbbe, int nChannel )
 {
-    if ( nChannel == CHANNEL_ALL || nChannel == CHANNEL_GREEN || ! ( nAbbe > 0.0 ) || nIor == 1.0 )
-        return nIor;
-    if ( IsSpectral( nChannel ) )
-        return IndexAt( nIor, nAbbe, ChannelWavelength( nChannel ) / 1000.0 );
-    return IndexAt( nIor, nAbbe, ( nChannel == CHANNEL_RED ) ? WAVELENGTH_C : WAVELENGTH_F );
+    return RayShared::DispersedIndex<FLT>( nIor, nAbbe, nChannel );
 }
 
 BOOL CLens::IsChromatic( void ) const

@@ -87,6 +87,31 @@ namespace RayShared
         return ( nIndex + nSeed ) % nCount;
     }
 
+        /// A camera sample's place (0 up to 1) along something every ray of
+        /// it shares, its shutter time or its wavelength (CRay::ShutterTime,
+        /// CRay::WavelengthOffset): with nCount samples a pixel, sample
+        /// nIndex's stratum in a shuffle of them, jittered by nSalt's hash;
+        /// else from the sample point's bits (dU's first if bUFirst).
+    template <class T>
+    RAY_HD_INLINE T SampleStratum( uint64_t nKey, uint64_t nPurpose, uint32_t nIndex, uint32_t nCount, double dU, double dV, uint64_t nSalt,
+                                   bool bUFirst )
+    {
+        uint64_t nHash = Mix( nKey ^ Mix( nPurpose ) );
+
+        if ( nCount > 1 )
+        {
+            uint32_t nStratum = Permute( nIndex, nCount, (uint32_t)( nHash >> 32 ) );
+            T        nJitter = (T)Unit( Mix( nHash ^ Mix( (uint64_t)nIndex + nSalt ) ) );
+
+            return ( (T)nStratum + nJitter ) / (T)nCount;
+        }
+
+        uint64_t nFirst = bUFirst ? Bits( dU ) : Bits( dV );
+        uint64_t nSecond = bUFirst ? Bits( dV ) : Bits( dU );
+
+        return (T)Unit( Mix( Mix( nHash ^ nFirst ) ^ nSecond ) );
+    }
+
         /// The fractional part, from 0 up to 1.
     template <class T> RAY_HD_INLINE T Wrap( T nValue )
     {

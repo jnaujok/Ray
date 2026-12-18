@@ -29,6 +29,8 @@ namespace RayGpu
         int         nFirstMaterial;
         int         nMaterials;
         int         bClosed;
+        int         nMotionStep;            // a moving object's copy: there only at this step of the shutter,
+        int         nMotionSteps;           // of these (1: always there)
         float       anCenter[ 3 ];
         float       nRadius;
         float       anNormal[ 3 ];
@@ -161,6 +163,7 @@ namespace RayGpu
         float       anColor[ 3 ];
         float       nRoughness;
         float       nIndex;
+        float       nAbbe;              // glass's Abbe number (0: it doesn't disperse)
         int         bFilter;
         float       anAttenuation[ 3 ];
         float       nAttenuationDistance;
@@ -297,6 +300,10 @@ namespace RayGpu
         const float        *pMipPixels;
         int                 bTextureFiltering;      // texture filtering: the scene filters its textures
         float               nConeSpread;            // texture filtering: a camera ray's footprint's spread (0: no filtering)
+        int                 bSpectral;              // traced spectrally: splits make four wavelengths, not red, green and blue
+        float               anSpectrumAverage[ 3 ]; // the color matching fit's averages (RaySpectrum::Weights)
+        int                 bMotion;                // motion blur: each camera sample traced at its time in the shutter
+        float               anMove[ 3 ];            // and the camera's move over the shutter
         const float        *pFaceColors;
         const GCutout      *pCutouts;
         const GModelImage  *pModelImages;

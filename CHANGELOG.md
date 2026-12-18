@@ -10,6 +10,56 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.23] - 2026-12-18
+
+The third step toward the torture test on the GPU (roadmap 0.38.4): motion blur, a moving camera,
+spectral tracing and glass's dispersion.
+
+- **Motion blur on the GPU**: a `moving` or `animated` object's copies (one for each step of the
+  shutter, made on the CPU as before) all go to the GPU, each there only for rays whose time falls
+  in its own step (`CMoving::Now`). Each camera sample's time is the CPU's own
+  (`CRay::ShutterTime`, its formula now shared with `CRay::WavelengthOffset` in
+  `SharedSampling.h`), and every ray the sample makes traces at it. `motion_test` matches to
+  54.8 dB, `animation_test` to 46.5 dB. A moving object that glows still renders on the CPU.
+- **A moving camera** (`move`, or keys that move it over the shutter) starts each sample's rays
+  where it is at the sample's time, on the GPU as on the CPU.
+- **Spectral tracing on the GPU** (`dispersion` `spectral`): through a chromatic lens, each sample
+  goes out as four single wavelengths, made through the lens on the host as before, each weighed
+  by how its wavelength looks; the color matching fit, the parts' wavelengths and the channel
+  numbers are shared code now (`SharedSpectrum.h`). Each sample is kept to zero and above before
+  it is averaged into its pixel, as the CPU's pixel sums keep it (a spectral sample can come out
+  below zero).
+- **Glass's dispersion on the GPU** (`abbe`): a ray in every channel meeting dispersive glass goes
+  on as three, red, green and blue, each keeping its own channel, or traced spectrally as four
+  single wavelengths, each bent by its own index (`CLens::DispersedIndex`, now shared).
+  `prism_test` matches to 81.7 dB.
+- `spectral_lens_test` (new: `spectral_test`'s chromatic lens traced spectrally from a moving
+  camera), `motion_test`, `animation_test` and `prism_test` are new GPU tolerance cases (84 in
+  all). The torture test without the three materials still to come matches to 52.1 dB at 160×120.
+
+![motion_test and spectral_lens_test on the CPU and the GPU](docs/images/changelog/0.38.4.23-motion-dispersion-cpu-gpu.jpg)
+
+With the path tracer: the CPU on 16 threads (left) and the RTX 3050 (right). `motion_test` at
+960×480 (rolling, sliding and spinning balls blurred over the shutter) matches to 54.3 dB;
+`spectral_lens_test` at 720×480 (the chromatic lens's four wavelengths a sample, the camera moving)
+matches to 48.8 dB and takes 11.3 s on the GPU against 13.4 s.
+
+- The CPU's images are unchanged: every reference render matches byte for byte.
+- Next, 0.38.4.24: the printed, subsurface and regolith materials on the GPU; then 0.38.4.25
+  renders the torture test there.
+
+### Added
+- GPU: motion blur (moving and animated objects), a moving camera, spectral tracing through a
+  chromatic lens, and glass's Abbe dispersion (colors or wavelengths).
+- `core/shared/SharedSpectrum.h`: the spectrum's color matching fit, split wavelengths, channel
+  numbers and Abbe index, shared by the CPU and the GPU.
+- `scenes/spectral_lens_test.ray`, and GPU tolerance cases for it, `motion_test`,
+  `animation_test` and `prism_test`.
+
+### Changed
+- `CRay::ShutterTime` and `CRay::WavelengthOffset` share one formula
+  (`RayShared::SampleStratum`); the CPU's numbers are unchanged.
+
 ## [2026-alpha-0.38.4.22.2] - 2026-12-18
 
 The lab's processes for every film stock (at Jeffrey's ask, for a cinematic look in Unreal): five

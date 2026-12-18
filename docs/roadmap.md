@@ -747,7 +747,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   processes used on the other stocks, all opt-in: bleach bypass (skip bleach), ENR, cross-processing,
   pre-flashing and printer lights (print timing), in scenes, `--film`, ray-editor's new Film and Lab
   dialog and the Unreal Ray Camera, for a cinematic look in Unreal.
-  Next, 0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion;
+  *2026-alpha-0.38.4.23:* motion blur (moving and animated objects' copies, each there only in its
+  step of the shutter, and a moving camera), the sample's shutter time and wavelengths drawn by the
+  CPU's own formula (now shared), a chromatic lens traced spectrally (its four wavelengths' rays
+  made on the host), and glass's Abbe dispersion splitting a ray into colors or wavelengths. Next,
   0.38.4.24: the printed, subsurface and regolith materials. Last, 0.38.4.25: the torture test
   rendered on the GPU, its wall time against the CPU's on the same path tracer and 0.37's
   full-size render (19,768 CPU seconds, 24 minutes on 16 threads).
