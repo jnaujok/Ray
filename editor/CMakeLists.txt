@@ -7,6 +7,7 @@
 
 add_library(ray_editor_logic OBJECT
     logic/EditorDocument.cpp
+    logic/FilmSettings.cpp
     logic/RenderJob.cpp
     logic/Tessellator.cpp
     logic/ViewCamera.cpp

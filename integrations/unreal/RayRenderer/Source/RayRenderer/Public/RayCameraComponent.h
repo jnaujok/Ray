@@ -116,6 +116,32 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Print Layers", meta = (DisplayName = "Silver Key", ClampMin = "0", ClampMax = "4", UIMin = "0", UIMax = "3", EditCondition = "Medium == ERayMedium::Film"))
 	float PrintKey = 1.0f;
 
+	/** Pre-flashing: a faint even exposure before the picture, as a share of mid gray's (0.05 to 0.2 is usual), lifting the shadows and softening their contrast. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Pre-Flash", ClampMin = "0", ClampMax = "1", UIMin = "0", UIMax = "0.3", EditCondition = "Medium == ERayMedium::Film"))
+	float LabFlash = 0.0f;
+
+	/** Printer lights (print timing), in points: 25 is the lab's neutral, and each point up prints that color 0.025 log exposure denser (12 points a stop). Raise red for a cooler print, blue for a warmer one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Printer Light Red", ClampMin = "0", ClampMax = "50", UIMin = "13", UIMax = "37", EditCondition = "Medium == ERayMedium::Film"))
+	float PrinterRed = 25.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Printer Light Green", ClampMin = "0", ClampMax = "50", UIMin = "13", UIMax = "37", EditCondition = "Medium == ERayMedium::Film"))
+	float PrinterGreen = 25.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Printer Light Blue", ClampMin = "0", ClampMax = "50", UIMin = "13", UIMax = "37", EditCondition = "Medium == ERayMedium::Film"))
+	float PrinterBlue = 25.0f;
+
+	/** Bleach bypass (skip bleach), 0 to 1: silver left beside the dyes, for dense blacks, more contrast and muted colors. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Bleach Bypass", ClampMin = "0", ClampMax = "1", EditCondition = "Medium == ERayMedium::Film"))
+	float LabBleachBypass = 0.0f;
+
+	/** ENR (Technicolor's partial bleach bypass), 0 to 1: silver kept mostly in the shadows, deepening them while the highlights keep their color. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "ENR", ClampMin = "0", ClampMax = "1", EditCondition = "Medium == ERayMedium::Film"))
+	float LabEnr = 0.0f;
+
+	/** Cross-processing, 0 to 1: a slide film developed as a negative, steep and garish, its highlights yellow-green and its shadows blue. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Lab", meta = (DisplayName = "Cross-Process", ClampMin = "0", ClampMax = "1", EditCondition = "Medium == ERayMedium::Film"))
+	float LabCross = 0.0f;
+
 	/** The sensor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium", meta = (GetOptions = "GetSensorOptions", EditCondition = "Medium == ERayMedium::Sensor"))
 	FString Sensor = TEXT("ccd");

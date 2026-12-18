@@ -132,7 +132,17 @@ class CFilmColorModel : public CColorModel
             // print's silver key. 1 is the stock's own; 0 leaves a layer out.
         FLT                 m_anDyes[ 3 ];
         FLT                 m_nKeyScale;
+            // The lab's processes (2026-alpha-0.38.4.22.2), each off at 0
+            // (printer lights at 25, the lab's neutral).
+        FLT                 m_nFlash;           // pre-flashing: a uniform exposure, as a share of mid gray's
+        FLT                 m_anPrinterLights[ 3 ];// printer lights (red, green, blue), in points (0.025 log exposure each)
+        FLT                 m_nBleachBypass;    // silver left in the print, over every density (skip bleach)
+        FLT                 m_nEnr;             // silver left in the print's shadows (Technicolor's ENR)
+        FLT                 m_nCross;           // cross-processing: a slide film developed as a negative
 
+            /// The lab setting at nIndex (FilmColorModel.cpp's s_aoLab order).
+        FLT                *LabSetting( int nIndex );
+        FLT                 LabValue( int nIndex ) const;
             /// The exposure factor: 256 * shutter * ISO / fStop^2.
         FLT                 ExposureFactor( void ) const;
             /// Each layer's exposure for a linear color.
@@ -182,6 +192,13 @@ class CFilmColorModel : public CColorModel
             /// Scales a color print's cyan, magenta and yellow dyes (layers 0 to 2) and its silver key (layer 3).
         void                    SetPrintLayer( int nLayer, FLT nScale ) { if ( nLayer >= 0 && nLayer < 3 ) m_anDyes[ nLayer ] = nScale; else if ( nLayer == 3 ) m_nKeyScale = nScale; }
         FLT                     GetPrintLayer( int nLayer ) const { return ( nLayer >= 0 && nLayer < 3 ) ? m_anDyes[ nLayer ] : m_nKeyScale; }
+            /// The lab's processes: pre-flash, printer lights (points, 25
+            /// neutral), bleach bypass, ENR and cross-processing.
+        void                    SetFlash( FLT nShare ) { m_nFlash = nShare; }
+        void                    SetPrinterLight( int nLayer, FLT nPoints ) { if ( nLayer >= 0 && nLayer < 3 ) m_anPrinterLights[ nLayer ] = nPoints; }
+        void                    SetBleachBypass( FLT nAmount ) { m_nBleachBypass = nAmount; }
+        void                    SetEnr( FLT nAmount ) { m_nEnr = nAmount; }
+        void                    SetCross( FLT nAmount ) { m_nCross = nAmount; }
             /// Smooth noise from 0 to 1 over cells of nCell mm (pass nY 0
             /// for noise along a line), the same on every run.
         static FLT              ValueNoise( int nSeed, int nSalt, FLT nX, FLT nY, FLT nCell );

@@ -9,6 +9,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace
@@ -249,6 +250,30 @@ const CFilmColorModel::STone *CFilmColorModel::GetTones( int &nCount )
 
     // The scene's names for a print's layers (SetPrintLayer's order).
 static const char *const s_astrPrintLayers[ 4 ] = { "cyan", "magenta", "yellow", "key" };
+    // The lab's processes (2026-alpha-0.38.4.22.2): each setting, its range
+    // and its default (off).
+struct SLabSetting { const char *strName; FLT nLow; FLT nHigh; FLT nOff; };
+static const SLabSetting s_aoLab[ 7 ] = {
+    { "flash", 0.0, 1.0, 0.0 },
+    { "printerRed", 0.0, 50.0, 25.0 }, { "printerGreen", 0.0, 50.0, 25.0 }, { "printerBlue", 0.0, 50.0, 25.0 },
+    { "bleachBypass", 0.0, 1.0, 0.0 }, { "enr", 0.0, 1.0, 0.0 }, { "cross", 0.0, 1.0, 0.0 } };
+
+FLT *CFilmColorModel::LabSetting( int nIndex )
+{
+    switch ( nIndex )
+    {
+        case 0: return &m_nFlash;
+        case 1: case 2: case 3: return &m_anPrinterLights[ nIndex - 1 ];
+        case 4: return &m_nBleachBypass;
+        case 5: return &m_nEnr;
+        default: return &m_nCross;
+    }
+}
+
+FLT CFilmColorModel::LabValue( int nIndex ) const
+{
+    return *const_cast<CFilmColorModel *>( this )->LabSetting( nIndex );
+}
 
 CFilmColorModel::CFilmColorModel( void ) :
     m_strStock( s_aoStocks[ 0 ].strName ),
@@ -268,9 +293,14 @@ CFilmColorModel::CFilmColorModel( void ) :
     m_nAge( 0.0 ),
     m_bFrame( TRUE ),
     m_nProcessing( 1.0 ),
-    m_nKeyScale( 1.0 )
+    m_nKeyScale( 1.0 ),
+    m_nFlash( 0.0 ),
+    m_nBleachBypass( 0.0 ),
+    m_nEnr( 0.0 ),
+    m_nCross( 0.0 )
 {
     m_anDyes[ 0 ] = m_anDyes[ 1 ] = m_anDyes[ 2 ] = 1.0;
+    m_anPrinterLights[ 0 ] = m_anPrinterLights[ 1 ] = m_anPrinterLights[ 2 ] = 25.0;
     SetStock( s_aoStocks[ 0 ].strName );
 }
 
@@ -352,6 +382,19 @@ void CFilmColorModel::LayerExposures( const CColor &oColor, FLT anExposure[ 3 ] 
         }
         anExposure[ nLayer ] = nSum * nFactor;
     }
+
+        // The lab (2026-alpha-0.38.4.22.2). Printer lights: each point a
+        // printer light is raised over the lab's neutral 25 prints that
+        // layer 0.025 log exposure denser (12 points a stop), darkening its
+        // color. Pre-flashing: a faint even exposure before the picture,
+        // lifting the shadows and lowering their contrast.
+    for ( int nLayer = 0; nLayer < nLayers; nLayer++ )
+    {
+        if ( nLayers == 3 && m_anPrinterLights[ nLayer ] != 25.0 )
+            anExposure[ nLayer ] *= (FLT)pow( 10.0, -0.025 * (double)( m_anPrinterLights[ nLayer ] - 25.0 ) );
+        if ( m_nFlash > 0.0 )
+            anExposure[ nLayer ] += m_nFlash * 0.18;
+    }
 }
 
 FLT CFilmColorModel::Density( int nLayer, FLT nExposure ) const
@@ -367,9 +410,27 @@ FLT CFilmColorModel::Density( int nLayer, FLT nExposure ) const
     if ( m_nDevelopment != 1.0 )
         dGamma *= (double)m_nDevelopment;
 
+    double          dShift = 0.0;
+
+    if ( m_nCross > 0.0 && oStock.bColor && nLayer >= 0 && nLayer < 3 )
+    {
+            // Cross-processing: a slide film developed in a negative's
+            // chemistry (E-6 in C-41) comes out steep and garish, each layer
+            // by its own amount; printed, the highlights go yellow-green and
+            // the shadows blue-cyan. Representative, not measured.
+        static const double s_adGamma[ 3 ] = { 0.30, 0.22, 0.10 };
+        static const double s_adShift[ 3 ] = { 0.02, 0.06, -0.12 };
+
+        dGamma *= 1.0 + (double)m_nCross * s_adGamma[ nLayer ];
+        dShift = (double)m_nCross * s_adShift[ nLayer ];
+    }
+
     double          dSteep = 4.0 * dGamma / dRange;
     double          dCenter = -log( dRange / (double)( oStock.nMidDensity - oStock.nMinDensity ) - 1.0 ) / dSteep;
     double          dLog = log10( ( (double)nExposure > 1e-12 ) ? (double)nExposure / 0.18 : 1e-12 / 0.18 );
+
+    if ( dShift != 0.0 )
+        dLog += dShift;
 
     return (FLT)( oStock.nMinDensity + dRange / ( 1.0 + exp( dSteep * ( dLog - dCenter ) ) ) );
 }
@@ -415,6 +476,35 @@ void CFilmColorModel::DensitiesToLinear( const FLT anDensity[ 3 ], FLT anShown[ 
     {
         for ( int nChannel = 0; nChannel < 3; nChannel++ )
             anDye[ nChannel ] = m_pStock->nMinDensity + ( anDensity[ nChannel ] - m_pStock->nMinDensity ) * m_anDyes[ nChannel ];
+        pnDye = anDye;
+    }
+
+    if ( m_nBleachBypass > 0.0 || m_nEnr > 0.0 )
+    {
+            // Silver left in the print (2026-alpha-0.38.4.22.2): skipping the
+            // bleach keeps the developed silver beside the dyes, a neutral
+            // density following the image (denser blacks, more contrast, the
+            // colors muted); Technicolor's ENR, a partial bleach bypass in a
+            // bath of its own, keeps it mostly in the shadows. The dyes are
+            // muted toward their mean, as the silver veils them.
+        double dRange = (double)( m_pStock->nMaxDensity - m_pStock->nMinDensity );
+        double dMean = 0.0;
+
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            dMean += (double)( pnDye[ nChannel ] - m_pStock->nMinDensity ) / 3.0;
+
+        double dShadow = ( dRange > 0.0 ) ? dMean / dRange : 0.0;
+        double dSilver = 0.3 * (double)m_nBleachBypass * dMean * ( 0.4 + 2.0 * dShadow ) + 0.9 * (double)m_nEnr * dMean * dShadow * dShadow;
+        double dMute = 0.5 * (double)m_nBleachBypass + 0.25 * (double)m_nEnr;
+
+        if ( dMute > 1.0 )
+            dMute = 1.0;
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+        {
+            double dOver = (double)( pnDye[ nChannel ] - m_pStock->nMinDensity );
+
+            anDye[ nChannel ] = m_pStock->nMinDensity + (FLT)( dOver + ( dMean - dOver ) * dMute + dSilver );
+        }
         pnDye = anDye;
     }
 
@@ -812,12 +902,20 @@ void CFilmColorModel::ToJson( IASLib::CObjectNode &oNode ) const
         if ( GetPrintLayer( nLayer ) != 1.0 )
             RayJson::PutNumber( oNode, s_astrPrintLayers[ nLayer ], GetPrintLayer( nLayer ) );
     }
+    for ( int nIndex = 0; nIndex < 7; nIndex++ )
+    {
+        FLT nValue = LabValue( nIndex );
+
+        if ( nValue != s_aoLab[ nIndex ].nOff )
+            RayJson::PutNumber( oNode, s_aoLab[ nIndex ].strName, nValue );
+    }
 }
 
 BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "stock", "iso", "shutter", "fStop", "width", "grain", "spread", "seed", "tone", "development",
-                                              "reciprocity", "age", "frame", "processing", "cyan", "magenta", "yellow", "key", NULL };
+                                              "reciprocity", "age", "frame", "processing", "cyan", "magenta", "yellow", "key",
+                                              "flash", "printerRed", "printerGreen", "printerBlue", "bleachBypass", "enr", "cross", NULL };
     std::string strStock = m_strStock;
     FLT         nIso = m_nIso;
     FLT         nShutter = m_nShutter;
@@ -835,6 +933,10 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     BOOL        bFrame = m_bFrame;
     FLT         nProcessing = m_nProcessing;
     FLT         anLayers[ 4 ] = { m_anDyes[ 0 ], m_anDyes[ 1 ], m_anDyes[ 2 ], m_nKeyScale };
+    FLT         anLab[ 7 ];
+
+    for ( int nIndex = 0; nIndex < 7; nIndex++ )
+        anLab[ nIndex ] = *LabSetting( nIndex );
 
     if ( ! oNode.isObject() )
         return TRUE;
@@ -885,6 +987,22 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
             return RayJson::Fail( "a print layer's strength must be from 0 to 4 (1 is the stock's own)" );
         }
     }
+    for ( int nIndex = 0; nIndex < 7; nIndex++ )
+    {
+        const SLabSetting &oLab = s_aoLab[ nIndex ];
+
+        if ( ! RayJson::GetNumber( oNode, oLab.strName, anLab[ nIndex ], FALSE ) )
+            return FALSE;
+        if ( ! ( anLab[ nIndex ] >= oLab.nLow && anLab[ nIndex ] <= oLab.nHigh ) )
+        {
+            RayJson::CWhere oWhere( oLab.strName );
+
+            char strRange[ 64 ];
+
+            snprintf( strRange, sizeof( strRange ), " must be from %g to %g", (double)oLab.nLow, (double)oLab.nHigh );
+            return RayJson::Fail( std::string( oLab.strName ) + strRange );
+        }
+    }
     if ( ! SetStock( strStock.c_str() ) )
     {
         RayJson::CWhere oWhere( "stock" );
@@ -909,8 +1027,9 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     if ( ( oNode.get( "age" ) != NULL || oNode.get( "frame" ) != NULL || oNode.get( "processing" ) != NULL ) &&
          m_pStock->pInstant == NULL )
         return RayJson::Fail( "age, frame and processing belong to instant (Polaroid) stocks" );
-        // A color print's layers do nothing to a black and white stock (so a
-        // camera can keep them as its stock changes).
+        // A color print's layers and the lab's color processes do nothing to
+        // a black and white stock (so a camera can keep them as its stock
+        // changes); pre-flashing works on any.
     if ( ! ( nAge >= 0.0 && nAge <= 100.0 ) )
         return RayJson::Fail( "age (an instant print's, in years) must be from 0 to 100" );
     if ( ! ( nProcessing >= 0.0 && nProcessing <= 3.0 ) )
@@ -945,5 +1064,7 @@ BOOL CFilmColorModel::FromJson( const IASLib::CJsonNode &oNode )
     m_nProcessing = nProcessing;
     for ( int nLayer = 0; nLayer < 4; nLayer++ )
         SetPrintLayer( nLayer, anLayers[ nLayer ] );
+    for ( int nIndex = 0; nIndex < 7; nIndex++ )
+        *LabSetting( nIndex ) = anLab[ nIndex ];
     return TRUE;
 }
