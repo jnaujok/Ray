@@ -37,7 +37,7 @@ UNREAL_PASS = os.environ.get("RAY_TEST_UNREAL", "0") == "1"
 EV100 = float(os.environ.get("RAY_TEST_EV100", "2.0"))
 DENOISE = os.environ.get("RAY_TEST_DENOISE", "0") == "1"   # Open Image Denoise
 EXR = os.environ.get("RAY_TEST_EXR", "0") == "1"           # a multi-layer EXR beside the PNGs
-LOOK = os.environ.get("RAY_TEST_LOOK", "")                 # a Ray Camera on the cine camera: "summicron", "helios" or "pye"
+LOOK = os.environ.get("RAY_TEST_LOOK", "")                 # a Ray Camera on the cine camera: "summicron", "helios", "pye" or "technicolor"
 STOPS = float(os.environ.get("RAY_TEST_STOPS", "0"))       # its medium's exposure, in stops more than its own
 GLOW_LIGHT = int(os.environ.get("RAY_TEST_GLOW_LIGHT", "0"))  # shadow rays to the glowing cube, so it lights the level
 BOUNCES = int(os.environ.get("RAY_TEST_BOUNCES", "0"))     # light bounced between surfaces (color bleeding)
@@ -184,6 +184,12 @@ if LOOK:
     elif LOOK == "pye":
         # The BBC's Pye Mk III studio camera of 1963: its image orthicon on 405 lines behind a Cooke Ortal.
         ray_camera.set_editor_property("body", "pye-mk3")
+    elif LOOK == "technicolor":
+        # Technicolor three-strip with its print remixed (0.38.4.22.1): deeper cyan, no silver key.
+        ray_camera.set_editor_property("medium", unreal.RayMedium.FILM)
+        ray_camera.set_editor_property("film_stock", "technicolor")
+        ray_camera.set_editor_property("print_cyan", 1.5)
+        ray_camera.set_editor_property("print_key", 0.0)
     else:
         raise RuntimeError(f"unknown look {LOOK}")
 levels.save_current_level()

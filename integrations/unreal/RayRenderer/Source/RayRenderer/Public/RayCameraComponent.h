@@ -100,6 +100,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium", meta = (GetOptions = "GetFilmOptions", EditCondition = "Medium == ERayMedium::Film"))
 	FString FilmStock = TEXT("ektachrome-ms");
 
+	/** A color print's cyan dye (from the red record), as a share of the stock's own: below 1 warmer and redder, above 1 deeper cyans. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Print Layers", meta = (DisplayName = "Cyan", ClampMin = "0", ClampMax = "4", UIMin = "0", UIMax = "2", EditCondition = "Medium == ERayMedium::Film"))
+	float PrintCyan = 1.0f;
+
+	/** A color print's magenta dye (from the green record), as a share of the stock's own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Print Layers", meta = (DisplayName = "Magenta", ClampMin = "0", ClampMax = "4", UIMin = "0", UIMax = "2", EditCondition = "Medium == ERayMedium::Film"))
+	float PrintMagenta = 1.0f;
+
+	/** A color print's yellow dye (from the blue record), as a share of the stock's own. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Print Layers", meta = (DisplayName = "Yellow", ClampMin = "0", ClampMax = "4", UIMin = "0", UIMax = "2", EditCondition = "Medium == ERayMedium::Film"))
+	float PrintYellow = 1.0f;
+
+	/** A dye-transfer print's silver key (Technicolor's), as a share of the stock's own: 0 leaves it out, more deepens the shadows. No effect on stocks without a key. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium|Print Layers", meta = (DisplayName = "Silver Key", ClampMin = "0", ClampMax = "4", UIMin = "0", UIMax = "3", EditCondition = "Medium == ERayMedium::Film"))
+	float PrintKey = 1.0f;
+
 	/** The sensor. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray Camera|Medium", meta = (GetOptions = "GetSensorOptions", EditCondition = "Medium == ERayMedium::Sensor"))
 	FString Sensor = TEXT("ccd");

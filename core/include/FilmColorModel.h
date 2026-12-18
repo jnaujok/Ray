@@ -126,6 +126,12 @@ class CFilmColorModel : public CColorModel
         FLT                 m_nAge;             // an instant print's age, years
         BOOL                m_bFrame;           // an instant print's frame is drawn
         FLT                 m_nProcessing;      // a scale on an instant print's development marks
+            // A remix of a color print's layers (2026-alpha-0.38.4.22.1): a
+            // scale on each dye's density over the base (cyan, from the red
+            // record; magenta, green; yellow, blue) and on a dye-transfer
+            // print's silver key. 1 is the stock's own; 0 leaves a layer out.
+        FLT                 m_anDyes[ 3 ];
+        FLT                 m_nKeyScale;
 
             /// The exposure factor: 256 * shutter * ISO / fStop^2.
         FLT                 ExposureFactor( void ) const;
@@ -173,6 +179,9 @@ class CFilmColorModel : public CColorModel
         void                    SetAge( FLT nYears ) { m_nAge = nYears; }
         void                    SetFrame( BOOL bFrame ) { m_bFrame = bFrame; }
         void                    SetProcessing( FLT nScale ) { m_nProcessing = nScale; }
+            /// Scales a color print's cyan, magenta and yellow dyes (layers 0 to 2) and its silver key (layer 3).
+        void                    SetPrintLayer( int nLayer, FLT nScale ) { if ( nLayer >= 0 && nLayer < 3 ) m_anDyes[ nLayer ] = nScale; else if ( nLayer == 3 ) m_nKeyScale = nScale; }
+        FLT                     GetPrintLayer( int nLayer ) const { return ( nLayer >= 0 && nLayer < 3 ) ? m_anDyes[ nLayer ] : m_nKeyScale; }
             /// Smooth noise from 0 to 1 over cells of nCell mm (pass nY 0
             /// for noise along a line), the same on every run.
         static FLT              ValueNoise( int nSeed, int nSalt, FLT nX, FLT nY, FLT nCell );

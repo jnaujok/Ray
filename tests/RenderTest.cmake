@@ -3,7 +3,7 @@
 #   cmake -DRAYTHROWER=... -DCOMPARE=... -DSCENE=... -DOUTPUT=...
 #         [-DREFERENCE=...] [-DMODE=threads|network] [-DEXACT_WITH=...]
 #         [-DSELF_CHECK=ON] [-DAA=<sampler>] [-DCOLOR=<color model>]
-#         [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>] [-DEXR=ON]
+#         [-DFILM=<film settings>] [-DSIZE=<w>x<h>] [-DTILE=<pixels>] [-DSTATS_JSON=<file>] [-DEXR=ON]
 #         [-DENGINE_THREADS=<n>] [-DPROGRESSIVE=ON]
 #         -P RenderTest.cmake
 #
@@ -11,7 +11,7 @@
 # another render the output must match byte for byte; SELF_CHECK renders the
 # scene with threads first, with the same options, and makes that the one to
 # match. AA and COLOR pick the sampler and color model instead of the
-# scene's; TILE the size of the tiles the tasks ask for. STATS_JSON has the
+# scene's; FILM changes the film's settings (raythrower --film); TILE the size of the tiles the tasks ask for. STATS_JSON has the
 # render write its ray counts there (raythrower --stats-json). EXR has each
 # render also write an OpenEXR file with its passes (raythrower --exr) beside
 # its image, and with EXACT_WITH the two files must match byte for byte too.
@@ -31,6 +31,9 @@ if(AA)
 endif()
 if(COLOR)
     list(APPEND COMMON_ARGS --color ${COLOR})
+endif()
+if(FILM)
+    list(APPEND COMMON_ARGS --film ${FILM})
 endif()
 if(SIZE)
     list(APPEND COMMON_ARGS --size ${SIZE})
