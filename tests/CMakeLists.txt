@@ -797,8 +797,9 @@ ray_network_test(sampler_adaptive ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCE
 # image orthicon, a night street through a blooming CCD); and a polarizer (a
 # lake whose glare and sky it darkens); and cloth (a tablecloth over a table,
 # silk over a ball and a flag in a gusting wind, worked out as the scene loads); and a Polaroid (a
-# birthday table through the SX-70 on its integral film, the print forty years old).
-foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid)
+# birthday table through the SX-70 on its integral film, the print forty years old); and the zoom
+# lens at 35 mm, and Technicolor three-strip film.
+foreach(scene IN ITEMS blend images lens_cutaway filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid zoom technicolor)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>

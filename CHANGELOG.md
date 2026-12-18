@@ -10,6 +10,50 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.20] - 2026-12-18
+
+Ray's first zoom lens and Technicolor film (roadmap 0.38.4, both at Jeffrey's ask).
+
+**`zoom-35-70mm`**, a 35 to 70 mm f/3.5 to 5.4 zoom for 35 mm film, Ray's own design in the
+two-group form of the standard zooms of the 1970s and 1980s: a negative front group (a crown
+meniscus and a flint) and a positive rear group of four elements behind the stop. A lens's new
+`focalLength` sets it: `CLens::Prepare` moves the front group, finding by bisection the air behind
+it (`s_aoZooms`, the zoom table in `Lens.cpp`) that gives that focal length, and the focus then
+places the film as for any lens, so the lens grows longer toward 35 mm and opens less wide toward
+70 (f/3.5, f/4.3 at 50 mm, f/5.4). Its glass was designed for this release by damped least squares
+on real rays in three colors (the d, F and C lines) at 35, 50 and 70 mm, on axis and at half, three
+quarters and all of the frame's half diagonal: RMS spots of 0.005 to 0.15 mm wide open, sharpest at
+50 mm, the corners softest at the ends of the range. Without `focalLength` it rests at 50 mm. The
+GPU traces it like any lens (0.38.4.19), so it zooms there too.
+
+![The zoom at 35, 50 and 70 mm](docs/images/changelog/0.38.4.20-zoom.jpg)
+
+`zoom_test` from one place at 35, 50 and 70 mm (f/4.5, f/4.5 and f/5.6): the frame narrows, the
+background grows, and the depth of field shrinks.
+
+**`technicolor`**, Technicolor's three-strip process (Process 4, 1932 to 1955), as a dye-transfer
+print: three black-and-white separations exposed at once behind a beam-splitting prism, printed in
+cyan, magenta and yellow dyes over a faint silver key image. The stock's red, green and blue are
+nearly pure separations, its curves steep (gammas 2.3, 2.2 and 2.1, a maximum density of 3.2) and
+its grain almost none, and a new `SStock` field, `nKey`, adds the key: density from the green record
+laid under all three dyes, which deepens the shadows. ISO 8, about the speed of the camera in the
+late 1930s.
+
+![Ektachrome MS and Technicolor](docs/images/changelog/0.38.4.20-technicolor.jpg)
+
+`film_test` on Ektachrome MS (left) and Technicolor (right), exposed for each stock's speed: the
+balls deep and pure, the gray steps' shadows darker under the key, and no grain.
+
+- New scenes `zoom_test.ray` and `technicolor_test.ray`, with references, previews, render tests
+  and GPU tolerance cases (79.1 and 73.6 dB against the CPU); `scenes/cutaways/zoom-35-70mm.ray`
+  shows the zoom's glass at 50 mm.
+- The torture test is unchanged: as with film and camera bodies before (0.20), a new lens or stock
+  there would change every pixel of it. 0.38.4.21 renders it on the GPU.
+
+### Added
+- The `zoom-35-70mm` prescription and a lens's `focalLength`.
+- The `technicolor` film stock.
+
 ## [2026-alpha-0.38.4.19] - 2026-12-17
 
 A real lens traced on the GPU (roadmap 0.38.4). Until now the CPU made every camera ray through a

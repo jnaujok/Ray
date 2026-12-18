@@ -137,6 +137,22 @@ namespace
           { 2.15, 2.20, 2.20 }, 0.15, 3.80, 0.90, 0.007,
           0.07, 0.010, 0.020, 0.200, { 1.00, 0.45, 0.15 },
           RaySpectrum::SENSITIVITY_COLOR_RED, CFilmColorModel::TONE_NEUTRAL, 1.0, 0.85, "1990" },
+            // 2026-alpha-0.38.4.20: Technicolor's three-strip process (Process 4), 1932 to
+            // 1955. A beam-splitting prism behind the lens exposed three black and white
+            // negatives at once, one through a green filter and a red and blue pair
+            // in a bipack, each a clean separation; prints were made by dye transfer
+            // (imbibition), cyan, magenta and yellow dyes soaked from relief matrices
+            // into a blank carrying a faint silver key image. Hence the look: deep,
+            // pure reds and greens, clean whites, dense shadows and almost no grain.
+            // Approximate: the camera's speed was about ASA 5 in 1935 and 8 to 12 by
+            // the late 1930s; the curves are a dye-transfer print's.
+        { "technicolor", "Technicolor three-strip (Process 4, 1932 to 1955), ISO 8, printed by dye transfer: deep, pure reds "
+          "and greens, dense shadows, almost grainless",
+          TRUE, 8.0,
+          { { 0.97, 0.03, 0.00 }, { 0.02, 0.96, 0.02 }, { 0.00, 0.03, 0.97 } },
+          { 2.30, 2.20, 2.10 }, 0.06, 3.20, 0.72, 0.003,
+          0.06, 0.010, 0.020, 0.200, { 1.00, 0.45, 0.15 },
+          RaySpectrum::SENSITIVITY_NONE, CFilmColorModel::TONE_NEUTRAL, 1.0, 0.90, "1932", NULL, 0.20 },
             // 2026-alpha-0.29.10: Polaroid instant films, positives on paper (or, for SX-70,
             // seen through the integral film's window). Speeds are Polaroid's; the curves
             // are steep over a short range (about two stops of latitude either way), with
@@ -382,6 +398,15 @@ void CFilmColorModel::DensitiesToLinear( const FLT anDensity[ 3 ], FLT anShown[ 
             anShown[ 1 ] *= pInstant->anBase[ 1 ] * (FLT)sqrt( (double)nYellow );
             anShown[ 2 ] *= pInstant->anBase[ 2 ] * nYellow;
         }
+        return;
+    }
+    if ( m_pStock->nKey > 0.0 )
+    {
+            // A dye-transfer print's silver key, from the green record.
+        FLT nKey = m_pStock->nKey * ( anDensity[ 1 ] - m_pStock->nMinDensity );
+
+        for ( int nChannel = 0; nChannel < 3; nChannel++ )
+            anShown[ nChannel ] = Transmission( anDensity[ nChannel ] + nKey );
         return;
     }
     for ( int nChannel = 0; nChannel < 3; nChannel++ )

@@ -1102,6 +1102,38 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "zoom_test",
+      "scene": "scenes/zoom_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 38.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "technicolor_test",
+      "scene": "scenes/technicolor_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

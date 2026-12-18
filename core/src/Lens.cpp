@@ -647,10 +647,37 @@ namespace
 
     // END HISTORIC LENSES
 
+        // A 35 to 70 mm f/3.5 to 5.4 zoom for 35 mm film (2026-alpha-0.38.4.20): Ray's own
+        // design, in the two-group form of the 1970s and 1980s standard zooms. A negative front group
+        // (a negative meniscus and a positive flint) and a positive rear group behind the stop (four
+        // elements; six in all). Zooming moves the front group: the air behind it (surface 4's
+        // thickness) is set for the focal length asked for, and the focus moves the film. Damped
+        // least squares on real rays in three colors at 35, 50 and 70 mm, on axis and at half,
+        // three quarters and all of the frame's half diagonal: spots of 0.005 to 0.15 mm RMS wide
+        // open, sharpest at 50 mm. As prescribed it is at 50 mm.
+    const CLens::SSurface s_aoZoom3570[] =
+    {
+        {   166.7873,  1.1819, 1.6204, 21.000, FALSE, 60.3 },
+        {    18.9903,  9.5729, 1.0000, 16.000, FALSE,  0.0 },
+        {    22.1883,  8.7845, 1.7174, 16.000, FALSE, 29.5 },
+        {    23.1114, 10.1332, 1.0000, 14.000, FALSE,  0.0 },
+        {     0.0000,  0.0465, 1.0000,  8.874, TRUE ,  0.0 },
+        {    24.4248,  6.6535, 1.6935, 12.000, FALSE, 53.3 },
+        {  -102.6723,  1.4004, 1.0000, 12.000, FALSE,  0.0 },
+        {   -46.9040,  5.8418, 1.7174, 11.000, FALSE, 29.5 },
+        {    27.3966,  2.8122, 1.0000, 11.000, FALSE,  0.0 },
+        {    91.3213,  1.2706, 1.6935, 12.000, FALSE, 53.3 },
+        {   -41.2863,  0.0768, 1.0000, 12.000, FALSE,  0.0 },
+        {    62.6541,  7.3892, 1.6204, 13.000, FALSE, 60.3 },
+        { -1116.6501,  0.0000, 1.0000, 13.000, FALSE,  0.0 },
+    };
+
     const CLens::SPrescription s_aoPrescriptions[] =
     {
         { "double-gauss-50mm", "50 mm f/2 double Gauss (US 2,673,491, Tronnier), a classic standard lens",
           s_aoDoubleGauss50, (int)( sizeof( s_aoDoubleGauss50 ) / sizeof( s_aoDoubleGauss50[ 0 ] ) ) },
+        { "zoom-35-70mm", "35 to 70 mm f/3.5 to 5.4 zoom, Ray's own two-group design (set its focalLength)",
+          s_aoZoom3570, (int)( sizeof( s_aoZoom3570 ) / sizeof( s_aoZoom3570[ 0 ] ) ) },
         // BEGIN APOLLO ENTRIES
         { "biogon-38mm", "Zeiss Biogon 38 mm f/4.5 (US 2,721,499 Ex. 2, Bertele): the SWC's lens",
           s_aoBiogon38mm, (int)( sizeof( s_aoBiogon38mm ) / sizeof( s_aoBiogon38mm[ 0 ] ) ) },
@@ -767,6 +794,12 @@ namespace
         {  -242.6780,   5.0000, 1.00000,  48.000, FALSE,  0.00, CLens::GLASS_NONE },
     };
 
+        // The zoom lenses: the surface whose thickness the zoom moves and the range.
+    const CLens::SZoom s_aoZooms[] =
+    {
+        { "zoom-35-70mm", 3, 35.0, 70.0 },
+    };
+
     const CLens::SAttachment s_aoAttachments[] =
     {
         { "kowa-anamorphic-2x", "2x anamorphic attachment, after Kowa's for Bell & Howell (1960s): cylindrical doublets, the front one focusing (reconstruction)",
@@ -818,6 +851,12 @@ const CLens::SPrescription *CLens::GetPrescriptions( int &nCount )
 {
     nCount = (int)( sizeof( s_aoPrescriptions ) / sizeof( s_aoPrescriptions[ 0 ] ) );
     return s_aoPrescriptions;
+}
+
+const CLens::SZoom *CLens::GetZooms( int &nCount )
+{
+    nCount = (int)( sizeof( s_aoZooms ) / sizeof( s_aoZooms[ 0 ] ) );
+    return s_aoZooms;
 }
 
 const CLens::SAttachment *CLens::GetAttachments( int &nCount )
@@ -929,6 +968,8 @@ CLens::CLens( void ) :
     m_nAttachmentGap( 10.0 ),
     m_nAttachmentSurfaces( 0 ),
     m_nFocusSurface( -1 ),
+    m_pZoom( NULL ),
+    m_nZoomFocal( 0.0 ),
     m_nFocusShift( 0.0 ),
     m_bAnamorphic( FALSE ),
     m_nSqueeze( 1.0 ),
@@ -981,6 +1022,12 @@ BOOL CLens::SetPrescription( const char *strName )
             m_aoPrime.assign( aoPrescriptions[ nIndex ].aoSurfaces,
                               aoPrescriptions[ nIndex ].aoSurfaces + aoPrescriptions[ nIndex ].nSurfaces );
             m_strPrescription = strName;
+            m_pZoom = NULL;
+            for ( int nZoom = 0; nZoom < (int)( sizeof( s_aoZooms ) / sizeof( s_aoZooms[ 0 ] ) ); nZoom++ )
+            {
+                if ( strcmp( s_aoZooms[ nZoom ].strPrescription, strName ) == 0 )
+                    m_pZoom = &s_aoZooms[ nZoom ];
+            }
                 // A Sellmeier glass's d-line index, exactly as traced.
             for ( size_t nSurface = 0; nSurface < m_aoPrime.size(); nSurface++ )
             {
@@ -998,6 +1045,8 @@ void CLens::SetSurfaces( const std::vector<SSurface> &aoSurfaces )
 {
     m_aoPrime = aoSurfaces;
     m_strPrescription.clear();
+    m_pZoom = NULL;
+    m_nZoomFocal = 0.0;
     Combine();
 }
 
@@ -1694,6 +1743,35 @@ BOOL CLens::Prepare( FLT nDefaultFocus, std::string &strError )
         {
             nStops++;
             nFullStop = m_aoSurfaces[ nIndex ].nAperture;
+        }
+    }
+
+        // A zoom: the air between its groups that gives the focal length
+    // asked for (the focal length falls as the gap grows), by bisection.
+    if ( m_pZoom != NULL && m_nZoomFocal > 0.0 )
+    {
+        size_t  nGap = (size_t)( m_nAttachmentSurfaces + m_pZoom->nGap );
+        FLT     nLow = 0.0;
+        FLT     nHigh = 400.0;
+
+        for ( int nStep = 0; nStep < 200 && nGap < m_aoSurfaces.size(); nStep++ )
+        {
+            FLT nMiddle = 0.5 * ( nLow + nHigh );
+            FLT anOrigin[ 3 ] = { 0.0, PARAXIAL_HEIGHT, -1.0 };
+            FLT anDirection[ 3 ] = { 0.0, 0.0, 1.0 };
+
+            m_aoSurfaces[ nGap ].nThickness = nMiddle;
+            PlaceVertices();
+            if ( ! Trace( anOrigin, anDirection, TRUE, nFullStop ) || anDirection[ 1 ] >= 0.0 ||
+                 -PARAXIAL_HEIGHT / ( anDirection[ 1 ] / anDirection[ 2 ] ) < m_nZoomFocal )
+                nHigh = nMiddle;
+            else
+                nLow = nMiddle;
+        }
+        if ( nGap < m_aoSurfaces.size() )
+        {
+            m_aoSurfaces[ nGap ].nThickness = 0.5 * ( nLow + nHigh );
+            PlaceVertices();
         }
     }
 
@@ -3125,6 +3203,11 @@ std::string CLens::Describe( void ) const
 
     std::string strDescription = achBuffer;
 
+    if ( m_pZoom != NULL )
+    {
+        snprintf( achBuffer, sizeof( achBuffer ), "; a %g to %g mm zoom", (double)m_pZoom->nShortest, (double)m_pZoom->nLongest );
+        strDescription += achBuffer;
+    }
     if ( m_bExtension )
     {
         snprintf( achBuffer, sizeof( achBuffer ), "; bellows %g mm past infinity focus", (double)m_nExtension );
@@ -3224,6 +3307,8 @@ void CLens::ToJson( IASLib::CObjectNode &oNode ) const
             }
         }
     }
+    if ( m_pZoom != NULL && m_nZoomFocal > 0.0 )
+        RayJson::PutNumber( oNode, "focalLength", m_nZoomFocal );
     if ( ! m_strAttachment.empty() )
     {
         oNode.put( "attachment", m_strAttachment );
@@ -3308,7 +3393,7 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     static const char *const astrFields[] = { "prescription", "surfaces", "fNumber", "focusDistance", "sensorWidth",
                                               "millimetersPerUnit", "seed", "chromatic", "exitPupil", "blades", "bladeRounding",
                                               "bladeRotation", "coating", "ghosts", "attachment", "attachmentGap", "movements",
-                                              "extension", "filmRadius", "flare", NULL };
+                                              "extension", "filmRadius", "flare", "focalLength", NULL };
     static const char *const astrSurface[] = { "radius", "thickness", "ior", "aperture", "stop", "abbe", "glass", "conic", "aspheric",
                                                "cylinder", NULL };
     std::string             strPrescription;
@@ -3484,9 +3569,37 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     }
 
     const IASLib::CJsonNode *pSurfaces = oNode.get( "surfaces" );
+    FLT                      nZoom = 0.0;
+
+    if ( ! RayJson::GetNumber( oNode, "focalLength", nZoom, FALSE ) )
+        return FALSE;
+    if ( oNode.get( "focalLength" ) != NULL )
+    {
+        int                 nZooms;
+        const SZoom        *aoZooms = GetZooms( nZooms );
+        const SZoom        *pZoom = NULL;
+        const std::string  &strName = strPrescription.empty() ? m_strPrescription : strPrescription;
+        char                achRange[ 160 ];
+
+        for ( int nIndex = 0; nIndex < nZooms; nIndex++ )
+        {
+            if ( strName == aoZooms[ nIndex ].strPrescription )
+                pZoom = &aoZooms[ nIndex ];
+        }
+        if ( pZoom == NULL || ( pSurfaces != NULL ) )
+            return RayJson::Fail( "focalLength is for a zoom lens's prescription (such as \"zoom-35-70mm\")" );
+        if ( nZoom < pZoom->nShortest || nZoom > pZoom->nLongest )
+        {
+            snprintf( achRange, sizeof( achRange ), "focalLength must be from %g to %g mm for %s", (double)pZoom->nShortest,
+                      (double)pZoom->nLongest, pZoom->strPrescription );
+            return RayJson::Fail( achRange );
+        }
+    }
 
     if ( bHasLens && pSurfaces == NULL && strPrescription.empty() && ! m_aoPrime.empty() )
     {
+        if ( nZoom > 0.0 )
+            m_nZoomFocal = nZoom;
         Combine();
         return TRUE;
     }
@@ -3497,6 +3610,7 @@ BOOL CLens::FromJson( const IASLib::CJsonNode &oNode, BOOL bHasLens )
     {
         if ( ! SetPrescription( strPrescription.c_str() ) )
             return RayJson::Fail( "unknown lens prescription \"" + strPrescription + "\"" );
+        m_nZoomFocal = nZoom;
         return TRUE;
     }
 
