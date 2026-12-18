@@ -71,7 +71,9 @@ namespace RaySnapshot
         TEXTURE_IMAGE = 5,          // abImages from nImage, nWidth by nHeight
         TEXTURE_FACE_COLORS = 6,    // a model's face colors (anFaceColors) or images (nMap, bUV), else the ramp's one color
         TEXTURE_COMBINE = 7,        // anTextureChildren from nFirstChild, multiplied (or added with anTextureWeights), times the ramp's color
-        TEXTURE_CAUSTICS = 8        // the web of lines (2026-alpha-0.38.4.21): nMode its layers, nLineWidth its lines' width
+        TEXTURE_CAUSTICS = 8,       // the web of lines (2026-alpha-0.38.4.21): nMode its layers, nLineWidth its lines' width
+        TEXTURE_CAVITY = 9          // a mesh's hollows (2026-alpha-0.38.4.22): nCavityKey, anCavity; the ramp's surface, color and worn
+                                    // colors; its children the surface's texture (bAdd & 1) and the noise (bAdd & 2)
     };
 
     enum ELight
@@ -111,6 +113,19 @@ namespace RaySnapshot
         int         nChildren = 0;
         int         bAdd = 0;
         double      nLineWidth = 0.12;          // caustics'
+        long long   nFirstMip = -1;             // image, filtered: its mipmap levels in anMipPixels (three floats a pixel), or -1
+        int         nMipLevels = 0;
+        int         nCavityKey = -1;            // cavity: its values' key in aoCavityKeys
+        double      anCavity[ 6 ] = { 0, 0, 0, 0, 0, 0 };   // cavity: low, high, amount, jitter, worn to, worn (1) or not (0)
+    };
+
+        // A kind of mesh cavity values (CMesh::SurfaceCavity): kind 0 its
+        // cavity, 1 its bend and 2 its depth over a distance and corner.
+    struct SCavityKey
+    {
+        int         nKind = 0;
+        double      nDistance = 0.0;
+        double      nCorner = 0.0;
     };
 
         // A number setting a texture may drive (CScalarMap): its constant,
@@ -203,6 +218,8 @@ namespace RaySnapshot
         double      nMinimumT = -1.0;           // a ray leaving it may meet it again past this (an open cone); -1: never
         int         nBump = -1;                 // its bump map, in aoBumps, or -1
         int         nTriangleSets = -1;         // mesh: its faces' material sets begin here in anTriangleSets (-1: all its own)
+        int         nFirstCavity = -1;          // mesh: its cavity values' (key, start) pairs in anCavityPairs
+        int         nCavities = 0;
         int         nFirstColor = -1;           // mesh: its faces' colors begin here in anFaceColors (four numbers a face), or -1
         int         nCutout = -1;               // mesh: its cut-out, in aoCutouts, or -1
         int         nFirstFace = -1;            // mesh: its faces' model images, image coordinates, factors and alpha begin here
@@ -274,6 +291,7 @@ namespace RaySnapshot
         uint64_t    nSeedKey = 0;               // stratified: its seed's key, with the noise seed in
         uint64_t    nNoiseSeed = 0;             // the scene's noise seed (0: none)
         double      nClamp = 0.0;               // CCamera::ClampSample's limit (0: none)
+        double      nConeSpread = 0.0;          // texture filtering: a camera ray's footprint's growth with distance (CRay::CreateRay)
         int         bLens = 0;                  // a real lens: the camera's rays come from CCamera::PrimaryRay on the host
         int         nChannels = 1;              // a chromatic lens's three
         int         bAdaptive = 0;              // the adaptive sampler (nSeedKey its seeded key): rays until the pixel settles
@@ -422,6 +440,10 @@ struct SSceneSnapshot
     std::vector<int>                        anTextureChildren;      // combine textures' parts, in aoTextures
     std::vector<double>                     anTextureWeights;
     std::vector<int>                        anTriangleSets;         // a face's material set, or -1 for its mesh's own
+    std::vector<RaySnapshot::SCavityKey>    aoCavityKeys;           // the kinds of cavity values textures read
+    std::vector<float>                      anMipPixels;            // filtered images' mipmap levels (CImageTexture::Mips)
+    std::vector<int>                        anCavityPairs;          // a mesh's (key, start in anCavityValues) pairs
+    std::vector<double>                     anCavityValues;         // three a face: its corners' values
     std::vector<double>                     anFaceColors;           // red, green, blue, and 1 if the face has a color
     std::vector<double>                     anProfileTables;
     std::vector<RaySnapshot::STexture>      aoTextures;
@@ -453,6 +475,8 @@ struct SSceneSnapshot
         /// Adds a texture (scaled and moved as a color map is), returning
         /// its index, or -1 (noted) if it can't be carried.
     int                 AddTexture( const class CTexture *pTexture );
+        /// The index of a kind of cavity values in aoCavityKeys, added if new.
+    int                 CavityKey( int nKind, double nDistance, double nCorner );
 };
 
 #endif // __SCENESNAPSHOT_H__

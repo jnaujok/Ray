@@ -738,9 +738,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   (Jeffrey, 2026-12-18), in steps that close what it still lacks there.
   *2026-alpha-0.38.4.21:* lights' slides (filters, the caustics web now shared code) and mapped
   strength and tint, and mirrors' and glass's textured roughness, glass's textured index and
-  textured absorption. Next, 0.38.4.22: weighted light sampling, a layered material over a glow,
-  cavity textures, and texture filtering (checker and image textures over each ray's footprint);
-  0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion;
+  textured absorption. *2026-alpha-0.38.4.22:* weighted light sampling, a layered material over a
+  glow, cavity textures, texture filtering (checker and image textures over each ray's footprint,
+  kept on the hit shape's copy so OptiX doesn't inline the texture code), and the denoiser's passes.
+  Next, 0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion;
   0.38.4.24: the printed, subsurface and regolith materials. Last, 0.38.4.25: the torture test
   rendered on the GPU, its wall time against the CPU's on the same path tracer and 0.37's
   full-size render (19,768 CPU seconds, 24 minutes on 16 threads).

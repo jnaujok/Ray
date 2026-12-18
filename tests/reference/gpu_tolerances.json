@@ -1183,6 +1183,57 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "picks_test",
+      "note": "Weighted light sampling (two picks among five lights), a layered coat and sheen over an ambient base, textures filtered and the image denoised from the GPU's passes (2026-alpha-0.38.4.22).",
+      "scene": "scenes/picks_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "filtering_test",
+      "note": "Texture filtering: ray footprints, the checker's box filter and image mipmaps (2026-alpha-0.38.4.22).",
+      "scene": "scenes/filtering_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x80"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "classic_test",
+      "note": "Cavity textures on scanned meshes (2026-alpha-0.38.4.22).",
+      "scene": "scenes/classic_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }
