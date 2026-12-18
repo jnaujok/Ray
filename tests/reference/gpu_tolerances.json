@@ -1134,6 +1134,55 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "projector_test",
+      "scene": "scenes/projector_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "underwater_test",
+      "scene": "scenes/underwater_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "maps_test",
+      "note": "Rough glass whose roughness and index textures vary over it: float rounding sends some paths through it another way, so its noise moves; the images match statistically (mean brightness within 0.01%).",
+      "scene": "scenes/maps_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 1.0,
+        "psnr": 40.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

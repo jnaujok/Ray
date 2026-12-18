@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.4.21",
+  "date": "2026-12-18",
+  "summary": "The first step toward the torture test on the GPU: lights' slides (a projector's or spot's gobo), mapped light strength and tint, and mirrors and glass whose roughness, index and absorption textures drive, all on the GPU. The caustics texture is shared CPU and GPU code. projector_test, underwater_test and maps_test now render there, matching the CPU to 82, 74 and 42 dB.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.4.21-lights-glass-cpu-gpu.jpg",
+      "wide": true,
+      "title": "projector_test and maps_test on the CPU and on the GPU",
+      "cap": "720×480 with the path tracer: the CPU on 16 threads (left) and the RTX 3050 (right). The slides and the textured glass match."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.20",
   "date": "2026-12-18",
   "summary": "Ray's first zoom lens, zoom-35-70mm: a 35 to 70 mm f/3.5 to 5.4 of Ray's own two-group design, whose front group moves with a new focalLength setting (on the CPU and the GPU alike), sharp to 0.005 to 0.15 mm wide open. And Technicolor three-strip film: a dye-transfer print over a silver key, its reds and greens deep and its shadows dense.",

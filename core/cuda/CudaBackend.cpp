@@ -597,6 +597,33 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nFirstBase = oFrom.nFirstBase;
         oTo.nBases = oFrom.nBases;
         oTo.nLayers = oFrom.nLayers;
+        oTo.nIndexScalar = -1;
+        if ( oFrom.oIndex.nTexture >= 0 )
+        {
+            oTo.nIndexScalar = (int)aoScalars.size();
+            aoScalars.push_back( Scalar( oFrom.oIndex ) );
+        }
+        oTo.nRoughnessScalar = -1;
+        if ( oFrom.oRoughness.nTexture >= 0 )
+        {
+            oTo.nRoughnessScalar = (int)aoScalars.size();
+            aoScalars.push_back( Scalar( oFrom.oRoughness ) );
+        }
+        oTo.bVolume = oFrom.bVolume;
+        if ( oFrom.bVolume )
+        {
+            RayGpu::GColorSetting oSetting;
+
+            Copy3( oSetting.anColor, oFrom.oVolumeColor.anColor );
+            oSetting.nTexture = oFrom.oVolumeColor.nTexture;
+            oSetting.nScale = (float)oFrom.oVolumeColor.nScale;
+            oSetting.nOffset = (float)oFrom.oVolumeColor.nOffset;
+            oTo.nVolumeColor = (int)aoColorSettings.size();
+            aoColorSettings.push_back( oSetting );
+            oTo.nVolumeDistanceScalar = (int)aoScalars.size();
+            aoScalars.push_back( Scalar( oFrom.oVolumeDistance ) );
+            oTo.nVolumeStep = (float)oFrom.nVolumeStep;
+        }
     }
     for ( size_t nLight = 0; nLight < aoLights.size(); nLight++ )
     {
@@ -624,6 +651,27 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nRim = (float)oFrom.nRim;
         oTo.nFirstTable = oFrom.nFirstTable;
         oTo.nTable = oFrom.nTable;
+        oTo.nFilter = oFrom.nFilter;
+        oTo.nFilterKind = oFrom.nFilterKind;
+        oTo.nFilterSize = (float)oFrom.nFilterSize;
+        oTo.nIntensityScalar = -1;
+        oTo.nTintSetting = -1;
+        if ( oFrom.oTint.nTexture >= 0 )
+        {
+            RayGpu::GColorSetting oSetting;
+
+            Copy3( oSetting.anColor, oFrom.oTint.anColor );
+            oSetting.nTexture = oFrom.oTint.nTexture;
+            oSetting.nScale = (float)oFrom.oTint.nScale;
+            oSetting.nOffset = (float)oFrom.oTint.nOffset;
+            oTo.nTintSetting = (int)aoColorSettings.size();
+            aoColorSettings.push_back( oSetting );
+        }
+        if ( oFrom.oIntensity.nTexture >= 0 )
+        {
+            oTo.nIntensityScalar = (int)aoScalars.size();
+            aoScalars.push_back( Scalar( oFrom.oIntensity ) );
+        }
     }
 
     std::vector<RayGpu::GTexture> aoTextures( oSnapshot.aoTextures.size() );
@@ -659,6 +707,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nFirstChild = oFrom.nFirstChild;
         oTo.nChildren = oFrom.nChildren;
         oTo.bAdd = oFrom.bAdd;
+        oTo.nLineWidth = (float)oFrom.nLineWidth;
     }
 
     static_assert( (int)RayGpu::HAZES == (int)RaySnapshot::HAZES, "the GPU traces through as many hazes as the snapshot carries" );

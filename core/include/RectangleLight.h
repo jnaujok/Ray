@@ -50,6 +50,7 @@ class CRectangleLight : public CLight
             // (u, v) are its place across the rectangle (0 to 1 over it); a
             // solid texture reads that place in units of "size".
         virtual void    FilterAt( const CVector &oPoint, const CVector &oToLight, STexturePoint &oAt ) const;
+        virtual int     FilterKind( void ) const { return -1; }
 
     public:
 };

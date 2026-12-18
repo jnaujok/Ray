@@ -224,6 +224,65 @@ namespace RayShared
             return nF2 - nF1;
         return nCell;
     }
+        /// The caustics texture's web (CCausticsTexture, 2026-alpha-0.38.4.21):
+        /// the cells' edges, a smooth line nWidth wide, with up to two more
+        /// layers turned, finer and fainter.
+    template <class T> RAY_HD_INLINE T CausticLines( const unsigned char *anPermute, T nTurbulence, T nWidth, T nX, T nY, T nZ )
+    {
+        if ( nTurbulence > (T)0.0 )
+        {
+            T nMoveX = Noise( anPermute, nX + (T)31.7, nY + (T)12.3, nZ + (T)5.9 );
+            T nMoveY = Noise( anPermute, nX - (T)17.1, nY + (T)41.9, nZ - (T)23.3 );
+            T nMoveZ = Noise( anPermute, nX + (T)7.7, nY - (T)29.5, nZ + (T)37.1 );
+
+            nX += nTurbulence * nMoveX;
+            nY += nTurbulence * nMoveY;
+            nZ += nTurbulence * nMoveZ;
+        }
+
+        T nF1;
+        T nF2;
+        T nCell;
+
+        Cells( anPermute, nX, nY, nZ, nF1, nF2, nCell );
+
+        T nGap = ( nF2 - nF1 ) / nWidth;
+
+        if ( nGap >= (T)1.0 )
+            return (T)0.0;
+
+        T nT = (T)1.0 - nGap;
+
+        return nT * nT * ( (T)3.0 - ( (T)2.0 * nT ) );
+    }
+
+    template <class T> RAY_HD_INLINE T CausticsPattern( const unsigned char *anPermute, T nTurbulence, T nWidth, int nLayers, T nX, T nY, T nZ )
+    {
+        T nValue = CausticLines( anPermute, nTurbulence, nWidth, nX, nY, nZ );
+
+        if ( nLayers >= 2 )
+        {
+            T nU = ( (T)0.80 * nX ) - ( (T)0.60 * nZ ) + (T)13.1;
+            T nV = nY + (T)7.3;
+            T nW = ( (T)0.60 * nX ) + ( (T)0.80 * nZ ) - (T)4.9;
+            T nLayer = (T)0.6 * CausticLines( anPermute, nTurbulence, nWidth, nU * (T)1.7, nV * (T)1.7, nW * (T)1.7 );
+
+            if ( nLayer > nValue )
+                nValue = nLayer;
+        }
+        if ( nLayers >= 3 )
+        {
+            T nU = ( (T)0.28 * nX ) + ( (T)0.96 * nZ ) - (T)21.7;
+            T nV = nY - (T)3.1;
+            T nW = ( (T)-0.96 * nX ) + ( (T)0.28 * nZ ) + (T)9.4;
+            T nLayer = (T)0.35 * CausticLines( anPermute, nTurbulence, nWidth, nU * (T)2.9, nV * (T)2.9, nW * (T)2.9 );
+
+            if ( nLayer > nValue )
+                nValue = nLayer;
+        }
+        return nValue;
+    }
+
         /// A checkerboard's square at a point (CCheckerTexture::ColorAt,
         /// unfiltered): 1 for the second color. Solid (or with no surface
         /// coordinates), by the point's cubes, nudged off their faces;

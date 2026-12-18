@@ -734,12 +734,16 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   CPU. *2026-alpha-0.38.4.20:* Ray's first zoom lens, `zoom-35-70mm` (Ray's own two-group
   design, f/3.5 to 5.4), whose front group moves with a `focalLength` setting, on the CPU and the
   GPU alike, and a Technicolor three-strip film stock (dye transfer over a silver key, its deep reds
-  and greens) in the film table (both added at Jeffrey's ask, 2026-12-16). Last, 0.38.4.21: the torture test on the GPU with the path tracer, closing what it
-  still lacks there (weighted light sampling, spectral tracing, motion, checker, image and cavity
-  textures where it uses them, reflective, transparent, printed, subsurface and regolith
-  materials, a layered material over a glow, and the older spot and directional lights), its wall
-  time against the CPU's on the same path tracer and 0.37's full-size render (19,768 CPU seconds,
-  24 minutes on 16 threads) (Jeffrey, 2026-12-18).
+  and greens) in the film table (both added at Jeffrey's ask, 2026-12-16). Then the torture test on the GPU with the path tracer
+  (Jeffrey, 2026-12-18), in steps that close what it still lacks there.
+  *2026-alpha-0.38.4.21:* lights' slides (filters, the caustics web now shared code) and mapped
+  strength and tint, and mirrors' and glass's textured roughness, glass's textured index and
+  textured absorption. Next, 0.38.4.22: weighted light sampling, a layered material over a glow,
+  cavity textures, and texture filtering (checker and image textures over each ray's footprint);
+  0.38.4.23: motion (moving and animated objects), spectral tracing and glass's dispersion;
+  0.38.4.24: the printed, subsurface and regolith materials. Last, 0.38.4.25: the torture test
+  rendered on the GPU, its wall time against the CPU's on the same path tracer and 0.37's
+  full-size render (19,768 CPU seconds, 24 minutes on 16 threads).
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the

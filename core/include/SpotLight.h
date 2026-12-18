@@ -56,6 +56,7 @@ class CSpotLight : public CLight
             // around the cone's circle; a solid texture's point is the same
             // place, the cone's edge "size" from its middle.
         virtual void    FilterAt( const CVector &oPoint, const CVector &oToLight, STexturePoint &oAt ) const;
+        virtual int     FilterKind( void ) const { return 1; }
 
 };
 

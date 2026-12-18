@@ -168,6 +168,12 @@ namespace RayGpu
         int         nFirstBase;         // layered: its base materials
         int         nBases;
         int         nLayers;            // layered: RaySnapshot::LAYER_ flags
+        int         nIndexScalar;       // glass's index texture, in pScalars, or -1 (2026-alpha-0.38.4.21)
+        int         nRoughnessScalar;   // a mirror's or glass's roughness texture, in pScalars, or -1 (2026-alpha-0.38.4.21)
+        int         bVolume;            // glass whose absorption a texture drives:
+        int         nVolumeColor;       // its attenuationColor, in pColorSettings
+        int         nVolumeDistanceScalar;  // its attenuationDistance, in pScalars
+        float       nVolumeStep;        // the step it is added up in
     };
 
         // A solid texture (RaySnapshot::STexture).
@@ -196,6 +202,7 @@ namespace RayGpu
         int         nFirstChild;
         int         nChildren;
         int         bAdd;
+        float       nLineWidth;
     };
 
         // A light (RaySnapshot::SLight).
@@ -221,6 +228,11 @@ namespace RayGpu
         float       nRim;
         int         nFirstTable;
         int         nTable;
+        int         nFilter;                    // its filter's texture, or -1 (2026-alpha-0.38.4.21)
+        int         nFilterKind;                // RayShared::ELightFilter
+        float       nFilterSize;
+        int         nIntensityScalar;           // a mapped strength, in pScalars, or -1
+        int         nTintSetting;               // a mapped tint, in pColorSettings, or -1
     };
 
         // The counts of rays by kind (CRayCounts::EKind).

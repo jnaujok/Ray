@@ -51,13 +51,18 @@ namespace
 
         // The snapshot's kinds (SceneSnapshot.h).
     enum { SHAPE_SPHERE = 0, SHAPE_PLANE = 1, SHAPE_BOX = 2, SHAPE_MESH = 3, SHAPE_CONE = 4, SHAPE_LOCAL = 5, SHAPE_CSG = 6 };
+
+        // Not a shape: a light's filter read at a point of its slide, its
+        // surface coordinates in anCenter (2026-alpha-0.38.4.21).
+    enum { SHAPE_LIGHT_FILTER = 1000 };
         // A csg's surface seen from its other side: the hit's triangle
         // (no csg part is a mesh).
     enum { CSG_FLIPPED = -2 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
-    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7 };
+    enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
+           TEXTURE_CAUSTICS = 8 };
         // A sun is this far off (RAY_FAR_AWAY).
     const float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
@@ -73,6 +78,7 @@ namespace
     const uint64_t PURPOSE_PATH = 0x50415448ULL;
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
     const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
+    const uint64_t PURPOSE_VOLUME = 0x564F4C55ULL;
         // CTransparentMaterial's step past the surface.
     const float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
@@ -430,6 +436,12 @@ namespace
     __device__ bool SurfaceUV( const GShape &oShape, int nTriangle, const V3 &oPoint, float &nU, float &nV )
     {
         nU = nV = 0.0f;
+        if ( oShape.nKind == SHAPE_LIGHT_FILTER )
+        {
+            nU = oShape.anCenter[ 0 ];
+            nV = oShape.anCenter[ 1 ];
+            return true;
+        }
         if ( ! oShape.bHasUV )
             return false;
         if ( oShape.nKind == SHAPE_SPHERE )
@@ -596,6 +608,8 @@ namespace
             nPattern = WoodPattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
         else if ( oTexture.nKind == TEXTURE_CELLS )
             nPattern = CellsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nMode, nX, nY, nZ );
+        else if ( oTexture.nKind == TEXTURE_CAUSTICS )
+            nPattern = CausticsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nLineWidth, oTexture.nMode, nX, nY, nZ );
         else
             nPattern = NoisePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, nX, nY, nZ );
         return Ramp<float>( params.pRampColors + oTexture.nFirstColor * 3, oTexture.nColors, nPattern );
@@ -772,6 +786,24 @@ namespace
             return oColor;
         return Color<float>( oSetting.nOffset + ( oSetting.nScale * oColor.r ), oSetting.nOffset + ( oSetting.nScale * oColor.g ),
                              oSetting.nOffset + ( oSetting.nScale * oColor.b ) );
+    }
+
+        // A mirror's or glass's roughness at a point: its constant, or the
+        // texture driving it (2026-alpha-0.38.4.21).
+    __device__ __noinline__ float MaterialRoughness( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.nRoughnessScalar < 0 )
+            return oMaterial.nRoughness;
+        return ScalarAt( params.pScalars[ oMaterial.nRoughnessScalar ], oShape, nTriangle, oPoint );
+    }
+
+        // Glass's index of refraction at a point: its constant, or the
+        // texture driving it (2026-alpha-0.38.4.21).
+    __device__ __noinline__ float MaterialIndex( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.nIndexScalar < 0 )
+            return oMaterial.nIndex;
+        return ScalarAt( params.pScalars[ oMaterial.nIndexScalar ], oShape, nTriangle, oPoint );
     }
 
         // A layered material's settings at a point (CLayeredMaterial::Settings).
@@ -1115,6 +1147,105 @@ namespace
 
         // How much of a light's light gets from it to oPoint through the
         // haze (CScene::LightThrough); oToLight is as long as the way there.
+        // What is left of light that crossed glass whose absorption a texture
+        // drives, from where the ray went in (TRANSMIT_STEP before it
+        // started) to oPoint: Beer-Lambert a step at a time, each read at a
+        // point the ray's sample shifts within it
+        // (CTransparentMaterial::VolumeTransmittance, 2026-alpha-0.38.4.21).
+    __device__ __noinline__ C3 VolumeThrough( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const SPending &oRay, int nDepth,
+                                              const V3 &oPoint )
+    {
+        V3    oInside = Sub( oPoint, oRay.oOrigin );
+        float nLength = Magnitude( oInside ) + TRANSMIT_STEP;
+        V3    oDirection = Normalized( oInside );
+        V3    oFrom = Sub( oRay.oOrigin, Scale( oDirection, TRANSMIT_STEP ) );
+        float nJitter;
+        float nUnused;
+
+        SamplePointF( oRay.oSample, nDepth, PURPOSE_VOLUME, nJitter, nUnused );
+
+        int nSteps = (int)ceilf( nLength / oMaterial.nVolumeStep );
+
+        if ( nSteps < 1 )
+            nSteps = 1;
+        if ( nSteps > 100000 )
+            nSteps = 100000;
+
+        float nStep = nLength / (float)nSteps;
+        float anDepth[ 3 ] = { 0.0f, 0.0f, 0.0f };
+
+        for ( int nIndex = 0; nIndex < nSteps; nIndex++ )
+        {
+            V3    oAt = Add( oFrom, Scale( oDirection, ( (float)nIndex + nJitter ) * nStep ) );
+            C3    oLeft = SettingColor( params.pColorSettings[ oMaterial.nVolumeColor ], oShape, nTriangle, oAt );
+            float nDistance = ScalarAt( params.pScalars[ oMaterial.nVolumeDistanceScalar ], oShape, nTriangle, oAt );
+            float anLeft[ 3 ] = { oLeft.r, oLeft.g, oLeft.b };
+
+            if ( ! ( nDistance > 0.0f ) )
+                continue;
+            for ( int nChannel = 0; nChannel < 3; nChannel++ )
+                anDepth[ nChannel ] -= logf( fminf( 1.0f, fmaxf( 1.0e-9f, anLeft[ nChannel ] ) ) ) * nStep / nDistance;
+        }
+        return Color<float>( expf( -anDepth[ 0 ] ), expf( -anDepth[ 1 ] ), expf( -anDepth[ 2 ] ) );
+    }
+
+        // A light's color reaching oPoint along oToLight (CLight::ShadeAt): a
+        // spot's beam, its fall with distance, the slide it shines through
+        // (read from its middle, oToMiddle away) and a mapped strength there.
+    __device__ __noinline__ C3 LightShade( const GLight &oLight, const V3 &oPoint, const V3 &oToLight, const V3 &oToMiddle )
+    {
+        C3 oShade = LoadC( oLight.anColor );
+
+        if ( oLight.nKind == LIGHT_SPOT )
+            oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLight.anDirection ), oToLight ), oLight.nAngle, oLight.nFalloff,
+                                                          oLight.nProfile, oLight.nExponent, oLight.nSpread, oLight.nHotspot, oLight.nRim,
+                                                          params.pProfileTables + oLight.nFirstTable, oLight.nTable ) );
+        oShade = Scale( oShade, Fade<float>( oLight.nAttenuation, oLight.nDistance, Magnitude( oToLight ) ) );
+        if ( IsBlack( oShade ) )
+            return oShade;
+        if ( oLight.nFilter >= 0 )
+        {
+            GShape oSlide;
+            V3     oAt;
+            float  nU;
+            float  nV;
+
+            memset( &oSlide, 0, sizeof( oSlide ) );
+            oSlide.nKind = SHAPE_LIGHT_FILTER;
+            oSlide.nFirstColor = -1;
+            oSlide.nFirstFace = -1;
+            LightFilterPoint<float>( oLight.nFilterKind, oLight.nFilterSize, Load3( oLight.anDirection ), oLight.nAngle, oPoint, oToMiddle, oAt,
+                                     nU, nV );
+            oSlide.anCenter[ 0 ] = nU;
+            oSlide.anCenter[ 1 ] = nV;
+            oShade = Mul( oShade, TextureColor( params.pTextures[ oLight.nFilter ], oSlide, -1, oAt, oAt ) );
+        }
+        if ( oLight.nTintSetting >= 0 || oLight.nIntensityScalar >= 0 )
+        {
+                // Read at the lit point in the scene (CMapPoint::InSpace).
+            GShape oSpace;
+
+            memset( &oSpace, 0, sizeof( oSpace ) );
+            oSpace.nKind = SHAPE_LIGHT_FILTER + 1;
+            oSpace.nFirstColor = -1;
+            oSpace.nFirstFace = -1;
+            if ( oLight.nTintSetting >= 0 )
+                oShade = Mul( oShade, SettingColor( params.pColorSettings[ oLight.nTintSetting ], oSpace, -1, oPoint ) );
+            if ( oLight.nIntensityScalar >= 0 )
+                oShade = Scale( oShade, ScalarAt( params.pScalars[ oLight.nIntensityScalar ], oSpace, -1, oPoint ) );
+        }
+        return oShade;
+    }
+
+        // From a point to a light's middle: its position, or far back along
+        // the sun's direction (CLight::ToLight).
+    __device__ V3 ToMiddle( const GLight &oLight, const V3 &oPoint )
+    {
+        if ( oLight.nKind == LIGHT_SUN )
+            return Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE );
+        return Sub( Load3( oLight.anPosition ), oPoint );
+    }
+
     __device__ float LightThrough( const V3 &oPoint, const V3 &oToLight )
     {
         if ( params.nHazes == 0 )
@@ -1351,14 +1482,7 @@ namespace
                         // Outside a spot light's cone the haze gets nothing
                         // from it: no shadow ray.
                     float nReach = Magnitude( oToLight );
-                    C3    oShade = LoadC( oLamp.anColor );
-
-                    if ( oLamp.nKind == LIGHT_SPOT )
-                        oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLamp.anDirection ), oToLight ), oLamp.nAngle,
-                                                                      oLamp.nFalloff, oLamp.nProfile, oLamp.nExponent, oLamp.nSpread,
-                                                                      oLamp.nHotspot, oLamp.nRim, params.pProfileTables + oLamp.nFirstTable,
-                                                                      oLamp.nTable ) );
-                    oShade = Scale( oShade, Fade<float>( oLamp.nAttenuation, oLamp.nDistance, nReach ) );
+                    C3    oShade = LightShade( oLamp, oAt, oToLight, ToMiddle( oLamp, oAt ) );
                     if ( IsBlack( oShade ) || ! ( nReach > 0.0f ) )
                         continue;
                     Count( pnCounts, KIND_SHADOW_HAZE );
@@ -1481,13 +1605,7 @@ namespace
                     // The light's color there (CLight::ShadeAt): a spot's beam,
                     // and its fall with distance.
                 float nLength = Magnitude( oToLight );
-                C3    oShade = LoadC( oLight.anColor );
-
-                if ( oLight.nKind == LIGHT_SPOT )
-                    oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLight.anDirection ), oToLight ), oLight.nAngle, oLight.nFalloff,
-                                                                  oLight.nProfile, oLight.nExponent, oLight.nSpread, oLight.nHotspot, oLight.nRim,
-                                                                  params.pProfileTables + oLight.nFirstTable, oLight.nTable ) );
-                oShade = Scale( oShade, Fade<float>( oLight.nAttenuation, oLight.nDistance, nLength ) );
+                C3    oShade = LightShade( oLight, oPoint, oToLight, ToMiddle( oLight, oPoint ) );
                 if ( IsBlack( oShade ) )
                     continue;
                 Count( pnCounts, nKind );
@@ -1762,13 +1880,13 @@ namespace
             V3       oReflection = MirrorDirection<float>( oView, oUnit );
             SPending oReflect;
 
-            if ( oMaterial.nRoughness > 0.0f )
+            if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
             {
                 float nU;
                 float nV;
 
                 SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
-                oReflection = RoughMirror<float>( oView, oUnit, oReflection, oMaterial.nRoughness, nU, nV );
+                oReflection = RoughMirror<float>( oView, oUnit, oReflection, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
             }
 
             C3 oWeight = Scale( oCarried, Influence( oMaterial, oShape, nTriangle, oPoint ) );
@@ -1850,13 +1968,13 @@ namespace
             if ( Dot( oFacing, oView ) > 0.0f )
                 oFacing = Scale( oFacing, -1.0f );
             oMicro = oFacing;
-            if ( oMaterial.nRoughness > 0.0f )
+            if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
             {
                 float nU;
                 float nV;
 
                 SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
-                oMicro = MetalMicro<float>( oView, oFacing, oMaterial.nRoughness, nU, nV );
+                oMicro = MetalMicro<float>( oView, oFacing, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
             }
 
             V3    oReflection = Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) );
@@ -1887,10 +2005,10 @@ namespace
             V3       oUnit = Normalized( oNormal );
             bool     bLeaving = ( oRay.nInsideShape == nShape && oRay.nInsideTriangle == nTriangle );
             V3       oTransmit;
-            bool     bPasses = Refract<float>( oView, oUnit, oMaterial.nIndex, oTransmit );
+            bool     bPasses = Refract<float>( oView, oUnit, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oTransmit );
             SPending oThrough;
 
-            if ( oMaterial.nRoughness > 0.0f )
+            if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
             {
                 float nU;
                 float nV;
@@ -1898,12 +2016,12 @@ namespace
 
                 SamplePointF( oRay.oSample, nDepth, PURPOSE_REFRACT, nU, nV );
 
-                V3    oMicro = Microfacet<float>( oUnit, oMaterial.nRoughness, nU, nV );
+                V3    oMicro = Microfacet<float>( oUnit, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
                 float nSide = Dot( oUnit, oView );
 
                 if ( ( Dot( oMicro, oView ) > 0.0f ) == ( nSide > 0.0f ) )
                 {
-                    bool  bRoughPasses = Refract<float>( oView, oMicro, oMaterial.nIndex, oRough );
+                    bool  bRoughPasses = Refract<float>( oView, oMicro, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oRough );
                     float nOut = Dot( oUnit, oRough );
 
                     if ( bRoughPasses ? ( ( nOut > 0.0f ) == ( nSide > 0.0f ) ) : ( ( nOut > 0.0f ) != ( nSide > 0.0f ) ) )
@@ -1916,7 +2034,9 @@ namespace
 
             C3 oWeight = Mul( Scale( oCarried, Influence( oMaterial, oShape, nTriangle, oPoint ) ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
 
-            if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
+            if ( bLeaving && oMaterial.bVolume )
+                oWeight = Mul( oWeight, VolumeThrough( oMaterial, oShape, nTriangle, oRay, nDepth, oPoint ) );
+            else if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
                 oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
                                                             Magnitude( Sub( oPoint, oRay.oOrigin ) ) + TRANSMIT_STEP,
                                                             oMaterial.nAttenuationDistance ) );
@@ -2138,13 +2258,13 @@ namespace
                 V3       oReflection = MirrorDirection<float>( oView, oUnit );
                 SPending oReflect;
 
-                if ( oMaterial.nRoughness > 0.0f )
+                if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
                 {
                     float nU;
                     float nV;
 
                     SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
-                    oReflection = RoughMirror<float>( oView, oUnit, oReflection, oMaterial.nRoughness, nU, nV );
+                    oReflection = RoughMirror<float>( oView, oUnit, oReflection, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
                 }
 
                 C3 oWeight = Scale( oRay.oWeight, Influence( oMaterial, oShape, nTriangle, oPoint ) );
@@ -2226,13 +2346,13 @@ namespace
                 if ( Dot( oFacing, oView ) > 0.0f )
                     oFacing = Scale( oFacing, -1.0f );
                 oMicro = oFacing;
-                if ( oMaterial.nRoughness > 0.0f )
+                if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
                 {
                     float nU;
                     float nV;
 
                     SamplePointF( oRay.oSample, nDepth, PURPOSE_REFLECT, nU, nV );
-                    oMicro = MetalMicro<float>( oView, oFacing, oMaterial.nRoughness, nU, nV );
+                    oMicro = MetalMicro<float>( oView, oFacing, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
                 }
 
                 V3    oReflection = Sub( oView, Scale( oMicro, 2.0f * Dot( oMicro, oView ) ) );
@@ -2263,10 +2383,10 @@ namespace
                 V3       oUnit = Normalized( oNormal );
                 bool     bLeaving = ( oRay.nInsideShape == nShape && oRay.nInsideTriangle == nTriangle );
                 V3       oTransmit;
-                bool     bPasses = Refract<float>( oView, oUnit, oMaterial.nIndex, oTransmit );
+                bool     bPasses = Refract<float>( oView, oUnit, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oTransmit );
                 SPending oThrough;
 
-                if ( oMaterial.nRoughness > 0.0f )
+                if ( MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ) > 0.0f )
                 {
                     float nU;
                     float nV;
@@ -2274,12 +2394,12 @@ namespace
 
                     SamplePointF( oRay.oSample, nDepth, PURPOSE_REFRACT, nU, nV );
 
-                    V3    oMicro = Microfacet<float>( oUnit, oMaterial.nRoughness, nU, nV );
+                    V3    oMicro = Microfacet<float>( oUnit, MaterialRoughness( oMaterial, oShape, nTriangle, oPoint ), nU, nV );
                     float nSide = Dot( oUnit, oView );
 
                     if ( ( Dot( oMicro, oView ) > 0.0f ) == ( nSide > 0.0f ) )
                     {
-                        bool  bRoughPasses = Refract<float>( oView, oMicro, oMaterial.nIndex, oRough );
+                        bool  bRoughPasses = Refract<float>( oView, oMicro, MaterialIndex( oMaterial, oShape, nTriangle, oPoint ), oRough );
                         float nOut = Dot( oUnit, oRough );
 
                         if ( bRoughPasses ? ( ( nOut > 0.0f ) == ( nSide > 0.0f ) ) : ( ( nOut > 0.0f ) != ( nSide > 0.0f ) ) )
@@ -2292,7 +2412,9 @@ namespace
 
                 C3 oWeight = Mul( Scale( oRay.oWeight, Influence( oMaterial, oShape, nTriangle, oPoint ) ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
 
-                if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
+                if ( bLeaving && oMaterial.bVolume )
+                    oWeight = Mul( oWeight, VolumeThrough( oMaterial, oShape, nTriangle, oRay, nDepth, oPoint ) );
+                else if ( bLeaving && oMaterial.nAttenuationDistance > 0.0f )
                     oWeight = Mul( oWeight, Attenuation<float>( LoadC( oMaterial.anAttenuation ),
                                                                 Magnitude( Sub( oPoint, oRay.oOrigin ) ) + TRANSMIT_STEP,
                                                                 oMaterial.nAttenuationDistance ) );
