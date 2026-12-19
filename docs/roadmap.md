@@ -772,9 +772,9 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   the GPU or the GPU beside the threads (*Render > On the GPU*, *On the GPU and CPU*), falling
   back to the CPU, and saying why, where the build or the scene can't. *2026-alpha-0.38.5.4:*
   RayCore's frames and the Unreal pass on the GPU (*Device*, and *Path Tracer* for levels), and a
-  table of CPU-against-GPU timings in `docs/performance.md`: the GPU beside the threads 1.3 to 3.8
-  times as fast as the threads alone, the GPU alone up to 3 times, but half as fast on the
-  torture test.
+  table of CPU-against-GPU timings in `docs/performance.md`: at full power the GPU beside the
+  threads is 1.2 to 3.0 times as fast as the threads alone (no faster on the torture test), the
+  GPU alone up to 2.4 times on simple scenes but a third as fast on the torture test.
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the
   same shared code the GPU uses, for previews and drafts; the default stays double and byte for
   byte. Kept only if it measures faster. Then 0.38 is tagged. *M.*

@@ -12,6 +12,32 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [2026-alpha-0.38.5.4] - 2026-12-19
 
+**Re-measured at full power** (pico-dev back in its performance profile, the same day; the
+power-saving table follows below): the threads gain far more than the GPU, so the GPU alone
+wins only on simple scenes and the GPU beside the threads is 1.2 to 3.0 times the threads, and
+no faster on the torture test.
+
+| Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
+|---|---|---:|---:|---:|
+| `cornell_path` | 640×480, 64 | 49.9 s | 24.9 s | 18.8 s |
+| `teapot` | 640×480, 64 | 5.1 s | 2.4 s | 1.9 s |
+| `gpu_materials_test` | 640×480, 64 | 12.5 s | 13.3 s | 6.7 s |
+| `gltf_materials_test` | 640×480, 64 | 14.6 s | 16.8 s | 11.8 s |
+| `lens_test` | 640×480, 64 | 203.0 s | 235.1 s | 150.1 s |
+| `haze_test` | 640×480, 16 | 1.6 s | 1.6 s | 1.1 s |
+| `csg_test` | 640×480, 64 | 17.1 s | 21.1 s | 10.7 s |
+| `patches_test` | 640×480, 64 | 7.9 s | 7.2 s | 4.2 s |
+| `benchy_test` | 640×480, 64 | 13.8 s | 5.8 s | 4.6 s |
+| `tranquility_test` | 640×480, 16 | 9.6 s | 6.8 s | 5.0 s |
+| `torture_test` | 320×240, adaptive 16 to 100 | 100.8 s | 323.6 s | 99.3 s |
+| The Unreal level test, a frame | 320×240, 16 | 2.1 s | 2.0 s | 1.2 s |
+
+![Time to trace at full power on 16 CPU threads, the GPU, and both](docs/images/changelog/0.38.5.4-cpu-gpu-timings-full.jpg)
+
+The editor's progressive Cornell box (0.38.5.3) at full power: 4.1 s on the threads, 2.4 s on
+the GPU, 2.0 s on both.
+
+
 The last step of 0.38.5: the GPU in RayCore and the Unreal pass, and a table of CPU-against-GPU
 timings.
 
@@ -28,8 +54,8 @@ timings.
   traced on each device and checks the GPU's frames match the CPU's.
 - The CPU's images are unchanged.
 
-**CPU against GPU.** `raythrower`, path traced, on pico-dev in its power-saving profile (the
-GPU held to 30 W), time to trace:
+**CPU against GPU, power-saving profile.** `raythrower`, path traced, on pico-dev in its
+power-saving profile (the GPU held to 30 W), time to trace:
 
 | Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
 |---|---|---:|---:|---:|
