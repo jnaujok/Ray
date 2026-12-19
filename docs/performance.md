@@ -80,6 +80,27 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## A single-precision CPU build (2026-alpha-0.38.6, dropped)
+
+The whole CPU tracer compiled with `FLT` as `float` (`-DRAY_FLOAT`, `fabsf` and the like; the
+shared code's double-only calls, the haze and sweep guides and the lens lanes bridged to double),
+against the usual double build, path traced at 640×480 with 64 rays a pixel, pico-dev in its
+performance profile, two runs each (the faster shown):
+
+| Scene | double | float | float's image against double's |
+|---|---:|---:|---:|
+| `cornell_path` | 56.3 s | 55.2 s | 21.4 dB |
+| `gpu_materials_test` | 11.9 s | 12.0 s | 35.9 dB |
+| `csg_test` | 13.1 s | 96.5 s | 19.6 dB |
+| `patches_test` | 7.2 s | 8.1 s | 29.8 dB |
+| `tranquility_test` | 29.0 s | 35.2 s | 50.3 dB |
+| `benchy_test` | 11.1 s | 10.7 s | 20.7 dB |
+
+No faster, and wrong where geometry is fine (the csg's shells and bevels, the Benchy's mesh): on
+x86-64 a scalar float costs what a double does, conversions are added where double-only code is
+met, and the tracer's epsilons are double's. Kept out, as the roadmap said it would be unless it
+measured faster; the GPU stays the single-precision path.
+
 ## CPU against GPU (2026-alpha-0.38.5.4)
 
 `raythrower --device cpu|cuda|hybrid`, path traced (`--integrator path` where the scene isn't),

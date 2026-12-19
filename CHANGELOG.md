@@ -10,6 +10,24 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.6] - 2026-12-19
+
+The last step of 0.38: a single-precision CPU mode, measured and dropped.
+
+- The whole CPU tracer was built with `FLT` as `float` and timed against the usual double build
+  (path traced, 640×480, 64 rays a pixel, full power). It was no faster anywhere that counts (the
+  Cornell box 55 s either way, the materials test 12 s either way) and broke fine geometry: the
+  csg test came out 7.5 times slower (99 s against 13 s) with its shells and bevels gone, and the
+  Benchy and the Cornell box were 21 dB from the double images. On x86-64 a scalar float costs
+  what a double does, and the tracer's epsilons are double's. As the roadmap said, it is kept
+  only if faster, so no code changed; the measurements are in `docs/performance.md`.
+- The GPU stays Ray's single-precision path. This ends 0.38, tagged `2026-alpha-0.38`.
+
+![The Cornell box and the csg test, double and float](docs/images/changelog/0.38.6-float-cpu.jpg)
+
+Double on the left, float on the right: the Cornell box is as fast and only noisier, but the csg
+test is 7.5 times slower and wrong (the clear capsule, the bowl's rim and the die's bevels).
+
 ## [2026-alpha-0.38.5.4] - 2026-12-19
 
 **Re-measured at full power** (pico-dev back in its performance profile, the same day; the
