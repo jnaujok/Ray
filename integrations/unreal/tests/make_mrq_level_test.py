@@ -42,6 +42,8 @@ STOPS = float(os.environ.get("RAY_TEST_STOPS", "0"))       # its medium's exposu
 GLOW_LIGHT = int(os.environ.get("RAY_TEST_GLOW_LIGHT", "0"))  # shadow rays to the glowing cube, so it lights the level
 BOUNCES = int(os.environ.get("RAY_TEST_BOUNCES", "0"))     # light bounced between surfaces (color bleeding)
 BOUNCE_SAMPLES = int(os.environ.get("RAY_TEST_BOUNCE_SAMPLES", "4"))
+PATH_TRACE = os.environ.get("RAY_TEST_PATH", "0") == "1"   # Ray's path tracer for the level (0.38.5.4)
+DEVICE = os.environ.get("RAY_TEST_DEVICE", "cpu")          # "cpu", "gpu" or "hybrid"
 FOLDER = "/Game/RayTest"
 
 CAMERA_LOCATION = unreal.Vector(-520.0, -260.0, 230.0)
@@ -263,6 +265,8 @@ ray.set_editor_property("denoiser", unreal.RayDenoiser.OPEN_IMAGE_DENOISE)
 ray.set_editor_property("emissive_light_samples", GLOW_LIGHT)
 ray.set_editor_property("indirect_bounces", BOUNCES)
 ray.set_editor_property("indirect_samples", BOUNCE_SAMPLES)
+ray.set_editor_property("path_trace", PATH_TRACE)
+ray.set_editor_property("device", {"gpu": unreal.RayDevice.GPU, "hybrid": unreal.RayDevice.GPU_AND_CPU}.get(DEVICE, unreal.RayDevice.CPU))
 if UNREAL_PASS:
     config.find_or_add_setting_by_class(unreal.MoviePipelineDeferredPassBase)
 config.find_or_add_setting_by_class(unreal.MoviePipelineImageSequenceOutput_PNG)

@@ -552,7 +552,17 @@ bool FRaySceneExtractor::BuildFrame(UWorld* InWorld, const FMinimalViewInfo& InV
 	Settings->SetNumberField(TEXT("imageHeight"), InOptions.Height);
 	Settings->SetNumberField(TEXT("maximumDepth"), InOptions.MaxDepth);
 	Settings->SetNumberField(TEXT("depthThreshold"), 0.01);
-	if (InOptions.IndirectBounces > 0)
+	if (InOptions.PathBounces > 0)
+	{
+			// Ray's path tracer: light bounces everywhere, the lights and
+			// sky sampled along each path (the GPU traces only this).
+		TSharedRef<FJsonObject> Integrator = MakeShared<FJsonObject>();
+		Integrator->SetStringField(TEXT("method"), TEXT("path"));
+		Integrator->SetNumberField(TEXT("bounces"), FMath::Clamp(InOptions.PathBounces, 1, 64));
+		Integrator->SetNumberField(TEXT("roulette"), FMath::Clamp(InOptions.PathBounces, 1, 3));
+		Settings->SetObjectField(TEXT("integrator"), Integrator);
+	}
+	else if (InOptions.IndirectBounces > 0)
 	{
 			// Light bounced between surfaces: each point gathers from the
 			// nearby objects that fill the most of its view.

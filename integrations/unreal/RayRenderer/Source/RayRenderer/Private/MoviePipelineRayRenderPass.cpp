@@ -241,6 +241,7 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		Options.IndirectSamples = IndirectSamples;
 		Options.IndirectObjects = IndirectObjects;
 		Options.IndirectDistance = IndirectDistance * 0.01;
+		Options.PathBounces = bPathTrace ? ((MaxBounces > 0) ? MaxBounces : 4) : 0;
 			// The camera the shot is cut to, and a Ray Camera on it.
 		const URayCameraComponent* RayCamera = nullptr;
 		APlayerController* Controller = GetPipeline()->GetWorld()->GetFirstPlayerController();
@@ -288,6 +289,7 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 	Settings.denoise = bDenoise ? FMath::Clamp(DenoiseStrength, 0.0f, 1.0f) : 0.0;
 	Settings.denoiser = (Denoiser == ERayDenoiser::OpenImageDenoise) ? RAY_DENOISER_OIDN
 		: (Denoiser == ERayDenoiser::OptiX) ? RAY_DENOISER_OPTIX : RAY_DENOISER_RAY;
+	Settings.device = (Device == ERayDevice::GPU) ? RAY_DEVICE_GPU : (Device == ERayDevice::GPUAndCPU) ? RAY_DEVICE_HYBRID : RAY_DEVICE_CPU;
 	ray_renderer_set_seed(Renderer, (uint64_t)(uint32)InSampleState.OutputState.OutputFrameNumber, 0);
 
 	const RayFrame* Frame = ray_renderer_render_frame(Renderer, &Settings);
@@ -299,8 +301,11 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		GetPipeline()->Shutdown(true);
 		return;
 	}
-	UE_LOG(LogRayRenderer, Log, TEXT("Ray rendered frame %d (%dx%d): %.2f s, %llu rays"), InSampleState.OutputState.OutputFrameNumber,
-		Frame->width, Frame->height, Frame->seconds, (unsigned long long)Frame->rays);
+	UE_LOG(LogRayRenderer, Log, TEXT("Ray rendered frame %d (%dx%d) on %s: %.2f s, %llu rays"), InSampleState.OutputState.OutputFrameNumber,
+		Frame->width, Frame->height, UTF8_TO_TCHAR(Frame->device), Frame->seconds, (unsigned long long)Frame->rays);
+	if (Frame->device_why && *Frame->device_why)
+		UE_LOG(LogRayRenderer, Warning, TEXT("Ray rendered frame %d on the CPU: %s"), InSampleState.OutputState.OutputFrameNumber,
+			UTF8_TO_TCHAR(Frame->device_why));
 
 	SendPass(InSampleState, BeautyPass, 0, Frame->beauty, 4, Frame->width, Frame->height, bApplyRayColorModel ? Frame->display : nullptr);
 	if (bExportAOVs)

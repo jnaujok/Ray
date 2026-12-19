@@ -46,6 +46,10 @@ struct SFrameOutput
     std::vector<float>  anDepth;        // distance along the camera ray; RayPasses::NO_DEPTH where nothing was met
     CRayCounts          oCounts;        // every ray the frame cast, by kind
     double              dSeconds = 0.0; // wall time
+        // What traced it: "cpu", "cuda" or "hybrid" (RayDevice::Name), and,
+        // when that isn't what was asked for, why (2026-alpha-0.38.5.4).
+    std::string         strDevice;
+    std::string         strDeviceWhy;
 };
 
 struct SFrameSettings
@@ -73,6 +77,12 @@ struct SFrameSettings
         // that just finished, 1 last).
     int                 nProgressive = 0;
     std::function<void( const SFrameOutput &, int )> fnPass;
+        // What traces the frame (2026-alpha-0.38.5.4): RayDevice's
+        // DEVICE_CPU (the threads), DEVICE_CUDA (the GPU), DEVICE_HYBRID
+        // (the GPU beside the threads) or DEVICE_AUTO; a GPU the build, the
+        // machine or the scene can't use leaves the frame on the threads,
+        // and the output says why.
+    int                 nDevice = 0;
 };
 
 class CFrameRenderer
@@ -81,6 +91,8 @@ class CFrameRenderer
         std::unique_ptr<CTaskMaster>    m_pMaster;
         std::mutex                      m_oMasterLock;
         int                             m_nThreads;
+        int                             m_nMasterDevice;    // what the tasks were spawned for
+        int                             m_nCpuTileSize;     // the threads' tile size
         int                             m_nSeedFrame;
         int                             m_nSeedSample;
         BOOL                            m_bSetFrame;    // SetFrame was called since the last frame

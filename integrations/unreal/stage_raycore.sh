@@ -19,7 +19,21 @@ case "$(uname -s)" in
     Darwin) PLATFORM=Mac;   LIB=libRayCore.dylib ;;
     *)      PLATFORM=Linux; LIB=libRayCore.so ;;
 esac
-cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DRAY_BUILD_TESTS=OFF -DRAY_BUILD_LIBRARY=ON -DRAY_OIDN="${RAY_OIDN:-ON}" >/dev/null
+# RAY_CUDA=ON in the environment builds it with the GPU backend (2026-alpha-
+# 0.38.5.4; the CUDA toolkit is needed, and RAY_CUDA_HOST_COMPILER where nvcc
+# wants an older compiler, g++-12 on pico-dev). The GPU code goes inside
+# libRayCore as PTX; only NVIDIA's driver is needed where it runs.
+CUDA_FLAGS=""
+if [ "${RAY_CUDA:-OFF}" = "ON" ]; then
+    CUDA_FLAGS="-DRAY_CUDA=ON"
+    if [ -n "${RAY_CUDA_HOST_COMPILER:-}" ]; then
+        CUDA_FLAGS="$CUDA_FLAGS -DRAY_CUDA_HOST_COMPILER=$RAY_CUDA_HOST_COMPILER"
+    fi
+else
+    CUDA_FLAGS="-DRAY_CUDA=OFF"
+fi
+# shellcheck disable=SC2086
+cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DRAY_BUILD_TESTS=OFF -DRAY_BUILD_LIBRARY=ON -DRAY_OIDN="${RAY_OIDN:-ON}" $CUDA_FLAGS >/dev/null
 cmake --build "$BUILD" --target RayCore --parallel
 STAGE=$HERE/RayRenderer/Source/ThirdParty/RayCore
 mkdir -p "$STAGE/include" "$STAGE/lib/$PLATFORM"
@@ -32,5 +46,12 @@ if [ -d "$BUILD/_deps/oidn-src/lib" ] && [ "${RAY_OIDN:-ON}" = "ON" ]; then
     for NAME in "libOpenImageDenoise.*" "libOpenImageDenoise_core.*" "libOpenImageDenoise_device_cpu.*" "libtbb.*"; do
         cp -P "$BUILD"/_deps/oidn-src/lib/$NAME "$STAGE/lib/$PLATFORM/" 2>/dev/null || true
     done
+fi
+if [ "${RAY_CUDA:-OFF}" = "ON" ] && [ "$PLATFORM" = Linux ]; then
+    # The CUDA runtime RayCore links, beside it.
+    CUDART=$(ldd "$BUILD/$LIB" | awk '/libcudart/ { print $3 }')
+    if [ -n "$CUDART" ]; then
+        cp -L "$CUDART" "$STAGE/lib/$PLATFORM/"
+    fi
 fi
 echo "staged $LIB and RayCoreApi.h into $STAGE"

@@ -57,6 +57,8 @@ struct FRaySceneOptions
 	int32 IndirectSamples = 4;
 	int32 IndirectObjects = 4;
 	double IndirectDistance = 5.0;
+	/** Ray's path tracer (settings.integrator "path") with this many bounces, in place of the above; 0: off. */
+	int32 PathBounces = 0;
 };
 
 class FRayMaterials;
