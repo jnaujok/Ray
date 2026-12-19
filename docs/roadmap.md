@@ -786,7 +786,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   wasn't kept; the numbers are in `docs/performance.md`. 0.38 is tagged here.
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and
   reflection and refraction as an explicit stack in place of recursion, with the adaptive sampler.
-  *L.*
+  *L.* *2026-alpha-0.39.1: done.* The GPU's tracer already had these, made for the path
+  tracer; Ray's own integrator is that tracer without the path bounce and with the ambient term.
+  100 of the sample scenes render on the GPU, matching the CPU at 38 to 99 dB; the GPU is up to
+  3.5 times the 16 threads on scenes that cast many rays a pixel.
 - **0.39.2: gathered bounce light and ambient.** *M to L.*
 - **0.39.3: photon mapped caustics.** Photons traced on the GPU and gathered from a hash grid with
   the CPU's own gather kernel. *L.*

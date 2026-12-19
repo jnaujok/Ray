@@ -80,6 +80,33 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Ray's own integrator on the GPU (2026-alpha-0.39.1)
+
+`raythrower --device cpu|cuda|hybrid` on the scenes as they are (Ray's own integrator, each
+scene's own sampler), 640×480, time to trace, pico-dev in its performance profile, with other
+work on the machine (load 10 to 20), so the times are rough:
+
+| Scene | 16 CPU threads | GPU | GPU and CPU |
+|---|---:|---:|---:|
+| `teapot` | 0.07 s | 0.23 s | 0.24 s |
+| `benchy_test` | 0.70 s | 0.40 s | 0.46 s |
+| `csg_test` | 0.85 s | 0.89 s | 0.61 s |
+| `gpu_materials_test` | 1.45 s | 1.71 s | 0.96 s |
+| `gltf_materials_test` | 1.44 s | 0.87 s | 0.70 s |
+| `lens_test` | 5.77 s | 2.74 s | 2.21 s |
+| `prism_test` | 1.99 s | 1.74 s | 1.23 s |
+| `shapes_test` | 0.47 s | 0.40 s | 0.40 s |
+| `subsurface_test` | 2.16 s | 3.02 s | 1.44 s |
+| `glow_test` | 38.12 s | 11.02 s | 10.05 s |
+| `tranquility_test` | 3.71 s | 2.09 s | 1.83 s |
+| `patches_test` | 0.18 s | 0.50 s | 0.35 s |
+| The Unreal level test, a frame (320×240, 16 rays a pixel) | 1.19 s | 1.15 s | 0.66 s |
+
+The GPU wins where many rays are cast a pixel (the glow test's glowing objects, 3.5 times; the
+lens test, 2.1 times; the Benchy and the glTF materials) and loses on scenes the threads finish in
+a fraction of a second, where launching the GPU costs more than the work. The GPU beside the
+threads is the fastest on all but the smallest.
+
 ## A single-precision CPU build (2026-alpha-0.38.6, dropped)
 
 The whole CPU tracer compiled with `FLT` as `float` (`-DRAY_FLOAT`, `fabsf` and the like; the

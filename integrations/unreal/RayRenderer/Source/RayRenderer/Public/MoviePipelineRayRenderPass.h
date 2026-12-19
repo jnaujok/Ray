@@ -40,7 +40,7 @@ enum class ERayDevice : uint8
 {
 	/** The processor's threads. */
 	CPU UMETA(DisplayName = "CPU"),
-	/** An NVIDIA GPU, where RayCore was built with CUDA and the scene is path traced; else the CPU, saying why in the log. */
+	/** An NVIDIA GPU, where RayCore was built with CUDA (Ray's own integrator without Indirect Bounces, or the path tracer); else the CPU, saying why in the log. */
 	GPU UMETA(DisplayName = "GPU (NVIDIA)"),
 	/** The GPU beside the processor's threads, each taking tiles from the frame; else the CPU, saying why in the log. */
 	GPUAndCPU UMETA(DisplayName = "GPU and CPU"),
@@ -108,8 +108,8 @@ public:
 
 	/**
 	 * Trace the level with Ray's path tracer: light bounces everywhere (Max Bounces times, else 4), the lights and sky
-	 * sampled along each path, in place of the light and sky samples and Indirect Bounces. The GPU traces only path-traced
-	 * scenes.
+	 * sampled along each path, in place of the light and sky samples and Indirect Bounces. The GPU traces either; Ray's own
+	 * integrator there only without Indirect Bounces (yet).
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
 	bool bPathTrace = false;

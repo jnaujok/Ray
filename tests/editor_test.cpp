@@ -534,8 +534,10 @@ static void TestRender( void )
     }
 
         // On the GPU, or the GPU beside the threads (2026-alpha-0.38.5.3).
-        // This scene is Whitted, which the GPU can't trace: the CPU renders
-        // the same image and says why.
+        // This scene uses Ray's own integrator, which the GPU traces too
+        // (2026-alpha-0.39.1): the red ball and the sky as the threads drew
+        // them, as bright. Without a GPU the CPU renders the same image and
+        // says why.
     CHECK( oJob.GetDevice() == "CPU" );
     {
         CRenderJob::SRequest oGpu = oTracer;
@@ -545,10 +547,48 @@ static void TestRender( void )
         while ( oJob.IsRunning() )
             std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
 
-        std::vector<unsigned char> abCpu;
+        std::vector<unsigned char> abGpu;
 
-        oJob.CopyPixels( abCpu );
-        CHECK( oJob.IsDone() && abCpu == abPixels && oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 );
+        oJob.CopyPixels( abGpu );
+        CHECK( oJob.IsDone() && abGpu.size() == abPixels.size() );
+        if ( oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 )
+            CHECK( abGpu == abPixels );
+        else if ( abGpu.size() == abPixels.size() )
+        {
+            double nCpu = 0.0, nOnGpu = 0.0;
+
+            CHECK( oJob.GetDevice() == "GPU" );
+            CHECK( abGpu[ nMiddle ] > abGpu[ nMiddle + 1 ] + 40 );
+            CHECK( abGpu[ nTop + 2 ] > 200 && abGpu[ nTop ] < 160 );
+            for ( size_t nAt = 0; nAt < abGpu.size(); nAt++ )
+            {
+                nCpu += abPixels[ nAt ];
+                nOnGpu += abGpu[ nAt ];
+            }
+            CHECK( nOnGpu > 0.95 * nCpu && nOnGpu < 1.05 * nCpu );
+        }
+        printf( "  editor's Whitted render asked of the GPU: %s\n", oJob.GetDevice().c_str() );
+
+            // A scene that gathers bounce light, which the GPU can't yet
+            // (0.39.2): the CPU renders it and says why.
+        CSettings  &oSettings = oDoc.Scene().GetSettings();
+        int         nBounces = oSettings.GetIndirectBounces();
+        int         nSamples = oSettings.GetIndirectSamples();
+        std::vector<unsigned char> abGathered;
+        std::vector<unsigned char> abFallback;
+
+        oSettings.SetIndirect( 1, 4, oSettings.GetIndirectDistance(), oSettings.GetIndirectStrength() );
+        CHECK( oJob.Start( oDoc.Scene(), oTracer, strError ) );
+        while ( oJob.IsRunning() )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        oJob.CopyPixels( abGathered );
+        CHECK( oJob.Start( oDoc.Scene(), oGpu, strError ) );
+        while ( oJob.IsRunning() )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        oJob.CopyPixels( abFallback );
+        CHECK( oJob.IsDone() && abFallback == abGathered && oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 );
+        printf( "  gathering bounce light, asked of the GPU: %s\n", oJob.GetDevice().c_str() );
+        oSettings.SetIndirect( nBounces, nSamples, oSettings.GetIndirectDistance(), oSettings.GetIndirectStrength() );
     }
 
         // Stopping straight away leaves no thread behind and no finished image.

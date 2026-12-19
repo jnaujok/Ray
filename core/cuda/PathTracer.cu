@@ -2474,7 +2474,8 @@ namespace
 
         GMaterialSet  oSet = SetOf( oShape, nTriangle );
 
-        if ( oRay.nBounce >= params.nPathBounces )
+            // Ray's own integrator (2026-alpha-0.39.1) makes no path.
+        if ( ! params.bPath || oRay.nBounce >= params.nPathBounces )
             return;
 
         for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
@@ -3206,6 +3207,28 @@ namespace
             if ( oMaterial.nKind == MATERIAL_SUBSURFACE )
             {
                 SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, aoStack, nTop, pnCounts );
+                continue;
+            }
+            if ( ! params.bPath && oMaterial.nKind == MATERIAL_AMBIENT )
+            {
+                    // Ray's own integrator (2026-alpha-0.39.1): the stand-in
+                    // for light bounced between surfaces, its color
+                    // (CAmbientMaterial::GetColor), which a path leaves out.
+                ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, Color<float>( 1.0f, 1.0f, 1.0f ), 1.0f,
+                              bGlowSkipped, oPixel, aoStack, nTop );
+                continue;
+            }
+            if ( ! params.bPath && oMaterial.nKind == MATERIAL_PRINTED )
+            {
+                    // Its parts' own views about the bead's tilted normal
+                    // (CPrintedMaterial::GetColor): an ambient part's color,
+                    // a mirror's or glass's ray on.
+                V3    oTilted = PrintedNormal( oMaterial, oShape, oPoint, oNormal );
+                float nPrinted = Influence( oMaterial, oShape, nTriangle, oPoint );
+
+                for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
+                    ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oTilted, params.pMaterials[ oMaterial.nFirstBase + nPart ],
+                                  Color<float>( nPrinted, nPrinted, nPrinted ), fabsf( nPrinted ), bGlowSkipped, oPixel, aoStack, nTop );
                 continue;
             }
 

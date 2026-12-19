@@ -143,8 +143,13 @@ bool SSceneSnapshot::Build( CScene &oScene )
     nLightPicks = oSettings.GetLightPicks();
     bTextureFiltering = oSettings.GetTextureFiltering() ? 1 : 0;
     Put( anBackground, oScene.GetBackground() );
-    if ( ! bPath )
-        Unsupported( "the Whitted integrator" );
+        // Ray's own integrator traces on the GPU (2026-alpha-0.39.1): its
+        // direct light and mirrors and glass, not yet its gathered bounce
+        // light or photon mapped caustics.
+    if ( ! bPath && oSettings.GetIndirectBounces() > 0 )
+        Unsupported( "gathered bounce light" );
+    if ( ! bPath && oSettings.GetCausticPhotons() > 0 )
+        Unsupported( "photon mapped caustics" );
     if ( oScene.GetEnvironment() )
         oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )
