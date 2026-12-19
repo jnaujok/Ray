@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 33 | 2026-12-15 to 2026-12-19 |
+| [alpha 0.38](versions/0.38.md) | 34 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,7 +95,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.5 | Where the GPU pays off: GPU progressive previews in the editor (0.38.5.3) and Unreal, with CPU-against-GPU timings (0.38.5.4); the GPU beside CPU threads came in 0.38.5.1 and OptiX's denoiser in 0.38.5.2 | Next |
+| alpha 0.38.5 | Where the GPU pays off: GPU previews in Unreal, with CPU-against-GPU timings (0.38.5.4); the GPU beside CPU threads came in 0.38.5.1, OptiX's denoiser in 0.38.5.2 and the editor's render on the GPU in 0.38.5.3 | Next |
 | alpha 0.38.6 | A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged | Planned |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |
 | alpha 0.39.5 | The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's | Planned |

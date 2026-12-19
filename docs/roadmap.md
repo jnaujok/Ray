@@ -768,8 +768,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   probe). *2026-alpha-0.38.5.2:* NVIDIA's OptiX AI denoiser as the camera's `denoise` `method`
   `"optix"` (its AOV model, guided by the albedo and normal passes), `raythrower --denoise`, and a
   choice in RayCore and the Unreal pass; on `denoise_test` it came 30.0 dB from a 1,024-ray image,
-  against 26.8 for Ray's own filter. Next: previews in the editor (0.38.5.3) and in Unreal with the
-  timings table (0.38.5.4).
+  against 26.8 for Ray's own filter. *2026-alpha-0.38.5.3:* ray-editor's progressive Render View on
+  the GPU or the GPU beside the threads (*Render > On the GPU*, *On the GPU and CPU*), falling
+  back to the CPU, and saying why, where the build or the scene can't. Next: previews in Unreal
+  with the timings table (0.38.5.4).
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the
   same shared code the GPU uses, for previews and drafts; the default stays double and byte for
   byte. Kept only if it measures faster. Then 0.38 is tagged. *M.*

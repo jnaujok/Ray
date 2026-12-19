@@ -8,6 +8,7 @@
 #include "MainFrame.h"
 
 #include "PropertyPanel.h"
+#include "RenderBackend.h"
 #include "SceneCanvas.h"
 #include "SceneJson.h"
 
@@ -44,6 +45,9 @@ namespace
         ID_STOP_RENDER,
         ID_SAVE_RENDER,
         ID_FILM,
+        ID_DEVICE_CPU,
+        ID_DEVICE_GPU,
+        ID_DEVICE_HYBRID,
         ID_ADD_FIRST = wxID_HIGHEST + 100
     };
 
@@ -134,6 +138,10 @@ CMainFrame::CMainFrame( void )
     pRender->Append( ID_STOP_RENDER, "&Stop Render\tEsc" );
     pRender->Append( ID_SAVE_RENDER, "Save Render as &PNG..." );
     pRender->AppendSeparator();
+    pRender->AppendRadioItem( ID_DEVICE_CPU, "On the &CPU", "Render on the processor's threads" );
+    pRender->AppendRadioItem( ID_DEVICE_GPU, "On the &GPU", "Render on the NVIDIA GPU, where the build and the scene allow it; else on the CPU" );
+    pRender->AppendRadioItem( ID_DEVICE_HYBRID, "On the GPU &and CPU", "Render on the GPU beside the processor's threads, where the build and the scene allow it; else on the CPU" );
+    pRender->AppendSeparator();
     pRender->Append( ID_FILM, "&Film and Lab...", "The camera's film stock, its print's layers and the lab's processes" );
 
     pHelp->Append( wxID_ABOUT, "&About Ray Editor" );
@@ -208,6 +216,13 @@ CMainFrame::CMainFrame( void )
     Bind( wxEVT_MENU, &CMainFrame::OnStopRender, this, ID_STOP_RENDER );
     Bind( wxEVT_MENU, &CMainFrame::OnSaveRender, this, ID_SAVE_RENDER );
     Bind( wxEVT_MENU, &CMainFrame::OnFilm, this, ID_FILM );
+    Bind( wxEVT_MENU, [ this ]( wxCommandEvent &oEvent )
+    {
+        int nId = oEvent.GetId();
+
+        m_pCanvas->SetRenderDevice( ( nId == ID_DEVICE_GPU ) ? RayDevice::DEVICE_CUDA :
+                                    ( nId == ID_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID : RayDevice::DEVICE_CPU );
+    }, ID_DEVICE_CPU, ID_DEVICE_HYBRID );
     Bind( wxEVT_MENU, &CMainFrame::OnAbout, this, wxID_ABOUT );
     Bind( wxEVT_CLOSE_WINDOW, &CMainFrame::OnClose, this );
     Bind( wxEVT_UPDATE_UI, &CMainFrame::OnUpdateUI, this, wxID_SAVE );

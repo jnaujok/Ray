@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.38", releases: 33, from: "2026-12-15", to: "2026-12-19" },
+  { v: "0.38", releases: 34, from: "2026-12-15", to: "2026-12-19" },
   { v: "0.37", releases: 4, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.35", releases: 4, from: "2026-12-13", to: "2026-12-14" },
@@ -161,7 +161,7 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.38.5", what: "Where the GPU pays off: GPU progressive previews in the editor (0.38.5.3) and Unreal, with CPU-against-GPU timings (0.38.5.4); the GPU beside CPU threads came in 0.38.5.1 and OptiX's denoiser in 0.38.5.2", state: "Next" },
+  { v: "0.38.5", what: "Where the GPU pays off: GPU previews in Unreal, with CPU-against-GPU timings (0.38.5.4); the GPU beside CPU threads came in 0.38.5.1, OptiX's denoiser in 0.38.5.2 and the editor's render on the GPU in 0.38.5.3", state: "Next" },
   { v: "0.38.6", what: "A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged", state: "Planned" },
   { v: "0.39.1–0.39.4", what: "Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU", state: "Planned" },
   { v: "0.39.5", what: "The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's", state: "Planned" },

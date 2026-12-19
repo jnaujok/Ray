@@ -10,6 +10,9 @@
 *   and shows them over the view.                                        *
 *   Stopping it (when the view moves or the scene changes) ends the      *
 *   trace within a tile.                                                 *
+*   It renders on the CPU's threads, the GPU, or the GPU beside the      *
+*   threads (2026-alpha-0.38.5.3), where the build has the GPU backend   *
+*   and the GPU can render the scene; else on the CPU, saying why.       *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -45,6 +48,7 @@ namespace RayEditor
                 int         nHeight = 240;
                 bool        bProgressive = true;    // coarse to fine; false: top-down tiles
                 int         nThreads = 0;           // 0: one a processor
+                int         nDevice = 0;            // RayDevice::EDevice: cpu, cuda, hybrid or auto
             };
 
                 /// Fills a request for a view of a size.
@@ -64,6 +68,7 @@ namespace RayEditor
             mutable std::mutex          m_oPixelsLock;
             std::vector<unsigned char>  m_abPixels;         // the full image, three bytes a pixel
             std::string                 m_strError;
+            std::string                 m_strDevice;        // what the render runs on, and why
 
             std::mutex                  m_oMasterLock;
             CTaskMaster                *m_pMaster;          // while a trace runs
@@ -96,6 +101,9 @@ namespace RayEditor
             int                         GetWidth( void ) const { return m_oRequest.nWidth; }
             int                         GetHeight( void ) const { return m_oRequest.nHeight; }
             std::string                 GetError( void ) const;
+                /// What the render runs on: "CPU", "GPU" or "GPU and CPU",
+                /// and, if it isn't what was asked for, why ("CPU (...)").
+            std::string                 GetDevice( void ) const;
                 /// A copy of the image so far, three bytes a pixel, rows from
                 /// the top.
             void                        CopyPixels( std::vector<unsigned char> &abOut ) const;

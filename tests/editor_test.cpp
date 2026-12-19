@@ -16,6 +16,7 @@
 #include "EditorDocument.h"
 #include "FilmSettings.h"
 #include "RenderJob.h"
+#include "RenderBackend.h"
 #include "Tessellator.h"
 #include "ViewCamera.h"
 
@@ -517,9 +518,9 @@ static void TestRender( void )
 
         // The last pass overwrites every block the coarser ones drew:
         // rendering top-down gives the same image.
-    {
-        CRenderJob::SRequest oTracer = oRequest;
+    CRenderJob::SRequest oTracer = oRequest;
 
+    {
         oTracer.bProgressive = false;
         oTracer.bSceneCamera = false;
         CHECK( oJob.Start( oDoc.Scene(), oTracer, strError ) );
@@ -530,6 +531,24 @@ static void TestRender( void )
 
         oJob.CopyPixels( abFull );
         CHECK( abFull == abPixels );
+    }
+
+        // On the GPU, or the GPU beside the threads (2026-alpha-0.38.5.3).
+        // This scene is Whitted, which the GPU can't trace: the CPU renders
+        // the same image and says why.
+    CHECK( oJob.GetDevice() == "CPU" );
+    {
+        CRenderJob::SRequest oGpu = oTracer;
+
+        oGpu.nDevice = RayDevice::DEVICE_CUDA;
+        CHECK( oJob.Start( oDoc.Scene(), oGpu, strError ) );
+        while ( oJob.IsRunning() )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+
+        std::vector<unsigned char> abCpu;
+
+        oJob.CopyPixels( abCpu );
+        CHECK( oJob.IsDone() && abCpu == abPixels && oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 );
     }
 
         // Stopping straight away leaves no thread behind and no finished image.
@@ -605,6 +624,66 @@ static void TestFilm( void )
     CHECK( WriteFilm( strFilm, oBack, strOut, strError ) && strOut.find( "colorModel" ) == std::string::npos );
 }
 
+    // The editor's render on the GPU (2026-alpha-0.38.5.3): a path-traced
+    // scene, progressively, on the GPU and on the GPU beside the threads.
+    // Where the build or the machine has no GPU, the CPU renders it and
+    // says why, with the CPU's image; where it has one, the image is close
+    // to the CPU's (the same scene, other random numbers).
+static void TestGpuRender( const std::string &strScenes )
+{
+    CEditorDocument             oDoc;
+    CRenderJob                  oJob;
+    std::string                 strError;
+    std::vector<unsigned char>  abCpu;
+
+    CHECK( oDoc.Load( strScenes + "/cornell_path.ray", strError ) );
+
+    CRenderJob::SRequest oRequest;
+
+    oRequest.bSceneCamera = true;
+    oRequest.nWidth = 64;
+    oRequest.nHeight = 64;
+    oRequest.nThreads = 2;
+    CHECK( oJob.Start( oDoc.Scene(), oRequest, strError ) );
+    while ( oJob.IsRunning() )
+        std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+    CHECK( oJob.IsDone() && oJob.GetDevice() == "CPU" );
+    oJob.CopyPixels( abCpu );
+
+    for ( int nDevice : { (int)RayDevice::DEVICE_CUDA, (int)RayDevice::DEVICE_HYBRID } )
+    {
+        CRenderJob::SRequest        oGpu = oRequest;
+        std::vector<unsigned char>  abGpu;
+
+        oGpu.nDevice = nDevice;
+        CHECK( oJob.Start( oDoc.Scene(), oGpu, strError ) );
+        while ( oJob.IsRunning() )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        CHECK( oJob.IsDone() && oJob.GetError().empty() && oJob.GetPass() == 5 );
+        oJob.CopyPixels( abGpu );
+
+        std::string strDevice = oJob.GetDevice();
+
+        if ( strDevice.compare( 0, 5, "CPU (" ) == 0 )
+            CHECK( abGpu == abCpu );
+        else
+        {
+            double nCpu = 0.0, nGpu = 0.0;
+
+            CHECK( strDevice == ( ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : "GPU and CPU" ) );
+            CHECK( abGpu.size() == abCpu.size() );
+            for ( size_t nAt = 0; nAt < abGpu.size() && nAt < abCpu.size(); nAt++ )
+            {
+                nCpu += abCpu[ nAt ];
+                nGpu += abGpu[ nAt ];
+            }
+                // As bright as the CPU's, within 5%.
+            CHECK( nGpu > 0.95 * nCpu && nGpu < 1.05 * nCpu );
+        }
+        printf( "  editor render on %s: %s\n", RayDevice::Name( nDevice ), strDevice.c_str() );
+    }
+}
+
 int main( int argc, char *argv[] )
 {
     std::string strScenes = ( argc > 1 ) ? argv[ 1 ] : "scenes";
@@ -617,6 +696,7 @@ int main( int argc, char *argv[] )
     TestMoving( strScenes );
     TestFiles( strScenes, strScratch );
     TestRender();
+    TestGpuRender( strScenes );
     TestFilm();
 
     printf( "%d checks, %d failed\n", g_nChecks, g_nFailures );
