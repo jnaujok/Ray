@@ -265,6 +265,59 @@ int main( int argc, char **argv )
         ray_renderer_set_seed( pRenderer, 0, 0 );
     }
 
+        // Devices (2026-alpha-0.38.5.4): the path-traced scene on the GPU
+        // and on the GPU beside the threads. With a GPU the frame comes from
+        // it, as bright as the threads' (other random numbers) and with its
+        // AOVs; without one the threads trace it, the same bytes, saying
+        // why. Back on the CPU, the threads' frame again.
+    {
+        int                         nW = 48, nH = 36;
+        RayFrameSettings            oSettings;
+
+        ray_frame_settings_init( &oSettings );
+        Check( oSettings.device == RAY_DEVICE_CPU, "frames are traced on the CPU unless asked" );
+        oSettings.width = nW;
+        oSettings.height = nH;
+        oSettings.aovs = 1;
+
+        const RayFrame             *pFrame = ray_renderer_render_frame( pRenderer, &oSettings );
+        std::vector<unsigned char>  abCpu = Bytes( pFrame );
+
+        Check( pFrame && strcmp( pFrame->device, "cpu" ) == 0 && *pFrame->device_why == 0, "the CPU's frame says so" );
+        printf( "  GPU: %s\n", ray_has_gpu() ? "in this build, and there" : "not here" );
+        for ( int nDevice : { RAY_DEVICE_GPU, RAY_DEVICE_HYBRID } )
+        {
+            oSettings.device = nDevice;
+            pFrame = ray_renderer_render_frame( pRenderer, &oSettings );
+
+            std::vector<unsigned char>  abGpu = Bytes( pFrame );
+
+            Check( pFrame != NULL && ! abGpu.empty(), "a frame asked of the GPU comes out" );
+            if ( ! pFrame )
+                continue;
+            printf( "  asked for %s: %s%s%s\n", ( nDevice == RAY_DEVICE_GPU ) ? "the GPU" : "the GPU and CPU", pFrame->device,
+                    *pFrame->device_why ? ", " : "", pFrame->device_why );
+            if ( ray_has_gpu() )
+            {
+                double nCpu = 0.0, nGpu = 0.0;
+
+                for ( size_t nAt = 0; nAt < abGpu.size() && nAt < abCpu.size(); nAt++ )
+                {
+                    nCpu += abCpu[ nAt ];
+                    nGpu += abGpu[ nAt ];
+                }
+                Check( strcmp( pFrame->device, ( nDevice == RAY_DEVICE_GPU ) ? "cuda" : "hybrid" ) == 0, "the GPU traced it" );
+                Check( abGpu.size() == abCpu.size() && nGpu > 0.95 * nCpu && nGpu < 1.05 * nCpu, "as bright as the CPU's frame" );
+                Check( pFrame->albedo && pFrame->normal && pFrame->depth, "with its AOVs" );
+            }
+            else
+                Check( strcmp( pFrame->device, "cpu" ) == 0 && *pFrame->device_why && abGpu == abCpu,
+                       "without a GPU the threads trace it, saying why" );
+        }
+        oSettings.device = RAY_DEVICE_CPU;
+        Check( Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) ) == abCpu, "back on the CPU, the threads' frame again" );
+    }
+
         // Frames.
     {
         int nW = 64, nH = 48;

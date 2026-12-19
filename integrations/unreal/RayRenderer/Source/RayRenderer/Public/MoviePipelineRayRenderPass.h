@@ -34,6 +34,18 @@ enum class ERayDenoiser : uint8
 	OptiX UMETA(DisplayName = "OptiX (NVIDIA GPU)"),
 };
 
+/** What traces the frames. */
+UENUM(BlueprintType)
+enum class ERayDevice : uint8
+{
+	/** The processor's threads. */
+	CPU UMETA(DisplayName = "CPU"),
+	/** An NVIDIA GPU, where RayCore was built with CUDA and the scene is path traced; else the CPU, saying why in the log. */
+	GPU UMETA(DisplayName = "GPU (NVIDIA)"),
+	/** The GPU beside the processor's threads, each taking tiles from the frame; else the CPU, saying why in the log. */
+	GPUAndCPU UMETA(DisplayName = "GPU and CPU"),
+};
+
 /** What the Ray pass renders. */
 UENUM(BlueprintType)
 enum class ERaySceneSource : uint8
@@ -94,6 +106,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level", ClampMin = "0", ClampMax = "8"))
 	int32 IndirectBounces = 0;
 
+	/**
+	 * Trace the level with Ray's path tracer: light bounces everywhere (Max Bounces times, else 4), the lights and sky
+	 * sampled along each path, in place of the light and sky samples and Indirect Bounces. The GPU traces only path-traced
+	 * scenes.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level"))
+	bool bPathTrace = false;
+
 	/** Rays a point gathers bounced light with, from each of the nearby objects that fill the most of its view. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray|Level", meta = (EditCondition = "SceneSource == ERaySceneSource::Level && IndirectBounces > 0", ClampMin = "1", ClampMax = "256"))
 	int32 IndirectSamples = 4;
@@ -133,6 +153,10 @@ public:
 	/** The deepest a ray is traced (reflections, refraction; path bounces when the scene path traces); 0 keeps the scene's. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (ClampMin = "0", UIMin = "0", UIMax = "64"))
 	int32 MaxBounces = 0;
+
+	/** What traces the frames: the CPU, an NVIDIA GPU, or both. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")
+	ERayDevice Device = ERayDevice::CPU;
 
 	/** Smooth the grain of few rays a pixel, once the frame is traced (before Ray's color model). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")

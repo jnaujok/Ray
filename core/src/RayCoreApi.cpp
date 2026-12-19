@@ -9,6 +9,7 @@
 #include "SensorColorModel.h"
 #include "TubeColorModel.h"
 #include "FrameRenderer.h"
+#include "RenderBackend.h"
 #include "Scene.h"
 
 #include <memory>
@@ -43,6 +44,8 @@ namespace
         oFrame.rays = oOutput.oCounts.Total();
         oFrame.camera_rays = oOutput.oCounts.anCounts[ CRayCounts::CAMERA ];
         oFrame.seconds = oOutput.dSeconds;
+        oFrame.device = oOutput.strDevice.c_str();
+        oFrame.device_why = oOutput.strDeviceWhy.c_str();
     }
 
         // A catalog's entry: its name and description, or FALSE past the end.
@@ -143,6 +146,13 @@ RAYCORE_API int ray_has_oidn( void )
 RAYCORE_API int ray_has_optix_denoiser( void )
 {
     return CDenoise::HasOptix() ? 1 : 0;
+}
+
+RAYCORE_API int ray_has_gpu( void )
+{
+    std::string strDevice;
+
+    return ( RayDevice::HasCuda() && RayDevice::ProbeCuda( strDevice ) ) ? 1 : 0;
 }
 
 RAYCORE_API int ray_catalog_count( int nCatalog )
@@ -268,6 +278,9 @@ RAYCORE_API const RayFrame *ray_renderer_render_frame( RayRenderer *pRenderer, c
     oSettings.nHeight = oIn.height;
     oSettings.bAovs = oIn.aovs ? TRUE : FALSE;
     oSettings.nProgressive = oIn.progressive;
+    oSettings.nDevice = ( oIn.device == RAY_DEVICE_GPU ) ? RayDevice::DEVICE_CUDA
+                      : ( oIn.device == RAY_DEVICE_AUTO ) ? RayDevice::DEVICE_AUTO
+                      : ( oIn.device == RAY_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID : RayDevice::DEVICE_CPU;
     oSettings.nSamples = oIn.samples;
     oSettings.nMaxBounces = oIn.max_bounces;
     oSettings.nDenoise = oIn.denoise;

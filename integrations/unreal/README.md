@@ -52,7 +52,9 @@ Add **Ray Path Tracer** to a job's settings (under Rendering). It needs no other
 | Light Samples, Sky Samples | 4, 8 | Shadow rays a point sends to each area light (rect lights, and lights with a source radius or angle), and to the sky light's sky (0: the sky is only seen) |
 | Samples Per Pixel | 16 | Camera rays a pixel, as a stratified grid (the nearest square); 0 keeps the scene's own sampler |
 | Max Bounces | 0 | The deepest a ray is traced (and, path tracing, a path's bounces); 0 keeps the scene's |
-| Denoise, Denoiser, Denoise Strength | off, Open Image Denoise, 1 | Smooth the grain once the frame is traced (before Ray's color model): Intel's Open Image Denoise (a neural network, on the beauty with albedo and normal beside it), Ray's own edge-avoiding wavelet filter, or NVIDIA's OptiX denoiser on the GPU (2026-alpha-0.38.5.2); a RayCore built without Open Image Denoise uses Ray's own, and one built without CUDA (the staged RayCore so far) uses Open Image Denoise, else Ray's own, for OptiX |
+| Path Tracer | off | Trace the level with Ray's path tracer (2026-alpha-0.38.5.4): light bounces everywhere, Max Bounces times (else 4), the lights and sky sampled along each path, in place of Light Samples, Sky Samples and Indirect Bounces. The GPU traces only path-traced scenes |
+| Device | CPU | What traces the frames (2026-alpha-0.38.5.4): the processor's threads, an NVIDIA GPU, or the GPU and CPU together. The GPU needs RayCore staged with `RAY_CUDA=ON` and a path-traced scene (Path Tracer, or a Ray scene file with the `path` integrator); otherwise the frame is traced on the CPU and the log says why. The level test's frame at 320×240 and 16 rays a pixel: 2.7 s on 16 threads, 2.0 s on a laptop RTX 3050, 1.2 s on both |
+| Denoise, Denoiser, Denoise Strength | off, Open Image Denoise, 1 | Smooth the grain once the frame is traced (before Ray's color model): Intel's Open Image Denoise (a neural network, on the beauty with albedo and normal beside it), Ray's own edge-avoiding wavelet filter, or NVIDIA's OptiX denoiser on the GPU (2026-alpha-0.38.5.2); a RayCore built without Open Image Denoise uses Ray's own, and one built without CUDA (`stage_raycore.sh` without `RAY_CUDA=ON`) uses Open Image Denoise, else Ray's own, for OptiX |
 | Apply Ray Color Model | off | Write the picture through the scene's own color model (gamma, tone mapping, film, sensor), as `raythrower` does; an 8-bit output then gets `raythrower`'s bytes exactly. Off, the pass writes linear scene light, which Unreal's outputs encode as they do every pass: best for EXR |
 | Export AOVs | off | Also write albedo, world normal and depth as passes of their own: `Ray_Albedo`, `Ray_Normal`, `Ray_Depth`. With MRQ's EXR output and its Multilayer option, they become 32-bit float layers of one file beside the beauty (the default RGBA layer, or `Ray` beside other passes), ready for Nuke or Resolve |
 | Threads (advanced) | 0 | Threads Ray traces with; 0 is one a processor |
@@ -157,7 +159,9 @@ integrations/unreal/stage_raycore.sh
 ```
 
 which builds RayCore with CMake, with Open Image Denoise (`RAY_OIDN`; `RAY_OIDN=OFF
-stage_raycore.sh` leaves it out), and copies `RayCoreApi.h`, `libRayCore.so` (or `.dylib`) and Open
+stage_raycore.sh` leaves it out), and with the GPU backend if `RAY_CUDA=ON` is set (2026-alpha-0.38.5.4;
+the CUDA toolkit is needed to build it, and `RAY_CUDA_HOST_COMPILER=g++-12` where nvcc wants an
+older compiler; the GPU code goes inside RayCore, and the CUDA runtime is copied beside it), and copies `RayCoreApi.h`, `libRayCore.so` (or `.dylib`) and Open
 Image Denoise's CPU libraries (its GPU devices are left out) into
 `RayRenderer/Source/ThirdParty/RayCore/`. On Windows, build the `RayCore` target with
 `-DRAY_OIDN=ON` and copy `RayCore.dll`, `RayCore.lib` and Open Image Denoise's DLLs into

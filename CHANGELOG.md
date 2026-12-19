@@ -10,6 +10,56 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.5.4] - 2026-12-19
+
+The last step of 0.38.5: the GPU in RayCore and the Unreal pass, and a table of CPU-against-GPU
+timings.
+
+- **RayCore** frames can be traced on the GPU: `RayFrameSettings::device` (`RAY_DEVICE_CPU`, the
+  default, `RAY_DEVICE_GPU`, `RAY_DEVICE_AUTO` or `RAY_DEVICE_HYBRID`), `ray_has_gpu`, and
+  `RayFrame::device` and `device_why`, what traced the frame and, if it isn't what was asked for,
+  why (`RAYCORE_API_VERSION` 6). The renderer starts its tasks again only when the device
+  changes. `raycore_test` traces the path-traced Cornell box on each device.
+- **The Unreal pass** gains *Device* (CPU, GPU, or GPU and CPU) and, for levels, *Path Tracer*:
+  the level traced with Ray's path tracer, which the GPU can trace (the level's usual light and
+  sky samples are Whitted-style, which it can't). The log says what traced each frame, and why
+  not the GPU when it couldn't. `stage_raycore.sh` builds RayCore with the GPU backend when
+  `RAY_CUDA=ON` is set, copying the CUDA runtime beside it; `test_mrq.sh` renders the level path
+  traced on each device and checks the GPU's frames match the CPU's.
+- The CPU's images are unchanged.
+
+**CPU against GPU.** `raythrower`, path traced, on pico-dev in its power-saving profile (the
+GPU held to 30 W), time to trace:
+
+| Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
+|---|---|---:|---:|---:|
+| `cornell_path` | 640×480, 64 | 83.8 s | 27.0 s | 22.1 s |
+| `teapot` | 640×480, 64 | 7.2 s | 3.0 s | 2.5 s |
+| `gpu_materials_test` | 640×480, 64 | 17.7 s | 13.5 s | 8.0 s |
+| `gltf_materials_test` | 640×480, 64 | 20.6 s | 18.2 s | 10.5 s |
+| `lens_test` | 640×480, 64 | 260.6 s | 238.7 s | 123.7 s |
+| `haze_test` | 640×480, 16 | 1.9 s | 2.0 s | 1.4 s |
+| `csg_test` | 640×480, 64 | 22.4 s | 22.3 s | 13.1 s |
+| `patches_test` | 640×480, 64 | 9.2 s | 8.0 s | 4.9 s |
+| `benchy_test` | 640×480, 64 | 16.9 s | 6.0 s | 4.9 s |
+| `tranquility_test` | 640×480, 16 | 12.6 s | 9.0 s | 6.0 s |
+| `torture_test` | 320×240, adaptive 16 to 100 | 166.5 s | 333.3 s | 131.0 s |
+| The Unreal level test, a frame | 320×240, 16 | 2.7 s | 2.0 s | 1.2 s |
+
+The GPU alone beats the threads on simple scenes (three times faster on the Cornell box and the
+Benchy) and loses on the torture test, whose teapot patches it traces slowly; the GPU beside the
+threads is the fastest everywhere, 1.3 to 3.8 times the threads. The Unreal level's frame
+includes sending the GPU the scene each frame.
+
+![Time to trace on 16 CPU threads, the GPU, and both, for twelve scenes](docs/images/changelog/0.38.5.4-cpu-gpu-timings.jpg)
+
+Each scene's three times against its CPU time: the orange bar, the GPU beside the threads, is
+always the shortest.
+
+### Added
+- `RayFrameSettings::device`, `ray_has_gpu`, `RayFrame::device` and `device_why`.
+- The Unreal pass's *Device* and *Path Tracer*; `RAY_CUDA=ON stage_raycore.sh`.
+
 ## [2026-alpha-0.38.5.3] - 2026-12-19
 
 The third step of 0.38.5: ray-editor's render on the GPU.

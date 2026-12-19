@@ -8,6 +8,7 @@
 
 #include <math.h>
 #include "ThreadTaskMaster.h"
+#include "RenderBackend.h"
 
 #include <algorithm>
 #include <chrono>
@@ -57,13 +58,14 @@ namespace
 }
 
 CFrameRenderer::CFrameRenderer( int nThreads )
-    : m_nThreads( nThreads ), m_nSeedFrame( 0 ), m_nSeedSample( 0 ), m_bSetFrame( FALSE ), m_nFrame( 0.0 ), m_pLastScene( NULL )
+    : m_nThreads( nThreads ), m_nMasterDevice( RayDevice::DEVICE_CPU ), m_nSeedFrame( 0 ), m_nSeedSample( 0 ), m_bSetFrame( FALSE ), m_nFrame( 0.0 ), m_pLastScene( NULL )
 {
     if ( m_nThreads <= 0 )
         m_nThreads = (int)std::thread::hardware_concurrency();
     if ( m_nThreads <= 0 )
         m_nThreads = 1;
     m_pMaster.reset( new CStoppableMaster );
+    m_nCpuTileSize = m_pMaster->GetTileSize();
     m_pMaster->SpawnTasks( m_nThreads );
 }
 
@@ -145,12 +147,48 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
                               std::to_string( oSettings.nSamples ) + " " + std::to_string( oSettings.nMaxBounces ) + " " +
                               std::to_string( oSettings.nDenoise ) + " " + std::to_string( oSettings.nDenoiseMethod );
 
-        // Threads lost to an earlier frame (a scene they couldn't read)
-        // are started again.
-    if ( m_pMaster->GetTaskCount() <= 0 )
+        // The device: what was asked for, if the build, the machine and
+        // the scene allow it, else the threads.
+    int         nDevice = RayDevice::DEVICE_CPU;
+    std::string strWhy;
+
+    if ( oSettings.nDevice != RayDevice::DEVICE_CPU )
     {
+        nDevice = RayDevice::Choose( oSettings.nDevice, oScene, strWhy );
+        if ( nDevice < 0 || nDevice == RayDevice::DEVICE_AUTO )
+            nDevice = RayDevice::DEVICE_CPU;
+    }
+    oOutput.strDevice = RayDevice::Name( nDevice );
+    if ( nDevice != oSettings.nDevice && oSettings.nDevice != RayDevice::DEVICE_AUTO )
+        oOutput.strDeviceWhy = strWhy;
+
+        // Threads lost to an earlier frame (a scene they couldn't read)
+        // are started again, and the tasks are started again for another
+        // device.
+    if ( m_pMaster->GetTaskCount() <= 0 || nDevice != m_nMasterDevice )
+    {
+        CThreadTaskMaster *pThreads = static_cast<CThreadTaskMaster *>( m_pMaster.get() );
+
         m_pMaster->EndTasks();
-        m_pMaster->SpawnTasks( m_nThreads );
+        if ( nDevice == RayDevice::DEVICE_CUDA )
+        {
+            pThreads->SetGpuTasks( 1 );
+            m_pMaster->SpawnTasks( 1 );
+            m_pMaster->SetTileSize( 512 );      // the GPU is one task, given large tiles
+        }
+        else if ( nDevice == RayDevice::DEVICE_HYBRID )
+        {
+            pThreads->SetGpuTasks( 1 );
+            m_pMaster->SpawnTasks( (std::max)( m_nThreads, 2 ) );
+        }
+        else
+        {
+            pThreads->SetGpuTasks( 0 );
+            m_pMaster->SpawnTasks( m_nThreads );
+        }
+        if ( nDevice != RayDevice::DEVICE_CUDA )
+            m_pMaster->SetTileSize( m_nCpuTileSize );
+        m_nMasterDevice = nDevice;
         m_pLastScene = NULL;
     }
     if ( m_bSetFrame && m_pLastScene == &oScene && strSettings == m_strLastSettings )

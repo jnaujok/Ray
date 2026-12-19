@@ -80,6 +80,27 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## CPU against GPU (2026-alpha-0.38.5.4)
+
+`raythrower --device cpu|cuda|hybrid`, path traced (`--integrator path` where the scene isn't),
+time to trace, on pico-dev (i7-11800H, 16 threads; a laptop RTX 3050) in its power-saving
+profile, the GPU held to 30 W; the Unreal row is a Movie Render Queue frame through RayCore.
+
+| Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
+|---|---|---:|---:|---:|
+| `cornell_path` | 640×480, 64 | 83.8 s | 27.0 s | 22.1 s |
+| `teapot` | 640×480, 64 | 7.2 s | 3.0 s | 2.5 s |
+| `gpu_materials_test` | 640×480, 64 | 17.7 s | 13.5 s | 8.0 s |
+| `gltf_materials_test` | 640×480, 64 | 20.6 s | 18.2 s | 10.5 s |
+| `lens_test` | 640×480, 64 | 260.6 s | 238.7 s | 123.7 s |
+| `haze_test` | 640×480, 16 | 1.9 s | 2.0 s | 1.4 s |
+| `csg_test` | 640×480, 64 | 22.4 s | 22.3 s | 13.1 s |
+| `patches_test` | 640×480, 64 | 9.2 s | 8.0 s | 4.9 s |
+| `benchy_test` | 640×480, 64 | 16.9 s | 6.0 s | 4.9 s |
+| `tranquility_test` | 640×480, 16 | 12.6 s | 9.0 s | 6.0 s |
+| `torture_test` | 320×240, adaptive 16 to 100 | 166.5 s | 333.3 s | 131.0 s |
+| The Unreal level test, a frame | 320×240, 16 | 2.7 s | 2.0 s | 1.2 s |
+
 ## The editor's progressive render on the GPU (2026-alpha-0.38.5.3)
 
 `cornell_path` at 640×480, traced progressively (five passes, as ray-editor's *Render View*
