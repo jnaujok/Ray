@@ -114,6 +114,9 @@ namespace
         int     bAny;               // a shadow ray: any hit will do
         double  dTime;              // its time in the shutter (motion blur)
         int     nOnlyShape;         // only this shape (a subsurface probe's), or -1: any
+        int     nPatch;             // a patch surface's patch where it met it, or -1
+        float   nU;                 // and where on the patch
+        float   nV;
     };
 
         // Whether a shape is there at a ray's time in the shutter: a moving
@@ -154,6 +157,7 @@ namespace
         oHit.bAny = bAny ? 1 : 0;
         oHit.dTime = dTime;
         oHit.nOnlyShape = nOnlyShape;
+        oHit.nPatch = -1;
         optixTrace( (OptixTraversableHandle)params.nTraversable, F3( oOrigin ), F3( oDirection ), 0.0f, nLimit, 0.0f,
                     OptixVisibilityMask( 255 ), bAny ? OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT : OPTIX_RAY_FLAG_NONE, 0, 1, 0, nLow, nHigh );
     }
@@ -229,7 +233,8 @@ namespace
 
         // A shape's normal at a point on it (each shape's Shade), and for a
         // mesh the side seen.
-    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection );
+    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, int nPatch = -1, float nPatchU = 0.0f,
+                               float nPatchV = 0.0f );
 
         // A lathe (SharedLathe.h), its profile's pieces solved in double.
     __device__ __forceinline__ SLathe LatheView( const GShape &oShape )
@@ -308,16 +313,17 @@ namespace
                              params.pBezierPieces, params.pBezierNodes, params.pBezierOrder );
     }
 
-    __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
+    __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, int nPatch = -1, float nPatchU = 0.0f,
+                            float nPatchV = 0.0f )
     {
             // A csg's part, where it is subtracted (or its own part is
             // turned): inside out (CCsg::SurfaceNormal).
         if ( nTriangle == CSG_FLIPPED )
             return Scale( ShapeNormal( oShape, -1, oPoint, oDirection ), -1.0f );
-        return ShapeNormal( oShape, nTriangle, oPoint, oDirection );
+        return ShapeNormal( oShape, nTriangle, oPoint, oDirection, nPatch, nPatchU, nPatchV );
     }
 
-    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection )
+    __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, int nPatch, float nPatchU, float nPatchV )
     {
         if ( oShape.nKind == SHAPE_SPHERE )
             return Normalized( Sub( oPoint, Load3( oShape.anCenter ) ) );
@@ -346,8 +352,7 @@ namespace
                 SBezierFast oBezier = BezierView( oShape );
                 double                     anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
                 double                     anWay[ 3 ] = { 0.0, 1.0, 0.0 };
-                double                     u, v;
-                int                        nPatch;
+                double                     u = nPatchU, v = nPatchV;
 
                 float  anWayIn[ 3 ];
                 double anBack[ 3 ], anGo[ 3 ], nAt;
@@ -363,7 +368,9 @@ namespace
                     anGo[ nAxis ] = anWayIn[ nAxis ] / nWay;
                     anBack[ nAxis ] = anPoint[ nAxis ] - ( nNear * anGo[ nAxis ] );
                 }
-                bFound = ( nWay > 0.0 ) && BezierHitFast( oBezier, anBack, anGo, 0.0, 2.0 * nNear, nAt, nPatch, u, v );
+                    // The patch and place the hit found, when it kept them
+                    // (2026-alpha-0.38.4.25).
+                bFound = ( nPatch >= 0 ) || ( ( nWay > 0.0 ) && BezierHitFast( oBezier, anBack, anGo, 0.0, 2.0 * nNear, nAt, nPatch, u, v ) );
                 if ( ! bFound )
                     bFound = BezierLocateFast( oBezier, anPoint, nPatch, u, v );
                 if ( bFound )
@@ -636,12 +643,7 @@ namespace
         float nStretch = ( fabsf( nCos ) * MAXIMUM_STRETCH > 1.0f ) ? 1.0f / fabsf( nCos ) : MAXIMUM_STRETCH;
         V3    aoStep[ 2 ] = { Scale( oAlong, nCone * nStretch * 0.5f ), Scale( oAcross, nCone * 0.5f ) };
         V3    oSpace = TextureSpace( oShape, oPoint );
-        float nU;
-        float nV;
-        bool  bUV = SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
         float nWidth = 0.0f;
-        float nDU = 0.0f;
-        float nDV = 0.0f;
 
         for ( int nAxis = 0; nAxis < 2; nAxis++ )
         {
@@ -650,34 +652,50 @@ namespace
 
             nWidth = fmaxf( nWidth, 2.0f * fminf( Magnitude( Sub( TextureSpace( oShape, oPlus ), oSpace ) ),
                                                   Magnitude( Sub( oSpace, TextureSpace( oShape, oMinus ) ) ) ) );
-            if ( bUV )
-            {
-                float nUPlus, nVPlus, nUMinus, nVMinus;
-
-                if ( ! SurfaceUV( oShape, nTriangle, oPlus, nUPlus, nVPlus ) || ! SurfaceUV( oShape, nTriangle, oMinus, nUMinus, nVMinus ) )
-                    bUV = false;
-                else
-                {
-                    nDU = fmaxf( nDU, 2.0f * fminf( fabsf( nUPlus - nU ), fabsf( nU - nUMinus ) ) );
-                    nDV = fmaxf( nDV, 2.0f * fminf( fabsf( nVPlus - nV ), fabsf( nV - nVMinus ) ) );
-                }
-            }
+            oShape.anFootStep[ ( nAxis * 3 ) + 0 ] = aoStep[ nAxis ].x;
+            oShape.anFootStep[ ( nAxis * 3 ) + 1 ] = aoStep[ nAxis ].y;
+            oShape.anFootStep[ ( nAxis * 3 ) + 2 ] = aoStep[ nAxis ].z;
         }
         oShape.bFootprint = 1;
         oShape.nFootWidth = nWidth;
-        oShape.nFootDU = bUV ? nDU : 0.0f;
-        oShape.nFootDV = bUV ? nDV : 0.0f;
+        oShape.anFootPoint[ 0 ] = oPoint.x;
+        oShape.anFootPoint[ 1 ] = oPoint.y;
+        oShape.anFootPoint[ 2 ] = oPoint.z;
     }
 
-        // The footprint's widths on a shape: false with none on it.
-    __device__ __forceinline__ bool FootprintWidths( const GShape &oShape, float &nWidth, float &nDU, float &nDV )
+        // The footprint's widths on a shape: false with none on it. Its
+        // widths in surface coordinates (0 where the shape has none) only
+        // when bUV asks for them.
+    __device__ __noinline__ bool FootprintWidths( const GShape &oShape, int nTriangle, bool bWantUV, float &nWidth, float &nDU, float &nDV )
     {
         nWidth = nDU = nDV = 0.0f;
         if ( ! oShape.bFootprint )
             return false;
         nWidth = oShape.nFootWidth;
-        nDU = oShape.nFootDU;
-        nDV = oShape.nFootDV;
+        if ( ! bWantUV )
+            return true;
+
+        V3    oPoint = Load3( oShape.anFootPoint );
+        float nU;
+        float nV;
+        bool  bUV = SurfaceUV( oShape, nTriangle, oPoint, nU, nV );
+
+        for ( int nAxis = 0; nAxis < 2 && bUV; nAxis++ )
+        {
+            V3    oStep = Load3( oShape.anFootStep + ( nAxis * 3 ) );
+            float nUPlus, nVPlus, nUMinus, nVMinus;
+
+            if ( ! SurfaceUV( oShape, nTriangle, Add( oPoint, oStep ), nUPlus, nVPlus ) ||
+                 ! SurfaceUV( oShape, nTriangle, Sub( oPoint, oStep ), nUMinus, nVMinus ) )
+                bUV = false;
+            else
+            {
+                nDU = fmaxf( nDU, 2.0f * fminf( fabsf( nUPlus - nU ), fabsf( nU - nUMinus ) ) );
+                nDV = fmaxf( nDV, 2.0f * fminf( fabsf( nVPlus - nV ), fabsf( nV - nVMinus ) ) );
+            }
+        }
+        if ( ! bUV )
+            nDU = nDV = 0.0f;
         return true;
     }
 
@@ -769,7 +787,7 @@ namespace
                 // With a footprint, the share of the patch it covers in the
                 // second color's squares, over a box as wide as it
                 // (CCheckerTexture::ColorAt).
-            if ( FootprintWidths( oShape, nWidth, nDU, nDV ) &&
+            if ( FootprintWidths( oShape, nTriangle, bUV, nWidth, nDU, nDV ) &&
                  ( ! bUV ? ( nWidth / oTexture.nScale > 1e-6f ) : ( fmaxf( nDU, nDV ) / oTexture.nScale > 1e-6f ) ) )
             {
                 float nEven;
@@ -859,7 +877,7 @@ namespace
 
                 // A footprint wider than a pixel of the image is looked up
                 // in the mipmap levels either side of its width, blended.
-            if ( oTexture.nFirstMip >= 0 && bUV && FootprintWidths( oShape, nWidth, nDU, nDV ) &&
+            if ( oTexture.nFirstMip >= 0 && bUV && FootprintWidths( oShape, nTriangle, true, nWidth, nDU, nDV ) &&
                  ( nDU > 0.0f || nDV > 0.0f ) )
             {
                 float nTexels = fmaxf( nDU * fabsf( oTexture.anUVScale[ 0 ] ) * oTexture.nWidth, nDV * fabsf( oTexture.anUVScale[ 1 ] ) * oTexture.nHeight );
@@ -3137,7 +3155,7 @@ namespace
         int           nTriangle = oHit.nTriangle;
         const GShape *pShape = &params.pShapes[ nShape ];
         V3            oPoint = Add( Scale( oRay.oDirection, oHit.nT ), oRay.oOrigin );
-        V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection );
+        V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection, oHit.nPatch, oHit.nU, oHit.nV );
         GShape        oFiltered;
 
             // The ray's footprint here, for the textures to average over
@@ -3773,7 +3791,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
             double nAt, u, v;
             int    nPatch;
 
-            if ( BezierHitFast( BezierView( oShape ), anFrom, anGo, (double)( nMinimum * nLength ), (double)( nLimit * nLength ), nAt, nPatch, u, v ) )
+            if ( BezierHitFast( BezierView( oShape ), anFrom, anGo, (double)( nMinimum * nLength ), (double)( nLimit * nLength ), nAt, nPatch, u, v, false ) )
             {
                 nT = (float)nAt / nLength;
                 bHit = ( nT > nMinimum && nT < nLimit );
@@ -4138,6 +4156,46 @@ extern "C" __global__ void __intersection__analytic( void )
             optixReportIntersection( nT, 0, (unsigned int)nLeaf, bFlip ? 1u : 0u );
         return;
     }
+        // One piece of a patch surface (its own box in the tree): only its
+        // own test, in float.
+    int nPiece = params.pAnalyticPiece[ optixGetPrimitiveIndex() ];
+
+    if ( nPiece >= 0 )
+    {
+        float nLength = Magnitude( oDirection );
+        float anOrigin[ 3 ];
+        float anWay[ 3 ];
+
+        if ( ! ( nLength > 0.0f ) )
+            return;
+        ToLocal<float>( oFrom, Load3( oShape.anCenter ), oShape.anAxes, anOrigin );
+        DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anWay[ nAxis ] /= nLength;
+
+        SBezierFast oBezier = BezierView( oShape );
+        double      anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
+        double      anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
+        double      nAt, u, v;
+
+        const SBezierPieceF &oPiece = oBezier.pPieces[ nPiece ];
+        float                anInverse[ 3 ] = { 1.0f / anWay[ 0 ], 1.0f / anWay[ 1 ], 1.0f / anWay[ 2 ] };
+        float                nIn = nMinimum * nLength, nOut = nLimit * nLength * 1.0001f + 1e-6f;
+
+            // Its own box, in its frame: tighter than the turned one the tree
+            // holds.
+        if ( ! BezierBoxStretchF( oPiece.anLow, oPiece.anHigh, anOrigin, anInverse, nIn, nOut ) )
+            return;
+        if ( BezierPieceHitFast( oBezier, oPiece, anFrom, anGo, anOrigin, anWay, (double)( nMinimum * nLength ),
+                                 (double)( nLimit * nLength ), nAt, u, v, false ) )
+        {
+            nT = (float)nAt / nLength;
+            if ( nT > nMinimum && nT < nLimit )
+                optixReportIntersection( nT, 0, (unsigned int)nShape, 0u, (unsigned int)oPiece.nPatch, __float_as_uint( (float)u ),
+                                         __float_as_uint( (float)v ) );
+        }
+        return;
+    }
     if ( AnalyticHit( oShape, oFrom, oDirection, nMinimum, nLimit, nT ) )
         optixReportIntersection( nT, 0, (unsigned int)nShape, 0u );
 }
@@ -4149,6 +4207,12 @@ extern "C" __global__ void __closesthit__analytic( void )
     pHit->nT = optixGetRayTmax();
     pHit->nShape = (int)optixGetAttribute_0();
     pHit->nTriangle = optixGetAttribute_1() ? CSG_FLIPPED : -1;
+    if ( params.pAnalyticPiece[ optixGetPrimitiveIndex() ] >= 0 )
+    {
+        pHit->nPatch = (int)optixGetAttribute_2();
+        pHit->nU = __uint_as_float( optixGetAttribute_3() );
+        pHit->nV = __uint_as_float( optixGetAttribute_4() );
+    }
 }
 
 extern "C" __global__ void __anyhit__analytic( void )

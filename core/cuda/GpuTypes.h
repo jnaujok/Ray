@@ -75,10 +75,14 @@ namespace RayGpu
             // of the hit shape a ray is shaded with, the footprint's widths
             // there (CObjects::FootprintAt): in texture space, and in surface
             // coordinates (0 where the shape has none).
+            // Its widths in surface coordinates are worked out only when a
+            // texture asks for them (FootprintWidths), from the point and
+            // the footprint's two half steps kept here: finding a patch
+            // surface's coordinates is a search (2026-alpha-0.38.4.25).
         int         bFootprint;
         float       nFootWidth;
-        float       nFootDU;
-        float       nFootDV;
+        float       anFootPoint[ 3 ];
+        float       anFootStep[ 6 ];
     };
 
         // A mesh's alpha cut-out (RaySnapshot::SCutout).
@@ -288,6 +292,7 @@ namespace RayGpu
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
         const int          *pAnalytic;              // custom primitive -> shape
+        const int          *pAnalyticPiece;         // custom primitive -> a patch surface's piece, or -1: the whole shape
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GTexture     *pTextures;
