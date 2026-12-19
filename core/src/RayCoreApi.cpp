@@ -140,6 +140,11 @@ RAYCORE_API int ray_has_oidn( void )
     return CDenoise::HasOidn() ? 1 : 0;
 }
 
+RAYCORE_API int ray_has_optix_denoiser( void )
+{
+    return CDenoise::HasOptix() ? 1 : 0;
+}
+
 RAYCORE_API int ray_catalog_count( int nCatalog )
 {
     int         nCount = 0;
@@ -266,7 +271,8 @@ RAYCORE_API const RayFrame *ray_renderer_render_frame( RayRenderer *pRenderer, c
     oSettings.nSamples = oIn.samples;
     oSettings.nMaxBounces = oIn.max_bounces;
     oSettings.nDenoise = oIn.denoise;
-    oSettings.nDenoiseMethod = ( oIn.denoiser == RAY_DENOISER_OIDN ) ? CDenoise::METHOD_OIDN
+    oSettings.nDenoiseMethod = ( oIn.denoiser == RAY_DENOISER_OPTIX ) ? CDenoise::METHOD_OPTIX
+                             : ( oIn.denoiser == RAY_DENOISER_OIDN ) ? CDenoise::METHOD_OIDN
                              : ( oIn.denoiser == RAY_DENOISER_RAY ) ? CDenoise::METHOD_WAVELET : -1;
     if ( oIn.on_pass )
     {

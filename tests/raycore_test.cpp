@@ -234,6 +234,16 @@ int main( int argc, char **argv )
         printf( "  Open Image Denoise: %s\n", ray_has_oidn() ? "in this build" : "not in this build" );
         Check( ! abOidn.empty() && ( ray_has_oidn() ? abOidn != abWavelet : abOidn == abWavelet ),
                ray_has_oidn() ? "Open Image Denoise denoises its own way" : "without Open Image Denoise, Ray's own denoiser stands in" );
+        oSettings.denoiser = RAY_DENOISER_OPTIX;
+
+        std::vector<unsigned char> abOptix = Bytes( ray_renderer_render_frame( pRenderer, &oSettings ) );
+
+            // Without the OptiX denoiser (no CUDA in this build) Open Image
+            // Denoise stands in, or Ray's own; with it, a GPU may still be
+            // missing, so only that a frame came out is sure.
+        printf( "  OptiX denoiser: %s\n", ray_has_optix_denoiser() ? "in this build" : "not in this build" );
+        Check( ! abOptix.empty() && ( ray_has_optix_denoiser() || abOptix == abOidn ),
+               "without the OptiX denoiser, Open Image Denoise or Ray's own stands in" );
     }
 
         // Seeds.

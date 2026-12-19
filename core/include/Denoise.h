@@ -27,6 +27,12 @@
 *   elsewhere it falls back to the wavelet filter. "strength" mixes it   *
 *   in the same way; "levels" and "color" are the wavelet's only.        *
 *                                                                        *
+*   "method": "optix" (2026-alpha-0.38.5.2) uses NVIDIA's OptiX AI       *
+*   denoiser on the GPU (its AOV model, with the albedo and world-space  *
+*   normal passes as guides), in a build with RAY_CUDA and a GPU to run  *
+*   it on; elsewhere Open Image Denoise if the build has it, else the    *
+*   wavelet filter.                                                      *
+*                                                                        *
 *   It needs the whole image and its passes, so the master turns the     *
 *   scene's passes on and applies it once every tile is in, before the   *
 *   bloom: networked engines and threads give the same image.            *
@@ -38,6 +44,7 @@
 
 #include "Globals.h"
 
+#include <string>
 #include <vector>
 
 namespace IASLib
@@ -49,7 +56,13 @@ namespace IASLib
 class CDenoise
 {
     public:
-        enum EMethod { METHOD_WAVELET = 0, METHOD_OIDN = 1 };
+        enum EMethod { METHOD_WAVELET = 0, METHOD_OIDN = 1, METHOD_OPTIX = 2 };
+            /// A GPU denoiser, which the CUDA module registers (RAY_CUDA):
+            /// denoises anColor (red, green, blue a pixel, row by row) in
+            /// place, guided by the albedo and world-space normals; FALSE,
+            /// with strError, if it can't.
+        typedef BOOL ( *FGpuDenoise )( std::vector<float> &anColor, const std::vector<float> &anAlbedo,
+                                       const std::vector<float> &anNormal, int nWidth, int nHeight, std::string &strError );
 
     protected:
         FLT                 m_nStrength;
@@ -62,14 +75,27 @@ class CDenoise
                                      int nWidth, int nHeight, FLT nExposure ) const;
             // Open Image Denoise; FALSE if this build hasn't it or it failed.
         BOOL                Oidn( std::vector<FLT> &anColors, const std::vector<double> &anPasses, int nWidth, int nHeight ) const;
+            // The OptiX denoiser; FALSE if this build or machine hasn't it,
+            // or it failed (said once on stderr).
+        BOOL                Optix( std::vector<FLT> &anColors, const std::vector<double> &anPasses, int nWidth, int nHeight ) const;
+            // The image and its guides as floats, as the networks take them.
+        static void         Guides( const std::vector<FLT> &anColors, const std::vector<double> &anPasses, size_t nPixels,
+                                    std::vector<float> &anColor, std::vector<float> &anAlbedo, std::vector<float> &anNormal );
+            // Mixes a denoised image into the traced one by the strength.
+        void                Mix( std::vector<FLT> &anColors, const std::vector<float> &anOut ) const;
 
     public:
                             CDenoise( void ) : m_nStrength( 0.0 ), m_nLevels( 4 ), m_nColor( 0.25 ), m_nMethod( METHOD_WAVELET ) {}
 
         int                 GetMethod( void ) const { return m_nMethod; }
-        void                SetMethod( int nMethod ) { m_nMethod = ( nMethod == METHOD_OIDN ) ? METHOD_OIDN : METHOD_WAVELET; }
+        void                SetMethod( int nMethod )
+                            { m_nMethod = ( nMethod == METHOD_OIDN || nMethod == METHOD_OPTIX ) ? nMethod : METHOD_WAVELET; }
             /// Whether this build has Open Image Denoise (RAY_OIDN).
         static BOOL         HasOidn( void );
+            /// Whether this build has the OptiX denoiser (RAY_CUDA; a GPU
+            /// may still be missing when it runs).
+        static BOOL         HasOptix( void );
+        static void         RegisterOptix( FGpuDenoise fnDenoise );
 
         BOOL                IsOn( void ) const { return ( m_nStrength > 0.0 ) ? TRUE : FALSE; }
         FLT                 GetStrength( void ) const { return m_nStrength; }

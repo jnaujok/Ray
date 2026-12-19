@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.5.2",
+  "date": "2026-12-19",
+  "summary": "NVIDIA's OptiX AI denoiser: the camera's denoise method \"optix\", raythrower --denoise, and a choice in RayCore and the Unreal pass. On the denoise test at four rays a pixel it came 30.0 dB from a 1,024-ray image, against 26.8 dB for Ray's own filter.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.5.2-optix-denoise.jpg",
+      "wide": true,
+      "title": "The denoise test with each denoiser",
+      "cap": "Four rays a pixel: as traced (top left), Ray's own wavelet filter (top right), the OptiX denoiser (bottom left) and 1,024 rays a pixel (bottom right)."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.5.1",
   "date": "2026-12-19",
   "summary": "The GPU as one more tile engine beside the CPU's threads: --device hybrid. The GPU takes big tiles, the threads split the rest to their own size, and a ray through each 8x8 block of the image finds where a patch surface shows, whose tiles go to the CPU first. The torture test at 320x240 took 130 s against 166 s on 16 CPU threads (158 s without the patch probe), with pico-dev in its power-saver profile.",

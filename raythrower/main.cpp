@@ -14,6 +14,7 @@
 #include "Color.h"
 #include "ThreadTaskMaster.h"
 #include "RenderBackend.h"
+#include "Denoise.h"
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 #include "PixelSampler.h"
@@ -65,6 +66,8 @@ namespace
         double      nHeartbeat = -1;    // --heartbeat, seconds; -1: the default
         std::string strEngine;
         std::string strSampler;         // Empty: what the scene says.
+        int         nDenoiseMethod = -1;    // --denoise: CDenoise::EMethod, -2 off; -1: what the scene says
+        double      nDenoiseStrength = -1.0;    // --denoise's strength; -1: the scene's, else 1
         std::string strColorModel;      // Empty: what the scene says.
         std::string strFilm;            // --film: changes to the film's settings
         std::string strIntegrator;      // Empty: what the scene says.
@@ -152,6 +155,11 @@ namespace
         printf( "                              CPU first) or auto (the GPU when it can render the\n" );
         printf( "                              scene, else the CPU); default: the scene's \"device\", cpu\n" );
         printf( "  --gpu-tile <pixels>         Size of the GPU's tiles with --device hybrid (default 128)\n" );
+        printf( "  --denoise <method>[:<s>]    Denoise the image: wavelet (Ray's own), oidn (Open Image\n" );
+        printf( "                              Denoise), optix (NVIDIA's, on the GPU, in a build with\n" );
+        printf( "                              -DRAY_CUDA=ON) or off; s, the strength from 0 to 1 (default:\n" );
+        printf( "                              the scene's, else 1). A method this build or machine hasn't\n" );
+        printf( "                              falls back to oidn, then wavelet\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -627,6 +635,28 @@ namespace
                 }
                 nCount++;
             }
+            else if ( strArg == "--denoise" )
+            {
+                std::string strValue( strNext ? strNext : "" );
+                size_t      nColon = strValue.find( ':' );
+                std::string strMethod = strValue.substr( 0, nColon );
+                char       *pEnd = NULL;
+
+                oOptions.nDenoiseMethod = ( strMethod == "wavelet" ) ? CDenoise::METHOD_WAVELET : ( strMethod == "oidn" ) ? CDenoise::METHOD_OIDN :
+                                          ( strMethod == "optix" ) ? CDenoise::METHOD_OPTIX : ( strMethod == "off" ) ? -2 : -1;
+                if ( nColon != std::string::npos )
+                {
+                    oOptions.nDenoiseStrength = strtod( strValue.c_str() + nColon + 1, &pEnd );
+                    if ( pEnd == strValue.c_str() + nColon + 1 || *pEnd || ! ( oOptions.nDenoiseStrength >= 0.0 && oOptions.nDenoiseStrength <= 1.0 ) )
+                        oOptions.nDenoiseMethod = -1;
+                }
+                if ( oOptions.nDenoiseMethod == -1 )
+                {
+                    fprintf( stderr, "--denoise needs wavelet, oidn, optix or off, and may give a strength from 0 to 1 (optix:0.8)\n" );
+                    return false;
+                }
+                nCount++;
+            }
             else if ( strArg == "--aa" || strArg == "--antialias" )
             {
                 std::string                     strError;
@@ -1014,6 +1044,17 @@ int main( int argc, char **argv )
     if ( ! oOptions.bQuiet )
         printf( "Scene loaded from %s\n", oOptions.strScene.c_str() );
 
+    if ( oOptions.nDenoiseMethod != -1 )
+    {
+        CDenoise oDenoise( oScene.GetCamera().GetDenoise() );
+        double   nStrength = ( oOptions.nDenoiseMethod == -2 ) ? 0.0 : ( oOptions.nDenoiseStrength >= 0.0 ) ? oOptions.nDenoiseStrength :
+                             oDenoise.IsOn() ? (double)oDenoise.GetStrength() : 1.0;
+
+        oDenoise.Set( (FLT)nStrength, oDenoise.GetLevels(), oDenoise.GetColor() );
+        if ( oOptions.nDenoiseMethod >= 0 )
+            oDenoise.SetMethod( oOptions.nDenoiseMethod );
+        oScene.GetCamera().SetDenoise( oDenoise );
+    }
     if ( ! oOptions.strSampler.empty() )
     {
         std::string strError;
