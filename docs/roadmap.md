@@ -761,6 +761,12 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   the rest of the GPU's gap is the 1.1 work.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
+  *2026-alpha-0.38.5.1:* `--device hybrid`, the GPU as one task beside the CPU's threads: it takes
+  big tiles (`--gpu-tile`, 128 pixels), the threads split the rest to their own size, and a ray
+  through each 8×8 block finds where a patch surface shows, whose tiles go to the CPU first. The
+  torture test at 320×240 took 130 s against 166 s on 16 CPU threads (158 s without the patch
+  probe). Next: the denoiser (0.38.5.2), previews in the editor (0.38.5.3) and in Unreal with the
+  timings table (0.38.5.4).
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the
   same shared code the GPU uses, for previews and drafts; the default stays double and byte for
   byte. Kept only if it measures faster. Then 0.38 is tagged. *M.*

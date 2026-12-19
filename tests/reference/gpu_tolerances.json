@@ -1364,6 +1364,24 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "torture_hybrid",
+      "note": "The whole torture test with the GPU beside CPU threads (--device hybrid), the path tracer (2026-alpha-0.38.5.1)",
+      "scene": "scenes/torture_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "device": "hybrid",
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 35.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

@@ -64,10 +64,12 @@ namespace RayDevice
     {
         DEVICE_CPU = 0,
         DEVICE_CUDA = 1,
-        DEVICE_AUTO = 2
+        DEVICE_AUTO = 2,
+        DEVICE_HYBRID = 3       // the GPU as one tile engine beside CPU threads (2026-alpha-0.38.5.1)
     };
 
-        /// "cpu", "cuda" or "auto" into nDevice; FALSE for anything else.
+        /// "cpu", "cuda", "auto" or "hybrid" into nDevice; FALSE for
+        /// anything else.
     BOOL            Parse( const char *strName, int &nDevice );
     const char     *Name( int nDevice );
 
@@ -86,7 +88,8 @@ namespace RayDevice
         /// The device a scene is traced on when nAsked is asked for: the CPU
         /// or the GPU. For "cuda" that can't be had (no backend, no device,
         /// a scene it can't carry) it is -1, and for "auto" the CPU; strWhy
-        /// says why.
+        /// says why. "hybrid" is DEVICE_HYBRID when the GPU can trace the
+        /// scene, else the CPU alone (strWhy says why).
     int             Choose( int nAsked, CScene &oScene, std::string &strWhy );
 }
 

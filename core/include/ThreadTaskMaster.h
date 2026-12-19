@@ -39,6 +39,29 @@ class CThreadTaskMaster : public CTaskMaster
         virtual BOOL    FrameToTask( int nTask, FLT nFrame );
         std::shared_ptr<CFrameGate>         m_pGate;            // this trace's, once one is stepping
 
+            // GPU and CPU workers both (2026-alpha-0.38.5.1).
+        virtual BOOL    TaskOnGpu( int nTask ) const { return ( nTask >= 0 && nTask < m_nGpuTasks ) ? TRUE : FALSE; }
+        virtual BOOL    TileHasPatches( const STile &oTile );
+        virtual int     EngineOf( int nTask ) const;
+        virtual std::string EngineName( int nEngine ) const;
+        virtual int     EngineTasks( int nEngine ) const;
+            // Which blocks of PROBE_BLOCK pixels show a patch surface, found
+            // with a ray through each block's middle (and next to such a
+            // block, in case it shows at the edge), for the scene of trace
+            // m_nProbeTrace; empty if not known.
+        static const int                    PROBE_BLOCK = 8;
+        std::vector<unsigned char>          m_abPatchBlocks;
+        int                                 m_nProbeAcross = 0;
+        int                                 m_nProbeDown = 0;
+        uint32_t                            m_nProbeTrace = 0;
+        long long                           m_nProbeRays = 0;
+
+    public:
+            /// The rays the last patch probe traced, and how many of its
+            /// blocks show a patch surface.
+        long long       GetProbeRays( void ) const { return m_nProbeRays; }
+        long long       GetPatchBlocks( void ) const;
+
     public:
                         CThreadTaskMaster( void );
         virtual        ~CThreadTaskMaster( void );

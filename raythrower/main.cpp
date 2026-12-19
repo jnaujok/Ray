@@ -80,6 +80,7 @@ namespace
         int         nPort = RAY_WIRE_DEFAULT_PORT;
         int         nTimeout = 60;
         int         nTile = 0;          // 0: the default tile size
+        int         nGpuTile = 0;       // --gpu-tile: the GPU's tiles beside CPU threads; 0: the default
         int         nWidth = 0;         // 0: the scene's size
         int         nHeight = 0;
         bool        bListen = false;
@@ -146,8 +147,11 @@ namespace
         printf( "                              RAY_SIMD too).\n" );
         printf( "                              Every level makes the same image, byte for byte\n" );
         printf( "  --device <device>           Where to trace: cpu, cuda (the GPU, in a build with\n" );
-        printf( "                              -DRAY_CUDA=ON) or auto (the GPU when it can render the\n" );
+        printf( "                              -DRAY_CUDA=ON), hybrid (the GPU as one task beside\n" );
+        printf( "                              CPU threads; tiles showing a patch surface go to the\n" );
+        printf( "                              CPU first) or auto (the GPU when it can render the\n" );
         printf( "                              scene, else the CPU); default: the scene's \"device\", cpu\n" );
+        printf( "  --gpu-tile <pixels>         Size of the GPU's tiles with --device hybrid (default 128)\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -704,7 +708,7 @@ namespace
             {
                 if ( strNext == NULL || ! RayDevice::Parse( strNext, oOptions.nDevice ) )
                 {
-                    fprintf( stderr, "--device needs cpu, cuda or auto\n" );
+                    fprintf( stderr, "--device needs cpu, cuda, hybrid or auto\n" );
                     return false;
                 }
                 nCount++;
@@ -738,9 +742,10 @@ namespace
                 nCount++;
             }
             else if ( strArg == "--tasks" || strArg == "--timeout" || strArg == "--tile" || strArg == "--stop-after" ||
-                      strArg == "--engine-threads" || strArg == "--status" )
+                      strArg == "--engine-threads" || strArg == "--status" || strArg == "--gpu-tile" )
             {
                 int &nTarget = ( strArg == "--tasks" ) ? oOptions.nTasks :
+                               ( strArg == "--gpu-tile" ) ? oOptions.nGpuTile :
                                ( strArg == "--status" ) ? oOptions.nStatus :
                                ( strArg == "--engine-threads" ) ? oOptions.nEngineThreads :
                                ( strArg == "--stop-after" ) ? oOptions.nStopAfter :
@@ -1100,7 +1105,7 @@ int main( int argc, char **argv )
             strWhy = "networked engines trace on their CPUs";
         else
             nDevice = RayDevice::Choose( nAskedDevice, oScene, strWhy );
-        if ( oOptions.bListen && nAskedDevice == RayDevice::DEVICE_CUDA )
+        if ( oOptions.bListen && ( nAskedDevice == RayDevice::DEVICE_CUDA ) )
             nDevice = -1;
         if ( nDevice < 0 )
         {
@@ -1108,7 +1113,8 @@ int main( int argc, char **argv )
             return 1;
         }
         if ( ! oOptions.bQuiet )
-            printf( "Device: %s (%s)\n", ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : "CPU", strWhy.c_str() );
+            printf( "Device: %s (%s)\n", ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : ( nDevice == RayDevice::DEVICE_HYBRID ) ? "GPU and CPU" : "CPU",
+                    strWhy.c_str() );
     }
     std::string     strImage = oOptions.strOutput.empty() ? std::string( oSettings.GetImageFileName() ) : oOptions.strOutput;
 
@@ -1164,6 +1170,15 @@ int main( int argc, char **argv )
             pThreads->SpawnTasks( 1 );
             if ( oOptions.nTile <= 0 )
                 pMaster->SetTileSize( 512 );
+        }
+        else if ( nDevice == RayDevice::DEVICE_HYBRID )
+        {
+                // The GPU is one task beside the CPU's threads (2026-alpha-
+                // 0.38.5.1), the tasks in all as many as asked for.
+            pThreads->SetGpuTasks( 1 );
+            pThreads->SpawnTasks( ( oOptions.nTasks > 1 ) ? oOptions.nTasks : 2 );
+            if ( oOptions.nGpuTile > 0 )
+                pMaster->SetGpuTileSize( oOptions.nGpuTile );
         }
         else
             pThreads->SpawnTasks( oOptions.nTasks );
@@ -1405,7 +1420,14 @@ int main( int argc, char **argv )
     auto tEnd = std::chrono::steady_clock::now();
 
     std::vector<CTaskMaster::SEngineStats> aoEngines = pMaster->GetEngineStats();
+    long long                              nProbeRays = 0;
+    long long                              nPatchBlocks = 0;
 
+    if ( CThreadTaskMaster *pThreads = dynamic_cast<CThreadTaskMaster *>( pMaster.get() ) )
+    {
+        nProbeRays = pThreads->GetProbeRays();
+        nPatchBlocks = pThreads->GetPatchBlocks();
+    }
     pMaster->EndTasks();
     pMaster.reset();
     oEngines.WaitAll();
@@ -1428,6 +1450,9 @@ int main( int argc, char **argv )
         printf( "Total Pixels Traced: %ld\n", nPixels );
         printf( "Rays Traced: %lld (%.2f per pixel)\n", nRays, nPixels ? (double)nRays / (double)nPixels : 0.0 );
         printf( "Time to trace: %.2f seconds\n", dSeconds );
+        if ( nProbeRays > 0 )
+            printf( "Patch probe: %lld rays, %lld blocks of 8x8 pixels show a patch surface (their tiles go to the CPU first)\n",
+                    nProbeRays, nPatchBlocks );
         if ( dSeconds > 0.0 )
             printf( "Pixels per Second: %.0f\n", (double)nPixels / dSeconds );
     }

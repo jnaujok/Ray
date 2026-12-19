@@ -123,7 +123,7 @@ def main():
         if only and name not in only:
             continue
         cpu, cpu_s = render(options.cpu, case["scene"], case.get("args", []), "cpu", out_dir, name)
-        gpu, gpu_s = render(options.gpu, case["scene"], case.get("args", []), "cuda", out_dir, name)
+        gpu, gpu_s = render(options.gpu, case["scene"], case.get("args", []), case.get("device", "cuda"), out_dir, name)
         m = compare(cpu, gpu)
         limits = case["tolerance"]
         problems = []

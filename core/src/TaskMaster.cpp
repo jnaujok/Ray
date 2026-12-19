@@ -595,12 +595,29 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         aoTiles.push_back( oTile );
     };
 
+        // GPU and CPU tasks both (2026-alpha-0.38.5.1): the tiles are queued
+        // at the GPU's size, and a CPU task splits the one it takes down to
+        // the tile size, the rest going back where it was. A pixel comes out
+        // the same in any tile.
+    bool bMixed = false;
+
+    {
+        int nGpu = 0;
+
+        for ( int nTask = 0; nTask < (int)m_abLive.size(); nTask++ )
+        {
+            if ( m_abLive[ (size_t)nTask ] && TaskOnGpu( nTask ) )
+                nGpu++;
+        }
+        bMixed = ( nGpu > 0 && nGpu < GetTaskCount() );
+    }
+
         // Tiles in reading order, so the image fills from the top; or,
         // progressive, a pass at a time, coarse to fine, each pass's tiles
         // in reading order and about as many pixels as a whole tile.
     for ( int nStep = ( nProgressive > 0 ) ? nProgressive : 1; nStep >= 1; nStep /= 2 )
     {
-        long long nSide = (long long)m_nTileSize * (long long)nStep;
+        long long nSide = (long long)( ( bMixed && m_nGpuTileSize > m_nTileSize ) ? m_nGpuTileSize : m_nTileSize ) * (long long)nStep;
         int       nTileSide = (int)(std::min)( nSide, (long long)4096 );
 
         for ( int nTop = 0; nTop < nHeight; nTop += nTileSide )
@@ -696,9 +713,66 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             nWaiting += (int)aoParts.size() - 1;
         }
 
-        STile oTile = aoTiles.front();
+        size_t nPick = 0;
 
-        aoTiles.pop_front();
+        if ( bMixed )
+        {
+                // The GPU takes the first whole (GPU-sized) tile with no patch
+                // surface, else the first with none, else the first; a CPU
+                // task the first with a patch surface, else the first.
+            bool   bGpu = TaskOnGpu( nTask ) ? true : false;
+            size_t nWhole = (size_t)-1;
+            size_t nPlain = (size_t)-1;
+            size_t nPatch = (size_t)-1;
+
+            for ( size_t nAt = 0; nAt < aoTiles.size() && MayGive( aoTiles[ nAt ] ); nAt++ )
+            {
+                const STile &oAt = aoTiles[ nAt ];
+
+                if ( DoneIn( oAt ) == 2 )
+                    continue;
+
+                bool bPatches = TileHasPatches( oAt ) ? true : false;
+                bool bWhole = oAt.nWidth > m_nTileSize * oAt.nStep || oAt.nHeight > m_nTileSize * oAt.nStep;
+
+                if ( bPatches )
+                {
+                    if ( nPatch == (size_t)-1 )
+                        nPatch = nAt;
+                }
+                else
+                {
+                    if ( nPlain == (size_t)-1 )
+                        nPlain = nAt;
+                    if ( bWhole && nWhole == (size_t)-1 )
+                        nWhole = nAt;
+                }
+                if ( bGpu ? ( nWhole != (size_t)-1 ) : ( nPatch != (size_t)-1 ) )
+                    break;
+            }
+            if ( bGpu )
+                nPick = ( nWhole != (size_t)-1 ) ? nWhole : ( nPlain != (size_t)-1 ) ? nPlain : 0;
+            else
+                nPick = ( nPatch != (size_t)-1 ) ? nPatch : 0;
+            if ( ! bGpu )
+            {
+                    // Split to the CPU's size: the first quarter, again, the
+                    // others back in its place.
+                while ( ( aoTiles[ nPick ].nWidth > m_nTileSize * aoTiles[ nPick ].nStep ||
+                          aoTiles[ nPick ].nHeight > m_nTileSize * aoTiles[ nPick ].nStep ) && Splits( aoTiles[ nPick ] ) )
+                {
+                    std::vector<STile> aoParts;
+
+                    Quarters( aoTiles[ nPick ], aoParts );
+                    aoTiles.erase( aoTiles.begin() + (std::ptrdiff_t)nPick );
+                    aoTiles.insert( aoTiles.begin() + (std::ptrdiff_t)nPick, aoParts.begin(), aoParts.end() );
+                }
+            }
+        }
+
+        STile oTile = aoTiles[ nPick ];
+
+        aoTiles.erase( aoTiles.begin() + (std::ptrdiff_t)nPick );
         Grow( nTask );
         SOut oOut;
 

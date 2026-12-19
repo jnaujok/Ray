@@ -34,6 +34,7 @@
 #include "AdaptiveSampler.h"
 #include "ImageFile.h"
 #include "ThreadTaskMaster.h"
+#include "RenderBackend.h"
 #include "SocketTaskMaster.h"
 #include "SocketTaskSlave.h"
 #include "Streams/SocketStream.h"
@@ -10363,6 +10364,70 @@ static void AnimationChecks( void )
     remove( strFresh0.c_str() );
 }
 
+    // GPU and CPU tasks both (2026-alpha-0.38.5.1): the GPU task takes big
+    // tiles without a patch surface, the CPU tasks split the rest to their
+    // size and take a patch surface's tiles first. Without a GPU the "GPU"
+    // task traces on the CPU, so the image must be the CPU's, byte for byte.
+static void HybridChecks( void )
+{
+    std::string strScene = Minimal( "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }",
+                                    "{ \"type\": \"sphere\", \"center\": [2.5, 0, 0], \"radius\": 1 }" );
+    size_t      nAt = strScene.find( "{ \"type\": \"sphere\"" );
+
+    strScene.insert( nAt, PatchCube() + ", " );
+
+    int         nDevice = -1;
+
+    Check( RayDevice::Parse( "hybrid", nDevice ) && nDevice == RayDevice::DEVICE_HYBRID &&
+           strcmp( RayDevice::Name( nDevice ), "hybrid" ) == 0, "\"hybrid\" is a device" );
+
+    std::string astrFile[ 2 ] = { "hybrid_cpu.raw", "hybrid_mixed.raw" };
+    long long   nProbe = 0;
+    long long   nPatch = 0;
+    std::vector<CTaskMaster::SEngineStats> aoEngines;
+
+    for ( int nRun = 0; nRun < 2; nRun++ )
+    {
+        CScene              oScene;
+        CThreadTaskMaster   oMaster;
+
+        Check( oScene.FromJson( strScene ) == 0, "the hybrid scene loads" );
+        oScene.GetSettings().SetImageWidth( 96 );
+        oScene.GetSettings().SetImageHeight( 64 );
+        if ( nRun == 1 )
+        {
+            oMaster.SetGpuTasks( 1 );
+            oMaster.SetGpuTileSize( 32 );
+        }
+        oMaster.SpawnTasks( 3 );
+        oMaster.SetTileSize( 8 );
+        {
+            CImageFile oImage( astrFile[ nRun ].c_str(), 96, 64, FALSE );
+
+            Check( oMaster.TraceScene( oScene, oImage ), "the hybrid scene traces" );
+        }
+        if ( nRun == 1 )
+        {
+            nProbe = oMaster.GetProbeRays();
+            nPatch = oMaster.GetPatchBlocks();
+            aoEngines = oMaster.GetEngineStats();
+        }
+        oMaster.EndTasks();
+    }
+    Check( nProbe == 12 * 8 && nPatch > 0 && nPatch < 12 * 8, "the probe finds the blocks the patch cube shows" );
+    Check( aoEngines.size() == 2 && aoEngines[ 0 ].strName == "gpu" && aoEngines[ 1 ].strName == "threads" &&
+           aoEngines[ 1 ].nTiles > 0, "the GPU task and the threads are engines of their own" );
+        // A CUDA build where no GPU can trace loses the GPU task, and the
+        // threads trace it all; without CUDA the "GPU" task is a CPU one.
+    if ( ! RayDevice::HasCuda() )
+        Check( aoEngines.size() == 2 && aoEngines[ 0 ].nTiles > 0, "the GPU task traced tiles" );
+    if ( ! RayDevice::HasCuda() )
+        Check( ReadFile( astrFile[ 0 ] ) == ReadFile( astrFile[ 1 ] ) && ReadFile( astrFile[ 0 ] ).size() > 96 * 64,
+               "the mixed tiles make the CPU's image, byte for byte" );
+    remove( astrFile[ 0 ].c_str() );
+    remove( astrFile[ 1 ].c_str() );
+}
+
     // OpenEXR output, and the passes behind it.
 static void ExrChecks( void )
 {
@@ -11454,6 +11519,7 @@ int main( int argc, char **argv )
         BloomChecks();
         MotionChecks();
         AnimationChecks();
+        HybridChecks();
         ExrChecks();
         LayeredChecks();
         PbrChecks();
