@@ -777,7 +777,13 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   GPU alone up to 2.4 times on simple scenes but a third as fast on the torture test.
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the
   same shared code the GPU uses, for previews and drafts; the default stays double and byte for
-  byte. Kept only if it measures faster. Then 0.38 is tagged. *M.*
+  byte. Kept only if it measures faster. Then 0.38 is tagged. *M.* *2026-alpha-0.38.6: measured
+  and dropped.* The whole CPU tracer built with `FLT` as float (its double-only shared calls and
+  lens lanes bridged) was no faster: the Cornell box 55 s either way at 640×480, the materials
+  test 12 s either way, the patches, Tranquility and Benchy tests as fast or slower, and the csg
+  test 7.5 times slower (99 s against 13 s), its surfaces lost to float's coarser steps. Scalar
+  float and double cost the same on x86-64, and the tracer's epsilons are double's. The code
+  wasn't kept; the numbers are in `docs/performance.md`. 0.38 is tagged here.
 - **0.39.1: Ray's integrator, direct light and mirrors.** Shadow rays, area light samples, and
   reflection and refraction as an explicit stack in place of recursion, with the adaptive sampler.
   *L.*

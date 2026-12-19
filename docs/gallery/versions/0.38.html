@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.6",
+  "date": "2026-12-19",
+  "summary": "A single-precision CPU build, measured and dropped: no faster (the Cornell box 55 s either way) and wrong on fine geometry (the csg test 7.5 times slower, its shells and bevels lost). The GPU stays the float path. This ends 0.38, tagged 2026-alpha-0.38.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.6-float-cpu.jpg",
+      "wide": true,
+      "title": "Double against float on the CPU",
+      "cap": "Double on the left, float on the right: the Cornell box as fast and only noisier; the csg test 7.5 times slower and wrong."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.5.4",
   "date": "2026-12-19",
   "summary": "RayCore and the Unreal pass on the GPU (a Device setting, and Ray's path tracer for levels), ending 0.38.5, with a table of CPU-against-GPU timings: at full power the GPU beside the 16 threads is 1.2 to 3.0 times as fast as the threads alone (no faster on the torture test), the GPU alone up to 2.4 times on simple scenes but a third as fast on the torture test.",

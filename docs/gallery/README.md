@@ -53,7 +53,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.38](versions/0.38.md) | 35 | 2026-12-15 to 2026-12-19 |
+| [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
 | [alpha 0.35](versions/0.35.md) | 4 | 2026-12-13 to 2026-12-14 |
@@ -95,7 +95,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.38.6 | A single-precision CPU mode (--precision float) through the GPU's shared code, kept only if faster; then 0.38 is tagged | Next |
 | alpha 0.39.1–0.39.4 | Ray's own integrator on the GPU: direct light, bounce light, photon mapped caustics, and parity with the CPU | Planned |
 | alpha 0.39.5 | The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's | Planned |
 | alpha 1.0.0 | Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Planned |
