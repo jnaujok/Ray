@@ -384,6 +384,7 @@ namespace RayGpu
 
             // The settings.
         float               anBackground[ 3 ];
+        int                 bPath;              // the path integrator, else Ray's own (2026-alpha-0.39.1)
         int                 nPathBounces;
         int                 nPathRoulette;
         int                 nMaximumDepth;

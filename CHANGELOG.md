@@ -10,6 +10,55 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.39.1] - 2026-12-19
+
+The GPU traces with Ray's own integrator, the first step of 0.39.
+
+### Added
+
+- **Ray's own integrator on the GPU** (`--device cuda`, `hybrid` or `auto`, ray-editor's *On the
+  GPU*, RayCore's `RAY_DEVICE_GPU`, the Unreal pass's Device). The GPU tracer already lit each
+  point the way the CPU does (every light's shadow rays and an area light's samples, the glowing
+  objects, the sky) and kept mirrors' and glass's rays on an explicit stack in place of recursion,
+  with the adaptive sampler; under Ray's own integrator it now makes no path bounce and adds the
+  ambient material's color (and a printed material's parts' own views), as `CObjects::Shade`
+  does. A scene that gathers bounce light (`indirect`, 0.39.2) or maps caustics with photons
+  (`caustics`, 0.39.3) still renders on the CPU, saying why. Of the 136 sample scenes, 100 now
+  render on the GPU (the rest need those two, or a camera filter, a polarizer, a panorama, the
+  random sampler, text in a csg, lens elements or include objects), and all 99 compared at
+  160×120 match the CPU's images at 38 to 99 dB; ten are new cases in `gpu_tolerances.json`.
+- `editor_test` renders its Whitted scene on the GPU and checks it against the threads', and a
+  scene gathering bounce light falls back; `test_mrq.sh` renders the Unreal level with Ray's own
+  integrator on the CPU, the GPU and both, beside the path-traced frames.
+
+### Changed
+
+- The Unreal plugin's Device and Path Tracer tooltips and README rows: the GPU no longer needs
+  Path Tracer.
+
+| Scene | 16 CPU threads | GPU | GPU and CPU |
+|---|---:|---:|---:|
+| `teapot` | 0.07 s | 0.23 s | 0.24 s |
+| `benchy_test` | 0.70 s | 0.40 s | 0.46 s |
+| `csg_test` | 0.85 s | 0.89 s | 0.61 s |
+| `gpu_materials_test` | 1.45 s | 1.71 s | 0.96 s |
+| `gltf_materials_test` | 1.44 s | 0.87 s | 0.70 s |
+| `lens_test` | 5.77 s | 2.74 s | 2.21 s |
+| `prism_test` | 1.99 s | 1.74 s | 1.23 s |
+| `shapes_test` | 0.47 s | 0.40 s | 0.40 s |
+| `subsurface_test` | 2.16 s | 3.02 s | 1.44 s |
+| `glow_test` | 38.12 s | 11.02 s | 10.05 s |
+| `tranquility_test` | 3.71 s | 2.09 s | 1.83 s |
+| `patches_test` | 0.18 s | 0.50 s | 0.35 s |
+| The Unreal level test, a frame (320×240, 16 rays a pixel) | 1.19 s | 1.15 s | 0.66 s |
+
+![The glow and lens tests on 16 CPU threads and on the GPU with Ray's own integrator](docs/images/changelog/0.39.1-whitted-cpu-gpu.jpg)
+
+The CPU's image on the left, the GPU's on the right: the same picture (the GPU's in float, so
+its noise differs), the GPU 3.5 times faster on the glow test and 2.1 times on the lens test.
+The CPU's images are byte for byte as before. The torture test gathers bounce light and maps
+caustics, so it stays on the CPU until 0.39.5.
+
 ## [2026-alpha-0.38.6] - 2026-12-19
 
 The last step of 0.38: a single-precision CPU mode, measured and dropped.

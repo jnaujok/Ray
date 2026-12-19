@@ -1382,6 +1382,146 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "teapot_whitted",
+      "scene": "scenes/teapot.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "reflection_test_whitted",
+      "scene": "scenes/reflection_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "prism_test_whitted",
+      "scene": "scenes/prism_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "shapes_test_whitted",
+      "scene": "scenes/shapes_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "materials_test_whitted",
+      "scene": "scenes/materials_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "benchy_test_whitted",
+      "scene": "scenes/benchy_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "csg_test_whitted",
+      "scene": "scenes/csg_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "lens_test_whitted",
+      "scene": "scenes/lens_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "subsurface_test_whitted",
+      "scene": "scenes/subsurface_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "glow_test_whitted",
+      "scene": "scenes/glow_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 2.0,
+        "psnr": 35.4,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

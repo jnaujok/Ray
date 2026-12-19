@@ -309,16 +309,18 @@ print("MRQ print layers test " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK
 
-# The GPU (0.38.5.4): one frame of the level, path traced, on the CPU's threads,
-# the GPU and both, at 320x240 and 16 rays a pixel. Where RayCore has the GPU
+# The GPU (0.38.5.4): one frame of the level, path traced and (0.39.1) with Ray's
+# own integrator, on the CPU's threads, the GPU and both, at 320x240 and 16 rays
+# a pixel. Where RayCore has the GPU
 # (staged with RAY_CUDA=ON, on a machine with an NVIDIA GPU) the GPU's frames
 # must be the CPU's but for their noise, and the times go in a table;
 # elsewhere the frames fall back to the CPU, saying why in the log.
+for KIND in path whitted; do
 for DEVICE in cpu gpu hybrid; do
-    GPUOUT=$HOST/Saved/RayGpuTest-$DEVICE
+    GPUOUT=$HOST/Saved/RayGpuTest-$KIND-$DEVICE
     rm -rf "$GPUOUT"
     RAY_TEST_OUTPUT=$GPUOUT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=16 RAY_TEST_UNREAL=0 \
-    RAY_TEST_PATH=1 RAY_TEST_DEVICE=$DEVICE \
+    RAY_TEST_PATH=$([ "$KIND" = path ] && echo 1 || echo 0) RAY_TEST_DEVICE=$DEVICE \
         "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
         -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_gpu_test.log" 2>&1
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
@@ -326,7 +328,7 @@ for DEVICE in cpu gpu hybrid; do
         -nosplash -windowed -resx=320 -resy=240 -stdout > "$HOST/Saved/render_mrq_gpu_test.log" 2>&1
     cp "$HOST/Saved/Logs/RayHost.log" "$GPUOUT/RayHost.log"
 done
-python3 - "$HOST/Saved/RayGpuTest" <<'CHECK'
+python3 - "$HOST/Saved/RayGpuTest-$KIND" "$KIND" <<'CHECK'
 import glob, re, sys
 from PIL import Image, ImageStat
 failures = 0
@@ -343,7 +345,8 @@ for device in ("cpu", "gpu", "hybrid"):
     ran = re.search(r"Ray rendered frame 0 \(\d+x\d+\) on (\w+): ([\d.]+) s", log)
     runs[device] = (ran.group(1), float(ran.group(2))) if ran else (None, None)
     gpu_here = "with an NVIDIA GPU to trace on" in log
-check(all(frames.values()), "the level rendered path traced on the CPU, the GPU and both")
+kind = "path traced" if sys.argv[2] == "path" else "with Ray's own integrator"
+check(all(frames.values()), f"the level rendered {kind} on the CPU, the GPU and both")
 check(runs["cpu"][0] == "cpu", f"the CPU traced the CPU's frame ({runs['cpu']})")
 if all(frames.values()):
     cpu = sum(ImageStat.Stat(frames["cpu"]).mean)
@@ -354,10 +357,11 @@ if all(frames.values()):
             check(abs(other - cpu) < 0.05 * cpu, f"its frame is as bright as the CPU's ({other:.1f} and {cpu:.1f})")
         else:
             check(runs[device][0] == "cpu", f"without a GPU, the CPU traced the frame asked of {device}")
-print("| Device | Frame time |")
+print(f"| Device, {kind} | Frame time |")
 print("|---|---:|")
 for device in ("cpu", "gpu", "hybrid"):
     print(f"| {device} ({runs[device][0]}) | {runs[device][1]} s |")
-print("MRQ GPU test " + ("FAILED" if failures else "passed"))
+print(f"MRQ GPU test, {kind}, " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK
+done

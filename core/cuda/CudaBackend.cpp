@@ -1167,6 +1167,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nMapWidth = oSky.nMapWidth;
     oLaunch.nMapHeight = oSky.nMapHeight;
     oLaunch.pSkyMap = (const float *)m_oSkyMap.pData;
+    oLaunch.bPath = oSnapshot.bPath;
     oLaunch.nPathBounces = oSnapshot.nPathBounces;
     oLaunch.nPathRoulette = oSnapshot.nPathRoulette;
     oLaunch.nMaximumDepth = oSnapshot.nMaximumDepth;
