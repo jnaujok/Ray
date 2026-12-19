@@ -580,18 +580,21 @@ void CSceneCanvas::DragObject( const wxPoint &oPoint, bool bVertical )
 
 namespace
 {
-        // "Rendering: 8x8 blocks (pass 2 of 5)...", or every pixel.
+        // "Rendering on the GPU: 8x8 blocks (pass 2 of 5)...", or every
+        // pixel.
     wxString RenderStatus( const RayEditor::CRenderJob &oJob )
     {
-        int nPass = (std::max)( 1, oJob.GetPass() );
-        int nPasses = oJob.GetPassCount();
-        int nBlock = RayEditor::CRenderJob::PassBlock( nPass, nPasses );
+        int         nPass = (std::max)( 1, oJob.GetPass() );
+        int         nPasses = oJob.GetPassCount();
+        int         nBlock = RayEditor::CRenderJob::PassBlock( nPass, nPasses );
+        std::string strDevice = oJob.GetDevice();
+        wxString    strOn = strDevice.empty() ? wxString() : " on " + wxString::FromUTF8( strDevice.c_str() );
 
         if ( nPasses <= 1 )
-            return "Rendering...";
+            return "Rendering" + strOn + "...";
         if ( nBlock > 1 )
-            return wxString::Format( "Rendering: %dx%d blocks (pass %d of %d)...", nBlock, nBlock, nPass, nPasses );
-        return wxString::Format( "Rendering: every pixel (pass %d of %d)...", nPass, nPasses );
+            return wxString::Format( "Rendering%s: %dx%d blocks (pass %d of %d)...", strOn, nBlock, nBlock, nPass, nPasses );
+        return wxString::Format( "Rendering%s: every pixel (pass %d of %d)...", strOn, nPass, nPasses );
     }
 }
 
@@ -605,6 +608,7 @@ bool CSceneCanvas::StartRender( wxString &strError )
     std::string          strWhy;
 
     oRequest.bSceneCamera = m_bSceneCamera;
+    oRequest.nDevice = m_nRenderDevice;
     m_abRender.assign( (size_t)oSize.x * (size_t)oSize.y * 3, 0 );
     m_nShownVersion = 0;
     if ( ! m_oJob.Start( *m_pScene, oRequest, strWhy ) )
@@ -648,7 +652,10 @@ void CSceneCanvas::OnTimer( wxTimerEvent & )
         {
             std::string strError = m_oJob.GetError();
 
-            m_fnStatus( m_oJob.IsDone() ? wxString( "Render finished" ) :
+            std::string strDevice = m_oJob.GetDevice();
+            wxString    strOn = strDevice.empty() ? wxString() : " on " + wxString::FromUTF8( strDevice.c_str() );
+
+            m_fnStatus( m_oJob.IsDone() ? wxString( "Render finished" ) + strOn :
                         wxString( "Render stopped" ) + ( strError.empty() ? wxString() : ": " + wxString::FromUTF8( strError.c_str() ) ) );
         }
         Refresh( false );

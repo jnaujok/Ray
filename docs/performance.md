@@ -80,6 +80,17 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The editor's progressive render on the GPU (2026-alpha-0.38.5.3)
+
+`cornell_path` at 640×480, traced progressively (five passes, as ray-editor's *Render View*
+does; `raythrower --progressive` takes the same path), pico-dev in its power-saver profile:
+
+| Device | Time to trace |
+|---|---:|
+| 16 CPU threads | 6.2 s |
+| GPU (`--device cuda`) | 2.8 s |
+| GPU and 15 threads (`--device hybrid`) | 2.5 s |
+
 ## The GPU beside the CPU's threads (2026-alpha-0.38.5.1)
 
 `--device hybrid` makes one of the 16 tasks a GPU task. Measured with the torture test at 320×240

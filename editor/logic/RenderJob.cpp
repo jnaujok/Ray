@@ -9,6 +9,7 @@
 #include "Scene.h"
 #include "SceneJson.h"
 #include "ThreadTaskMaster.h"
+#include "RenderBackend.h"
 
 #include <algorithm>
 #include <chrono>
@@ -93,6 +94,13 @@ namespace RayEditor
         return m_strError;
     }
 
+    std::string CRenderJob::GetDevice( void ) const
+    {
+        std::lock_guard<std::mutex> oLock( m_oPixelsLock );
+
+        return m_strDevice;
+    }
+
     void CRenderJob::CopyPixels( std::vector<unsigned char> &abOut ) const
     {
         std::lock_guard<std::mutex> oLock( m_oPixelsLock );
@@ -131,6 +139,7 @@ namespace RayEditor
 
             m_abPixels.assign( (size_t)oRequest.nWidth * (size_t)oRequest.nHeight * 3, 0 );
             m_strError.clear();
+            m_strDevice.clear();
         }
         m_bStop = false;
         m_bDone = false;
@@ -203,13 +212,47 @@ namespace RayEditor
         int         nThreads = ( m_oRequest.nThreads > 0 ) ? m_oRequest.nThreads : (int)std::thread::hardware_concurrency();
         std::string strError;
         bool        bOK = true;
+        CScene      oScene;
+        bool        bScene = TraceScene( oScene, strError );
 
         if ( nThreads <= 0 )
             nThreads = 1;
 
+            // The device: what was asked for, if the build and the scene
+            // allow it, else the CPU.
+        int         nDevice = RayDevice::DEVICE_CPU;
+        std::string strWhy;
+
+        if ( bScene && m_oRequest.nDevice != RayDevice::DEVICE_CPU )
+        {
+            nDevice = RayDevice::Choose( m_oRequest.nDevice, oScene, strWhy );
+            if ( nDevice < 0 )
+                nDevice = RayDevice::DEVICE_CPU;
+        }
+        {
+            std::lock_guard<std::mutex> oLock( m_oPixelsLock );
+
+            m_strDevice = ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : ( nDevice == RayDevice::DEVICE_HYBRID ) ? "GPU and CPU" : "CPU";
+            if ( nDevice == RayDevice::DEVICE_CPU && m_oRequest.nDevice != RayDevice::DEVICE_CPU && ! strWhy.empty() )
+                m_strDevice += " (" + strWhy + ")";
+        }
+
         std::unique_ptr<CStoppableMaster> pMaster( new CStoppableMaster );
 
-        pMaster->SpawnTasks( nThreads );
+        if ( nDevice == RayDevice::DEVICE_CUDA )
+        {
+                // The GPU is one task, given large tiles.
+            pMaster->SetGpuTasks( 1 );
+            pMaster->SpawnTasks( 1 );
+            pMaster->SetTileSize( 512 );
+        }
+        else if ( nDevice == RayDevice::DEVICE_HYBRID )
+        {
+            pMaster->SetGpuTasks( 1 );
+            pMaster->SpawnTasks( ( nThreads > 1 ) ? nThreads : 2 );
+        }
+        else
+            pMaster->SpawnTasks( nThreads );
         {
             std::lock_guard<std::mutex> oLock( m_oMasterLock );
 
@@ -231,9 +274,7 @@ namespace RayEditor
         }
         m_nPass = 1;
 
-        CScene oScene;
-
-        if ( ! TraceScene( oScene, strError ) )
+        if ( ! bScene )
             bOK = false;
         else if ( ! m_bStop )
         {

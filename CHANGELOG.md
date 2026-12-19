@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.5.3] - 2026-12-19
+
+The third step of 0.38.5: ray-editor's render on the GPU.
+
+- **Render > On the CPU / On the GPU / On the GPU and CPU** picks what *Render View* runs on.
+  The GPU traces the same five coarse-to-fine passes (each pass's pixels go to it as one list),
+  and *On the GPU and CPU* runs it beside the processor's threads as `raythrower --device hybrid`
+  does. Where the editor was built without `-DRAY_CUDA=ON`, or the scene uses something the GPU
+  can't trace (the Whitted integrator, say), the render runs on the CPU, and the status bar says
+  why; it always says where the render ran ("Rendering on GPU: 4x4 blocks (pass 3 of 5)...").
+- `CRenderJob::SRequest` gains `nDevice` and the job `GetDevice`; `editor_test` renders the
+  path-traced Cornell box on each device (on the GPU where there is one, its brightness within
+  5% of the CPU's; elsewhere the CPU's image byte for byte).
+- The CPU's render is unchanged, and stays the default.
+
+![The path-traced Cornell box rendered progressively on the CPU, the GPU, and both](docs/images/changelog/0.38.5.3-editor-gpu.jpg)
+
+`cornell_path` at 640×480, progressively as the editor renders it, on pico-dev in its
+power-saving profile: 6.2 s on 16 CPU threads, 2.8 s on the laptop RTX 3050, 2.5 s on both.
+The images differ only in their noise (the GPU draws the same samples in float).
+
+### Added
+- ray-editor's *Render > On the GPU* and *On the GPU and CPU*.
+
 ## [2026-alpha-0.38.5.2] - 2026-12-19
 
 The second step of 0.38.5: NVIDIA's OptiX AI denoiser.
