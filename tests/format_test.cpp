@@ -10416,7 +10416,11 @@ static void HybridChecks( void )
     }
     Check( nProbe == 12 * 8 && nPatch > 0 && nPatch < 12 * 8, "the probe finds the blocks the patch cube shows" );
     Check( aoEngines.size() == 2 && aoEngines[ 0 ].strName == "gpu" && aoEngines[ 1 ].strName == "threads" &&
-           aoEngines[ 0 ].nTiles > 0 && aoEngines[ 1 ].nTiles > 0, "the GPU task and the threads are engines of their own" );
+           aoEngines[ 1 ].nTiles > 0, "the GPU task and the threads are engines of their own" );
+        // A CUDA build where no GPU can trace loses the GPU task, and the
+        // threads trace it all; without CUDA the "GPU" task is a CPU one.
+    if ( ! RayDevice::HasCuda() )
+        Check( aoEngines.size() == 2 && aoEngines[ 0 ].nTiles > 0, "the GPU task traced tiles" );
     if ( ! RayDevice::HasCuda() )
         Check( ReadFile( astrFile[ 0 ] ) == ReadFile( astrFile[ 1 ] ) && ReadFile( astrFile[ 0 ] ).size() > 96 * 64,
                "the mixed tiles make the CPU's image, byte for byte" );
