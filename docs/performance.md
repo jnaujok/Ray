@@ -83,8 +83,35 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 ## CPU against GPU (2026-alpha-0.38.5.4)
 
 `raythrower --device cpu|cuda|hybrid`, path traced (`--integrator path` where the scene isn't),
-time to trace, on pico-dev (i7-11800H, 16 threads; a laptop RTX 3050) in its power-saving
-profile, the GPU held to 30 W; the Unreal row is a Movie Render Queue frame through RayCore.
+time to trace, on pico-dev (i7-11800H, 16 threads; a laptop RTX 3050); the Unreal row is a Movie
+Render Queue frame through RayCore.
+
+**At full power** (the performance profile, measured the same day after the first table; the
+torture test's row with the machine otherwise idle):
+
+| Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
+|---|---|---:|---:|---:|
+| `cornell_path` | 640×480, 64 | 49.9 s | 24.9 s | 18.8 s |
+| `teapot` | 640×480, 64 | 5.1 s | 2.4 s | 1.9 s |
+| `gpu_materials_test` | 640×480, 64 | 12.5 s | 13.3 s | 6.7 s |
+| `gltf_materials_test` | 640×480, 64 | 14.6 s | 16.8 s | 11.8 s |
+| `lens_test` | 640×480, 64 | 203.0 s | 235.1 s | 150.1 s |
+| `haze_test` | 640×480, 16 | 1.6 s | 1.6 s | 1.1 s |
+| `csg_test` | 640×480, 64 | 17.1 s | 21.1 s | 10.7 s |
+| `patches_test` | 640×480, 64 | 7.9 s | 7.2 s | 4.2 s |
+| `benchy_test` | 640×480, 64 | 13.8 s | 5.8 s | 4.6 s |
+| `tranquility_test` | 640×480, 16 | 9.6 s | 6.8 s | 5.0 s |
+| `torture_test` | 320×240, adaptive 16 to 100 | 100.8 s | 323.6 s | 99.3 s |
+| The Unreal level test, a frame | 320×240, 16 | 2.1 s | 2.0 s | 1.2 s |
+
+At full power the threads gain far more than the GPU (the Cornell box 1.7 times faster, the GPU
+1.1 times), so the GPU alone beats the threads only on simple scenes (twice as fast on the
+Cornell box, the teapot and the Benchy), and loses on the lens, materials and csg tests and
+three to one on the torture test. The GPU beside the threads is still the fastest everywhere,
+1.2 to 3.0 times the threads, but no faster on the torture test, whose patch tiles the threads
+trace anyway.
+
+**In the power-saving profile** (the GPU held to 30 W, the CPU slowed too):
 
 | Scene | Size, rays a pixel | 16 CPU threads | GPU | GPU and CPU |
 |---|---|---:|---:|---:|
@@ -104,7 +131,8 @@ profile, the GPU held to 30 W; the Unreal row is a Movie Render Queue frame thro
 ## The editor's progressive render on the GPU (2026-alpha-0.38.5.3)
 
 `cornell_path` at 640×480, traced progressively (five passes, as ray-editor's *Render View*
-does; `raythrower --progressive` takes the same path), pico-dev in its power-saver profile:
+does; `raythrower --progressive` takes the same path). At full power: 4.1 s on 16 threads, 2.4 s
+on the GPU, 2.0 s on both. In the power-saver profile:
 
 | Device | Time to trace |
 |---|---:|
