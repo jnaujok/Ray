@@ -754,9 +754,11 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   *2026-alpha-0.38.4.24:* the printed material (its layers texture and the bead's tilted normal),
   the subsurface material (its probes traced through their own shape, each point lit as white
   matte) and the regolith material on the GPU, their formulas now shared code; nothing in the
-  torture test is refused there now. Last, 0.38.4.25: the torture test
-  rendered on the GPU, its wall time against the CPU's on the same path tracer and 0.37's
-  full-size render (19,768 CPU seconds, 24 minutes on 16 threads).
+  torture test is refused there now. *2026-alpha-0.38.4.25:* the torture test rendered on the
+  GPU; adding its objects one at a time found the teapot's patch code the GPU's worst cost
+  (footprint searches, local-memory arrays), fixed (126 s to 67 s at 160×120). Full size, path
+  tracer: the GPU 2,786 s, the CPU 1,756 s, against 0.37's 24 minutes with Ray's own integrator;
+  the rest of the GPU's gap is the 1.1 work.
 - **0.38.5: where it pays off.** GPU progressive previews in the editor and Unreal, the GPU as a
   tile engine beside CPU threads, OptiX's denoiser as an option, and CPU-against-GPU timings. *M.*
 - **0.38.6: a single-precision CPU mode.** `--precision float`: the CPU traces in float through the

@@ -10,6 +10,56 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.4.25] - 2026-12-19
+
+The last step of 0.38.4: the whole torture test rendered on the GPU with the path tracer, and its
+wall time against the CPU's.
+
+- **Why the GPU was slower**: rendering the torture test's objects one at a time, then adding them
+  one by one (Jeffrey's suggestion), showed the Utah teapot (the `bezier` patch surface) took the
+  GPU from 7.6 s to 40.3 s at 80×60 while the CPU went from 5.2 s to 6.8 s. The same teapot as
+  triangles cost the GPU 10.3 s, so the patch code itself was at fault. Four fixes, all in the
+  GPU's own code:
+  - **Texture filtering's footprint** looked up the patch's surface coordinates at five points
+    around every hit, four of them off the surface, and each lookup is a search of the patch's
+    pieces; only checker and image textures read those widths. They are worked out now only when
+    such a texture asks (`FootprintWidths`), the same numbers as before: 31 s to 19.6 s.
+  - **Bicubic patches' math in registers** (`BezierEvaluateCubic`): arrays sized for any degree
+    up to 15, indexed by a degree known only while tracing, lived in the GPU's slow local memory.
+    40 s to 31 s.
+  - **Each piece of a patch surface is a box of its own** in the hardware's tree, tested in float
+    with two more of Newton's steps onto the surface (without them a point left a few of float's
+    widths off the surface shadowed itself), and the hit keeps its patch and place for the normal,
+    which no longer tests the surface a second time in double.
+  - The torture test at 160×120 now takes the GPU 67 s, down from 126 s, matching the CPU to
+    51.9 dB as before.
+- **The full-size torture test** (1024×768, the adaptive sampler at 16 to 100 rays, the path
+  tracer), on pico-dev:
+
+  | Render | Wall time |
+  |---|---:|
+  | GPU (RTX 3050 laptop), path tracer | 2,786 s (46 min) |
+  | CPU (16 threads), path tracer | 1,756 s (29 min) |
+  | 0.37's CPU render, Ray's own integrator | 24 min (19,768 CPU s) |
+
+  The two path-traced images match to 54.3 dB. Other jobs loaded the machine near the end of both
+  runs, so both times are a little high. The laptop GPU stays behind 16 cores on a scene this
+  heavy: double math in its shape tests, a large stack in each thread, one thread for all of a
+  pixel's samples and a sync after each launch, the structural work planned for 1.1.
+
+![The full-size torture test on the CPU and the GPU, both with the path tracer](docs/images/changelog/0.38.4.25-torture-cpu-gpu.jpg)
+
+The torture test at 1024×768 with the path tracer and the adaptive sampler: the CPU on 16 threads
+(left, 1,756 s) and the RTX 3050 (right, 2,786 s). They match to 54.3 dB.
+
+- The CPU's images are unchanged: every reference render matches byte for byte.
+- Next, 0.38.5: where the GPU pays off.
+
+### Changed
+- GPU: patch surfaces are traced a piece a box, in float, with bicubic math in registers; the
+  hit's patch and place carry to the normal; texture filtering's surface-coordinate widths are
+  found only when a texture reads them.
+
 ## [2026-alpha-0.38.4.24] - 2026-12-18
 
 The fourth step toward the torture test on the GPU (roadmap 0.38.4): the printed, subsurface and

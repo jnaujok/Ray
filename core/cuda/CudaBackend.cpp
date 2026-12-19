@@ -28,6 +28,7 @@
 #include "SharedSampling.h"
 #include "SharedAdaptive.h"
 #include "SharedSpectrum.h"
+#include "SharedLocalShapes.h"
 #include "Lens.h"
 #include "Spectrum.h"
 
@@ -215,6 +216,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oImages;
         SDeviceBuffer           m_oSkyMap;
         SDeviceBuffer           m_oAnalytic;
+        SDeviceBuffer           m_oAnalyticPiece;
         SDeviceBuffer           m_oLights;
         SDeviceBuffer           m_oGlowing;
         SDeviceBuffer           m_oTextures;
@@ -304,7 +306,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -339,7 +341,7 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     oPipelineOptions.usesMotionBlur = 0;
     oPipelineOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_LEVEL_INSTANCING;
     oPipelineOptions.numPayloadValues = 2;
-    oPipelineOptions.numAttributeValues = 2;
+    oPipelineOptions.numAttributeValues = 5;
     oPipelineOptions.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     oPipelineOptions.pipelineLaunchParamsVariableName = "params";
     oPipelineOptions.usesPrimitiveTypeFlags = OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE | OPTIX_PRIMITIVE_TYPE_FLAGS_CUSTOM;
@@ -457,6 +459,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<RayGpu::GLight>     aoLights( oSnapshot.aoLights.size() );
     std::vector<OptixAabb>          aoAabbs;
     std::vector<int>                anAnalytic;
+    std::vector<int>                anAnalyticPiece;
 
     for ( size_t nShape = 0; nShape < aoShapes.size(); nShape++ )
     {
@@ -521,7 +524,55 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             oTo.anLocal[ nIndex ] = (float)oFrom.anLocal[ nIndex ];
         for ( int nIndex = 0; nIndex < 12; nIndex++ )
             oTo.anTextureFrame[ nIndex ] = (float)oFrom.anTextureFrame[ nIndex ];
-        if ( oFrom.nKind != RaySnapshot::SHAPE_MESH && oFrom.nCsgRoot < 0 )
+            // A patch surface outside a csg: each of its pieces a box of its
+            // own, so the hardware's tree finds the pieces a ray meets, in
+            // place of a walk of the surface's own tree in each ray's thread
+            // (2026-alpha-0.38.4.25).
+        int nBezier = ( oFrom.nKind == RaySnapshot::SHAPE_LOCAL && oFrom.nLocalKind == RayShared::LOCAL_BEZIER && oFrom.nCsgRoot < 0 ) ?
+                      (int)oFrom.anLocal[ 0 ] : -1;
+
+        if ( nBezier >= 0 && nBezier < (int)oSnapshot.aoBeziers.size() )
+        {
+            const RayShared::SBezierRecord &oRecord = oSnapshot.aoBeziers[ (size_t)nBezier ];
+            size_t                          nPieceEnd = ( (size_t)nBezier + 1 < oSnapshot.aoBeziers.size() ) ?
+                                                        (size_t)oSnapshot.aoBeziers[ (size_t)nBezier + 1 ].nFirstPiece : oSnapshot.aoBezierPieces.size();
+
+            for ( size_t nPiece = (size_t)oRecord.nFirstPiece; nPiece < nPieceEnd; nPiece++ )
+            {
+                const RayShared::SBezierPiece &oPiece = oSnapshot.aoBezierPieces[ nPiece ];
+                double                         anLow[ 3 ] = { 1e300, 1e300, 1e300 };
+                double                         anHigh[ 3 ] = { -1e300, -1e300, -1e300 };
+
+                for ( int nCorner = 0; nCorner < 8; nCorner++ )
+                {
+                    double anLocal[ 3 ] = { ( nCorner & 1 ) ? oPiece.anHigh[ 0 ] : oPiece.anLow[ 0 ], ( nCorner & 2 ) ? oPiece.anHigh[ 1 ] : oPiece.anLow[ 1 ],
+                                            ( nCorner & 4 ) ? oPiece.anHigh[ 2 ] : oPiece.anLow[ 2 ] };
+
+                    for ( int c = 0; c < 3; c++ )
+                    {
+                        double nWorld = oFrom.anCenter[ c ] + ( anLocal[ 0 ] * oFrom.anAxes[ c ] ) + ( anLocal[ 1 ] * oFrom.anAxes[ 3 + c ] ) +
+                                        ( anLocal[ 2 ] * oFrom.anAxes[ 6 + c ] );
+
+                        anLow[ c ] = (std::min)( anLow[ c ], nWorld );
+                        anHigh[ c ] = (std::max)( anHigh[ c ], nWorld );
+                    }
+                }
+
+                double    nPad = 1e-4 * ( oRecord.nSize + fabs( oFrom.anCenter[ 0 ] ) + fabs( oFrom.anCenter[ 1 ] ) + fabs( oFrom.anCenter[ 2 ] ) );
+                OptixAabb oBox;
+
+                oBox.minX = (float)( anLow[ 0 ] - nPad );
+                oBox.minY = (float)( anLow[ 1 ] - nPad );
+                oBox.minZ = (float)( anLow[ 2 ] - nPad );
+                oBox.maxX = (float)( anHigh[ 0 ] + nPad );
+                oBox.maxY = (float)( anHigh[ 1 ] + nPad );
+                oBox.maxZ = (float)( anHigh[ 2 ] + nPad );
+                aoAabbs.push_back( oBox );
+                anAnalytic.push_back( (int)nShape );
+                anAnalyticPiece.push_back( (int)( nPiece - (size_t)oRecord.nFirstPiece ) );
+            }
+        }
+        else if ( oFrom.nKind != RaySnapshot::SHAPE_MESH && oFrom.nCsgRoot < 0 )
         {
                 // Its box for the tree: its bounds, or (a plane) all but
                 // everywhere.
@@ -548,6 +599,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             }
             aoAabbs.push_back( oBox );
             anAnalytic.push_back( (int)nShape );
+            anAnalyticPiece.push_back( -1 );
         }
     }
     std::vector<RayGpu::GScalar>       aoScalars;
@@ -886,7 +938,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oBezierNodes, aoBezierNodesF, strError ) ||
          ! UploadVector( m_oBezierOrder, oSnapshot.anBezierOrder, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
-         ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
+         ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oAnalyticPiece, anAnalyticPiece, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
          ! UploadVector( m_oBumps, aoBumps, strError ) ||
          ! UploadVector( m_oScalars, aoScalars, strError ) || ! UploadVector( m_oHazes, aoHazes, strError ) ||
@@ -1022,6 +1074,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
+    oLaunch.pAnalyticPiece = (const int *)m_oAnalyticPiece.pData;
     oLaunch.pLights = (const RayGpu::GLight *)m_oLights.pData;
     oLaunch.pGlowing = (const int *)m_oGlowing.pData;
     oLaunch.pTextures = (const RayGpu::GTexture *)m_oTextures.pData;

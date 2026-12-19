@@ -80,6 +80,41 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The torture test on the GPU (2026-alpha-0.38.4.25)
+
+Measured on pico-dev (16 threads; the laptop RTX 3050), with the path tracer, wall times.
+
+**Finding the cost.** Rendering each of the torture test's 37 objects alone, then the scene built
+up an object at a time (at 80×60, the GPU against the CPU), showed one jump: the Utah teapot (a
+`bezier` patch surface) took the GPU from 7.6 s to 40.3 s and the CPU from 5.2 s to 6.8 s. The
+same teapot as 36,864 triangles took the GPU 10.3 s. Each suspect was then tried alone (each try
+costs the GPU's 8 to 9 minute first-start compile):
+
+| Change at 80×60 (scene up to the teapot) | GPU |
+|---|---:|
+| as it was | 40.3 s |
+| hit test in float only (no double steps) | 36.3 s |
+| each patch piece a box of its own in the hardware's tree | 40.0 s |
+| rays leaving the teapot not testing it again (wrong image) | 32.9 s |
+| no normal search (wrong image) | 33.5 s |
+| bicubic math in registers | 31.1 s |
+| plus texture filtering's surface-coordinate widths only when asked | 19.6 s |
+
+The ray counts matched the CPU's within 5%, so the GPU did as much work, only slower. Texture
+filtering found the footprint's widths in the patch's coordinates by a search of its pieces at the
+hit and four points around it, off the surface, for every hit, though only checker and image
+textures read them; and the patch math kept arrays sized for degree 15, indexed by the degree at
+run time, in local memory. Both fixes, the boxes per piece, float steps onto the surface and the
+hit's patch carried to the normal took the torture test at 160×120 from 126 s to 67 s on the GPU
+(the CPU 29 s), the image unchanged (51.9 dB against the CPU).
+
+**Full size** (1024×768, `--aa adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb`,
+`--integrator path`): the GPU 2,786 s, the CPU 1,756 s, 225.6 million rays each; 0.37's CPU render
+with Ray's own integrator took 24 minutes. Other jobs loaded the machine near the end of both runs.
+What keeps the GPU behind is the list for 1.1: double math in the analytic shapes' tests, a 3 KB
+stack of pending rays in each thread, one thread for a pixel's samples, and a sync after each
+launch.
+
 ## The GPU program's size (2026-alpha-0.38.4)
 
 With 0.38.4's shapes the path tracer's PTX had grown to 4.3 MB, every caller of a material's color

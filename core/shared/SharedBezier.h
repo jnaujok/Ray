@@ -679,10 +679,76 @@ namespace RayShared
         return oBezier;
     }
 
+        /// A bicubic patch's point and tangents in float, its basis written
+        /// out so every array stays in registers: a GPU's local memory is
+        /// slow, and arrays sized for any degree and indexed by a degree
+        /// known only when tracing go there (2026-alpha-0.38.4.25).
+    template <class T>
+    RAY_HD_INLINE void BezierEvaluateCubic( const T *pPoints, T u, T v, T anPoint[ 3 ], T anDu[ 3 ], T anDv[ 3 ] )
+    {
+        T su = (T)1.0 - u, sv = (T)1.0 - v;
+        T anBU[ 4 ] = { su * su * su, (T)3.0 * u * su * su, (T)3.0 * u * u * su, u * u * u };
+        T anDBU[ 4 ] = { (T)-3.0 * su * su, (T)3.0 * su * su - (T)6.0 * u * su, (T)6.0 * u * su - (T)3.0 * u * u, (T)3.0 * u * u };
+        T anBV[ 4 ] = { sv * sv * sv, (T)3.0 * v * sv * sv, (T)3.0 * v * v * sv, v * v * v };
+        T anDBV[ 4 ] = { (T)-3.0 * sv * sv, (T)3.0 * sv * sv - (T)6.0 * v * sv, (T)6.0 * v * sv - (T)3.0 * v * v, (T)3.0 * v * v };
+        T anH[ 4 ] = { (T)0.0, (T)0.0, (T)0.0, (T)0.0 };
+        T anHU[ 4 ] = { (T)0.0, (T)0.0, (T)0.0, (T)0.0 };
+        T anHV[ 4 ] = { (T)0.0, (T)0.0, (T)0.0, (T)0.0 };
+
+#ifdef __CUDACC__
+#pragma unroll
+#endif
+        for ( int j = 0; j < 4; j++ )
+        {
+#ifdef __CUDACC__
+#pragma unroll
+#endif
+            for ( int i = 0; i < 4; i++ )
+            {
+                const T *p = pPoints + ( ( ( j * 4 ) + i ) * 4 );
+                T        nB = anBU[ i ] * anBV[ j ];
+                T        nBU = anDBU[ i ] * anBV[ j ];
+                T        nBV = anBU[ i ] * anDBV[ j ];
+
+#ifdef __CUDACC__
+#pragma unroll
+#endif
+                for ( int c = 0; c < 4; c++ )
+                {
+                    anH[ c ] += nB * p[ c ];
+                    anHU[ c ] += nBU * p[ c ];
+                    anHV[ c ] += nBV * p[ c ];
+                }
+            }
+        }
+        for ( int c = 0; c < 3; c++ )
+        {
+            anPoint[ c ] = anH[ c ] / anH[ 3 ];
+            anDu[ c ] = ( anHU[ c ] - ( anPoint[ c ] * anHU[ 3 ] ) ) / anH[ 3 ];
+            anDv[ c ] = ( anHV[ c ] - ( anPoint[ c ] * anHV[ 3 ] ) ) / anH[ 3 ];
+        }
+    }
+
+        /// BezierEvaluate in double for the backends' fast tests only (the
+        /// CPU's own tests keep BezierEvaluate's order).
+    RAY_HD_INLINE void BezierEvaluateFastD( int nDegreeU, int nDegreeV, const double *pPoints, double u, double v, double anPoint[ 3 ],
+                                            double anDu[ 3 ], double anDv[ 3 ] )
+    {
+        if ( nDegreeU == 3 && nDegreeV == 3 )
+            BezierEvaluateCubic<double>( pPoints, u, v, anPoint, anDu, anDv );
+        else
+            BezierEvaluate<double>( nDegreeU, nDegreeV, pPoints, u, v, anPoint, anDu, anDv );
+    }
+
         /// BezierEvaluate on float points.
     RAY_HD_INLINE void BezierEvaluateF( int nDegreeU, int nDegreeV, const float *pPoints, float u, float v, float anPoint[ 3 ], float anDu[ 3 ],
                                         float anDv[ 3 ] )
     {
+        if ( nDegreeU == 3 && nDegreeV == 3 )
+        {
+            BezierEvaluateCubic<float>( pPoints, u, v, anPoint, anDu, anDv );
+            return;
+        }
         float anBU[ BEZIER_MAX_DEGREE + 1 ], anDBU[ BEZIER_MAX_DEGREE + 1 ];
         float anBV[ BEZIER_MAX_DEGREE + 1 ], anDBV[ BEZIER_MAX_DEGREE + 1 ];
         float anH[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
@@ -750,7 +816,7 @@ namespace RayShared
         /// float, then double steps to the CPU's tolerance.
     RAY_HD_INLINE bool BezierPieceHitFast( const SBezierFast &oBezier, const SBezierPieceF &oPiece, const double anOrigin[ 3 ],
                                            const double anDirection[ 3 ], const float anO[ 3 ], const float anD[ 3 ], double nLow, double nHigh,
-                                           double &nT, double &u, double &v )
+                                           double &nT, double &u, double &v, bool bPolish = true )
     {
         const SBezierPatch &oPatch = oBezier.pPatches[ oPiece.nPatch ];
         const float        *pPointsF = oBezier.pPointsF + ( oPatch.nFirstPoint * 4 );
@@ -858,6 +924,37 @@ namespace RayShared
                 continue;
             if ( (double)tt < nLow - ( 4.0 * nNear ) || (double)tt > nHigh + ( 4.0 * nNear ) )
                 continue;
+                // Only the distance wanted, in float (a GPU's hit test): no
+                // double steps, which a consumer GPU runs at a sliver of
+                // float's speed (2026-alpha-0.38.4.25).
+            if ( ! bPolish )
+            {
+                    // Two more of float's steps, to as near as float can come:
+                    // a point left a few of float's widths off the surface
+                    // would shadow itself.
+                for ( int nStep = 0; nStep < 2; nStep++ )
+                {
+                    float anPoint[ 3 ], anDu[ 3 ], anDv[ 3 ], anF[ 3 ], anBack[ 3 ], anX[ 3 ];
+
+                    BezierEvaluateF( oPatch.nDegreeU, oPatch.nDegreeV, pPointsF, uu, vv, anPoint, anDu, anDv );
+                    for ( int c = 0; c < 3; c++ )
+                    {
+                        anF[ c ] = ( anO[ c ] + ( tt * anD[ c ] ) ) - anPoint[ c ];
+                        anBack[ c ] = -anD[ c ];
+                    }
+                    if ( ! BezierSolve3( anDu, anDv, anBack, anF, anX ) )
+                        break;
+                    uu += anX[ 0 ];
+                    vv += anX[ 1 ];
+                    tt += anX[ 2 ];
+                }
+                if ( uu < -1e-6f || uu > 1.000001f || vv < -1e-6f || vv > 1.000001f || ! ( (double)tt > nLow && (double)tt < nHigh ) )
+                    continue;
+                nT = tt;
+                u = ( uu < 0.0f ) ? 0.0 : ( uu > 1.0f ) ? 1.0 : uu;
+                v = ( vv < 0.0f ) ? 0.0 : ( vv > 1.0f ) ? 1.0 : vv;
+                return true;
+            }
 
                 // Polished in double.
             double u2 = uu, v2 = vv, t2 = tt;
@@ -867,7 +964,7 @@ namespace RayShared
             {
                 double anPoint[ 3 ], anDu[ 3 ], anDv[ 3 ], anF[ 3 ], anBack[ 3 ], anX[ 3 ];
 
-                BezierEvaluate( oPatch.nDegreeU, oPatch.nDegreeV, pPoints, u2, v2, anPoint, anDu, anDv );
+                BezierEvaluateFastD( oPatch.nDegreeU, oPatch.nDegreeV, pPoints, u2, v2, anPoint, anDu, anDv );
                 for ( int c = 0; c < 3; c++ )
                 {
                     anF[ c ] = ( anOrigin[ c ] + ( t2 * anDirection[ c ] ) ) - anPoint[ c ];
@@ -893,7 +990,7 @@ namespace RayShared
 
         /// BezierHit over the float copies.
     RAY_HD_INLINE bool BezierHitFast( const SBezierFast &oBezier, const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow,
-                                      double nHigh, double &nT, int &nPatch, double &nU, double &nV )
+                                      double nHigh, double &nT, int &nPatch, double &nU, double &nV, bool bPolish = true )
     {
         float  anO[ 3 ], anD[ 3 ], anInverse[ 3 ];
         double nBest = nHigh;
@@ -951,7 +1048,7 @@ namespace RayShared
 
                 if ( ! BezierBoxStretchF( oPiece.anLow, oPiece.anHigh, anO, anInverse, nPieceIn, nPieceOut ) )
                     continue;
-                if ( BezierPieceHitFast( oBezier, oPiece, anOrigin, anDirection, anO, anD, nLow, nBest, t, u, v ) )
+                if ( BezierPieceHitFast( oBezier, oPiece, anOrigin, anDirection, anO, anD, nLow, nBest, t, u, v, bPolish ) )
                 {
                     nBest = t;
                     nBestPatch = oPiece.nPatch;
@@ -1052,7 +1149,7 @@ namespace RayShared
                 {
                     double anS[ 3 ], anDu[ 3 ], anDv[ 3 ], anF[ 3 ];
 
-                    BezierEvaluate( oPatch.nDegreeU, oPatch.nDegreeV, pPoints, uu, vv, anS, anDu, anDv );
+                    BezierEvaluateFastD( oPatch.nDegreeU, oPatch.nDegreeV, pPoints, uu, vv, anS, anDu, anDv );
                     for ( int c = 0; c < 3; c++ )
                         anF[ c ] = anS[ c ] - anPoint[ c ];
                     nDistance = sqrt( BezierDot( anF, anF ) );
