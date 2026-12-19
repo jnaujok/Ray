@@ -30,6 +30,8 @@ enum class ERayDenoiser : uint8
 	OpenImageDenoise UMETA(DisplayName = "Open Image Denoise"),
 	/** Ray's own edge-avoiding wavelet filter, guided by albedo, normal and depth. */
 	Ray UMETA(DisplayName = "Ray's own"),
+	/** NVIDIA's OptiX AI denoiser on the GPU, with albedo and normal beside it; Open Image Denoise, else Ray's own, where RayCore was built without CUDA or has no GPU. */
+	OptiX UMETA(DisplayName = "OptiX (NVIDIA GPU)"),
 };
 
 /** What the Ray pass renders. */

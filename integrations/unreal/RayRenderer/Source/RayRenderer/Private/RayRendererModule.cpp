@@ -42,8 +42,9 @@ void FRayRendererModule::StartupModule()
 		return;
 	}
 	bRayCoreLoaded = true;
-	UE_LOG(LogRayRenderer, Log, TEXT("Ray %s (RayCore interface %d) is ready%s."), UTF8_TO_TCHAR(ray_version()), Version,
-		ray_has_oidn() ? TEXT(", with Open Image Denoise") : TEXT(""));
+	UE_LOG(LogRayRenderer, Log, TEXT("Ray %s (RayCore interface %d) is ready%s%s."), UTF8_TO_TCHAR(ray_version()), Version,
+		ray_has_oidn() ? TEXT(", with Open Image Denoise") : TEXT(""),
+		ray_has_optix_denoiser() ? TEXT(", with the OptiX denoiser") : TEXT(""));
 }
 
 void FRayRendererModule::ShutdownModule()

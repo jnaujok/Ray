@@ -43,7 +43,7 @@
 #endif
 
     /* The interface's version: a program built against another refuses to run. */
-#define RAYCORE_API_VERSION 4
+#define RAYCORE_API_VERSION 5
 
 #ifdef __cplusplus
 extern "C" {
@@ -51,10 +51,14 @@ extern "C" {
 
 typedef struct RayRenderer RayRenderer;
 
-    /* Denoisers: Ray's own edge-avoiding wavelet filter, or Intel's Open
-       Image Denoise (in a build with it, ray_has_oidn; else Ray's own). */
+    /* Denoisers: Ray's own edge-avoiding wavelet filter, Intel's Open
+       Image Denoise (in a build with it, ray_has_oidn; else Ray's own), or
+       NVIDIA's OptiX denoiser on the GPU (2026-alpha-0.38.5.2; in a build
+       with it, ray_has_optix_denoiser; else Open Image Denoise, else Ray's
+       own). */
 #define RAY_DENOISER_RAY    0
 #define RAY_DENOISER_OIDN   1
+#define RAY_DENOISER_OPTIX  2
 
     /* A rendered frame. Rows from the top, left to right. */
 typedef struct RayFrame
@@ -84,7 +88,7 @@ typedef struct RayFrameSettings
     int             samples;        /* camera rays a pixel (a stratified grid); 0: the scene's sampler */
     int             max_bounces;    /* the deepest a ray is traced; 0: the scene's */
     double          denoise;        /* the denoiser's strength, 0 (off) to 1; less than 0: the scene's */
-    int             denoiser;       /* with denoise: RAY_DENOISER_RAY or RAY_DENOISER_OIDN; -1: the scene's */
+    int             denoiser;       /* with denoise: RAY_DENOISER_RAY, RAY_DENOISER_OIDN or RAY_DENOISER_OPTIX; -1: the scene's */
     int             progressive;    /* coarsest block (16 is usual); 0: top-down tiles */
     RayPassCallback on_pass;
     void           *user;
@@ -96,6 +100,7 @@ RAYCORE_API int                 ray_api_version( void );
 RAYCORE_API const char         *ray_version( void );
     /* 1 if this build has Open Image Denoise. */
 RAYCORE_API int                 ray_has_oidn( void );
+RAYCORE_API int                 ray_has_optix_denoiser( void );
 
     /* Ray's catalogs, by the names a scene's camera takes them by: camera
        bodies ("body"), lens prescriptions ("lens": "prescription"),

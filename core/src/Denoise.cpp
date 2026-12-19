@@ -13,6 +13,7 @@
 #include "SceneJson.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <algorithm>
 #include <mutex>
 #include <string>
@@ -39,6 +40,66 @@ namespace
     }
 }
 
+namespace
+{
+    CDenoise::FGpuDenoise s_fnOptix = NULL;
+}
+
+void CDenoise::RegisterOptix( FGpuDenoise fnDenoise )
+{
+    s_fnOptix = fnDenoise;
+}
+
+BOOL CDenoise::HasOptix( void )
+{
+    return ( s_fnOptix != NULL ) ? TRUE : FALSE;
+}
+
+void CDenoise::Guides( const std::vector<FLT> &anColors, const std::vector<double> &anPasses, size_t nPixels,
+                       std::vector<float> &anColor, std::vector<float> &anAlbedo, std::vector<float> &anNormal )
+{
+    anColor.resize( nPixels * 3 );
+    anAlbedo.resize( nPixels * 3 );
+    anNormal.resize( nPixels * 3 );
+    for ( size_t nPixel = 0; nPixel < nPixels; nPixel++ )
+    {
+        const double *pPass = &anPasses[ nPixel * RayPasses::VALUES ];
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anColor[ nPixel * 3 + (size_t)nAxis ] = (float)anColors[ nPixel * 3 + (size_t)nAxis ];
+            anAlbedo[ nPixel * 3 + (size_t)nAxis ] = (float)(std::min)( (std::max)( pPass[ nAxis ], 0.0 ), 1.0 );
+            anNormal[ nPixel * 3 + (size_t)nAxis ] = (float)pPass[ 3 + nAxis ];
+        }
+    }
+}
+
+void CDenoise::Mix( std::vector<FLT> &anColors, const std::vector<float> &anOut ) const
+{
+    for ( size_t nAt = 0; nAt < anOut.size() && nAt < anColors.size(); nAt++ )
+        anColors[ nAt ] = (FLT)( ( (double)anColors[ nAt ] * ( 1.0 - m_nStrength ) ) + ( (double)anOut[ nAt ] * m_nStrength ) );
+}
+
+BOOL CDenoise::Optix( std::vector<FLT> &anColors, const std::vector<double> &anPasses, int nWidth, int nHeight ) const
+{
+    if ( s_fnOptix == NULL )
+        return FALSE;
+
+    std::vector<float>  anColor, anAlbedo, anNormal;
+    std::string         strError;
+
+    Guides( anColors, anPasses, (size_t)nWidth * (size_t)nHeight, anColor, anAlbedo, anNormal );
+    if ( ! ( *s_fnOptix )( anColor, anAlbedo, anNormal, nWidth, nHeight, strError ) )
+    {
+        static std::once_flag s_oSaid;
+
+        std::call_once( s_oSaid, [ & ]() { fprintf( stderr, "The OptiX denoiser couldn't run (%s)\n", strError.c_str() ); } );
+        return FALSE;
+    }
+    Mix( anColors, anColor );
+    return TRUE;
+}
+
 BOOL CDenoise::HasOidn( void )
 {
 #if defined( RAY_HAVE_OIDN )
@@ -52,19 +113,9 @@ BOOL CDenoise::Oidn( std::vector<FLT> &anColors, const std::vector<double> &anPa
 {
 #if defined( RAY_HAVE_OIDN )
     size_t              nPixels = (size_t)nWidth * (size_t)nHeight;
-    std::vector<float>  anColor( nPixels * 3 ), anAlbedo( nPixels * 3 ), anNormal( nPixels * 3 ), anOut( nPixels * 3 );
+    std::vector<float>  anColor, anAlbedo, anNormal, anOut( nPixels * 3 );
 
-    for ( size_t nPixel = 0; nPixel < nPixels; nPixel++ )
-    {
-        const double *pPass = &anPasses[ nPixel * RayPasses::VALUES ];
-
-        for ( int nAxis = 0; nAxis < 3; nAxis++ )
-        {
-            anColor[ nPixel * 3 + (size_t)nAxis ] = (float)anColors[ nPixel * 3 + (size_t)nAxis ];
-            anAlbedo[ nPixel * 3 + (size_t)nAxis ] = (float)(std::min)( (std::max)( pPass[ nAxis ], 0.0 ), 1.0 );
-            anNormal[ nPixel * 3 + (size_t)nAxis ] = (float)pPass[ 3 + nAxis ];
-        }
-    }
+    Guides( anColors, anPasses, nPixels, anColor, anAlbedo, anNormal );
 
         // One device for the program, made when first needed (OIDN's own
         // threads); the filter is made each image.
@@ -92,8 +143,7 @@ BOOL CDenoise::Oidn( std::vector<FLT> &anColors, const std::vector<double> &anPa
 
     if ( s_oDevice.getError( strError ) != oidn::Error::None )
         return FALSE;
-    for ( size_t nAt = 0; nAt < nPixels * 3; nAt++ )
-        anColors[ nAt ] = (FLT)( ( (double)anColors[ nAt ] * ( 1.0 - m_nStrength ) ) + ( (double)anOut[ nAt ] * m_nStrength ) );
+    Mix( anColors, anOut );
     return TRUE;
 #else
     (void)anColors;
@@ -111,7 +161,9 @@ void CDenoise::Apply( std::vector<FLT> &anColors, const std::vector<double> &anP
 
     if ( ! IsOn() || nPixels == 0 || anColors.size() < nPixels * 3 || anPasses.size() < nPixels * RayPasses::VALUES )
         return;
-    if ( m_nMethod == METHOD_OIDN && Oidn( anColors, anPasses, nWidth, nHeight ) )
+    if ( m_nMethod == METHOD_OPTIX && Optix( anColors, anPasses, nWidth, nHeight ) )
+        return;
+    if ( ( m_nMethod == METHOD_OIDN || m_nMethod == METHOD_OPTIX ) && Oidn( anColors, anPasses, nWidth, nHeight ) )
         return;
     Wavelet( anColors, anPasses, nWidth, nHeight, nExposure );
 }
@@ -255,12 +307,14 @@ void CDenoise::ToJson( IASLib::CObjectNode &oNode ) const
     RayJson::PutNumber( oNode, "color", m_nColor );
     if ( m_nMethod == METHOD_OIDN )
         oNode.put( "method", "oidn" );
+    else if ( m_nMethod == METHOD_OPTIX )
+        oNode.put( "method", "optix" );
 }
 
 BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "strength", "levels", "color", "method", NULL };
-    std::string strMethod = ( m_nMethod == METHOD_OIDN ) ? "oidn" : "wavelet";
+    std::string strMethod = ( m_nMethod == METHOD_OIDN ) ? "oidn" : ( m_nMethod == METHOD_OPTIX ) ? "optix" : "wavelet";
     FLT nStrength = m_nStrength;
     int nLevels = m_nLevels;
     FLT nColor = m_nColor;
@@ -273,11 +327,11 @@ BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
          ! RayJson::GetNumber( oNode, "color", nColor, FALSE ) ||
          ! RayJson::GetString( oNode, "method", strMethod, FALSE ) )
         return FALSE;
-    if ( strMethod != "wavelet" && strMethod != "oidn" )
+    if ( strMethod != "wavelet" && strMethod != "oidn" && strMethod != "optix" )
     {
         RayJson::CWhere oWhere( "method" );
 
-        return RayJson::Fail( "must be \"wavelet\" or \"oidn\"" );
+        return RayJson::Fail( "must be \"wavelet\", \"oidn\" or \"optix\"" );
     }
     if ( ! ( nStrength >= 0.0 && nStrength <= 1.0 ) )
     {
@@ -294,6 +348,6 @@ BOOL CDenoise::FromJson( const IASLib::CJsonNode &oNode )
     m_nStrength = nStrength;
     m_nLevels = nLevels;
     m_nColor = nColor;
-    m_nMethod = ( strMethod == "oidn" ) ? METHOD_OIDN : METHOD_WAVELET;
+    m_nMethod = ( strMethod == "oidn" ) ? METHOD_OIDN : ( strMethod == "optix" ) ? METHOD_OPTIX : METHOD_WAVELET;
     return TRUE;
 }

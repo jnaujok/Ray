@@ -10,6 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.5.2] - 2026-12-19
+
+The second step of 0.38.5: NVIDIA's OptiX AI denoiser.
+
+- **`"method": "optix"`** for the camera's `denoise`: the OptiX denoiser (its AOV model) on the
+  GPU, given the traced colors with the albedo and world-space normal passes as guides, mixed in
+  by `strength` as the other methods are. It needs a build with `RAY_CUDA` and an NVIDIA GPU; any
+  other build or machine uses Open Image Denoise if it has it, else Ray's own wavelet filter, and
+  says once on stderr why OptiX couldn't run.
+- **`raythrower --denoise <method>[:<strength>]`** turns the denoiser on, off or to another method
+  for one render (`wavelet`, `oidn`, `optix` or `off`).
+- **RayCore** gains `RAY_DENOISER_OPTIX` and `ray_has_optix_denoiser` (`RAYCORE_API_VERSION` 5),
+  and the Unreal pass's Denoiser an "OptiX (NVIDIA GPU)" choice; the staged RayCore has no CUDA
+  yet, so there it falls back.
+- On `denoise_test` (four random rays a pixel), against the same scene at 1,024 rays a pixel: the
+  traced image 23.1 dB, Ray's own filter 26.8 dB, OptiX 30.0 dB. It took 0.9 s with the GPU's
+  start, against 0.5 s for the wavelet filter. Open Image Denoise isn't in pico-dev's builds.
+
+![The denoise test: as traced, Ray's own filter, OptiX, and 1,024 rays a pixel](docs/images/changelog/0.38.5.2-optix-denoise.jpg)
+
+`denoise_test` at four rays a pixel: as traced (top left), Ray's own wavelet filter (top right),
+the OptiX denoiser (bottom left) and 1,024 rays a pixel (bottom right). Look at the frosted
+panes and the gold sphere: OptiX leaves no blotches.
+
+- The CPU's images are unchanged; the RayCore test checks the fallback. The torture test keeps
+  Ray's own denoiser: with OptiX, its image would depend on the build and the machine.
+
+### Added
+- The `"optix"` denoiser method, `raythrower --denoise`, `RAY_DENOISER_OPTIX` and
+  `ray_has_optix_denoiser`.
+
 ## [2026-alpha-0.38.5.1] - 2026-12-19
 
 The first step of 0.38.5, where the GPU pays off: the GPU as one more tile engine beside the CPU's

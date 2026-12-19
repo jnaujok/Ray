@@ -31,6 +31,7 @@
 #include "SharedLocalShapes.h"
 #include "Lens.h"
 #include "Spectrum.h"
+#include "Denoise.h"
 
 #include <cuda_runtime.h>
 #include <optix.h>
@@ -1590,8 +1591,104 @@ namespace
         return TRUE;
     }
 
+        // The OptiX AI denoiser (2026-alpha-0.38.5.2): its AOV model on the
+        // image, with the albedo and world-space normals as guides, in one
+        // context and stream kept for the process. A denoiser is made for
+        // each image.
+    BOOL OptixDenoise( std::vector<float> &anColor, const std::vector<float> &anAlbedo, const std::vector<float> &anNormal,
+                       int nWidth, int nHeight, std::string &strError )
+    {
+        static std::mutex           s_oLock;
+        static OptixDeviceContext   s_pContext = NULL;
+        static cudaStream_t         s_pStream = NULL;
+        std::lock_guard<std::mutex> oLock( s_oLock );
+
+        if ( nWidth <= 0 || nHeight <= 0 )
+            return TRUE;
+        if ( ! StartOptix( strError ) )
+            return FALSE;
+        if ( s_pContext == NULL )
+        {
+            OptixDeviceContextOptions oOptions;
+
+            memset( &oOptions, 0, sizeof( oOptions ) );
+            RAY_CUDA_TRY( cudaFree( 0 ), "cudaFree" );
+            RAY_CUDA_TRY( cudaStreamCreate( &s_pStream ), "cudaStreamCreate" );
+            RAY_OPTIX_TRY( optixDeviceContextCreate( 0, &oOptions, &s_pContext ), "optixDeviceContextCreate" );
+        }
+
+        OptixDenoiserOptions oOptions;
+        OptixDenoiser        pDenoiser = NULL;
+
+        memset( &oOptions, 0, sizeof( oOptions ) );
+        oOptions.guideAlbedo = 1;
+        oOptions.guideNormal = 1;
+        oOptions.denoiseAlpha = OPTIX_DENOISER_ALPHA_MODE_COPY;
+        RAY_OPTIX_TRY( optixDenoiserCreate( s_pContext, OPTIX_DENOISER_MODEL_KIND_AOV, &oOptions, &pDenoiser ), "optixDenoiserCreate" );
+
+        struct SDestroy
+        {
+            OptixDenoiser p;
+            ~SDestroy( void ) { if ( p ) optixDenoiserDestroy( p ); }
+        } oDestroy = { pDenoiser };
+
+        OptixDenoiserSizes oSizes;
+        size_t             nBytes = (size_t)nWidth * (size_t)nHeight * 3 * sizeof( float );
+        SDeviceBuffer      oState, oScratch, oIn, oOut, oAlbedo, oNormal;
+
+        memset( &oSizes, 0, sizeof( oSizes ) );
+        RAY_OPTIX_TRY( optixDenoiserComputeMemoryResources( pDenoiser, (unsigned)nWidth, (unsigned)nHeight, &oSizes ),
+                       "optixDenoiserComputeMemoryResources" );
+        if ( ! oState.Alloc( oSizes.stateSizeInBytes, strError ) || ! oScratch.Alloc( oSizes.withoutOverlapScratchSizeInBytes, strError ) ||
+             ! oIn.Upload( anColor.data(), nBytes, strError ) || ! oAlbedo.Upload( anAlbedo.data(), nBytes, strError ) ||
+             ! oNormal.Upload( anNormal.data(), nBytes, strError ) || ! oOut.Alloc( nBytes, strError ) )
+            return FALSE;
+        RAY_OPTIX_TRY( optixDenoiserSetup( pDenoiser, (CUstream)s_pStream, (unsigned)nWidth, (unsigned)nHeight,
+                                           (CUdeviceptr)oState.pData, oSizes.stateSizeInBytes,
+                                           (CUdeviceptr)oScratch.pData, oSizes.withoutOverlapScratchSizeInBytes ),
+                       "optixDenoiserSetup" );
+
+        auto Image = [ & ]( const SDeviceBuffer &oBuffer )
+        {
+            OptixImage2D oImage;
+
+            memset( &oImage, 0, sizeof( oImage ) );
+            oImage.data = (CUdeviceptr)oBuffer.pData;
+            oImage.width = (unsigned)nWidth;
+            oImage.height = (unsigned)nHeight;
+            oImage.rowStrideInBytes = (unsigned)( (size_t)nWidth * 3 * sizeof( float ) );
+            oImage.pixelStrideInBytes = (unsigned)( 3 * sizeof( float ) );
+            oImage.format = OPTIX_PIXEL_FORMAT_FLOAT3;
+            return oImage;
+        };
+
+        OptixDenoiserParams     oParams;
+        OptixDenoiserGuideLayer oGuide;
+        OptixDenoiserLayer      oLayer;
+
+        memset( &oParams, 0, sizeof( oParams ) );
+        memset( &oGuide, 0, sizeof( oGuide ) );
+        memset( &oLayer, 0, sizeof( oLayer ) );
+        oGuide.albedo = Image( oAlbedo );
+        oGuide.normal = Image( oNormal );
+        oLayer.input = Image( oIn );
+        oLayer.output = Image( oOut );
+        oLayer.type = OPTIX_DENOISER_AOV_TYPE_BEAUTY;
+        RAY_OPTIX_TRY( optixDenoiserInvoke( pDenoiser, (CUstream)s_pStream, &oParams, (CUdeviceptr)oState.pData, oSizes.stateSizeInBytes,
+                                            &oGuide, &oLayer, 1, 0, 0, (CUdeviceptr)oScratch.pData,
+                                            oSizes.withoutOverlapScratchSizeInBytes ),
+                       "optixDenoiserInvoke" );
+        RAY_CUDA_TRY( cudaStreamSynchronize( s_pStream ), "cudaStreamSynchronize" );
+        RAY_CUDA_TRY( cudaMemcpy( anColor.data(), oOut.pData, nBytes, cudaMemcpyDeviceToHost ), "cudaMemcpy" );
+        return TRUE;
+    }
+
     struct SRegister
     {
-        SRegister( void ) { RayDevice::RegisterCuda( MakeCudaBackend, ProbeCudaDevice ); }
+        SRegister( void )
+        {
+            RayDevice::RegisterCuda( MakeCudaBackend, ProbeCudaDevice );
+            CDenoise::RegisterOptix( OptixDenoise );
+        }
     } s_oRegister;
 }

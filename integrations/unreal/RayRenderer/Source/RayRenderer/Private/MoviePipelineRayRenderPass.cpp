@@ -286,7 +286,8 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 	Settings.samples = SamplesPerPixel;
 	Settings.max_bounces = MaxBounces;
 	Settings.denoise = bDenoise ? FMath::Clamp(DenoiseStrength, 0.0f, 1.0f) : 0.0;
-	Settings.denoiser = (Denoiser == ERayDenoiser::OpenImageDenoise) ? RAY_DENOISER_OIDN : RAY_DENOISER_RAY;
+	Settings.denoiser = (Denoiser == ERayDenoiser::OpenImageDenoise) ? RAY_DENOISER_OIDN
+		: (Denoiser == ERayDenoiser::OptiX) ? RAY_DENOISER_OPTIX : RAY_DENOISER_RAY;
 	ray_renderer_set_seed(Renderer, (uint64_t)(uint32)InSampleState.OutputState.OutputFrameNumber, 0);
 
 	const RayFrame* Frame = ray_renderer_render_frame(Renderer, &Settings);
