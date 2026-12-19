@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
 {
+  "v": "2026-alpha-0.38.5.1",
+  "date": "2026-12-19",
+  "summary": "The GPU as one more tile engine beside the CPU's threads: --device hybrid. The GPU takes big tiles, the threads split the rest to their own size, and a ray through each 8x8 block of the image finds where a patch surface shows, whose tiles go to the CPU first. The torture test at 320x240 took 130 s against 166 s on 16 CPU threads (158 s without the patch probe), with pico-dev in its power-saver profile.",
+  "shots": [
+    {
+      "src": "../images/changelog/0.38.5.1-hybrid.jpg",
+      "wide": true,
+      "title": "The torture test on 16 CPU threads and on the GPU beside 15 of them",
+      "cap": "320x240, the path tracer and the adaptive sampler: 16 CPU threads (left, 166 s) and --device hybrid (right, 130 s), the teapot's tiles traced by the CPU."
+    }
+  ]
+},
+{
   "v": "2026-alpha-0.38.4.25",
   "date": "2026-12-19",
   "summary": "The last step of 0.38.4: the whole torture test on the GPU. Adding its objects one at a time found the teapot's patch code the GPU's worst cost (texture filtering's surface-coordinate searches, arrays in slow local memory); fixed, the torture test at 160x120 took the GPU 67 s instead of 126 s. Full size with the path tracer: the RTX 3050 2,786 s, 16 CPU threads 1,756 s, and 0.37's render with Ray's own integrator 24 minutes.",

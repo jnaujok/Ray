@@ -10,6 +10,50 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.38.5.1] - 2026-12-19
+
+The first step of 0.38.5, where the GPU pays off: the GPU as one more tile engine beside the CPU's
+threads.
+
+- **`--device hybrid`** (or a scene's `"device": "hybrid"`): one of the `--tasks` traces on the GPU,
+  the rest on the CPU's threads. The tiles are queued at the GPU's size (`--gpu-tile`, default 128
+  pixels); the GPU takes the first whole one, and a CPU thread splits the tile it takes into
+  quarters down to `--tile`, the rest going back where it was. A pixel comes out the same in any
+  tile, so only which device traced it changes; the GPU's pixels match the CPU's closely, as with
+  `--device cuda` (the torture test's hybrid image is 57.1 dB from the CPU's). Without a GPU, or
+  for a scene it can't render, the CPU traces alone.
+- **Patch surfaces go to the CPU first.** Bezier patches and B-spline surfaces are the one shape the
+  GPU is much slower at, so before the first tile goes out, a ray through the middle of each 8×8
+  block of the image (the camera's aim, without its lens) finds where one shows; a tile with such
+  a block, or next to one, goes to a CPU thread first, and the GPU takes tiles without one. The
+  trace reports the probe's rays and blocks.
+- **The engine table** shows the GPU and the threads as engines of their own, each with its tiles
+  and rays.
+- **Timings** (the torture test at 320×240, adaptive sampler 16 to 100, path tracer, pico-dev in its
+  power-saver profile, which caps the laptop GPU at 30 W, so all three are slower than yesterday's):
+
+  | Render | Time to trace |
+  |---|---:|
+  | 16 CPU threads | 166 s |
+  | GPU and 15 threads, no patch probe | 158 s |
+  | GPU and 15 threads (`--device hybrid`) | 130 s |
+
+  The GPU traced 0.7 million rays a second, about as many as six of the CPU's threads, so the best
+  a 16-task mix could do is about 125 s; tiles of 64 pixels took 138 s.
+
+![The torture test on 16 CPU threads and on the GPU beside 15 of them](docs/images/changelog/0.38.5.1-hybrid.jpg)
+
+The torture test at 320×240 with the path tracer: 16 CPU threads (left, 166 s) and `--device
+hybrid` (right, 130 s), the teapot's tiles traced by the CPU.
+
+- A new check traces a patch cube and a sphere with the mixed tiles and, without a GPU, gets the
+  CPU's image byte for byte; `tools/gpu_check.py` gains a case's `"device"` and a `torture_hybrid`
+  case (89 cases). The CPU's own images are unchanged.
+- Fixed the README's status line, which named 0.38.5 twice.
+
+### Added
+- `--device hybrid`, `--gpu-tile`, and the patch probe that sends patch surfaces' tiles to the CPU.
+
 ## [2026-alpha-0.38.4.25] - 2026-12-19
 
 The last step of 0.38.4: the whole torture test rendered on the GPU with the path tracer, and its

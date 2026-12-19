@@ -80,6 +80,24 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The GPU beside the CPU's threads (2026-alpha-0.38.5.1)
+
+`--device hybrid` makes one of the 16 tasks a GPU task. Measured with the torture test at 320×240
+(`--integrator path`, the adaptive sampler at 16 to 100 rays), pico-dev in its power-saver profile
+(the GPU capped at 30 W; the CPU slower too), so only these runs compare with one another:
+
+| Render | Time to trace | GPU rays/s | threads' rays/s |
+|---|---:|---:|---:|
+| 16 CPU threads | 166 s | | 1.75 M |
+| hybrid, GPU tiles of 64 | 138 s | 0.73 M | 1.58 M |
+| hybrid, GPU tiles of 128, no patch probe | 158 s | 0.96 M | 1.76 M |
+| hybrid, GPU tiles of 128 | 130 s | 0.70 M | 1.64 M |
+
+Without the probe the GPU's three tiles took in the teapot, where it is slowest, and the threads
+did most of the image; with it the threads take the teapot's tiles first and the GPU did eight
+plain tiles.
+At 0.7 M rays a second the GPU did about what six threads do, so the mix's best is about 125 s.
+
 ## The torture test on the GPU (2026-alpha-0.38.4.25)
 
 Measured on pico-dev (16 threads; the laptop RTX 3050), with the path tracer, wall times.

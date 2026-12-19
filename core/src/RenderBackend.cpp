@@ -29,6 +29,8 @@ BOOL RayDevice::Parse( const char *strName, int &nDevice )
         nDevice = DEVICE_CUDA;
     else if ( strcmp( strName, "auto" ) == 0 )
         nDevice = DEVICE_AUTO;
+    else if ( strcmp( strName, "hybrid" ) == 0 )
+        nDevice = DEVICE_HYBRID;
     else
         return FALSE;
     return TRUE;
@@ -36,7 +38,7 @@ BOOL RayDevice::Parse( const char *strName, int &nDevice )
 
 const char *RayDevice::Name( int nDevice )
 {
-    return ( nDevice == DEVICE_CUDA ) ? "cuda" : ( nDevice == DEVICE_AUTO ) ? "auto" : "cpu";
+    return ( nDevice == DEVICE_CUDA ) ? "cuda" : ( nDevice == DEVICE_AUTO ) ? "auto" : ( nDevice == DEVICE_HYBRID ) ? "hybrid" : "cpu";
 }
 
 void RayDevice::RegisterCuda( FMakeBackend fnMake, FProbe fnProbe )
@@ -92,5 +94,5 @@ int RayDevice::Choose( int nAsked, CScene &oScene, std::string &strWhy )
         return ( nAsked == DEVICE_CUDA ) ? -1 : DEVICE_CPU;
     }
     strWhy = strDevice;
-    return DEVICE_CUDA;
+    return ( nAsked == DEVICE_HYBRID ) ? DEVICE_HYBRID : DEVICE_CUDA;
 }

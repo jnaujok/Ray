@@ -149,6 +149,15 @@ class CTaskMaster
             /// How long a trace with no tasks left waits for a new one to
             /// join before it fails; 0 (the default) fails at once.
         virtual int             JoinWaitMs( void ) const { return 0; }
+            /// Whether task nTask traces on the GPU (2026-alpha-0.38.5.1):
+            /// with GPU and CPU tasks both, the GPU takes big tiles
+            /// (SetGpuTileSize) and the CPU tasks split them to the tile size.
+        virtual BOOL            TaskOnGpu( int nTask ) const { (void)nTask; return FALSE; }
+            /// Whether a tile shows a patch surface (a Bezier patch or a
+            /// B-spline surface), the one shape the GPU is much slower at:
+            /// such tiles go to CPU tasks first. FALSE if not known.
+        virtual BOOL            TileHasPatches( const STile &oTile ) { (void)oTile; return FALSE; }
+        int                     m_nGpuTileSize = 128;
 
     public:
                                 CTaskMaster( void );
@@ -165,6 +174,9 @@ class CTaskMaster
         int                     GetTaskCount( void ) const;
         void                    SetTileSize( int nPixels ) { if ( nPixels > 0 ) m_nTileSize = nPixels; }
         int                     GetTileSize( void ) const { return m_nTileSize; }
+            /// The side of a GPU task's tiles beside CPU tasks (default 128).
+        void                    SetGpuTileSize( int nPixels ) { if ( nPixels > 0 ) m_nGpuTileSize = nPixels; }
+        int                     GetGpuTileSize( void ) const { return m_nGpuTileSize; }
             /// Keeps finished tiles in this file and picks up from it (see
             /// above); empty for none. The caller deletes it when it is done
             /// with the image. A file of another scene fails the trace.
