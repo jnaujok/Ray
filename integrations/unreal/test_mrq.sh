@@ -310,17 +310,18 @@ sys.exit(1 if failures else 0)
 CHECK
 
 # The GPU (0.38.5.4): one frame of the level, path traced and (0.39.1) with Ray's
-# own integrator, on the CPU's threads, the GPU and both, at 320x240 and 16 rays
-# a pixel. Where RayCore has the GPU
+# own integrator, and (0.39.2) with it gathering bounced light, on the CPU's
+# threads, the GPU and both, at 320x240 and 16 rays a pixel. Where RayCore has the GPU
 # (staged with RAY_CUDA=ON, on a machine with an NVIDIA GPU) the GPU's frames
 # must be the CPU's but for their noise, and the times go in a table;
 # elsewhere the frames fall back to the CPU, saying why in the log.
-for KIND in path whitted; do
+for KIND in path whitted bounce; do
 for DEVICE in cpu gpu hybrid; do
     GPUOUT=$HOST/Saved/RayGpuTest-$KIND-$DEVICE
     rm -rf "$GPUOUT"
     RAY_TEST_OUTPUT=$GPUOUT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=16 RAY_TEST_UNREAL=0 \
     RAY_TEST_PATH=$([ "$KIND" = path ] && echo 1 || echo 0) RAY_TEST_DEVICE=$DEVICE \
+    RAY_TEST_BOUNCES=$([ "$KIND" = bounce ] && echo 1 || echo 0) RAY_TEST_BOUNCE_SAMPLES=2 \
         "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
         -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_gpu_test.log" 2>&1
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
@@ -345,7 +346,7 @@ for device in ("cpu", "gpu", "hybrid"):
     ran = re.search(r"Ray rendered frame 0 \(\d+x\d+\) on (\w+): ([\d.]+) s", log)
     runs[device] = (ran.group(1), float(ran.group(2))) if ran else (None, None)
     gpu_here = "with an NVIDIA GPU to trace on" in log
-kind = "path traced" if sys.argv[2] == "path" else "with Ray's own integrator"
+kind = {"path": "path traced", "whitted": "with Ray's own integrator"}.get(sys.argv[2], "with Ray's own integrator and bounce light")
 check(all(frames.values()), f"the level rendered {kind} on the CPU, the GPU and both")
 check(runs["cpu"][0] == "cpu", f"the CPU traced the CPU's frame ({runs['cpu']})")
 if all(frames.values()):

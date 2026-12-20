@@ -790,7 +790,13 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   tracer; Ray's own integrator is that tracer without the path bounce and with the ambient term.
   100 of the sample scenes render on the GPU, matching the CPU at 38 to 99 dB; the GPU is up to
   3.5 times the 16 threads on scenes that cast many rays a pixel.
-- **0.39.2: gathered bounce light and ambient.** *M to L.*
+- **0.39.2: gathered bounce light and ambient.** *M to L.* *2026-alpha-0.39.2: done.* Both
+  methods, `"hemisphere"` and `"objects"`, as `CObjects::IndirectShade` gathers: a gathering
+  point on the GPU's stack makes its rays one at a time, its targets kept in a frame for its
+  bounce, and the scene's objects' bounds and planes go to the GPU. (The ambient term came with
+  0.39.1.) 108 of the sample scenes render on the GPU; the 14 that gather and could be compared
+  match the CPU at 49 to 82 dB. Still on the CPU: `clamp` with bounce light, more than 4 bounces
+  or 16 `objects`.
 - **0.39.3: photon mapped caustics.** Photons traced on the GPU and gathered from a hash grid with
   the CPU's own gather kernel. *L.*
 - **0.39.4: the rest, and parity.** Subsurface scattering, glow and neon, lens flare, and a table of

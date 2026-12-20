@@ -73,7 +73,11 @@ namespace
                // A subsurface probe's point, to be lit as white matte: not
                // counted (its rays were), and traced only against its shape
                // (nInsideShape) (2026-alpha-0.38.4.24).
-           KIND_PROBE = 100 };
+           KIND_PROBE = 100,
+               // Gathered bounce light's place: a point gathering, which
+               // makes its rays one at a time (GatherNext); not traced
+               // (2026-alpha-0.39.2).
+           KIND_GATHER = 101 };
         // RaySampling::EPurpose.
     const uint64_t PURPOSE_REFLECT = 0x5245464CULL;
     const uint64_t PURPOSE_REFRACT = 0x52465241ULL;
@@ -82,6 +86,7 @@ namespace
     const uint64_t PURPOSE_ENVIRONMENT = 0x454E5649ULL;
     const uint64_t PURPOSE_GLOW = 0x474C4F57ULL;
     const uint64_t PURPOSE_PATH = 0x50415448ULL;
+    const uint64_t PURPOSE_INDIRECT = 0x494E4449ULL;
     const uint64_t PURPOSE_SUBSURFACE = 0x53554253ULL;
     const uint64_t PURPOSE_ROULETTE = 0x524F554CULL;
     const uint64_t PURPOSE_HAZE = 0x48415A45ULL;
@@ -187,6 +192,16 @@ namespace
         int             nChannel;           // the wavelengths it carries (CLens::EChannel: all, a color, or one)
         int             nSampleIndex;       // which of its pixel's samples it came from (CRay::SetSampleIndex)
         int             nSampleCount;       // of these (0: none)
+            // Gathered bounce light (Ray's own integrator, 2026-alpha-0.39.2):
+            // a ray gathering it (CRay::IsGather), the object it must meet
+            // first (-1: any), and how far it reaches (0: as far as it goes).
+        int             bGather = 0;
+        int             nAimAt = -1;
+        float           nReach = 0.0f;
+            // A point gathering (KIND_GATHER): the target and ray to make
+            // next.
+        int             nGatherTarget = 0;
+        int             nGatherStep = 0;
     };
 
         // Where in each part of the range a split's wavelengths fall, for a
@@ -1113,8 +1128,11 @@ namespace
 
         // A metallic-roughness material lit along oToLight (CPbrMaterial::
         // GetColor with a light), through the shared code.
+        // (bGather: for a ray gathering bounced light, which wants no
+        // highlight: CRay::IsGather.)
+    __device__ bool LitBySky( const GMaterial &oMaterial );
     __device__ C3 PbrLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
-                            const V3 &oPoint, const V3 &oNormal )
+                            const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
         V3    oView;
         V3    oToLt;
@@ -1126,7 +1144,7 @@ namespace
             return Color<float>( 0.0f, 0.0f, 0.0f );
         return PbrLit<float>( oView, oToLt, oFacing, nNDotL, nNDotV, oLight, ColorOf( oMaterial, oShape, nTriangle, oPoint ),
                               ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 0 ], oShape, nTriangle, oPoint ), ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 1 ], oShape, nTriangle, oPoint ),
-                              ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint ), false,
+                              ScalarAt( params.pScalars[ oMaterial.nFirstScalar + 2 ], oShape, nTriangle, oPoint ), bGather,
                               [] ( const V3 &, const V3 &, float ) { return 1.0f; } );
     }
 
@@ -1161,9 +1179,12 @@ namespace
         // seen from oEye (its GetColor with a light: the matte ones and
         // highlights answer it).
     __device__ __noinline__ C3 MaterialLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
-                                 const V3 &oPoint, const V3 &oNormal )
+                                 const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
         V3 oMaterialNormal = oNormal;
+
+        if ( bGather && ! LitBySky( oMaterial ) )
+            return Color<float>( 0.0f, 0.0f, 0.0f );
 
         if ( oMaterial.nKind == MATERIAL_DIFFUSE )
             return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
@@ -1180,7 +1201,7 @@ namespace
             return Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
         }
         if ( oMaterial.nKind == MATERIAL_PBR )
-            return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+            return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather );
         if ( oMaterial.nKind == MATERIAL_REGOLITH )
             return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
         return Color<float>( 0.0f, 0.0f, 0.0f );
@@ -1225,7 +1246,7 @@ namespace
         // A printed material lit (CPrintedMaterial::GetColor with a light):
         // its parts' light under the tilted normal.
     __device__ __noinline__ C3 PrintedLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight,
-                                             const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+                                             const V3 &oToLight, const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
         V3 oTilted = PrintedNormal( oMaterial, oShape, oPoint, oNormal );
         C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
@@ -1237,7 +1258,7 @@ namespace
 
             if ( nInfluence == 0.0f )
                 continue;
-            oSum = Add( oSum, Scale( MaterialLight( oPart, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oTilted ), nInfluence ) );
+            oSum = Add( oSum, Scale( MaterialLight( oPart, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oTilted, bGather ), nInfluence ) );
         }
         return oSum;
     }
@@ -1345,7 +1366,7 @@ namespace
         // its base materials' light, through the layers, with the sheen and
         // the top's highlight.
     __device__ __noinline__ C3 LayeredLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
-                                const V3 &oPoint, const V3 &oNormal )
+                                const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
         if ( IsBlack( oLight ) )
             return Color<float>( 0.0f, 0.0f, 0.0f );
@@ -1358,16 +1379,19 @@ namespace
 
             if ( Influence( oPart, oShape, nTriangle, oPoint ) == 0.0f )
                 continue;
-            oBase = Add( oBase, Scale( MaterialLight( oPart, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
+            oBase = Add( oBase, Scale( MaterialLight( oPart, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
         }
         return LayerLit<float, float>( LayerSettings( oMaterial, oShape, nTriangle, oPoint ), oBase, oLight, oEye, oToLight, oPoint, oNormal,
-                                       ( oMaterial.nLayers & 4 ) != 0, ( oMaterial.nLayers & 8 ) != 0, false, params.pFilmWavelengths,
+                                       ( oMaterial.nLayers & 4 ) != 0, ( oMaterial.nLayers & 8 ) != 0, bGather, params.pFilmWavelengths,
                                        params.pFilmWeights, params.pSheenTable, [] ( const V3 &, const V3 & ) { return 1.0f; } );
     }
 
         // What the shape's materials send back of a light along oToLight at
         // oPoint, seen from oEye.
-    __device__ C3 Lit( const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+        // (bGather: for a ray gathering bounced light, only its matte
+        // materials: CObjects::PointLightShade.)
+    __device__ C3 Lit( const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint, const V3 &oNormal,
+                       bool bGather = false )
     {
         C3           oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         GMaterialSet oSet = SetOf( oShape, nTriangle );
@@ -1376,7 +1400,7 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
+            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || ( bGather && ! LitBySky( oMaterial ) ) )
                 continue;
             V3 oMaterialNormal = oNormal;
 
@@ -1399,13 +1423,13 @@ namespace
                 oSum = Add( oSum, Scale( Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             }
             else if ( oMaterial.nKind == MATERIAL_PBR )
-                oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+                oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             else if ( oMaterial.nKind == MATERIAL_LAYERED )
-                oSum = Add( oSum, Scale( LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+                oSum = Add( oSum, Scale( LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             else if ( oMaterial.nKind == MATERIAL_REGOLITH )
                 oSum = Add( oSum, Scale( RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             else if ( oMaterial.nKind == MATERIAL_PRINTED )
-                oSum = Add( oSum, Scale( PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+                oSum = Add( oSum, Scale( PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
     }
@@ -1413,10 +1437,10 @@ namespace
         // The shape's materials lit, or (a subsurface probe's point) white
         // matte (RaySubsurface::White).
     __device__ C3 LitOrWhite( bool bWhite, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint,
-                              const V3 &oNormal )
+                              const V3 &oNormal, bool bGather = false )
     {
         if ( ! bWhite )
-            return Lit( oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
+            return Lit( oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
 
         V3 oWhiteNormal = oNormal;
 
@@ -1481,19 +1505,19 @@ namespace
 
         // A sky-lit or bounce-lit material's light (its GetColor with a light).
     __device__ C3 SkyLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
-                            const V3 &oPoint, const V3 &oNormal )
+                            const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
         V3 oMaterialNormal = oNormal;
 
         if ( oMaterial.nKind == MATERIAL_DIFFUSE )
             return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
         if ( oMaterial.nKind == MATERIAL_PBR )
-            return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+            return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather );
         if ( oMaterial.nKind == MATERIAL_REGOLITH )
             return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
         if ( oMaterial.nKind == MATERIAL_PRINTED )
-            return PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
-        return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal );
+            return PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
+        return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
     }
 
         // Whether any of its materials a light shades (LitFromAny, loosely:
@@ -1810,6 +1834,10 @@ namespace
 
             SamplePointF( oRay.oSample, nDepth, PURPOSE_HAZE + 0xFFFFFFULL, nJitter, nOther );
         }
+            // (A ray gathering bounced light reads it halfway: CScene::
+            // ThroughAir's own.)
+        if ( oRay.bGather )
+            nJitter = 0.5f;
 
             // The volumes the ray crosses, by where it enters them, farthest
             // first (ties by their order).
@@ -2303,7 +2331,7 @@ namespace
                 if ( oHit.nShape >= 0 )
                     continue;
                 oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
-                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare * nPick ), oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, Scale( oShade, nShare * nPick ), oToLight, oPoint, oNormal, oRay.bGather != 0 ) );
             }
         }
 
@@ -2370,7 +2398,7 @@ namespace
                 V3 oToLight = Sub( oHitPoint, oPoint );
                 C3 oLight = Scale( Scale( oGlow, nPick * nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
 
-                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal ) );
+                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal, oRay.bGather != 0 ) );
             }
         }
 
@@ -2434,7 +2462,7 @@ namespace
 
                     if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || ! LitBySky( oMaterial ) )
                         continue;
-                    oSum = Add( oSum, Scale( SkyLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+                    oSum = Add( oSum, Scale( SkyLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oSky, oUp, oPoint, oMaterialNormal, oRay.bGather != 0 ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
                 }
             }
         }
@@ -2581,6 +2609,9 @@ namespace
                                   C3 &oPixel, SPending *aoStack, int &nTop )
     {
         if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
+            return;
+            // (A ray gathering bounced light: only what glows.)
+        if ( oRay.bGather && oMaterial.nKind != MATERIAL_GLOW && oMaterial.nKind != MATERIAL_AMBIENT )
             return;
 
         float nInfluence = oRay.nInfluence * fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) ) * nInfluenceScale;
@@ -2819,7 +2850,7 @@ namespace
         for ( int nBase = 0; nBase < oMaterial.nBases; nBase++ )
             ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, params.pMaterials[ oMaterial.nFirstBase + nBase ], oUnder,
                           fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) ) * nThrough, bGlowSkipped, oPixel, aoStack, nTop );
-        if ( oAt.nTopWeight <= 0.0f )
+        if ( oAt.nTopWeight <= 0.0f || oRay.bGather )
             return;
 
             // The coat's (or film's) reflection: the mirror direction, or
@@ -3075,7 +3106,416 @@ namespace
         }
     }
 
-    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass )
+        // Gathered bounce light (Ray's own integrator, CObjects::IndirectShade
+        // and GatherAlong, 2026-alpha-0.39.2).
+        // A point gathers over the half above it (the "hemisphere" method),
+        // or aims at the objects near it (the "objects" method), the ones
+        // that cover the most of its view. Its rays are made one at a time
+        // (GatherNext), each traced, and shaded where it meets the object it
+        // was aimed at, before the next: the stack holds a point and one ray
+        // a bounce deep. A point's targets are kept for it in its bounce's
+        // frame; only one point a bounce is gathering at a time, as each is
+        // pushed last of what its surface makes, and its rays make only
+        // gathering points a bounce deeper.
+    const int MOST_TARGETS = 16;                // the "objects" setting's most on the GPU
+    const int MOST_GATHERS = 4;                 // the bounces' most
+    enum { INDIRECT_OBJECTS = 0, INDIRECT_HEMISPHERE = 1 };
+    enum { AIM_CONE = 0, AIM_HALF = 1, AIM_DISC = 2, AIM_WIDE = 3 };
+
+    struct STarget
+    {
+        int     nObject;            // -1: the object itself, from inside
+        int     nAim;
+        float   nSolidAngle;
+        V3      oCenter;            // cone: the bounding box's middle; disc: its center on the plane
+        float   nCenterDistance;
+        float   nReach;             // cone and half: far enough to get past the object
+    };
+
+    struct SGatherFrame
+    {
+        V3      oUp;                // the point's normal, toward where it is seen from
+        V3      oFirst;             // and two directions across it
+        V3      oSecond;
+        int     nSamples;
+        int     nTargets;
+        STarget aoTargets[ MOST_TARGETS ];
+    };
+
+        // The scene object a shape is (a csg's part: the csg's).
+    __device__ __forceinline__ int ObjectOf( int nShape )
+    {
+        const GShape &oShape = params.pShapes[ nShape ];
+
+        return ( oShape.nCsgRoot >= 0 ) ? params.pShapes[ oShape.nCsgRoot ].nObject : oShape.nObject;
+    }
+
+        // Whether the surface a point gathers from is closed, as the CPU's
+        // shading object is (a csg's part shades as the csg; a mesh's face as
+        // a triangle, which isn't).
+    __device__ __forceinline__ bool GatherClosed( int nShape )
+    {
+        const GShape &oShape = params.pShapes[ nShape ];
+
+        if ( oShape.nKind == SHAPE_MESH )
+            return false;
+        return ( oShape.nCsgRoot >= 0 ) || oShape.bClosed;
+    }
+
+        // Adds a target among the ones that cover the most of the view, in
+        // the order a stable sort by that leaves them, as many as "objects"
+        // allows.
+    __device__ void KeepTarget( SGatherFrame &oFrame, const STarget &oTarget )
+    {
+        int nLimit = ( params.nIndirectObjects < MOST_TARGETS ) ? params.nIndirectObjects : MOST_TARGETS;
+        int nAt = oFrame.nTargets;
+
+        while ( nAt > 0 && oFrame.aoTargets[ nAt - 1 ].nSolidAngle < oTarget.nSolidAngle )
+            nAt--;
+        if ( nAt >= nLimit )
+            return;
+
+        int nLast = ( oFrame.nTargets < nLimit - 1 ) ? oFrame.nTargets : nLimit - 1;
+
+        for ( int nMove = nLast; nMove > nAt; nMove-- )
+            oFrame.aoTargets[ nMove ] = oFrame.aoTargets[ nMove - 1 ];
+        oFrame.aoTargets[ nAt ] = oTarget;
+        if ( oFrame.nTargets < nLimit )
+            oFrame.nTargets++;
+    }
+
+        // The objects near the point to aim at (IndirectShade's targets):
+        // their bounding boxes, or the disc of a plane within reach.
+        // (A mesh's face, or a moving object's copy, shades as itself on the
+        // CPU, not as the scene's object: its own object is one more to aim
+        // at. A closed one that the point is inside of lights itself, aimed
+        // at over the whole half, bounded by oSelfMinimum and oSelfMaximum.)
+    __device__ __noinline__ void GatherTargets( SGatherFrame &oFrame, int nOwn, bool bSkipOwn, bool bSelf, const V3 &oSelfMinimum,
+                                                const V3 &oSelfMaximum, const V3 &oAt )
+    {
+        float nDistance = params.nIndirectDistance;
+        float nTwoPi = 2.0f * Pi<float>();
+        V3    oUp = oFrame.oUp;
+
+        oFrame.nTargets = 0;
+        for ( int nObject = 0; nObject < params.nObjects; nObject++ )
+        {
+            const GObject &oObject = params.pObjects[ nObject ];
+            STarget        oTarget;
+
+            if ( nObject == nOwn && bSkipOwn )
+                continue;
+            oTarget.nObject = nObject;
+            if ( oObject.bBounded )
+            {
+                V3    oMinimum = Load3( oObject.anMinimum );
+                V3    oMaximum = Load3( oObject.anMaximum );
+                float anLow[ 3 ] = { oMinimum.x, oMinimum.y, oMinimum.z };
+                float anHigh[ 3 ] = { oMaximum.x, oMaximum.y, oMaximum.z };
+                float anPoint[ 3 ] = { oAt.x, oAt.y, oAt.z };
+                float nOutside = 0.0f;
+
+                    // Within reach of its box (CScene::Nearby).
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                    float nOut = ( anPoint[ nAxis ] < anLow[ nAxis ] ) ? anLow[ nAxis ] - anPoint[ nAxis ] :
+                                 ( anPoint[ nAxis ] > anHigh[ nAxis ] ) ? anPoint[ nAxis ] - anHigh[ nAxis ] : 0.0f;
+
+                    nOutside += nOut * nOut;
+                }
+                if ( nOutside > nDistance * nDistance )
+                    continue;
+
+                V3    oSpan = Sub( oMaximum, oMinimum );
+                float nRoom = 1e-6f * Magnitude( oSpan );
+                bool  bInside = true;
+
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    bInside = bInside && anPoint[ nAxis ] >= anLow[ nAxis ] - nRoom && anPoint[ nAxis ] <= anHigh[ nAxis ] + nRoom;
+                oTarget.oCenter = Scale( Add( oMinimum, oMaximum ), 0.5f );
+
+                float nRadius = Magnitude( oSpan ) * 0.5f;
+                V3    oToCenter = Sub( oTarget.oCenter, oAt );
+
+                oTarget.nCenterDistance = Magnitude( oToCenter );
+                oTarget.nReach = oTarget.nCenterDistance + nRadius;
+                if ( ! bInside && oTarget.nCenterDistance > 0.0f )
+                {
+                        // The narrowest cone about the line to the box's
+                        // middle that holds its corners; nothing to gather
+                        // if every corner is below the horizon.
+                    V3    oAxis = Scale( oToCenter, 1.0f / oTarget.nCenterDistance );
+                    float nCosLimit = 1.0f;
+                    float nFarthest = 0.0f;
+                    bool  bAbove = false;
+
+                    for ( int nCorner = 0; nCorner < 8; nCorner++ )
+                    {
+                        V3    oCorner = Vec3<float>( ( nCorner & 1 ) ? anHigh[ 0 ] : anLow[ 0 ], ( nCorner & 2 ) ? anHigh[ 1 ] : anLow[ 1 ],
+                                                     ( nCorner & 4 ) ? anHigh[ 2 ] : anLow[ 2 ] );
+                        V3    oToCorner = Sub( oCorner, oAt );
+                        float nLength = Magnitude( oToCorner );
+                        float nCos = ( nLength > 0.0f ) ? Dot( oAxis, oToCorner ) / nLength : -1.0f;
+
+                        nCosLimit = ( nCos < nCosLimit ) ? nCos : nCosLimit;
+                        nFarthest = ( nLength > nFarthest ) ? nLength : nFarthest;
+                        bAbove = bAbove || Dot( oUp, oToCorner ) > 0.0f;
+                    }
+                    if ( ! bAbove )
+                        continue;
+                    oTarget.nReach = nFarthest;
+                    if ( nCosLimit > 1e-6f )
+                    {
+                        oTarget.nAim = AIM_CONE;
+                        oTarget.nSolidAngle = nTwoPi * ( 1.0f - nCosLimit );
+                    }
+                    else
+                    {
+                        oTarget.nAim = AIM_WIDE;
+                        oTarget.nSolidAngle = nTwoPi;
+                    }
+                }
+                else
+                {
+                    oTarget.nAim = AIM_HALF;
+                    oTarget.nSolidAngle = nTwoPi;
+                }
+            }
+            else if ( oObject.bPlane )
+            {
+                V3    oPlaneNormal = Load3( oObject.anNormal );
+                float nHeight = Dot( oPlaneNormal, Sub( oAt, Load3( oObject.anPoint ) ) );
+                float nAbove = fabsf( nHeight );
+
+                if ( nAbove < 1e-9f * ( 1.0f + Magnitude( oAt ) ) || nAbove >= nDistance )
+                    continue;
+                oTarget.nAim = AIM_DISC;
+                oTarget.oCenter = Sub( oAt, Scale( oPlaneNormal, nHeight ) );
+                oTarget.nCenterDistance = nAbove;
+                oTarget.nReach = nDistance;
+                oTarget.nSolidAngle = nTwoPi * ( 1.0f - ( nAbove / nDistance ) );
+            }
+            else
+                continue;
+            KeepTarget( oFrame, oTarget );
+        }
+            // A closed object lights itself from inside.
+        if ( bSelf )
+        {
+            STarget oSelf;
+
+            oSelf.nObject = -1;
+            oSelf.nAim = AIM_HALF;
+            oSelf.nSolidAngle = nTwoPi;
+            oSelf.oCenter = oAt;
+            oSelf.nCenterDistance = Magnitude( Sub( oSelfMaximum, oSelfMinimum ) );
+            oSelf.nReach = oSelf.nCenterDistance;
+            KeepTarget( oFrame, oSelf );
+        }
+    }
+
+        // A surface's gathering: its matte materials lit by what its rays
+        // bring back, along its normal (toward the viewer), as E / pi times
+        // the strength. Light being linear, the materials' answer to white
+        // light is worked out here, and each ray's color scales it.
+    __device__ __noinline__ void GatherStart( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
+                                              const V3 &oNormal, SGatherFrame *aoFrames, SPending *aoStack, int &nTop )
+    {
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+        int          nSamples = ( oRay.nBounce == 0 ) ? params.nIndirectSamples : 1;
+        float        nStrength = params.nIndirectStrength / Pi<float>();
+        C3           oLight = Color<float>( nStrength, nStrength, nStrength );
+        C3           oFactor = Color<float>( 0.0f, 0.0f, 0.0f );
+        V3           oUp = Normalized( oNormal );
+        bool         bFromInside = ( Dot( oUp, oRay.oDirection ) > 0.0f );
+
+        if ( nSamples < 1 || oRay.nBounce >= MOST_GATHERS )
+            return;
+        if ( Dot( oUp, Sub( oPoint, oRay.oOrigin ) ) > 0.0f )
+            oUp = Scale( oUp, -1.0f );
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
+        {
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
+
+            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || ! LitBySky( oMaterial ) )
+                continue;
+            oFactor = Add( oFactor, Scale( SkyLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oLight, oUp, oPoint, oNormal, oRay.bGather != 0 ),
+                                           Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+        }
+        if ( IsBlack( oFactor ) )
+            return;
+
+        SGatherFrame &oFrame = aoFrames[ oRay.nBounce ];
+
+        oFrame.oUp = oUp;
+        Basis<float>( oUp, oFrame.oFirst, oFrame.oSecond );
+        oFrame.nSamples = nSamples;
+        oFrame.nTargets = 0;
+        if ( params.nIndirectMethod != INDIRECT_HEMISPHERE )
+        {
+            int  nOwn = ObjectOf( nShape );
+            bool bOwn = ( nOwn >= 0 && nOwn < params.nObjects );
+            bool bCopy = ( oShape.nMotionSteps > 1 );
+            V3   oSelfMinimum = bCopy ? Load3( oShape.anMinimum ) : bOwn ? Load3( params.pObjects[ nOwn ].anMinimum ) : oPoint;
+            V3   oSelfMaximum = bCopy ? Load3( oShape.anMaximum ) : bOwn ? Load3( params.pObjects[ nOwn ].anMaximum ) : oPoint;
+            bool bSelf = bFromInside && bOwn && GatherClosed( nShape ) && params.pObjects[ nOwn ].bBounded;
+
+            GatherTargets( oFrame, nOwn, oShape.nKind != SHAPE_MESH && ! bCopy, bSelf, oSelfMinimum, oSelfMaximum, oPoint );
+        }
+
+        SPending oSource;
+
+        oSource.oOrigin = oPoint;
+        oSource.oDirection = oRay.oDirection;
+        oSource.oWeight = Mul( oRay.oWeight, oFactor );
+        oSource.nInfluence = oRay.nInfluence;
+        oSource.oSample = oRay.oSample;
+        oSource.nDepth = nDepth;                // the surface's: its rays' samples are read at it
+        oSource.nBounce = oRay.nBounce;
+        oSource.bPathDiffuse = 0;
+        oSource.nDenyShape = nShape;
+        oSource.nDenyTriangle = nTriangle;
+        oSource.nInsideShape = -1;
+        oSource.nInsideTriangle = -1;
+        oSource.nKind = KIND_GATHER;
+        oSource.bGather = 0;
+        oSource.nAimAt = -1;
+        oSource.nReach = 0.0f;
+        oSource.nGatherTarget = 0;
+        oSource.nGatherStep = 0;
+        Push( aoStack, nTop, oSource, oRay );
+    }
+
+        // A gathering point's next ray (GatherAlong): the point goes back on
+        // the stack for the one after, and the ray on top of it.
+    __device__ __noinline__ void GatherNext( const SPending &oSource, const SGatherFrame *aoFrames, SPending *aoStack, int &nTop )
+    {
+        const SGatherFrame &oFrame = aoFrames[ oSource.nBounce ];
+        SPending            oNext = oSource;
+        int                 nOwn = ObjectOf( oSource.nDenyShape );
+        int                 nSamples = oFrame.nSamples;
+        V3                  oDirection;
+        float               nWeight;
+        float               nReach;
+        int                 nAimAt = -1;
+        bool                bAtSelf = true;     // aimed anywhere, or at itself from inside
+        uint64_t            nBranch;
+        float               nFirstU;
+        float               nFirstV;
+        float               nU;
+        float               nV;
+
+        if ( params.nIndirectMethod == INDIRECT_HEMISPHERE )
+        {
+                // Over the half above, spread by the cosine: each ray's
+                // light counts pi / n.
+            int nSample = oNext.nGatherStep++;
+
+            if ( nSample >= nSamples )
+                return;
+            SamplePointF( oSource.oSample, oSource.nDepth, PURPOSE_INDIRECT, nFirstU, nFirstV );
+            Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
+            oDirection = CosineDirection<float>( oFrame.oUp, oFrame.oFirst, oFrame.oSecond, nU, nV );
+            nWeight = Pi<float>() / (float)nSamples;
+            nReach = params.nIndirectDistance;
+            nBranch = (uint64_t)nSample;
+        }
+        else
+        {
+            for ( ;; )
+            {
+                if ( oNext.nGatherTarget >= oFrame.nTargets )
+                    return;
+
+                const STarget &oTarget = oFrame.aoTargets[ oNext.nGatherTarget ];
+                    // An object whose bounds hold the point gets four times
+                    // the rays.
+                int            nRays = ( oTarget.nAim == AIM_HALF ) ? nSamples * 4 : nSamples;
+
+                if ( oNext.nGatherStep >= nRays )
+                {
+                    oNext.nGatherTarget++;
+                    oNext.nGatherStep = 0;
+                    continue;
+                }
+
+                int      nSample = oNext.nGatherStep++;
+                uint64_t nStream = ( (uint64_t)( oTarget.nObject + 1 ) << 20 );
+
+                SamplePointF( oSource.oSample, oSource.nDepth, PURPOSE_INDIRECT + nStream, nFirstU, nFirstV );
+                Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
+                nBranch = nStream + (uint64_t)nSample;
+                nAimAt = ( oTarget.nObject < 0 ) ? nOwn : oTarget.nObject;
+                bAtSelf = ( oTarget.nObject < 0 );
+                if ( oTarget.nAim == AIM_HALF || oTarget.nAim == AIM_WIDE )
+                {
+                    oDirection = CosineDirection<float>( oFrame.oUp, oFrame.oFirst, oFrame.oSecond, nU, nV );
+                    nReach = ( oTarget.nReach * 1.0001f ) + 1e-9f;
+                    nWeight = Pi<float>() / (float)nRays;
+                    break;
+                }
+
+                    // Evenly over the cone about the line to the box's
+                    // middle (or straight down to the plane).
+                V3    oAxis = Scale( Sub( oTarget.oCenter, oSource.oOrigin ), 1.0f / oTarget.nCenterDistance );
+                V3    oAcrossA;
+                V3    oAcrossB;
+                float nCosLimit = 1.0f - ( oTarget.nSolidAngle / ( 2.0f * Pi<float>() ) );
+
+                Basis<float>( oAxis, oAcrossA, oAcrossB );
+
+                float nCos = 1.0f - ( nU * ( 1.0f - nCosLimit ) );
+                float nSinSquared = 1.0f - ( nCos * nCos );
+                float nSin = ( nSinSquared > 0.0f ) ? sqrtf( nSinSquared ) : 0.0f;
+                float nTurn = 2.0f * Pi<float>() * nV;
+
+                oDirection = Add( Add( Scale( oAxis, nCos ), Scale( oAcrossA, nSin * cosf( nTurn ) ) ), Scale( oAcrossB, nSin * sinf( nTurn ) ) );
+
+                float nFacing = Dot( oDirection, oFrame.oUp );
+
+                if ( nFacing <= 0.0f )
+                    continue;
+                nReach = ( ( oTarget.nAim == AIM_DISC ) ? oTarget.nCenterDistance / fmaxf( nCos, 1e-12f ) : oTarget.nReach ) * 1.0001f;
+                nWeight = nFacing * oTarget.nSolidAngle / (float)nSamples;
+                break;
+            }
+        }
+        Push( aoStack, nTop, oNext, oSource );
+
+        SPending      oGather;
+            // A closed object may light itself (from inside): the ray starts
+            // just off it, and may meet it.
+        bool          bSelf = bAtSelf && GatherClosed( oSource.nDenyShape );
+
+        oGather.oOrigin = oSource.oOrigin;
+        oGather.nDenyShape = oSource.nDenyShape;
+        oGather.nDenyTriangle = oSource.nDenyTriangle;
+        if ( bSelf )
+        {
+            float nScale = 1.0f + fabsf( oSource.oOrigin.x ) + fabsf( oSource.oOrigin.y ) + fabsf( oSource.oOrigin.z );
+
+            oGather.oOrigin = Add( oSource.oOrigin, Scale( oFrame.oUp, NUDGE * nScale ) );
+            oGather.nDenyShape = -1;
+            oGather.nDenyTriangle = -1;
+        }
+        oGather.oDirection = Normalized( oDirection );
+        oGather.oWeight = Scale( oSource.oWeight, nWeight );
+        oGather.nInfluence = oSource.nInfluence;
+        oGather.oSample = Inherit( oSource.oSample, oSource.nDepth, PURPOSE_INDIRECT + nBranch );
+        oGather.nDepth = oSource.nDepth;
+        oGather.nBounce = oSource.nBounce + 1;
+        oGather.bPathDiffuse = 0;
+        oGather.nInsideShape = -1;
+        oGather.nInsideTriangle = -1;
+        oGather.nKind = KIND_INDIRECT;
+        oGather.bGather = 1;
+        oGather.nAimAt = nAimAt;
+        oGather.nReach = nReach;
+        Push( aoStack, nTop, oGather, oSource );
+    }
+
+    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass,
+                              SGatherFrame *aoFrames )
     {
         int  nDepth = oRay.nDepth + 1;
             // A subsurface probe's point (SubsurfaceView) is shaded straight
@@ -3089,7 +3529,15 @@ namespace
 
         SHit oHit;
 
-        Trace( oRay.oOrigin, oRay.oDirection, FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit, bProbe ? oRay.nInsideShape : -1 );
+        Trace( oRay.oOrigin, oRay.oDirection, ( oRay.nReach > 0.0f ) ? oRay.nReach : FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit,
+               bProbe ? oRay.nInsideShape : -1 );
+
+            // A ray gathering bounced light counts only if it meets
+            // something, and (aimed at an object) that object first: a
+            // direction's light counts once, for the object it meets first
+            // (CObjects::GatherAlong).
+        if ( oRay.bGather && ( oHit.nShape < 0 || ( oRay.nAimAt >= 0 && ObjectOf( oHit.nShape ) != oRay.nAimAt ) ) )
+            return;
 
             // What it sees, through any haze on the way: the haze's own
             // color added, and the ray's weight dimmed for what lies beyond.
@@ -3114,7 +3562,7 @@ namespace
                 {
                     const GHaze &oHaze = params.pHazes[ nHaze ];
 
-                    if ( oHaze.oHaze.nScatter > 0.0f && ( oHaze.oHaze.nScatterDepth <= 0 || nDepth <= oHaze.oHaze.nScatterDepth ) )
+                    if ( oHaze.oHaze.nScatter > 0.0f && ( oHaze.oHaze.nScatterDepth <= 0 || nDepth <= oHaze.oHaze.nScatterDepth ) && ! oRay.bGather )
                         oAdd = Add( oAdd, ScatteredAlong( oRay, nDepth, oHaze, (uint64_t)( params.bHaze ? nHaze : nHaze + 1 ), oRay.oOrigin, oDirection,
                                                           nDistance, pnCounts ) );
                 }
@@ -3198,6 +3646,14 @@ namespace
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
             if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
+                continue;
+                // A ray gathering bounced light wants only what glows
+                // (ambient too), and that only where the object doesn't
+                // light the scene itself, which lit the gathering surface
+                // already: no reflections or refraction (CObjects::Shade).
+            if ( oRay.bGather && ( oShape.nGlowSamples > 0 ||
+                                   ( oMaterial.nKind != MATERIAL_GLOW && oMaterial.nKind != MATERIAL_AMBIENT && oMaterial.nKind != MATERIAL_LAYERED &&
+                                     oMaterial.nKind != MATERIAL_PRINTED ) ) )
                 continue;
             if ( oMaterial.nKind == MATERIAL_LAYERED )
             {
@@ -3456,6 +3912,10 @@ namespace
                 }
             }
         }
+            // Ray's own integrator's gathered bounce light (2026-alpha-0.39.2):
+            // pushed last, so it gathers before what else the surface made.
+        if ( ! params.bPath && oRay.nBounce < params.nIndirectBounces )
+            GatherStart( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoFrames, aoStack, nTop );
     }
 }
 
@@ -3471,6 +3931,8 @@ __device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel,
 __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, int nSampleIndex, int nSampleCount, SPending *aoStack,
                          unsigned long long *pnCounts, SPassSample *pPass )
 {
+        // Gathering points' targets, a bounce deep each (GatherStart).
+    SGatherFrame aoFrames[ MOST_GATHERS ];
     double nWidth = (double)params.nWidth;
     double nHeight = (double)params.nHeight;
     float  nScreenX = (float)( ( ( nImageX * 2.0 ) / nWidth ) - 1.0 );
@@ -3575,7 +4037,10 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         {
             SPending oNext = aoStack[ --nTop ];
 
-            TraceOne( oNext, oSeen, aoStack, nTop, pnCounts, pPass );
+            if ( oNext.nKind == KIND_GATHER )
+                GatherNext( oNext, aoFrames, aoStack, nTop );
+            else
+                TraceOne( oNext, oSeen, aoStack, nTop, pnCounts, pPass, aoFrames );
         }
         if ( bSpectral )
         {
