@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.39.2",
+    "date": "2026-12-19",
+    "summary": "Ray's own integrator's gathered bounce light on the GPU, by either method: over the half above each point, or aimed at the nearby objects that fill the most of its view, each ray counting only if it meets its object first. A gathering point on the GPU's stack makes its rays one at a time, its targets kept in a frame for its bounce. 108 of the sample scenes now render on the GPU; the 14 that gather and could be compared match the CPU at 49 to 82 dB. Photon caustics stay on the CPU until 0.39.3.",
+    "shots": [
+      {
+        "src": "../images/changelog/0.39.2-gathered-cpu-gpu.jpg",
+        "wide": true,
+        "title": "Gathered bounce light, CPU against GPU",
+        "cap": "The Cornell box and the Revit house gathering bounce light on 16 CPU threads (left) and on the GPU (right), the same picture, the GPU 1.6 and 1.8 times faster; the GPU and the threads together 2.4 times."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.39.1",
     "date": "2026-12-19",
     "summary": "Ray's own integrator on the GPU: each light's shadow rays and area samples, glowing objects, the sky, mirrors and glass on an explicit stack, the ambient term, with the adaptive sampler. 100 of the sample scenes now render on the GPU, matching the CPU at 38 to 99 dB; the GPU is 3.5 times the 16 threads on the glow test and 2.1 times on the lens test. Gathered bounce light and photon caustics stay on the CPU until 0.39.2 and 0.39.3.",

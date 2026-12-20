@@ -23,9 +23,23 @@
 namespace RayGpu
 {
         // A shape (RaySnapshot::SShape).
+        // A scene object gathered bounce light aims at (RaySnapshot::SObject).
+    struct GObject
+    {
+        int         bBounded;
+        int         bPlane;
+        int         bClosed;
+        int         nPad;
+        float       anMinimum[ 3 ];
+        float       anMaximum[ 3 ];
+        float       anPoint[ 3 ];
+        float       anNormal[ 3 ];
+    };
+
     struct GShape
     {
         int         nKind;
+        int         nObject;                // its index among the scene's objects
         int         nFirstMaterial;
         int         nMaterials;
         int         bClosed;
@@ -295,6 +309,7 @@ namespace RayGpu
         const int          *pAnalyticPiece;         // custom primitive -> a patch surface's piece, or -1: the whole shape
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
+        const GObject      *pObjects;               // the scene's objects, for gathered bounce light
         const GTexture     *pTextures;
         const GBump        *pBumps;
         const GScalar      *pScalars;
@@ -329,6 +344,7 @@ namespace RayGpu
         int                 nShapes;
         int                 nLights;
         int                 nGlowing;
+        int                 nObjects;
         int                 nLightPicks;            // weighted light sampling's picks (0: every light)
         int                 nTriangles;
 
@@ -385,6 +401,12 @@ namespace RayGpu
             // The settings.
         float               anBackground[ 3 ];
         int                 bPath;              // the path integrator, else Ray's own (2026-alpha-0.39.1)
+        int                 nIndirectBounces;   // gathered bounce light (2026-alpha-0.39.2; 0: none)
+        int                 nIndirectSamples;
+        int                 nIndirectMethod;    // 0: aimed at the objects nearby, 1: over the half above
+        int                 nIndirectObjects;
+        float               nIndirectDistance;
+        float               nIndirectStrength;
         int                 nPathBounces;
         int                 nPathRoulette;
         int                 nMaximumDepth;

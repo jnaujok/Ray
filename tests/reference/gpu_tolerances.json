@@ -1522,6 +1522,109 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "bounce_test_gathered",
+      "note": "Ray's own integrator's gathered bounce light on the GPU, aimed at the objects nearby (2026-alpha-0.39.2).",
+      "scene": "scenes/bounce_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "bounce_hemisphere_gathered",
+      "note": "Gathered over the half above each point (2026-alpha-0.39.2).",
+      "scene": "scenes/bounce_hemisphere_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_box_gathered",
+      "note": "Two bounces, sixteen rays an object (2026-alpha-0.39.2).",
+      "scene": "scenes/cornell_box.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "classic_test_gathered",
+      "note": "Scanned meshes gathering from their own other faces (2026-alpha-0.39.2).",
+      "scene": "scenes/classic_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "revit_house_gathered",
+      "note": "One big double-sided mesh under the sky (2026-alpha-0.39.2).",
+      "scene": "scenes/classic_revit_house.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 40.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "as11_gathered",
+      "scene": "scenes/as11_40_5903_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "bounce_cluttered_gathered",
+      "scene": "scenes/studies/bounce_cluttered.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

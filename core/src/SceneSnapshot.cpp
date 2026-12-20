@@ -144,10 +144,50 @@ bool SSceneSnapshot::Build( CScene &oScene )
     bTextureFiltering = oSettings.GetTextureFiltering() ? 1 : 0;
     Put( anBackground, oScene.GetBackground() );
         // Ray's own integrator traces on the GPU (2026-alpha-0.39.1): its
-        // direct light and mirrors and glass, not yet its gathered bounce
-        // light or photon mapped caustics.
-    if ( ! bPath && oSettings.GetIndirectBounces() > 0 )
-        Unsupported( "gathered bounce light" );
+        // direct light and mirrors and glass, and (0.39.2) its gathered
+        // bounce light; not yet its photon mapped caustics.
+    nIndirectBounces = bPath ? 0 : oSettings.GetIndirectBounces();
+    nIndirectSamples = oSettings.GetIndirectSamples();
+    nIndirectMethod = oSettings.GetIndirectMethod();
+    nIndirectObjects = oSettings.GetIndirectObjects();
+    nIndirectDistance = (double)oSettings.GetIndirectDistance();
+    nIndirectStrength = (double)oSettings.GetIndirectStrength();
+    if ( nIndirectBounces > 0 )
+    {
+        if ( oSceneCamera.GetClamp() > 0.0 )
+            Unsupported( "a sample clamp with gathered bounce light" );
+            // The GPU keeps each bounce's targets for it: as many as it has
+            // room for.
+        if ( nIndirectBounces > 4 )
+            Unsupported( "more than 4 bounces of gathered light" );
+        if ( nIndirectMethod == CSettings::INDIRECT_OBJECTS && nIndirectObjects > 16 )
+            Unsupported( "gathering from more than 16 objects" );
+        for ( int nObject = 0; nObject < oScene.GetObjectCount(); nObject++ )
+        {
+            CObjects            *pObject = oScene.GetObjectAt( nObject );
+            RaySnapshot::SObject oObject;
+            CVector              oMinimum;
+            CVector              oMaximum;
+            CVector              oPoint;
+            CVector              oNormal;
+
+            if ( pObject && pObject->GetBounds( oMinimum, oMaximum ) )
+            {
+                oObject.bBounded = 1;
+                Put( oObject.anMinimum, oMinimum );
+                Put( oObject.anMaximum, oMaximum );
+            }
+            else if ( pObject && pObject->PlaneOf( oPoint, oNormal ) )
+            {
+                oObject.bPlane = 1;
+                oNormal.Normalize();
+                Put( oObject.anPoint, oPoint );
+                Put( oObject.anNormal, oNormal );
+            }
+            oObject.bClosed = ( pObject && pObject->IsClosed() ) ? 1 : 0;
+            aoObjects.push_back( oObject );
+        }
+    }
     if ( ! bPath && oSettings.GetCausticPhotons() > 0 )
         Unsupported( "photon mapped caustics" );
     if ( oScene.GetEnvironment() )

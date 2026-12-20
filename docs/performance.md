@@ -107,6 +107,29 @@ lens test, 2.1 times; the Benchy and the glTF materials) and loses on scenes the
 a fraction of a second, where launching the GPU costs more than the work. The GPU beside the
 threads is the fastest on all but the smallest.
 
+## Gathered bounce light on the GPU (2026-alpha-0.39.2)
+
+`raythrower --device cpu|cuda|hybrid` on the scenes that gather bounce light, as they are,
+time to trace, pico-dev in its performance profile with other work on the machine (load 10 to
+18), so the times are rough:
+
+| Scene | Size | 16 CPU threads | GPU | GPU and CPU |
+|---|---|---:|---:|---:|
+| `cornell_box` (two bounces, 16 rays an object) | 640×480 | 104.0 s | 64.0 s | 43.5 s |
+| `classic_revit_house` | 640×360 | 12.8 s | 7.1 s | 5.4 s |
+| `as11_40_5903_test` | 640×480 | 6.7 s | 4.6 s | 3.1 s |
+| `bounce_test` | 640×480 | 6.6 s | 11.3 s | 4.4 s |
+| `bounce_hemisphere_test` | 640×480 | 14.7 s | 18.1 s | 8.5 s |
+| `classic_test` | 640×480 | 14.9 s | 23.5 s | 9.5 s |
+| `studies/bounce_cluttered` | 640×480 | 4.6 s | 5.9 s | 2.8 s |
+
+The GPU is 1.6 to 1.8 times the threads where many gather rays go a pixel through simple
+geometry (the Cornell box, the house) and slower where they are few or the scene is meshes and
+patches the threads handle well; each gathering point's rays go one after another on the GPU's
+stack, so a pixel's work is long and uneven. The GPU beside the threads is the fastest on all of
+them, 1.7 to 2.4 times the threads. Making the gather itself faster (rays of a point in parallel,
+sorting gathers) is left for the speed releases after 1.0.
+
 ## A single-precision CPU build (2026-alpha-0.38.6, dropped)
 
 The whole CPU tracer compiled with `FLT` as `float` (`-DRAY_FLOAT`, `fabsf` and the like; the

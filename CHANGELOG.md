@@ -10,6 +10,48 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.39.2] - 2026-12-19
+
+The GPU gathers bounce light the way Ray's own integrator does, the second step of 0.39.
+
+### Added
+
+- **Gathered bounce light on the GPU** (`indirect`, by either method; the Unreal pass's Indirect
+  Bounces). A point on a matte surface gathers the light its surroundings send it, as
+  `CObjects::IndirectShade` and `GatherAlong` do: over the half above it (`"hemisphere"`), or
+  aimed at the nearby objects that fill the most of its view (`"objects"`: each one's bounding box
+  or a plane's disc within `distance`, the one it stands inside of over the whole half with four
+  times the rays, a closed object it is inside of lighting itself), each ray counting only if it
+  meets its object first, the surface it meets lit by the lights, the sky and what glows, and
+  gathering again while bounces remain. The GPU's stack holds the gathering point and one ray a
+  bounce deep: the point makes its rays one at a time, each traced and shaded before the next,
+  and its targets are kept in a frame for its bounce. The scene's objects' bounds and planes go to
+  the GPU for it. A scene with the camera's `clamp` and bounce light, more than 4 bounces or more
+  than 16 `objects` still renders on the CPU, saying why, as does one that maps caustics with
+  photons (`caustics`, 0.39.3). Of the 136 sample scenes, 108 now render on the GPU (100 before),
+  and the 14 that gather bounce light and could be compared match the CPU at 49 to 82 dB; seven
+  are new cases in `gpu_tolerances.json`.
+- `editor_test` renders its Whitted scene gathering bounce light on the GPU and checks it is as
+  bright as the threads' and brighter than without it; a scene with photon caustics falls back.
+  `test_mrq.sh` renders the Unreal level with Indirect Bounces on the CPU, the GPU and both
+  (320×240, 16 rays a pixel, one bounce: 3.3 s, 6.2 s and 2.3 s a frame).
+
+### Changed
+
+- The Unreal plugin's Device and Path Tracer tooltips and README rows, the editor's and
+  `raythrower`'s READMEs: the GPU gathers bounce light.
+
+Time to trace on pico-dev (16 threads, the GPU, and both; other work on the machine, so rough):
+the Cornell box at 640×480 104.0 s, 64.0 s and 43.5 s; the Revit house 12.8 s, 7.1 s and 5.4 s;
+`bounce_test` 6.6 s, 11.3 s and 4.4 s. The GPU wins where many gather rays go a pixel and loses
+on the light ones; the GPU and the threads together win on all seven scenes timed
+([docs/performance.md](docs/performance.md)). Images are unchanged on the CPU.
+
+![Gathered bounce light on 16 CPU threads and on the GPU](docs/images/changelog/0.39.2-gathered-cpu-gpu.jpg)
+
+*The Cornell box and the Revit house on 16 CPU threads (left) and on the GPU (right): the same
+light bounced off the walls onto the boxes and under the house's eaves.*
+
 ## [2026-alpha-0.39.1] - 2026-12-19
 
 The GPU traces with Ray's own integrator, the first step of 0.39.

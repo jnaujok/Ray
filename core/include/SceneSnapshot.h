@@ -202,6 +202,20 @@ namespace RaySnapshot
     };
 
         // An object, flattened.
+        // A scene object as gathered bounce light aims at it (CObjects::
+        // IndirectShade, 2026-alpha-0.39.2): its bounds, or the plane it
+        // lies in, and whether it is closed.
+    struct SObject
+    {
+        int         bBounded = 0;               // CObjects::GetBounds
+        double      anMinimum[ 3 ] = { 0, 0, 0 };
+        double      anMaximum[ 3 ] = { 0, 0, 0 };
+        int         bPlane = 0;                 // CObjects::PlaneOf
+        double      anPoint[ 3 ] = { 0, 0, 0 };
+        double      anNormal[ 3 ] = { 0, 0, 0 };
+        int         bClosed = 0;
+    };
+
     struct SShape
     {
         int         nKind = SHAPE_SPHERE;
@@ -403,6 +417,15 @@ struct SSceneSnapshot
     int                                     nMaximumDepth = 16;
     double                                  nDepthThreshold = 0.0;
     int                                     nLightPicks = 0;        // weighted light sampling (0: every light)
+        // Gathered bounce light (Ray's own integrator, 2026-alpha-0.39.2):
+        // CSettings' indirect settings, and the scene's objects it aims at.
+    int                                     nIndirectBounces = 0;
+    int                                     nIndirectSamples = 1;
+    int                                     nIndirectMethod = 0;    // CSettings::INDIRECT_OBJECTS or INDIRECT_HEMISPHERE
+    int                                     nIndirectObjects = 4;
+    double                                  nIndirectDistance = 1.0;
+    double                                  nIndirectStrength = 1.0;
+    std::vector<RaySnapshot::SObject>       aoObjects;
     int                                     bTextureFiltering = 0;  // checker and image textures average over each ray's footprint
     std::vector<RaySnapshot::SShape>        aoShapes;
     std::vector<RaySnapshot::SMaterial>     aoMaterials;
