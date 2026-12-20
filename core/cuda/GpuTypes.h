@@ -23,6 +23,24 @@
 namespace RayGpu
 {
         // A shape (RaySnapshot::SShape).
+        // A caustics photon and a cell of the photon map's table
+        // (RaySnapshot::SPhoton, SPhotonCell; 2026-alpha-0.39.3).
+        // (Each part four floats on a 16-byte line, so the GPU reads each
+        // with one load, and the way and power only of photons near enough.)
+    struct alignas( 16 ) GPhoton
+    {
+        float       anAt[ 4 ];
+        float       anWay[ 4 ];
+        float       anPower[ 4 ];
+    };
+
+    struct GPhotonCell
+    {
+        unsigned long long nKey;
+        unsigned int       nFirst;
+        unsigned int       nCount;
+    };
+
         // A scene object gathered bounce light aims at (RaySnapshot::SObject).
     struct GObject
     {
@@ -310,6 +328,8 @@ namespace RayGpu
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GObject      *pObjects;               // the scene's objects, for gathered bounce light
+        const GPhoton      *pPhotons;               // the caustics photon map (2026-alpha-0.39.3), by cell
+        const GPhotonCell  *pPhotonCells;
         const GTexture     *pTextures;
         const GBump        *pBumps;
         const GScalar      *pScalars;
@@ -407,6 +427,9 @@ namespace RayGpu
         int                 nIndirectObjects;
         float               nIndirectDistance;
         float               nIndirectStrength;
+        int                 nPhotons;           // photon mapped caustics (2026-alpha-0.39.3; 0: none)
+        int                 nPhotonSlots;       // the cells' table, a power of two
+        double              nCausticRadius;
         int                 nPathBounces;
         int                 nPathRoulette;
         int                 nMaximumDepth;

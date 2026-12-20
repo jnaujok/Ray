@@ -216,6 +216,35 @@ namespace RaySnapshot
         int         bClosed = 0;
     };
 
+        // A caustics photon (2026-alpha-0.39.3; CPhotonMap's SPhoton).
+    struct SPhoton
+    {
+        float       anAt[ 3 ];
+        float       anPower[ 3 ];
+        float       anWay[ 3 ];
+    };
+
+        // A cell of the photon map's grid, in an open-addressed table the
+        // GPU looks a cell's key up in (nKey all ones: an empty slot).
+    struct SPhotonCell
+    {
+        unsigned long long nKey;
+        unsigned int       nFirst;
+        unsigned int       nCount;
+    };
+
+        // The slot a cell's key starts looking in, of nSlots (a power of
+        // two): the key's bits well mixed (splitmix64's finish), since a
+        // cell's neighbours differ in only a few of them. The GPU's
+        // PhotonCellFind (PathTracer.cu) starts in the same slot.
+    inline unsigned long long PhotonSlot( unsigned long long nKey, unsigned long long nSlots )
+    {
+        nKey = ( nKey ^ ( nKey >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
+        nKey = ( nKey ^ ( nKey >> 27 ) ) * 0x94D049BB133111EBULL;
+        nKey = nKey ^ ( nKey >> 31 );
+        return nKey & ( nSlots - 1 );
+    }
+
     struct SShape
     {
         int         nKind = SHAPE_SPHERE;
@@ -426,6 +455,11 @@ struct SSceneSnapshot
     double                                  nIndirectDistance = 1.0;
     double                                  nIndirectStrength = 1.0;
     std::vector<RaySnapshot::SObject>       aoObjects;
+        // The caustics photon map (2026-alpha-0.39.3), as CPhotonMap keeps it:
+        // the photons by cell, and the cells (a power of two of slots).
+    double                                  nCausticRadius = 1.0;
+    std::vector<RaySnapshot::SPhoton>       aoPhotons;
+    std::vector<RaySnapshot::SPhotonCell>   aoPhotonCells;
     int                                     bTextureFiltering = 0;  // checker and image textures average over each ray's footprint
     std::vector<RaySnapshot::SShape>        aoShapes;
     std::vector<RaySnapshot::SMaterial>     aoMaterials;

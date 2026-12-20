@@ -608,10 +608,12 @@ static void TestRender( void )
         printf( "  gathering bounce light, asked of the GPU: %s\n", oJob.GetDevice().c_str() );
         oSettings.SetIndirect( nBounces, nSamples, oSettings.GetIndirectDistance(), oSettings.GetIndirectStrength() );
 
-            // Photon mapped caustics, which the GPU can't yet (0.39.3): the
-            // CPU renders them and says why.
+            // Photon mapped caustics, which the GPU traces too
+            // (2026-alpha-0.39.3) from the map the scene built: as bright as
+            // the threads drew them. Without a GPU the CPU renders the same
+            // image and says why.
         std::vector<unsigned char> abCaustics;
-        std::vector<unsigned char> abFallback;
+        std::vector<unsigned char> abCausticsGpu;
         int         nPhotons = oSettings.GetCausticPhotons();
         int         nCausticBounces = oSettings.GetCausticBounces();
         FLT         nRadius = oSettings.GetCausticRadius();
@@ -625,8 +627,22 @@ static void TestRender( void )
         CHECK( oJob.Start( oDoc.Scene(), oGpu, strError ) );
         while ( oJob.IsRunning() )
             std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
-        oJob.CopyPixels( abFallback );
-        CHECK( oJob.IsDone() && abFallback == abCaustics && oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 );
+        oJob.CopyPixels( abCausticsGpu );
+        CHECK( oJob.IsDone() && abCausticsGpu.size() == abCaustics.size() );
+        if ( oJob.GetDevice().compare( 0, 5, "CPU (" ) == 0 )
+            CHECK( abCausticsGpu == abCaustics );
+        else if ( abCausticsGpu.size() == abCaustics.size() )
+        {
+            double nCpu = 0.0, nOnGpu = 0.0;
+
+            CHECK( oJob.GetDevice() == "GPU" );
+            for ( size_t nAt = 0; nAt < abCaustics.size(); nAt++ )
+            {
+                nCpu += abCaustics[ nAt ];
+                nOnGpu += abCausticsGpu[ nAt ];
+            }
+            CHECK( nOnGpu > 0.95 * nCpu && nOnGpu < 1.05 * nCpu );
+        }
         printf( "  photon mapped caustics, asked of the GPU: %s\n", oJob.GetDevice().c_str() );
         oSettings.SetCaustics( nPhotons, nCausticBounces, nRadius, nStrength );
     }

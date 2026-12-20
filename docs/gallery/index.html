@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.39", releases: 2, from: "2026-12-19", to: "2026-12-19" },
+  { v: "0.39", releases: 3, from: "2026-12-19", to: "2026-12-20" },
   { v: "0.38", releases: 36, from: "2026-12-15", to: "2026-12-19" },
   { v: "0.37", releases: 4, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
@@ -162,7 +162,7 @@ const TORTURE = [
 ];
 
 const PLANNED = [
-  { v: "0.39.3–0.39.4", what: "The rest of Ray's own integrator on the GPU: photon mapped caustics, and parity with the CPU", state: "Next" },
+  { v: "0.39.4", what: "The rest of Ray's own integrator on the GPU, and parity with the CPU", state: "Next" },
   { v: "0.39.5", what: "The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's", state: "Planned" },
   { v: "1.0.0", what: "Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides", state: "Planned" },
   { v: "1.1", what: "GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape", state: "Planned" },
