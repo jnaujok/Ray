@@ -14,7 +14,8 @@ Every change that alters rendered output shows its before and after images here.
 
 - `docs/performance.md`: the full-size torture test in `--device hybrid` on a desktop RTX 3090 and
   a Ryzen 9 5950X (Eratosthenes, 32 tasks): 265.5 s wall, 2.2× pico-dev's hybrid (585.5 s), 61.7 dB
-  against the reference. Added to the 1.0 gallery page.
+  against the reference; the same render on its 32 CPU threads alone took 301.1 s (byte for byte
+  the reference), so the GPU adds 1.13×. Added to the 1.0 gallery page.
 
 ## [1.0.0-rc1] - 2026-12-20
 
