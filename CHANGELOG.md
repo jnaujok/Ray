@@ -10,6 +10,50 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.39.4] - 2026-12-20
+
+The GPU renders everything in the torture test with Ray's own integrator, the fourth step of 0.39,
+and [docs/gpu.md](docs/gpu.md) lists, feature by feature, what renders where.
+
+### Added
+
+- **The camera's sample clamp on gathered bounce light, on the GPU** (`clamp` with `indirect`).
+  The CPU clamps each gathering ray's light (and that of the rays it gathers in turn) before
+  weighing it into the point that sent it (`CObjects::GatherAlong`); the GPU now does the same: a
+  gathering ray starts white, the light it and its own gathers bring is summed for its bounce, and
+  when the point sends its next ray that sum is clamped and weighed into the bounce before it (or
+  the sample). This was the last thing keeping the torture test, `picks_test` and
+  `showcase_chair` off the GPU. At 160×120 the torture test matches the CPU at 56.5 dB,
+  `picks_test` at 56.3 dB and `showcase_chair` at 79.9 dB; all three are new cases in
+  `gpu_tolerances.json`. 115 of the 136 sample scenes now render on the GPU (112 before).
+- **[docs/gpu.md](docs/gpu.md)**: a table of every feature and the device that renders it. What
+  the GPU can't render (a panorama camera, camera filters and the polarizer, the random sampler,
+  `SpecularMaterial`, `Include` objects, `LensElements`, text in a csg, and a few limits such as
+  more than four bounces of gathered light) goes to the CPU's threads under `--device auto` and
+  `hybrid`, with the reason printed, as before.
+
+![The torture test at 160×120 with Ray's own integrator on the CPU and the GPU](docs/images/changelog/0.39.4-torture-cpu-gpu.jpg)
+
+The torture test at 160×120 with Ray's own integrator: 16 CPU threads (left) and the RTX 3050
+(right), which until now refused it. Look at the purple subsurface blob behind the glass globe
+and the soft light under the objects: the same on both.
+
+### Fixed
+
+- **The GPU's photon lookup could loop for ever** at a point very far from the scene (the
+  torture test's sky): its cell number overflowed an `int`, so the loop over neighbouring cells
+  never ended and the render hung (0.39.3). A point beyond the photon map's reach, where no photon
+  can land, now gets no caustic light, as on the CPU.
+- A subsurface material's probe rays count as a bounce on the GPU; the clamp's sums now take only
+  gathering rays, so a subsurface object lit through bounce light keeps its own light.
+
+### Changed
+
+- `shared_test`: the torture test's snapshot now carries everything; a panorama camera's still
+  names what it can't carry.
+
+The CPU's images are unchanged: every reference render matches byte for byte.
+
 ## [2026-alpha-0.39.3] - 2026-12-20
 
 The GPU renders Ray's own integrator's photon mapped caustics, the third step of 0.39.

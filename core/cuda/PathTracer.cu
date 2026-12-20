@@ -3368,7 +3368,18 @@ namespace
         float nMargin = 1e-3f * nRadius;
         float nHalf = 0.5f * nRadius * ( fabsf( oUp.x ) + fabsf( oUp.y ) + fabsf( oUp.z ) );
         float anSum[ 3 ] = { 0.0f, 0.0f, 0.0f };
-        int   anCell[ 3 ] = { (int)floorf( oPoint.x * nPer ), (int)floorf( oPoint.y * nPer ), (int)floorf( oPoint.z * nPer ) };
+        float anAt[ 3 ] = { oPoint.x * nPer, oPoint.y * nPer, oPoint.z * nPer };
+
+            // A point farther off than the keys reach (2^20 cells, where the
+            // CPU's keys wrap round) has no photons near it: no photon lands
+            // that far out. (Its cell number would overflow, too.)
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            if ( ! ( fabsf( anAt[ nAxis ] ) < 1048000.0f ) )
+                return Color<float>( 0.0f, 0.0f, 0.0f );
+        }
+
+        int   anCell[ 3 ] = { (int)floorf( anAt[ 0 ] ), (int)floorf( anAt[ 1 ] ), (int)floorf( anAt[ 2 ] ) };
 
         for ( int nX = anCell[ 0 ] - 1; nX <= anCell[ 0 ] + 1; nX++ )
         {
@@ -3561,9 +3572,63 @@ namespace
 
         // A gathering point's next ray (GatherAlong): the point goes back on
         // the stack for the one after, and the ray on top of it.
-    __device__ __noinline__ void GatherNext( const SPending &oSource, const SGatherFrame *aoFrames, SPending *aoStack, int &nTop )
+        // The camera's sample clamp on gathered bounce light
+        // (2026-alpha-0.39.4): the CPU clamps each gathering ray's light, its
+        // own gathers included (CObjects::GatherAlong), before weighing it.
+        // So a gathering ray then starts white, what it and the rays it
+        // makes bring is summed at its bounce, and that sum, clamped and
+        // weighed, goes to the bounce before (or the sample) when the point
+        // makes its next ray.
+    struct SGatherClamp
+    {
+        C3   aoSum[ MOST_GATHERS + 1 ];
+        C3   aoScale[ MOST_GATHERS + 1 ];
+        bool abPending[ MOST_GATHERS + 1 ];
+    };
+
+    __device__ __forceinline__ bool ClampingGathers( void )
+    {
+        return params.nClamp > 0.0f && params.nIndirectBounces > 0;
+    }
+
+        // Where light at nBounce goes: a gathering ray's bounce's sum, else
+        // the sample's. (Only gathering rays use the sums: a subsurface
+        // probe counts a bounce too, but its light is its parent's.)
+    __device__ __forceinline__ C3 &GatherTarget( SGatherClamp &oClamp, int nBounce, C3 &oSeen )
+    {
+        if ( ClampingGathers() && nBounce > 0 && nBounce <= MOST_GATHERS )
+            return oClamp.aoSum[ nBounce ];
+        return oSeen;
+    }
+
+        // The ray gathered at nBounce, done: its light clamped, weighed and
+        // handed on.
+    __device__ __forceinline__ void GatherFold( SGatherClamp &oClamp, int nBounce, C3 &oSeen )
+    {
+        if ( nBounce < 1 || nBounce > MOST_GATHERS || ! oClamp.abPending[ nBounce ] )
+            return;
+
+        C3 oSum = oClamp.aoSum[ nBounce ];
+
+        oSum.r = fminf( oSum.r, params.nClamp );
+        oSum.g = fminf( oSum.g, params.nClamp );
+        oSum.b = fminf( oSum.b, params.nClamp );
+
+        C3 &oTo = GatherTarget( oClamp, nBounce - 1, oSeen );
+
+        oTo = Add( oTo, Mul( oClamp.aoScale[ nBounce ], oSum ) );
+        oClamp.aoSum[ nBounce ] = Color<float>( 0.0f, 0.0f, 0.0f );
+        oClamp.abPending[ nBounce ] = false;
+    }
+
+    __device__ __noinline__ void GatherNext( const SPending &oSource, const SGatherFrame *aoFrames, SPending *aoStack, int &nTop,
+                                             SGatherClamp &oClamp, C3 &oSeen )
     {
         const SGatherFrame &oFrame = aoFrames[ oSource.nBounce ];
+
+            // The last ray this point made is done.
+        if ( ClampingGathers() )
+            GatherFold( oClamp, oSource.nBounce + 1, oSeen );
         SPending            oNext = oSource;
         int                 nOwn = ObjectOf( oSource.nDenyShape );
         int                 nSamples = oFrame.nSamples;
@@ -3673,6 +3738,13 @@ namespace
         }
         oGather.oDirection = Normalized( oDirection );
         oGather.oWeight = Scale( oSource.oWeight, nWeight );
+        if ( ClampingGathers() && oSource.nBounce + 1 <= MOST_GATHERS )
+        {
+            oClamp.aoScale[ oSource.nBounce + 1 ] = oGather.oWeight;
+            oClamp.aoSum[ oSource.nBounce + 1 ] = Color<float>( 0.0f, 0.0f, 0.0f );
+            oClamp.abPending[ oSource.nBounce + 1 ] = true;
+            oGather.oWeight = Color<float>( 1.0f, 1.0f, 1.0f );
+        }
         oGather.nInfluence = oSource.nInfluence;
         oGather.oSample = Inherit( oSource.oSample, oSource.nDepth, PURPOSE_INDIRECT + nBranch );
         oGather.nDepth = oSource.nDepth;
@@ -4110,6 +4182,7 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
 {
         // Gathering points' targets, a bounce deep each (GatherStart).
     SGatherFrame aoFrames[ MOST_GATHERS ];
+    SGatherClamp oClamp;
     double nWidth = (double)params.nWidth;
     double nHeight = (double)params.nHeight;
     float  nScreenX = (float)( ( ( nImageX * 2.0 ) / nWidth ) - 1.0 );
@@ -4210,15 +4283,23 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         oCamera.nConeWidth = 0.0f;
         oCamera.nConeSpread = params.nConeSpread;
         aoStack[ nTop++ ] = oCamera;
+        for ( int nLevel = 0; nLevel <= MOST_GATHERS; nLevel++ )
+        {
+            oClamp.aoSum[ nLevel ] = Color<float>( 0.0f, 0.0f, 0.0f );
+            oClamp.abPending[ nLevel ] = false;
+        }
         while ( nTop > 0 )
         {
             SPending oNext = aoStack[ --nTop ];
 
             if ( oNext.nKind == KIND_GATHER )
-                GatherNext( oNext, aoFrames, aoStack, nTop );
+                GatherNext( oNext, aoFrames, aoStack, nTop, oClamp, oSeen );
             else
-                TraceOne( oNext, oSeen, aoStack, nTop, pnCounts, pPass, aoFrames );
+                TraceOne( oNext, GatherTarget( oClamp, oNext.bGather ? oNext.nBounce : 0, oSeen ), aoStack, nTop, pnCounts, pPass, aoFrames );
         }
+            // (A point whose last ray the stack had no room for.)
+        for ( int nLevel = MOST_GATHERS; nLevel >= 1; nLevel-- )
+            GatherFold( oClamp, nLevel, oSeen );
         if ( bSpectral )
         {
                 // Each wavelength weighed by how it looks, the four averaged
