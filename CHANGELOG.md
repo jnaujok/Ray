@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.39.5] - 2026-12-20
+
+The full-size torture test on the GPU with Ray's own integrator, and its wall time against the
+CPU's and 0.37's, the last step of 0.39 (Jeffrey, 2026-12-18). 0.39 is tagged here; next is
+1.0.0 RC1.
+
+### Added
+
+- **The full-size torture test** (1024×768, the adaptive sampler at 16 to 100 rays, Ray's own
+  integrator: gathered bounce light under the camera's clamp, photon caustics, subsurface, haze
+  and the lens's flare), on pico-dev with nothing else running:
+
+  | Render | Wall time |
+  |---|---:|
+  | GPU (laptop RTX 3050) | 1,899 s (31.7 min) |
+  | CPU (16 threads) | 658 s (11.0 min) |
+  | GPU and CPU together (`--device hybrid`, the GPU and 15 threads) | 586 s (9.8 min) |
+  | 0.37's CPU render (16 threads) | 24 min |
+  | 0.38.4.25's GPU render, path tracer | 46 min |
+
+  The GPU's image matches the CPU's at 56.6 dB, the hybrid one at 61.7 dB; the CPU's is byte for
+  byte `docs/images/torture_test.png`. The GPU renders the torture test 1.5 times faster with
+  Ray's own integrator than it did with the path tracer, but the 16 threads, more than twice as
+  fast as in 0.37, still beat the laptop GPU 2.9 to 1 on a scene this heavy: double math in its
+  shape tests, a large stack in each thread, one thread for all of a pixel's rays, and the lens's
+  rays made on the host each round of the adaptive sampler. Those are the speed releases after
+  1.0 (1.1 to 1.5 on the [roadmap](docs/roadmap.md)). The GPU beside the threads is the fastest,
+  11% faster than the threads alone.
+- The release gallery's torture list gets its first image rendered on the GPU.
+
+![The full-size torture test on 16 CPU threads and on the GPU, Ray's own integrator](docs/images/changelog/0.39.5-torture-cpu-gpu.jpg)
+
+The full-size torture test with Ray's own integrator: 16 CPU threads (left, 658 s) and the RTX
+3050 (right, 1,899 s), matching to 56.6 dB.
+
+- The CPU's images are unchanged: every reference render matches byte for byte. No code changed.
+
 ## [2026-alpha-0.39.4] - 2026-12-20
 
 The GPU renders everything in the torture test with Ray's own integrator, the fourth step of 0.39,

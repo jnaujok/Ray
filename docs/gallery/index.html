@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "0.39", releases: 4, from: "2026-12-19", to: "2026-12-20" },
+  { v: "0.39", releases: 5, from: "2026-12-19", to: "2026-12-20" },
   { v: "0.38", releases: 36, from: "2026-12-15", to: "2026-12-19" },
   { v: "0.37", releases: 4, from: "2026-12-14", to: "2026-12-14" },
   { v: "0.36", releases: 6, from: "2026-12-14", to: "2026-12-14" },
@@ -159,11 +159,11 @@ const TORTURE = [
   { v: "0.33.4", src: "images/a0.33.4-torture.jpg", note: "The double Gauss is single-coated, and its lights' flare, traced through its glass, veils the picture faintly purple." },
   { v: "0.34.1", src: "images/a0.34.1-torture.jpg", note: "A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver." },
   { v: "0.37.0", src: "images/a0.37.0-torture.jpg", note: "The orange Benchy by the mirror wears the new printed material: 0.2 mm layers of plastic, their rounded beads catching the light." },
+  { v: "0.39.5", src: "images/a0.39.5-torture.jpg", note: "The first torture test rendered on the GPU with Ray's own integrator: the laptop RTX 3050 in 32 minutes, matching the CPU's image at 56.6 dB." },
 ];
 
 const PLANNED = [
-  { v: "0.39.5", what: "The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's", state: "Next" },
-  { v: "1.0.0", what: "Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides", state: "Planned" },
+  { v: "1.0.0", what: "Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides", state: "Next" },
   { v: "1.1", what: "GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape", state: "Planned" },
   { v: "1.2", what: "CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations", state: "Planned" },
   { v: "1.3", what: "Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment", state: "Planned" },
