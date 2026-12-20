@@ -1,0 +1,83 @@
+# What renders where: the CPU and the GPU
+
+Ray traces on the processor's threads (`--device cpu`, the default), on an NVIDIA GPU
+(`--device cuda`, in a build configured with `-DRAY_CUDA=ON`), or on both (`--device hybrid`).
+`--device auto` picks the GPU when it can render the scene and the CPU when it can't. A scene
+with something the GPU can't render goes to the CPU under `auto` and `hybrid`, and fails under
+`cuda`. Either way the program says why ("the GPU can't render camera filters yet"). The editor's
+progressive render and the Unreal pass's Device setting choose the same way.
+
+The CPU renders everything. Its images stay byte for byte the same from one release to the next
+unless a change means to alter them. The GPU works in float where the CPU works in double, so its
+images match the CPU's closely but not byte for byte. `tools/gpu_check.py` holds them to the
+tolerances in `tests/reference/gpu_tolerances.json`: 45 dB or better for most scenes, and 35 dB
+for path traced ones, whose noise differs.
+
+As of 2026-alpha-0.39.4, 115 of the 136 sample scenes render on the GPU. Ten of the rest are
+McGuire's archive scenes, whose models aren't in the repository.
+
+## Integrators
+
+| Feature | CPU | GPU | Since |
+|---|:---:|:---:|---|
+| Path tracer (`settings.path`) | ✓ | ✓ | 0.38.2 |
+| Ray's own integrator: lights' shadow rays and area samples, glowing objects, the sky, mirrors, glass, the ambient term | ✓ | ✓ | 0.39.1 |
+| Gathered bounce light (`indirect`), `"objects"` and `"hemisphere"` | ✓ | ✓ | 0.39.2 |
+| … more than 4 bounces, or gathering from more than 16 objects | ✓ | CPU only | |
+| Photon mapped caustics (`caustics`; the photons are shot on the CPU) | ✓ | ✓ | 0.39.3 |
+| The camera's sample clamp (`clamp`) | ✓ | ✓ | 0.38.2 |
+| … on gathered bounce light | ✓ | ✓ | 0.39.4 |
+| Weighted light sampling (`lightPicks`) | ✓ | ✓ | 0.38.4.22 |
+| Spectral tracing and glass's dispersion | ✓ | ✓ | 0.38.4.23 |
+| Motion blur (moving objects, animation, a moving camera) | ✓ | ✓ | 0.38.4.23 |
+| Haze and volumes, with the light they scatter | ✓ | ✓ | 0.38.4.9–10 |
+
+## Shapes
+
+| Feature | CPU | GPU | Since |
+|---|:---:|:---:|---|
+| Spheres, planes, boxes, triangles | ✓ | ✓ | 0.38.2 |
+| Cones, cylinders, discs, annuli, paraboloids, hyperboloids, tori | ✓ | ✓ | 0.38.4, 0.38.4.12 |
+| Rounded boxes, superquadrics | ✓ | ✓ | 0.38.4.14 |
+| Lathes, fractals, blobs, implicit surfaces | ✓ | ✓ | 0.38.4.15–17 |
+| Bezier patches and B-spline surfaces | ✓ | ✓ | 0.38.4.18 |
+| Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
+| Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
+| … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |
+| Text objects inside a csg | ✓ | CPU only | |
+| `Include` objects (scenes inside scenes) | ✓ | CPU only | |
+| `LensElements` (a lens cut-away as an object) | ✓ | CPU only | |
+
+## Materials and textures
+
+| Feature | CPU | GPU | Since |
+|---|:---:|:---:|---|
+| Matte, mirror, glass, glow, metal, ambient, PBR | ✓ | ✓ | 0.38.2–3 |
+| Layered materials (coats, films, sheens) | ✓ | ✓ | 0.38.4.5 |
+| … layered within layered | ✓ | CPU only | |
+| Printed, subsurface and regolith materials | ✓ | ✓ | 0.38.4.24 |
+| `SpecularMaterial` (the 1997 highlight) | ✓ | CPU only | |
+| Noise, marble, wood, cells, checker, image, face-color, combine and cavity textures | ✓ | ✓ | 0.38.3–4.22 |
+| … combine or cavity textures nested inside each other | ✓ | CPU only | |
+| Bump maps (height and normal) | ✓ | ✓ | 0.38.4.2 |
+| Texture filtering | ✓ | ✓ | 0.38.4.22 |
+
+## Lights and the camera
+
+| Feature | CPU | GPU | Since |
+|---|:---:|:---:|---|
+| Point, sphere, rectangle, spot and directional lights, slides, mapped strength and tint | ✓ | ✓ | 0.38.3–4.21 |
+| Environments and the sky | ✓ | ✓ | 0.38.3 |
+| Pinhole camera | ✓ | ✓ | 0.38.2 |
+| Real lenses (traced through their glass on the GPU) | ✓ | ✓ | 0.38.4.19 |
+| A lens with ghosts (lens flare): the camera's rays made on the CPU, the scene traced on the GPU | ✓ | ✓ | 0.38.4.19 |
+| Panorama camera | ✓ | CPU only | |
+| Camera filters and the polarizer | ✓ | CPU only | |
+| Stratified, none, corners and adaptive samplers | ✓ | ✓ | 0.38.4.6 |
+| Random sampler | ✓ | CPU only | |
+| Film stocks, color models, the denoisers (Ray's own, Open Image Denoise, OptiX) | ✓ | ✓ | (on the finished image) |
+| The denoiser's passes (albedo, normal, depth) | ✓ | ✓ | 0.38.4.22 |
+
+Anything not in these tables is the CPU's alone until a release says otherwise. The GPU's
+snapshot names every class it can't carry (`SSceneSnapshot::Unsupported`) rather than
+dropping it, so a scene never renders on the GPU with something missing.

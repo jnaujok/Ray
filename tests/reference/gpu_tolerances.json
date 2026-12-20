@@ -1697,6 +1697,51 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "torture_own",
+      "note": "The whole torture test with Ray's own integrator: gathered bounce light under the camera's clamp, photon caustics, subsurface (2026-alpha-0.39.4).",
+      "scene": "scenes/torture_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "picks_clamped",
+      "note": "Weighted light picks and gathered bounce light under the camera's clamp (2026-alpha-0.39.4).",
+      "scene": "scenes/picks_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "showcase_chair_clamped",
+      "note": "The chair showcase: gathered bounce light under the camera's clamp (2026-alpha-0.39.4).",
+      "scene": "scenes/showcase_chair.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

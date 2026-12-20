@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.39.4",
+    "date": "2026-12-20",
+    "summary": "The camera's sample clamp on gathered bounce light, on the GPU, the last thing keeping the torture test off it with Ray's own integrator: at 160×120 the GPU's torture test matches the CPU at 56.5 dB. Also fixed: the GPU's photon lookup could hang at a point far from the scene. A new page, docs/gpu.md, lists what renders on the CPU and what on the GPU. 115 of the sample scenes now render on the GPU.",
+    "shots": [
+      {
+        "src": "../images/changelog/0.39.4-torture-cpu-gpu.jpg",
+        "wide": true,
+        "title": "The torture test, CPU against GPU",
+        "cap": "The torture test at 160×120 with Ray's own integrator on 16 CPU threads (left) and the RTX 3050 (right), which until now refused it."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.39.3",
     "date": "2026-12-20",
     "summary": "Photon mapped caustics on the GPU. The scene still shoots its photons on the CPU as it is prepared; the GPU is handed that map and gathers from it as the CPU does, at every surface Ray's own integrator shades. 112 of the sample scenes now render on the GPU; the five that map caustics match the CPU at 81 to 83 dB. The GPU beside the threads renders the Naujok box in 105 s against 214 s on 16 threads.",

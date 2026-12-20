@@ -151,7 +151,17 @@ namespace
 
         Check( oTorture.Load( ( strScenes + "/torture_test.ray" ).c_str() ) == 0, "the torture test loads" );
         oTorture.PrepareToTrace();
-        Check( ! oTortured.Build( oTorture ) && ! oTortured.Unsupported().empty(), "the torture test names what a snapshot can't carry" );
+            // Everything in the torture test goes to the GPU since
+            // 2026-alpha-0.39.4 (Ray's own integrator with a clamp on its
+            // bounce light); a panorama camera still doesn't.
+        Check( oTortured.Build( oTorture ), "the torture test's snapshot carries everything" );
+
+        CScene          oPanorama;
+        SSceneSnapshot  oPanoramic;
+
+        Check( oPanorama.Load( ( strScenes + "/panorama_test.ray" ).c_str() ) == 0, "the panorama test loads" );
+        oPanorama.PrepareToTrace();
+        Check( ! oPanoramic.Build( oPanorama ) && ! oPanoramic.Unsupported().empty(), "a panorama's snapshot names what it can't carry" );
     }
 
     void DeviceChecks( const std::string &strScenes )

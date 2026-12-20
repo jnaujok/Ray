@@ -806,7 +806,12 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   speed releases after 1.0.
 - **0.39.4: the rest, and parity.** Subsurface scattering, glow and neon, lens flare, and a table of
   which backend renders which feature; under `auto`, a scene using a CPU-only feature renders on
-  the CPU. *L.*
+  the CPU. *L.* *2026-alpha-0.39.4: done.* Subsurface, glow, neon and lens flare had come in
+  0.38.4; the last gap was the camera's sample clamp on gathered bounce light, which the GPU now
+  applies to each gathering ray's light as `CObjects::GatherAlong` does, so the torture test
+  renders on the GPU with Ray's own integrator (56.5 dB against the CPU at 160×120). The table is
+  [docs/gpu.md](gpu.md); what is left on the CPU (a panorama, camera filters, the random sampler,
+  `SpecularMaterial`, `Include`, `LensElements`, text in a csg) falls back under `auto`.
 - **0.39.5: the torture test on the GPU with Ray's own integrator.** The full-size torture render
   on the GPU, its wall time against the CPU's and 0.37's (Jeffrey, 2026-12-18). *S to M.*
 

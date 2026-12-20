@@ -154,8 +154,8 @@ bool SSceneSnapshot::Build( CScene &oScene )
     nIndirectStrength = (double)oSettings.GetIndirectStrength();
     if ( nIndirectBounces > 0 )
     {
-        if ( oSceneCamera.GetClamp() > 0.0 )
-            Unsupported( "a sample clamp with gathered bounce light" );
+            // (The camera's sample clamp on each gathering ray's light, since
+            // 2026-alpha-0.39.4.)
             // The GPU keeps each bounce's targets for it: as many as it has
             // room for.
         if ( nIndirectBounces > 4 )

@@ -84,9 +84,10 @@ properties on the right.
   pixels sent to the GPU at once), or the GPU beside the threads, as `raythrower --device hybrid`
   does. The GPU needs an editor built with `-DRAY_CUDA=ON` and a scene it can trace (Ray's own
   integrator, 2026-alpha-0.39.1, with its gathered bounce light since 0.39.2 and its photon mapped
-  caustics since 0.39.3, or the path tracer); otherwise the render runs on the CPU and the status
-  bar says why ("Rendering on CPU (the GPU can't render a sample clamp with gathered bounce light
-  yet)"). The
+  caustics since 0.39.3 and the sample clamp on that bounce light since 0.39.4, or the path
+  tracer); otherwise the render runs on the CPU and the status bar says why ("Rendering on CPU
+  (the GPU can't render camera filters yet)"; [docs/gpu.md](../docs/gpu.md) lists what renders
+  where). The
   status bar always says where it ran.
 - **Render > Film and Lab...** (2026-alpha-0.38.4.22.2) sets the scene camera's film: whether it
   records on film, the stock, a color print's layers (cyan, magenta and yellow dyes and Technicolor's
