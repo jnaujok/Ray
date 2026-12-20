@@ -10,6 +10,12 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Documentation
+
+- `docs/performance.md`: the full-size torture test in `--device hybrid` on a desktop RTX 3090 and
+  a Ryzen 9 5950X (Eratosthenes, 32 tasks): 265.5 s wall, 2.2× pico-dev's hybrid (585.5 s), 61.7 dB
+  against the reference. Added to the 1.0 gallery page.
+
 ## [1.0.0-rc1] - 2026-12-20
 
 Ray leaves alpha. 1.0.0-rc1 is 2026-alpha-0.39.5's code, renamed: the first release candidate of
