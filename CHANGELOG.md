@@ -10,6 +10,42 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [2026-alpha-0.39.3] - 2026-12-20
+
+The GPU renders Ray's own integrator's photon mapped caustics, the third step of 0.39.
+
+### Added
+
+- **Photon mapped caustics on the GPU** (`caustics`). The scene still shoots its photons on the
+  CPU as it is prepared, the same map on every engine and thread; the GPU is handed that map
+  (the photons in order of their cells, and an open-addressed table of the cells) and gathers
+  from it as `CPhotonMap::Irradiance` does: the photons within the radius about a point, on its
+  surface and arriving from the side the eye sees, weighed by a cone filter, light its diffuse
+  materials as a light of that irradiance along the normal (`CObjects::CausticShade`), at every
+  surface Ray's own integrator shades, bounce light's included. The GPU passes over cells no
+  photon in could count from (beyond the radius, or off the surface's slab). Of the 136 sample
+  scenes, 112 now render on the GPU (108 before); the five that map caustics match the CPU at 81
+  to 83 dB and are new cases in `gpu_tolerances.json`. CPU images are unchanged.
+- `editor_test` renders its scene with photon caustics on the GPU and checks it is as bright as
+  the threads' (the GPU's fallback is still checked where there is no GPU).
+
+### Changed
+
+- The editor's and `raythrower`'s READMEs: the GPU renders photon caustics; the editor's example
+  of a fallback is now a sample clamp with bounce light.
+
+Time to trace on pico-dev at 640×480 (16 threads, the GPU, and both; other work on the
+machine, load 4 to 13, so rough): the Cornell spheres 91.2 s, 72.0 s and 44.9 s; the Cornell
+caustic 76.6 s, 68.9 s and 47.8 s; the Naujok box 214.4 s, 164.0 s and 104.7 s
+([docs/performance.md](docs/performance.md)). The GPU beside the threads halves the time on the
+heavy ones; the small `caustics_test` and `underwater_test`, a second or less, are faster on the
+threads alone. At 160×120 the GPU alone is slower than the threads (too few pixels to fill it).
+
+![Photon caustics on 16 CPU threads and on the GPU](docs/images/changelog/0.39.3-caustics-cpu-gpu.jpg)
+
+*The Cornell spheres and the Naujok box on 16 CPU threads (left) and on the GPU (right): the
+same bright caustic under the glass ball, focused from the photon map.*
+
 ## [2026-alpha-0.39.2] - 2026-12-19
 
 The GPU gathers bounce light the way Ray's own integrator does, the second step of 0.39.

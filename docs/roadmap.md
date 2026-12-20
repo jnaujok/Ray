@@ -798,7 +798,12 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   match the CPU at 49 to 82 dB. Still on the CPU: `clamp` with bounce light, more than 4 bounces
   or 16 `objects`.
 - **0.39.3: photon mapped caustics.** Photons traced on the GPU and gathered from a hash grid with
-  the CPU's own gather kernel. *L.*
+  the CPU's own gather kernel. *L.* *2026-alpha-0.39.3: done, in part.* The photons are still
+  shot on the CPU, as the scene is prepared (the same map on every engine and thread); the GPU
+  reads that map, photons by cell and an open-addressed table of the cells, and gathers from it
+  as `CPhotonMap::Irradiance` does, so the five caustics scenes match the CPU at 81 to 83 dB.
+  Shooting the photons on the GPU, which would only speed up preparing a scene, is left for the
+  speed releases after 1.0.
 - **0.39.4: the rest, and parity.** Subsurface scattering, glow and neon, lens flare, and a table of
   which backend renders which feature; under `auto`, a scene using a CPU-only feature renders on
   the CPU. *L.*

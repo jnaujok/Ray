@@ -23,6 +23,19 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "2026-alpha-0.39.3",
+    "date": "2026-12-20",
+    "summary": "Photon mapped caustics on the GPU. The scene still shoots its photons on the CPU as it is prepared; the GPU is handed that map and gathers from it as the CPU does, at every surface Ray's own integrator shades. 112 of the sample scenes now render on the GPU; the five that map caustics match the CPU at 81 to 83 dB. The GPU beside the threads renders the Naujok box in 105 s against 214 s on 16 threads.",
+    "shots": [
+      {
+        "src": "../images/changelog/0.39.3-caustics-cpu-gpu.jpg",
+        "wide": true,
+        "title": "Photon caustics, CPU against GPU",
+        "cap": "The Cornell spheres and the Naujok box on 16 CPU threads (left) and on the GPU (right), the same caustic under the glass ball; the GPU 1.3 times faster, the GPU and threads together 2 times."
+      }
+    ]
+  },
+  {
     "v": "2026-alpha-0.39.2",
     "date": "2026-12-19",
     "summary": "Ray's own integrator's gathered bounce light on the GPU, by either method: over the half above each point, or aimed at the nearby objects that fill the most of its view, each ray counting only if it meets its object first. A gathering point on the GPU's stack makes its rays one at a time, its targets kept in a frame for its bounce. 108 of the sample scenes now render on the GPU; the 14 that gather and could be compared match the CPU at 49 to 82 dB. Photon caustics stay on the CPU until 0.39.3.",

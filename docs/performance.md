@@ -130,6 +130,28 @@ stack, so a pixel's work is long and uneven. The GPU beside the threads is the f
 them, 1.7 to 2.4 times the threads. Making the gather itself faster (rays of a point in parallel,
 sorting gathers) is left for the speed releases after 1.0.
 
+## Photon mapped caustics on the GPU (2026-alpha-0.39.3)
+
+`raythrower --device cpu|cuda|hybrid` on the scenes that map caustics with photons, as they are,
+640×480, time to trace (the photons are shot on the CPU in every case), pico-dev in its
+performance profile with other work on the machine (load 4 to 13), so the times are rough:
+
+| Scene | 16 CPU threads | GPU | GPU and CPU |
+|---|---:|---:|---:|
+| `cornell_spheres` | 91.2 s | 72.0 s | 44.9 s |
+| `cornell_caustic` | 76.6 s | 68.9 s | 47.8 s |
+| `naujok_box` | 214.4 s | 164.0 s | 104.7 s |
+| `caustics_test` | 1.09 s | 3.59 s | 0.71 s |
+| `underwater_test` | 0.24 s | 0.38 s | 0.39 s |
+
+Looking the photons up was first about 30 times slower a lookup on the GPU than on the threads:
+the cells' table spread its keys with a multiply that left a cell's neighbours along x in the
+same slot, so they piled up; a mixed hash (splitmix64's finish) and passing over the cells no
+photon in could count from (beyond the radius, or off the surface's slab) took the caustics' cost
+at 160×120 from 7 s to 5 s, the same images. What is left is the photon loop in the dense cells
+under the glass, uneven from one pixel to the next; gathering photons a warp at a time, or caching
+irradiance, is for the speed releases after 1.0.
+
 ## A single-precision CPU build (2026-alpha-0.38.6, dropped)
 
 The whole CPU tracer compiled with `FLT` as `float` (`-DRAY_FLOAT`, `fabsf` and the like; the

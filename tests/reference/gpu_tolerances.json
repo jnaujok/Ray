@@ -1625,6 +1625,78 @@
         "outliers": 0.01,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "caustics_test_photons",
+      "note": "Photon mapped caustics on the GPU, read from the map the scene built as it was prepared (2026-alpha-0.39.3).",
+      "scene": "scenes/caustics_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_caustic_photons",
+      "scene": "scenes/cornell_caustic.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "naujok_box_photons",
+      "scene": "scenes/naujok_box.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "cornell_spheres_photons",
+      "scene": "scenes/cornell_spheres.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "underwater_photons",
+      "note": "Caustics under water, through a rippled surface (2026-alpha-0.39.3).",
+      "scene": "scenes/underwater_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 45.0,
+        "outliers": 0.01,
+        "brightness": 0.01
+      }
     }
   ]
 }

@@ -145,7 +145,7 @@ bool SSceneSnapshot::Build( CScene &oScene )
     Put( anBackground, oScene.GetBackground() );
         // Ray's own integrator traces on the GPU (2026-alpha-0.39.1): its
         // direct light and mirrors and glass, and (0.39.2) its gathered
-        // bounce light; not yet its photon mapped caustics.
+        // bounce light, and (0.39.3) its photon mapped caustics.
     nIndirectBounces = bPath ? 0 : oSettings.GetIndirectBounces();
     nIndirectSamples = oSettings.GetIndirectSamples();
     nIndirectMethod = oSettings.GetIndirectMethod();
@@ -188,8 +188,49 @@ bool SSceneSnapshot::Build( CScene &oScene )
             aoObjects.push_back( oObject );
         }
     }
-    if ( ! bPath && oSettings.GetCausticPhotons() > 0 )
-        Unsupported( "photon mapped caustics" );
+        // Its photon mapped caustics (2026-alpha-0.39.3): the map the scene
+        // built as it was prepared, photons and cells, which the GPU reads
+        // as CPhotonMap::Irradiance does. (A scene not yet prepared has no
+        // map; the one a backend is handed has.)
+    if ( ! bPath && oScene.GetCaustics().Size() > 0 )
+    {
+        const CPhotonMap &oMap = oScene.GetCaustics();
+        size_t            nSlots = 2;
+
+        nCausticRadius = (double)oMap.GetRadius();
+        aoPhotons.reserve( oMap.Size() );
+        for ( const SPhoton &oFrom : oMap.Photons() )
+        {
+            RaySnapshot::SPhoton oPhoton;
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                oPhoton.anAt[ nAxis ] = (float)oFrom.anAt[ nAxis ];
+                oPhoton.anPower[ nAxis ] = (float)oFrom.anPower[ nAxis ];
+                oPhoton.anWay[ nAxis ] = (float)oFrom.anWay[ nAxis ];
+            }
+            aoPhotons.push_back( oPhoton );
+        }
+        while ( nSlots < oMap.Cells().size() * 2 )
+            nSlots *= 2;
+
+        RaySnapshot::SPhotonCell oEmpty;
+
+        oEmpty.nKey = ~0ULL;
+        oEmpty.nFirst = 0;
+        oEmpty.nCount = 0;
+        aoPhotonCells.assign( nSlots, oEmpty );
+        for ( const auto &oCell : oMap.Cells() )
+        {
+            size_t nSlot = (size_t)RaySnapshot::PhotonSlot( oCell.first, (unsigned long long)nSlots );
+
+            while ( aoPhotonCells[ nSlot ].nKey != ~0ULL )
+                nSlot = ( nSlot + 1 ) & ( nSlots - 1 );
+            aoPhotonCells[ nSlot ].nKey = oCell.first;
+            aoPhotonCells[ nSlot ].nFirst = oCell.second.first;
+            aoPhotonCells[ nSlot ].nCount = oCell.second.second;
+        }
+    }
     if ( oScene.GetEnvironment() )
         oScene.GetEnvironment()->Snapshot( *this );
     if ( oScene.HasAtmosphere() )

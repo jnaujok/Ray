@@ -3318,6 +3318,179 @@ namespace
         // bring back, along its normal (toward the viewer), as E / pi times
         // the strength. Light being linear, the materials' answer to white
         // light is worked out here, and each ray's color scales it.
+        // Photon mapped caustics (2026-alpha-0.39.3): the photon map the CPU
+        // built as it prepared the scene, read as CPhotonMap::Irradiance
+        // reads it. A cell of the grid (one radius across), by its key.
+        // (Worked out in float: a point a hair from a cell's edge may be put
+        // in the cell beside it, which loses only photons at the radius,
+        // where they weigh nothing.)
+    __device__ __forceinline__ unsigned long long PhotonCellKey( int nX, int nY, int nZ )
+    {
+        const long long    nOffset = (long long)1 << 20;
+        unsigned long long nKeyX = (unsigned long long)( ( (long long)nX + nOffset ) & 0x1FFFFF );
+        unsigned long long nKeyY = (unsigned long long)( ( (long long)nY + nOffset ) & 0x1FFFFF );
+        unsigned long long nKeyZ = (unsigned long long)( ( (long long)nZ + nOffset ) & 0x1FFFFF );
+
+        return ( nKeyX << 42 ) | ( nKeyY << 21 ) | nKeyZ;
+    }
+
+        // The cell's slot in the table, or -1 (RaySnapshot::PhotonSlot).
+    __device__ __forceinline__ int PhotonCellFind( unsigned long long nKey )
+    {
+        unsigned long long nSlots = (unsigned long long)params.nPhotonSlots;
+        unsigned long long nMixed = ( nKey ^ ( nKey >> 30 ) ) * 0xBF58476D1CE4E5B9ULL;
+
+        nMixed = ( nMixed ^ ( nMixed >> 27 ) ) * 0x94D049BB133111EBULL;
+        nMixed = nMixed ^ ( nMixed >> 31 );
+
+        unsigned long long nSlot = nMixed & ( nSlots - 1 );
+
+        for ( unsigned long long nTry = 0; nTry < nSlots; nTry++ )
+        {
+            unsigned long long nThere = __ldg( &params.pPhotonCells[ nSlot ].nKey );
+
+            if ( nThere == nKey )
+                return (int)nSlot;
+            if ( nThere == ~0ULL )
+                return -1;
+            nSlot = ( nSlot + 1 ) & ( nSlots - 1 );
+        }
+        return -1;
+    }
+
+        // The irradiance the photons bring at oPoint on a surface facing
+        // oUp, the side the eye sees (CPhotonMap::Irradiance).
+    __device__ __noinline__ C3 PhotonIrradiance( const V3 &oPoint, const V3 &oUp )
+    {
+        float nRadius = (float)params.nCausticRadius;
+        float nPer = 1.0f / nRadius;
+        float nSlab = 0.25f * nRadius;
+        float nMargin = 1e-3f * nRadius;
+        float nHalf = 0.5f * nRadius * ( fabsf( oUp.x ) + fabsf( oUp.y ) + fabsf( oUp.z ) );
+        float anSum[ 3 ] = { 0.0f, 0.0f, 0.0f };
+        int   anCell[ 3 ] = { (int)floorf( oPoint.x * nPer ), (int)floorf( oPoint.y * nPer ), (int)floorf( oPoint.z * nPer ) };
+
+        for ( int nX = anCell[ 0 ] - 1; nX <= anCell[ 0 ] + 1; nX++ )
+        {
+            float nLowX = (float)nX * nRadius;
+            float nDX = fmaxf( fmaxf( nLowX - oPoint.x, oPoint.x - ( nLowX + nRadius ) ), 0.0f );
+
+            for ( int nY = anCell[ 1 ] - 1; nY <= anCell[ 1 ] + 1; nY++ )
+            {
+                float nLowY = (float)nY * nRadius;
+                float nDY = fmaxf( fmaxf( nLowY - oPoint.y, oPoint.y - ( nLowY + nRadius ) ), 0.0f );
+
+                for ( int nZ = anCell[ 2 ] - 1; nZ <= anCell[ 2 ] + 1; nZ++ )
+                {
+                    float nLowZ = (float)nZ * nRadius;
+                    float nDZ = fmaxf( fmaxf( nLowZ - oPoint.z, oPoint.z - ( nLowZ + nRadius ) ), 0.0f );
+
+                        // A cell no photon in it could count from is passed
+                        // over, unlooked at: one wholly beyond the radius, or
+                        // wholly off the slab a quarter radius either side of
+                        // the surface. (A hair of margin keeps every photon
+                        // the CPU would count.)
+                    if ( nDX * nDX + nDY * nDY + nDZ * nDZ > ( nRadius + nMargin ) * ( nRadius + nMargin ) )
+                        continue;
+
+                    float nCenter = ( nLowX + 0.5f * nRadius - oPoint.x ) * oUp.x + ( nLowY + 0.5f * nRadius - oPoint.y ) * oUp.y +
+                                    ( nLowZ + 0.5f * nRadius - oPoint.z ) * oUp.z;
+
+                    if ( nCenter - nHalf > nSlab + nMargin || nCenter + nHalf < -nSlab - nMargin )
+                        continue;
+
+                    int nSlot = PhotonCellFind( PhotonCellKey( nX, nY, nZ ) );
+
+                    if ( nSlot < 0 )
+                        continue;
+
+                    unsigned int   nFirst = __ldg( &params.pPhotonCells[ nSlot ].nFirst );
+                    unsigned int   nCount = __ldg( &params.pPhotonCells[ nSlot ].nCount );
+                    const float4  *pPhotons = (const float4 *)( params.pPhotons + nFirst );
+
+                    for ( unsigned int nIndex = 0; nIndex < nCount; nIndex++ )
+                    {
+                        float4 oAt = __ldg( &pPhotons[ 3 * nIndex ] );
+                        float  nOffX = oAt.x - oPoint.x;
+                        float  nOffY = oAt.y - oPoint.y;
+                        float  nOffZ = oAt.z - oPoint.z;
+                        float  nSquared = nOffX * nOffX + nOffY * nOffY + nOffZ * nOffZ;
+
+                            // Within the radius, on this surface (not one
+                            // just behind it), and arriving on the side the
+                            // eye sees: each read only if the last held.
+                        if ( nSquared >= nRadius * nRadius || fabsf( nOffX * oUp.x + nOffY * oUp.y + nOffZ * oUp.z ) > nSlab )
+                            continue;
+
+                        float4 oWay = __ldg( &pPhotons[ 3 * nIndex + 1 ] );
+
+                        if ( oWay.x * oUp.x + oWay.y * oUp.y + oWay.z * oUp.z >= 0.0f )
+                            continue;
+
+                        float4 oPower = __ldg( &pPhotons[ 3 * nIndex + 2 ] );
+                        float  nWeight = 1.0f - ( sqrtf( nSquared ) * nPer );
+
+                        anSum[ 0 ] += oPower.x * nWeight;
+                        anSum[ 1 ] += oPower.y * nWeight;
+                        anSum[ 2 ] += oPower.z * nWeight;
+                    }
+                }
+            }
+        }
+
+            // A cone filter's weights over a disc of the radius add up to a
+            // third of its area.
+        float nArea = Pi<float>() * nRadius * nRadius / 3.0f;
+
+        return Color<float>( anSum[ 0 ] / nArea, anSum[ 1 ] / nArea, anSum[ 2 ] / nArea );
+    }
+
+        // A surface's diffuse materials lit by the caustics' irradiance E as
+        // by a light of E along the normal (CObjects::CausticShade); a
+        // subsurface probe's point as white matte.
+    __device__ __noinline__ C3 CausticLight( const SPending &oRay, const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oNormal,
+                                             bool bWhite )
+    {
+        C3           oSum = Color<float>( 0.0f, 0.0f, 0.0f );
+        GMaterialSet oSet = SetOf( oShape, nTriangle );
+        bool         bDiffuse = bWhite;
+
+        for ( int nMaterial = 0; nMaterial < oSet.nCount && ! bDiffuse; nMaterial++ )
+        {
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
+
+            bDiffuse = ( Influence( oMaterial, oShape, nTriangle, oPoint ) != 0.0f && LitBySky( oMaterial ) );
+        }
+        if ( ! bDiffuse )
+            return oSum;
+
+        V3 oUp = Normalized( oNormal );
+
+        if ( Dot( oUp, Sub( oPoint, oRay.oOrigin ) ) > 0.0f )
+            oUp = Scale( oUp, -1.0f );
+
+        C3 oLight = PhotonIrradiance( oPoint, oUp );
+
+        if ( ! ( oLight.r > 0.0f || oLight.g > 0.0f || oLight.b > 0.0f ) )
+            return oSum;
+        if ( bWhite )
+        {
+            V3 oWhiteNormal = oNormal;
+
+            return DiffuseLit<float>( oRay.oOrigin, oLight, oUp, oPoint, oWhiteNormal, Color<float>( 1.0f, 1.0f, 1.0f ) );
+        }
+        for ( int nMaterial = 0; nMaterial < oSet.nCount; nMaterial++ )
+        {
+            const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
+
+            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || ! LitBySky( oMaterial ) )
+                continue;
+            oSum = Add( oSum, Scale( SkyLight( oMaterial, oShape, nTriangle, oRay.oOrigin, oLight, oUp, oPoint, oNormal, oRay.bGather != 0 ),
+                                     Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+        }
+        return oSum;
+    }
+
     __device__ __noinline__ void GatherStart( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
                                               const V3 &oNormal, SGatherFrame *aoFrames, SPending *aoStack, int &nTop )
     {
@@ -3630,6 +3803,10 @@ namespace
         C3 oDirect = DirectLight( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, pnCounts, bProbe );
 
         oPixel = Add( oPixel, Mul( oRay.oWeight, oDirect ) );
+            // Photon mapped caustics (2026-alpha-0.39.3), as the CPU adds them
+            // after the light it gathers.
+        if ( ! params.bPath && params.nPhotons > 0 )
+            oPixel = Add( oPixel, Mul( oRay.oWeight, CausticLight( oRay, oShape, nTriangle, oPoint, oNormal, bProbe ) ) );
         if ( bProbe )
             return;
         PathBounce( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoStack, nTop );

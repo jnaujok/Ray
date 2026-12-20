@@ -71,6 +71,8 @@ class CPhotonMap
         size_t          Size( void ) const { return m_aoPhotons.size(); }
         FLT             GetRadius( void ) const { return m_nRadius; }
         const std::vector<SPhoton> &Photons( void ) const { return m_aoPhotons; }
+            /// Each cell's key (CellKey) and its run of photons: for the GPU.
+        const std::unordered_map<uint64_t, std::pair<uint32_t, uint32_t>> &Cells( void ) const { return m_oCells; }
             /// The irradiance at oPoint on a surface facing oNormal (either
             /// way: the side oView, the way the eye's ray went, comes from).
         CColor          Irradiance( const CVector &oPoint, const CVector &oNormal, const CVector &oView ) const;
