@@ -101,6 +101,32 @@ of the adaptive sampler.
 The torture test at 160×120 with the scene's own 5×5 stratified sampler: the CPU 11.5 s, the GPU
 66.6 s (the first GPU render after a build also compiles its program).
 
+## The torture test on a desktop RTX 3090 (1.0.0-rc1)
+
+A one-time run on Eratosthenes (AMD Ryzen 9 5950X, 16 cores / 32 threads, desktop RTX 3090 with
+24 GB) on 2026-12-20: the same full-size render as above (1024×768, the adaptive sampler, Ray's own
+integrator), `--device hybrid` with 32 tasks (the GPU and 31 threads), then `--device cpu` with 32 threads. The binary was 1.0.0-rc1
+built with CUDA on pico-dev (Eratosthenes has no CUDA toolkit) and copied over; the OptiX program
+was compiled by a small render first. Load was about 3 at the start.
+
+| Render | Time to trace | Wall | CPU seconds | Against pico-dev's hybrid |
+|---|---:|---:|---:|---:|
+| pico-dev, `--device cuda` (laptop RTX 3050) | 1,898.7 s | 1,899.5 s | 595 | 0.31× |
+| pico-dev, `--device cpu` (16 threads) | 658.4 s | 658.6 s | 9,964 | 0.89× |
+| pico-dev, `--device hybrid` (the GPU and 15 threads) | 584.6 s | 585.5 s | 8,576 | 1 |
+| Eratosthenes, `--device cpu` (32 threads) | 300.8 s | 301.1 s | 8,275 | 1.94× |
+| Eratosthenes, `--device hybrid` (RTX 3090 and 31 threads) | 264.4 s | 265.5 s | 6,314 | 2.2× |
+
+The CPU render (run right after, load about 3 at its start) is byte for byte
+`docs/images/torture_test.png`; on Eratosthenes the 3090 makes the render 1.13× faster than its
+32 threads alone, the same gain the laptop GPU gives pico-dev. The hybrid image matches the
+reference at 61.7 dB, as pico-dev's hybrid does. The
+3090 took 21 of its big tiles (1.9 M rays/s), the 31 threads 7,221 small ones (7.3 M rays/s
+together), so most of the gain is the twice-as-many cores; the GPU still waits on the patch
+surfaces' tiles, which go to the threads. The card is shared with other work there: a language
+model server holding 21.6 GB of it left under 0.5 GB, and every GPU tile failed ("unspecified
+launch failure") until it was stopped for the render.
+
 ## Ray's own integrator on the GPU (2026-alpha-0.39.1)
 
 `raythrower --device cpu|cuda|hybrid` on the scenes as they are (Ray's own integrator, each
