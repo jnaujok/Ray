@@ -10,6 +10,26 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.0.0-rc1] - 2026-12-20
+
+Ray leaves alpha. 1.0.0-rc1 is 2026-alpha-0.39.5's code, renamed: the first release candidate of
+1.0 (Jeffrey, 2026-12-20). Versions drop the `2026-alpha-` prefix from here on.
+
+### Changed
+
+- **The version is 1.0.0-rc1** (`RAY_RELEASE`, what RayCore's `ray_version` returns), and
+  releases are tagged `1.0.0-rc1`, `1.0.0` and so on. The release workflow reads such a tag as
+  version 1.0.0, stage rc1 (the packages carry 1.0.0~rc1 and 1.0.0-0.rc1, which sort before the
+  final 1.0.0), and a tag with no stage as a final release.
+- The gallery has a 1.0 page, and names versions from 1.0 on without "alpha" (`index.html`,
+  `tools/make_gallery_md.py`).
+
+Not in this candidate yet, and still planned for 1.0.0 ([roadmap](docs/roadmap.md)): the bundled
+releases (`raythrower`, `rayengine` and `ray-editor` for Windows, Linux and macOS, and the Unreal
+plugin with its RayCore) and the user guides.
+
+No code changed; the CPU's images are byte for byte those of 0.39.5.
+
 ## [2026-alpha-0.39.5] - 2026-12-20
 
 The full-size torture test on the GPU with Ray's own integrator, and its wall time against the

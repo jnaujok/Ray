@@ -8,6 +8,11 @@ version's releases, from the JSON in versions/<version>.html).
 """
 import json, os, re, sys
 
+
+def stage(v):
+    """A version as the gallery names it: "alpha 0.39" before 1.0, "1.0" from 1.0 on."""
+    return v if not v.startswith('0.') else 'alpha ' + v
+
 def js_array(text, name):
     """The JavaScript array literal `const NAME = [...]` as Python data."""
     start = text.index('const %s = [' % name) + len('const %s = ' % name)
@@ -89,14 +94,14 @@ def main():
            '## The torture test, version by version', '',
            '| Version | Image | What changed |', '|---|---|---|']
     for t in torture:
-        out.append('| alpha %s | <img src="%s" width="320" alt="Torture test at %s"> | %s |' % (t['v'], t['src'], t['v'], t['note']))
+        out.append('| %s | <img src="%s" width="320" alt="Torture test at %s"> | %s |' % (stage(t['v']), t['src'], t['v'], t['note']))
     out += ['', '## Releases, version by version', '', '| Version | Releases | Dates |', '|---|---:|---|']
     for ver in versions:
         span = ver['to'] if ver['from'] == ver['to'] else '%s to %s' % (ver['from'], ver['to'])
-        out.append('| [alpha %s](versions/%s.md) | %d | %s |' % (ver['v'], ver['v'], ver['releases'], span))
+        out.append('| [%s](versions/%s.md) | %d | %s |' % (stage(ver['v']), ver['v'], ver['releases'], span))
     out += ['', '## Coming releases', '', '| Version | Plan | State |', '|---|---|---|']
     for p in planned:
-        out.append('| alpha %s | %s | %s |' % (p['v'], p['what'], p['state']))
+        out.append('| %s | %s | %s |' % (stage(p['v']), p['what'], p['state']))
     out.append('')
     open(os.path.join(gallery, 'README.md'), 'w', encoding='utf-8').write('\n'.join(out))
     print('wrote', os.path.join(gallery, 'README.md'), 'and', len(versions), 'version pages,', count, 'releases,', len(torture), 'torture versions')

@@ -54,6 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [1.0](versions/1.0.md) | 1 | 2026-12-20 |
 | [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
 | [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
@@ -97,9 +98,9 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 1.0.0 | Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Next |
-| alpha 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
-| alpha 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
-| alpha 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
-| alpha 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |
-| alpha 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |
+| 1.0.0 | 1.0.0-rc1 is tagged (2026-12-20). Still to come for 1.0.0: bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Next |
+| 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
+| 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
+| 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
+| 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |
+| 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |

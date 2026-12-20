@@ -7,7 +7,8 @@
 #
 # Everything Ray installs is in the "ray" component, so the packages leave out whatever IASLib's
 # and wxWidgets' own builds would install. The release workflow (.github/workflows/release.yml)
-# works out the version from the tag (2026-alpha-0.21.2 is version 0.21.2, stage alpha).
+# works out the version from the tag (2026-alpha-0.21.2 is version 0.21.2, stage alpha; 1.0.0-rc1 is
+# version 1.0.0, stage rc1; 1.0.0 has no stage).
 
 include(GNUInstallDirs)
 

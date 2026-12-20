@@ -832,6 +832,9 @@ When 0.39 is done, Ray leaves alpha: the next version is 1.0.0 RC1, and versions
   CPU, engines and the GPU, the editor, and Ray in Unreal's Movie Render Queue.
 - **Release candidates** until the bundles and guides hold up, then 1.0.0.
 
+*1.0.0-rc1, 2026-12-20: tagged.* 0.39.5's code under its new name, tagged when 0.39 was done
+(Jeffrey, 2026-12-20). The bundles and guides come in the next candidates.
+
 ## 1.1 to 1.5: the speed push
 
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet
