@@ -48,12 +48,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.33.4 | <img src="images/a0.33.4-torture.jpg" width="320" alt="Torture test at 0.33.4"> | The double Gauss is single-coated, and its lights' flare, traced through its glass, veils the picture faintly purple. |
 | alpha 0.34.1 | <img src="images/a0.34.1-torture.jpg" width="320" alt="Torture test at 0.34.1"> | A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver. |
 | alpha 0.37.0 | <img src="images/a0.37.0-torture.jpg" width="320" alt="Torture test at 0.37.0"> | The orange Benchy by the mirror wears the new printed material: 0.2 mm layers of plastic, their rounded beads catching the light. |
+| alpha 0.39.5 | <img src="images/a0.39.5-torture.jpg" width="320" alt="Torture test at 0.39.5"> | The first torture test rendered on the GPU with Ray's own integrator: the laptop RTX 3050 in 32 minutes, matching the CPU's image at 56.6 dB. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [alpha 0.39](versions/0.39.md) | 4 | 2026-12-19 to 2026-12-20 |
+| [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
 | [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
 | [alpha 0.36](versions/0.36.md) | 6 | 2026-12-14 |
@@ -96,8 +97,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| alpha 0.39.5 | The torture test on the GPU with Ray's own integrator, its wall time against the CPU's and 0.37's | Next |
-| alpha 1.0.0 | Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Planned |
+| alpha 1.0.0 | Out of alpha: 1.0.0 RC1 after 0.39. Bundled releases of raythrower, rayengine and ray-editor for Windows, Linux and macOS and the Unreal plugin with its RayCore, and user guides | Next |
 | alpha 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
 | alpha 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
 | alpha 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |

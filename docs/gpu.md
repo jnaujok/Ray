@@ -16,6 +16,10 @@ for path traced ones, whose noise differs.
 As of 2026-alpha-0.39.4, 115 of the 136 sample scenes render on the GPU. Ten of the rest are
 McGuire's archive scenes, whose models aren't in the repository.
 
+How fast each is depends on the scene: [docs/performance.md](performance.md) has the timings. On
+the full-size torture test with Ray's own integrator (2026-alpha-0.39.5), the laptop RTX 3050
+takes 1,899 s, 16 CPU threads 658 s, and both together 586 s.
+
 ## Integrators
 
 | Feature | CPU | GPU | Since |

@@ -814,6 +814,10 @@ on the CPU under `auto`. Eratosthenes' RTX 3090 is used only if Jeffrey says so.
   `SpecularMaterial`, `Include`, `LensElements`, text in a csg) falls back under `auto`.
 - **0.39.5: the torture test on the GPU with Ray's own integrator.** The full-size torture render
   on the GPU, its wall time against the CPU's and 0.37's (Jeffrey, 2026-12-18). *S to M.*
+  *2026-alpha-0.39.5: done.* At 1024×768 with the adaptive sampler: the laptop RTX 3050 in 1,899 s,
+  16 CPU threads in 658 s, both together in 586 s, against 0.37's 24 minutes on the CPU and the
+  GPU path tracer's 46 (0.38.4.25). The GPU's image matches the CPU's at 56.6 dB. The threads
+  still beat the laptop GPU on this scene; closing that gap is 1.1 to 1.5. 0.39 is tagged here.
 
 ## 1.0.0: the first release
 

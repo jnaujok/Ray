@@ -80,6 +80,27 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The torture test on the GPU with Ray's own integrator (2026-alpha-0.39.5)
+
+The full-size torture test, as `CLAUDE.md` renders it (1024×768, `--aa
+adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb`), Ray's own integrator, on
+pico-dev with nothing else running (load under 1 at the start of each), one after another:
+
+| Render | Time to trace | Wall | CPU seconds | Against the CPU |
+|---|---:|---:|---:|---:|
+| `--device cuda` (laptop RTX 3050) | 1,898.7 s | 1,899.5 s | 595 | 0.35× |
+| `--device cpu` (16 threads) | 658.4 s | 658.6 s | 9,964 | 1 |
+| `--device hybrid` (the GPU and 15 threads) | 584.6 s | 585.5 s | 8,576 | 1.13× |
+
+0.37's CPU render took 24 minutes (19,768 CPU seconds); the GPU's path-traced render 46 minutes
+(0.38.4.25). The CPU's image is byte for byte `docs/images/torture_test.png`; the GPU's matches it
+at 56.6 dB, the hybrid's at 61.7 dB. In the hybrid render the GPU took 31 of its big tiles, the
+threads 3,827 small ones. The GPU's CPU seconds are the lens's rays, made on the host each round
+of the adaptive sampler.
+
+The torture test at 160×120 with the scene's own 5×5 stratified sampler: the CPU 11.5 s, the GPU
+66.6 s (the first GPU render after a build also compiles its program).
+
 ## Ray's own integrator on the GPU (2026-alpha-0.39.1)
 
 `raythrower --device cpu|cuda|hybrid` on the scenes as they are (Ray's own integrator, each
