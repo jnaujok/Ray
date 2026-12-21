@@ -835,6 +835,12 @@ When 0.39 is done, Ray leaves alpha: the next version is 1.0.0 RC1, and versions
 *1.0.0-rc1, 2026-12-20: tagged.* 0.39.5's code under its new name, tagged when 0.39 was done
 (Jeffrey, 2026-12-20). The bundles and guides come in the next candidates.
 
+*1.0.0-rc2, 2026-12-20: the user guides* ([`docs/guide/`](guide/README.md)): getting started,
+writing scenes, cameras, lenses and film, rendering on the CPU, engines and the GPU, the editor,
+and Ray in Unreal's Movie Render Queue. Still to come: rc3, a Windows installer, a macOS disk
+image and CUDA builds in the release; rc4, the Unreal plugin bundled with RayCore for each
+platform.
+
 ## 1.1 to 1.5: the speed push
 
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet

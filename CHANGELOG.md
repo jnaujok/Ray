@@ -10,6 +10,31 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.0.0-rc2] - 2026-12-20
+
+The second release candidate of 1.0: the user guides.
+
+### Added
+
+- **User guides** in [`docs/guide/`](docs/guide/README.md), for people rendering with Ray rather
+  than building it: [getting started](docs/guide/getting-started.md) (installing, a first render,
+  a first scene and a better one), [writing scenes](docs/guide/scenes.md) (objects, materials,
+  textures and presets, lights, the sky, bounce light and caustics, models, motion),
+  [cameras, lenses and film](docs/guide/cameras.md) (framing, real lenses, bodies, color models,
+  film, tubes, sensors, filters), [rendering](docs/guide/rendering.md) (samplers, output files,
+  threads, engines across machines, the GPU with the Eratosthenes and pico-dev timings, the path
+  tracer, long renders, speeding up a slow scene), [the editor](docs/guide/editor.md) and
+  [Ray in Unreal Engine](docs/guide/unreal.md). Their example scenes are in `docs/guide/scenes/`
+  (`first.ray`, `second.ray`, `tour.ray`, `lens.ray`), each rendered for the guide's pictures, and
+  every snippet in them was checked by loading it with `raythrower`.
+- The README links the guides from its introduction, its Usage section and its layout table.
+
+### Changed
+
+- **The version is 1.0.0-rc2** (`RAY_RELEASE`).
+
+No code changed; the CPU's images are byte for byte those of 1.0.0-rc1.
+
 ### Documentation
 
 - `docs/performance.md`: the full-size torture test in `--device hybrid` on a desktop RTX 3090 and

@@ -61,6 +61,11 @@ The ray tracing itself is the 1997 code.
 <img src="docs/images/gallery.png" alt="Anti-aliased renders of six of the sample scenes, including the Utah teapot" width="720">
 </div>
 
+**[User guides](docs/guide/README.md):** how to use Ray, step by step: [getting
+started](docs/guide/getting-started.md), [writing scenes](docs/guide/scenes.md), [cameras, lenses
+and film](docs/guide/cameras.md), [rendering](docs/guide/rendering.md) on the CPU, engines and the
+GPU, [the editor](docs/guide/editor.md), and [Ray in Unreal Engine](docs/guide/unreal.md).
+
 **[Release gallery](docs/gallery/README.md):** every release's pictures, from the 1997 code to
 today, with the torture test version by version and a page for each version
 ([interactive version](docs/gallery/index.html), with a slider comparing any two versions of the
@@ -872,6 +877,8 @@ with `flatpak-builder` (the commands are at the top of that file).
 
 ## Usage
 
+The [user guides](docs/guide/README.md) explain all of this step by step. In short:
+
 **Trace with threads on this machine:**
 
 ```sh
@@ -1236,7 +1243,7 @@ at its default exposure looks like `srgb` here: what it adds is the `--hdr` file
 | [`packaging/`](packaging) | The desktop entry, icon and AppStream metadata, the Linux archive's `ray-editor` launcher and Debian `copyright` (`linux/`), and the Flatpak manifest (`flatpak/`) |
 | [`tests/`](tests) | Regression tests and reference renders |
 | [`cmake/`](cmake) | The scene editor's build, `RayEditor.cmake` (wxWidgets) |
-| [`docs/`](docs) | README images, the changelog's before and after images, the performance notes (`performance.md`), [what renders on the CPU and the GPU](docs/gpu.md), the [roadmap](docs/roadmap.md), and the [release gallery](docs/gallery/README.md) |
+| [`docs/`](docs) | The [user guides](docs/guide/README.md) (`guide/`, with their example scenes and images), README images, the changelog's before and after images, the performance notes (`performance.md`), [what renders on the CPU and the GPU](docs/gpu.md), the [roadmap](docs/roadmap.md), and the [release gallery](docs/gallery/README.md) |
 | [`legacy/`](legacy) | Visual C++ 4, 5, and 6 project files, kept for history |
 
 ## Scene files
