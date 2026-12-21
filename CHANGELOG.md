@@ -10,6 +10,25 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **Installation steps in the Unreal plugin's zip** (`INSTALL.md`, from
+  `integrations/unreal/INSTALL.md`): what you need, making the project a C++ project, where the
+  folder goes, rebuilding the modules, adding the Ray pass in the Movie Render Queue, and what to do
+  when something goes wrong.
+- `RayCameraComponent.cpp` includes `Policies/CondensedJsonPrintPolicy.h` itself: Epic's
+  `BuildPlugin`, which builds without the shared headers, couldn't compile it.
+- **A Fab package of the Unreal plugin** (`ray-<tag>-unreal-fab-ue5.5.zip`, made by
+  `integrations/unreal/make_fab_package.py` in the release): the plugin as a submission to Epic's
+  Fab store, checked against Fab's technical requirements for code plugins (EngineVersion,
+  PlatformAllowList, copyright notices, third-party licenses under `Source/ThirdParty`, no local
+  folders, path lengths, no installers), with `--build-with` to compile it with `RunUAT
+  BuildPlugin`. The package for 5.5 builds without warnings against Unreal Engine 5.5.1 on pico-dev.
+- The plugin's source files carry Jeffrey's copyright notice (Apache 2.0), as Fab requires, and the
+  plugin has an icon (`Resources/Icon128.png`).
+- `stage_raycore.sh` and `.ps1` stage the licenses of what they stage (Ray's, Open Image
+  Denoise's, oneTBB's) in `licenses/` beside RayCore.
+
 ## [1.0.0-rc4] - 2026-12-20
 
 The fourth release candidate of 1.0: the Unreal plugin, ready to install.

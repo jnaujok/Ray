@@ -1,3 +1,4 @@
+// Copyright 2026 Jeffrey R. Naujok. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // Ray Path Tracer: Unreal's materials as Ray's.
 //
 // Each material is baked once a shot by Unreal's own material baker (the

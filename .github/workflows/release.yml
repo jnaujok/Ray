@@ -495,6 +495,8 @@ jobs:
           plugin["VersionName"] = tag
           json.dump(plugin, open(path, "w"), indent="\t")
           PY
+          # Step-by-step installation first (Jeffrey, 2026-12-21), then the rest.
+          cp integrations/unreal/INSTALL.md "dist/$NAME/INSTALL.md"
           cp integrations/unreal/README.md "dist/$NAME/README-plugin.md"
           cp docs/guide/unreal.md "dist/$NAME/GUIDE.md"
           cp LICENSE NOTICE "dist/$NAME/"
@@ -507,6 +509,14 @@ jobs:
           if [ "${{ inputs.skip_macos }}" != "true" ]; then
             test -f "$PLUGIN/Source/ThirdParty/RayCore/lib/Mac/libRayCore.dylib"
           fi
+          # The same plugin as a Fab submission (for Unreal Engine 5.5, Fab's technical
+          # requirements checked): integrations/unreal/make_fab_package.py.
+          REQUIRE=Linux,Win64
+          [ "${{ inputs.skip_macos }}" != "true" ] && REQUIRE=$REQUIRE,Mac
+          FAB="dist/ray-${TAG}-unreal-fab-ue5.5.zip"
+          python3 integrations/unreal/make_fab_package.py --plugin "$PLUGIN" --engine 5.5 --version "$TAG" \
+                  --require "$REQUIRE" --out "$FAB"
+          (cd dist && sha256sum "$(basename "$FAB")" > "$(basename "$FAB").sha256")
           cd dist
           zip -qr "$NAME.zip" "$NAME"
           sha256sum "$NAME.zip" > "$NAME.zip.sha256"

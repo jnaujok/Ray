@@ -1,9 +1,11 @@
+// Copyright 2026 Jeffrey R. Naujok. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // Ray Path Tracer: Ray's own cameras on Unreal's.
 
 #include "RayCameraComponent.h"
 
 #include "CineCameraComponent.h"
 #include "GameFramework/Actor.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "RayCoreApi.h"
 #include "RayRendererModule.h"
 #include "Serialization/JsonSerializer.h"

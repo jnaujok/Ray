@@ -1,3 +1,4 @@
+// Copyright 2026 Jeffrey R. Naujok. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // Ray Path Tracer: Ray as a Movie Render Queue render pass.
 //
 // Links RayCore, the core as a shared library (its C interface,

@@ -154,10 +154,35 @@ aren't used.
 
 From 1.0.0-rc4 each release has `ray-<tag>-unreal-plugin.zip`: the `RayRenderer` folder with
 RayCore already built for Linux and Windows (with the NVIDIA GPU backend and Open Image Denoise)
-and macOS (Apple silicon, with Open Image Denoise). Unzip it, copy `RayRenderer/` into your
-project's `Plugins/` folder, and open the project: Unreal compiles the plugin's module, so the
+and macOS (Apple silicon, with Open Image Denoise). Its `INSTALL.md` ([here](INSTALL.md)) takes you through installing it step by step: unzip it, copy
+`RayRenderer/` into your project's `Plugins/` folder, and open the project: Unreal compiles the plugin's module, so the
 project must be a C++ project (add any C++ class from *Tools > New C++ Class* to a Blueprint-only
 one). The release's version is in the plugin's descriptor (`VersionName`).
+
+## Fab
+
+Each release also has `ray-<tag>-unreal-fab-ue5.5.zip`, the plugin as a submission to
+[Fab](https://www.fab.com), Epic's store, made and checked by `make_fab_package.py` against Fab's
+[technical requirements](https://www.fab.com/technical-requirements) for code plugins (sections
+4.3.6 and 4.3.7, as of 2026-09-21): the descriptor's `EngineVersion` (4.3.6.a) and the modules'
+`PlatformAllowList` (4.3.6.b), the publisher's copyright notice in every source and header file
+(4.3.6.1.b), RayCore and its licenses (Ray's, Open Image Denoise's, oneTBB's) under
+`Source/ThirdParty/` (4.3.7.3.d), `Resources/Icon128.png`, no `Binaries/` or `Intermediate/`
+(4.3.7.3.a), paths under 170 characters (4.3.7.3.c) and no `.exe` or `.msi` (4.3.6.1.e). Fab
+builds the plugin's binaries itself with `RunUAT BuildPlugin`; RayCore is prebuilt, which Fab allows
+for code that uses no Unreal Engine source (4.3.6.1.a). Make one from a checkout, and build it with
+BuildPlugin to check it compiles without warnings:
+
+```sh
+integrations/unreal/stage_raycore.sh
+integrations/unreal/make_fab_package.py --plugin integrations/unreal/RayRenderer --engine 5.5 \
+    --version <tag> --out ray-fab.zip --build-with ~/UnrealEngine
+```
+
+The descriptor's `FabURL` (4.3.6.c) is the product's ID in the publisher portal, known only once the
+product is made there: pass it with `--fab-url` for later versions. Fab installs plugins as engine
+plugins, builds them for the three latest engine versions and reviews them in the latest; the plugin
+is developed and tested with 5.5.1.
 
 ## Building
 
