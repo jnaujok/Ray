@@ -52,8 +52,8 @@ jobs:
     steps:
       # The platforms: Linux, macOS and Windows, and Linux and Windows again with the NVIDIA GPU
       # backend (1.0.0-rc3; the CUDA runtime linked in, so they need only NVIDIA's driver, and
-      # render on the CPU without one). Windows CUDA builds on windows-2025, whose Visual Studio
-      # 2022 nvcc 12.6 accepts.
+      # render on the CPU without one). nvcc 12.6 takes GCC up to 13 and Visual Studio up to 2022,
+      # so the CUDA builds run on ubuntu-24.04 (as CI's CUDA job does) and windows-2022.
       - id: matrix
         run: |
           M='[{"platform":"linux-x86_64","os":"ubuntu-latest","cuda":false}'
@@ -61,8 +61,8 @@ jobs:
             M="$M"',{"platform":"macos-arm64","os":"macos-latest","cuda":false}'
           fi
           M="$M"',{"platform":"windows-x86_64","os":"windows-latest","cuda":false}'
-          M="$M"',{"platform":"linux-x86_64-cuda","os":"ubuntu-latest","cuda":true}'
-          M="$M"',{"platform":"windows-x86_64-cuda","os":"windows-2025","cuda":true}]'
+          M="$M"',{"platform":"linux-x86_64-cuda","os":"ubuntu-24.04","cuda":true}'
+          M="$M"',{"platform":"windows-x86_64-cuda","os":"windows-2022","cuda":true}]'
           echo "matrix={\"include\":$M}" >> "$GITHUB_OUTPUT"
 
       # 2026-alpha-0.21.2 is version 0.21.2, stage alpha: the packages carry 0.21.2~alpha (deb)
