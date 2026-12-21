@@ -950,3 +950,47 @@ Test it with several engines on pico-dev and the other machines on the network: 
 without a host list, one started mid-render, one pulled off the network, two masters at once, a
 master with the wrong key turned away, and memory back where it started and no file left after
 every render. CI can run all of it on one machine over loopback.
+
+## 1.8.1 to 1.8.6: hair and fur
+
+Jeffrey, 2026-12-21: fur like Sulley's in Monsters, Inc., in patch steps after the speed push and
+the farm. Pixar's way, as published: artists groomed a sparse set of guide hairs, Fizt (Baraff,
+Witkin and Kass) moved them as chains of segments that stretch, bend and collide, and gofur, a set
+of RenderMan procedural plugins, grew the 2.3 million hairs between them as thin curves at render
+time. Deep shadow maps (Lokovic and Veach, SIGGRAPH 2000) were made at Pixar for the shadows of
+hair like this. Ray traces rays, so it takes the ray-traced route: real strands in the scene's
+tree, lit by the integrator like everything else, with no shadow maps. Ray has none of it today:
+a sweep is a tube, but it is built into a mesh, far too heavy for millions of hairs. Every step
+adds a new kind of object or material, so existing scenes keep their images byte for byte.
+
+- **1.8.1: a curve primitive.** `"type": "curves"`: strands given as control points, a cubic
+  B-spline or Catmull-Rom through them (or straight pieces), round, with a width at each point so
+  a hair tapers to its tip, and a `"flat"` option that faces the ray (a ribbon, as RenderMan's
+  curves were). A ray-curve hit test for thin curves (after Reshetov and Luebke's phantom
+  intersector), each segment its own box in the scene's tree, and on the GPU OptiX's own curve
+  primitives. Surface coordinates: u around the strand, v from root to tip. *L.*
+- **1.8.2: a hair material.** `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
+  lobes, energy conserving), its color from melanin and pheomelanin or a plain color, with
+  roughness along and around the strand and the tilt of the cuticle's scales; and a cheap
+  Kajiya-Kay mode for a drawn look. Hair is thin and many-layered, so light through it adds up:
+  test it against a white furnace. *L.*
+- **1.8.3: a groom, Ray's own gofur.** `"type": "fur"` on a mesh: guide hairs given or grown from
+  the mesh's normals, and hairs grown between them when the scene loads, by density (a number, or
+  a texture), length, width, clumping, curl, frizz and a random seed, each hair's root kept to the
+  surface and the guides' shape carried across. Grown on every engine from the same seed, so a
+  farm sends the groom's settings, not its millions of hairs. *L.*
+- **1.8.4: hair that moves.** The guides simulated as strands on the cloth solver (XPBD, 0.34.1):
+  stretch and bend constraints along each strand, gravity, wind, collisions with the body and
+  the scene, and roots that follow the skin when the mesh is animated. Baked once as cloth is,
+  saved with `raythrower --bake`, and the grown hairs follow their guides. *M to L.*
+- **1.8.5: millions of hairs in memory.** Each strand's points packed in float, its boxes made
+  from its own segments, and level of detail for far-off fur (after Pixar's stochastic
+  simplification, Cook and others 2007: fewer, wider hairs with the same look). The goal is a
+  furry creature of a few million hairs within pico-dev's memory, on the CPU and the GPU. *M.*
+- **1.8.6: a furry test scene and the gallery.** A furry monster of our own design (not Sulley),
+  with long and short fur, a groom from a texture, and wind through it, added to the torture test
+  and the gallery. *S to M.*
+
+Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
+07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,
+Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model" (2016).
