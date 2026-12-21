@@ -33,6 +33,13 @@ Every change that alters rendered output shows its before and after images here.
 - `release.yml`: the matrix comes from the version job, and `skip_macos` leaves out the macOS
   runner to try the workflow (it then publishes nothing). A release with no stage (1.0.0) is
   published as a full release, not a prerelease.
+  The CUDA builds run on ubuntu-24.04 and windows-2022 (nvcc 12.6 takes GCC up to 13 and Visual
+  Studio up to 2022), and the wxWidgets cache is kept for each runner image, since a cache from
+  another Visual Studio can't be reused.
+- The GPU code's constants (`core/cuda/PathTracer.cu`, `core/shared/SharedSpectrum.h`) are
+  `constexpr`: nvcc hosted by Visual C++ refuses plain `const` floats and doubles in device code.
+  The same values, and `tools/gpu_check.py` passes on pico-dev. `FAR` is `FAR_LIMIT` (a Win32
+  macro).
 
 ## [1.0.0-rc2] - 2026-12-20
 

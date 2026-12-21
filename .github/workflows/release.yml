@@ -136,7 +136,7 @@ jobs:
             build-editor/_deps/wxwidgets-src
             build-editor/_deps/wxwidgets-build
             build-editor/_deps/wxwidgets-subbuild
-          key: release-wxwidgets-3.2.9-${{ runner.os }}-${{ hashFiles('cmake/RayEditor.cmake') }}
+          key: release-wxwidgets-3.2.9-${{ matrix.os }}-${{ hashFiles('cmake/RayEditor.cmake') }}
 
       - name: Configure
         shell: bash
