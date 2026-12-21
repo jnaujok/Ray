@@ -867,3 +867,57 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
 - **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's
   denoiser, all behind one opt-in `raythrower` flag (`--fast`) that trades exact images for
   speed; without it renders are as before (Jeffrey, 2026-12-17).
+
+## 1.6 and 1.7: a render farm on the network
+
+Jeffrey, 2026-12-21: a shop with 100 machines on its network should be able to fire off a render
+from any box and have it use every machine there, with no list of hosts to keep. Today none of
+that happens on its own. The box sending the render runs `raythrower --listen -N<tasks>` and waits.
+Each render machine has to be started by hand with `rayengine <master-host>`, naming that one
+master. The master waits for exactly `-N` tasks before it traces, an engine serves one master and
+exits when the render ends, and nothing stops anyone on the network from sending an engine a
+scene. The engines already do the hard parts: they join mid-render, keep large files by hash,
+heartbeat, and give back tiles when they drop. So the farm is mostly about how engines and masters
+find each other and share. None of it touches tracing: every step keeps images byte for byte.
+
+**1.6: engines that stay up and can be found.**
+
+1. **Standing engines.** `rayengine --serve [port]` runs as a service (a systemd unit in the
+   `.deb`, `.rpm` and Linux archive, a Windows service from the installer, a launchd agent on
+   macOS). It listens on TCP 7997 and a master connects to it, the reverse of today's dial-in
+   (which stays, for engines behind a firewall that can only call out). Between renders it keeps
+   running, idle at `--nice 19`, and keeps its file cache by hash so a second render of the same
+   scene sends nothing large. `--threads` and a `--max-load` (stop taking tiles while the machine's
+   own work keeps it busy) keep a workstation usable while it serves. *M.*
+2. **Discovery.** A serving engine announces itself on the local network every few seconds and
+   answers a master's query at once: a small UDP message on port 7998, sent by multicast
+   (239.255.97.121, with broadcast as a fallback) and as DNS-SD (`_rayengine._tcp`) for networks
+   that already run mDNS. The message carries its name, port, protocol version, thread count,
+   whether it is busy, and its farm name (`--farm <name>`, default `default`), so two farms on one
+   network stay apart. `raythrower --farm [name]` gathers the answers for a second, connects to
+   every engine of its version and farm, starts tracing with whatever it has, and pulls in
+   engines that announce later; `-N` becomes optional. Multicast stops at a router, so
+   `--engines <file>` (one host a line) and a `RAY_ENGINES` setting cover farms across subnets.
+   `raythrower --farm-list` prints what it hears: each engine, its threads, version and whether it
+   is busy. *M; a new message bumps `RAY_WIRE_VERSION`.*
+
+**1.7: sharing the farm, safely.**
+
+1. **Several masters at once.** An engine takes work from more than one master: each connection
+   gets its own scene, and the engine's threads take tiles from its masters in turn, so two
+   renders started at once each get about half the farm, and a render started while another runs
+   picks up threads as the first one's tiles finish. A master's `--priority <1-10>` weights its
+   share (a preview at 1 beside a final frame at 10), and the master's status lines show the
+   share it is getting. Memory is the limit, one scene per master, so an engine turns away a new
+   master (it shows busy) once a scene would not fit beside the ones it holds. *M.*
+2. **A farm key, and reach in the tools.** An engine that anyone on the network can send work to
+   is an open door, so a serving engine needs a farm key (a shared secret in a file the installer
+   writes, readable only by the service): a master proves it knows the key before it may send
+   anything, and an engine without one refuses masters that aren't on its own machine. Engines
+   keep large files only in their own cache folder and never write anywhere else. Then the
+   editor gets "Render on the farm", and the Unreal plugin's Movie Render Queue setting can send
+   its frames to the farm instead of rendering in the editor. *M.*
+
+Test it with several engines on pico-dev and the other machines on the network: engines found
+without a host list, one started mid-render, one pulled off the network, two masters at once, and
+a master with the wrong key turned away. CI can run all of it on one machine over loopback.
