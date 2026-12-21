@@ -841,6 +841,10 @@ and Ray in Unreal's Movie Render Queue. Still to come: rc3, a Windows installer,
 image and CUDA builds in the release; rc4, the Unreal plugin bundled with RayCore for each
 platform.
 
+*1.0.0-rc3, 2026-12-20: installers and GPU builds.* The release workflow makes a Windows installer
+(NSIS), a macOS disk image, and Linux and Windows builds with the NVIDIA GPU backend, the CUDA
+runtime linked in. Still to come: rc4, the Unreal plugin bundled with RayCore for each platform.
+
 ## 1.1 to 1.5: the speed push
 
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet
