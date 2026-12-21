@@ -889,6 +889,19 @@ find each other and share. None of it touches tracing: every step keeps images b
    running, idle at `--nice 19`, and keeps its file cache by hash so a second render of the same
    scene sends nothing large. `--threads` and a `--max-load` (stop taking tiles while the machine's
    own work keeps it busy) keep a workstation usable while it serves. *M.*
+
+   **No leaked memory between renders** (Jeffrey, 2026-12-21). A standing engine may serve
+   thousands of renders without a restart, so each render must leave nothing behind. Each
+   render's scene, task state and buffers live in a render worker process that the service
+   starts for that render and that exits when the render ends, so the operating system takes
+   back every byte, even what a bug forgot. The service itself holds only its sockets, its
+   settings and the file cache. That cache is the one thing kept on purpose: it is capped
+   (`--cache-size`, default 2 GB, oldest files dropped first), lives on disk rather than in
+   memory, and `--no-cache` turns it off. Tested three ways: CI runs a standing engine under
+   LeakSanitizer through many renders and fails on any leak; a soak test on pico-dev runs 1,000
+   renders of mixed scenes through one engine and fails if the service's resident memory ends more
+   than a few MB above where it was after the first render; and `raythrower --farm-list` shows
+   each engine's memory, so a farm that creeps shows it.
 2. **Discovery.** A serving engine announces itself on the local network every few seconds and
    answers a master's query at once: a small UDP message on port 7998, sent by multicast
    (239.255.97.121, with broadcast as a fallback) and as DNS-SD (`_rayengine._tcp`) for networks
@@ -908,7 +921,8 @@ find each other and share. None of it touches tracing: every step keeps images b
    renders started at once each get about half the farm, and a render started while another runs
    picks up threads as the first one's tiles finish. A master's `--priority <1-10>` weights its
    share (a preview at 1 beside a final frame at 10), and the master's status lines show the
-   share it is getting. Memory is the limit, one scene per master, so an engine turns away a new
+   share it is getting. Each master's scene has its own render worker, which exits with that master's render as in
+   1.6, so sharing adds nothing that outlives a render. Memory is the limit, one scene per master, so an engine turns away a new
    master (it shows busy) once a scene would not fit beside the ones it holds. *M.*
 2. **A farm key, and reach in the tools.** An engine that anyone on the network can send work to
    is an open door, so a serving engine needs a farm key (a shared secret in a file the installer
@@ -919,5 +933,5 @@ find each other and share. None of it touches tracing: every step keeps images b
    its frames to the farm instead of rendering in the editor. *M.*
 
 Test it with several engines on pico-dev and the other machines on the network: engines found
-without a host list, one started mid-render, one pulled off the network, two masters at once, and
-a master with the wrong key turned away. CI can run all of it on one machine over loopback.
+without a host list, one started mid-render, one pulled off the network, two masters at once, a
+master with the wrong key turned away, and memory back where it started after every render. CI can run all of it on one machine over loopback.

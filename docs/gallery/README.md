@@ -104,5 +104,5 @@ in a browser, or through GitHub Pages).
 | 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
 | 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |
 | 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |
-| 1.6 | A render farm, part 1: engines that run as a service and announce themselves on the network, so raythrower --farm finds and uses every one, no host list needed | Planned |
+| 1.6 | A render farm, part 1: engines that run as a service and announce themselves on the network, so raythrower --farm finds and uses every one, no host list needed; each render in its own process, so nothing leaks between renders | Planned |
 | 1.7 | A render farm, part 2: several renders sharing the farm at once, a farm key, and "Render on the farm" in the editor and the Unreal plugin | Planned |
