@@ -23,8 +23,8 @@
 namespace RayShared
 {
         // The range a spectral split traces, in nanometers, and its parts.
-    const double SPECTRUM_SHORTEST = 380.0;
-    const double SPECTRUM_LONGEST = 720.0;
+    constexpr double SPECTRUM_SHORTEST = 380.0;
+    constexpr double SPECTRUM_LONGEST = 720.0;
     const int    SPECTRUM_PARTS = 4;
 
         // A ray's channel (CLens::EChannel): every wavelength, red, green or
@@ -37,9 +37,9 @@ namespace RayShared
     const int    CHANNEL_SPECTRAL = 0x10000;
 
         // The Fraunhofer lines, in micrometers: the channels' wavelengths.
-    const double FRAUNHOFER_C = 0.65627;    // red
-    const double FRAUNHOFER_D = 0.58756;    // green
-    const double FRAUNHOFER_F = 0.48613;    // blue
+    constexpr double FRAUNHOFER_C = 0.65627;    // red
+    constexpr double FRAUNHOFER_D = 0.58756;    // green
+    constexpr double FRAUNHOFER_F = 0.48613;    // blue
 
         /// One lobe of the color matching fit: a Gaussian with a different
         /// width on each side of its peak.

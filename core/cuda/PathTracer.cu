@@ -66,7 +66,7 @@ namespace
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
            TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10 };
         // A sun is this far off (RAY_FAR_AWAY).
-    const float SUN_DISTANCE = 1.0e6f;
+    constexpr float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
     enum { KIND_CAMERA = 0, KIND_SHADOW_POINT = 1, KIND_SHADOW_SPOT = 2, KIND_SHADOW_AREA = 3, KIND_SHADOW_SUN = 4, KIND_SHADOW_SKY = 5, KIND_SHADOW_GLOW = 6, KIND_SHADOW_HAZE = 7, KIND_INDIRECT = 8,
            KIND_REFLECTION = 9, KIND_REFRACTION = 10, KIND_SUBSURFACE = 11,
@@ -95,11 +95,11 @@ namespace
     const uint64_t PURPOSE_SHUTTER = 0x53485554ULL;
     const uint64_t PURPOSE_WAVELENGTH = 0x57415645ULL;
         // CTransparentMaterial's step past the surface.
-    const float TRANSMIT_STEP = 0.01f;
+    constexpr float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
         // coordinates' size: the CPU's 1e-7 is below float's resolution.
-    const float NUDGE = 2e-5f;
-    const float FAR = 1e30f;
+    constexpr float NUDGE = 2e-5f;
+    constexpr float FAR_LIMIT = 1e30f;
         // Rays waiting to be traced, at most.
     const int STACK = 32;
 
@@ -629,7 +629,7 @@ namespace
         // first-start compile several times longer.)
     __device__ __noinline__ void SetFootprint( const SPending &oRay, GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oSmooth )
     {
-        const float MAXIMUM_STRETCH = 16.0f;
+        constexpr float MAXIMUM_STRETCH = 16.0f;
         float         nCone = ( oRay.nConeSpread == 0.0f && oRay.nConeWidth == 0.0f ) ? 0.0f
                                   : oRay.nConeWidth + ( oRay.nConeSpread * Magnitude( Sub( oPoint, oRay.oOrigin ) ) );
         float         nDirection = Magnitude( oRay.oDirection );
@@ -1676,7 +1676,7 @@ namespace
         }
     };
 
-    const float RAY_FAR_AWAY_F = 1.0e6f;
+    constexpr float RAY_FAR_AWAY_F = 1.0e6f;
 
         // How much of a light's light gets from it to oPoint through the
         // haze (CScene::LightThrough); oToLight is as long as the way there.
@@ -2090,7 +2090,7 @@ namespace
     __device__ __noinline__ void PickEmitters( const SPending &oRay, int nDepth, int nShape, const V3 &oPoint, const V3 &oNormal, bool bTilted,
                                                float *anPick )
     {
-        const float EVEN = 0.1f;
+        constexpr float EVEN = 0.1f;
         const int   MOST = MOST_EMITTERS;
         float       anWeight[ MOST_EMITTERS ];
         int         anWhich[ MOST_EMITTERS ];
@@ -3774,7 +3774,7 @@ namespace
 
         SHit oHit;
 
-        Trace( oRay.oOrigin, oRay.oDirection, ( oRay.nReach > 0.0f ) ? oRay.nReach : FAR, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit,
+        Trace( oRay.oOrigin, oRay.oDirection, ( oRay.nReach > 0.0f ) ? oRay.nReach : FAR_LIMIT, oRay.nDenyShape, oRay.nDenyTriangle, false, oRay.dTime, oHit,
                bProbe ? oRay.nInsideShape : -1 );
 
             // A ray gathering bounced light counts only if it meets
