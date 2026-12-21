@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.0.0-rc4] - 2026-12-20
+
+The fourth release candidate of 1.0: the Unreal plugin, ready to install.
+
+### Added
+
+- **The Unreal plugin in the release** (`ray-<tag>-unreal-plugin.zip`): the `RayRenderer` plugin
+  with RayCore prebuilt for Linux and Windows (with the NVIDIA GPU backend, the CUDA runtime
+  linked in, and Open Image Denoise) and macOS (Apple silicon, with Open Image Denoise), and the
+  release's version in its descriptor. `release.yml` stages RayCore on each system
+  (`unreal-raycore`) and zips one plugin folder with all three (`unreal-plugin`). Unreal compiles
+  the plugin's module in the user's C++ project.
+- `integrations/unreal/stage_raycore.ps1`: stages RayCore on Windows (`-Cuda` for the GPU
+  backend), as `stage_raycore.sh` does on Linux and macOS.
+
+### Changed
+
+- `stage_raycore.sh` links the CUDA runtime in when `RAY_CUDA=ON` (`RAY_CUDA_STATIC_RUNTIME`, on
+  unless set `OFF`), and stages into `RAY_STAGE_DIR` when it is set.
+- The plugin's descriptor is version 2, `1.0.0-rc4`, and points at the [Unreal
+  guide](docs/guide/unreal.md).
+- **The version is 1.0.0-rc4** (`RAY_RELEASE`).
+
+Checked on pico-dev with `integrations/unreal/test_mrq.sh` against Unreal Engine 5.5.1, RayCore
+staged with the GPU backend and its CUDA runtime linked in: every check passed on the CPU, the GPU
+and both. No code changed; the CPU's images are byte for byte those of 1.0.0-rc3.
+
 ## [1.0.0-rc3] - 2026-12-20
 
 The third release candidate of 1.0: installers and NVIDIA GPU builds in the release.

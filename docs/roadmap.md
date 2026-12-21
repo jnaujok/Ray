@@ -845,6 +845,10 @@ platform.
 (NSIS), a macOS disk image, and Linux and Windows builds with the NVIDIA GPU backend, the CUDA
 runtime linked in. Still to come: rc4, the Unreal plugin bundled with RayCore for each platform.
 
+*1.0.0-rc4, 2026-12-20: the Unreal plugin* in the release, with RayCore prebuilt for Windows,
+Linux (both with the GPU backend) and macOS. Every piece planned for 1.0.0 is now in; 1.0.0 itself
+waits for Jeffrey's release run.
+
 ## 1.1 to 1.5: the speed push
 
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet

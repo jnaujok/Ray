@@ -15,21 +15,31 @@ The plugin is developed and tested with Unreal Engine 5.5.1.
 
 ## Installing the plugin
 
-The plugin is in Ray's source, in `integrations/unreal/RayRenderer/`. It links **RayCore**, Ray
-as a library, which has to be built and staged into the plugin first. On Linux or macOS, from a
-Ray checkout:
+The easy way (from 1.0.0-rc4): download `ray-<version>-unreal-plugin.zip` from the
+[Releases page](https://github.com/jnaujok/Ray/releases). It holds the `RayRenderer` plugin with
+RayCore, Ray as a library, already built for Windows and Linux (both with the NVIDIA GPU backend)
+and macOS (Apple silicon). Unzip it and copy the `RayRenderer` folder into your project's
+`Plugins/` folder. Unreal compiles the plugin's own code when the project opens, so the project
+must be a C++ project: in a Blueprint-only project, add any C++ class first (*Tools > New C++
+Class*).
+
+To build it yourself, the plugin is in Ray's source, in `integrations/unreal/RayRenderer/`. It
+links **RayCore**, which has to be built and staged into the plugin first. On Linux or macOS, from
+a Ray checkout:
 
 ```sh
 integrations/unreal/stage_raycore.sh                       # CPU and Open Image Denoise
 RAY_CUDA=ON integrations/unreal/stage_raycore.sh           # with the NVIDIA GPU too
 ```
 
-On Windows, build the `RayCore` target with `-DRAY_OIDN=ON`, then copy `RayCore.dll`,
-`RayCore.lib` and Open Image Denoise's DLLs into
-`RayRenderer/Source/ThirdParty/RayCore/lib/Win64/`, and `core/include/RayCoreApi.h` into its
-`include/`.
+On Windows, from a Developer PowerShell:
 
-Then copy (or link) the `RayRenderer` folder into your project's `Plugins/` folder, and open or
+```powershell
+integrations\unreal\stage_raycore.ps1            # CPU and Open Image Denoise
+integrations\unreal\stage_raycore.ps1 -Cuda      # with the NVIDIA GPU too (nvcc on the PATH)
+```
+
+Then copy (or link) the staged `RayRenderer` folder into your project's `Plugins/` folder, and open or
 build the project as usual. Unreal compiles the plugin and copies RayCore beside it. In the editor,
 check that **Ray Path Tracer** is enabled under *Edit > Plugins*.
 
