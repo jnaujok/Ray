@@ -889,21 +889,25 @@ find each other and share. None of it touches tracing: every step keeps images b
    running, idle at `--nice 19`. `--threads` and a `--max-load` (stop taking tiles while the machine's
    own work keeps it busy) keep a workstation usable while it serves. *M.*
 
-   **No leaked memory and no data left behind** (Jeffrey, 2026-12-21). A standing engine may serve
+   **No leaked memory, and no data left once a render is done** (Jeffrey, 2026-12-21). A standing engine may serve
    thousands of renders without a restart, so each render must leave nothing behind, in memory
    or on disk. Each render's scene, its files, task state and buffers live in a render worker
    process that the service starts for that render and that exits when the render ends, so the
    operating system takes back every byte, even what a bug forgot. The service itself holds only
-   its sockets and settings, never a scene. The worker keeps a remote render's data in memory only:
-   it writes no temporary files, no file cache and no images, its core dumps are turned off (a
-   crash would otherwise write the scene to disk), it locks its memory so the system can't swap
-   the scene out to disk (`mlock` on Linux and macOS, with the service unit lifting the lock limit;
-   `VirtualLock` on Windows; a warning in the log where the system refuses), and the service's log names the master and
-   counts tiles but records nothing of the scene. Large files are kept by hash only for the
+   its sockets and settings, never a scene. A remote render's data may go to disk when it needs to
+   (Jeffrey, 2026-12-21), such as large files or a scene bigger than memory, but only into a scratch
+   folder of that render's own (made readable only by the service's account), and it is deleted
+   when the render is complete. The service deletes the folder itself once the worker has exited,
+   so a worker that crashes or is killed still leaves nothing, and at start it deletes any scratch
+   folder a power cut left behind. Nothing else is written: no images, no file cache that outlives
+   the render, core dumps off (a crash would otherwise write the scene to disk outside the
+   folder), and the service's log names the master and counts tiles but records nothing of the
+   scene. `--lock-memory` keeps the worker's memory out of swap too, for shops that want that. Large files are kept by hash only for the
    connection's life, as today, so a film's frames still send each model once, and nothing
    carries over to the next render. Tested three ways: CI runs a standing engine under
-   LeakSanitizer through many renders and fails on any leak, and checks that a render writes no
-   file outside the engine's settings and log; a soak test on pico-dev runs 1,000 renders of
+   LeakSanitizer through many renders and fails on any leak, and checks that once a render is complete,
+   or its worker killed mid-render, no file of it is left (its scratch folder gone, nothing
+   outside it written); a soak test on pico-dev runs 1,000 renders of
    mixed scenes through one engine and fails if the service's resident memory ends more than a
    few MB above where it was after the first render; and `raythrower --farm-list` shows each
    engine's memory, so a farm that creeps shows it.
