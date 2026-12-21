@@ -10,6 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **A Windows installer** (`ray-<tag>-windows-x86_64-setup.exe`, `packaging/windows/ray.nsi`,
+  made with NSIS by the release workflow): Ray in Program Files, Start menu shortcuts for the
+  editor, a command prompt with Ray on its PATH, the sample scenes and the user guides, and an
+  uninstaller in Settings > Apps that leaves the user's own files. Checked on pico-dev by building
+  it from the MinGW cross-build and installing, rendering and uninstalling under wine.
+- **A macOS disk image** (`ray-<tag>-macos-arm64.dmg`), beside the archive, with an Applications
+  link to drag `ray-editor.app` to.
+- **NVIDIA GPU builds in the release**: `ray-<tag>-linux-x86_64-cuda.tar.gz`, and
+  `ray-<tag>-windows-x86_64-cuda.zip` with its installer. `RAY_CUDA_STATIC_RUNTIME` (off by
+  default) links the CUDA runtime statically, so they need only NVIDIA's driver; checked on
+  pico-dev: no `libcudart` dependency, renders on the RTX 3050, and with the GPU hidden
+  (`CUDA_VISIBLE_DEVICES=`) `--device auto` renders on the CPU byte for byte as the plain build.
+- `ray-editor.exe` has Ray's icon (`editor/gui/ray.ico`, from the PNG), in Explorer, the title
+  bar and the taskbar.
+- The release archives carry the user guides, in `guide/`.
+
+### Changed
+
+- `release.yml`: the matrix comes from the version job, and `skip_macos` leaves out the macOS
+  runner to try the workflow (it then publishes nothing). A release with no stage (1.0.0) is
+  published as a full release, not a prerelease.
+  The CUDA builds run on ubuntu-24.04 and windows-2022 (nvcc 12.6 takes GCC up to 13 and Visual
+  Studio up to 2022), and the wxWidgets cache is kept for each runner image, since a cache from
+  another Visual Studio can't be reused.
+- The GPU code's constants (`core/cuda/PathTracer.cu`, `core/shared/SharedSpectrum.h`) are
+  `constexpr`: nvcc hosted by Visual C++ refuses plain `const` floats and doubles in device code.
+  The same values, and `tools/gpu_check.py` passes on pico-dev. `FAR` is `FAR_LIMIT` (a Win32
+  macro).
+
 ## [1.0.0-rc2] - 2026-12-20
 
 The second release candidate of 1.0: the user guides.

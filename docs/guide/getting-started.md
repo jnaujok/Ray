@@ -13,8 +13,12 @@ your system:
 | Fedora, RHEL, Rocky or Alma 9 or later | `ray-<version>.x86_64.rpm` | `sudo dnf install ./ray-<version>.x86_64.rpm` |
 | Any Linux with Flatpak | `ray-<version>.flatpak` | `flatpak install ray-<version>.flatpak` |
 | Any Linux (x86-64) | `ray-<version>-linux-x86_64.tar.gz` | Unpack it anywhere |
+| Any Linux (x86-64), with an NVIDIA GPU | `ray-<version>-linux-x86_64-cuda.tar.gz` | Unpack it anywhere |
+| macOS (Apple silicon) | `ray-<version>-macos-arm64.dmg` | Open it and drag `ray-editor.app` to Applications; `raythrower` and `rayengine` are beside it |
 | macOS (Apple silicon) | `ray-<version>-macos-arm64.tar.gz` | Unpack it, then `xattr -dr com.apple.quarantine ray-<version>-macos-arm64` |
-| Windows (x86-64) | `ray-<version>-windows-x86_64.zip` | Unpack it anywhere |
+| Windows (x86-64) | `ray-<version>-windows-x86_64-setup.exe` | Run it: it installs Ray in Program Files, with Start menu shortcuts |
+| Windows (x86-64), with an NVIDIA GPU | `ray-<version>-windows-x86_64-cuda-setup.exe` | The same, with the GPU backend |
+| Windows (x86-64) | `ray-<version>-windows-x86_64.zip` (or `-cuda.zip`) | Unpack it anywhere |
 
 You get three programs:
 
@@ -23,7 +27,15 @@ You get three programs:
 - **`ray-editor`** opens a scene in a window, to look at it, change it and render it (see
   [The editor](editor.md)).
 
-The archives hold the sample scenes in `scenes/`. The `.deb` and `.rpm` put them in
+The files marked *NVIDIA GPU* (from 1.0.0-rc3) can also render on an NVIDIA graphics card (see
+[Rendering](rendering.md#the-gpu)); they need only NVIDIA's driver, R570 or later, and without one
+they render on the processor like the others.
+
+On Windows the installer's Start menu folder has *Ray Editor*, *Ray Command Prompt* (a command
+prompt with `raythrower` and `rayengine` on its PATH), the sample scenes and these guides; Settings
+> Apps uninstalls it, leaving anything of your own in its folder.
+
+The archives hold the sample scenes in `scenes/`, and these guides in `guide/`. The `.deb` and `.rpm` put them in
 `/usr/share/ray/scenes`, and the Flatpak in `/app/share/ray/scenes`.
 
 The programs aren't signed. On macOS the `xattr` command above clears the quarantine flag;

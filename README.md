@@ -733,11 +733,13 @@ All of them are built by CI on every push.
 ## Downloads
 
 Ready-built programs for each release are on the
-[Releases page](https://github.com/jnaujok/Ray/releases), as prereleases (these are alphas), from
+[Releases page](https://github.com/jnaujok/Ray/releases), as prereleases until 1.0.0, from
 2026-alpha-0.21.1 on: an archive for each system, and for Linux also a `.deb`, an `.rpm` and a
-Flatpak bundle (from 2026-alpha-0.21.2). Each archive holds the programs, the sample scenes
-(`scenes/`, with their models, fonts and textures, so they render as they are), `README.md`,
-`CHANGELOG.md`, `LICENSE` and `NOTICE`; the packages put the scenes in `/usr/share/ray/scenes`:
+Flatpak bundle (from 2026-alpha-0.21.2); from 1.0.0-rc3 also a Windows installer, a macOS disk
+image, and Linux and Windows builds with the NVIDIA GPU backend. Each archive holds the programs,
+the sample scenes (`scenes/`, with their models, fonts and textures, so they render as they are),
+the [user guides](docs/guide/README.md) (`guide/`, from 1.0.0-rc3), `README.md`, `CHANGELOG.md`,
+`LICENSE` and `NOTICE`; the packages put the scenes in `/usr/share/ray/scenes`:
 
 | File | What it is |
 |------|------------|
@@ -745,8 +747,12 @@ Flatpak bundle (from 2026-alpha-0.21.2). Each archive holds the programs, the sa
 | `ray-<tag>-amd64.deb` | Ubuntu 22.04 and later, Debian 12 and later: `sudo apt install ./ray-<tag>-amd64.deb` |
 | `ray-<tag>.x86_64.rpm` | RHEL, Rocky and Alma 9 and later, Fedora: `sudo dnf install ./ray-<tag>.x86_64.rpm` |
 | `ray-<tag>.flatpak` | Any Linux with Flatpak: `flatpak install ray-<tag>.flatpak` (the GNOME runtime comes from Flathub) |
+| `ray-<tag>-linux-x86_64-cuda.tar.gz` | The same, with the NVIDIA GPU backend (`--device cuda`, `hybrid`, `auto`) |
 | `ray-<tag>-macos-arm64.tar.gz` | `raythrower`, `rayengine`, `ray-editor.app` (Apple silicon) |
+| `ray-<tag>-macos-arm64.dmg` | The same as a disk image, with an Applications link to drag `ray-editor.app` to |
 | `ray-<tag>-windows-x86_64.zip` | `raythrower.exe`, `rayengine.exe`, `ray-editor.exe` |
+| `ray-<tag>-windows-x86_64-setup.exe` | An installer for the same: Program Files, Start menu shortcuts, an uninstaller |
+| `ray-<tag>-windows-x86_64-cuda.zip`, `-cuda-setup.exe` | The Windows archive and installer with the NVIDIA GPU backend |
 
 `SHA256SUMS.txt` (and a `.sha256` beside each file) has their checksums: `sha256sum -c
 SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.png`.
@@ -774,11 +780,18 @@ SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.p
   [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
   (x64), which most Windows machines already have. The programs aren't signed, so SmartScreen may
   warn: choose "More info", then "Run anyway". (The 1997 MFC editor, `Ray.exe`, was in the
-  2026-alpha-0.21.1 archive, its last.)
+  2026-alpha-0.21.1 archive, its last.) The installer (`packaging/windows/ray.nsi`, made with
+  NSIS) puts them in Program Files with Start menu shortcuts for the editor, a command prompt with
+  Ray on its PATH, the sample scenes and the guides; it changes no system PATH, and its uninstaller
+  leaves files of your own in the folder.
+- **NVIDIA GPU builds** (`-cuda`, Linux and Windows, from 1.0.0-rc3): the CUDA runtime is linked
+  in (`-DRAY_CUDA_STATIC_RUNTIME=ON`), so they need only NVIDIA's driver (R570 or later, for
+  OptiX 9). Without a driver or a GPU they render on the processor, byte for byte as the plain
+  builds do. The first GPU render compiles the GPU's program, which takes a few minutes; the
+  driver keeps it for later renders.
 
-Everything is made by `.github/workflows/release.yml` when a `2026-alpha-*` tag is pushed; an
-older tag can be built by hand from the Actions page (Release, Run workflow) or with
-`gh workflow run release.yml -f tag=<tag>`. The release notes are that tag's section of the
+Everything is made by `.github/workflows/release.yml`, run by hand for a tag from the Actions page
+(Release, Run workflow) or with `gh workflow run release.yml -f tag=<tag>`. The release notes are that tag's section of the
 changelog (`tools/changelog_section.py`). To build the packages yourself, see
 [Packages](#packages) below.
 

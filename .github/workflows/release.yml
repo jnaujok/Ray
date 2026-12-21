@@ -5,7 +5,8 @@ name: Release
 # alphas). It runs only by hand, for a minor release's tag (2026-alpha-0.36): Actions > Release >
 # Run workflow, or `gh workflow run release.yml -f tag=<tag>`. To try the workflow on a
 # branch without publishing: `gh workflow run release.yml --ref <branch> -f tag=<a name> -f ref=<branch>
-# -f publish=false`.
+# -f publish=false`. Add `-f skip_macos=true` to try it without the macOS runner (it then cannot
+# publish).
 
 # Run by hand only, when Jeffrey asks for a release (since 2026-alpha-0.36.5): tags no longer start it.
 on:
@@ -23,6 +24,11 @@ on:
         type: boolean
         required: false
         default: true
+      skip_macos:
+        description: 'Leave out the macOS build (for trying the workflow; it then publishes nothing)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -42,7 +48,23 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       stage: ${{ steps.version.outputs.stage }}
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
+      # The platforms: Linux, macOS and Windows, and Linux and Windows again with the NVIDIA GPU
+      # backend (1.0.0-rc3; the CUDA runtime linked in, so they need only NVIDIA's driver, and
+      # render on the CPU without one). nvcc 12.6 takes GCC up to 13 and Visual Studio up to 2022,
+      # so the CUDA builds run on ubuntu-24.04 (as CI's CUDA job does) and windows-2022.
+      - id: matrix
+        run: |
+          M='[{"platform":"linux-x86_64","os":"ubuntu-latest","cuda":false}'
+          if [ "${{ inputs.skip_macos }}" != "true" ]; then
+            M="$M"',{"platform":"macos-arm64","os":"macos-latest","cuda":false}'
+          fi
+          M="$M"',{"platform":"windows-x86_64","os":"windows-latest","cuda":false}'
+          M="$M"',{"platform":"linux-x86_64-cuda","os":"ubuntu-24.04","cuda":true}'
+          M="$M"',{"platform":"windows-x86_64-cuda","os":"windows-2022","cuda":true}]'
+          echo "matrix={\"include\":$M}" >> "$GITHUB_OUTPUT"
+
       # 2026-alpha-0.21.2 is version 0.21.2, stage alpha: the packages carry 0.21.2~alpha (deb)
       # and 0.21.2-0.alpha (rpm), which sort before a final 0.21.2.
       - id: version
@@ -62,17 +84,11 @@ jobs:
 
   build:
     name: ${{ matrix.platform }}
+    needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - platform: linux-x86_64
-            os: ubuntu-latest
-          - platform: macos-arm64
-            os: macos-latest
-          - platform: windows-x86_64
-            os: windows-latest
+      matrix: ${{ fromJSON(needs.version.outputs.matrix) }}
 
     steps:
       - uses: actions/checkout@v4
@@ -82,6 +98,31 @@ jobs:
       - name: Install GTK and OpenGL
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libgl1-mesa-dev libglu1-mesa-dev
+
+      # nvcc and the CUDA runtime only (NVIDIA's packages), as CI's CUDA job installs them.
+      - name: Install nvcc and the CUDA runtime (Linux)
+        if: matrix.cuda && runner.os == 'Linux'
+        run: |
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y cuda-nvcc-12-6 cuda-cudart-dev-12-6
+          echo "RAY_CUDA_ROOT=/usr/local/cuda-12.6" >> "$GITHUB_ENV"
+
+      - name: Install nvcc and the CUDA runtime (Windows)
+        if: matrix.cuda && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\cuda_network.exe"
+          Invoke-WebRequest -Uri https://developer.download.nvidia.com/compute/cuda/12.6.3/network_installers/cuda_12.6.3_windows_network.exe -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList '-s','nvcc_12.6','cudart_12.6' -Wait -NoNewWindow
+          $root = 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6'
+          if (-not (Test-Path "$root\bin\nvcc.exe")) { throw "nvcc did not install" }
+          "RAY_CUDA_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      # nvcc preprocesses the GPU code with cl.exe, so the build needs Visual C++ on its PATH.
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.cuda && runner.os == 'Windows'
 
       # The fetched wxWidgets build is the slow part; keep it between runs (separate from CI's
       # cache, since the Windows build here uses the static C++ runtime).
@@ -95,12 +136,15 @@ jobs:
             build-editor/_deps/wxwidgets-src
             build-editor/_deps/wxwidgets-build
             build-editor/_deps/wxwidgets-subbuild
-          key: release-wxwidgets-3.2.9-${{ runner.os }}-${{ hashFiles('cmake/RayEditor.cmake') }}
+          key: release-wxwidgets-3.2.9-${{ matrix.os }}-${{ hashFiles('cmake/RayEditor.cmake') }}
 
       - name: Configure
         shell: bash
         run: |
           ARGS=(-DCMAKE_BUILD_TYPE=Release -DRAY_BUILD_TESTS=OFF -DRAY_USE_SYSTEM_WXWIDGETS=OFF)
+          if [ "${{ matrix.cuda }}" = "true" ]; then
+            ARGS+=(-DRAY_CUDA=ON -DRAY_CUDA_STATIC_RUNTIME=ON "-DCUDAToolkit_ROOT=$RAY_CUDA_ROOT")
+          fi
           if [ "$RUNNER_OS" = "Windows" ]; then
             # raythrower and rayengine with the static C++ runtime, so they need no Visual C++
             # Redistributable; ray-editor is built apart (below), since the editor's build keeps
@@ -115,8 +159,13 @@ jobs:
 
       - name: Build the wxWidgets editor
         if: runner.os == 'Windows'
+        shell: bash
         run: |
-          cmake -S . -B build-editor -DRAY_BUILD_TESTS=OFF -DRAY_USE_SYSTEM_WXWIDGETS=OFF -DRAY_BUILD_EDITOR=ON
+          EXTRA=()
+          if [ "${{ matrix.cuda }}" = "true" ]; then
+            EXTRA=(-DRAY_CUDA=ON -DRAY_CUDA_STATIC_RUNTIME=ON "-DCUDAToolkit_ROOT=$RAY_CUDA_ROOT")
+          fi
+          cmake -S . -B build-editor -DRAY_BUILD_TESTS=OFF -DRAY_USE_SYSTEM_WXWIDGETS=OFF -DRAY_BUILD_EDITOR=ON "${EXTRA[@]}"
           cmake --build build-editor --config Release --target ray-editor --parallel 4
 
       - name: Package
@@ -145,21 +194,48 @@ jobs:
           fi
           cp LICENSE NOTICE README.md CHANGELOG.md "dist/$NAME/"
           cp -R scenes "dist/$NAME/"
+          cp -R docs/guide "dist/$NAME/guide"
 
           # A quick render, to show the program runs where it was built.
           RAYTHROWER="dist/$NAME/raythrower"
           [ "$RUNNER_OS" = "Windows" ] && RAYTHROWER="$RAYTHROWER.exe"
           "$RAYTHROWER" "dist/$NAME/scenes/scan_test.ray" -q --size 64x48 -o smoke.raw
+          if [ "${{ matrix.cuda }}" = "true" ]; then
+            # No GPU here: --device auto must find none and render on the CPU, and the CUDA
+            # runtime must be built in (no libcudart beside it or on the system).
+            "$RAYTHROWER" "dist/$NAME/scenes/scan_test.ray" -q --size 64x48 --device auto -o smoke-auto.raw
+            cmp smoke.raw smoke-auto.raw
+            if [ "$RUNNER_OS" = "Linux" ] && ldd "$RAYTHROWER" | grep -q libcudart; then
+              echo "raythrower still needs libcudart"; exit 1
+            fi
+          fi
 
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             ARCHIVE="$NAME.zip"
             7z a -tzip -bd "$ARCHIVE" "$NAME" > /dev/null
             sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+            # The installer (1.0.0-rc3): packaging/windows/ray.nsi, with NSIS (on the runner, or
+            # from Chocolatey).
+            MAKENSIS="/c/Program Files (x86)/NSIS/makensis.exe"
+            if [ ! -x "$MAKENSIS" ]; then
+              choco install nsis -y --no-progress > /dev/null
+            fi
+            SETUP="$NAME-setup.exe"
+            "$MAKENSIS" -V2 "-DVERSION=$TAG" "-DSRC=$(cygpath -w "$PWD/$NAME")" "-DOUT=$(cygpath -w "$PWD/$SETUP")" \
+                        "$(cygpath -w "$GITHUB_WORKSPACE/packaging/windows/ray.nsi")"
+            sha256sum "$SETUP" > "$SETUP.sha256"
           else
             ARCHIVE="$NAME.tar.gz"
             tar -czf "$ARCHIVE" "$NAME"
             if command -v sha256sum > /dev/null; then sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"; else shasum -a 256 "$ARCHIVE" > "$ARCHIVE.sha256"; fi
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              # A disk image (1.0.0-rc3): the same folder, ray-editor.app beside an Applications link
+              # to drag it to.
+              ln -s /Applications "$NAME/Applications"
+              hdiutil create -volname "Ray $TAG" -srcfolder "$NAME" -ov -format UDZO "$NAME.dmg"
+              shasum -a 256 "$NAME.dmg" > "$NAME.dmg.sha256"
+            fi
           fi
           rm -rf "$NAME"
           ls -la
@@ -324,8 +400,8 @@ jobs:
 
   release:
     name: GitHub Release
-    needs: [build, deb, rpm, packages-test, flatpak]
-    if: inputs.publish
+    needs: [version, build, deb, rpm, packages-test, flatpak]
+    if: inputs.publish && !inputs.skip_macos
     runs-on: ubuntu-latest
     steps:
       # The workflow's own commit, for its scripts; the notes come from the tag's CHANGELOG.
@@ -352,11 +428,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # A release with a stage (alpha, rc1) is a prerelease; 1.0.0 itself is not.
+          PRE=--prerelease
+          [ -z "${{ needs.version.outputs.stage }}" ] && PRE=--prerelease=false
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag --prerelease --title "Ray $TAG" --notes-file notes.md
+            gh release create "$TAG" --verify-tag $PRE --title "Ray $TAG" --notes-file notes.md
           else
-            gh release edit "$TAG" --prerelease --title "Ray $TAG" --notes-file notes.md
+            gh release edit "$TAG" $PRE --title "Ray $TAG" --notes-file notes.md
           fi
-          gh release upload "$TAG" --clobber dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm dist/*.flatpak \
-                                             dist/*.sha256 dist/SHA256SUMS.txt
+          gh release upload "$TAG" --clobber dist/*.tar.gz dist/*.zip dist/*-setup.exe dist/*.dmg dist/*.deb \
+                                             dist/*.rpm dist/*.flatpak dist/*.sha256 dist/SHA256SUMS.txt
           gh release view "$TAG"
