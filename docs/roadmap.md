@@ -902,12 +902,18 @@ find each other and share. None of it touches tracing: every step keeps images b
    folder a power cut left behind. Nothing else is written: no images, no file cache that outlives
    the render, core dumps off (a crash would otherwise write the scene to disk outside the
    folder), and the service's log names the master and counts tiles but records nothing of the
-   scene. `--lock-memory` keeps the worker's memory out of swap too, for shops that want that. Large files are kept by hash only for the
+   scene. `--lock-memory` keeps the worker's memory out of swap too, for shops that want that.
+   An animation is one job, not one render a frame (Jeffrey, 2026-12-21): its worker and scratch
+   folder last from its first frame to its last, so caches persist between frames. The large
+   files, the scene as read, its textures and mipmaps, the scene's tree for objects that don't
+   move, and anything else a frame can reuse are built once and kept for the next frame, as an
+   engine already keeps the scene across a film's frames today; all of it is deleted when the
+   job ends, the master goes away or the job is cancelled. Large files are kept by hash only for the
    connection's life, as today, so a film's frames still send each model once, and nothing
    carries over to the next render. Tested three ways: CI runs a standing engine under
    LeakSanitizer through many renders and fails on any leak, and checks that once a render is complete,
    or its worker killed mid-render, no file of it is left (its scratch folder gone, nothing
-   outside it written); a soak test on pico-dev runs 1,000 renders of
+   outside it written), and that an animation's caches last across its frames and go with its last; a soak test on pico-dev runs 1,000 renders of
    mixed scenes through one engine and fails if the service's resident memory ends more than a
    few MB above where it was after the first render; and `raythrower --farm-list` shows each
    engine's memory, so a farm that creeps shows it.
