@@ -59,4 +59,15 @@ if [ "${RAY_CUDA:-OFF}" = "ON" ] && [ "$PLATFORM" = Linux ]; then
         cp -L "$CUDART" "$STAGE/lib/$PLATFORM/"
     fi
 fi
+# The licenses of what is staged (1.0.0-rc4, for Fab's third-party rule): Ray's
+# own, and Open Image Denoise's and TBB's when they are there.
+mkdir -p "$STAGE/licenses"
+cp "$ROOT/LICENSE" "$STAGE/licenses/Ray_LICENSE.txt"
+cp "$ROOT/NOTICE" "$STAGE/licenses/Ray_NOTICE.txt"
+DOC="$BUILD/_deps/oidn-src/doc"
+if [ -d "$DOC" ] && [ "${RAY_OIDN:-ON}" = "ON" ]; then
+    cp "$DOC/LICENSE.txt" "$STAGE/licenses/OpenImageDenoise_LICENSE.txt"
+    cp "$DOC/third-party-programs.txt" "$STAGE/licenses/OpenImageDenoise_third_party_programs.txt"
+    cp "$DOC/third-party-programs-oneTBB.txt" "$STAGE/licenses/oneTBB_third_party_programs.txt"
+fi
 echo "staged $LIB and RayCoreApi.h into $STAGE"

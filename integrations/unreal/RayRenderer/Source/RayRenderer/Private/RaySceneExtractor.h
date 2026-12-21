@@ -1,3 +1,4 @@
+// Copyright 2026 Jeffrey R. Naujok. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
 // Ray Path Tracer: builds a Ray scene from the level, as MRQ evaluates each frame.
 //
 // Unreal is left-handed with z up, in centimeters; Ray is left-handed with y

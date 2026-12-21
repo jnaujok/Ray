@@ -18,8 +18,8 @@ The plugin is developed and tested with Unreal Engine 5.5.1.
 The easy way (from 1.0.0-rc4): download `ray-<version>-unreal-plugin.zip` from the
 [Releases page](https://github.com/jnaujok/Ray/releases). It holds the `RayRenderer` plugin with
 RayCore, Ray as a library, already built for Windows and Linux (both with the NVIDIA GPU backend)
-and macOS (Apple silicon). Unzip it and copy the `RayRenderer` folder into your project's
-`Plugins/` folder. Unreal compiles the plugin's own code when the project opens, so the project
+and macOS (Apple silicon). Unzip it and follow its `INSTALL.md`, which goes step by step: in short, copy the `RayRenderer`
+folder into your project's `Plugins/` folder. Unreal compiles the plugin's own code when the project opens, so the project
 must be a C++ project: in a Blueprint-only project, add any C++ class first (*Tools > New C++
 Class*).
 

@@ -53,5 +53,17 @@ if (Test-Path $OidnBin) {
         Get-ChildItem -Path $OidnBin -Filter $Pattern | ForEach-Object { Copy-Item $_.FullName $Lib -Force }
     }
 }
+# The licenses of what is staged (for Fab's third-party rule): Ray's own, and
+# Open Image Denoise's and TBB's.
+$Licenses = Join-Path $Stage "licenses"
+New-Item -ItemType Directory -Force -Path $Licenses | Out-Null
+Copy-Item (Join-Path $Root "LICENSE") (Join-Path $Licenses "Ray_LICENSE.txt") -Force
+Copy-Item (Join-Path $Root "NOTICE") (Join-Path $Licenses "Ray_NOTICE.txt") -Force
+$OidnDoc = Join-Path $Build "_deps\oidn-src\doc"
+if (Test-Path $OidnDoc) {
+    Copy-Item (Join-Path $OidnDoc "LICENSE.txt") (Join-Path $Licenses "OpenImageDenoise_LICENSE.txt") -Force
+    Copy-Item (Join-Path $OidnDoc "third-party-programs.txt") (Join-Path $Licenses "OpenImageDenoise_third_party_programs.txt") -Force
+    Copy-Item (Join-Path $OidnDoc "third-party-programs-oneTBB.txt") (Join-Path $Licenses "oneTBB_third_party_programs.txt") -Force
+}
 Write-Host "staged RayCore.dll, RayCore.lib and RayCoreApi.h into $Stage"
 Get-ChildItem $Lib | Format-Table Name, Length
