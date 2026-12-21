@@ -150,6 +150,15 @@ output frame once, on the last of MRQ's samples for it, with its own rays a pixe
 samples give the shutter's open and close, and its spatial samples and high-resolution tiles
 aren't used.
 
+## Installing a release
+
+From 1.0.0-rc4 each release has `ray-<tag>-unreal-plugin.zip`: the `RayRenderer` folder with
+RayCore already built for Linux and Windows (with the NVIDIA GPU backend and Open Image Denoise)
+and macOS (Apple silicon, with Open Image Denoise). Unzip it, copy `RayRenderer/` into your
+project's `Plugins/` folder, and open the project: Unreal compiles the plugin's module, so the
+project must be a C++ project (add any C++ class from *Tools > New C++ Class* to a Blueprint-only
+one). The release's version is in the plugin's descriptor (`VersionName`).
+
 ## Building
 
 The plugin links RayCore, which isn't committed: stage it first, from a Ray checkout,
@@ -161,12 +170,14 @@ integrations/unreal/stage_raycore.sh
 which builds RayCore with CMake, with Open Image Denoise (`RAY_OIDN`; `RAY_OIDN=OFF
 stage_raycore.sh` leaves it out), and with the GPU backend if `RAY_CUDA=ON` is set (2026-alpha-0.38.5.4;
 the CUDA toolkit is needed to build it, and `RAY_CUDA_HOST_COMPILER=g++-12` where nvcc wants an
-older compiler; the GPU code goes inside RayCore, and the CUDA runtime is copied beside it), and copies `RayCoreApi.h`, `libRayCore.so` (or `.dylib`) and Open
+older compiler; the GPU code goes inside RayCore, and from 1.0.0-rc4 the CUDA runtime is linked
+in, `RAY_CUDA_STATIC_RUNTIME=OFF` copies it beside it instead), and copies `RayCoreApi.h`, `libRayCore.so` (or `.dylib`) and Open
 Image Denoise's CPU libraries (its GPU devices are left out) into
-`RayRenderer/Source/ThirdParty/RayCore/`. On Windows, build the `RayCore` target with
-`-DRAY_OIDN=ON` and copy `RayCore.dll`, `RayCore.lib` and Open Image Denoise's DLLs into
-`RayRenderer/Source/ThirdParty/RayCore/lib/Win64/` (and `core/include/RayCoreApi.h` into
-`include/`). Then copy or link `RayRenderer/` into a project's
+`RayRenderer/Source/ThirdParty/RayCore/`. On Windows, run
+`integrations\unreal\stage_raycore.ps1` (1.0.0-rc4; `-Cuda` for the GPU backend, from a Developer
+PowerShell with nvcc on the PATH), which builds the `RayCore` target with `-DRAY_OIDN=ON` and
+copies `RayCore.dll`, `RayCore.lib` and Open Image Denoise's CPU DLLs into
+`RayRenderer/Source/ThirdParty/RayCore/lib/Win64/` (and `RayCoreApi.h` into `include/`). Then copy or link `RayRenderer/` into a project's
 `Plugins/` folder and build the project as usual; the library is copied beside the plugin's own
 binaries. The module checks at start-up that RayCore's interface (`ray_api_version`) is the one it
 was built against, and the pass refuses to run if not.

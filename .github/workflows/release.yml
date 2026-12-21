@@ -49,6 +49,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       stage: ${{ steps.version.outputs.stage }}
       matrix: ${{ steps.matrix.outputs.matrix }}
+      unreal_matrix: ${{ steps.matrix.outputs.unreal_matrix }}
     steps:
       # The platforms: Linux, macOS and Windows, and Linux and Windows again with the NVIDIA GPU
       # backend (1.0.0-rc3; the CUDA runtime linked in, so they need only NVIDIA's driver, and
@@ -64,6 +65,13 @@ jobs:
           M="$M"',{"platform":"linux-x86_64-cuda","os":"ubuntu-24.04","cuda":true}'
           M="$M"',{"platform":"windows-x86_64-cuda","os":"windows-2022","cuda":true}]'
           echo "matrix={\"include\":$M}" >> "$GITHUB_OUTPUT"
+          # RayCore for the Unreal plugin (1.0.0-rc4): Linux and Windows with the GPU backend,
+          # macOS (Apple silicon) without.
+          U='[{"platform":"Linux","os":"ubuntu-24.04"},{"platform":"Win64","os":"windows-2022"}'
+          if [ "${{ inputs.skip_macos }}" != "true" ]; then
+            U="$U"',{"platform":"Mac","os":"macos-latest"}'
+          fi
+          echo "unreal_matrix={\"include\":$U]}" >> "$GITHUB_OUTPUT"
 
       # 2026-alpha-0.21.2 is version 0.21.2, stage alpha: the packages carry 0.21.2~alpha (deb)
       # and 0.21.2-0.alpha (rpm), which sort before a final 0.21.2.
@@ -398,9 +406,121 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The Unreal plugin with RayCore prebuilt for each platform (1.0.0-rc4): RayCore staged on each
+  # system by integrations/unreal/stage_raycore.sh or .ps1, then one plugin folder with every
+  # platform's library, zipped. Unreal compiles the plugin's own module in the user's project.
+  unreal-raycore:
+    name: RayCore for Unreal (${{ matrix.platform }})
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.version.outputs.unreal_matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+
+      - name: Install nvcc and the CUDA runtime (Linux)
+        if: matrix.platform == 'Linux'
+        run: |
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
+          sudo dpkg -i cuda-keyring_1.1-1_all.deb
+          sudo apt-get update
+          sudo apt-get install -y cuda-nvcc-12-6 cuda-cudart-dev-12-6
+
+      - name: Install nvcc and the CUDA runtime (Windows)
+        if: matrix.platform == 'Win64'
+        shell: pwsh
+        run: |
+          $installer = "$env:RUNNER_TEMP\cuda_network.exe"
+          Invoke-WebRequest -Uri https://developer.download.nvidia.com/compute/cuda/12.6.3/network_installers/cuda_12.6.3_windows_network.exe -OutFile $installer
+          Start-Process -FilePath $installer -ArgumentList '-s','nvcc_12.6','cudart_12.6' -Wait -NoNewWindow
+          if (-not (Test-Path 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6\bin\nvcc.exe')) { throw "nvcc did not install" }
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: matrix.platform == 'Win64'
+
+      - name: Stage RayCore (Linux, macOS)
+        if: matrix.platform != 'Win64'
+        run: |
+          if [ "${{ matrix.platform }}" = "Linux" ]; then
+            export RAY_CUDA=ON CUDAToolkit_ROOT=/usr/local/cuda-12.6 PATH=/usr/local/cuda-12.6/bin:$PATH
+          fi
+          RAY_STAGE_DIR="$RUNNER_TEMP/RayCore" integrations/unreal/stage_raycore.sh "$RUNNER_TEMP/build-raycore"
+          ls -la "$RUNNER_TEMP/RayCore/lib/${{ matrix.platform }}"
+
+      - name: Stage RayCore (Windows)
+        if: matrix.platform == 'Win64'
+        shell: pwsh
+        run: |
+          integrations/unreal/stage_raycore.ps1 -Build "$env:RUNNER_TEMP\build-raycore" -Stage "$env:RUNNER_TEMP\RayCore" `
+            -Cuda -CudaRoot 'C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.6'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unreal-raycore-${{ matrix.platform }}
+          path: ${{ runner.temp }}/RayCore/
+          if-no-files-found: error
+
+  unreal-plugin:
+    name: Unreal plugin
+    needs: unreal-raycore
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: raycore
+          pattern: unreal-raycore-*
+          merge-multiple: true
+
+      - name: Bundle
+        run: |
+          NAME="ray-${TAG}-unreal-plugin"
+          mkdir -p "dist/$NAME"
+          cp -R integrations/unreal/RayRenderer "dist/$NAME/"
+          PLUGIN="dist/$NAME/RayRenderer"
+          rm -rf "$PLUGIN/Binaries" "$PLUGIN/Intermediate" "$PLUGIN/Source/ThirdParty/RayCore"
+          cp -R raycore "$PLUGIN/Source/ThirdParty/RayCore"
+          # The release's own version in the plugin's descriptor.
+          python3 - "$PLUGIN/RayRenderer.uplugin" "$TAG" <<'PY'
+          import json, sys
+          path, tag = sys.argv[1], sys.argv[2]
+          plugin = json.load(open(path))
+          plugin["VersionName"] = tag
+          json.dump(plugin, open(path, "w"), indent="\t")
+          PY
+          cp integrations/unreal/README.md "dist/$NAME/README-plugin.md"
+          cp docs/guide/unreal.md "dist/$NAME/GUIDE.md"
+          cp LICENSE NOTICE "dist/$NAME/"
+          find "dist/$NAME" -type f | sort
+          # Each platform's library must be there (macOS only when the run built it).
+          test -f "$PLUGIN/Source/ThirdParty/RayCore/include/RayCoreApi.h"
+          test -f "$PLUGIN/Source/ThirdParty/RayCore/lib/Linux/libRayCore.so"
+          test -f "$PLUGIN/Source/ThirdParty/RayCore/lib/Win64/RayCore.dll"
+          test -f "$PLUGIN/Source/ThirdParty/RayCore/lib/Win64/RayCore.lib"
+          if [ "${{ inputs.skip_macos }}" != "true" ]; then
+            test -f "$PLUGIN/Source/ThirdParty/RayCore/lib/Mac/libRayCore.dylib"
+          fi
+          cd dist
+          zip -qr "$NAME.zip" "$NAME"
+          sha256sum "$NAME.zip" > "$NAME.zip.sha256"
+          rm -rf "$NAME"
+          ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-unreal-plugin
+          path: dist/
+          if-no-files-found: error
+
   release:
     name: GitHub Release
-    needs: [version, build, deb, rpm, packages-test, flatpak]
+    needs: [version, build, deb, rpm, packages-test, flatpak, unreal-plugin]
     if: inputs.publish && !inputs.skip_macos
     runs-on: ubuntu-latest
     steps:

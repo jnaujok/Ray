@@ -2,7 +2,8 @@
 //
 // Links RayCore, the core as a shared library (its C interface,
 // RayCoreApi.h), staged into Source/ThirdParty/RayCore by
-// integrations/unreal/stage_raycore.sh (or .ps1): include/RayCoreApi.h and
+// integrations/unreal/stage_raycore.sh (or .ps1 on Windows), or prebuilt in
+// the release's ray-<tag>-unreal-plugin.zip: include/RayCoreApi.h and
 // lib/<Platform>/ (libRayCore.so, libRayCore.dylib, or RayCore.dll and
 // RayCore.lib). The library goes beside the plugin's own binaries.
 

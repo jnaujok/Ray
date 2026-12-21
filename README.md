@@ -753,6 +753,7 @@ the [user guides](docs/guide/README.md) (`guide/`, from 1.0.0-rc3), `README.md`,
 | `ray-<tag>-windows-x86_64.zip` | `raythrower.exe`, `rayengine.exe`, `ray-editor.exe` |
 | `ray-<tag>-windows-x86_64-setup.exe` | An installer for the same: Program Files, Start menu shortcuts, an uninstaller |
 | `ray-<tag>-windows-x86_64-cuda.zip`, `-cuda-setup.exe` | The Windows archive and installer with the NVIDIA GPU backend |
+| `ray-<tag>-unreal-plugin.zip` | The [Unreal Engine 5 plugin](docs/guide/unreal.md) with RayCore built for Windows, Linux and macOS (from 1.0.0-rc4) |
 
 `SHA256SUMS.txt` (and a `.sha256` beside each file) has their checksums: `sha256sum -c
 SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.png`.

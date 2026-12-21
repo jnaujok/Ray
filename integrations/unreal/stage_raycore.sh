@@ -10,7 +10,10 @@
 # build without it). Nothing staged is committed (see .gitignore). On
 # Windows, build the RayCore target with CMake (-DRAY_OIDN=ON) and copy
 # RayCore.dll, RayCore.lib and Open Image Denoise's DLLs into lib/Win64 the
-# same way.
+# same way, or run stage_raycore.ps1 (1.0.0-rc4), which does.
+#
+# RAY_STAGE_DIR in the environment stages somewhere else than the plugin's
+# Source/ThirdParty/RayCore (the release workflow's bundle does).
 set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -22,10 +25,12 @@ esac
 # RAY_CUDA=ON in the environment builds it with the GPU backend (2026-alpha-
 # 0.38.5.4; the CUDA toolkit is needed, and RAY_CUDA_HOST_COMPILER where nvcc
 # wants an older compiler, g++-12 on pico-dev). The GPU code goes inside
-# libRayCore as PTX; only NVIDIA's driver is needed where it runs.
+# libRayCore as PTX; only NVIDIA's driver is needed where it runs. From
+# 1.0.0-rc3 the CUDA runtime is linked in (RAY_CUDA_STATIC_RUNTIME, on unless
+# the environment sets it OFF), so no libcudart goes beside it.
 CUDA_FLAGS=""
 if [ "${RAY_CUDA:-OFF}" = "ON" ]; then
-    CUDA_FLAGS="-DRAY_CUDA=ON"
+    CUDA_FLAGS="-DRAY_CUDA=ON -DRAY_CUDA_STATIC_RUNTIME=${RAY_CUDA_STATIC_RUNTIME:-ON}"
     if [ -n "${RAY_CUDA_HOST_COMPILER:-}" ]; then
         CUDA_FLAGS="$CUDA_FLAGS -DRAY_CUDA_HOST_COMPILER=$RAY_CUDA_HOST_COMPILER"
     fi
@@ -35,7 +40,7 @@ fi
 # shellcheck disable=SC2086
 cmake -S "$ROOT" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DRAY_BUILD_TESTS=OFF -DRAY_BUILD_LIBRARY=ON -DRAY_OIDN="${RAY_OIDN:-ON}" $CUDA_FLAGS >/dev/null
 cmake --build "$BUILD" --target RayCore --parallel
-STAGE=$HERE/RayRenderer/Source/ThirdParty/RayCore
+STAGE=${RAY_STAGE_DIR:-$HERE/RayRenderer/Source/ThirdParty/RayCore}
 mkdir -p "$STAGE/include" "$STAGE/lib/$PLATFORM"
 cp "$ROOT/core/include/RayCoreApi.h" "$STAGE/include/"
 rm -f "$STAGE/lib/$PLATFORM/"*
@@ -48,7 +53,7 @@ if [ -d "$BUILD/_deps/oidn-src/lib" ] && [ "${RAY_OIDN:-ON}" = "ON" ]; then
     done
 fi
 if [ "${RAY_CUDA:-OFF}" = "ON" ] && [ "$PLATFORM" = Linux ]; then
-    # The CUDA runtime RayCore links, beside it.
+    # The CUDA runtime RayCore links, beside it (only when it isn't linked in).
     CUDART=$(ldd "$BUILD/$LIB" | awk '/libcudart/ { print $3 }')
     if [ -n "$CUDART" ]; then
         cp -L "$CUDART" "$STAGE/lib/$PLATFORM/"
