@@ -10,6 +10,10 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.0.0-rc3] - 2026-12-20
+
+The third release candidate of 1.0: installers and NVIDIA GPU builds in the release.
+
 ### Added
 
 - **A Windows installer** (`ray-<tag>-windows-x86_64-setup.exe`, `packaging/windows/ray.nsi`,
@@ -40,6 +44,9 @@ Every change that alters rendered output shows its before and after images here.
   `constexpr`: nvcc hosted by Visual C++ refuses plain `const` floats and doubles in device code.
   The same values, and `tools/gpu_check.py` passes on pico-dev. `FAR` is `FAR_LIMIT` (a Win32
   macro).
+- **The version is 1.0.0-rc3** (`RAY_RELEASE`).
+
+The CPU's images are byte for byte those of 1.0.0-rc2 (`ctest --preset full`: 361 of 361).
 
 ## [1.0.0-rc2] - 2026-12-20
 

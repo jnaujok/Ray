@@ -54,7 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.0](versions/1.0.md) | 2 | 2026-12-20 |
+| [1.0](versions/1.0.md) | 3 | 2026-12-20 |
 | [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
 | [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
@@ -98,7 +98,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.0.0 | 1.0.0-rc1 and rc2 (the user guides) are done (2026-12-20). Still to come for 1.0.0: a Windows installer, a macOS disk image and CUDA builds in the release (rc3), and the Unreal plugin bundled with its RayCore for each platform (rc4) | Next |
+| 1.0.0 | 1.0.0-rc1, rc2 (the user guides) and rc3 (a Windows installer, a macOS disk image and NVIDIA GPU builds) are done (2026-12-20). Still to come for 1.0.0: the Unreal plugin bundled with its RayCore for each platform (rc4) | Next |
 | 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
 | 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
 | 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
