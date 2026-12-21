@@ -1,0 +1,22 @@
+{
+    "format": "Ray scene",
+    "version": 3,
+    "settings": { "imageWidth": 640, "imageHeight": 480, "imageFile": "first.out" },
+    "background": [0.55, 0.7, 0.9],
+    "camera": {
+        "position": [0, 1.5, -6],
+        "lookAt": [0, 0.5, 0],
+        "verticalAngle": 35,
+        "sampler": { "type": "stratified", "grid": 3 },
+        "colorModel": "srgb"
+    },
+    "objects": [
+        { "type": "plane", "position": [0, 0, 0], "normal": [0, 1, 0],
+          "materials": [ { "type": "diffuse", "color": [0.8, 0.8, 0.8] } ] },
+        { "type": "sphere", "center": [-1.2, 1, 0], "radius": 1,
+          "materials": [ { "type": "diffuse", "color": [0.8, 0.2, 0.15] } ] },
+        { "type": "sphere", "center": [1.2, 0.7, -0.5], "radius": 0.7,
+          "materials": [ { "type": "reflective", "color": [0.9, 0.9, 0.9] } ] }
+    ],
+    "lights": [ { "type": "point", "position": [4, 6, -5], "color": [1, 1, 1] } ]
+}
