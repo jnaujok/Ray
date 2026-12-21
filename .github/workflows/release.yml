@@ -485,6 +485,7 @@ jobs:
           cp -R integrations/unreal/RayRenderer "dist/$NAME/"
           PLUGIN="dist/$NAME/RayRenderer"
           rm -rf "$PLUGIN/Binaries" "$PLUGIN/Intermediate" "$PLUGIN/Source/ThirdParty/RayCore"
+          mkdir -p "$PLUGIN/Source/ThirdParty"
           cp -R raycore "$PLUGIN/Source/ThirdParty/RayCore"
           # The release's own version in the plugin's descriptor.
           python3 - "$PLUGIN/RayRenderer.uplugin" "$TAG" <<'PY'
