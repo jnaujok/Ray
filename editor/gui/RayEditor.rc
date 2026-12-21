@@ -1,3 +1,8 @@
 // Windows resources for ray-editor: wxWidgets' own (the manifest that turns on
 // the modern common controls, and the standard cursors and icons).
 #include "wx/msw/wx.rc"
+
+// The application's icon (1.0.0-rc3): wxWidgets and Explorer take the first icon by name, so it
+// is named "aaaa". Made from packaging/io.github.jnaujok.Ray.png with ImageMagick:
+//   convert packaging/io.github.jnaujok.Ray.png -define icon:auto-resize=256,64,48,32,24,16 editor/gui/ray.ico
+aaaa ICON "ray.ico"

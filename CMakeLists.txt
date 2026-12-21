@@ -321,7 +321,7 @@ if(RAY_BUILD_LIBRARY)
         target_link_libraries(RayCore PRIVATE OpenImageDenoise)
     endif()
     if(RAY_CUDA)
-        target_link_libraries(RayCore PRIVATE CUDA::cudart ${CMAKE_DL_LIBS})
+        target_link_libraries(RayCore PRIVATE ${RAY_CUDART} ${CMAKE_DL_LIBS})
     endif()
     # Libraries it needs (Open Image Denoise's) are looked for beside it, as
     # the Unreal plugin keeps them.

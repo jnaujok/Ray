@@ -16,6 +16,14 @@ set(RAY_OPTIX_INCLUDE "" CACHE PATH "OptiX SDK include directory (empty: fetch N
 set(RAY_OPTIX_TAG "v9.0.0" CACHE STRING "The optix-dev tag to fetch (OptiX 9.0 needs an R570 or later driver)")
 set(RAY_CUDA_HOST_COMPILER "" CACHE STRING "Host compiler for nvcc (empty: nvcc's default)")
 set(RAY_CUDA_PTX_ARCH "compute_75" CACHE STRING "The virtual architecture the PTX is made for (the driver compiles it for the GPU)")
+# The release links the CUDA runtime statically (1.0.0-rc3), so its programs need only NVIDIA's
+# driver, not the toolkit's libcudart; without a driver they render on the CPU as before.
+option(RAY_CUDA_STATIC_RUNTIME "Link the CUDA runtime statically (CUDA::cudart_static)" OFF)
+if(RAY_CUDA_STATIC_RUNTIME)
+    set(RAY_CUDART CUDA::cudart_static)
+else()
+    set(RAY_CUDART CUDA::cudart)
+endif()
 
 if(NOT RAY_OPTIX_INCLUDE)
     FetchContent_Declare(optix
@@ -52,5 +60,5 @@ add_custom_command(OUTPUT ${RAY_PTX_SOURCE}
 
 target_sources(ray_core PRIVATE core/cuda/CudaBackend.cpp ${RAY_PTX_SOURCE})
 target_include_directories(ray_core PRIVATE core/cuda ${RAY_OPTIX_INCLUDE})
-target_link_libraries(ray_core PUBLIC CUDA::cudart ${CMAKE_DL_LIBS})
+target_link_libraries(ray_core PUBLIC ${RAY_CUDART} ${CMAKE_DL_LIBS})
 target_compile_definitions(ray_core PUBLIC RAY_HAVE_CUDA=1)

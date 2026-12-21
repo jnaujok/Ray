@@ -153,6 +153,10 @@ CMainFrame::CMainFrame( void )
     pBar->Append( pHelp, "&Help" );
     SetMenuBar( pBar );
     CreateStatusBar( 2 );
+#ifdef __WXMSW__
+        // Ray's icon, from RayEditor.rc, in the title bar and the taskbar.
+    SetIcon( wxICON( aaaa ) );
+#endif
 
         // Tree | view | properties.
     wxSplitterWindow *pOuter = new wxSplitterWindow( this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxSP_LIVE_UPDATE | wxSP_3D );

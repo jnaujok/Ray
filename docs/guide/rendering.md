@@ -95,8 +95,9 @@ GPU too:
 raythrower scene.ray --device hybrid --png out.png
 ```
 
-The GPU needs a build made with CUDA (`-DRAY_CUDA=ON`, see
-[Building](../../README.md#building)). The first GPU render after a new build spends a few minutes
+The GPU needs a build made with CUDA: the `-cuda` downloads (from 1.0.0-rc3; see [Getting
+started](getting-started.md#install-ray)), which need only NVIDIA's driver (R570 or later), or your
+own build with `-DRAY_CUDA=ON` (see [Building](../../README.md#building)). The first GPU render after a new build spends a few minutes
 compiling the GPU's program, and the driver keeps it for later renders.
 
 The GPU renders nearly everything the processor does. [`docs/gpu.md`](../gpu.md) lists the few
