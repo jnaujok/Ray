@@ -859,7 +859,10 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      time on any scene that takes long, so overlapping the CPU's work with its launches has almost
      nothing to win; and any-hit programs off for opaque triangles, tried, was slower on 13 of 14
      scenes and dropped (see [performance.md](performance.md)).
-  2. **Next:** less local memory per thread; an intersection program for each kind of shape, the
+  2. **1.1.1: the GPU's program compiled for the scene.** Not in the research's plan, and the
+     largest gain so far: 1.1 to 2.4 times as fast on 13 of 14 scenes, and the first compile down
+     from 11 minutes to about 20 seconds. The torture test, which uses nearly everything, gains 1%.
+  3. **Next:** less local memory per thread; an intersection program for each kind of shape, the
      torus solved in float first; compact the scene's lists.
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; link-time and profile-guided optimization; fewer allocations while tracing.

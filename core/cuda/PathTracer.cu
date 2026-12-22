@@ -65,6 +65,70 @@ namespace
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
            TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10 };
+
+        // Whether a kind is the one asked about, false at once for one the
+        // scene has none of: with the masks bound as constants
+        // (CCudaBackend::BoundValues) the code for the kinds a scene
+        // doesn't use is compiled away.
+    __device__ __forceinline__ bool IsShape( int nKind, int nAsked ) { return ( params.nShapeKinds & ( 1 << nAsked ) ) && nKind == nAsked; }
+    __device__ __forceinline__ bool IsLocal( int nKind, int nAsked ) { return ( params.nLocalKinds & ( 1 << nAsked ) ) && nKind == nAsked; }
+    __device__ __forceinline__ bool IsMaterial( int nKind, int nAsked ) { return ( params.nMaterialKinds & ( 1 << nAsked ) ) && nKind == nAsked; }
+    __device__ __forceinline__ bool IsLight( int nKind, int nAsked ) { return ( params.nLightKinds & ( 1 << nAsked ) ) && nKind == nAsked; }
+    __device__ __forceinline__ bool IsTexture( int nKind, int nAsked ) { return ( params.nTextureKinds & ( 1 << nAsked ) ) && nKind == nAsked; }
+
+        // The shared code's local shapes, each kind's own part of it.
+    __device__ __forceinline__ bool LocalHitOf( int nKind, const float *anShape, const float o[ 3 ], const float d[ 3 ], float nLow, float nHigh, float &nT )
+    {
+        if ( IsLocal( nKind, LOCAL_FRACTAL ) )
+            return LocalHit<float>( LOCAL_FRACTAL, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_TORUS ) )
+            return LocalHit<float>( LOCAL_TORUS, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_SUPERQUADRIC ) )
+            return LocalHit<float>( LOCAL_SUPERQUADRIC, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_ROUNDED_BOX ) )
+            return LocalHit<float>( LOCAL_ROUNDED_BOX, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_DISC ) )
+            return LocalHit<float>( LOCAL_DISC, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_PARABOLOID ) )
+            return LocalHit<float>( LOCAL_PARABOLOID, anShape, o, d, nLow, nHigh, nT );
+        if ( IsLocal( nKind, LOCAL_HYPERBOLOID ) )
+            return LocalHit<float>( LOCAL_HYPERBOLOID, anShape, o, d, nLow, nHigh, nT );
+        return false;
+    }
+    __device__ __forceinline__ void LocalNormalOf( int nKind, const float *anShape, const float anPoint[ 3 ], float anNormal[ 3 ] )
+    {
+        if ( IsLocal( nKind, LOCAL_FRACTAL ) )
+            LocalNormal<float>( LOCAL_FRACTAL, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_TORUS ) )
+            LocalNormal<float>( LOCAL_TORUS, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_SUPERQUADRIC ) )
+            LocalNormal<float>( LOCAL_SUPERQUADRIC, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_ROUNDED_BOX ) )
+            LocalNormal<float>( LOCAL_ROUNDED_BOX, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_DISC ) )
+            LocalNormal<float>( LOCAL_DISC, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_PARABOLOID ) )
+            LocalNormal<float>( LOCAL_PARABOLOID, anShape, anPoint, anNormal );
+        else if ( IsLocal( nKind, LOCAL_HYPERBOLOID ) )
+            LocalNormal<float>( LOCAL_HYPERBOLOID, anShape, anPoint, anNormal );
+    }
+    __device__ __forceinline__ void LocalCoordsOf( int nKind, const float *anShape, const float anPoint[ 3 ], float &nU, float &nV )
+    {
+        if ( IsLocal( nKind, LOCAL_FRACTAL ) )
+            LocalCoords<float>( LOCAL_FRACTAL, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_TORUS ) )
+            LocalCoords<float>( LOCAL_TORUS, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_SUPERQUADRIC ) )
+            LocalCoords<float>( LOCAL_SUPERQUADRIC, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_ROUNDED_BOX ) )
+            LocalCoords<float>( LOCAL_ROUNDED_BOX, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_DISC ) )
+            LocalCoords<float>( LOCAL_DISC, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_PARABOLOID ) )
+            LocalCoords<float>( LOCAL_PARABOLOID, anShape, anPoint, nU, nV );
+        else if ( IsLocal( nKind, LOCAL_HYPERBOLOID ) )
+            LocalCoords<float>( LOCAL_HYPERBOLOID, anShape, anPoint, nU, nV );
+    }
         // A sun is this far off (RAY_FAR_AWAY).
     constexpr float SUN_DISTANCE = 1.0e6f;
         // CRayCounts::EKind.
@@ -340,17 +404,17 @@ namespace
 
     __device__ V3 ShapeNormal( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, int nPatch, float nPatchU, float nPatchV )
     {
-        if ( oShape.nKind == SHAPE_SPHERE )
+        if ( IsShape( oShape.nKind, SHAPE_SPHERE ) )
             return Normalized( Sub( oPoint, Load3( oShape.anCenter ) ) );
-        if ( oShape.nKind == SHAPE_PLANE )
+        if ( IsShape( oShape.nKind, SHAPE_PLANE ) )
             return Load3( oShape.anNormal );
-        if ( oShape.nKind == SHAPE_BOX )
+        if ( IsShape( oShape.nKind, SHAPE_BOX ) )
         {
             V3 aoAxes[ 3 ] = { Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ) };
 
             return BoxNormal<float>( oPoint, Load3( oShape.anCenter ), aoAxes, oShape.anHalf );
         }
-        if ( oShape.nKind == SHAPE_LOCAL )
+        if ( IsShape( oShape.nKind, SHAPE_LOCAL ) )
         {
                 // In its frame, turned back (CLocalShape::NormalAt); an open
                 // shape shows the side the ray sees (CLocalShape::Shade).
@@ -358,7 +422,7 @@ namespace
             float anNormal[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_BEZIER )
+            if ( IsLocal( oShape.nLocalKind, LOCAL_BEZIER ) )
             {
                     // Where the point is on the surface: met again by a short
                     // ray through it (the CPU keeps what its ray found; here
@@ -394,7 +458,7 @@ namespace
                 for ( int nAxis = 0; nAxis < 3; nAxis++ )
                     anNormal[ nAxis ] = (float)anWay[ nAxis ];
             }
-            else if ( oShape.nLocalKind == LOCAL_IMPLICIT )
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_IMPLICIT ) )
             {
                 float            nScale;
                 TImplicit<float> oImplicit = ImplicitView( oShape, nScale );
@@ -408,7 +472,7 @@ namespace
                     anNormal[ 2 ] = 0.0f;
                 }
             }
-            else if ( oShape.nLocalKind == LOCAL_BLOB )
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_BLOB ) )
             {
                 double nScale;
                 SBlob  oBlob = BlobView( oShape, nScale );
@@ -425,7 +489,7 @@ namespace
                 for ( int nAxis = 0; nAxis < 3; nAxis++ )
                     anNormal[ nAxis ] = (float)anWay[ nAxis ];
             }
-            else if ( oShape.nLocalKind == LOCAL_LATHE )
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_LATHE ) )
             {
                 SLatheRoots oRoots;
                 double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
@@ -436,7 +500,7 @@ namespace
                     anNormal[ nAxis ] = (float)anWay[ nAxis ];
             }
             else
-                LocalNormal<float>( oShape.nLocalKind, oShape.anLocal, anAt, anNormal );
+                LocalNormalOf( oShape.nLocalKind, oShape.anLocal, anAt, anNormal );
 
             V3 oNormal = Normalized( FromLocalDirection<float>( oShape.anAxes, anNormal ) );
 
@@ -444,7 +508,7 @@ namespace
                 oNormal = Scale( oNormal, -1.0f );
             return oNormal;
         }
-        if ( oShape.nKind == SHAPE_CONE )
+        if ( IsShape( oShape.nKind, SHAPE_CONE ) )
             return ConeNormal<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ),
                                       oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0 );
 
@@ -500,7 +564,7 @@ namespace
         {
             const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || oMaterial.nKind != MATERIAL_GLOW )
+            if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f || ! IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) )
                 continue;
 
             float nIntensity = GlowEdge<float>( oMaterial.nIntensity, oMaterial.nEdge, Sub( oPoint, oEye ), oNormal );
@@ -523,24 +587,24 @@ namespace
         }
         if ( ! oShape.bHasUV )
             return false;
-        if ( oShape.nKind == SHAPE_SPHERE )
+        if ( IsShape( oShape.nKind, SHAPE_SPHERE ) )
             SphereCoords<float>( oPoint, Load3( oShape.anCenter ), nU, nV );
-        else if ( oShape.nKind == SHAPE_PLANE )
+        else if ( IsShape( oShape.nKind, SHAPE_PLANE ) )
             PlaneCoords<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anNormal ), nU, nV );
-        else if ( oShape.nKind == SHAPE_BOX )
+        else if ( IsShape( oShape.nKind, SHAPE_BOX ) )
         {
             V3 aoAxes[ 3 ] = { Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ) };
 
             BoxCoords<float>( oPoint, Load3( oShape.anCenter ), aoAxes, oShape.anHalf, nU, nV );
         }
-        else if ( oShape.nKind == SHAPE_LOCAL )
+        else if ( IsShape( oShape.nKind, SHAPE_LOCAL ) )
         {
             float anAt[ 3 ];
 
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            if ( oShape.nLocalKind == LOCAL_BLOB || oShape.nLocalKind == LOCAL_IMPLICIT )
+            if ( IsLocal( oShape.nLocalKind, LOCAL_BLOB ) || IsLocal( oShape.nLocalKind, LOCAL_IMPLICIT ) )
                 FieldCoords<float>( anAt, nU, nV );
-            else if ( oShape.nLocalKind == LOCAL_BEZIER )
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_BEZIER ) )
             {
                 SBezierFast oBezier = BezierView( oShape );
                 double                     anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
@@ -556,7 +620,7 @@ namespace
                     nV = (float)( anUV[ 1 ] + ( v * ( anUV[ 3 ] - anUV[ 1 ] ) ) );
                 }
             }
-            else if ( oShape.nLocalKind == LOCAL_LATHE )
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_LATHE ) )
             {
                 SLatheRoots oRoots;
                 double      anPoint[ 3 ] = { anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] };
@@ -567,9 +631,9 @@ namespace
                 nV = (float)nAtV;
             }
             else
-                LocalCoords<float>( oShape.nLocalKind, oShape.anLocal, anAt, nU, nV );
+                LocalCoordsOf( oShape.nLocalKind, oShape.anLocal, anAt, nU, nV );
         }
-        else if ( oShape.nKind == SHAPE_CONE )
+        else if ( IsShape( oShape.nKind, SHAPE_CONE ) )
             ConeCoords<float>( oPoint, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ),
                                oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0, nU, nV );
         else
@@ -790,7 +854,7 @@ namespace
         // patterns, CCheckerTexture::ColorAt).
     __device__ __noinline__ C3 TextureLeaf( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
     {
-        if ( oTexture.nKind == TEXTURE_CHECKER )
+        if ( IsTexture( oTexture.nKind, TEXTURE_CHECKER ) )
         {
             float nU;
             float nV;
@@ -836,7 +900,7 @@ namespace
             return LoadC( params.pRampColors + ( oTexture.nFirstColor + nSquare ) * 3 );
         }
 
-        if ( oTexture.nKind == TEXTURE_FACE_COLORS )
+        if ( IsTexture( oTexture.nKind, TEXTURE_FACE_COLORS ) )
         {
                 // A model's image on the face through its image coordinates
                 // (CMeshFace::SurfaceImage), else the face's own color, else
@@ -876,7 +940,7 @@ namespace
             return LoadC( params.pRampColors + oTexture.nFirstColor * 3 );
         }
 
-        if ( oTexture.nKind == TEXTURE_IMAGE )
+        if ( IsTexture( oTexture.nKind, TEXTURE_IMAGE ) )
         {
                 // A picture by the surface coordinates, scaled and moved
                 // (CImageTexture::ColorAt, unfiltered).
@@ -921,21 +985,21 @@ namespace
         const unsigned char *anPermute = params.pPermute + oTexture.nPermute;
             // Printed layers in the scene's space are found from the hit
             // point itself (CLayersTexture::ColorAt).
-        V3                   oSolid = ( oTexture.nKind == TEXTURE_LAYERS && oTexture.nMode == 0 ) ? oPoint : oAt;
+        V3                   oSolid = ( IsTexture( oTexture.nKind, TEXTURE_LAYERS ) && oTexture.nMode == 0 ) ? oPoint : oAt;
         float                nX = ( oSolid.x - oTexture.anOrigin[ 0 ] ) / ( oTexture.nScale * oTexture.anStretch[ 0 ] );
         float                nY = ( oSolid.y - oTexture.anOrigin[ 1 ] ) / ( oTexture.nScale * oTexture.anStretch[ 1 ] );
         float                nZ = ( oSolid.z - oTexture.anOrigin[ 2 ] ) / ( oTexture.nScale * oTexture.anStretch[ 2 ] );
         float                nPattern;
 
-        if ( oTexture.nKind == TEXTURE_LAYERS )
+        if ( IsTexture( oTexture.nKind, TEXTURE_LAYERS ) )
             nPattern = LayersPattern<float>( anPermute, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
-        else if ( oTexture.nKind == TEXTURE_MARBLE )
+        else if ( IsTexture( oTexture.nKind, TEXTURE_MARBLE ) )
             nPattern = MarblePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
-        else if ( oTexture.nKind == TEXTURE_WOOD )
+        else if ( IsTexture( oTexture.nKind, TEXTURE_WOOD ) )
             nPattern = WoodPattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, Load3( oTexture.anAxis ), nX, nY, nZ );
-        else if ( oTexture.nKind == TEXTURE_CELLS )
+        else if ( IsTexture( oTexture.nKind, TEXTURE_CELLS ) )
             nPattern = CellsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nMode, nX, nY, nZ );
-        else if ( oTexture.nKind == TEXTURE_CAUSTICS )
+        else if ( IsTexture( oTexture.nKind, TEXTURE_CAUSTICS ) )
             nPattern = CausticsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nLineWidth, oTexture.nMode, nX, nY, nZ );
         else
             nPattern = NoisePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, nX, nY, nZ );
@@ -1072,9 +1136,9 @@ namespace
         // else its own.
     __device__ C3 TextureColor( const GTexture &oTexture, const GShape &oShape, int nTriangle, const V3 &oAt, const V3 &oPoint )
     {
-        if ( oTexture.nKind == TEXTURE_CAVITY )
+        if ( IsTexture( oTexture.nKind, TEXTURE_CAVITY ) )
             return CavityColor( oTexture, oShape, nTriangle, oAt, oPoint );
-        if ( oTexture.nKind != TEXTURE_COMBINE )
+        if ( ! IsTexture( oTexture.nKind, TEXTURE_COMBINE ) )
             return TextureLeaf( oTexture, oShape, nTriangle, oAt, oPoint );
 
         float nStart = oTexture.bAdd ? 0.0f : 1.0f;
@@ -1186,9 +1250,9 @@ namespace
         if ( bGather && ! LitBySky( oMaterial ) )
             return Color<float>( 0.0f, 0.0f, 0.0f );
 
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) )
             return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
-        if ( oMaterial.nKind == MATERIAL_SPECULAR && ! IsBlack( oLight ) )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_SPECULAR ) && ! IsBlack( oLight ) )
         {
             V3    oH;
             V3    oView;
@@ -1200,9 +1264,9 @@ namespace
                 return Color<float>( 0.0f, 0.0f, 0.0f );
             return Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
         }
-        if ( oMaterial.nKind == MATERIAL_PBR )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
             return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather );
-        if ( oMaterial.nKind == MATERIAL_REGOLITH )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) )
             return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
         return Color<float>( 0.0f, 0.0f, 0.0f );
     }
@@ -1272,7 +1336,7 @@ namespace
         {
             const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nPart ];
 
-            if ( oPart.nKind == MATERIAL_DIFFUSE )
+            if ( IsMaterial( oPart.nKind, MATERIAL_DIFFUSE ) )
                 oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
@@ -1404,12 +1468,12 @@ namespace
                 continue;
             V3 oMaterialNormal = oNormal;
 
-            if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+            if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) )
             {
                 oSum = Add( oSum, Scale( DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) ),
                                          Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             }
-            else if ( oMaterial.nKind == MATERIAL_SPECULAR && ! IsBlack( oLight ) )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_SPECULAR ) && ! IsBlack( oLight ) )
             {
                 V3    oH;
                 V3    oView;
@@ -1422,13 +1486,13 @@ namespace
                     continue;
                 oSum = Add( oSum, Scale( Mul( Scale( oLight, nNDotL * nRs ), ColorOf( oMaterial, oShape, nTriangle, oPoint ) ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             }
-            else if ( oMaterial.nKind == MATERIAL_PBR )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
                 oSum = Add( oSum, Scale( PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
-            else if ( oMaterial.nKind == MATERIAL_LAYERED )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) )
                 oSum = Add( oSum, Scale( LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
-            else if ( oMaterial.nKind == MATERIAL_REGOLITH )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) )
                 oSum = Add( oSum, Scale( RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
-            else if ( oMaterial.nKind == MATERIAL_PRINTED )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
                 oSum = Add( oSum, Scale( PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
@@ -1459,7 +1523,7 @@ namespace
         {
             int nKind = params.pMaterials[ oMaterial.nFirstBase + nBase ].nKind;
 
-            if ( nKind == MATERIAL_DIFFUSE || nKind == MATERIAL_SPECULAR || nKind == MATERIAL_PBR )
+            if ( IsMaterial( nKind, MATERIAL_DIFFUSE ) || IsMaterial( nKind, MATERIAL_SPECULAR ) || IsMaterial( nKind, MATERIAL_PBR ) )
                 return true;
         }
         return false;
@@ -1467,17 +1531,17 @@ namespace
 
     __device__ bool IsLit( const GMaterial &oMaterial )
     {
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_SPECULAR || oMaterial.nKind == MATERIAL_PBR ||
-             oMaterial.nKind == MATERIAL_REGOLITH || oMaterial.nKind == MATERIAL_PRINTED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oMaterial.nKind, MATERIAL_SPECULAR ) || IsMaterial( oMaterial.nKind, MATERIAL_PBR ) ||
+             IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) || IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             return true;
-        return ( oMaterial.nKind == MATERIAL_LAYERED ) && LayeredIsLit( oMaterial );
+        return ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) ) && LayeredIsLit( oMaterial );
     }
 
     __device__ bool LitBySky( const GMaterial &oMaterial )
     {
-        return oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_PBR || oMaterial.nKind == MATERIAL_REGOLITH ||
-               oMaterial.nKind == MATERIAL_PRINTED ||
-               ( oMaterial.nKind == MATERIAL_LAYERED && ( oMaterial.nLayers & 32 ) );
+        return IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oMaterial.nKind, MATERIAL_PBR ) || IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) ||
+               IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) ||
+               ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) && ( oMaterial.nLayers & 32 ) );
     }
 
     __device__ __noinline__ C3 LayeredAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
@@ -1488,7 +1552,7 @@ namespace
         {
             const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nBase ];
 
-            if ( oPart.nKind == MATERIAL_DIFFUSE || oPart.nKind == MATERIAL_PBR )
+            if ( IsMaterial( oPart.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oPart.nKind, MATERIAL_PBR ) )
                 oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
@@ -1496,9 +1560,9 @@ namespace
 
     __device__ C3 AlbedoOf( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
     {
-        if ( oMaterial.nKind == MATERIAL_LAYERED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) )
             return LayeredAlbedo( oMaterial, oShape, nTriangle, oPoint );
-        if ( oMaterial.nKind == MATERIAL_PRINTED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             return PrintedAlbedo( oMaterial, oShape, nTriangle, oPoint );
         return ColorOf( oMaterial, oShape, nTriangle, oPoint );
     }
@@ -1509,13 +1573,13 @@ namespace
     {
         V3 oMaterialNormal = oNormal;
 
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) )
             return DiffuseLit<float>( oEye, oLight, oToLight, oPoint, oMaterialNormal, ColorOf( oMaterial, oShape, nTriangle, oPoint ) );
-        if ( oMaterial.nKind == MATERIAL_PBR )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
             return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather );
-        if ( oMaterial.nKind == MATERIAL_REGOLITH )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) )
             return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
-        if ( oMaterial.nKind == MATERIAL_PRINTED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             return PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
         return LayeredLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
     }
@@ -1560,7 +1624,7 @@ namespace
         V3 oCenter = Scale( Add( oMinimum, oMaximum ), 0.5f );
         float nRadius = Magnitude( Sub( oMaximum, oMinimum ) ) * 0.5f;
 
-        if ( oShape.nKind != SHAPE_MESH )
+        if ( ! IsShape( oShape.nKind, SHAPE_MESH ) )
         {
             AimAtBall<float>( oFrom, oCenter, nRadius, nU, nV, oDirection, nWeight, nReach );
             return true;
@@ -1623,7 +1687,7 @@ namespace
         // weighed together).
     __device__ float AimWeight( const GShape &oShape, int nTriangle, const V3 &oFrom, const V3 &oDirection, const V3 &oHit, float nWeight )
     {
-        if ( oShape.nKind != SHAPE_MESH || oShape.nFirstSpine >= 0 )
+        if ( ! IsShape( oShape.nKind, SHAPE_MESH ) || oShape.nFirstSpine >= 0 )
             return nWeight;
 
         float nDistance = Magnitude( Sub( oHit, oFrom ) );
@@ -1729,7 +1793,7 @@ namespace
     {
         C3 oShade = LoadC( oLight.anColor );
 
-        if ( oLight.nKind == LIGHT_SPOT )
+        if ( IsLight( oLight.nKind, LIGHT_SPOT ) )
             oShade = Scale( oShade, ProfileFactor<float>( SpotCos<float>( Load3( oLight.anDirection ), oToLight ), oLight.nAngle, oLight.nFalloff,
                                                           oLight.nProfile, oLight.nExponent, oLight.nSpread, oLight.nHotspot, oLight.nRim,
                                                           params.pProfileTables + oLight.nFirstTable, oLight.nTable ) );
@@ -1774,7 +1838,7 @@ namespace
         // the sun's direction (CLight::ToLight).
     __device__ V3 ToMiddle( const GLight &oLight, const V3 &oPoint )
     {
-        if ( oLight.nKind == LIGHT_SUN )
+        if ( IsLight( oLight.nKind, LIGHT_SUN ) )
             return Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE );
         return Sub( Load3( oLight.anPosition ), oPoint );
     }
@@ -1921,7 +1985,7 @@ namespace
             if ( bLight )
             {
                 const GLight &oLamp = params.pLights[ nSource ];
-                V3            oToLight = ( oLamp.nKind == LIGHT_SUN ) ? Scale( Normalized( Load3( oLamp.anDirection ) ), -SUN_DISTANCE ) :
+                V3            oToLight = ( IsLight( oLamp.nKind, LIGHT_SUN ) ) ? Scale( Normalized( Load3( oLamp.anDirection ) ), -SUN_DISTANCE ) :
                                                                           Sub( Load3( oLamp.anPosition ), oStart );
 
                     // Sunlight, and a lamp whose light doesn't weaken with
@@ -1999,9 +2063,9 @@ namespace
                     {
                         V3 oOn;
 
-                        if ( oLamp.nKind == LIGHT_SUN )
+                        if ( IsLight( oLamp.nKind, LIGHT_SUN ) )
                             oOn = SunPoint<float>( oAt, Load3( oLamp.anDirection ), oLamp.nAngle, SUN_DISTANCE, nA, nB );
-                        else if ( oLamp.nKind == LIGHT_RECTANGLE )
+                        else if ( IsLight( oLamp.nKind, LIGHT_RECTANGLE ) )
                         {
                             if ( ! RectangleLightPoint<float>( oAt, Load3( oLamp.anPosition ), Load3( oLamp.anEdge1 ), Load3( oLamp.anEdge2 ), nA, nB,
                                                                oOn ) )
@@ -2011,7 +2075,7 @@ namespace
                             oOn = SphereLightPoint<float>( oAt, Load3( oLamp.anPosition ), oLamp.nRadius, nA, nB );
                         oToLight = Sub( oOn, oAt );
                     }
-                    else if ( oLamp.nKind == LIGHT_SUN )
+                    else if ( IsLight( oLamp.nKind, LIGHT_SUN ) )
                         oToLight = Scale( Normalized( Load3( oLamp.anDirection ) ), -SUN_DISTANCE );
                     else
                         oToLight = Sub( Load3( oLamp.anPosition ), oAt );
@@ -2104,7 +2168,7 @@ namespace
         for ( int nLight = 0; nLight < params.nLights && nCount < MOST; nLight++ )
         {
             const GLight &oLight = params.pLights[ nLight ];
-            V3            oToLight = ( oLight.nKind == LIGHT_SUN ) ? Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE )
+            V3            oToLight = ( IsLight( oLight.nKind, LIGHT_SUN ) ) ? Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE )
                                                                    : Sub( Load3( oLight.anPosition ), oPoint );
             float         nWeight = 0.0f;
             float         nLength = Magnitude( oToLight );
@@ -2152,7 +2216,7 @@ namespace
                 {
                     const GMaterial &oMaterial = params.pMaterials[ oSet.nFirst + nMaterial ];
 
-                    if ( oMaterial.nKind == MATERIAL_GLOW )
+                    if ( IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) )
                         oGlow = Add( oGlow, Scale( LoadC( oMaterial.anColor ), oMaterial.nIntensity ) );
                 }
 
@@ -2241,7 +2305,7 @@ namespace
 
         for ( int nMaterial = 0; nMaterial < oLitSet.nCount; nMaterial++ )
         {
-            if ( params.pMaterials[ oLitSet.nFirst + nMaterial ].nKind == MATERIAL_PRINTED && ! bWhite )
+            if ( IsMaterial( params.pMaterials[ oLitSet.nFirst + nMaterial ].nKind, MATERIAL_PRINTED ) && ! bWhite )
                 bTilted = true;
         }
 
@@ -2263,9 +2327,9 @@ namespace
                 if ( nPick == 0.0f )
                     continue;
             }
-            int           nKind = ( oLight.nKind == LIGHT_SUN ) ? KIND_SHADOW_SUN :
-                                  ( oLight.nKind == LIGHT_SPOT ) ? KIND_SHADOW_SPOT :
-                                  ( oLight.nKind == LIGHT_POINT ) ? KIND_SHADOW_POINT : KIND_SHADOW_AREA;
+            int           nKind = ( IsLight( oLight.nKind, LIGHT_SUN ) ) ? KIND_SHADOW_SUN :
+                                  ( IsLight( oLight.nKind, LIGHT_SPOT ) ) ? KIND_SHADOW_SPOT :
+                                  ( IsLight( oLight.nKind, LIGHT_POINT ) ) ? KIND_SHADOW_POINT : KIND_SHADOW_AREA;
 
                 // A point light (or a sun or spot with no size): one shadow
                 // ray toward it (CObjects::PointLightShade); an area light,
@@ -2290,7 +2354,7 @@ namespace
 
                 if ( nSamples == 0 )
                 {
-                    if ( oLight.nKind == LIGHT_SUN )
+                    if ( IsLight( oLight.nKind, LIGHT_SUN ) )
                         oToLight = Scale( Normalized( Load3( oLight.anDirection ) ), -SUN_DISTANCE );
                     else
                         oToLight = Sub( Load3( oLight.anPosition ), oPoint );
@@ -2302,9 +2366,9 @@ namespace
                     V3    oOn;
 
                     Spread<float>( nFirstU, nFirstV, nSample, nU, nV );
-                    if ( oLight.nKind == LIGHT_SUN )
+                    if ( IsLight( oLight.nKind, LIGHT_SUN ) )
                         oOn = SunPoint<float>( oPoint, Load3( oLight.anDirection ), oLight.nAngle, SUN_DISTANCE, nU, nV );
-                    else if ( oLight.nKind == LIGHT_RECTANGLE )
+                    else if ( IsLight( oLight.nKind, LIGHT_RECTANGLE ) )
                     {
                         if ( ! RectangleLightPoint<float>( oPoint, Load3( oLight.anPosition ), Load3( oLight.anEdge1 ), Load3( oLight.anEdge2 ), nU,
                                                            nV, oOn ) )
@@ -2576,7 +2640,7 @@ namespace
         oPath.oOrigin = oPoint;
         oPath.nDenyShape = nShape;
         oPath.nDenyTriangle = nTriangle;
-        if ( oShape.bClosed && oShape.nKind != SHAPE_MESH )
+        if ( oShape.bClosed && ! IsShape( oShape.nKind, SHAPE_MESH ) )
         {
             float nScale = 1.0f + fabsf( oPoint.x ) + fabsf( oPoint.y ) + fabsf( oPoint.z );
 
@@ -2611,13 +2675,13 @@ namespace
         if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
             return;
             // (A ray gathering bounced light: only what glows.)
-        if ( oRay.bGather && oMaterial.nKind != MATERIAL_GLOW && oMaterial.nKind != MATERIAL_AMBIENT )
+        if ( oRay.bGather && ! IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) && ! IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) )
             return;
 
         float nInfluence = oRay.nInfluence * fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) ) * nInfluenceScale;
         C3    oCarried = Mul( oRay.oWeight, oScale );
 
-        if ( oMaterial.nKind == MATERIAL_GLOW )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) )
         {
             if ( bGlowSkipped )
                 return;
@@ -2626,14 +2690,14 @@ namespace
 
             oPixel = Add( oPixel, Mul( oCarried, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) ) );
         }
-        else if ( oMaterial.nKind == MATERIAL_AMBIENT )
+        else if ( IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) )
         {
                 // Under the layers its color shows (CAmbientMaterial::
                 // GetColor); on its own it is left out of a path, and this
                 // is reached only from LayeredView (2026-alpha-0.38.4.22).
             oPixel = Add( oPixel, Mul( oCarried, Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) ) );
         }
-        else if ( oMaterial.nKind == MATERIAL_REFLECTIVE )
+        else if ( IsMaterial( oMaterial.nKind, MATERIAL_REFLECTIVE ) )
         {
             V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
             V3       oUnit = Normalized( oNormal );
@@ -2668,7 +2732,7 @@ namespace
             oReflect.nKind = KIND_REFLECTION;
             Push( aoStack, nTop, oReflect, oRay );
         }
-        else if ( oMaterial.nKind == MATERIAL_PBR )
+        else if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
         {
                 // A metallic-roughness surface's clear reflection
                 // (CPbrMaterial::GetColor without a light).
@@ -2715,7 +2779,7 @@ namespace
             oReflect.nKind = KIND_REFLECTION;
             Push( aoStack, nTop, oReflect, oRay );
         }
-        else if ( oMaterial.nKind == MATERIAL_METAL )
+        else if ( IsMaterial( oMaterial.nKind, MATERIAL_METAL ) )
         {
                 // A conductor (CMetalMaterial): the mirror direction about
                 // its facing normal, or a microfacet when rough, each
@@ -2759,7 +2823,7 @@ namespace
             oReflect.nKind = KIND_REFLECTION;
             Push( aoStack, nTop, oReflect, oRay );
         }
-        else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
+        else if ( IsMaterial( oMaterial.nKind, MATERIAL_TRANSPARENT ) )
         {
             V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
             V3       oUnit = Normalized( oNormal );
@@ -2909,7 +2973,7 @@ namespace
         // rest (a glow, ambient, a highlight).
     __device__ __noinline__ C3 PassAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
     {
-        if ( oMaterial.nKind == MATERIAL_LAYERED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) )
         {
             C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
@@ -2917,17 +2981,17 @@ namespace
             {
                 const GMaterial &oPart = params.pMaterials[ oMaterial.nFirstBase + nBase ];
 
-                if ( oPart.nKind == MATERIAL_DIFFUSE || oPart.nKind == MATERIAL_REFLECTIVE || oPart.nKind == MATERIAL_TRANSPARENT ||
-                     oPart.nKind == MATERIAL_METAL || oPart.nKind == MATERIAL_PBR )
+                if ( IsMaterial( oPart.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oPart.nKind, MATERIAL_REFLECTIVE ) || IsMaterial( oPart.nKind, MATERIAL_TRANSPARENT ) ||
+                     IsMaterial( oPart.nKind, MATERIAL_METAL ) || IsMaterial( oPart.nKind, MATERIAL_PBR ) )
                     oSum = Add( oSum, Scale( ColorOf( oPart, oShape, nTriangle, oPoint ), Influence( oPart, oShape, nTriangle, oPoint ) ) );
             }
             return oSum;
         }
-        if ( oMaterial.nKind == MATERIAL_DIFFUSE || oMaterial.nKind == MATERIAL_REFLECTIVE || oMaterial.nKind == MATERIAL_TRANSPARENT ||
-             oMaterial.nKind == MATERIAL_METAL || oMaterial.nKind == MATERIAL_PBR || oMaterial.nKind == MATERIAL_REGOLITH ||
-             oMaterial.nKind == MATERIAL_SUBSURFACE )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oMaterial.nKind, MATERIAL_REFLECTIVE ) || IsMaterial( oMaterial.nKind, MATERIAL_TRANSPARENT ) ||
+             IsMaterial( oMaterial.nKind, MATERIAL_METAL ) || IsMaterial( oMaterial.nKind, MATERIAL_PBR ) || IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) ||
+             IsMaterial( oMaterial.nKind, MATERIAL_SUBSURFACE ) )
             return ColorOf( oMaterial, oShape, nTriangle, oPoint );
-        if ( oMaterial.nKind == MATERIAL_PRINTED )
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             return PrintedAlbedo( oMaterial, oShape, nTriangle, oPoint );
         return Color<float>( 0.0f, 0.0f, 0.0f );
     }
@@ -3157,7 +3221,7 @@ namespace
     {
         const GShape &oShape = params.pShapes[ nShape ];
 
-        if ( oShape.nKind == SHAPE_MESH )
+        if ( IsShape( oShape.nKind, SHAPE_MESH ) )
             return false;
         return ( oShape.nCsgRoot >= 0 ) || oShape.bClosed;
     }
@@ -3544,7 +3608,7 @@ namespace
             V3   oSelfMaximum = bCopy ? Load3( oShape.anMaximum ) : bOwn ? Load3( params.pObjects[ nOwn ].anMaximum ) : oPoint;
             bool bSelf = bFromInside && bOwn && GatherClosed( nShape ) && params.pObjects[ nOwn ].bBounded;
 
-            GatherTargets( oFrame, nOwn, oShape.nKind != SHAPE_MESH && ! bCopy, bSelf, oSelfMinimum, oSelfMaximum, oPoint );
+            GatherTargets( oFrame, nOwn, ! IsShape( oShape.nKind, SHAPE_MESH ) && ! bCopy, bSelf, oSelfMinimum, oSelfMaximum, oPoint );
         }
 
         SPending oSource;
@@ -3901,20 +3965,20 @@ namespace
                 // light the scene itself, which lit the gathering surface
                 // already: no reflections or refraction (CObjects::Shade).
             if ( oRay.bGather && ( oShape.nGlowSamples > 0 ||
-                                   ( oMaterial.nKind != MATERIAL_GLOW && oMaterial.nKind != MATERIAL_AMBIENT && oMaterial.nKind != MATERIAL_LAYERED &&
-                                     oMaterial.nKind != MATERIAL_PRINTED ) ) )
+                                   ( ! IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) && ! IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) && ! IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) &&
+                                     ! IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) ) ) )
                 continue;
-            if ( oMaterial.nKind == MATERIAL_LAYERED )
+            if ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) )
             {
                 LayeredView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, bGlowSkipped, oPixel, aoStack, nTop );
                 continue;
             }
-            if ( oMaterial.nKind == MATERIAL_SUBSURFACE )
+            if ( IsMaterial( oMaterial.nKind, MATERIAL_SUBSURFACE ) )
             {
                 SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, aoStack, nTop, pnCounts );
                 continue;
             }
-            if ( ! params.bPath && oMaterial.nKind == MATERIAL_AMBIENT )
+            if ( ! params.bPath && IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) )
             {
                     // Ray's own integrator (2026-alpha-0.39.1): the stand-in
                     // for light bounced between surfaces, its color
@@ -3923,7 +3987,7 @@ namespace
                               bGlowSkipped, oPixel, aoStack, nTop );
                 continue;
             }
-            if ( ! params.bPath && oMaterial.nKind == MATERIAL_PRINTED )
+            if ( ! params.bPath && IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             {
                     // Its parts' own views about the bead's tilted normal
                     // (CPrintedMaterial::GetColor): an ambient part's color,
@@ -3939,7 +4003,7 @@ namespace
 
             float nInfluence = oRay.nInfluence * fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) );
 
-            if ( oMaterial.nKind == MATERIAL_GLOW )
+            if ( IsMaterial( oMaterial.nKind, MATERIAL_GLOW ) )
             {
                 if ( bGlowSkipped )
                     continue;
@@ -3948,7 +4012,7 @@ namespace
 
                 oPixel = Add( oPixel, Mul( oRay.oWeight, Scale( Scale( ColorOf( oMaterial, oShape, nTriangle, oPoint ), nIntensity ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) ) );
             }
-            else if ( oMaterial.nKind == MATERIAL_REFLECTIVE )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_REFLECTIVE ) )
             {
                 V3       oView = Normalized( Sub( oPoint, oRay.oOrigin ) );
                 V3       oUnit = Normalized( oNormal );
@@ -3983,7 +4047,7 @@ namespace
                 oReflect.nKind = KIND_REFLECTION;
                 Push( aoStack, nTop, oReflect, oRay );
             }
-            else if ( oMaterial.nKind == MATERIAL_PBR )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
             {
                     // A metallic-roughness surface's clear reflection
                     // (CPbrMaterial::GetColor without a light).
@@ -4030,7 +4094,7 @@ namespace
                 oReflect.nKind = KIND_REFLECTION;
                 Push( aoStack, nTop, oReflect, oRay );
             }
-            else if ( oMaterial.nKind == MATERIAL_METAL )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_METAL ) )
             {
                     // A conductor (CMetalMaterial): the mirror direction about
                     // its facing normal, or a microfacet when rough, each
@@ -4074,7 +4138,7 @@ namespace
                 oReflect.nKind = KIND_REFLECTION;
                 Push( aoStack, nTop, oReflect, oRay );
             }
-            else if ( oMaterial.nKind == MATERIAL_TRANSPARENT )
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_TRANSPARENT ) )
             {
                     // Dispersive glass bends each wavelength its own way
                     // (CTransparentMaterial::GetColor): a ray in every
@@ -4228,7 +4292,7 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         oCamera.oDirection = oDirection;
         bool bBlocked = false;
 
-        if ( params.pLens )
+        if ( params.bLens )
         {
                 // A real lens, traced here in float by the CPU's own lens
                 // code (SharedLens.h).
@@ -4500,25 +4564,25 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
 {
     bool bHit = false;
 
-    if ( oShape.nKind == SHAPE_SPHERE )
+    if ( IsShape( oShape.nKind, SHAPE_SPHERE ) )
     {
         int nInside;
 
         bHit = SphereHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), oShape.nRadius, nLimit, nT, nInside );
     }
-    else if ( oShape.nKind == SHAPE_PLANE )
+    else if ( IsShape( oShape.nKind, SHAPE_PLANE ) )
         bHit = PlaneHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), Load3( oShape.anNormal ), nLimit, nT );
-    else if ( oShape.nKind == SHAPE_BOX )
+    else if ( IsShape( oShape.nKind, SHAPE_BOX ) )
     {
         V3 aoAxes[ 3 ] = { Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ), Load3( oShape.anAxes + 6 ) };
 
         bHit = BoxHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), aoAxes, oShape.anHalf, nLimit, nT );
     }
-    else if ( oShape.nKind == SHAPE_CONE )
+    else if ( IsShape( oShape.nKind, SHAPE_CONE ) )
         bHit = ConeHit<float>( oFrom, oDirection, Load3( oShape.anCenter ), Load3( oShape.anAxes ), Load3( oShape.anAxes + 3 ),
                                Load3( oShape.anAxes + 6 ), oShape.nHeight, oShape.nRadius, oShape.nTopRadius, oShape.nSlope, oShape.bCapped != 0,
                                nMinimum, nLimit, nT );
-    else if ( oShape.nKind == SHAPE_LOCAL )
+    else if ( IsShape( oShape.nKind, SHAPE_LOCAL ) )
     {
             // In its frame, with a unit direction (CLocalShape::Hit).
         float nLength = Magnitude( oDirection );
@@ -4530,7 +4594,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
         DirectionToLocal<float>( oDirection, oShape.anAxes, anWay );
         for ( int nAxis = 0; nAxis < 3; nAxis++ )
             anWay[ nAxis ] /= nLength;
-        if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BEZIER )
+        if ( nLength > 0.0f && IsLocal( oShape.nLocalKind, LOCAL_BEZIER ) )
         {
             double anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
             double anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
@@ -4543,7 +4607,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
                 bHit = ( nT > nMinimum && nT < nLimit );
             }
         }
-        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_IMPLICIT )
+        else if ( nLength > 0.0f && IsLocal( oShape.nLocalKind, LOCAL_IMPLICIT ) )
         {
                 // At size 1, as CFieldShape::LocalHit works it.
             float            nScale;
@@ -4562,7 +4626,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
                 }
             }
         }
-        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_BLOB )
+        else if ( nLength > 0.0f && IsLocal( oShape.nLocalKind, LOCAL_BLOB ) )
         {
                 // At size 1, as CFieldShape::LocalHit works it.
             double       nScale;
@@ -4587,7 +4651,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
                 }
             }
         }
-        else if ( nLength > 0.0f && oShape.nLocalKind == LOCAL_LATHE )
+        else if ( nLength > 0.0f && IsLocal( oShape.nLocalKind, LOCAL_LATHE ) )
         {
             SLatheRoots oRoots;
             double      anFrom[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
@@ -4600,7 +4664,7 @@ __device__ bool AnalyticHit( const GShape &oShape, const V3 &oFrom, const V3 &oD
                 bHit = ( nT > nMinimum && nT < nLimit );
             }
         }
-        else if ( nLength > 0.0f && LocalHit<float>( oShape.nLocalKind, oShape.anLocal, anOrigin, anWay, nMinimum * nLength, nLimit * nLength, nUnitT ) )
+        else if ( nLength > 0.0f && LocalHitOf( oShape.nLocalKind, oShape.anLocal, anOrigin, anWay, nMinimum * nLength, nLimit * nLength, nUnitT ) )
         {
             nT = nUnitT / nLength;
             bHit = ( nT > nMinimum && nT < nLimit );
@@ -4682,11 +4746,11 @@ __device__ bool CsgPartHit( int nPart, const V3 &oFrom, const V3 &oDirection, fl
 {
     const GShape &oPart = params.pShapes[ nPart ];
 
-    if ( oPart.nKind == SHAPE_CSG )
+    if ( IsShape( oPart.nKind, SHAPE_CSG ) )
         return CsgFind<DEPTH - 1>( oPart, oFrom, oDirection, 0.0f, 1e30f, nT, nLeaf, bFlip );
     nLeaf = nPart;
     bFlip = false;
-    if ( oPart.nKind == SHAPE_SPHERE )
+    if ( IsShape( oPart.nKind, SHAPE_SPHERE ) )
     {
         V3    oOff = Sub( oFrom, Load3( oPart.anCenter ) );
         float nA = Dot( oDirection, oDirection );
@@ -4795,7 +4859,7 @@ __device__ bool CsgFind( const GShape &oCsg, const V3 &oOrigin, const V3 &oDirec
             // grazing crossing's other half, so the last goes too. Not an
             // implicit surface's: its box cuts it open, so a ray may enter it
             // through the box's side with no crossing, as the CPU counts it.
-        bool bCutOpen = ( params.pShapes[ nShape ].nKind == SHAPE_LOCAL && params.pShapes[ nShape ].nLocalKind == LOCAL_IMPLICIT );
+        bool bCutOpen = ( IsShape( params.pShapes[ nShape ].nKind, SHAPE_LOCAL ) && IsLocal( params.pShapes[ nShape ].nLocalKind, LOCAL_IMPLICIT ) );
 
         if ( bOutside && ! bCutOpen && ( nCount & 1 ) )
         {
@@ -4888,7 +4952,7 @@ extern "C" __global__ void __intersection__analytic( void )
     float         nLimit = optixGetRayTmax();
     float         nT;
 
-    if ( oShape.nKind == SHAPE_CSG )
+    if ( IsShape( oShape.nKind, SHAPE_CSG ) )
     {
         int  nLeaf;
         bool bFlip;

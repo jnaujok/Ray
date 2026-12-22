@@ -367,6 +367,13 @@ namespace RayGpu
         int                 nObjects;
         int                 nLightPicks;            // weighted light sampling's picks (0: every light)
         int                 nTriangles;
+            // The kinds of shapes, local shapes, materials, lights and
+            // textures the scene has any of, a bit each (1.1.1).
+        int                 nShapeKinds;
+        int                 nLocalKinds;
+        int                 nMaterialKinds;
+        int                 nLightKinds;
+        int                 nTextureKinds;
 
             // The camera: an exact pinhole (CCamera::RayDirection).
         float               anPosition[ 3 ];
@@ -384,6 +391,7 @@ namespace RayGpu
         double              dAdaptiveThreshold;
         int                 bAdaptiveChannels;
         const double       *pAdaptiveFactor;        // Student's t by ray count, or NULL
+        int                 bLens;                  // a real lens traced on the GPU (pLens)
         const RayShared::TLensRecord<float>  *pLens;     // a real lens traced on the GPU in float (SharedLens.h), or NULL
         const RayShared::TLensSurface<float> *pLensSurfaces;
         const RayShared::TLensPupil<float>   *pLensPupils;

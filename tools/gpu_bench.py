@@ -12,8 +12,9 @@ image, with a * where it differs from the first program's.
 
 GPU seconds are the figure to compare: they hardly move with the CPU's load, where the tiles'
 time does. They do move with the GPU's: nothing else should be using it, and the laptop's power
-profile matters (cat /sys/firmware/acpi/platform_profile). A program's first render after its
-GPU code changes compiles it for minutes; that is not in either figure.
+profile matters (cat /sys/firmware/acpi/platform_profile). The first render of a
+scene with new GPU code compiles it, for seconds or minutes; that is not in either figure, and
+is reported on a line of its own.
 
 Run it from the repository root. It needs only Python's standard library.
 """
@@ -55,6 +56,9 @@ def run(program, scene, args, folder):
     found = TIMES.findall(done.stderr)
     if done.returncode != 0 or not found or "failed a tile" in done.stderr:
         sys.exit("failed: %s\n%s%s" % (" ".join(command), done.stdout[-2000:], done.stderr[-2000:]))
+    made = sum(float(x) for x in re.findall(r"GPU program made in ([\d.]+) s", done.stderr))
+    if made > 5.0:
+        print("  (%s, %s: GPU program made in %.0f s)" % (os.path.basename(program), os.path.basename(scene), made), flush=True)
     with open(ppm, "rb") as f:
         digest = hashlib.md5(f.read()).hexdigest()
     return (sum(float(x[3]) for x in found), sum(float(x[1]) for x in found), sum(float(x[4]) for x in found),

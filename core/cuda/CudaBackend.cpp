@@ -194,6 +194,7 @@ class CCudaBackend : public IRenderBackend
         OptixModule             m_pModule = NULL;
         OptixProgramGroup       m_apGroups[ 4 ] = { NULL, NULL, NULL, NULL };   // raygen, miss, triangles, analytic
         OptixPipeline           m_pPipeline = NULL;
+        std::string             m_strBound;                 // the settings compiled into it (BoundValues)
         CUstream                m_pStream = NULL;
         SDeviceBuffer           m_oRaygen;
         SDeviceBuffer           m_oMiss;
@@ -283,6 +284,9 @@ class CCudaBackend : public IRenderBackend
         RayGpu::GLaunch         m_oLaunch;
         BOOL                    m_bPrepared = FALSE;
 
+        BOOL                    MakeContext( std::string &strError );
+        void                    BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &aoBound );
+        void                    DropPipeline( void );
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
@@ -313,15 +317,7 @@ class CCudaBackend : public IRenderBackend
 CCudaBackend::~CCudaBackend( void )
 {
     Forget();
-    if ( m_pPipeline )
-        optixPipelineDestroy( m_pPipeline );
-    for ( int nGroup = 0; nGroup < 4; nGroup++ )
-    {
-        if ( m_apGroups[ nGroup ] )
-            optixProgramGroupDestroy( m_apGroups[ nGroup ] );
-    }
-    if ( m_pModule )
-        optixModuleDestroy( m_pModule );
+    DropPipeline();
     if ( m_pContext )
         optixDeviceContextDestroy( m_pContext );
     for ( int nTime = 0; nTime < 2; nTime++ )
@@ -350,9 +346,9 @@ void CCudaBackend::Forget( void )
     m_bPrepared = FALSE;
 }
 
-BOOL CCudaBackend::MakePipeline( std::string &strError )
+BOOL CCudaBackend::MakeContext( std::string &strError )
 {
-    if ( m_pPipeline )
+    if ( m_pContext )
         return TRUE;
     if ( ! StartOptix( strError ) )
         return FALSE;
@@ -369,6 +365,92 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
 
     memset( &oOptions, 0, sizeof( oOptions ) );
     RAY_OPTIX_TRY( optixDeviceContextCreate( 0, &oOptions, &m_pContext ), "optixDeviceContextCreate" );
+    return TRUE;
+}
+
+    // The launch's settings to compile into the program as constants, so OptiX
+    // leaves out the code for what the scene doesn't have (1.1.1): the kinds
+    // of things it has, and the features it leaves off (one it uses is read
+    // as the program runs, so changing its number doesn't mean compiling
+    // again). The program is compiled once for each such set, and the driver
+    // keeps them all. RAY_GPU_WHOLE_PROGRAM in the environment compiles
+    // everything in instead, to check one against the other.
+void CCudaBackend::BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &aoBound )
+{
+    if ( getenv( "RAY_GPU_WHOLE_PROGRAM" ) )
+        return;
+
+    #define RAY_BOUND( field, always )                                                                                              \
+        if ( always || ! m_oLaunch.field )                                                                                          \
+        {                                                                                                                           \
+            OptixModuleCompileBoundValueEntry oEntry;                                                                               \
+                                                                                                                                    \
+            oEntry.pipelineParamOffsetInBytes = offsetof( RayGpu::GLaunch, field );                                                 \
+            oEntry.sizeInBytes = sizeof( m_oLaunch.field );                                                                         \
+            oEntry.boundValuePtr = &m_oLaunch.field;                                                                                \
+            oEntry.annotation = #field;                                                                                             \
+            aoBound.push_back( oEntry );                                                                                            \
+        }
+
+    RAY_BOUND( nShapeKinds, true )
+    RAY_BOUND( nLocalKinds, true )
+    RAY_BOUND( nMaterialKinds, true )
+    RAY_BOUND( nLightKinds, true )
+    RAY_BOUND( nTextureKinds, true )
+    RAY_BOUND( bPath, true )
+    RAY_BOUND( nChannels, true )
+    RAY_BOUND( bAdaptive, true )
+    RAY_BOUND( bLens, true )
+    RAY_BOUND( bHaze, false )
+    RAY_BOUND( nHazes, false )
+    RAY_BOUND( bSpectral, false )
+    RAY_BOUND( bMotion, false )
+    RAY_BOUND( bTextureFiltering, false )
+    RAY_BOUND( nConeSpread, false )
+    RAY_BOUND( bEnvironment, false )
+    RAY_BOUND( bEnvironmentImage, false )
+    RAY_BOUND( nSkySamples, false )
+    RAY_BOUND( nIndirectBounces, false )
+    RAY_BOUND( nPhotons, false )
+    RAY_BOUND( nLights, false )
+    RAY_BOUND( nGlowing, false )
+    RAY_BOUND( nLightPicks, false )
+    RAY_BOUND( nClamp, false )
+    #undef RAY_BOUND
+}
+
+void CCudaBackend::DropPipeline( void )
+{
+    if ( m_pPipeline )
+        optixPipelineDestroy( m_pPipeline );
+    m_pPipeline = NULL;
+    for ( int nGroup = 0; nGroup < 4; nGroup++ )
+    {
+        if ( m_apGroups[ nGroup ] )
+            optixProgramGroupDestroy( m_apGroups[ nGroup ] );
+        m_apGroups[ nGroup ] = NULL;
+    }
+    if ( m_pModule )
+        optixModuleDestroy( m_pModule );
+    m_pModule = NULL;
+}
+
+BOOL CCudaBackend::MakePipeline( std::string &strError )
+{
+    std::vector<OptixModuleCompileBoundValueEntry> aoBound;
+    std::string                                    strBound;
+
+    BoundValues( aoBound );
+    for ( size_t nBound = 0; nBound < aoBound.size(); nBound++ )
+    {
+        strBound += aoBound[ nBound ].annotation;
+        strBound += '=';
+        strBound.append( (const char *)aoBound[ nBound ].boundValuePtr, aoBound[ nBound ].sizeInBytes );
+    }
+    if ( m_pPipeline && strBound == m_strBound )
+        return TRUE;
+    DropPipeline();
+    m_strBound = strBound;
 
     OptixModuleCompileOptions   oModuleOptions;
     OptixPipelineCompileOptions oPipelineOptions;
@@ -378,6 +460,11 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     memset( &oModuleOptions, 0, sizeof( oModuleOptions ) );
     oModuleOptions.optLevel = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
     oModuleOptions.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+    if ( ! aoBound.empty() )
+    {
+        oModuleOptions.boundValues = aoBound.data();
+        oModuleOptions.numBoundValues = (unsigned int)aoBound.size();
+    }
     memset( &oPipelineOptions, 0, sizeof( oPipelineOptions ) );
     oPipelineOptions.usesMotionBlur = 0;
     oPipelineOptions.traversableGraphFlags = OPTIX_TRAVERSABLE_GRAPH_FLAG_ALLOW_SINGLE_LEVEL_INSTANCING;
@@ -1203,6 +1290,18 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nGlowing = (int)oSnapshot.anGlowing.size();
     oLaunch.nLightPicks = oSnapshot.nLightPicks;
     oLaunch.nTriangles = (int)( anTriangles.size() / 9 );
+    for ( const RayGpu::GShape &oShape : aoShapes )
+    {
+        oLaunch.nShapeKinds |= 1 << oShape.nKind;
+        if ( oShape.nKind == RaySnapshot::SHAPE_LOCAL )
+            oLaunch.nLocalKinds |= 1 << oShape.nLocalKind;
+    }
+    for ( const RayGpu::GMaterial &oMaterial : aoMaterials )
+        oLaunch.nMaterialKinds |= 1 << oMaterial.nKind;
+    for ( const RayGpu::GLight &oLight : aoLights )
+        oLaunch.nLightKinds |= 1 << oLight.nKind;
+    for ( const RayGpu::GTexture &oTexture : aoTextures )
+        oLaunch.nTextureKinds |= 1 << oTexture.nKind;
     Copy3( oLaunch.anPosition, oCamera.anPosition );
     Copy3( oLaunch.anForward, oCamera.anForward );
     Copy3( oLaunch.anRight, oCamera.anRight );
@@ -1271,7 +1370,7 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     SSceneSnapshot oSnapshot;
 
     Forget();
-    if ( ! MakePipeline( strError ) )
+    if ( ! MakeContext( strError ) )
         return FALSE;
     if ( ! oSnapshot.Build( oScene ) )
     {
@@ -1286,6 +1385,7 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     m_nChannels = ( oSnapshot.oCamera.nChannels == 3 ) ? ( oSnapshot.oCamera.bSpectral ? RayShared::SPECTRUM_PARTS : 3 ) : 1;
     m_oLaunch.nChannels = m_nChannels;
     m_oLaunch.pLens = NULL;
+    m_oLaunch.bLens = 0;
     for ( int nSlot = 0; nSlot < 4; nSlot++ )
         m_oLaunch.apLensPass[ nSlot ] = NULL;
     if ( m_bLens )
@@ -1323,12 +1423,30 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
                     m_oLaunch.apLensPass[ nSlot ] = (const float *)m_aoLensPass[ nSlot ].pData;
                 }
             }
+            m_oLaunch.bLens = 1;
             m_oLaunch.pLens = (const RayShared::TLensRecord<float> *)m_oLens.pData;
             m_oLaunch.pLensSurfaces = (const RayShared::TLensSurface<float> *)m_oLensSurfaces.pData;
             m_oLaunch.pLensPupils = aoPupils.empty() ? NULL : (const RayShared::TLensPupil<float> *)m_oLensPupils.pData;
             m_bLens = FALSE;
         }
     }
+        // The program for this scene, now its launch is filled in.
+    double dMaking = 0.0;
+    BOOL   bMade;
+
+    {
+        STimer oTimer( dMaking );
+
+        bMade = MakePipeline( strError );
+    }
+    if ( ! bMade )
+    {
+        DropPipeline();
+        return FALSE;
+    }
+    if ( m_bTimes )
+        fprintf( stderr, "GPU program made in %.1f s\n", dMaking );
+    m_oLaunch.pCounts = (unsigned long long *)m_oCounts.pData;
     m_bPrepared = TRUE;
     return TRUE;
 }

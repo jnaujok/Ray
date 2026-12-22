@@ -12,6 +12,8 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- `RAY_GPU_WHOLE_PROGRAM` in the environment compiles the GPU's whole program, as before 1.1.1, to
+  check the scene's own against it.
 - **The GPU backend can say where its time goes** (1.1.0, the first step of the speed push): with
   `RAY_GPU_TIMES` set in the environment, a render ends with the seconds its launches ran by the
   GPU's own clock, its tiles' seconds and the host's seconds on a lens's rays.
@@ -52,6 +54,16 @@ Every change that alters rendered output shows its before and after images here.
   plugin has an icon (`Resources/Icon128.png`).
 - `stage_raycore.sh` and `.ps1` stage the licenses of what they stage (Ray's, Open Image
   Denoise's, oneTBB's) in `licenses/` beside RayCore.
+
+### Changed
+
+- **GPU renders up to 2.4 times as fast** (1.1.1): the GPU's program is compiled for the scene, with
+  only the kinds of shapes, materials, lights and textures it has and the features it uses. On the
+  laptop RTX 3050 the Cornell box is 1.9 times as fast, chess 1.8, the Benchy 2.1, csgs 2.1, a
+  real lens 1.7 and glTF 1.6; the torture test, which uses nearly everything, gains 1%. The first
+  render of each mix compiles in about 20 seconds (4 minutes for the torture test) where the
+  whole program took 11 minutes. The CPU's images are untouched; the GPU's match as before
+  (`docs/performance.md`).
 
 ## [1.0.0-rc4] - 2026-12-20
 
