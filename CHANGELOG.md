@@ -12,6 +12,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Signed Windows files** (from the next release): `tools/sign_windows_release.sh` signs Ray's
+  Windows programs (`raythrower.exe`, `rayengine.exe`, `ray-editor.exe`), builds each installer
+  again from the signed programs and signs it and the uninstaller it writes (`ray.nsi`'s new
+  `SIGN` hooks), and signs `RayCore.dll` in the Unreal plugin zips, with HarvestWave, LLC as the
+  publisher, through Microsoft's Trusted Signing service. The signing sign-in stays on pico-dev, so
+  `release.yml` now leaves the release a draft (`sign_windows`, on by default) and the script
+  uploads the signed files with new checksums and `SHA256SUMS.txt`, then publishes it
+  (`--publish`). Tried on a release dry run's files: every file signed, and the signed installer
+  installs under wine, with a signed uninstaller.
 - **The Unreal plugin is tested with Unreal Engine 5.8.4**, the newest release, in place of 5.5.1:
   pico-dev's source build is now 5.8.4, every Movie Render Queue test passes on it (CPU, GPU and
   Ray's own integrator), and the Fab package is for 5.8 (`ray-<tag>-unreal-fab-ue5.8.zip`; Fab
