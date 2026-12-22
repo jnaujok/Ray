@@ -123,7 +123,8 @@ fi
 # SHA256SUMS.txt: the release's lines, with the signed files' new sums.
 for F in $CHANGED; do
     B=$(basename "$F")
-    grep -v "  $B\$" "$DIST/SHA256SUMS.txt" > "$WORK/sums" || true
+    # sha256sum on Windows writes "hash *name" (binary mode), elsewhere "hash  name".
+    grep -v "^[0-9a-f]* [ *]$B\$" "$DIST/SHA256SUMS.txt" > "$WORK/sums" || true
     cat "$DIST/$B.sha256" >> "$WORK/sums"
     mv "$WORK/sums" "$DIST/SHA256SUMS.txt"
 done
