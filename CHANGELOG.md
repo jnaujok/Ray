@@ -10,15 +10,50 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-22
+
+The GPU's program, compiled for each scene.
+
 ### Added
 
 - `RAY_GPU_WHOLE_PROGRAM` in the environment compiles the GPU's whole program, as before 1.1.1, to
   check the scene's own against it.
-- **The GPU backend can say where its time goes** (1.1.0, the first step of the speed push): with
+
+### Changed
+
+- **GPU renders up to 2.4 times as fast**: the GPU's program is compiled for the scene, with
+  only the kinds of shapes, materials, lights and textures it has and the features it uses. On the
+  laptop RTX 3050 the Cornell box is 1.9 times as fast, chess 1.8, the Benchy 2.1, csgs 2.1, a
+  real lens 1.7 and glTF 1.6; the torture test, which uses nearly everything, gains 1%. The first
+  render of each mix compiles in about 20 seconds (4 minutes for the torture test) where the
+  whole program took 11 minutes. The CPU's images are untouched; the GPU's match as before
+  (`docs/performance.md`).
+
+## [1.1.0] - 2026-12-22
+
+Where the GPU's time goes, measured before anything is changed.
+
+### Added
+
+- **The GPU backend can say where its time goes** (the first step of the 1.1 to 1.5 speed push): with
   `RAY_GPU_TIMES` set in the environment, a render ends with the seconds its launches ran by the
   GPU's own clock, its tiles' seconds and the host's seconds on a lens's rays.
   `tools/gpu_bench.py` renders 14 scenes with one build or several and compares them. What it
   found, and the any-hit change it ruled out, is in `docs/performance.md`. No image changes.
+
+## [1.0.0] - 2026-12-22
+
+Ray 1.0: the release candidates' pieces, with the Unreal plugin on Unreal Engine 5.8 and a Fab
+package of it, install steps in its zip, and the Windows files signed.
+
+- **The version is 1.0.0** (`RAY_RELEASE`; the Unreal plugin's descriptor is version 3, 1.0.0).
+
+Checked on pico-dev: every Movie Render Queue test passes against Unreal Engine 5.8.4 on the CPU,
+the GPU and both, and BuildPlugin builds the Fab package with no warnings. The core is rc4's:
+the CPU's images are byte for byte those of 1.0.0-rc4.
+
+### Added
+
 - **Signed Windows files** (from the next release): `tools/sign_windows_release.sh` signs Ray's
   Windows programs (`raythrower.exe`, `rayengine.exe`, `ray-editor.exe`), builds each installer
   again from the signed programs and signs it and the uninstaller it writes (`ray.nsi`'s new
@@ -54,16 +89,6 @@ Every change that alters rendered output shows its before and after images here.
   plugin has an icon (`Resources/Icon128.png`).
 - `stage_raycore.sh` and `.ps1` stage the licenses of what they stage (Ray's, Open Image
   Denoise's, oneTBB's) in `licenses/` beside RayCore.
-
-### Changed
-
-- **GPU renders up to 2.4 times as fast** (1.1.1): the GPU's program is compiled for the scene, with
-  only the kinds of shapes, materials, lights and textures it has and the features it uses. On the
-  laptop RTX 3050 the Cornell box is 1.9 times as fast, chess 1.8, the Benchy 2.1, csgs 2.1, a
-  real lens 1.7 and glTF 1.6; the torture test, which uses nearly everything, gains 1%. The first
-  render of each mix compiles in about 20 seconds (4 minutes for the torture test) where the
-  whole program took 11 minutes. The CPU's images are untouched; the GPU's match as before
-  (`docs/performance.md`).
 
 ## [1.0.0-rc4] - 2026-12-20
 
