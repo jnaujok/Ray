@@ -11,7 +11,7 @@ Unreal's own passes. Ray renders offline: there is no live viewport.
 *Unreal's own render (left) and Ray's of the same level, in one Movie Render Queue job. Ray traces
 what Unreal's raster leaves out: the glowing cube and the gold ball reflected in the floor.*
 
-The plugin is developed and tested with Unreal Engine 5.5.1.
+The plugin is developed and tested with Unreal Engine 5.8.4 (5.5.1 until 1.0.0-rc4).
 
 ## Installing the plugin
 

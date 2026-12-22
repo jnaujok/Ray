@@ -309,7 +309,7 @@ ctest --preset full             # every test
 - **The Unreal plugin** (`integrations/unreal/RayRenderer/`) talks to Ray only through RayCore's C
   interface. Never commit Unreal assets (levels, sequences, configs, `.uasset`/`.umap`), the staged
   RayCore, or Unreal's build output; the test makes its own assets each run. Before merging a change
-  to the plugin or RayCore's interface, run `integrations/unreal/test_mrq.sh` against the UE 5.5.1
+  to the plugin or RayCore's interface, run `integrations/unreal/test_mrq.sh` against the UE 5.8.4
   source build on pico-dev (`~/UnrealEngine`; build only the plugin's module, `-Module=RayRenderer`).
   CI has no Unreal Engine.
 

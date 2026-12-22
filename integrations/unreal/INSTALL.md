@@ -5,11 +5,11 @@ as a render pass. Ray itself (RayCore) is already built inside it for Windows, L
 (Apple silicon), so you don't need to build Ray. Unreal builds the plugin's own small piece of code
 the first time you open your project with it.
 
-It's made and tested with **Unreal Engine 5.5**.
+It's made and tested with **Unreal Engine 5.8** (5.8.4). Releases before 1.0.0 were tested with 5.5.
 
 ## What you need
 
-- Unreal Engine 5.5, from the Epic Games Launcher or built from source.
+- Unreal Engine 5.8, from the Epic Games Launcher or built from source.
 - A **C++ project**. Unreal only builds a plugin's code in a project that has code of its own.
   If yours is a Blueprint-only project, step 1 turns it into a C++ project; it still works as
   before.
