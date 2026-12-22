@@ -54,7 +54,8 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.0](versions/1.0.md) | 4 | 2026-12-20 |
+| [1.1](versions/1.1.md) | 3 | 2026-12-22 |
+| [1.0](versions/1.0.md) | 5 | 2026-12-20 to 2026-12-22 |
 | [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
 | [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |
 | [alpha 0.37](versions/0.37.md) | 4 | 2026-12-14 |
@@ -98,8 +99,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.0.0 | Every piece is in: rc1, rc2 (the user guides), rc3 (a Windows installer, a macOS disk image and NVIDIA GPU builds) and rc4 (the Unreal plugin with RayCore for each platform), 2026-12-20. 1.0.0 waits for the release run | Next |
-| 1.1 | GPU quick wins: profiling, overlapping CPU and GPU work, the RT cores' fast path for triangles, less local memory, a program for each kind of shape | Planned |
+| 1.1 | GPU quick wins, the rest of them: the program compiled for each scene, bigger launches, faster photon caustics, compiling ahead of time, less local memory, compact trees | Being worked on |
 | 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
 | 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
 | 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |

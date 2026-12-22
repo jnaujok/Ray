@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 1.1 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#1.1">every version</a></span>
+    <h1>Version 1.1</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "1.1.2",
+    "date": "2026-12-22",
+    "summary": "The GPU traces neighbouring pixels together and takes bigger bites of the image while they come back quickly: up to 1.25 times as fast again (glTF 1.25, Tranquility 1.21, a real lens 1.15, chess 1.10), and nothing slower.",
+    "shots": [],
+    "none": "No picture changed: the bench's 14 images are the same byte for byte."
+  },
+  {
+    "v": "1.1.1",
+    "date": "2026-12-22",
+    "summary": "The GPU's program is compiled for each scene, with only the kinds of shapes, materials, lights and textures it has: up to 2.4 times as fast on 13 of the bench's 14 scenes, and a first compile of about 20 seconds where the whole program took 11 minutes.",
+    "shots": [],
+    "none": "No picture changed on the CPU. On the GPU 13 of the bench's 14 are the same byte for byte; the glTF test differs in 14 pixels, by at most 6 levels of 255."
+  },
+  {
+    "v": "1.1.0",
+    "date": "2026-12-22",
+    "summary": "The first step of the speed push: the GPU backend can say where its time goes, and a benchmark compares builds over 14 scenes. The GPU turns out to be busy 99% of the time on any scene that takes long, so the gains have to come from its program.",
+    "shots": [],
+    "none": "No picture changed: this step only measures."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
