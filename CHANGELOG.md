@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+Where the GPU's time goes, measured before anything is changed.
+
+### Added
+
+- **The GPU backend can say where its time goes** (the first step of the 1.1 to 1.5 speed push): with
+  `RAY_GPU_TIMES` set in the environment, a render ends with the seconds its launches ran by the
+  GPU's own clock, its tiles' seconds and the host's seconds on a lens's rays.
+  `tools/gpu_bench.py` renders 14 scenes with one build or several and compares them. What it
+  found, and the any-hit change it ruled out, is in `docs/performance.md`. No image changes.
+
 ## [1.0.0] - 2026-12-22
 
 Ray 1.0: the release candidates' pieces, with the Unreal plugin on Unreal Engine 5.8 and a Fab
@@ -23,11 +35,6 @@ the CPU's images are byte for byte those of 1.0.0-rc4.
 
 ### Added
 
-- **The GPU backend can say where its time goes** (1.1.0, the first step of the speed push): with
-  `RAY_GPU_TIMES` set in the environment, a render ends with the seconds its launches ran by the
-  GPU's own clock, its tiles' seconds and the host's seconds on a lens's rays.
-  `tools/gpu_bench.py` renders 14 scenes with one build or several and compares them. What it
-  found, and the any-hit change it ruled out, is in `docs/performance.md`. No image changes.
 - **Signed Windows files** (from the next release): `tools/sign_windows_release.sh` signs Ray's
   Windows programs (`raythrower.exe`, `rayengine.exe`, `ray-editor.exe`), builds each installer
   again from the signed programs and signs it and the uninstaller it writes (`ray.nsi`'s new
