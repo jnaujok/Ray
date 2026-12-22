@@ -12,13 +12,23 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **The Unreal plugin is tested with Unreal Engine 5.8.4**, the newest release, in place of 5.5.1:
+  pico-dev's source build is now 5.8.4, every Movie Render Queue test passes on it (CPU, GPU and
+  Ray's own integrator), and the Fab package is for 5.8 (`ray-<tag>-unreal-fab-ue5.8.zip`; Fab
+  builds the three newest versions and reviews in the newest). One port: the pass reads the frame's
+  size from `OverscannedResolution` on 5.6 and later (5.6 deprecated `EffectiveOutputResolution`,
+  and Fab allows no warnings), and still builds on 5.5. BuildPlugin builds the Fab package against
+  5.8.4 with no warnings.
+  `test_mrq.sh` clears its assets before each step (5.8 won't delete a saved level from Python),
+  and it and `make_fab_package.py` build with `-NoUBA`, since Epic's build accelerator fails to
+  link on pico-dev.
 - **Installation steps in the Unreal plugin's zip** (`INSTALL.md`, from
   `integrations/unreal/INSTALL.md`): what you need, making the project a C++ project, where the
   folder goes, rebuilding the modules, adding the Ray pass in the Movie Render Queue, and what to do
   when something goes wrong.
 - `RayCameraComponent.cpp` includes `Policies/CondensedJsonPrintPolicy.h` itself: Epic's
   `BuildPlugin`, which builds without the shared headers, couldn't compile it.
-- **A Fab package of the Unreal plugin** (`ray-<tag>-unreal-fab-ue5.5.zip`, made by
+- **A Fab package of the Unreal plugin** (`ray-<tag>-unreal-fab-ue5.8.zip`, made by
   `integrations/unreal/make_fab_package.py` in the release): the plugin as a submission to Epic's
   Fab store, checked against Fab's technical requirements for code plugins (EngineVersion,
   PlatformAllowList, copyright notices, third-party licenses under `Source/ThirdParty`, no local

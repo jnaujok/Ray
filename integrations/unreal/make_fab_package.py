@@ -4,7 +4,7 @@ technical requirements for code plugins (https://www.fab.com/technical-requireme
 4.3.6 and 4.3.7, last updated 2026-09-21):
 
     integrations/unreal/make_fab_package.py --plugin <RayRenderer folder with RayCore staged>
-        --engine 5.5 --version <tag> --out <zip>
+        --engine 5.8 --version <tag> --out <zip>
 
 The plugin folder is the release's (ray-<tag>-unreal-plugin.zip, RayCore built for Linux, Win64
 and Mac) or a checkout's after stage_raycore.sh. The zip holds RayRenderer/ only: the descriptor
@@ -92,7 +92,7 @@ def check(plugin):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--plugin", required=True, help="the RayRenderer folder, with RayCore staged")
-    parser.add_argument("--engine", default="5.5", help="the engine version it is for (5.5)")
+    parser.add_argument("--engine", default="5.8", help="the engine version it is for (5.8)")
     parser.add_argument("--version", required=True, help="the release's version name (1.0.0-rc4)")
     parser.add_argument("--fab-url", default="", help="com.epicgames.launcher://ue/Fab/product/<id>, once known")
     parser.add_argument("--out", required=True, help="the zip to write")
@@ -129,7 +129,7 @@ def main():
             log = os.path.join(work, "buildplugin.log")
             with open(log, "w") as out:
                 result = subprocess.run([uat, "BuildPlugin", "-Plugin=" + path, "-Package=" + package,
-                                         "-HostPlatforms=Linux", "-TargetPlatforms=Linux"],
+                                         "-HostPlatforms=Linux", "-TargetPlatforms=Linux", "-NoUBA"],
                                         stdout=out, stderr=subprocess.STDOUT)
             text = open(log, errors="replace").read()
             warnings = sorted({line.strip() for line in text.splitlines()

@@ -52,7 +52,7 @@ cat > "$HOST/RayHost.uproject" <<'PROJECT'
 PROJECT
 
 "$ENGINE/Engine/Build/BatchFiles/Linux/Build.sh" UnrealEditor Linux Development -Project="$HOST/RayHost.uproject" \
-    -Module=RayRenderer | tail -5
+    -Module=RayRenderer -NoUBA | tail -5
 # A module-only build doesn't always copy a changed RayCore beside the
 # plugin's binaries; copy it.
 mkdir -p "$HERE/RayRenderer/Binaries/Linux"
@@ -67,6 +67,11 @@ if [ ! -f "$MODULES" ]; then
 fi
 
 rm -rf "$OUT"
+# Each step makes all its own assets; clear the last step's first. Unreal 5.8
+# won't delete a saved level from Python (5.5 did), so the scripts' own
+# delete_asset calls can't be relied on.
+fresh_assets() { rm -rf "$HOST/Content/RayTest"; }
+fresh_assets
 RAY_TEST_SCENE=$SCENE RAY_TEST_OUTPUT=$OUT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 \
 RAY_TEST_AOVS=1 RAY_TEST_COLOR_MODEL=1 \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
@@ -106,6 +111,7 @@ CHECK
 
 LEVEL=$HOST/Saved/RayLevelTest
 rm -rf "$LEVEL"
+fresh_assets
 RAY_TEST_OUTPUT=$LEVEL RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=1 \
 RAY_TEST_DENOISE=1 RAY_TEST_EXR=1 \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
@@ -212,6 +218,7 @@ CHECK
 # level test's frame 0 (the same view, rays and denoiser).
 LIT=$HOST/Saved/RayBounceTest
 rm -rf "$LIT"
+fresh_assets
 RAY_TEST_OUTPUT=$LIT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
 RAY_TEST_DENOISE=1 RAY_TEST_GLOW_LIGHT=8 RAY_TEST_BOUNCES=1 RAY_TEST_BOUNCE_SAMPLES=2 \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
@@ -248,6 +255,7 @@ CHECK
 # Kodachrome 25 in place of Unreal's ideal lens, on a 36 x 24 mm filmback.
 LOOK=$HOST/Saved/RayLookTest
 rm -rf "$LOOK"
+fresh_assets
 RAY_TEST_OUTPUT=$LOOK RAY_TEST_WIDTH=240 RAY_TEST_HEIGHT=160 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
 RAY_TEST_LOOK=summicron RAY_TEST_STOPS=2 RAY_TEST_FILMBACK=full \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
@@ -282,6 +290,7 @@ CHECK
 # lab's processes (0.38.4.22.2), half bleach-bypassed and printed warmer.
 PRINT=$HOST/Saved/RayPrintTest
 rm -rf "$PRINT" "$HOST/Saved/RayRenderer"
+fresh_assets
 RAY_TEST_OUTPUT=$PRINT RAY_TEST_WIDTH=160 RAY_TEST_HEIGHT=120 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
 RAY_TEST_LOOK=technicolor RAY_TEST_STOPS=6 \
     "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
@@ -319,6 +328,7 @@ for KIND in path whitted bounce; do
 for DEVICE in cpu gpu hybrid; do
     GPUOUT=$HOST/Saved/RayGpuTest-$KIND-$DEVICE
     rm -rf "$GPUOUT"
+    fresh_assets
     RAY_TEST_OUTPUT=$GPUOUT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=1 RAY_TEST_SAMPLES=16 RAY_TEST_UNREAL=0 \
     RAY_TEST_PATH=$([ "$KIND" = path ] && echo 1 || echo 0) RAY_TEST_DEVICE=$DEVICE \
     RAY_TEST_BOUNCES=$([ "$KIND" = bounce ] && echo 1 || echo 0) RAY_TEST_BOUNCE_SAMPLES=2 \

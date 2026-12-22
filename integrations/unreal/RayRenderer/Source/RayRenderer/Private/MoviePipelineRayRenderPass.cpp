@@ -3,6 +3,8 @@
 
 #include "MoviePipelineRayRenderPass.h"
 
+#include "Runtime/Launch/Resources/Version.h"
+
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -205,7 +207,13 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 		&& InSampleState.TileIndexes == FIntPoint(InSampleState.TileCounts.X - 1, InSampleState.TileCounts.Y - 1);
 	const bool bFirstSample = InSampleState.SpatialSampleIndex == 0 && InSampleState.TemporalSampleIndex == 0
 		&& InSampleState.TileIndexes == FIntPoint(0, 0);
+	// The frame with any overscan (5.6 deprecated EffectiveOutputResolution for
+	// OverscannedResolution).
+#if ENGINE_MAJOR_VERSION > 5 || (ENGINE_MAJOR_VERSION == 5 && ENGINE_MINOR_VERSION >= 6)
+	const FIntPoint Size = InSampleState.OverscannedResolution;
+#else
 	const FIntPoint Size = InSampleState.EffectiveOutputResolution;
+#endif
 
 	if (!Renderer)
 	{

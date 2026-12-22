@@ -161,7 +161,7 @@ one). The release's version is in the plugin's descriptor (`VersionName`).
 
 ## Fab
 
-Each release also has `ray-<tag>-unreal-fab-ue5.5.zip`, the plugin as a submission to
+Each release also has `ray-<tag>-unreal-fab-ue5.8.zip`, the plugin as a submission to
 [Fab](https://www.fab.com), Epic's store, made and checked by `make_fab_package.py` against Fab's
 [technical requirements](https://www.fab.com/technical-requirements) for code plugins (sections
 4.3.6 and 4.3.7, as of 2026-09-21): the descriptor's `EngineVersion` (4.3.6.a) and the modules'
@@ -175,14 +175,14 @@ BuildPlugin to check it compiles without warnings:
 
 ```sh
 integrations/unreal/stage_raycore.sh
-integrations/unreal/make_fab_package.py --plugin integrations/unreal/RayRenderer --engine 5.5 \
+integrations/unreal/make_fab_package.py --plugin integrations/unreal/RayRenderer --engine 5.8 \
     --version <tag> --out ray-fab.zip --build-with ~/UnrealEngine
 ```
 
 The descriptor's `FabURL` (4.3.6.c) is the product's ID in the publisher portal, known only once the
 product is made there: pass it with `--fab-url` for later versions. Fab installs plugins as engine
 plugins, builds them for the three latest engine versions and reviews them in the latest; the plugin
-is developed and tested with 5.5.1.
+is developed and tested with 5.8.4.
 
 ## Building
 
@@ -207,7 +207,7 @@ copies `RayCore.dll`, `RayCore.lib` and Open Image Denoise's CPU DLLs into
 binaries. The module checks at start-up that RayCore's interface (`ray_api_version`) is the one it
 was built against, and the pass refuses to run if not.
 
-Developed and tested against a source build of Unreal Engine 5.5.1 on Linux.
+Developed and tested against a source build of Unreal Engine 5.8.4 on Linux (5.5.1 until 1.0.0-rc4).
 
 ## Testing
 
