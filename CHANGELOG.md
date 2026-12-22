@@ -10,6 +10,17 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
+Ray 1.0: the release candidates' pieces, with the Unreal plugin on Unreal Engine 5.8 and a Fab
+package of it, install steps in its zip, and the Windows files signed.
+
+- **The version is 1.0.0** (`RAY_RELEASE`; the Unreal plugin's descriptor is version 3, 1.0.0).
+
+Checked on pico-dev: every Movie Render Queue test passes against Unreal Engine 5.8.4 on the CPU,
+the GPU and both, and BuildPlugin builds the Fab package with no warnings. The core is rc4's:
+the CPU's images are byte for byte those of 1.0.0-rc4.
+
 ### Added
 
 - **Signed Windows files** (from the next release): `tools/sign_windows_release.sh` signs Ray's

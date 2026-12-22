@@ -849,6 +849,9 @@ runtime linked in. Still to come: rc4, the Unreal plugin bundled with RayCore fo
 Linux (both with the GPU backend) and macOS. Every piece planned for 1.0.0 is now in; 1.0.0 itself
 waits for Jeffrey's release run.
 
+*1.0.0, 2026-12-22: released.* rc4's renderer, with the Unreal plugin moved to Unreal Engine 5.8.4,
+a Fab package of it and install steps in its zip, and the Windows files signed (HarvestWave, LLC).
+
 ## 1.1 to 1.5: the speed push
 
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet
