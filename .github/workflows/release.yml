@@ -7,6 +7,10 @@ name: Release
 # branch without publishing: `gh workflow run release.yml --ref <branch> -f tag=<a name> -f ref=<branch>
 # -f publish=false`. Add `-f skip_macos=true` to try it without the macOS runner (it then cannot
 # publish).
+#
+# The release is left a draft (1.0.0): on pico-dev, `tools/sign_windows_release.sh <tag> --publish`
+# signs the Windows programs, installers and the plugins' RayCore.dll, uploads them with new
+# checksums and publishes it. `-f sign_windows=false` publishes unsigned at once.
 
 # Run by hand only, when Jeffrey asks for a release (since 2026-alpha-0.36.5): tags no longer start it.
 on:
@@ -29,6 +33,11 @@ on:
         type: boolean
         required: false
         default: false
+      sign_windows:
+        description: 'Leave the release a draft for tools/sign_windows_release.sh on pico-dev to sign the Windows files and publish'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -562,10 +571,15 @@ jobs:
           # A release with a stage (alpha, rc1) is a prerelease; 1.0.0 itself is not.
           PRE=--prerelease
           [ -z "${{ needs.version.outputs.stage }}" ] && PRE=--prerelease=false
+          # Signing (1.0.0): the Windows files are signed on pico-dev, where the signing service's
+          # sign-in is, so the release stays a draft until tools/sign_windows_release.sh <tag>
+          # --publish has signed them, uploaded them with new checksums and published it.
+          DRAFT=
+          [ "${{ inputs.sign_windows }}" != "false" ] && DRAFT=--draft
           if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --verify-tag $PRE --title "Ray $TAG" --notes-file notes.md
+            gh release create "$TAG" --verify-tag $PRE $DRAFT --title "Ray $TAG" --notes-file notes.md
           else
-            gh release edit "$TAG" $PRE --title "Ray $TAG" --notes-file notes.md
+            gh release edit "$TAG" $PRE $DRAFT --title "Ray $TAG" --notes-file notes.md
           fi
           gh release upload "$TAG" --clobber dist/*.tar.gz dist/*.zip dist/*-setup.exe dist/*.dmg dist/*.deb \
                                              dist/*.rpm dist/*.flatpak dist/*.sha256 dist/SHA256SUMS.txt

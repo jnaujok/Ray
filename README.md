@@ -739,7 +739,9 @@ Flatpak bundle (from 2026-alpha-0.21.2); from 1.0.0-rc3 also a Windows installer
 image, and Linux and Windows builds with the NVIDIA GPU backend. Each archive holds the programs,
 the sample scenes (`scenes/`, with their models, fonts and textures, so they render as they are),
 the [user guides](docs/guide/README.md) (`guide/`, from 1.0.0-rc3), `README.md`, `CHANGELOG.md`,
-`LICENSE` and `NOTICE`; the packages put the scenes in `/usr/share/ray/scenes`:
+`LICENSE` and `NOTICE`; the packages put the scenes in `/usr/share/ray/scenes`. From 1.0.0 the
+Windows programs, installers (and the uninstaller they write) and the Unreal plugin's `RayCore.dll`
+are signed, with HarvestWave, LLC as the publisher (`tools/sign_windows_release.sh`):
 
 | File | What it is |
 |------|------------|

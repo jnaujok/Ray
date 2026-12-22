@@ -21,6 +21,13 @@ SetCompressor /SOLID lzma
   !define OUT "ray-${VERSION}-windows-x86_64-setup.exe"
 !endif
 
+; SIGN (1.0.0) is a command that signs one file in place, given its path: tools/sign_windows_release.sh
+; passes it on pico-dev, so the installer and the uninstaller it writes are signed as they are made.
+!ifdef SIGN
+  !finalize '"${SIGN}" "%1"' = 0
+  !uninstfinalize '"${SIGN}" "%1"' = 0
+!endif
+
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Ray"
 
 !include "MUI2.nsh"
