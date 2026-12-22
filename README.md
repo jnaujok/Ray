@@ -1119,7 +1119,8 @@ it found is in [`docs/performance.md`](docs/performance.md) (2026-alpha-0.21).
 `tools/bounce_sweep.py` measures indirect light's noise and render time against its number of rays
 (see the 2026-alpha-0.14.1 changelog; the scenes in `scenes/studies/` compare the two methods), and
 `tools/adaptive_sweep.py` the adaptive sampler's noise against its cost (2026-alpha-0.20.1); they
-are measurements, not tests. `tools/ray_cost.py` compares the small torture render's ray counts,
+are measurements, not tests. `tools/gpu_bench.py` times the GPU backend over 14 scenes, by the GPU's own clock, one build
+against another (1.1.0). `tools/ray_cost.py` compares the small torture render's ray counts,
 by kind, with the last release's (`tests/reference/torture_ray_counts.json`) and fails when they
 grow by more than 1%; the `ray_cost_torture` test runs it after `render_torture` (2026-alpha-0.25),
 in CI too since 2026-alpha-0.35.1.

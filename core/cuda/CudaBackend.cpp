@@ -41,7 +41,9 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <chrono>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -108,6 +110,16 @@ namespace
     {
         return oBuffer.Upload( aoFrom.empty() ? NULL : &aoFrom[ 0 ], aoFrom.size() * sizeof( T ), strError );
     }
+
+        // Adds how long it lived to a total.
+    struct STimer
+    {
+        double                               &dTotal;
+        std::chrono::steady_clock::time_point oStart = std::chrono::steady_clock::now();
+
+        explicit STimer( double &dTo ) : dTotal( dTo ) {}
+        ~STimer( void ) { dTotal += std::chrono::duration<double>( std::chrono::steady_clock::now() - oStart ).count(); }
+    };
 
     struct alignas( OPTIX_SBT_RECORD_ALIGNMENT ) SRecord
     {
@@ -274,8 +286,17 @@ class CCudaBackend : public IRenderBackend
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
+        BOOL                    Launch( long long nLaunch, std::string &strError );
         void                    LensRays( CScene &oScene, const std::vector<int> &anPixels, int nFirstRay, int nRays, std::vector<float> &anRays );
         BOOL                    TraceAdaptiveRounds( CScene &oScene, const std::vector<int> &anTilePixels, long long nPixels, std::string &strError );
+            // How long the GPU ran, and the host waited for it (RAY_GPU_TIMES).
+        BOOL                    m_bTimes = FALSE;
+        double                  m_dLaunchSeconds = 0.0;
+        double                  m_dTileSeconds = 0.0;
+        double                  m_dLensSeconds = 0.0;
+        long long               m_nLaunches = 0;
+        long long               m_nTiles = 0;
+        cudaEvent_t             m_apTimes[ 2 ] = { NULL, NULL };
         SDeviceBuffer           m_oActive;
         SDeviceBuffer           m_oAdaptiveStates;
         SDeviceBuffer           m_oSettled;
@@ -303,6 +324,11 @@ CCudaBackend::~CCudaBackend( void )
         optixModuleDestroy( m_pModule );
     if ( m_pContext )
         optixDeviceContextDestroy( m_pContext );
+    for ( int nTime = 0; nTime < 2; nTime++ )
+    {
+        if ( m_apTimes[ nTime ] )
+            cudaEventDestroy( m_apTimes[ nTime ] );
+    }
     if ( m_pStream )
         cudaStreamDestroy( m_pStream );
 }
@@ -316,6 +342,11 @@ void CCudaBackend::Forget( void )
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
+    if ( m_bTimes && m_nTiles > 0 )
+        fprintf( stderr, "GPU times: %lld tiles, %.3f s (%lld launches, %.3f s on the GPU; the host's lens rays, %.3f s)\n", m_nTiles,
+                 m_dTileSeconds, m_nLaunches, m_dLaunchSeconds, m_dLensSeconds );
+    m_dLaunchSeconds = m_dTileSeconds = m_dLensSeconds = 0.0;
+    m_nLaunches = m_nTiles = 0;
     m_bPrepared = FALSE;
 }
 
@@ -327,6 +358,12 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
         return FALSE;
     RAY_CUDA_TRY( cudaFree( 0 ), "cudaFree" );
     RAY_CUDA_TRY( cudaStreamCreate( &m_pStream ), "cudaStreamCreate" );
+    m_bTimes = ( getenv( "RAY_GPU_TIMES" ) != NULL ) ? TRUE : FALSE;
+    if ( m_bTimes )
+    {
+        RAY_CUDA_TRY( cudaEventCreate( &m_apTimes[ 0 ] ), "cudaEventCreate" );
+        RAY_CUDA_TRY( cudaEventCreate( &m_apTimes[ 1 ] ), "cudaEventCreate" );
+    }
 
     OptixDeviceContextOptions oOptions;
 
@@ -1316,6 +1353,8 @@ void CCudaBackend::LensRays( CScene &oScene, const std::vector<int> &anPixels, i
     if ( nThreads < 1 )
         nThreads = 1;
 
+    STimer                   oTimer( m_dLensSeconds );
+
     auto Work = [ & ]( size_t nFrom, size_t nTo )
     {
         std::vector<FLT> anImageX( (size_t)nRays );
@@ -1417,6 +1456,35 @@ void CCudaBackend::LensRays( CScene &oScene, const std::vector<int> &anPixels, i
         aoThreads[ nThread ].join();
 }
 
+    // Launches the program over nLaunch of the tile's pixels, a share at a
+    // time, and waits for them.
+BOOL CCudaBackend::Launch( long long nLaunch, std::string &strError )
+{
+    for ( long long nFirst = 0; nFirst < nLaunch; nFirst += LAUNCH_PIXELS )
+    {
+        long long nCount = ( nLaunch - nFirst < LAUNCH_PIXELS ) ? nLaunch - nFirst : LAUNCH_PIXELS;
+
+        m_oLaunch.nFirst = (int)nFirst;
+        RAY_CUDA_TRY( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ), "cudaMemcpyAsync" );
+        if ( m_bTimes )
+            RAY_CUDA_TRY( cudaEventRecord( m_apTimes[ 0 ], m_pStream ), "cudaEventRecord" );
+        RAY_OPTIX_TRY( optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ),
+                       "optixLaunch" );
+        if ( m_bTimes )
+            RAY_CUDA_TRY( cudaEventRecord( m_apTimes[ 1 ], m_pStream ), "cudaEventRecord" );
+        RAY_CUDA_TRY( cudaStreamSynchronize( m_pStream ), "a launch" );
+        if ( m_bTimes )
+        {
+            float nMilliseconds = 0.0f;
+
+            cudaEventElapsedTime( &nMilliseconds, m_apTimes[ 0 ], m_apTimes[ 1 ] );
+            m_dLaunchSeconds += (double)nMilliseconds / 1000.0;
+            m_nLaunches++;
+        }
+    }
+    return TRUE;
+}
+
     // The adaptive sampler through a lens, round by round: each round the
     // host traces the lens for the next rays of the pixels still settling,
     // and the GPU adds them to each pixel's sums (kept on the GPU), saying
@@ -1450,17 +1518,8 @@ BOOL CCudaBackend::TraceAdaptiveRounds( CScene &oScene, const std::vector<int> &
         m_oLaunch.nActive = (int)anActive.size();
         m_oLaunch.nRoundFirst = nFirstRay;
         m_oLaunch.nRoundRays = nRays;
-        for ( long long nFirst = 0; nFirst < (long long)anActive.size(); nFirst += LAUNCH_PIXELS )
-        {
-            long long nCount = ( (long long)anActive.size() - nFirst < LAUNCH_PIXELS ) ? (long long)anActive.size() - nFirst : LAUNCH_PIXELS;
-
-            m_oLaunch.nFirst = (int)nFirst;
-            if ( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ) != cudaSuccess ||
-                 optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ) !=
-                     OPTIX_SUCCESS ||
-                 cudaStreamSynchronize( m_pStream ) != cudaSuccess )
-                return FALSE;
-        }
+        if ( ! Launch( (long long)anActive.size(), strError ) )
+            return FALSE;
         if ( cudaMemcpy( &anSettled[ 0 ], m_oSettled.pData, anSettled.size(), cudaMemcpyDeviceToHost ) != cudaSuccess )
             return FALSE;
 
@@ -1493,6 +1552,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
 {
     std::string         strError;
     long long           nPixels = oTile.Pixels();
+    STimer              oTimer( m_dTileSeconds );
     std::vector<int>    anPixels;
     std::vector<float>  anOut( (size_t)nPixels * 3, 0.0f );
     std::vector<float>  anLens;
@@ -1506,6 +1566,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
         pCounts->Clear();
     if ( ! m_bPrepared || nPixels <= 0 )
         return 0;
+    m_nTiles++;
 
         // A sparse tile (a progressive pass) goes as a list of its pixels.
     if ( oTile.nStep != 1 || oTile.nSkip )
@@ -1564,17 +1625,8 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
             goto Failed;
         m_oLaunch.pPrimary = (const float *)m_oPrimary.pData;
     }
-    for ( long long nFirst = 0; nFirst < nLaunch; nFirst += LAUNCH_PIXELS )
-    {
-        long long nCount = ( nLaunch - nFirst < LAUNCH_PIXELS ) ? nLaunch - nFirst : LAUNCH_PIXELS;
-
-        m_oLaunch.nFirst = (int)nFirst;
-        if ( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ) != cudaSuccess ||
-             optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ) !=
-                 OPTIX_SUCCESS ||
-             cudaStreamSynchronize( m_pStream ) != cudaSuccess )
-            goto Failed;
-    }
+    if ( ! Launch( nLaunch, strError ) )
+        goto Failed;
     if ( cudaMemcpy( &anOut[ 0 ], m_oColors.pData, anOut.size() * sizeof( float ), cudaMemcpyDeviceToHost ) != cudaSuccess ||
          cudaMemcpy( anCounts, m_oCounts.pData, sizeof( anCounts ), cudaMemcpyDeviceToHost ) != cudaSuccess )
         goto Failed;
