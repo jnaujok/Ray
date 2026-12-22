@@ -80,6 +80,46 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Pixels in blocks, and bigger launches (1.1.2)
+
+A map of the GPU's clock pixel by pixel showed how uneven the work is: in the torture test the
+slowest pixel takes 7 times the average. The GPU runs 32 threads in step, so a group takes as long
+as its slowest, and at the end of each launch it idles until the last pixels are done. Two changes:
+
+- **Pixels in blocks of 8 by 4**, not runs of 32 along a row, so a group's rays go much the same way.
+- **Launches that grow.** They start at 32,768 pixels, as before, and double up to 131,072 while a
+  full one takes under a quarter of a second, halving again when one takes over a second. A launch
+  that runs long can freeze the desktop, so slow scenes keep the small ones.
+
+`tools/gpu_bench.py`, seconds on the GPU, best of 2, pico-dev's laptop RTX 3050:
+
+| Case | 1.1.1 | 1.1.2 | Speed-up |
+|---|---:|---:|---:|
+| `cornell_path`, 512×512, adaptive | 24.39 s | 24.11 s | 1.01× |
+| `chess_dof_test`, path, 640×480 | 4.73 s | 4.32 s | 1.10× |
+| `gpu_gltf_test`, 640×480 | 1.62 s | 1.30 s | 1.25× |
+| `benchy_test`, path, 640×480 | 0.32 s | 0.30 s | 1.07× |
+| `tranquility_test`, path, 640×480 | 2.31 s | 1.91 s | 1.21× |
+| `gpu_torus_test`, 640×480 | 0.90 s | 0.78 s | 1.16× |
+| `gpu_csg_test`, 640×480 | 1.07 s | 1.03 s | 1.04× |
+| `gpu_shapes_test`, 640×480 | 0.33 s | 0.29 s | 1.14× |
+| `gpu_beams_test`, 320×240 | 2.81 s | 2.76 s | 1.02× |
+| `glow_test`, 320×240 | 3.90 s | 3.89 s | 1.00× |
+| `lens_test`, 640×480 | 1.59 s | 1.39 s | 1.15× |
+| `spectral_lens_test`, path | 0.68 s | 0.68 s | 1.00× |
+| `cutout_path`, path, 640×480 | 0.07 s | 0.07 s | 1.00× |
+| `torture_test`, 160×120 | 60.97 s | 61.00 s | 1.00× |
+
+All 14 images are the same byte for byte. The blocks are off for scenes with photon mapped caustics,
+which they slow: `cornell_caustic` ran at 0.82× with them and the torture test at 0.91×, while the
+14 other scenes tried with Ray's own integrator ran at 1.00× to 1.21×. (Why the photon lookup
+does worse isn't known.)
+
+What the torture test spends its 64 s on, by taking things out one at a time (the whole program
+compiled in, 160×120): gathered bounce light 24 s, photon mapped caustics 17 s, the lights and
+their shadows 15 s, the neon and the glowing objects 8 s, and every torus, csg, lathe, blob, patch
+and other shape in a frame of its own together 5 s. So faster shape tests could save at most 8% of it.
+
 ## The GPU's program compiled for the scene (1.1.1)
 
 The path tracer's program had grown to carry every shape, material, light and texture Ray has, all
