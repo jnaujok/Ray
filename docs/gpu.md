@@ -33,6 +33,10 @@ nearly everything, and the driver keeps each one. Changing a number, a color or 
 compiles again; adding the scene's first glass object does. `RAY_GPU_WHOLE_PROGRAM` in the
 environment compiles everything in instead, to check one against the other.
 
+The GPU traces a tile a launch at a time (1.1.2): 32,768 pixels to start with, and up to 131,072
+while launches come back within a quarter of a second, so a heavy scene doesn't hold up the desktop
+for longer than it did.
+
 ## Integrators
 
 | Feature | CPU | GPU | Since |

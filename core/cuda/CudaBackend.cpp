@@ -55,9 +55,14 @@ extern const size_t g_nRayPathTracerPtx;
 
 namespace
 {
-        // Launches go this many pixels at a time, so no one launch runs long
-        // enough to trip a display's watchdog.
-    const int LAUNCH_PIXELS = 32768;
+        // Launches start at this many pixels at a time, so no one launch runs
+        // long enough to trip a display's watchdog. While they come back
+        // quickly they double, up to the most (1.1.2): the GPU idles at the
+        // end of each, waiting for its slowest pixels, so fewer is faster.
+    const long long LAUNCH_PIXELS = 32768;
+    const long long LAUNCH_PIXELS_MOST = 131072;
+    const double    LAUNCH_QUICK = 0.25;    // seconds: a launch under this lets the next be twice as big
+    const double    LAUNCH_SLOW = 1.0;      // and one over this, half
 
     std::string CudaError( const char *strWhat, cudaError_t nError )
     {
@@ -299,6 +304,7 @@ class CCudaBackend : public IRenderBackend
         double                  m_dTileSeconds = 0.0;
         double                  m_dLensSeconds = 0.0;
         long long               m_nLaunches = 0;
+        long long               m_nLaunchPixels = LAUNCH_PIXELS;    // the next launch's most (Launch)
         long long               m_nTiles = 0;
         cudaEvent_t             m_apTimes[ 2 ] = { NULL, NULL };
         SDeviceBuffer           m_oActive;
@@ -1370,6 +1376,7 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     SSceneSnapshot oSnapshot;
 
     Forget();
+    m_nLaunchPixels = LAUNCH_PIXELS;
     if ( ! MakeContext( strError ) )
         return FALSE;
     if ( ! oSnapshot.Build( oScene ) )
@@ -1578,9 +1585,13 @@ void CCudaBackend::LensRays( CScene &oScene, const std::vector<int> &anPixels, i
     // time, and waits for them.
 BOOL CCudaBackend::Launch( long long nLaunch, std::string &strError )
 {
-    for ( long long nFirst = 0; nFirst < nLaunch; nFirst += LAUNCH_PIXELS )
+    long long nCount = 0;
+
+    for ( long long nFirst = 0; nFirst < nLaunch; nFirst += nCount )
     {
-        long long nCount = ( nLaunch - nFirst < LAUNCH_PIXELS ) ? nLaunch - nFirst : LAUNCH_PIXELS;
+        std::chrono::steady_clock::time_point oStart = std::chrono::steady_clock::now();
+
+        nCount = ( nLaunch - nFirst < m_nLaunchPixels ) ? nLaunch - nFirst : m_nLaunchPixels;
 
         m_oLaunch.nFirst = (int)nFirst;
         RAY_CUDA_TRY( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ), "cudaMemcpyAsync" );
@@ -1599,6 +1610,15 @@ BOOL CCudaBackend::Launch( long long nLaunch, std::string &strError )
             m_dLaunchSeconds += (double)nMilliseconds / 1000.0;
             m_nLaunches++;
         }
+
+            // (A short last launch, or an adaptive round's few pixels, says
+            // nothing of a full one.)
+        double dSeconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - oStart ).count();
+
+        if ( dSeconds > LAUNCH_SLOW && m_nLaunchPixels > LAUNCH_PIXELS )
+            m_nLaunchPixels /= 2;
+        else if ( dSeconds < LAUNCH_QUICK && nCount == m_nLaunchPixels && m_nLaunchPixels < LAUNCH_PIXELS_MOST )
+            m_nLaunchPixels *= 2;
     }
     return TRUE;
 }

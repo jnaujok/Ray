@@ -4402,6 +4402,28 @@ extern "C" __global__ void __raygen__pixel( void )
     int   nX;
     int   nY;
 
+        // A tile's pixels go in blocks of 8 by 4 rather than row by row
+        // (1.1.2), so the 32 threads the GPU runs in step look at one spot
+        // and their rays take much the same way. (Not with photon mapped
+        // caustics, which are slower for it: docs/performance.md.) A tile's
+        // last blocks may be narrower, or lower.
+    if ( params.nPhotons == 0 && ! params.pActive && ! params.pPixels )
+    {
+        int nBand = nSlot / ( params.nTileWidth * 4 );
+        int nLeft = nSlot - nBand * params.nTileWidth * 4;
+        int nHigh = params.nTileHeight - nBand * 4;
+
+        nHigh = ( nHigh < 4 ) ? nHigh : 4;
+
+        int nBlock = nLeft / ( 8 * nHigh );
+        int nWide = params.nTileWidth - nBlock * 8;
+
+        nWide = ( nWide < 8 ) ? nWide : 8;
+        nLeft -= nBlock * 8 * nHigh;
+        nPixel = ( nBand * 4 + nLeft / nWide ) * params.nTileWidth + nBlock * 8 + nLeft % nWide;
+        nSlot = nPixel;
+    }
+
         // A round of the adaptive sampler through a lens: the pixels still
         // settling.
     if ( params.pActive )

@@ -10,6 +10,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-22
+
+Pixels in blocks, and bigger launches on the GPU.
+
+### Changed
+
+- **GPU renders up to 1.25 times as fast again**: the GPU traces a tile's pixels in blocks
+  of 8 by 4 rather than row by row, so the threads it runs in step follow nearby rays, and launches
+  double, up to 131,072 pixels, while they come back within a quarter of a second. glTF is 1.25
+  times as fast, Tranquility 1.21, the torus 1.16, a real lens 1.15, chess 1.10 and the Cornell box
+  1.01. Scenes with photon mapped caustics, the torture test among them, keep their rows, which are
+  faster for them. The bench's 14 images are the same byte for byte (`docs/performance.md`).
+
 ## [1.1.1] - 2026-12-22
 
 The GPU's program, compiled for each scene.
