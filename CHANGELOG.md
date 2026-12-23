@@ -10,9 +10,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
-## [1.1.10] - 2026-12-23
+## [1.1.11] - 2026-12-23
 
-Cheaper rays on the CPU.
+Cheaper shadow rays toward glowing lamps.
 
 ### Changed
 
@@ -21,6 +21,13 @@ Cheaper rays on the CPU.
   scene for its closest hit, then checked that it was the lamp. It now tries the lamp first
   (`CScene::HitsFirst`), and the first object in front of it ends the search. Every image is the same
   byte for byte, and `format_test` checks the answers against testing every object.
+
+## [1.1.10] - 2026-12-23
+
+Cheaper rays on the CPU.
+
+### Changed
+
 - **Rays are cheaper to read on the CPU**: about 10% less processor time on `cornell_spheres`, 5% on
   `chess_dof_test`, and a little on the torture test. A ray's position, direction and distance were read
   through virtual functions that nothing overrides, and a scene's objects, lights and materials
