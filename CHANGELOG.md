@@ -16,6 +16,11 @@ Cheaper rays on the CPU.
 
 ### Changed
 
+- **Shadow rays toward glowing objects stop at the first thing in the way** on the CPU: 7% to 16% less
+  processor time on the path-traced Cornell scenes and 4% on the torture test. Such a ray searched the
+  scene for its closest hit, then checked that it was the lamp. It now tries the lamp first
+  (`CScene::HitsFirst`), and the first object in front of it ends the search. Every image is the same
+  byte for byte, and `format_test` checks the answers against testing every object.
 - **Rays are cheaper to read on the CPU**: about 10% less processor time on `cornell_spheres`, 5% on
   `chess_dof_test`, and a little on the torture test. A ray's position, direction and distance were read
   through virtual functions that nothing overrides, and a scene's objects, lights and materials

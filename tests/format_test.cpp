@@ -2053,7 +2053,7 @@ static void SceneTreeChecks( const char *strScenes )
 {
     CScene      oScene;
     unsigned    nSeed = 4242;
-    int         nHits = 0, nDiffer = 0, nShadowDiffer = 0, nShadowed = 0;
+    int         nHits = 0, nDiffer = 0, nShadowDiffer = 0, nShadowed = 0, nTargetDiffer = 0;
 
     Check( oScene.Load( ( std::string( strScenes ) + "/torture_test.ray" ).c_str() ) == 0, "the torture test loads" );
 
@@ -2086,6 +2086,28 @@ static void SceneTreeChecks( const char *strScenes )
              oTreeHit.GetY() != oEachHit.GetY() || oTreeHit.GetZ() != oEachHit.GetZ() )
             nDiffer++;
 
+            // Asked whether an object is the first the ray hits: the one that
+            // is, and one after another of the rest.
+        for ( int nTry = 0; nTry < 3; nTry++ )
+        {
+            int     nTarget = ( nRay + ( nTry * 7 ) ) % oScene.GetObjectCount();
+            CRay    oAimed;
+            CVector oAimedHit;
+
+            for ( int nObject = 0; nTry == 0 && nObject < oScene.GetObjectCount(); nObject++ )
+                nTarget = ( pEach && oScene.GetObjectAt( nObject ) == pEach ) ? nObject : nTarget;
+            oAimed.Set( oFrom.GetX(), oFrom.GetY(), oFrom.GetZ(), oDirection.GetX(), oDirection.GetY(), oDirection.GetZ(), 1e100, 1.0, 0, 0 );
+
+            BOOL    bFirst = oScene.HitsFirst( oAimed, oAimedHit, nTarget, NULL );
+            BOOL    bIsFirst = ( pEach && oScene.GetObjectAt( nTarget ) == pEach ) ? TRUE : FALSE;
+
+            if ( bFirst != bIsFirst )
+                nTargetDiffer++;
+            else if ( bFirst && ( oAimed.GetT() != oEach.GetT() || oAimedHit.GetX() != oEachHit.GetX() ||
+                                  oAimedHit.GetY() != oEachHit.GetY() || oAimedHit.GetZ() != oEachHit.GetZ() ) )
+                nTargetDiffer++;
+        }
+
             // A shadow ray from the hit toward a light, ignoring the object.
         if ( pEach )
         {
@@ -2106,6 +2128,7 @@ static void SceneTreeChecks( const char *strScenes )
     Check( nHits > 1000 && nShadowed > 50, "many rays through the torture test hit something, and some are shadowed" );
     Check( nDiffer == 0, "the scene's tree finds exactly the closest hit testing every object finds" );
     Check( nShadowDiffer == 0, "the scene's tree finds exactly the shadows testing every object finds" );
+    Check( nTargetDiffer == 0, "an object is the first a ray hits exactly when testing every object finds it" );
 }
 
     // A lens's exit pupil tables go into the scene and come back exactly;

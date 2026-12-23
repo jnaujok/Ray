@@ -80,6 +80,27 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Shadow rays toward glowing objects (1.1.11)
+
+A shadow ray toward a glowing object isn't a plain shadow ray: the object itself is what it should meet,
+and where. It was a full search for the closest hit, compared with the lamp afterward.
+`CScene::HitsFirst` answers the question directly. It tries the lamp first, so the ray is cut to the lamp's distance
+before the tree is walked, then what blocked the thread's last such ray, and it stops at the first
+object nearer than the lamp. Ties go to the object that comes first in the scene, as before. The haze's
+rays toward glowing objects use it too.
+
+User CPU time with four threads, the two builds taking turns (4 or 5 runs each), on a busy machine:
+
+| Render | 1.1.10, best / median | 1.1.11, best / median | Speed-up |
+|---|---:|---:|---:|
+| `cornell_path`, 96×96 | 1.86 / 1.98 s | 1.69 / 1.74 s | 1.10× / 1.14× |
+| `cornell_caustic`, 80×60 | 22.51 / 23.71 s | 18.68 / 20.43 s | 1.21× / 1.16× |
+| `cornell_spheres`, 60×45 | 11.67 / 12.43 s | 11.55 / 11.59 s | 1.01× / 1.07× |
+| `chess_dof_test`, 160×120 | 8.05 / 8.37 s | 7.55 / 8.17 s | 1.07× / 1.02× |
+| `torture_test`, 64×48 | 99.0 / 100.6 s | 95.4 / 96.9 s | 1.04× / 1.04× |
+
+An earlier set of runs had `cornell_spheres` at 1.14× / 1.15×. Every image is the same byte for byte.
+
 ## Rays read in place (1.1.10)
 
 `CRay`'s getters had been virtual since 1997. Nothing overrides them, but each `GetX` was a call through

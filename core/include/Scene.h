@@ -137,6 +137,12 @@ class CScene
             /// point), or NULL, using the tree; pDeny is skipped as in
             /// TraceRay.
         CObjects           *ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny );
+            /// Whether object number nTarget is what ClosestHit would find
+            /// (and then the ray and the point are set as it sets them; if
+            /// not they are left alone), for a ray sent toward it: it is
+            /// tried first, and the first object in front of it ends the
+            /// search.
+        BOOL                HitsFirst( CRay &oRay, CVector &oIntersect, int nTarget, CObjects *pDeny );
             /// The same, and Intersect, without the tree: every object, in
             /// order. The tree must find exactly what these do; the tests
             /// hold it to that.
