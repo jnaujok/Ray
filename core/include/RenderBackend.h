@@ -37,6 +37,11 @@ class IRenderBackend
             /// Gets ready to trace oScene (prepared to trace, and only read
             /// from now on). FALSE, with strError, if it can't.
         virtual BOOL            Prepare( CScene &oScene, std::string &strError ) = 0;
+            /// Does what Prepare does once for a scene like this one (the
+            /// GPU compiles its program for it, and the driver keeps it), so
+            /// that a later Prepare is quick, and lets go of the scene.
+            /// FALSE, with strError, if it can't.
+        virtual BOOL            WarmUp( CScene &oScene, std::string &strError ) { (void)oScene; (void)strError; return TRUE; }
             /// Traces oTile of the scene it was prepared for: anColors gets
             /// its pixels as CTileTracer::Trace gives them. Returns the
             /// number of camera rays; *pCounts, if given, every ray by kind.
@@ -85,6 +90,11 @@ namespace RayDevice
     BOOL            ProbeCuda( std::string &strDevice );
         /// A new GPU backend, or NULL (strError says why).
     IRenderBackend *MakeCuda( std::string &strError );
+        /// Compiles the GPU's program for a scene as a render of it would,
+        /// so the first render needn't wait for it (1.1.4); if the driver has
+        /// it already this is quick. Prepares the scene to trace. FALSE, with
+        /// strError, if the GPU can't be used or can't render the scene.
+    BOOL            WarmUp( CScene &oScene, std::string &strError );
         /// The device a scene is traced on when nAsked is asked for: the CPU
         /// or the GPU. For "cuda" that can't be had (no backend, no device,
         /// a scene it can't carry) it is -1, and for "auto" the CPU; strWhy

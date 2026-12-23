@@ -89,6 +89,12 @@ properties on the right.
   (the GPU can't render camera filters yet)"; [docs/gpu.md](../docs/gpu.md) lists what renders
   where). The
   status bar always says where it ran.
+- **Render > Compile for the GPU in the Background** (1.1.4, on at the start): the GPU's program is
+  compiled for the kinds of things a scene has, which takes from 20 seconds to several minutes the
+  first time. While the GPU, or the GPU and CPU, is picked, the editor starts that compile a moment
+  after an edit brings in a new kind of object, material, light or setting, at low priority, so
+  Render View needn't wait for it; the status bar says when it is ready. Moving, copying or
+  recoloring things compiles nothing.
 - **Render > Film and Lab...** (2026-alpha-0.38.4.22.2) sets the scene camera's film: whether it
   records on film, the stock, a color print's layers (cyan, magenta and yellow dyes and Technicolor's
   silver key) and the lab's processes (push or pull development, pre-flashing, printer lights,
@@ -122,6 +128,7 @@ properties on the right.
 | Document: loading, saving, editing parts as JSON, moving objects, undo, templates | `logic/EditorDocument` | none |
 | Tessellation of objects, light and camera icons | `logic/Tessellator` | none |
 | The view's camera: orbit, pan, zoom, OpenGL matrices, the ray through a pixel | `logic/ViewCamera` | none |
+| What kinds of things a scene has, for compiling in the background | `logic/ProgramMix`, `gui/WarmUp` | `gui/` only |
 | The progressive render, picking, and the planes a drag moves in | `logic/RenderJob` | none |
 | Window, tree, menus | `gui/MainFrame` | wxWidgets |
 | Property grid and JSON page | `gui/PropertyPanel` | wxWidgets (`wxPropertyGrid`) |

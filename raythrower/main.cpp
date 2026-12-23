@@ -89,6 +89,7 @@ namespace
         bool        bListen = false;
         bool        bSpawn = false;
         bool        bQuiet = false;
+        bool        bWarmUp = false;    // --warm-up: only compile the GPU's program
         bool        bStats = false;     // --stats: the ray counts even when quiet
         bool        bFrame = false;     // --frame: one frame of the animation
         FLT         nFrame = 0.0;
@@ -154,6 +155,8 @@ namespace
         printf( "                              CPU threads; tiles showing a patch surface go to the\n" );
         printf( "                              CPU first) or auto (the GPU when it can render the\n" );
         printf( "                              scene, else the CPU); default: the scene's \"device\", cpu\n" );
+        printf( "  --warm-up                   Compile the GPU's program for the scene and end, tracing\n" );
+        printf( "                              nothing, so the first render on the GPU needn't wait for it\n" );
         printf( "  --gpu-tile <pixels>         Size of the GPU's tiles with --device hybrid (default 128)\n" );
         printf( "  --denoise <method>[:<s>]    Denoise the image: wavelet (Ray's own), oidn (Open Image\n" );
         printf( "                              Denoise), optix (NVIDIA's, on the GPU, in a build with\n" );
@@ -584,6 +587,8 @@ namespace
                 return false;
             else if ( strArg == "-q" || strArg == "--quiet" )
                 oOptions.bQuiet = true;
+            else if ( strArg == "--warm-up" )
+                oOptions.bWarmUp = true;
             else if ( strArg == "--stats" )
                 oOptions.bStats = true;
             else if ( strArg == "--bake" )
@@ -1128,6 +1133,22 @@ int main( int argc, char **argv )
             if ( ! oOptions.bQuiet )
                 printf( "Scene saved as JSON to %s\n", oOptions.strSaveJson.c_str() );
         }
+        return 0;
+    }
+
+    if ( oOptions.bWarmUp )
+    {
+        auto        tWarmUp = std::chrono::steady_clock::now();
+        std::string strError;
+
+        if ( ! RayDevice::WarmUp( oScene, strError ) )
+        {
+            fprintf( stderr, "Can't compile for the GPU: %s\n", strError.c_str() );
+            return 1;
+        }
+        if ( ! oOptions.bQuiet )
+            printf( "The GPU's program for this scene is ready (%.1f s)\n",
+                    std::chrono::duration<double>( std::chrono::steady_clock::now() - tWarmUp ).count() );
         return 0;
     }
 

@@ -1081,7 +1081,8 @@ the middle shows the scene shaded with OpenGL. Drag to orbit, right-drag to pan,
 zoom and click an object to select it; drag the selected object to move it over the floor, or up and
 down with Ctrl. *View > Wireframe Overlay* draws the triangles' edges,
 *View > Look Through Scene Camera* shows what the camera sees, and *Render > Render View* (F5)
-ray-traces the view over it, a quick pass first, on the CPU, the GPU or both (*Render > On the GPU*). *Render > Film and Lab* sets the camera's film
+ray-traces the view over it, a quick pass first, on the CPU, the GPU or both (*Render > On the GPU*), compiling the
+GPU's program in the background as you add new kinds of things. *Render > Film and Lab* sets the camera's film
 stock, print layers and lab processes. *Edit* adds objects (csgs, meshes and text among them), lights and a sky, and
 *File > Import Model* brings in an STL or OBJ file. See [`editor/README.md`](editor/README.md).
 

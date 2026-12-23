@@ -13,6 +13,7 @@
 #define __MAINFRAME_H__
 
 #include "EditorDocument.h"
+#include "WarmUp.h"
 
 #include <wx/frame.h>
 #include <wx/treectrl.h>
@@ -30,12 +31,14 @@ class CMainFrame : public wxFrame
         wxTreeCtrl                 *m_pTree;
         CSceneCanvas               *m_pCanvas;
         CPropertyPanel             *m_pProperties;
+        CWarmUp                     m_oWarmUp;          // compiles the GPU's program in the background
         std::map<int, std::string>  m_mapAddTypes;      // menu id: the type it adds
         bool                        m_bFilling;         // filling the tree: ignore its selection events
 
         void            Rebuild( bool bFrame );         // the tree and the view, from the document
         void            SelectPart( const std::string &strPart, int nMaterial = -1 );
         void            UpdateTitle( void );
+        void            UpdateWarmUp( void );           // on or off, by the menu and the device picked
         bool            ConfirmDiscard( void );
         bool            SaveTo( const wxString &strPath );
         bool            Open( const wxString &strPath );

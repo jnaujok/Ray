@@ -72,6 +72,7 @@ set(RAY_EDITOR_SOURCES
     ${PROJECT_SOURCE_DIR}/editor/gui/MainFrame.cpp
     ${PROJECT_SOURCE_DIR}/editor/gui/PropertyPanel.cpp
     ${PROJECT_SOURCE_DIR}/editor/gui/SceneCanvas.cpp
+    ${PROJECT_SOURCE_DIR}/editor/gui/WarmUp.cpp
 )
 if(WIN32)
     list(APPEND RAY_EDITOR_SOURCES ${PROJECT_SOURCE_DIR}/editor/gui/RayEditor.rc)
