@@ -25,6 +25,7 @@
 #include "Globals.h"
 #include "SceneJson.h"
 #include "Parallel.h"
+#include "Scratch.h"
 #include "Include.h"
 #include "Instance.h"
 #include "Animated.h"
@@ -838,7 +839,8 @@ CColor CScene::ThroughAir( const CColor &oColor, const CVector &oOrigin, const C
 
         // The volumes the ray goes through, farthest first, each over what
         // is behind it.
-    std::vector<std::pair<FLT, size_t>> aoCrossed;
+    TScratch<std::pair<FLT, size_t>>        oCrossed;
+    std::vector<std::pair<FLT, size_t>>    &aoCrossed = *oCrossed;
 
     for ( size_t nVolume = 0; nVolume < m_apVolumes.size(); nVolume++ )
     {

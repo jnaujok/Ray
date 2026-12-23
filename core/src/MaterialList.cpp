@@ -102,6 +102,16 @@ FLT CMaterialList::InfluenceAt( int nIndex, CMapPoint &oAt )
     return GetInfluence( nIndex );
 }
 
+BOOL CMaterialList::HasInfluenceMaps( void ) const
+{
+    for ( size_t nIndex = 0; nIndex < m_apInfluenceMap.size(); nIndex++ )
+    {
+        if ( m_apInfluenceMap[ nIndex ] )
+            return TRUE;
+    }
+    return FALSE;
+}
+
 void CMaterialList::WriteMaterial( IASLib::CArrayNode &oArray, int nIndex )
 {
     CDynMaterialList     oMats;
