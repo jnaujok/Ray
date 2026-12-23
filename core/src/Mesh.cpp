@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <map>
 #include <tuple>
 #include <cmath>
@@ -1420,6 +1421,7 @@ void CMesh::Build( SGeometry &oGeometry )
         oGeometry.oMaximum.Set( anMax[ 0 ] + nMargin, anMax[ 1 ] + nMargin, anMax[ 2 ] + nMargin );
         oGeometry.nMargin = nMargin;
         BuildTree( oGeometry, nMargin );
+        BuildWide( oGeometry );
     }
 
     if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
@@ -1679,10 +1681,9 @@ void CMesh::MapUVs( SGeometry &oGeometry )
     // a leaf no split helps can hold four times as many.
 #define LEAF_FACES  4
     // The deepest the surface area heuristic builds; below it the tree splits
-    // at the median. Traversal keeps a stack of TREE_STACK nodes, which this
-    // leaves room for (median splits add at most 32 levels more).
+    // at the median, which adds at most 32 levels more. (WIDE_STACK, the
+    // stack rays walk the tree with, has room for it.)
 #define MAXIMUM_SAH_DEPTH   64
-#define TREE_STACK          256
     // A mesh of at least this many faces builds its tree on every core.
 #define PARALLEL_TREE_FACES 65536
 
@@ -2022,13 +2023,6 @@ int CMesh::BuildNode( SGeometry &oGeometry, std::vector<SNode> &aoNodes, int nFi
     return nNode;
 }
 
-BOOL CMesh::HitsNode( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit )
-{
-    FLT nEntry;
-
-    return NodeEntry( oNode, anOrigin, anDirection, nLimit, nEntry );
-}
-
 BOOL CMesh::NodeEntry( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit, FLT &nEntry )
 {
     FLT nNear = 0.0;
@@ -2059,48 +2053,6 @@ BOOL CMesh::NodeEntry( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT an
     return TRUE;
 }
 
-    // The slab test: whether the ray passes through the box before its
-    // current closest hit.
-BOOL CMesh::HitsBox( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit )
-{
-    if ( ! m_pGeometry || m_pGeometry->FaceCount() == 0 )
-        return FALSE;
-
-    CVector oMinimum( m_pGeometry->oMinimum );
-    CVector oMaximum( m_pGeometry->oMaximum );
-    FLT anMin[ 3 ] = { oMinimum.GetX(), oMinimum.GetY(), oMinimum.GetZ() };
-    FLT anMax[ 3 ] = { oMaximum.GetX(), oMaximum.GetY(), oMaximum.GetZ() };
-    FLT nNear = 0.0;
-    FLT nFar = nLimit;
-
-    for ( int nAxis = 0; nAxis < 3; nAxis++ )
-    {
-        if ( anDirection[ nAxis ] == 0.0 )
-        {
-            if ( anOrigin[ nAxis ] < anMin[ nAxis ] || anOrigin[ nAxis ] > anMax[ nAxis ] )
-                return FALSE;
-            continue;
-        }
-
-        FLT nT1 = ( anMin[ nAxis ] - anOrigin[ nAxis ] ) / anDirection[ nAxis ];
-        FLT nT2 = ( anMax[ nAxis ] - anOrigin[ nAxis ] ) / anDirection[ nAxis ];
-
-        if ( nT1 > nT2 )
-        {
-            FLT nSwap = nT1;
-            nT1 = nT2;
-            nT2 = nSwap;
-        }
-        if ( nT1 > nNear )
-            nNear = nT1;
-        if ( nT2 < nFar )
-            nFar = nT2;
-        if ( nNear > nFar )
-            return FALSE;
-    }
-    return TRUE;
-}
-
     // Whether a ray meets face nFace of a geometry closer than nLimit.
 static inline BOOL HitKeptFace( const CMesh::SGeometry &oGeometry, int nFace, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ],
                                 FLT nLimit, FLT &nT, CVector &oPoint )
@@ -2118,55 +2070,191 @@ static inline BOOL HitKeptFace( const CMesh::SGeometry &oGeometry, int nFace, co
     return TRUE;
 }
 
-    // Two child boxes against a ray at once, as RaySimd::HitsTwoBoxes tests
-    // them but multiplying by the direction's inverse rather than dividing
-    // by it (2026-alpha-0.37.3): a division costs several times a product.
-    // The products round differently from the quotients in their last bit,
-    // so a box's ends can move by about 1e-16 of the distance; every box is
-    // nMargin (1e-6 of the mesh's size) larger than its faces, so no face a
-    // ray hits is ever left out, and the hits, and the images, are the same.
-static inline int HitsTwoBoxesFast( const FLT anMinA[ 3 ], const FLT anMaxA[ 3 ], const FLT anMinB[ 3 ], const FLT anMaxB[ 3 ],
-                                    const FLT anOrigin[ 3 ], const FLT anInverse[ 3 ], const FLT anDirection[ 3 ], FLT nLimit,
-                                    FLT anEntry[ 2 ] )
-{
-#if defined( RAY_SIMD_SSE2 ) && ! defined( __NUMERIC_COPROCESSOR )
-    __m128d oNear = _mm_setzero_pd();
-    __m128d oFar = _mm_set1_pd( nLimit );
-    int     nOutside = 0;
+    // How much larger aoWide's boxes are than aoNodes', as a share of the
+    // distance from the mesh's middle to its farthest side: several times
+    // what rounding to float, and testing in float, can move anything.
+#define WIDE_MARGIN     4e-6
+    // The nodes a walk of aoWide can have waiting: three a level.
+#define WIDE_STACK      400
 
+void CMesh::BuildWide( SGeometry &oGeometry )
+{
+    const std::vector<SNode>   &aoNodes = oGeometry.aoNodes;
+    std::vector<SWideNode>     &aoWide = oGeometry.aoWide;
+
+    aoWide.clear();
+    if ( aoNodes.empty() )
+        return;
+
+    const SNode &oRoot = aoNodes[ 0 ];
+
+    oGeometry.nReach = 0.0;
     for ( int nAxis = 0; nAxis < 3; nAxis++ )
     {
-        __m128d oMin = _mm_set_pd( anMinB[ nAxis ], anMinA[ nAxis ] );
-        __m128d oMax = _mm_set_pd( anMaxB[ nAxis ], anMaxA[ nAxis ] );
-        __m128d oOrigin = _mm_set1_pd( anOrigin[ nAxis ] );
-
-        if ( anDirection[ nAxis ] == 0.0 )
-        {
-            nOutside |= _mm_movemask_pd( _mm_or_pd( _mm_cmplt_pd( oOrigin, oMin ), _mm_cmpgt_pd( oOrigin, oMax ) ) );
-            continue;
-        }
-
-        __m128d oInverse = _mm_set1_pd( anInverse[ nAxis ] );
-        __m128d oT1 = _mm_mul_pd( _mm_sub_pd( oMin, oOrigin ), oInverse );
-        __m128d oT2 = _mm_mul_pd( _mm_sub_pd( oMax, oOrigin ), oInverse );
-        __m128d oLow = _mm_min_pd( oT2, oT1 );
-        __m128d oHigh = _mm_max_pd( oT1, oT2 );
-
-        oNear = _mm_max_pd( oLow, oNear );
-        oFar = _mm_min_pd( oHigh, oFar );
+        oGeometry.anMiddle[ nAxis ] = ( oRoot.anMin[ nAxis ] + oRoot.anMax[ nAxis ] ) / 2.0;
+        oGeometry.nReach = (std::max)( oGeometry.nReach, ( oRoot.anMax[ nAxis ] - oRoot.anMin[ nAxis ] ) / 2.0 );
     }
 
-    int nHit = ( ~( _mm_movemask_pd( _mm_cmpgt_pd( oNear, oFar ) ) | nOutside ) ) & 3;
+    FLT  nMargin = WIDE_MARGIN * oGeometry.nReach;
+    auto Area = [ & ]( int nNode )
+    {
+        const SNode &oNode = aoNodes[ (size_t)nNode ];
+        FLT          nX = oNode.anMax[ 0 ] - oNode.anMin[ 0 ];
+        FLT          nY = oNode.anMax[ 1 ] - oNode.anMin[ 1 ];
+        FLT          nZ = oNode.anMax[ 2 ] - oNode.anMin[ 2 ];
 
-    if ( nHit & 1 )
-        anEntry[ 0 ] = _mm_cvtsd_f64( oNear );
-    if ( nHit & 2 )
-        anEntry[ 1 ] = _mm_cvtsd_f64( _mm_unpackhi_pd( oNear, oNear ) );
-    return nHit;
+        return ( nX * nY ) + ( nY * nZ ) + ( nZ * nX );
+    };
+        // The binary node each wide one stands for, in the order they are made.
+    std::vector<int> anFrom( 1, 0 );
+
+    aoWide.reserve( ( aoNodes.size() / 4 ) + 1 );
+    for ( size_t nWide = 0; nWide < anFrom.size(); nWide++ )
+    {
+        int anPlace[ 4 ] = { anFrom[ nWide ], -1, -1, -1 };
+        int nPlaces = 1;
+
+            // The largest child that has children gives way to them, until
+            // four places are taken.
+        while ( nPlaces < 4 )
+        {
+            int nLargest = -1;
+
+            for ( int nPlace = 0; nPlace < nPlaces; nPlace++ )
+            {
+                if ( aoNodes[ (size_t)anPlace[ nPlace ] ].nCount == 0 &&
+                     ( nLargest < 0 || Area( anPlace[ nPlace ] ) > Area( anPlace[ nLargest ] ) ) )
+                    nLargest = nPlace;
+            }
+            if ( nLargest < 0 )
+                break;
+            anPlace[ nPlaces++ ] = aoNodes[ (size_t)anPlace[ nLargest ] ].nRight;
+            anPlace[ nLargest ] = aoNodes[ (size_t)anPlace[ nLargest ] ].nLeft;
+        }
+
+        SWideNode oWide;
+
+        for ( int nPlace = 0; nPlace < 4; nPlace++ )
+        {
+            if ( nPlace >= nPlaces )
+            {
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                        // Not a number: no ray's test of it can come out true.
+                    oWide.anMin[ nAxis ][ nPlace ] = (std::numeric_limits<float>::quiet_NaN)();
+                    oWide.anMax[ nAxis ][ nPlace ] = (std::numeric_limits<float>::quiet_NaN)();
+                }
+                oWide.anChild[ nPlace ] = 0;
+                oWide.anCount[ nPlace ] = -1;
+                continue;
+            }
+
+            const SNode &oNode = aoNodes[ (size_t)anPlace[ nPlace ] ];
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                oWide.anMin[ nAxis ][ nPlace ] = (float)( oNode.anMin[ nAxis ] - oGeometry.anMiddle[ nAxis ] - nMargin );
+                oWide.anMax[ nAxis ][ nPlace ] = (float)( oNode.anMax[ nAxis ] - oGeometry.anMiddle[ nAxis ] + nMargin );
+            }
+            oWide.anCount[ nPlace ] = oNode.nCount;
+            if ( oNode.nCount > 0 )
+                oWide.anChild[ nPlace ] = oNode.nFirst;
+            else
+            {
+                oWide.anChild[ nPlace ] = (int)anFrom.size();
+                anFrom.push_back( anPlace[ nPlace ] );
+            }
+        }
+        aoWide.push_back( oWide );
+    }
+}
+
+namespace
+{
+        // A ray as aoWide is walked with it: in float, from where it enters
+        // the mesh's box, so a mesh far from the ray or from the scene's
+        // origin loses nothing. A direction next to nothing along an axis
+        // gets a huge inverse rather than an infinite one: no product with
+        // it is ever 0 times infinity.
+    struct SWideRay
+    {
+        float   anOrigin[ 3 ];
+        float   anInverse[ 3 ];
+        FLT     nStart;
+        FLT     nSlack;
+
+        SWideRay( const CMesh::SGeometry &oGeometry, const FLT anFrom[ 3 ], const FLT anDirection[ 3 ], FLT nEntry ) : nStart( nEntry )
+        {
+            FLT nMost = (std::max)( fabs( anDirection[ 0 ] ), (std::max)( fabs( anDirection[ 1 ] ), fabs( anDirection[ 2 ] ) ) );
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                FLT nAlong = anDirection[ nAxis ];
+                FLT nLeast = 1e-15 * nMost;
+
+                if ( fabs( nAlong ) < nLeast )
+                    nAlong = ( nAlong < 0.0 ) ? -nLeast : nLeast;
+                anOrigin[ nAxis ] = (float)( anFrom[ nAxis ] + ( anDirection[ nAxis ] * nEntry ) - oGeometry.anMiddle[ nAxis ] );
+                anInverse[ nAxis ] = (float)( 1.0 / nAlong );
+            }
+            nSlack = 2.0 * WIDE_MARGIN * oGeometry.nReach / nMost;
+        }
+            // A distance along the ray as the boxes see it, never too short.
+        float Limit( FLT nT ) const
+        {
+            FLT nFrom = ( ( nT - nStart ) * ( 1.0 + 1e-6 ) ) + nSlack;
+
+            return ( nFrom < 1e30 ) ? (float)nFrom : 1e30f;
+        }
+    };
+
+        // Which of a node's children the ray passes through before nLimit (a
+        // bit each), and where it enters them.
+    inline int HitsWide( const CMesh::SWideNode &oNode, const SWideRay &oRay, float nLimit, float anEntry[ 4 ] )
+    {
+#if defined( RAY_SIMD_SSE2 )
+        __m128 oNear = _mm_setzero_ps();
+        __m128 oFar = _mm_set1_ps( nLimit );
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            __m128 oOrigin = _mm_set1_ps( oRay.anOrigin[ nAxis ] );
+            __m128 oInverse = _mm_set1_ps( oRay.anInverse[ nAxis ] );
+            __m128 oT1 = _mm_mul_ps( _mm_sub_ps( _mm_loadu_ps( oNode.anMin[ nAxis ] ), oOrigin ), oInverse );
+            __m128 oT2 = _mm_mul_ps( _mm_sub_ps( _mm_loadu_ps( oNode.anMax[ nAxis ] ), oOrigin ), oInverse );
+
+            oNear = _mm_max_ps( oNear, _mm_min_ps( oT1, oT2 ) );
+            oFar = _mm_min_ps( oFar, _mm_max_ps( oT1, oT2 ) );
+        }
+        _mm_storeu_ps( anEntry, oNear );
+        return _mm_movemask_ps( _mm_cmple_ps( oNear, oFar ) );
 #else
-    (void)anInverse;
-    return RaySimd::HitsTwoBoxes( anMinA, anMaxA, anMinB, anMaxB, anOrigin, anDirection, nLimit, anEntry );
+        int nHits = 0;
+
+        for ( int nChild = 0; nChild < 4; nChild++ )
+        {
+            float nNear = 0.0f;
+            float nFar = nLimit;
+
+            if ( oNode.anCount[ nChild ] < 0 )
+                continue;
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                float nT1 = ( oNode.anMin[ nAxis ][ nChild ] - oRay.anOrigin[ nAxis ] ) * oRay.anInverse[ nAxis ];
+                float nT2 = ( oNode.anMax[ nAxis ][ nChild ] - oRay.anOrigin[ nAxis ] ) * oRay.anInverse[ nAxis ];
+                float nLow = ( nT1 < nT2 ) ? nT1 : nT2;
+                float nHigh = ( nT1 < nT2 ) ? nT2 : nT1;
+
+                nNear = ( nLow > nNear ) ? nLow : nNear;
+                nFar = ( nHigh < nFar ) ? nHigh : nFar;
+            }
+            anEntry[ nChild ] = nNear;
+            if ( nNear <= nFar )
+                nHits |= 1 << nChild;
+        }
+        return nHits;
 #endif
+    }
 }
 
 BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect )
@@ -2183,79 +2271,78 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     FLT     anDirection[ 3 ];
     FLT     nLimit = oRay.GetT();
 
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() )
+    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoWide.empty() )
         return FALSE;
     LocalRay( oRay, anOrigin, anDirection );
-    if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
-        return FALSE;
-
-    FLT anInverse[ 3 ] = { 1.0 / anDirection[ 0 ], 1.0 / anDirection[ 1 ], 1.0 / anDirection[ 2 ] };
 
     const SGeometry &oGeometry = *m_pGeometry;
+    FLT              nEntry;
+
+    if ( ! NodeEntry( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit, nEntry ) )
+        return FALSE;
+
         // A ray leaving one of this mesh's faces skips only that face.
-    int     nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
-    FLT     nBest = nLimit;
-    int     nBestFace = -1;
-    CVector oBestHit;
-    int     anStack[ TREE_STACK ];
-    FLT     anEntry[ TREE_STACK ];     // where the ray enters each node on the stack
-    int     nStack = 0;
-    FLT     nEntry;
-    FLT     nT;
+    int         nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
+    FLT         nBest = nLimit;
+    int         nBestFace = -1;
+    CVector     oBestHit;
+    SWideRay    oWide( oGeometry, anOrigin, anDirection, nEntry );
+    float       nBoxLimit = oWide.Limit( nBest );
+    int         anStack[ WIDE_STACK ];      // a node, or a leaf's first face
+    int         anCount[ WIDE_STACK ];
+    float       anEntry[ WIDE_STACK ];      // where the ray enters each on the stack
+    int         nStack = 0;
+    FLT         nT;
 
         // The closest hit, and of faces hit at exactly the same distance the
         // first in the mesh, which is the face testing every face in order
         // finds. Each face is tested against the ray's own limit, so its
         // distance doesn't depend on the order the tree visits faces in;
-        // boxes beyond the closest hit so far are skipped. The nearer child
+        // boxes beyond the closest hit so far are skipped. The nearest child
         // of a node is visited first, so the closest hit is found sooner and
         // more boxes are skipped.
-    if ( ! NodeEntry( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nBest, nEntry ) )
-        return FALSE;
     anStack[ nStack ] = 0;
-    anEntry[ nStack++ ] = nEntry;
+    anCount[ nStack ] = 0;
+    anEntry[ nStack++ ] = 0.0f;
     while ( nStack > 0 )
     {
         nStack--;
-        if ( anEntry[ nStack ] > nBest )
+        if ( anEntry[ nStack ] > nBoxLimit )
             continue;
 
-        const SNode &oNode = oGeometry.aoNodes[ (size_t)anStack[ nStack ] ];
+        int nAt = anStack[ nStack ];
+        int nFaces = anCount[ nStack ];
 
-        if ( oNode.nCount == 0 )
+        if ( nFaces == 0 )
         {
-            const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
-            const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
-            FLT          anChild[ 2 ];
-            int          nHits = HitsTwoBoxesFast( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
-                                                   anOrigin, anInverse, anDirection, nBest, anChild );
-            BOOL         bLeft = ( nHits & 1 ) ? TRUE : FALSE;
-            BOOL         bRight = ( nHits & 2 ) ? TRUE : FALSE;
-            FLT          nLeftEntry = anChild[ 0 ];
-            FLT          nRightEntry = anChild[ 1 ];
+            const SWideNode &oNode = oGeometry.aoWide[ (size_t)nAt ];
+            float            anChild[ 4 ];
+            int              nHits = HitsWide( oNode, oWide, nBoxLimit, anChild );
+            int              nFloor = nStack;
 
-            if ( bLeft && bRight && nRightEntry < nLeftEntry )
+                // Onto the stack, farthest first.
+            for ( int nChild = 0; nHits != 0; nChild++, nHits >>= 1 )
             {
-                anStack[ nStack ] = oNode.nLeft;
-                anEntry[ nStack++ ] = nLeftEntry;
-                anStack[ nStack ] = oNode.nRight;
-                anEntry[ nStack++ ] = nRightEntry;
-                continue;
-            }
-            if ( bRight )
-            {
-                anStack[ nStack ] = oNode.nRight;
-                anEntry[ nStack++ ] = nRightEntry;
-            }
-            if ( bLeft )
-            {
-                anStack[ nStack ] = oNode.nLeft;
-                anEntry[ nStack++ ] = nLeftEntry;
+                if ( ! ( nHits & 1 ) )
+                    continue;
+
+                int nPlace = nStack++;
+
+                while ( nPlace > nFloor && anEntry[ nPlace - 1 ] < anChild[ nChild ] )
+                {
+                    anStack[ nPlace ] = anStack[ nPlace - 1 ];
+                    anCount[ nPlace ] = anCount[ nPlace - 1 ];
+                    anEntry[ nPlace ] = anEntry[ nPlace - 1 ];
+                    nPlace--;
+                }
+                anStack[ nPlace ] = oNode.anChild[ nChild ];
+                anCount[ nPlace ] = oNode.anCount[ nChild ];
+                anEntry[ nPlace ] = anChild[ nChild ];
             }
             continue;
         }
 
-        for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )
+        for ( int nIndex = nAt; nIndex < nAt + nFaces; nIndex++ )
         {
             int nFace = oGeometry.anOrder[ (size_t)nIndex ];
 
@@ -2266,6 +2353,7 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
                 nBest = nT;
                 nBestFace = nFace;
                 oBestHit = oHit;
+                nBoxLimit = oWide.Limit( nBest );
             }
         }
     }
@@ -2289,52 +2377,49 @@ BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
     FLT     anDirection[ 3 ];
     FLT     nLimit = oRay.GetT();
 
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoNodes.empty() )
+    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoWide.empty() )
         return FALSE;
     LocalRay( oRay, anOrigin, anDirection );
-    if ( ! HitsBox( anOrigin, anDirection, nLimit ) )
-        return FALSE;
-
-    FLT anInverse[ 3 ] = { 1.0 / anDirection[ 0 ], 1.0 / anDirection[ 1 ], 1.0 / anDirection[ 2 ] };
 
     const SGeometry &oGeometry = *m_pGeometry;
-    int     nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
-    int     anStack[ TREE_STACK ];
-    int     nStack = 0;
-    CVector oHit;
-    FLT     nT;
+    FLT              nEntry;
 
-        // Each node's children are tested together when it is reached
-        // (RaySimd), and only those the ray passes through go on the stack:
-        // the faces are visited in the order testing each node as it comes
-        // off the stack visits them.
-    if ( ! HitsNode( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit ) )
+    if ( ! NodeEntry( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit, nEntry ) )
         return FALSE;
+
+    int         nSkip = pIgnore ? pIgnore->MeshFaceOf( this ) : -1;
+    SWideRay    oWide( oGeometry, anOrigin, anDirection, nEntry );
+    float       nBoxLimit = oWide.Limit( nLimit );
+    int         anStack[ WIDE_STACK ];
+    int         nStack = 0;
+    CVector     oHit;
+    FLT         nT;
+
+        // Any face that is hit will do, so a leaf's faces are tested as soon
+        // as its box is, and only nodes wait on the stack.
     anStack[ nStack++ ] = 0;
     while ( nStack > 0 )
     {
-        const SNode &oNode = oGeometry.aoNodes[ (size_t)anStack[ --nStack ] ];
+        const SWideNode &oNode = oGeometry.aoWide[ (size_t)anStack[ --nStack ] ];
+        float            anChild[ 4 ];
+        int              nHits = HitsWide( oNode, oWide, nBoxLimit, anChild );
 
-        if ( oNode.nCount == 0 )
+        for ( int nChild = 0; nHits != 0; nChild++, nHits >>= 1 )
         {
-            const SNode &oLeft = oGeometry.aoNodes[ (size_t)oNode.nLeft ];
-            const SNode &oRight = oGeometry.aoNodes[ (size_t)oNode.nRight ];
-            FLT          anChild[ 2 ];
-            int          nHits = HitsTwoBoxesFast( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
-                                                   anOrigin, anInverse, anDirection, nLimit, anChild );
+            if ( ! ( nHits & 1 ) )
+                continue;
+            if ( oNode.anCount[ nChild ] == 0 )
+            {
+                anStack[ nStack++ ] = oNode.anChild[ nChild ];
+                continue;
+            }
+            for ( int nIndex = oNode.anChild[ nChild ]; nIndex < oNode.anChild[ nChild ] + oNode.anCount[ nChild ]; nIndex++ )
+            {
+                int nFace = oGeometry.anOrder[ (size_t)nIndex ];
 
-            if ( nHits & 2 )
-                anStack[ nStack++ ] = oNode.nRight;
-            if ( nHits & 1 )
-                anStack[ nStack++ ] = oNode.nLeft;
-            continue;
-        }
-        for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )
-        {
-            int nFace = oGeometry.anOrder[ (size_t)nIndex ];
-
-            if ( nFace != nSkip && HitKeptFace( oGeometry, nFace, anOrigin, anDirection, nLimit, nT, oHit ) )
-                return TRUE;
+                if ( nFace != nSkip && HitKeptFace( oGeometry, nFace, anOrigin, anDirection, nLimit, nT, oHit ) )
+                    return TRUE;
+            }
         }
     }
     return FALSE;

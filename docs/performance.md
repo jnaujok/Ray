@@ -80,6 +80,38 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## A tree of four for meshes on the CPU (1.1.8)
+
+A mesh's tree is still built two children at a time, by the surface area heuristic. It is then folded
+into nodes of up to four children (`CMesh::BuildWide`), the largest child giving way to its own two
+until four places are taken, and a ray tests the four boxes together with SSE (or one after another
+where there is none). The boxes are floats, a node in 128 bytes, so three things keep them from ever
+leaving a hit out:
+
+- they are measured from the mesh's middle, and the ray from where it enters the mesh's box (worked
+  out in double), so distance from the scene's origin costs no precision;
+- they are 4 millionths of the mesh's size larger all round, several times what rounding moves; and
+- a hit's distance has the same slack before a box is passed over for lying beyond it.
+
+The triangles are tested in double as before, and of two at the same distance the first in the mesh
+wins, so the walk finds exactly what testing every face finds. `format_test` compares the two on 48
+meshes from a thousandth to ten thousand across, at the origin and far from it, with 72,000 rays,
+some along the axes, some starting inside.
+
+User CPU time with four threads, the two builds taking turns (15 runs each of the first three, 4 of
+the others):
+
+| Render | 1.1.7, best / median | 1.1.8, best / median | Speed-up |
+|---|---:|---:|---:|
+| `benchy_test`, 240×180 | 1.05 / 1.11 s | 0.91 / 0.96 s | 1.15× / 1.16× |
+| `chess_dof_test`, 160×120 | 4.57 / 4.84 s | 4.39 / 4.83 s | 1.04× / 1.00× |
+| `cornell_path` (no mesh), 96×96 | 0.87 / 0.94 s | 0.83 / 0.97 s | 1.05× / 0.97× |
+| `cornell_spheres`, 60×45 | 6.41 / 6.61 s | 6.55 / 6.76 s | 0.98× / 0.98× |
+| `torture_test`, 64×48 | 90.2 / 93.1 s | 89.6 / 93.4 s | 1.01× / 1.00× |
+
+Only Benchy's gain is clear of the noise, which `cornell_path`, with no mesh in it, shows to be a few
+percent. Every image is the same byte for byte.
+
 ## Triangle hits, pictures and the closest hit on the CPU (1.1.7)
 
 A preloaded library that counts calls into the math library, and who makes them, showed three places

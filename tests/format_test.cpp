@@ -1736,6 +1736,77 @@ static void MeshTreeChecks( const char *strScenes )
     }
     Check( nHits > 500, "many rays at the teapot hit it" );
     Check( nDiffer == 0, "the mesh's tree finds exactly the hit testing every face finds" );
+
+        // Meshes from tiny to huge, at the origin and far from it, with rays
+        // from near and far, some along the axes (whose inverses are not
+        // finite), some starting inside, some that end before the mesh does:
+        // the tree rays walk is in float, and must still leave no hit out.
+    int nShadowDiffer = 0;
+
+    nHits = 0;
+    nDiffer = 0;
+    auto Next = [ & ]( void ) { nSeed = ( nSeed * 1103515245u ) + 12345u; return ( ( ( nSeed >> 8 ) & 0xFFFF ) / 32767.5 ) - 1.0; };
+
+    for ( int nMesh = 0; nMesh < 48; nMesh++ )
+    {
+        double               dSize = pow( 10.0, ( nMesh % 8 ) - 3.0 );
+        double               dAway = ( nMesh % 6 == 0 ) ? 0.0 : dSize * pow( 10.0, ( nMesh % 6 ) - 1.0 );
+        CVector              oAt( dAway * Next(), dAway * Next(), dAway * Next() );
+        std::vector<CVector> aoVertices;
+        std::vector<int>     anFaces;
+        CMesh                oMesh;
+
+            // Triangles strewn about a flat square (every third mesh lies in
+            // a plane, so its boxes are thin).
+        for ( int nFace = 0; nFace < 150; nFace++ )
+        {
+            CVector oMiddle( Next(), ( nMesh % 3 == 0 ) ? 0.0 : Next(), Next() );
+
+            for ( int nCorner = 0; nCorner < 3; nCorner++ )
+            {
+                anFaces.push_back( (int)aoVertices.size() );
+                aoVertices.push_back( CVector( oAt.GetX() + dSize * ( oMiddle.GetX() + 0.2 * Next() ),
+                                               oAt.GetY() + dSize * ( oMiddle.GetY() + ( ( nMesh % 3 == 0 ) ? 0.0 : 0.2 * Next() ) ),
+                                               oAt.GetZ() + dSize * ( oMiddle.GetZ() + 0.2 * Next() ) ) );
+            }
+        }
+        if ( ! oMesh.SetGeometry( aoVertices, anFaces, FALSE, TRUE ) )
+            continue;
+        for ( int nRay = 0; nRay < 1500; nRay++ )
+        {
+            double  dFar = ( nRay % 5 == 0 ) ? 0.5 : pow( 10.0, nRay % 5 );
+            CVector oTo( oAt.GetX() + dSize * Next(), oAt.GetY() + dSize * Next(), oAt.GetZ() + dSize * Next() );
+            CVector oWay( ( nRay % 7 == 1 ) ? 0.0 : Next(), ( nRay % 7 == 2 || nRay % 7 == 3 ) ? 0.0 : Next(), ( nRay % 7 == 3 ) ? 0.0 : Next() );
+
+            if ( ! ( oWay.Magnitude() > 0.0 ) )
+                continue;
+            oWay.Normalize();
+            if ( nRay % 11 == 0 )       // not of unit length, as a placed mesh's rays are
+                oWay = oWay * 37.0;
+
+            CVector oFrom( oTo.GetX() - oWay.GetX() * dFar * dSize, oTo.GetY() - oWay.GetY() * dFar * dSize, oTo.GetZ() - oWay.GetZ() * dFar * dSize );
+            double  dLimit = ( nRay % 4 == 0 ) ? dFar * dSize : 1e100;
+            CRay    oTree, oEach, oShadow;
+            CVector oTreeHit, oEachHit;
+
+            oTree.Set( oFrom.GetX(), oFrom.GetY(), oFrom.GetZ(), oWay.GetX(), oWay.GetY(), oWay.GetZ(), dLimit, 1.0, 0, 0 );
+            oEach = oTree;
+            oShadow = oTree;
+
+            BOOL bTree = oMesh.Intersect( oTree, oTreeHit );
+            BOOL bEach = oMesh.IntersectEachFace( oEach, oEachHit );
+
+            if ( bEach )
+                nHits++;
+            if ( ! bTree != ! bEach || oTree.GetT() != oEach.GetT() || ( bEach && ( oTreeHit.GetX() != oEachHit.GetX() || oTreeHit.GetY() != oEachHit.GetY() || oTreeHit.GetZ() != oEachHit.GetZ() ) ) )
+                nDiffer++;
+            if ( ! oMesh.Occludes( oShadow, NULL ) != ! bEach )
+                nShadowDiffer++;
+        }
+    }
+    Check( nHits > 15000, "many rays at the strewn meshes hit them" );
+    Check( nDiffer == 0, "at every size and distance, a mesh's tree finds exactly the hit testing every face finds" );
+    Check( nShadowDiffer == 0, "and its shadow rays stop exactly where a face is hit" );
 }
 
 static void HdrChecks( void )
