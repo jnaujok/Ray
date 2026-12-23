@@ -80,6 +80,45 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Where the GPU's time goes (1.1.0)
+
+The first step of the 1.1 to 1.5 speed push measures before changing anything. With
+`RAY_GPU_TIMES` set in the environment the CUDA backend says, at the end of a render, how long its
+launches ran by the GPU's own clock (CUDA events either side of each `optixLaunch`), how long its
+tiles took, and how long the host spent on a real lens's rays. `tools/gpu_bench.py` renders 14
+scenes with one or more programs in turn and tabulates the best of each. pico-dev's laptop RTX 3050,
+best of 2:
+
+| Case | On the GPU | Its tiles | Launches | GPU busy |
+|---|---:|---:|---:|---:|
+| `cornell_path`, 512×512, adaptive | 47.24 s | 47.25 s | 22 | 100.0% |
+| `chess_dof_test`, path, 640×480 | 8.49 s | 8.50 s | 23 | 99.9% |
+| `gpu_gltf_test`, 640×480 | 2.53 s | 2.54 s | 23 | 99.5% |
+| `benchy_test`, path, 640×480 | 0.67 s | 0.68 s | 23 | 98.4% |
+| `tranquility_test`, path, 640×480 | 3.60 s | 3.62 s | 23 | 99.6% |
+| `gpu_torus_test`, 640×480 | 1.02 s | 1.04 s | 23 | 98.6% |
+| `gpu_csg_test`, 640×480 | 2.20 s | 2.22 s | 23 | 99.4% |
+| `gpu_shapes_test`, 640×480 | 0.79 s | 0.81 s | 23 | 98.3% |
+| `gpu_beams_test`, 320×240 | 3.42 s | 3.43 s | 17 | 99.8% |
+| `glow_test`, 320×240 | 4.16 s | 4.17 s | 17 | 99.8% |
+| `lens_test`, 640×480 | 2.72 s | 2.73 s | 23 | 99.6% |
+| `spectral_lens_test`, path | 0.98 s | 1.10 s | 16 | 88.9% |
+| `cutout_path`, path, 640×480 | 0.16 s | 0.17 s | 23 | 93.0% |
+| `torture_test`, 160×120 | 61.75 s | 62.00 s | 14 | 99.6% |
+
+- **Waiting between launches costs almost nothing.** The research that planned 1.1 guessed 10 to
+  30% from overlapping the host's work with the GPU's. The GPU is already busy for 99% or more of
+  the time its tiles take on the scenes that take any time; only `spectral_lens_test`, whose
+  four-wavelength lens rays are made on the host, leaves it idle for a tenth. So the gains have to
+  come from the program itself.
+- **Turning any-hit programs off for plain triangles: measured, dropped.** The plan's next step
+  gave triangles without cut-outs `OPTIX_GEOMETRY_FLAG_DISABLE_ANYHIT`, so the RT cores walk the
+  tree on their own, and traced a ray again with the any-hit programs on when what it met was a
+  triangle it passes over (the one it leaves, or a one-sided face from behind). The images were
+  the same byte for byte, and 13 of the 14 scenes were slower: chess 0.59× as fast, the Benchy
+  0.62×, glTF 0.67×, the torture test 0.94×, the Cornell box 0.93×; `glow_test` was level. Too many
+  rays need the second trace.
+
 ## The torture test on the GPU with Ray's own integrator (2026-alpha-0.39.5)
 
 The full-size torture test, as `CLAUDE.md` renders it (1024×768, `--aa

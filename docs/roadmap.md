@@ -857,10 +857,13 @@ a Fab package of it and install steps in its zip, and the Windows files signed (
 From the speed-up research of 2026-12-16 (GPU and CPU; its gains are estimates, not yet
 measured). Every step keeps the default images byte for byte, except 1.5's.
 
-- **1.1: GPU quick wins.** Profile first; overlap the CPU's work with the GPU's launches; any-hit
-  programs off for opaque triangles, so the RT cores' fast path runs; less local memory per
-  thread; an intersection program for each kind of shape, the torus solved in float first; compact
-  the scene's lists.
+- **1.1: GPU quick wins.** *Being worked on.*
+  1. **1.1.0: profile first.** `RAY_GPU_TIMES` and `tools/gpu_bench.py`. The GPU is busy 99% of the
+     time on any scene that takes long, so overlapping the CPU's work with its launches has almost
+     nothing to win; and any-hit programs off for opaque triangles, tried, was slower on 13 of 14
+     scenes and dropped (see [performance.md](performance.md)).
+  2. **Next:** less local memory per thread; an intersection program for each kind of shape, the
+     torus solved in float first; compact the scene's lists.
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; link-time and profile-guided optimization; fewer allocations while tracing.
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and

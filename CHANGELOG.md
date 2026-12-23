@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-22
+
+Where the GPU's time goes, measured before anything is changed.
+
+### Added
+
+- **The GPU backend can say where its time goes** (the first step of the 1.1 to 1.5 speed push): with
+  `RAY_GPU_TIMES` set in the environment, a render ends with the seconds its launches ran by the
+  GPU's own clock, its tiles' seconds and the host's seconds on a lens's rays.
+  `tools/gpu_bench.py` renders 14 scenes with one build or several and compares them. What it
+  found, and the any-hit change it ruled out, is in `docs/performance.md`. No image changes.
+
 ### Fixed
 
 - `tools/sign_windows_release.sh` replaces the signed files' lines in `SHA256SUMS.txt` whichever

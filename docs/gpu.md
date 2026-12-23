@@ -20,6 +20,11 @@ How fast each is depends on the scene: [docs/performance.md](performance.md) has
 the full-size torture test with Ray's own integrator (2026-alpha-0.39.5), the laptop RTX 3050
 takes 1,899 s, 16 CPU threads 658 s, and both together 586 s.
 
+To see where a GPU render's time goes, set `RAY_GPU_TIMES` in the environment (1.1.0): at the end
+the program prints, on stderr, the seconds its launches ran on the GPU, the seconds its tiles took
+and the seconds the processor spent on a real lens's rays. `tools/gpu_bench.py` compares builds
+that way over 14 scenes.
+
 ## Integrators
 
 | Feature | CPU | GPU | Since |
