@@ -72,6 +72,67 @@ namespace RayShared
                                              Gradient( anPermute[ nBB + 1 ], nX - nOne, nY - nOne, nZ - nOne ) ) ) );
     }
 
+#if ! defined( __CUDACC__ )
+        // The CPU's own Noise in double (1.1.6), the same numbers in well under
+        // half the time: floor without a library call, and the gradients
+        // from a table instead of by branches that guess wrong half the time.
+        // format_test holds it to the formula above bit for bit.
+    inline double FloorFast( double nValue )
+    {
+        if ( ! ( nValue > -1.0e15 && nValue < 1.0e15 ) )
+            return floor( nValue );
+
+        double nWhole = (double)(long long)nValue;
+
+        return nWhole - ( ( nWhole > nValue ) ? 1.0 : 0.0 );
+    }
+
+    inline double GradientFast( int nHash, const double anOff[ 3 ] )
+    {
+        static const unsigned char anFirst[ 16 ]  = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1 };
+        static const unsigned char anSecond[ 16 ] = { 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 0, 2, 0, 2 };
+        static const double        anSigns[ 4 ][ 2 ] = { { 1.0, 1.0 }, { -1.0, 1.0 }, { 1.0, -1.0 }, { -1.0, -1.0 } };
+        int                        nWhich = nHash & 15;
+
+        return ( anSigns[ nWhich & 3 ][ 0 ] * anOff[ anFirst[ nWhich ] ] ) + ( anSigns[ nWhich & 3 ][ 1 ] * anOff[ anSecond[ nWhich ] ] );
+    }
+
+    template <> inline double Noise<double>( const unsigned char *anPermute, double nX, double nY, double nZ )
+    {
+        double nFloorX = FloorFast( nX );
+        double nFloorY = FloorFast( nY );
+        double nFloorZ = FloorFast( nZ );
+        int    nCellX = (int)( (long long)nFloorX & 255 );
+        int    nCellY = (int)( (long long)nFloorY & 255 );
+        int    nCellZ = (int)( (long long)nFloorZ & 255 );
+
+            // (At -0 floor gives -0 and FloorFast 0; adding 0 makes it no odds.)
+        nX = ( nX - nFloorX ) + 0.0;
+        nY = ( nY - nFloorY ) + 0.0;
+        nZ = ( nZ - nFloorZ ) + 0.0;
+
+        double nU = NoiseFade( nX );
+        double nV = NoiseFade( nY );
+        double nW = NoiseFade( nZ );
+        int    nA = anPermute[ nCellX ] + nCellY;
+        int    nAA = anPermute[ nA ] + nCellZ;
+        int    nAB = anPermute[ nA + 1 ] + nCellZ;
+        int    nB = anPermute[ nCellX + 1 ] + nCellY;
+        int    nBA = anPermute[ nB ] + nCellZ;
+        int    nBB = anPermute[ nB + 1 ] + nCellZ;
+        double nX1 = nX - 1.0;
+        double nY1 = nY - 1.0;
+        double nZ1 = nZ - 1.0;
+        double anOff[ 8 ][ 3 ] = { { nX, nY, nZ },  { nX1, nY, nZ },  { nX, nY1, nZ },  { nX1, nY1, nZ },
+                                   { nX, nY, nZ1 }, { nX1, nY, nZ1 }, { nX, nY1, nZ1 }, { nX1, nY1, nZ1 } };
+
+        return Lerp( nW, Lerp( nV, Lerp( nU, GradientFast( anPermute[ nAA ], anOff[ 0 ] ), GradientFast( anPermute[ nBA ], anOff[ 1 ] ) ),
+                                   Lerp( nU, GradientFast( anPermute[ nAB ], anOff[ 2 ] ), GradientFast( anPermute[ nBB ], anOff[ 3 ] ) ) ),
+                         Lerp( nV, Lerp( nU, GradientFast( anPermute[ nAA + 1 ], anOff[ 4 ] ), GradientFast( anPermute[ nBA + 1 ], anOff[ 5 ] ) ),
+                                   Lerp( nU, GradientFast( anPermute[ nAB + 1 ], anOff[ 6 ] ), GradientFast( anPermute[ nBB + 1 ], anOff[ 7 ] ) ) ) );
+    }
+#endif
+
         /// The sum of nOctaves octaves of the noise's magnitude, each twice
         /// as fine and half as strong.
     template <class T> RAY_HD_INLINE T Turbulence( const unsigned char *anPermute, int nOctaves, T nX, T nY, T nZ )

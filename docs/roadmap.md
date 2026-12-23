@@ -875,13 +875,15 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      animation; and up to ten threads for each compile.
   6. **1.1.5: almost no allocations while tracing**, brought forward from 1.2: the CPU 6% faster on
      the torture test.
-  7. **Next:** less local memory per thread; compact the scene's trees; and an intersection
+  7. **1.1.6: noise, photon lookups and tube lights on the CPU**, brought forward from 1.4: another 6%
+     off the torture test's CPU time.
+  8. **Next:** less local memory per thread; compact the scene's trees; and an intersection
      program for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and
   a wavefront path tracer as an experiment.
-- **1.4: the CPU's own.** Faster noise, and float nodes in the scene's tree where they give the
+- **1.4: the CPU's own.** (Faster noise came early, in 1.1.6.) Float nodes in the scene's tree where they give the
   same hits.
 - **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's
   denoiser, all behind one opt-in `raythrower` flag (`--fast`) that trades exact images for

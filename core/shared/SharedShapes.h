@@ -232,37 +232,31 @@ namespace RayShared
         return ( nCos > (T)0.0 ) ? nSin / nLengths : Atan2( nSin, nCos );
     }
 
-        /// A direction from oFrom toward a round tube of nRadius (nSegments
-        /// faces round) along the nPoints points oSpine( i ) gives
-        /// (CSweep::AimAt): a piece of its middle line by about the angle
-        /// it fills, a place along it evenly by angle, and a point across
-        /// it. nWeight is the solid angle the direction stands for.
-    template <class T, class TSpine>
-    RAY_HD bool SweepAim( const TSpine &oSpine, int nPoints, T nRadius, int nSegments, const TVec3<T> &oFrom, T nU, T nV,
-                          TVec3<T> &oDirection, T &nWeight, T &nReach )
+#if ! defined( __CUDACC__ )
+        /// SweepShare from the piece's ends seen from the eye (oA and oB) and
+        /// their distances: the same number (CSweep::AimAt keeps them, 1.1.6).
+    template <class T>
+    RAY_HD_INLINE T SweepShareOf( const TVec3<T> &oA, T nALength, const TVec3<T> &oB, T nBLength )
     {
-        int nPieces = nPoints - 1;
-        T   nTotal = (T)0.0;
+        T nCX = ( oA.y * oB.z ) - ( oA.z * oB.y );
+        T nCY = ( oA.z * oB.x ) - ( oA.x * oB.z );
+        T nCZ = ( oA.x * oB.y ) - ( oA.y * oB.x );
+        T nSin = Sqrt( ( nCX * nCX ) + ( nCY * nCY ) + ( nCZ * nCZ ) );
+        T nCos = ( oA.x * oB.x ) + ( oA.y * oB.y ) + ( oA.z * oB.z );
+        T nLengths = nALength * nBLength;
 
-        for ( int i = 0; i < nPieces; i++ )
-            nTotal = nTotal + SweepShare<T>( oFrom, oSpine( i ), oSpine( i + 1 ) );
-        if ( ! ( nTotal > (T)0.0 ) )
-            return false;
+        if ( ! ( nLengths > (T)0.0 ) )
+            return (T)0.0;
+        return ( nCos > (T)0.0 ) ? nSin / nLengths : Atan2( nSin, nCos );
+    }
+#endif
 
-            // The piece, then the place along it, from nU.
-        T   nPick = nU * nTotal;
-        int nPiece = 0;
-        T   nShare = SweepShare<T>( oFrom, oSpine( 0 ), oSpine( 1 ) );
-
-        while ( nPiece + 1 < nPieces && nPick >= nShare )
-        {
-            nPick = nPick - nShare;
-            nPiece++;
-            nShare = SweepShare<T>( oFrom, oSpine( nPiece ), oSpine( nPiece + 1 ) );
-        }
-        if ( ! ( nShare > (T)0.0 ) )
-            return false;
-
+        /// The rest of SweepAim, once the piece nPiece is picked: nPick is
+        /// what was left of the pick within its share, nShare, of nTotal.
+    template <class T, class TSpine>
+    RAY_HD_INLINE bool SweepAimPiece( const TSpine &oSpine, int nPiece, T nPick, T nShare, T nTotal, T nRadius, int nSegments,
+                                      const TVec3<T> &oFrom, T nV, TVec3<T> &oDirection, T &nWeight, T &nReach )
+    {
         T        nPart = nPick / nShare;
         TVec3<T> oStart = oSpine( nPiece );
         TVec3<T> oLine = Sub( oSpine( nPiece + 1 ), oStart );
@@ -317,6 +311,39 @@ namespace RayShared
         nWeight = (T)2.0 * Asin( nHalfWidth ) * nAngle * nTotal / nShare;
         nReach = ( ( nDistance + nRadius ) * (T)1.0001 ) + (T)1e-9;
         return true;
+    }
+
+        /// A direction from oFrom toward a round tube of nRadius (nSegments
+        /// faces round) along the nPoints points oSpine( i ) gives
+        /// (CSweep::AimAt): a piece of its middle line by about the angle
+        /// it fills, a place along it evenly by angle, and a point across
+        /// it. nWeight is the solid angle the direction stands for.
+    template <class T, class TSpine>
+    RAY_HD bool SweepAim( const TSpine &oSpine, int nPoints, T nRadius, int nSegments, const TVec3<T> &oFrom, T nU, T nV,
+                          TVec3<T> &oDirection, T &nWeight, T &nReach )
+    {
+        int nPieces = nPoints - 1;
+        T   nTotal = (T)0.0;
+
+        for ( int i = 0; i < nPieces; i++ )
+            nTotal = nTotal + SweepShare<T>( oFrom, oSpine( i ), oSpine( i + 1 ) );
+        if ( ! ( nTotal > (T)0.0 ) )
+            return false;
+
+            // The piece, then the place along it, from nU.
+        T   nPick = nU * nTotal;
+        int nPiece = 0;
+        T   nShare = SweepShare<T>( oFrom, oSpine( 0 ), oSpine( 1 ) );
+
+        while ( nPiece + 1 < nPieces && nPick >= nShare )
+        {
+            nPick = nPick - nShare;
+            nPiece++;
+            nShare = SweepShare<T>( oFrom, oSpine( nPiece ), oSpine( nPiece + 1 ) );
+        }
+        if ( ! ( nShare > (T)0.0 ) )
+            return false;
+        return SweepAimPiece<T>( oSpine, nPiece, nPick, nShare, nTotal, nRadius, nSegments, oFrom, nV, oDirection, nWeight, nReach );
     }
 
         /// The chance per solid angle that AimAtBall picks the direction
