@@ -80,6 +80,27 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Loading a big scan (1.1.9)
+
+`classic_nefertiti` spends most of a small render reading its model. The sampling profiler put over a
+quarter of that in one ordered map: `CreaseNormals` files every corner of every triangle under the
+place it is at, each place with a list of its own, to sum the normals of the faces that meet there.
+`CPlaceIndex`, a hash table that numbers places in the order they are first asked for, does it with
+three flat arrays, and the corners of a place still come in the order of the faces, so the sums are the
+same to the last bit. The places are then shared among the cores. The OBJ reader's map from (position,
+coordinates, normal) to a vertex uses the same table, and no longer writes "line 12345" for each line in case it
+holds an error.
+
+`classic_nefertiti` at 8×6 pixels, almost all of it loading, best of 2, on a busy machine:
+
+| | 1.1.8 | 1.1.9 |
+|---|---:|---:|
+| Wall time | 51.0 s | 28.9 s |
+| User CPU time | 53.1 s | 32.1 s |
+
+The other model scenes tried (`classic_scans`, `classic_revit_house`, `benchy_test`,
+`as11_40_5927_test`, `showcase_tranquility`), which have no `creaseAngle`, load as fast as before.
+
 ## A tree of four for meshes on the CPU (1.1.8)
 
 A mesh's tree is still built two children at a time, by the surface area heuristic. It is then folded

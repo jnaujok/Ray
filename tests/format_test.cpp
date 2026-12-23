@@ -10,6 +10,7 @@
 #include "ModelFile.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
+#include "PlaceIndex.h"
 #include "Instance.h"
 #include "Animated.h"
 #include "Keyframes.h"
@@ -39,6 +40,7 @@
 #include "SocketTaskSlave.h"
 #include "Streams/SocketStream.h"
 #include <atomic>
+#include <tuple>
 #include <thread>
 #include <chrono>
 #include "SpecularMaterial.h"
@@ -1685,8 +1687,34 @@ static void TriangleHitChecks( void )
     Check( nBytesDiffer == 0, "a picture's bytes decode as the sRGB formula does, bit for bit" );
 }
 
+    // Places numbered through the hash table come out as an ordered map
+    // numbers them, the first asked for first.
+static void PlaceIndexChecks( void )
+{
+    CPlaceIndex                                                  oIndex;
+    std::map< std::tuple<long long, long long, long long>, size_t > oPlain;
+    unsigned                                                     nState = 77u;
+    int                                                          nDiffer = 0;
+    auto Next = [ & ]( long long nSpan ) { nState = ( nState * 1664525u ) + 1013904223u; return (long long)( nState >> 8 ) % nSpan - ( nSpan / 2 ); };
+
+    for ( int nTry = 0; nTry < 60000; nTry++ )
+    {
+            // Some close together, as a mesh's corners are, some far apart.
+        long long nSpan = ( nTry % 3 == 0 ) ? 8 : ( nTry % 3 == 1 ) ? 40 : 1000000;
+        long long nA = Next( nSpan ), nB = Next( nSpan ), nC = Next( nSpan );
+        bool      bNew = false;
+        size_t    nPlace = oIndex.Find( nA, nB, nC, bNew );
+        auto      oPut = oPlain.emplace( std::make_tuple( nA, nB, nC ), oPlain.size() );
+
+        if ( nPlace != oPut.first->second || bNew != oPut.second )
+            nDiffer++;
+    }
+    Check( nDiffer == 0 && oIndex.Count() == oPlain.size(), "places are numbered in the order they are first asked for" );
+}
+
 static void MeshTreeChecks( const char *strScenes )
 {
+    PlaceIndexChecks();
     TriangleHitChecks();
 
     CScene  oScene;

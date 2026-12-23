@@ -880,9 +880,9 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   8. **1.1.7: triangle hits, pictures and the closest-hit search on the CPU**: 8% off the chess
      scene's CPU time.
   9. **1.1.8: a tree of four for meshes on the CPU**: 15% off Benchy's CPU time.
-  10. **Next:** less local memory per thread; compact the scene's
-     trees; and an intersection program for each kind of shape, the torus solved in float first (at
-     most 8% on the torture test).
+  10. **1.1.9: loading big scans**: the Nefertiti scan in 30 seconds instead of 51.
+  11. **Next:** less local memory per thread; compact the scene's trees; and an intersection program
+      for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and

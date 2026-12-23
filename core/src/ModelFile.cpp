@@ -8,6 +8,7 @@
 #include "Globals.h"
 
 #include "ModelFile.h"
+#include "PlaceIndex.h"
 
 #include <cctype>
 #include <cmath>
@@ -353,12 +354,15 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
     std::vector< std::tuple<int, int, int> > aoCorners;
     size_t                  nAt = 0;
     long                    nLine = 0;
+    std::string             strLine;
+    std::string             strWord;
+    std::vector<std::string>    astrWords;
 
     oModel = SModel();
     while ( nAt < strData.size() )
     {
-        size_t      nEnd = strData.find( '\n', nAt );
-        std::string strLine( strData, nAt, ( nEnd == std::string::npos ) ? std::string::npos : nEnd - nAt );
+        size_t nEnd = strData.find( '\n', nAt );
+        strLine.assign( strData, nAt, ( nEnd == std::string::npos ) ? std::string::npos : nEnd - nAt );
 
         nAt = ( nEnd == std::string::npos ) ? strData.size() : nEnd + 1;
         nLine++;
@@ -368,17 +372,17 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
         if ( nHash != std::string::npos )
             strLine.erase( nHash );
 
-        std::vector<std::string>    astrWords;
-        size_t                      nWord = 0;
-        std::string                 strWord;
+        size_t nWord = 0;
 
+        astrWords.clear();
         while ( NextWord( strLine, nWord, strWord ) )
             astrWords.push_back( strWord );
         if ( astrWords.empty() )
             continue;
 
         const std::string &strKey = astrWords[ 0 ];
-        std::string        strWhere = "line " + std::to_string( nLine );
+            // Where an error is: put together only for one.
+        auto               Where = [ & ]( void ) { return "line " + std::to_string( nLine ); };
 
         if ( strKey == "v" || strKey == "vn" )
         {
@@ -386,14 +390,14 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
 
             if ( astrWords.size() < 4 )
             {
-                strError = strWhere + ": \"" + strKey + "\" needs three numbers";
+                strError = Where() + ": \"" + strKey + "\" needs three numbers";
                 return FALSE;
             }
             for ( int nAxis = 0; nAxis < 3; nAxis++ )
             {
                 if ( ! ToNumber( astrWords[ (size_t)nAxis + 1 ], adValue[ nAxis ] ) )
                 {
-                    strError = strWhere + ": \"" + astrWords[ (size_t)nAxis + 1 ] + "\" isn't a number";
+                    strError = Where() + ": \"" + astrWords[ (size_t)nAxis + 1 ] + "\" isn't a number";
                     return FALSE;
                 }
             }
@@ -407,7 +411,7 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
             if ( astrWords.size() < 2 || ! ToNumber( astrWords[ 1 ], dU ) ||
                  ( astrWords.size() >= 3 && ! ToNumber( astrWords[ 2 ], dV ) ) )
             {
-                strError = strWhere + ": \"vt\" needs one or two numbers";
+                strError = Where() + ": \"vt\" needs one or two numbers";
                 return FALSE;
             }
             anTexCoords.push_back( (FLT)dU );
@@ -419,7 +423,7 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
 
             if ( astrWords.size() < 4 )
             {
-                strError = strWhere + ": a face needs at least three corners";
+                strError = Where() + ": a face needs at least three corners";
                 return FALSE;
             }
             for ( size_t nCorner = 1; nCorner < astrWords.size(); nCorner++ )
@@ -439,7 +443,7 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
                      ( ! strT.empty() && ! ObjIndex( strT, anTexCoords.size() / 2, nT ) ) ||
                      ( ! strN.empty() && ! ObjIndex( strN, aoNormals.size(), nN ) ) )
                 {
-                    strError = strWhere + ": the corner \"" + strCorner + "\" names something not yet given";
+                    strError = Where() + ": the corner \"" + strCorner + "\" names something not yet given";
                     return FALSE;
                 }
                 aoFace.push_back( std::make_tuple( nV, nT, nN ) );
@@ -473,7 +477,7 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
     }
 
         // One vertex for each different corner.
-    std::map< std::tuple<int, int, int>, int > oVertexOf;
+    CPlaceIndex oVertexOf;
 
     oModel.anFaces.reserve( aoCorners.size() );
     for ( size_t nCorner = 0; nCorner < aoCorners.size(); nCorner++ )
@@ -481,12 +485,11 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
         std::tuple<int, int, int> oKey = std::make_tuple( std::get<0>( aoCorners[ nCorner ] ),
                                                           bAllUVs ? std::get<1>( aoCorners[ nCorner ] ) : -1,
                                                           bAllNormals ? std::get<2>( aoCorners[ nCorner ] ) : -1 );
-        auto it = oVertexOf.find( oKey );
+        bool   bNew;
+        size_t nIndex = oVertexOf.Find( std::get<0>( oKey ), std::get<1>( oKey ), std::get<2>( oKey ), bNew );
 
-        if ( it == oVertexOf.end() )
+        if ( bNew )
         {
-            int nIndex = (int)oModel.aoVertices.size();
-
             oModel.aoVertices.push_back( aoPositions[ (size_t)std::get<0>( oKey ) ] );
             if ( bAllUVs )
             {
@@ -505,9 +508,8 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
                 oNormal.Normalize();
                 oModel.aoNormals.push_back( oNormal );
             }
-            it = oVertexOf.emplace( oKey, nIndex ).first;
         }
-        oModel.anFaces.push_back( it->second );
+        oModel.anFaces.push_back( (int)nIndex );
     }
     return TRUE;
 }
