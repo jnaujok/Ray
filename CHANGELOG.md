@@ -22,6 +22,12 @@ Where the GPU's time goes, measured before anything is changed.
   `tools/gpu_bench.py` renders 14 scenes with one build or several and compares them. What it
   found, and the any-hit change it ruled out, is in `docs/performance.md`. No image changes.
 
+### Fixed
+
+- `tools/sign_windows_release.sh` replaces the signed files' lines in `SHA256SUMS.txt` whichever
+  form `sha256sum` wrote them in (`hash *name` on Windows runners). In 1.0.0 it had kept the old
+  lines beside the new ones; the published file was corrected by hand before the release went out.
+
 ## [1.0.0] - 2026-12-22
 
 Ray 1.0: the release candidates' pieces, with the Unreal plugin on Unreal Engine 5.8 and a Fab
