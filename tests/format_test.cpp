@@ -5598,6 +5598,8 @@ static bool ShapeHitsAt( CObjects &oObject, CRay oRay, double dT, double dNX, do
     return ABS( oNormal.GetX() - dNX ) < 1e-6 && ABS( oNormal.GetY() - dNY ) < 1e-6 && ABS( oNormal.GetZ() - dNZ ) < 1e-6;
 }
 
+static double PatchRandom( unsigned int &nState );
+
 static void ShapeChecks( void )
 {
     CScene      oScene;
@@ -5712,6 +5714,51 @@ static void ShapeChecks( void )
         for ( int k = 0; bSame && k < 4; k++ )
             bSame = ABS( anLoose[ k ] - anExact[ k ] ) < 1e-9 && ABS( anExact[ k ] - anFactors[ k ] ) < 1e-12;
         Check( bSame, "close roots of a degree-6 polynomial found with a tolerance match the exact ones" );
+    }
+
+        // The GPU's quick look for rays that miss a ring (1.1.15) never turns
+        // away one that meets it, in float, near and far.
+    {
+        unsigned int nState = 4711;
+        int          nHits = 0, nWrong = 0, nPassed = 0, nMisses = 0;
+
+        for ( int nRay = 0; nRay < 200000; nRay++ )
+        {
+            float  nMajor = 0.1f + (float)( 2.0 * PatchRandom( nState ) );
+            float  nMinor = nMajor * (float)( 0.02 + ( 1.1 * PatchRandom( nState ) ) );
+            double nFar = ( nRay % 3 == 0 ) ? nMajor : pow( 10.0, 3.0 * PatchRandom( nState ) );
+            double anFrom[ 3 ], anTo[ 3 ];
+            float  anOrigin[ 3 ], anWay[ 3 ];
+            double nLength = 0.0;
+
+            for ( int k = 0; k < 3; k++ )
+            {
+                anFrom[ k ] = ( PatchRandom( nState ) - 0.5 ) * 2.0 * nFar;
+                anTo[ k ] = ( PatchRandom( nState ) - 0.5 ) * 2.2 * ( ( k == 1 ) ? nMinor : nMajor + nMinor );
+                anOrigin[ k ] = (float)anFrom[ k ];
+            }
+            if ( nRay % 11 == 0 )
+                anTo[ 1 ] = anFrom[ 1 ] = anOrigin[ 1 ] = 0.99f * nMinor;       // level with the ring, near its top
+            for ( int k = 0; k < 3; k++ )
+                nLength += ( anTo[ k ] - anOrigin[ k ] ) * ( anTo[ k ] - anOrigin[ k ] );
+            nLength = sqrt( nLength );
+            for ( int k = 0; k < 3; k++ )
+                anWay[ k ] = (float)( ( anTo[ k ] - anOrigin[ k ] ) / nLength );
+
+            float  nHigh = ( nRay % 5 == 0 ) ? (float)nLength : 1e30f;
+            double anExact[ 3 ] = { anOrigin[ 0 ], anOrigin[ 1 ], anOrigin[ 2 ] };
+            double anGo[ 3 ] = { anWay[ 0 ], anWay[ 1 ], anWay[ 2 ] };
+            double nAt;
+            bool   bHit = RayShared::TorusHit( RayShared::SPlainRoots(), (double)nMajor, (double)nMinor, anExact, anGo, 0.0, (double)nHigh, nAt );
+            bool   bPassed = RayShared::TorusMisses<float>( nMajor, nMinor, anOrigin, anWay, 0.0f, nHigh );
+
+            nHits += bHit ? 1 : 0;
+            nMisses += bHit ? 0 : 1;
+            nWrong += ( bHit && bPassed ) ? 1 : 0;
+            nPassed += ( ! bHit && bPassed ) ? 1 : 0;
+        }
+        Check( nHits > 50000 && nWrong == 0, "no ray that meets a torus is taken for a miss" );
+        Check( nPassed * 2 > nMisses, "most rays that miss a torus are seen to at once" );
     }
 
         // A ring of radius 1 and tube 0.25, around y.

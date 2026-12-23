@@ -886,8 +886,9 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   13. **1.1.12: a tile the GPU fails goes to the CPU**, or fails the render, and is never left black.
   14. **1.1.13: compacted trees on the GPU**: a mesh's tree in 43% to 46% of the memory.
   15. **1.1.14: less local memory for each GPU thread**: the GPU 2% to 8% faster.
-  16. **Next:** an intersection program
-      for each kind of shape, the torus solved in float first (at most 8% on the torture test).
+  16. **1.1.15: rays that miss a torus found in float on the GPU**: a scene of toruses 1.23 times as
+      fast. An intersection program for each kind of shape was left out: the program is already compiled for
+      the kinds a scene has, and the torture test could gain at most 8%.
 - **1.2: hybrid CPU and GPU.** CPU threads and the GPU on one render as a matter of course. (Fewer
   allocations while tracing came early, in 1.1.5. Link-time optimization was timed again on 1.1.13's
   code, gave no clear gain on any scene, and was dropped.)
