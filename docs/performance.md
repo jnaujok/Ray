@@ -80,6 +80,34 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Triangle hits, pictures and the closest hit on the CPU (1.1.7)
+
+A preloaded library that counts calls into the math library, and who makes them, showed three places
+paying for answers they could have more cheaply:
+
+- **A triangle's hit test** summed the angles its corners make at the point: three square roots and
+  three arc cosines for each hit. Points plainly outside have been turned away first since
+  2026-alpha-0.34; points plainly inside (more than 1% of the longest edge from every edge) are now
+  kept the same way, and only those near an edge sum the angles. On 8 million random triangles of all
+  sizes, slivers among them, none is judged differently; `format_test` checks 200,000.
+- **A picture's lookup** blends four pixels of three bytes, and decoded each from sRGB with a power.
+  There are 256 answers, kept in a table (the GPU keeps the formula).
+- **The scene's closest-hit search** asked `std::nextafter` for the next distance up for every object
+  it tried: 33 million calls on an 80×60 torture test. It is worked out once for each nearer hit, by
+  adding one to the number's bits.
+
+User CPU time with four threads, the two builds taking turns (15 runs each of the first two, 4 of the
+others):
+
+| Render | 1.1.6, best / median | 1.1.7, best / median | Speed-up |
+|---|---:|---:|---:|
+| `chess_dof_test`, 160×120 | 4.97 / 5.22 s | 4.57 / 4.84 s | 1.09× / 1.08× |
+| `benchy_test`, 240×180 | 1.05 / 1.16 s | 1.05 / 1.11 s | 1.00× / 1.04× |
+| `cornell_spheres`, 60×45 | 6.67 / 7.51 s | 6.41 / 6.61 s | 1.04× / 1.14× |
+| `torture_test`, 64×48 | 89.9 / 92.0 s | 90.2 / 93.1 s | 1.00× / 0.99× |
+
+Every image is the same byte for byte.
+
 ## Noise, photon lookups and tube lights on the CPU (1.1.6)
 
 A preloaded sampling profiler (a timer signal every 2 ms of CPU time) found the torture test's

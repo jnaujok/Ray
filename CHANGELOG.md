@@ -10,6 +10,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-23
+
+Triangle hits, pictures and the closest-hit search faster on the CPU.
+
+### Changed
+
+- **Meshes, pictures and the closest-hit search are faster on the CPU**: 8% less processor time on
+  `chess_dof_test`, about 4% on `cornell_spheres`; the torture test, whose time goes elsewhere, is no
+  faster. A ray that meets a triangle well inside its edges is kept without working out three arc
+  cosines; a picture's bytes are decoded from sRGB through a table, not by twelve powers a lookup;
+  and the scene's search no longer calls the math library for every object it tries. Every image is
+  the same byte for byte.
+
 ## [1.1.6] - 2026-12-23
 
 Noise, photon lookups and tube lights faster on the CPU.

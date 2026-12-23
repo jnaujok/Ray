@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.7",
+    "date": "2026-12-23",
+    "summary": "Triangle hits, pictures and the closest-hit search faster on the CPU: 8% less processor time on the chess scene, about 4% on the Cornell box with caustics, and no change on the torture test. Triangles hit well inside their edges skip three arc cosines, pictures decode sRGB through a table, and the search over the scene's objects drops a library call for each. Every image is the same byte for byte.",
+    "shots": [],
+    "none": "Every image is the same byte for byte."
+  },
+  {
     "v": "1.1.6",
     "date": "2026-12-23",
     "summary": "Three hot spots of the CPU tracer do the same arithmetic with less work: Perlin noise, caustic photon lookups and picking points on tube lights. Another 6% less processor time on the torture test, and 12% on the solid textures.",
