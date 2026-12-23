@@ -80,6 +80,24 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Compacted trees on the GPU (1.1.13)
+
+OptiX builds a tree in a buffer sized for the worst case, then says how much it really took. Each tree is
+now copied into a buffer of that size (`optixAccelCompact`) and the first one freed. The memory
+matters on a small card, or one shared with another program: a GPU that runs out partway fails the
+tile (1.1.12). While it is being built a scene still needs the larger buffer.
+
+| Scene | Triangles' tree, before | After | |
+|---|---:|---:|---:|
+| `benchy_test` | 15.8 MB | 6.7 MB | 43% |
+| `chess_dof_test` | 5.2 MB | 2.3 MB | 44% |
+| `instances_test` | 0.89 MB | 0.41 MB | 46% |
+
+Seconds on the GPU (RTX 3050 Laptop), the two taking turns, while another program was using the card, so
+only the medians mean much: `benchy_test` 640×480 0.143 and 0.144 (3 and 4 runs), `chess_dof_test`
+320×240 1.516 and 1.520, `instances_test` 640×480 0.107 and 0.104 (12 runs each). That is no difference.
+The images are the same.
+
 ## Shadow rays toward glowing objects (1.1.11)
 
 A shadow ray toward a glowing object isn't a plain shadow ray: the object itself is what it should meet,

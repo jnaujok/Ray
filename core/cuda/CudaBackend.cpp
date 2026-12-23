@@ -654,16 +654,44 @@ BOOL CCudaBackend::BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, Opt
     OptixAccelBuildOptions  oOptions;
     OptixAccelBufferSizes   oSizes;
     SDeviceBuffer           oScratch;
+    SDeviceBuffer           oLoose;
+    SDeviceBuffer           oSize;
+    OptixAccelEmitDesc      oEmit;
+    uint64_t                nCompact = 0;
 
     memset( &oOptions, 0, sizeof( oOptions ) );
-    oOptions.buildFlags = OPTIX_BUILD_FLAG_PREFER_FAST_TRACE;
+    memset( &oEmit, 0, sizeof( oEmit ) );
+    oOptions.buildFlags = OPTIX_BUILD_FLAG_PREFER_FAST_TRACE | OPTIX_BUILD_FLAG_ALLOW_COMPACTION;
     oOptions.operation = OPTIX_BUILD_OPERATION_BUILD;
     RAY_OPTIX_TRY( optixAccelComputeMemoryUsage( m_pContext, &oOptions, &oInput, 1, &oSizes ), "optixAccelComputeMemoryUsage" );
-    if ( ! oScratch.Alloc( oSizes.tempSizeInBytes, strError ) || ! oTree.Alloc( oSizes.outputSizeInBytes, strError ) )
+    if ( ! oScratch.Alloc( oSizes.tempSizeInBytes, strError ) || ! oLoose.Alloc( oSizes.outputSizeInBytes, strError ) ||
+         ! oSize.Alloc( sizeof( nCompact ), strError ) )
         return FALSE;
-    RAY_OPTIX_TRY( optixAccelBuild( m_pContext, m_pStream, &oOptions, &oInput, 1, oScratch.Pointer(), oScratch.nBytes, oTree.Pointer(),
-                                    oTree.nBytes, &nHandle, NULL, 0 ), "optixAccelBuild" );
+    oEmit.type = OPTIX_PROPERTY_TYPE_COMPACTED_SIZE;
+    oEmit.result = oSize.Pointer();
+    RAY_OPTIX_TRY( optixAccelBuild( m_pContext, m_pStream, &oOptions, &oInput, 1, oScratch.Pointer(), oScratch.nBytes, oLoose.Pointer(),
+                                    oLoose.nBytes, &nHandle, &oEmit, 1 ), "optixAccelBuild" );
     RAY_CUDA_TRY( cudaStreamSynchronize( m_pStream ), "building the tree" );
+    oScratch.Free();
+
+        // The build leaves room for the worst case, so the tree is copied into
+        // just what it takes (1.1.13), if that is less and there is room for
+        // both while it is copied.
+    RAY_CUDA_TRY( cudaMemcpy( &nCompact, oSize.pData, sizeof( nCompact ), cudaMemcpyDeviceToHost ), "cudaMemcpy" );
+
+    std::string strNoRoom;
+
+    if ( nCompact > 0 && nCompact < oLoose.nBytes && oTree.Alloc( (size_t)nCompact, strNoRoom ) )
+    {
+        RAY_OPTIX_TRY( optixAccelCompact( m_pContext, m_pStream, nHandle, oTree.Pointer(), oTree.nBytes, &nHandle ), "optixAccelCompact" );
+        RAY_CUDA_TRY( cudaStreamSynchronize( m_pStream ), "compacting the tree" );
+    }
+    else
+    {
+        oTree.Free();
+        std::swap( oTree.pData, oLoose.pData );
+        std::swap( oTree.nBytes, oLoose.nBytes );
+    }
     return TRUE;
 }
 

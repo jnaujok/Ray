@@ -884,7 +884,8 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   11. **1.1.10: rays read in place on the CPU**: about 10% off the Cornell scenes' CPU time.
   12. **1.1.11: shadow rays toward glowing objects stop early on the CPU**: 7% to 16% off the Cornell scenes' CPU time.
   13. **1.1.12: a tile the GPU fails goes to the CPU**, or fails the render, and is never left black.
-  14. **Next:** less local memory per thread; compact the scene's trees; and an intersection program
+  14. **1.1.13: compacted trees on the GPU**: a mesh's tree in 43% to 46% of the memory.
+  15. **Next:** less local memory per thread; and an intersection program
       for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)

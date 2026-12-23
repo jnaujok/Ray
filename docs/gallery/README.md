@@ -54,7 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.1](versions/1.1.md) | 13 | 2026-12-22 to 2026-12-23 |
+| [1.1](versions/1.1.md) | 14 | 2026-12-22 to 2026-12-23 |
 | [1.0](versions/1.0.md) | 5 | 2026-12-20 to 2026-12-22 |
 | [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
 | [alpha 0.38](versions/0.38.md) | 36 | 2026-12-15 to 2026-12-19 |

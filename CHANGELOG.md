@@ -10,6 +10,16 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.13] - 2026-12-23
+
+Compacted trees on the GPU.
+
+### Changed
+
+- **A mesh's tree takes less than half the memory on the GPU**: the Benchy's goes from 15.8 MB to 6.7 MB. OptiX
+  builds a tree in room for the worst case; it is now copied into just what it takes, and the rest is given back.
+  Images and speed are the same.
+
 ## [1.1.12] - 2026-12-23
 
 A tile the GPU fails is never left black.
