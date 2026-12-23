@@ -10,6 +10,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.15] - 2026-12-23
+
+Rays that miss a torus, on the GPU.
+
+### Changed
+
+- **Toruses trace 1.23 times as fast on the GPU**, with the same images. Meeting a torus means solving a
+  quartic in double, which the GPU is slow at; most rays that miss it are now told apart in float first.
+
 ## [1.1.14] - 2026-12-23
 
 Less local memory for each GPU thread.

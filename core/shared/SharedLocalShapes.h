@@ -525,6 +525,63 @@ namespace RayShared
         return false;
     }
 
+        /// Whether a unit ray surely misses the ring (TorusHit) in (nLow, nHigh):
+        /// quick, and never true for one that meets it (1.1.15). The part of
+        /// the ray between the planes the ring lies between must come within
+        /// the ring's outer radius and reach past its inner one. Lengths are
+        /// from the ray's nearest point to the center, so float will do, with
+        /// a margin past its error.
+    template <class T>
+    RAY_HD_INLINE bool TorusMisses( T nMajor, T nMinor, const T o[ 3 ], const T d[ 3 ], T nLow, T nHigh )
+    {
+        T nNearest = -( ( o[ 0 ] * d[ 0 ] ) + ( o[ 1 ] * d[ 1 ] ) + ( o[ 2 ] * d[ 2 ] ) );
+        T nMargin = (T)8e-6 * ( Abs( o[ 0 ] ) + Abs( o[ 1 ] ) + Abs( o[ 2 ] ) + nMajor + nMinor );
+        T x = o[ 0 ] + ( nNearest * d[ 0 ] );
+        T y = o[ 1 ] + ( nNearest * d[ 1 ] );
+        T z = o[ 2 ] + ( nNearest * d[ 2 ] );
+        T nThick = nMinor + nMargin;
+        T nReach = nMajor + nThick;
+        T nFrom = -nReach, nTo = nReach;
+
+        if ( nLow - nNearest - nMargin > nFrom )
+            nFrom = nLow - nNearest - nMargin;
+        if ( nHigh - nNearest + nMargin < nTo )
+            nTo = nHigh - nNearest + nMargin;
+        if ( Abs( d[ 1 ] ) > (T)1e-6 )
+        {
+            T nOne = ( -nThick - y ) / d[ 1 ];
+            T nTwo = ( nThick - y ) / d[ 1 ];
+            T nIn = ( nOne < nTwo ) ? nOne : nTwo;
+            T nOut = ( nOne < nTwo ) ? nTwo : nOne;
+
+            if ( nIn > nFrom )
+                nFrom = nIn;
+            if ( nOut < nTo )
+                nTo = nOut;
+        }
+        else if ( Abs( y ) > nThick + ( (T)2e-6 * nReach ) )
+            return true;
+        if ( nFrom > nTo )
+            return true;
+
+            // Its squared distance from the ring's axis along that part:
+            // least where it comes nearest, most at an end.
+        T nInner = nMajor - nThick;
+        T nA = ( d[ 0 ] * d[ 0 ] ) + ( d[ 2 ] * d[ 2 ] );
+        T nB = ( x * d[ 0 ] ) + ( z * d[ 2 ] );
+        T nC = ( x * x ) + ( z * z );
+        T nAt = ( nA > (T)0.0 ) ? -nB / nA : nFrom;
+
+        if ( nAt < nFrom )
+            nAt = nFrom;
+        if ( nAt > nTo )
+            nAt = nTo;
+        if ( ( ( ( nA * nAt ) + ( (T)2.0 * nB ) ) * nAt ) + nC > nReach * nReach )
+            return true;
+        return nInner > (T)0.0 && ( ( ( nA * nFrom ) + ( (T)2.0 * nB ) ) * nFrom ) + nC < nInner * nInner &&
+               ( ( ( nA * nTo ) + ( (T)2.0 * nB ) ) * nTo ) + nC < nInner * nInner;
+    }
+
         /// A point in a shape's frame: its offset from oCenter along each of
         /// the frame's axes (anAxes, three a row) (CLocalShape::ToLocal).
     template <class T>
@@ -593,6 +650,10 @@ namespace RayShared
             return FractalLocalHit<T>( anShape, o, d, nLow, nHigh, nT );
         if ( nKind == LOCAL_TORUS )
         {
+                // The quartic is in double, which the GPU is slow at.
+            if ( TorusMisses<T>( anShape[ 0 ], anShape[ 1 ], o, d, nLow, nHigh ) )
+                return false;
+
             double anOrigin[ 3 ] = { (double)o[ 0 ], (double)o[ 1 ], (double)o[ 2 ] };
             double anWay[ 3 ] = { (double)d[ 0 ], (double)d[ 1 ], (double)d[ 2 ] };
             double nAt;

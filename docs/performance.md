@@ -80,6 +80,28 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Rays that miss a torus, on the GPU (1.1.15)
+
+A torus is met at a root of a quartic, which has to be solved in double, and the GPU does doubles far
+slower than floats. Many rays that enter a torus's box miss its tube, through the hole or past
+the rim. Those are now found in float first (`TorusMisses`): the part of the ray between the two planes
+that hold the ring must come within its outer radius and reach past its inner one. A margin past float's
+error keeps it on the safe side. Over 20 million random rays that meet a torus it turned none away, and
+it passed 73% of the 10 million that miss.
+
+| Scene, 640×480 | Pairs | Before (median) | After (median) | Median of the pairs |
+|---|---:|---:|---:|---:|
+| `gpu_torus_test` | 12 | 0.915 s | 0.743 s | 1.23× |
+| `shapes_test` | 12 | 0.117 s | 0.114 s | 1.02× |
+
+The images are the same byte for byte. The CPU gained nothing from the same check (3.01 s of CPU time
+either way on `gpu_torus_test`), as its own root finder already gives up early on a miss, so it
+doesn't make it.
+
+1.1's plan also had an intersection program for each kind of shape. It isn't done: the GPU's
+program has been compiled for just the kinds a scene has since 1.1.1, and all the shape tests of the torture
+test, which has every kind, are at most 8% of its time.
+
 ## Less local memory for each GPU thread (1.1.14)
 
 Each GPU thread traces a pixel and every ray it leads to, and keeps the rays still to trace on a
