@@ -1278,10 +1278,10 @@
         "path"
       ],
       "tolerance": {
-        "mean_abs": 0.5,
-        "psnr": 35.0,
+        "mean_abs": 0.05,
+        "psnr": 60.0,
         "outliers": 0.01,
-        "brightness": 0.01
+        "brightness": 0.001
       }
     },
     {

@@ -261,9 +261,11 @@ namespace
         int             nAimAt = -1;
         float           nReach = 0.0f;
         int             nGatherStep = 0;
+            // The wavelengths it carries (CLens::EChannel: all, a color, or
+            // one, which takes more than 16 bits: CHANNEL_SPECTRAL and up).
+        int             nChannel;
         short           nDepth;             // before TraceRay counts it
         short           nBounce;            // matte surfaces left so far
-        short           nChannel;           // the wavelengths it carries (CLens::EChannel: all, a color, or one)
         signed char     nKind;              // what it counts as
         signed char     bPathDiffuse;       // left a matte surface (the path integrator)
         signed char     bGather = 0;
