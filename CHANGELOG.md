@@ -10,6 +10,16 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.14] - 2026-12-23
+
+Less local memory for each GPU thread.
+
+### Changed
+
+- **The GPU traces 2% to 8% faster** (the torture test 1%), with the same images. Each thread kept room for 32 rays still to trace in
+  its own memory, though few pixels need more than 8. It now keeps 8, and the few that need more take a
+  block shared by the whole launch, so each thread's own memory is about half what it was.
+
 ## [1.1.13] - 2026-12-23
 
 Compacted trees on the GPU.

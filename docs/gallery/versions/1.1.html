@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.14",
+    "date": "2026-12-23",
+    "summary": "The GPU traces 2% to 8% faster: each thread keeps 8 rays still to trace in its own memory instead of 32, and the few that need more share.",
+    "shots": [],
+    "none": "Images are the same."
+  },
+  {
     "v": "1.1.13",
     "date": "2026-12-23",
     "summary": "A mesh's tree takes less than half the memory on the GPU: the Benchy's goes from 15.8 MB to 6.7 MB. Images and speed are the same.",

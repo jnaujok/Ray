@@ -80,6 +80,34 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Less local memory for each GPU thread (1.1.14)
+
+Each GPU thread traces a pixel and every ray it leads to, and keeps the rays still to trace on a
+stack in its local memory. That stack had room for 32 rays of 144 bytes, most of the ray program's 7.4 KB.
+A ray is now 128 bytes, a thread keeps 8 of its own, and a pixel that needs more takes
+one of the launch's shared blocks of 24 and gives it back when it is done. There is a block for every
+thread the GPU can run at once, so one is always free. The ray program's own memory goes from 7,408
+bytes to 3,824, and the stack OptiX sets aside for each thread from 10,880 to 7,296.
+
+Seconds on the GPU (RTX 3050 Laptop), 1.1.4's code with and without the change, taking turns. Another
+program was using the card, so the last column, the median over pairs of runs made one after the other, is
+the one to read.
+
+| Scene | Pairs | Before (median) | After (median) | Median of the pairs |
+|---|---:|---:|---:|---:|
+| `chess_dof_test` 320×240 | 10 | 1.726 | 1.542 | 1.03× |
+| `cornell_path` 320×320 | 8 | 1.301 | 1.198 | 1.08× |
+| `cornell_spheres` 160×120 | 11 | 20.122 | 18.996 | 1.06× |
+| `materials_test` 640×480 | 15 | 0.181 | 0.180 | 1.02× |
+| `csg_test` 640×480 | 15 | 0.631 | 0.612 | 1.03× |
+| `benchy_test` 640×480 | 15 | 0.144 | 0.139 | 1.04× |
+| `naujok_box` 160×120 | 15 | 53.491 | 49.712 | 1.07× |
+| `torture_test` 96×72 | 5 | 98.093 | 97.138 | 1.01× |
+
+The images are the same. The check that a scene fits on the GPU now counts what the threads keep, about
+180 MB on this card, which the driver takes at the first launch; before, a scene could pass the
+check and then fail there.
+
 ## Compacted trees on the GPU (1.1.13)
 
 OptiX builds a tree in a buffer sized for the worst case, then says how much it really took. Each tree is
