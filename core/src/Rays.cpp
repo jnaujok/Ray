@@ -78,7 +78,7 @@ void CRay::RecordHit( const SRayHit &oHit )
     m_pHits = pHit;
 }
 
-void CRay::ClearHits( void )
+void CRay::FreeHits( void )
 {
     while ( m_pHits != NULL )
     {
@@ -361,11 +361,6 @@ void CRay::Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInf
     m_bPathDiffuse = FALSE;
     m_nConeWidth = 0.0;
     m_nConeSpread = 0.0;
-}
-
-void CRay::SetT( FLT nNewT )
-{
-    m_nT = nNewT;
 }
 
 void CRay::InheritSample( const CRay &oParent, uint64_t nBranch )

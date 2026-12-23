@@ -111,6 +111,7 @@ class CRay
             // thread's fixed-size heap, so a ray with none carries only a
             // NULL pointer, and pushing or freeing one is a few instructions.
         SRayHit        *m_pHits;
+        void            FreeHits( void );
 
             // Copies every field but the hit records.
         void            CopyRay( const CRay &oSource );
@@ -136,7 +137,7 @@ class CRay
             /// oFrom is left with none.
         void            TakeHits( CRay &oFrom );
             /// Frees every record.
-        void            ClearHits( void );
+        void            ClearHits( void ) { if ( m_pHits != NULL ) FreeHits(); }
             /// Makes this ray a copy of oSource without its hit records (a ray
             /// to test a part on, which records its own).
         void            SetFrom( const CRay &oSource ) { CopyRay( oSource ); ClearHits(); }
@@ -163,37 +164,37 @@ class CRay
         void            EndPathDiffuse( void ) { m_bPathDiffuse = FALSE; }
                         CRay( void );
                         CRay( const CRay &oSource );
-        virtual        ~CRay( void );
-        virtual void    CreateRay( CScene &oScene, int nX, int nY, FLT nInfluence = 1.0 );
-        virtual void    CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int nTagY, FLT nInfluence = 1.0,
+               ~CRay( void );
+        void            CreateRay( CScene &oScene, int nX, int nY, FLT nInfluence = 1.0 );
+        void            CreateRayAt( CScene &oScene, FLT nImageX, FLT nImageY, int nTagX, int nTagY, FLT nInfluence = 1.0,
                                      int nChannel = 0 );
         FLT             GetImageX( void ) const { return m_nImageX; }
         FLT             GetImageY( void ) const { return m_nImageY; }
-        virtual void    CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX, int nY );
+        void            CreateRay( CVector &oVector, CVector &oOrigin, FLT nInfluence, int nX, int nY );
 
 
         CRay           &operator =( const CRay &oSource );
-        virtual FLT     GetI(void) {return m_nI;}
-        virtual FLT     GetJ(void) {return m_nJ;}
-        virtual FLT     GetK(void) {return m_nK;}
-        virtual FLT     GetX(void) {return m_nX;}
-        virtual FLT     GetY(void) {return m_nY;}
-        virtual FLT     GetZ(void) {return m_nZ;}
-        virtual FLT     GetT(void) {return m_nT;}
-        virtual FLT     GetInfluence( void ) { return m_nInfluence; }
+        FLT             GetI(void) {return m_nI;}
+        FLT             GetJ(void) {return m_nJ;}
+        FLT             GetK(void) {return m_nK;}
+        FLT             GetX(void) {return m_nX;}
+        FLT             GetY(void) {return m_nY;}
+        FLT             GetZ(void) {return m_nZ;}
+        FLT             GetT(void) {return m_nT;}
+        FLT             GetInfluence( void ) { return m_nInfluence; }
         void            SetInfluence( FLT nInfluence ) { m_nInfluence = nInfluence; }
             /// The factor a primary ray's traced color is multiplied by (1
             /// unless a lens sampled only part of its rear element).
         FLT             GetWeight( void ) const { return m_nWeight; }
-        virtual void    SetT( FLT nNewT );
+        void            SetT( FLT nNewT ) { m_nT = nNewT; }
             // Sets every field (as the wire protocol carries them), with a
             // depth of 0.
         void            Set( FLT nX, FLT nY, FLT nZ, FLT nI, FLT nJ, FLT nK, FLT nT, FLT nInfluence, int nPixelX, int nPixelY );
-        virtual int     GetPixelX( void ) { return m_nPixelX; }
-        virtual int     GetPixelY( void ) { return m_nPixelY; }
+        int             GetPixelX( void ) { return m_nPixelX; }
+        int             GetPixelY( void ) { return m_nPixelY; }
         void            Increment( void ) { m_nDepth++; }
-        virtual int     GetDepth( void ) { return m_nDepth; }
-        virtual void    SetDepth( int nDepth ) { m_nDepth = nDepth; }
+        int             GetDepth( void ) { return m_nDepth; }
+        void            SetDepth( int nDepth ) { m_nDepth = nDepth; }
         const CObjects *GetInside( void ) const { return m_pInside; }
         void            SetInside( const CObjects *pInside ) { m_pInside = pInside; }
         int             GetChannel( void ) const { return m_nChannel; }

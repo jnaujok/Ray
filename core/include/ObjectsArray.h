@@ -19,7 +19,7 @@ class CObjectsArray
         int             Add( CObjects *pObject );
         BOOL            Delete( int nIndex );
         int             Insert( CObjects *pObject, int nIndex );
-        CObjects       *GetAt( int nIndex );
+        CObjects       *GetAt( int nIndex ) { return ( nIndex < 0 || nIndex >= GetSize() ) ? NULL : m_apoItems[ (size_t)nIndex ]; }
         CObjects       *operator[] ( int nIndex ) { return GetAt( nIndex ); }
         void            RemoveAll( void );
         int             GetSize( void ) const { return (int)m_apoItems.Length(); }

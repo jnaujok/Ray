@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.10] - 2026-12-23
+
+Cheaper rays on the CPU.
+
+### Changed
+
+- **Rays are cheaper to read on the CPU**: about 10% less processor time on `cornell_spheres`, 5% on
+  `chess_dof_test`, and a little on the torture test. A ray's position, direction and distance were read
+  through virtual functions that nothing overrides, and a scene's objects, lights and materials
+  through calls into another file; the compiler now reads them in place. Every image is the same byte
+  for byte.
+
 ## [1.1.9] - 2026-12-23
 
 Big scans load faster.

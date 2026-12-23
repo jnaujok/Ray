@@ -50,7 +50,7 @@ class CMaterialList
         int             Add( CMaterial *pObject, FLT nInfluence );
         BOOL            Delete( int nIndex );
         int             Insert( CMaterial *pObject, FLT nInfluence, int nIndex );
-        CMaterial      *GetAt( int nIndex );
+        CMaterial      *GetAt( int nIndex ) { return ( nIndex < 0 || nIndex >= GetSize() ) ? NULL : m_apoItems[ (size_t)nIndex ]; }
         CMaterial      *operator[] ( int nIndex ) { return GetAt( nIndex ); }
         void            RemoveAll( void ) { m_apoItems.Clear(); m_anInfluence.Clear(); m_apInfluenceMap.clear(); m_aoPresets.clear(); }
         int             GetSize( void ) const { return (int)m_apoItems.Length(); }

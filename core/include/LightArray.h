@@ -19,7 +19,7 @@ class CLightArray
         int             Add( CLight *pObject );
         BOOL            Delete( int nIndex );
         int             Insert( CLight *pObject, int nIndex );
-        CLight       *GetAt( int nIndex );
+        CLight       *GetAt( int nIndex ) { return ( nIndex < 0 || nIndex >= GetSize() ) ? NULL : m_apoItems[ (size_t)nIndex ]; }
         CLight       *operator[] ( int nIndex ) { return GetAt( nIndex ); }
         void            RemoveAll( void );
         int             GetSize( void ) const { return (int)m_apoItems.Length(); }
