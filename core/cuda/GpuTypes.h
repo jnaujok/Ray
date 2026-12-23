@@ -22,6 +22,12 @@
 
 namespace RayGpu
 {
+        // The rays a pixel has still to trace: this many of these fit a block
+        // of the launch's shared ones, past its thread's own few
+        // (PathTracer.cu's SStack, SPending).
+    const int STACK_FAR = 24;
+    const int STACK_RAY_BYTES = 128;
+
         // A shape (RaySnapshot::SShape).
         // A caustics photon and a cell of the photon map's table
         // (RaySnapshot::SPhoton, SPhotonCell; 2026-alpha-0.39.3).
@@ -335,6 +341,9 @@ namespace RayGpu
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GObject      *pObjects;               // the scene's objects, for gathered bounce light
         const GPhotonAt    *pPhotonsAt;             // where each photon is
+        void               *pStackBlocks;           // shared blocks of rays still to trace, STACK_FAR each (1.1.14)
+        unsigned int       *pStackTaken;            // whether each is taken
+        int                 nStackBlocks;
         const GPhoton      *pPhotons;               // the caustics photon map (2026-alpha-0.39.3), by cell
         const GPhotonCell  *pPhotonCells;
         const GTexture     *pTextures;

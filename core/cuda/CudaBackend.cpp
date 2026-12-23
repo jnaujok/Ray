@@ -247,6 +247,8 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oGlowing;
         SDeviceBuffer           m_oObjects;
         SDeviceBuffer           m_oPhotonsAt;
+        SDeviceBuffer           m_oStackBlocks;     // rays still to trace past a thread's own few (1.1.14)
+        SDeviceBuffer           m_oStackTaken;
         SDeviceBuffer           m_oPhotons;
         SDeviceBuffer           m_oPhotonCells;
         SDeviceBuffer           m_oTextures;
@@ -308,6 +310,7 @@ class CCudaBackend : public IRenderBackend
         OptixResult             CompileModule( const OptixModuleCompileOptions &oModuleOptions, const OptixPipelineCompileOptions &oPipelineOptions,
                                                char *strLog, size_t &nLog );
         BOOL                    MakePipeline( std::string &strError );
+        BOOL                    MakeStackBlocks( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
         BOOL                    UploadScene( CScene &oScene, std::string &strError );
@@ -356,7 +359,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -646,6 +649,29 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     m_oTable.hitgroupRecordBase = m_oHits.Pointer();
     m_oTable.hitgroupRecordStrideInBytes = sizeof( SRecord );
     m_oTable.hitgroupRecordCount = 2;
+    return TRUE;
+}
+
+    // How many threads the GPU can run at once: 1,024 on each of its
+    // processors since Volta, 2,048 before.
+static size_t GpuThreads( const cudaDeviceProp &oProperties )
+{
+    return (size_t)oProperties.multiProcessorCount * ( ( oProperties.major >= 7 ) ? 1024 : 2048 );
+}
+
+    // A block of the rays past its own few for every thread.
+BOOL CCudaBackend::MakeStackBlocks( std::string &strError )
+{
+    cudaDeviceProp oProperties;
+
+    RAY_CUDA_TRY( cudaGetDeviceProperties( &oProperties, 0 ), "cudaGetDeviceProperties" );
+
+    size_t nBlocks = GpuThreads( oProperties );
+
+    if ( ! m_oStackBlocks.Alloc( nBlocks * RayGpu::STACK_FAR * RayGpu::STACK_RAY_BYTES, strError ) ||
+         ! m_oStackTaken.Alloc( nBlocks * sizeof( unsigned int ), strError ) )
+        return FALSE;
+    RAY_CUDA_TRY( cudaMemset( m_oStackTaken.pData, 0, m_oStackTaken.nBytes ), "cudaMemset" );
     return TRUE;
 }
 
@@ -1164,13 +1190,19 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<float> anTriangleUVs( oSnapshot.anTriangleUVs.begin(), oSnapshot.anTriangleUVs.end() );
 
         // Will it fit? The scene's arrays, about twice the triangles again
-        // for their tree, and the colors of the largest launch.
+        // for their tree, the colors of the largest launch, and what the
+        // threads keep: their shared stacks and 8 KB each of their own, which
+        // the driver takes at the first launch (and fails it if it can't).
+    cudaDeviceProp oProperties;
+
+    RAY_CUDA_TRY( cudaGetDeviceProperties( &oProperties, 0 ), "cudaGetDeviceProperties" );
     size_t nFree = 0;
     size_t nTotal = 0;
     size_t nNeeded = oSnapshot.abImages.size() + aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
                      ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( float ) +
                      anTriangles.size() * sizeof( float ) * 2 + aoPhotons.size() * ( sizeof( RayGpu::GPhoton ) + sizeof( RayGpu::GPhotonAt ) ) +
-                     aoPhotonCells.size() * sizeof( RayGpu::GPhotonCell ) + ( 64u << 20 );
+                     aoPhotonCells.size() * sizeof( RayGpu::GPhotonCell ) + ( 64u << 20 ) +
+                     GpuThreads( oProperties ) * ( (size_t)RayGpu::STACK_FAR * RayGpu::STACK_RAY_BYTES + 8192 );
 
     RAY_CUDA_TRY( cudaMemGetInfo( &nFree, &nTotal ), "cudaMemGetInfo" );
     if ( nNeeded > nFree )
@@ -1220,7 +1252,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oAnalyticPiece, anAnalyticPiece, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oObjects, aoObjects, strError ) ||
-         ! UploadVector( m_oPhotonsAt, aoPhotonsAt, strError ) || ! UploadVector( m_oPhotons, aoPhotons, strError ) || ! UploadVector( m_oPhotonCells, aoPhotonCells, strError ) ||
+         ! MakeStackBlocks( strError ) || ! UploadVector( m_oPhotonsAt, aoPhotonsAt, strError ) || ! UploadVector( m_oPhotons, aoPhotons, strError ) || ! UploadVector( m_oPhotonCells, aoPhotonCells, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
          ! UploadVector( m_oBumps, aoBumps, strError ) ||
          ! UploadVector( m_oScalars, aoScalars, strError ) || ! UploadVector( m_oHazes, aoHazes, strError ) ||
@@ -1361,6 +1393,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pGlowing = (const int *)m_oGlowing.pData;
     oLaunch.pObjects = (const RayGpu::GObject *)m_oObjects.pData;
     oLaunch.nObjects = (int)oSnapshot.aoObjects.size();
+    oLaunch.pStackBlocks = m_oStackBlocks.pData;
+    oLaunch.pStackTaken = (unsigned int *)m_oStackTaken.pData;
+    oLaunch.nStackBlocks = (int)( m_oStackTaken.nBytes / sizeof( unsigned int ) );
     oLaunch.pPhotonsAt = (const RayGpu::GPhotonAt *)m_oPhotonsAt.pData;
     oLaunch.pPhotons = (const RayGpu::GPhoton *)m_oPhotons.pData;
     oLaunch.pPhotonCells = (const RayGpu::GPhotonCell *)m_oPhotonCells.pData;

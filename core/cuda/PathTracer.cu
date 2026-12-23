@@ -165,7 +165,7 @@ namespace
     constexpr float NUDGE = 2e-5f;
     constexpr float FAR_LIMIT = 1e30f;
         // Rays waiting to be traced, at most.
-    const int STACK = 32;
+    const int STACK_NEAR = 8;                   // on its thread's own stack, the rest in a shared block (SStack)
 
     __device__ __forceinline__ V3 Load3( const float *pn ) { return Vec3<float>( pn[ 0 ], pn[ 1 ], pn[ 2 ] ); }
     __device__ __forceinline__ void Store3( float *pn, const V3 &oFrom ) { pn[ 0 ] = oFrom.x; pn[ 1 ] = oFrom.y; pn[ 2 ] = oFrom.z; }
@@ -237,36 +237,70 @@ namespace
         // state), with the weight its color takes to the pixel.
     struct SPending
     {
+            // Widest fields first and the small ones packed at the end (1.1.14):
+            // each ray is copied onto its thread's stack and off again.
         V3              oOrigin;
         V3              oDirection;
         C3              oWeight;
         float           nInfluence;
         SSampleState    oSample;
-        int             nDepth;             // before TraceRay counts it
-        int             nBounce;            // matte surfaces left so far
-        int             bPathDiffuse;       // left a matte surface (the path integrator)
+        double          dTime;              // its camera sample's time in the shutter (motion blur)
         int             nDenyShape;
         int             nDenyTriangle;
         int             nInsideShape;       // the shape (and triangle) it is inside, or -1
         int             nInsideTriangle;
-        int             nKind;              // what it counts as
         float           nConeWidth;         // texture filtering: its footprint's width at its origin
         float           nConeSpread;        // and its growth with distance (CRay's)
-        double          dTime;              // its camera sample's time in the shutter (motion blur)
-        int             nChannel;           // the wavelengths it carries (CLens::EChannel: all, a color, or one)
         int             nSampleIndex;       // which of its pixel's samples it came from (CRay::SetSampleIndex)
         int             nSampleCount;       // of these (0: none)
             // Gathered bounce light (Ray's own integrator, 2026-alpha-0.39.2):
-            // a ray gathering it (CRay::IsGather), the object it must meet
-            // first (-1: any), and how far it reaches (0: as far as it goes).
-        int             bGather = 0;
+            // a ray gathering it (bGather, CRay::IsGather), the object it must
+            // meet first (-1: any), and how far it reaches (0: as far as it
+            // goes); and a point gathering (KIND_GATHER): the target
+            // (nGatherTarget) and ray to make next.
         int             nAimAt = -1;
         float           nReach = 0.0f;
-            // A point gathering (KIND_GATHER): the target and ray to make
-            // next.
-        int             nGatherTarget = 0;
         int             nGatherStep = 0;
+        short           nDepth;             // before TraceRay counts it
+        short           nBounce;            // matte surfaces left so far
+        short           nChannel;           // the wavelengths it carries (CLens::EChannel: all, a color, or one)
+        signed char     nKind;              // what it counts as
+        signed char     bPathDiffuse;       // left a matte surface (the path integrator)
+        signed char     bGather = 0;
+        signed char     nGatherTarget = 0;
     };
+
+        // The rays a pixel has still to trace. The first few are the thread's
+        // own; the rest, which few pixels ever need, go to a block of the
+        // launch's shared ones (GpuTypes.h), taken at the first (1.1.14): a
+        // smaller stack of its own makes every thread faster.
+    struct SStack
+    {
+        SPending        aoNear[ STACK_NEAR ];
+        int             nBlock = -1;        // the shared block it has taken
+    };
+
+        // Room for the ray at nAt, taking a block if it needs its first. There
+        // is a block for every thread the GPU can run at once, so one is always
+        // free or about to be.
+    __device__ __noinline__ SPending *StackFar( int &nBlock, int nAt )
+    {
+        static_assert( sizeof( SPending ) == RayGpu::STACK_RAY_BYTES, "SPending and STACK_RAY_BYTES differ" );
+        if ( nBlock < 0 )
+        {
+            unsigned int nTry = ( optixGetLaunchIndex().x * 2654435761u ) % (unsigned int)params.nStackBlocks;
+
+            while ( atomicExch( &params.pStackTaken[ nTry ], 1u ) != 0u )
+                nTry = ( nTry + 1 ) % (unsigned int)params.nStackBlocks;
+            nBlock = (int)nTry;
+        }
+        return (SPending *)params.pStackBlocks + ( (size_t)nBlock * RayGpu::STACK_FAR ) + ( nAt - STACK_NEAR );
+    }
+
+    __device__ __forceinline__ SPending &StackAt( SStack &oStack, int nAt )
+    {
+        return ( nAt < STACK_NEAR ) ? oStack.aoNear[ nAt ] : *StackFar( oStack.nBlock, nAt );
+    }
 
         // Where in each part of the range a split's wavelengths fall, for a
         // ray's sample (CRay::WavelengthOffset).
@@ -2536,22 +2570,24 @@ namespace
         // Pushes a ray to trace, if there is room.
         // A ray made from oParent goes on the stack; its footprint starts as
         // wide as its parent's had grown where it starts (CRay::InheritSample).
-    __device__ __forceinline__ void Push( SPending *aoStack, int &nTop, const SPending &oRay, const SPending &oParent )
+    __device__ __forceinline__ void Push( SStack &oStack, int &nTop, const SPending &oRay, const SPending &oParent )
     {
-        if ( nTop < STACK )
+        if ( nTop < STACK_NEAR + RayGpu::STACK_FAR )
         {
-            aoStack[ nTop ] = oRay;
-            aoStack[ nTop ].dTime = oParent.dTime;      // a camera sample's rays all trace at its time,
-            aoStack[ nTop ].nChannel = oParent.nChannel;    // in its wavelengths (CRay::InheritSample)
-            aoStack[ nTop ].nSampleIndex = oParent.nSampleIndex;
-            aoStack[ nTop ].nSampleCount = oParent.nSampleCount;
+            SPending &oTo = StackAt( oStack, nTop );
+
+            oTo = oRay;
+            oTo.dTime = oParent.dTime;      // a camera sample's rays all trace at its time,
+            oTo.nChannel = oParent.nChannel;    // in its wavelengths (CRay::InheritSample)
+            oTo.nSampleIndex = oParent.nSampleIndex;
+            oTo.nSampleCount = oParent.nSampleCount;
             if ( params.nConeSpread > 0.0f && ( oParent.nConeSpread != 0.0f || oParent.nConeWidth != 0.0f ) )
             {
-                aoStack[ nTop ].nConeWidth = oParent.nConeWidth + ( oParent.nConeSpread * Magnitude( Sub( oRay.oOrigin, oParent.oOrigin ) ) );
-                aoStack[ nTop ].nConeSpread = oParent.nConeSpread;
+                oTo.nConeWidth = oParent.nConeWidth + ( oParent.nConeSpread * Magnitude( Sub( oRay.oOrigin, oParent.oOrigin ) ) );
+                oTo.nConeSpread = oParent.nConeSpread;
             }
             else
-                aoStack[ nTop ].nConeWidth = aoStack[ nTop ].nConeSpread = 0.0f;
+                oTo.nConeWidth = oTo.nConeSpread = 0.0f;
             nTop++;
         }
     }
@@ -2559,7 +2595,7 @@ namespace
         // The path integrator's next bounce off a matte surface
         // (CObjects::PathBounce).
     __device__ void PathBounce( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
-                                const V3 &oNormal, SPending *aoStack, int &nTop )
+                                const V3 &oNormal, SStack &oStack, int &nTop )
     {
         float         anAlbedo[ 3 ] = { 0.0f, 0.0f, 0.0f };
         bool          bDiffuse = false;
@@ -2658,7 +2694,7 @@ namespace
         oPath.nInsideShape = -1;
         oPath.nInsideTriangle = -1;
         oPath.nKind = KIND_INDIRECT;
-        Push( aoStack, nTop, oPath, oRay );
+        Push( oStack, nTop, oPath, oRay );
     }
 
         // Traces one ray (CScene::TraceRay) and shades what it meets
@@ -2670,7 +2706,7 @@ namespace
         // layered material's base, under the layers).
     __device__ __noinline__ void ViewMaterial( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
                                   const V3 &oNormal, const GMaterial &oMaterial, const C3 &oScale, float nInfluenceScale, bool bGlowSkipped,
-                                  C3 &oPixel, SPending *aoStack, int &nTop )
+                                  C3 &oPixel, SStack &oStack, int &nTop )
     {
         if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
             return;
@@ -2730,7 +2766,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect, oRay );
+            Push( oStack, nTop, oReflect, oRay );
         }
         else if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
         {
@@ -2777,7 +2813,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect, oRay );
+            Push( oStack, nTop, oReflect, oRay );
         }
         else if ( IsMaterial( oMaterial.nKind, MATERIAL_METAL ) )
         {
@@ -2821,7 +2857,7 @@ namespace
             oReflect.nInsideShape = -1;
             oReflect.nInsideTriangle = -1;
             oReflect.nKind = KIND_REFLECTION;
-            Push( aoStack, nTop, oReflect, oRay );
+            Push( oStack, nTop, oReflect, oRay );
         }
         else if ( IsMaterial( oMaterial.nKind, MATERIAL_TRANSPARENT ) )
         {
@@ -2877,7 +2913,7 @@ namespace
             oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
             oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
             oThrough.nKind = KIND_REFRACTION;
-            Push( aoStack, nTop, oThrough, oRay );
+            Push( oStack, nTop, oThrough, oRay );
         }
     }
 
@@ -2885,7 +2921,7 @@ namespace
         // light): its base materials' rays on, through the top (and under the
         // sheen), then the top's own reflection.
     __device__ __noinline__ void LayeredView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
-                                 const V3 &oNormal, const GMaterial &oMaterial, bool bGlowSkipped, C3 &oPixel, SPending *aoStack, int &nTop )
+                                 const V3 &oNormal, const GMaterial &oMaterial, bool bGlowSkipped, C3 &oPixel, SStack &oStack, int &nTop )
     {
         if ( Influence( oMaterial, oShape, nTriangle, oPoint ) == 0.0f )
             return;
@@ -2913,7 +2949,7 @@ namespace
 
         for ( int nBase = 0; nBase < oMaterial.nBases; nBase++ )
             ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, params.pMaterials[ oMaterial.nFirstBase + nBase ], oUnder,
-                          fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) ) * nThrough, bGlowSkipped, oPixel, aoStack, nTop );
+                          fabsf( Influence( oMaterial, oShape, nTriangle, oPoint ) ) * nThrough, bGlowSkipped, oPixel, oStack, nTop );
         if ( oAt.nTopWeight <= 0.0f || oRay.bGather )
             return;
 
@@ -2955,7 +2991,7 @@ namespace
         oReflect.nInsideShape = -1;
         oReflect.nInsideTriangle = -1;
         oReflect.nKind = KIND_REFLECTION;
-        Push( aoStack, nTop, oReflect, oRay );
+        Push( oStack, nTop, oReflect, oRay );
     }
 
         // (oRay is the caller's copy: its weight is dimmed by any haze.)
@@ -3023,7 +3059,7 @@ namespace
         // pushed, to be lit as white matte (TraceOne), weighed by the
         // profile at its distance over the chance of finding it.
     __device__ void SubsurfaceView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
-                                    const V3 &oNormal, const GMaterial &oMaterial, SPending *aoStack, int &nTop, unsigned long long *pnCounts )
+                                    const V3 &oNormal, const GMaterial &oMaterial, SStack &oStack, int &nTop, unsigned long long *pnCounts )
     {
         const int anAxes[ 8 ] = { 0, 0, 0, 1, 0, 0, 0, 2 };
         int       nSamples = oMaterial.nSamples;
@@ -3165,7 +3201,7 @@ namespace
                 oProbe.nInsideShape = nShape;
                 oProbe.nInsideTriangle = -1;
                 oProbe.nKind = KIND_PROBE;
-                Push( aoStack, nTop, oProbe, oRay );
+                Push( oStack, nTop, oProbe, oRay );
             }
         }
     }
@@ -3568,7 +3604,7 @@ namespace
     }
 
     __device__ __noinline__ void GatherStart( const SPending &oRay, int nDepth, int nShape, const GShape &oShape, int nTriangle, const V3 &oPoint,
-                                              const V3 &oNormal, SGatherFrame *aoFrames, SPending *aoStack, int &nTop )
+                                              const V3 &oNormal, SGatherFrame *aoFrames, SStack &oStack, int &nTop )
     {
         GMaterialSet oSet = SetOf( oShape, nTriangle );
         int          nSamples = ( oRay.nBounce == 0 ) ? params.nIndirectSamples : 1;
@@ -3632,7 +3668,7 @@ namespace
         oSource.nReach = 0.0f;
         oSource.nGatherTarget = 0;
         oSource.nGatherStep = 0;
-        Push( aoStack, nTop, oSource, oRay );
+        Push( oStack, nTop, oSource, oRay );
     }
 
         // A gathering point's next ray (GatherAlong): the point goes back on
@@ -3686,7 +3722,7 @@ namespace
         oClamp.abPending[ nBounce ] = false;
     }
 
-    __device__ __noinline__ void GatherNext( const SPending &oSource, const SGatherFrame *aoFrames, SPending *aoStack, int &nTop,
+    __device__ __noinline__ void GatherNext( const SPending &oSource, const SGatherFrame *aoFrames, SStack &oStack, int &nTop,
                                              SGatherClamp &oClamp, C3 &oSeen )
     {
         const SGatherFrame &oFrame = aoFrames[ oSource.nBounce ];
@@ -3783,7 +3819,7 @@ namespace
                 break;
             }
         }
-        Push( aoStack, nTop, oNext, oSource );
+        Push( oStack, nTop, oNext, oSource );
 
         SPending      oGather;
             // A closed object may light itself (from inside): the ray starts
@@ -3821,10 +3857,10 @@ namespace
         oGather.bGather = 1;
         oGather.nAimAt = nAimAt;
         oGather.nReach = nReach;
-        Push( aoStack, nTop, oGather, oSource );
+        Push( oStack, nTop, oGather, oSource );
     }
 
-    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SPending *aoStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass,
+    __device__ void TraceOne( SPending &oRay, C3 &oPixel, SStack &oStack, int &nTop, unsigned long long *pnCounts, SPassSample *pPass,
                               SGatherFrame *aoFrames )
     {
         int  nDepth = oRay.nDepth + 1;
@@ -3946,7 +3982,7 @@ namespace
             oPixel = Add( oPixel, Mul( oRay.oWeight, CausticLight( oRay, oShape, nTriangle, oPoint, oNormal, bProbe ) ) );
         if ( bProbe )
             return;
-        PathBounce( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoStack, nTop );
+        PathBounce( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, oStack, nTop );
 
             // The materials that need no light: mirrors, glass, glow (a
             // glow that lights the scene is left out of a path off a matte
@@ -3971,12 +4007,12 @@ namespace
                 continue;
             if ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) )
             {
-                LayeredView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, bGlowSkipped, oPixel, aoStack, nTop );
+                LayeredView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, bGlowSkipped, oPixel, oStack, nTop );
                 continue;
             }
             if ( IsMaterial( oMaterial.nKind, MATERIAL_SUBSURFACE ) )
             {
-                SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, aoStack, nTop, pnCounts );
+                SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, oStack, nTop, pnCounts );
                 continue;
             }
             if ( ! params.bPath && IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) )
@@ -3985,7 +4021,7 @@ namespace
                     // for light bounced between surfaces, its color
                     // (CAmbientMaterial::GetColor), which a path leaves out.
                 ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, Color<float>( 1.0f, 1.0f, 1.0f ), 1.0f,
-                              bGlowSkipped, oPixel, aoStack, nTop );
+                              bGlowSkipped, oPixel, oStack, nTop );
                 continue;
             }
             if ( ! params.bPath && IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
@@ -3998,7 +4034,7 @@ namespace
 
                 for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
                     ViewMaterial( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oTilted, params.pMaterials[ oMaterial.nFirstBase + nPart ],
-                                  Color<float>( nPrinted, nPrinted, nPrinted ), fabsf( nPrinted ), bGlowSkipped, oPixel, aoStack, nTop );
+                                  Color<float>( nPrinted, nPrinted, nPrinted ), fabsf( nPrinted ), bGlowSkipped, oPixel, oStack, nTop );
                 continue;
             }
 
@@ -4046,7 +4082,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect, oRay );
+                Push( oStack, nTop, oReflect, oRay );
             }
             else if ( IsMaterial( oMaterial.nKind, MATERIAL_PBR ) )
             {
@@ -4093,7 +4129,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect, oRay );
+                Push( oStack, nTop, oReflect, oRay );
             }
             else if ( IsMaterial( oMaterial.nKind, MATERIAL_METAL ) )
             {
@@ -4137,7 +4173,7 @@ namespace
                 oReflect.nInsideShape = -1;
                 oReflect.nInsideTriangle = -1;
                 oReflect.nKind = KIND_REFLECTION;
-                Push( aoStack, nTop, oReflect, oRay );
+                Push( oStack, nTop, oReflect, oRay );
             }
             else if ( IsMaterial( oMaterial.nKind, MATERIAL_TRANSPARENT ) )
             {
@@ -4222,14 +4258,14 @@ namespace
                     oThrough.nInsideShape = ( bLeaving != bPasses ) ? nShape : -1;
                     oThrough.nInsideTriangle = ( bLeaving != bPasses ) ? nTriangle : -1;
                     oThrough.nKind = KIND_REFRACTION;
-                    Push( aoStack, nTop, oThrough, oSplit );
+                    Push( oStack, nTop, oThrough, oSplit );
                 }
             }
         }
             // Ray's own integrator's gathered bounce light (2026-alpha-0.39.2):
             // pushed last, so it gathers before what else the surface made.
         if ( ! params.bPath && oRay.nBounce < params.nIndirectBounces )
-            GatherStart( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoFrames, aoStack, nTop );
+            GatherStart( oRay, nDepth, nShape, oShape, nTriangle, oPoint, oNormal, aoFrames, oStack, nTop );
     }
 }
 
@@ -4242,7 +4278,7 @@ __device__ __forceinline__ bool LensBlocked( const float *pnPrimary, int nPixel,
 
     // One camera ray through (nImageX, nImageY) and everything it leads to
     // (its channels, through a real lens), its color clamped.
-__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, int nSampleIndex, int nSampleCount, SPending *aoStack,
+__device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double nImageY, int nSampleIndex, int nSampleCount, SStack &oStack,
                          unsigned long long *pnCounts, SPassSample *pPass )
 {
         // Gathering points' targets, a bounce deep each (GatherStart).
@@ -4347,7 +4383,7 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         oCamera.nKind = KIND_CAMERA;
         oCamera.nConeWidth = 0.0f;
         oCamera.nConeSpread = params.nConeSpread;
-        aoStack[ nTop++ ] = oCamera;
+        oStack.aoNear[ nTop++ ] = oCamera;
         for ( int nLevel = 0; nLevel <= MOST_GATHERS; nLevel++ )
         {
             oClamp.aoSum[ nLevel ] = Color<float>( 0.0f, 0.0f, 0.0f );
@@ -4355,12 +4391,12 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
         }
         while ( nTop > 0 )
         {
-            SPending oNext = aoStack[ --nTop ];
+            SPending oNext = StackAt( oStack, --nTop );
 
             if ( oNext.nKind == KIND_GATHER )
-                GatherNext( oNext, aoFrames, aoStack, nTop, oClamp, oSeen );
+                GatherNext( oNext, aoFrames, oStack, nTop, oClamp, oSeen );
             else
-                TraceOne( oNext, GatherTarget( oClamp, oNext.bGather ? oNext.nBounce : 0, oSeen ), aoStack, nTop, pnCounts, pPass, aoFrames );
+                TraceOne( oNext, GatherTarget( oClamp, oNext.bGather ? oNext.nBounce : 0, oSeen ), oStack, nTop, pnCounts, pPass, aoFrames );
         }
             // (A point whose last ray the stack had no room for.)
         for ( int nLevel = MOST_GATHERS; nLevel >= 1; nLevel-- )
@@ -4449,7 +4485,7 @@ extern "C" __global__ void __raygen__pixel( void )
     }
 
     unsigned long long anCounts[ COUNT_KINDS ];
-    SPending           aoStack[ STACK ];
+    SStack             oStack;
     float             *pnOut = params.pColors + (size_t)nPixel * 3;
 
     for ( int nKind = 0; nKind < COUNT_KINDS; nKind++ )
@@ -4516,7 +4552,7 @@ extern "C" __global__ void __raygen__pixel( void )
             // sampler's cell, the adaptive sampler's ray of its most.
         int nSampleIndex = nRay;
         int nSampleCount = params.bAdaptive ? params.nAdaptiveMaximum : ( params.nGrid > 0 ) ? params.nGrid * params.nGrid : 0;
-        C3  oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, nSampleIndex, nSampleCount, aoStack, anCounts,
+        C3  oColor = CameraRay( nSlot, nRays, nRay - nFirstRay, nX + dU, nY + dV, nSampleIndex, nSampleCount, oStack, anCounts,
                                 params.pPasses ? &oPass : NULL );
 
         if ( params.pPasses )
@@ -4574,6 +4610,8 @@ extern "C" __global__ void __raygen__pixel( void )
         pnOut[ 1 ] = oSum.g * nShare;
         pnOut[ 2 ] = oSum.b * nShare;
     }
+    if ( oStack.nBlock >= 0 )
+        atomicExch( &params.pStackTaken[ oStack.nBlock ], 0u );
     for ( int nKind = 0; nKind < COUNT_KINDS; nKind++ )
     {
         if ( anCounts[ nKind ] )
