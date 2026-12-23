@@ -10,6 +10,17 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.12] - 2026-12-23
+
+A tile the GPU fails is never left black.
+
+### Fixed
+
+- **A tile the GPU fails is no longer left black.** When the GPU ran out of memory partway through a
+  render, or a launch failed, the tile stayed black, only a line on stderr said so, and the render ended as if
+  it had worked. Now the GPU's task gives up, as a lost engine does: with `--device hybrid` the CPU's
+  threads trace the tile and the rest of the image, and with `--device cuda` the render fails.
+
 ## [1.1.11] - 2026-12-23
 
 Cheaper shadow rays toward glowing lamps.

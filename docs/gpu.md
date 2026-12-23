@@ -7,6 +7,10 @@ with something the GPU can't render goes to the CPU under `auto` and `hybrid`, a
 `cuda`. Either way the program says why ("the GPU can't render camera filters yet"). The editor's
 progressive render and the Unreal pass's Device setting choose the same way.
 
+If the GPU fails partway, most likely because another program took the memory it needed, the CPU's
+threads finish the image under `hybrid`, and the render fails with an error under `cuda` and `auto`
+(1.1.12).
+
 The CPU renders everything. Its images stay byte for byte the same from one release to the next
 unless a change means to alter them. The GPU works in float where the CPU works in double, so its
 images match the CPU's closely but not byte for byte. `tools/gpu_check.py` holds them to the

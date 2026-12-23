@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.12",
+    "date": "2026-12-23",
+    "summary": "When the GPU ran out of memory partway through a render, its tiles stayed black and the render still ended as if it had worked. Now the CPU's threads finish the image with --device hybrid, and the render fails with an error with --device cuda. Images are otherwise the same.",
+    "shots": [],
+    "none": "Images are the same, but for tiles that were left black."
+  },
+  {
     "v": "1.1.11",
     "date": "2026-12-23",
     "summary": "Shadow rays toward glowing objects stop at the first thing in the way on the CPU, instead of searching for the closest hit: 7% to 16% less processor time on the path-traced Cornell scenes and 4% on the torture test. Every image is the same byte for byte.",

@@ -44,7 +44,8 @@ class IRenderBackend
         virtual BOOL            WarmUp( CScene &oScene, std::string &strError ) { (void)oScene; (void)strError; return TRUE; }
             /// Traces oTile of the scene it was prepared for: anColors gets
             /// its pixels as CTileTracer::Trace gives them. Returns the
-            /// number of camera rays; *pCounts, if given, every ray by kind.
+            /// number of camera rays, or -1 if it failed (having said why on
+            /// stderr); *pCounts, if given, every ray by kind.
         virtual long long       TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts ) = 0;
             /// Lets go of the scene it was prepared for (a new one is coming).
         virtual void            Forget( void ) = 0;

@@ -1887,6 +1887,34 @@ class CQuitter : public CSocketTaskSlave
         }
 };
 
+    // Stands in for a GPU that runs out of memory: every tile fails.
+class CFailingBackend : public CCpuBackend
+{
+    public:
+        static std::atomic<int> s_nFailed;
+
+        virtual long long TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
+        {
+            (void)oScene; (void)pCounts;
+            anColors.assign( (size_t)oTile.Pixels() * 3, 0.0 );
+            s_nFailed++;
+            return -1;
+        }
+};
+
+std::atomic<int> CFailingBackend::s_nFailed( 0 );
+
+static IRenderBackend *MakeFailingBackend( void )
+{
+    return new CFailingBackend;
+}
+
+static BOOL ProbeFailingBackend( std::string &strDevice )
+{
+    strDevice = "a GPU that fails every tile";
+    return TRUE;
+}
+
 static std::atomic<bool> g_bReleaseHangers( false );
 
     // An engine that hangs on its first tile without closing its connection:
@@ -1958,6 +1986,42 @@ static bool TraceWithHanger( CScene &oScene, const std::string &strImage, bool b
     oHung.join();
     oGood.join();
     return bTraced;
+}
+
+    // A tile the GPU fails is traced by the CPU's threads beside it, and fails
+    // the trace if there are none; it is never left black. (Run last: it
+    // registers a GPU that fails.)
+static void FailedTileChecks( CScene &oScene, const std::string &strThreads, const char *strDir )
+{
+    std::string strImage = std::string( strDir ) + "/failed_tile.raw";
+
+    RayDevice::RegisterCuda( MakeFailingBackend, ProbeFailingBackend );
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTileSize( 32 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 3 );
+        Check( oMaster.TraceScene( oScene, oImage ) == TRUE, "the CPU's threads finish an image whose tiles the GPU fails" );
+        oMaster.EndTasks();
+    }
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, though the GPU failed a tile" );
+
+    CFailingBackend::s_nFailed = 0;
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 1 );
+        Check( oMaster.TraceScene( oScene, oImage ) == FALSE, "a trace on a GPU that fails a tile fails" );
+        oMaster.EndTasks();
+    }
+    Check( CFailingBackend::s_nFailed == 1, "the GPU's task gives up at its first failed tile" );
+    remove( strImage.c_str() );
 }
 
     // Engines that hang without closing their connections: one gone silent
@@ -2043,6 +2107,7 @@ static void EngineChecks( const char *strScenes, const char *strDir )
     Check( ReadFile( strEngines ).size() == 4 + 96 * 72 * 3 && ReadFile( strEngines ) == ReadFile( strThreads ),
            "the image is exactly what threads make, with an engine lost and one joining late" );
     HangChecks( oScene, strThreads, strDir );
+    FailedTileChecks( oScene, strThreads, strDir );
     remove( strThreads.c_str() );
     remove( strEngines.c_str() );
 }

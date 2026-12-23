@@ -1811,7 +1811,9 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
     anColors.assign( (size_t)nPixels * 3, 0.0 );
     if ( pCounts )
         pCounts->Clear();
-    if ( ! m_bPrepared || nPixels <= 0 )
+    if ( ! m_bPrepared )
+        return -1;
+    if ( nPixels <= 0 )
         return 0;
     m_nTiles++;
 
@@ -1910,7 +1912,7 @@ long long CCudaBackend::TraceTile( CScene &oScene, const STile &oTile, std::vect
 Failed:
     fprintf( stderr, "The GPU failed a tile: %s (%s)\n", strError.empty() ? "a launch failed" : strError.c_str(),
              cudaGetErrorString( cudaGetLastError() ) );
-    return 0;
+    return -1;
 }
 
 namespace
