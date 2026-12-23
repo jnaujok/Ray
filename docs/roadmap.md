@@ -882,7 +882,8 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   9. **1.1.8: a tree of four for meshes on the CPU**: 15% off Benchy's CPU time.
   10. **1.1.9: loading big scans**: the Nefertiti scan in 30 seconds instead of 51.
   11. **1.1.10: rays read in place on the CPU**: about 10% off the Cornell scenes' CPU time.
-  12. **Next:** less local memory per thread; compact the scene's trees; and an intersection program
+  12. **1.1.11: shadow rays toward glowing objects stop early on the CPU**: 7% to 16% off the Cornell scenes' CPU time.
+  13. **Next:** less local memory per thread; compact the scene's trees; and an intersection program
       for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)

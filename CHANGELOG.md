@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.11] - 2026-12-23
+
+Cheaper shadow rays toward glowing lamps.
+
+### Changed
+
+- **Shadow rays toward glowing objects stop at the first thing in the way** on the CPU: 7% to 16% less
+  processor time on the path-traced Cornell scenes and 4% on the torture test. Such a ray searched the
+  scene for its closest hit, then checked that it was the lamp. It now tries the lamp first
+  (`CScene::HitsFirst`), and the first object in front of it ends the search. Every image is the same
+  byte for byte, and `format_test` checks the answers against testing every object.
+
 ## [1.1.10] - 2026-12-23
 
 Cheaper rays on the CPU.

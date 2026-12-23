@@ -405,6 +405,124 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
     return m_oObjects[ nWinner ];
 }
 
+    // The object that last stood in front of a target on this thread.
+struct SLastBlocker
+{
+    unsigned long long  nTreeId = 0;
+    int                 nObject = -1;
+};
+
+static thread_local SLastBlocker t_oLastBlocker;
+
+BOOL CScene::HitsFirst( CRay &oRay, CVector &oIntersect, int nTarget, CObjects *pDeny )
+{
+    if ( ! m_bTreeBuilt )
+        BuildTree();
+
+    CRay    oFound;
+    CVector oHit;
+
+    oFound.SetFrom( oRay );
+    if ( ! m_oObjects[ nTarget ]->Intersect( oFound, oHit, pDeny ) )
+        return FALSE;
+
+        // Another object is found instead of the target if it is hit nearer,
+        // or as near and it comes first in the scene, so each is tried on a
+        // ray that ends just past the target.
+    FLT     nBest = oFound.GetT();
+    FLT     nJustPast = NextUp( nBest );
+    CRay    oTry;
+    BOOL    bTried = FALSE;
+    auto    Blocks = [ & ]( int nObject ) -> BOOL
+    {
+        CVector oAt;
+
+        if ( nObject == nTarget )
+            return FALSE;
+        if ( bTried )
+            oTry.ClearHits();
+        else
+        {
+            oTry.SetFrom( oRay );
+            bTried = TRUE;
+        }
+        oTry.SetT( nJustPast );
+        if ( ! m_oObjects[ nObject ]->Intersect( oTry, oAt, pDeny ) )
+            return FALSE;
+        return ( oTry.GetT() < nBest || ( oTry.GetT() == nBest && nObject < nTarget ) ) ? TRUE : FALSE;
+    };
+
+        // What blocked the last ray is the likeliest to block this one.
+    SLastBlocker &oLast = t_oLastBlocker;
+
+    if ( oLast.nTreeId != m_nTreeId )
+    {
+        oLast.nTreeId = m_nTreeId;
+        oLast.nObject = -1;
+    }
+
+    int nLast = oLast.nObject;
+
+    if ( nLast >= 0 && Blocks( nLast ) )
+        return FALSE;
+
+    for ( size_t nIndex = 0; nIndex < m_anUnbounded.size(); nIndex++ )
+    {
+        int nObject = m_anUnbounded[ nIndex ];
+
+        if ( nObject != nLast && Blocks( nObject ) )
+        {
+            oLast.nObject = nObject;
+            return FALSE;
+        }
+    }
+
+    if ( ! m_aoTree.empty() )
+    {
+        FLT anOrigin[ 3 ] = { oRay.GetX(), oRay.GetY(), oRay.GetZ() };
+        FLT anDirection[ 3 ] = { oRay.GetI(), oRay.GetJ(), oRay.GetK() };
+        int anStack[ 128 ];
+        int nStack = 0;
+
+        if ( RayHitsBox( m_aoTree[ 0 ].anMin, m_aoTree[ 0 ].anMax, anOrigin, anDirection, nBest ) )
+            anStack[ nStack++ ] = 0;
+        while ( nStack > 0 )
+        {
+            const STreeNode &oNode = m_aoTree[ (size_t)anStack[ --nStack ] ];
+
+            if ( oNode.nCount == 0 )
+            {
+                const STreeNode &oLeft = m_aoTree[ (size_t)oNode.nLeft ];
+                const STreeNode &oRight = m_aoTree[ (size_t)oNode.nRight ];
+                FLT              anChild[ 2 ];
+                int              nHits = RaySimd::HitsTwoBoxes( oLeft.anMin, oLeft.anMax, oRight.anMin, oRight.anMax,
+                                                                anOrigin, anDirection, nBest, anChild );
+
+                if ( nHits & 2 )
+                    anStack[ nStack++ ] = oNode.nRight;
+                if ( nHits & 1 )
+                    anStack[ nStack++ ] = oNode.nLeft;
+                continue;
+            }
+            for ( int nIndex = oNode.nFirst; nIndex < oNode.nFirst + oNode.nCount; nIndex++ )
+            {
+                int nObject = m_anTreeObjects[ (size_t)nIndex ];
+
+                if ( nObject != nLast && Blocks( nObject ) )
+                {
+                    oLast.nObject = nObject;
+                    return FALSE;
+                }
+            }
+        }
+    }
+
+    oRay.SetT( nBest );
+    oRay.TakeHits( oFound );
+    oIntersect = oHit;
+    return TRUE;
+}
+
 void CScene::Nearby( const CVector &oPoint, FLT nDistance, std::vector<int> &anObjects )
 {
     if ( ! m_bTreeBuilt )
@@ -1074,7 +1192,7 @@ CColor CScene::ScatteredAlong( CRay &oRay, const CHaze *pHaze, uint64_t nWhich, 
 
                 oShadow.CreateRay( oReach, oAt, 1.0, -1, -1 );
                 CountRay( CRayCounts::SHADOW_HAZE );
-                if ( ClosestHit( oShadow, oHit, NULL ) != pGlowing )
+                if ( ! HitsFirst( oShadow, oHit, anGlowing[ (size_t)( nSource - nLights ) ], NULL ) )
                     continue;
                 nWeight = pGlowing->AimWeight( oShadow, oAt, oAim, oHit, nWeight );
                 if ( ! ( nWeight > 0.0 ) )

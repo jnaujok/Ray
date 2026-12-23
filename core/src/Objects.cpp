@@ -914,6 +914,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
         // there. A direction standing for solid angle w that meets glow L
         // gives a light of L w / pi, shared among the samples: the light a
         // patch of the sky that bright would give.
+    int     nObject = oScene.GetGlowing()[ (size_t)nGlowing ];
     int     nSamples = PathLightSamples( oRay, pGlowing->GlowSamples() );
     FLT     nFirstU;
     FLT     nFirstV;
@@ -948,15 +949,13 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
         oLightRay.CreateRay( oReach, oIntersect, 1.0, -1, -1 );
         oScene.CountRay( CRayCounts::SHADOW_GLOW );
 
-        CObjects   *pHit = oScene.ClosestHit( oLightRay, oHit, this );
-
-        if ( pHit != pGlowing )
+        if ( ! oScene.HitsFirst( oLightRay, oHit, nObject, this ) )
             continue;
         nWeight = pGlowing->AimWeight( oLightRay, oIntersect, oDirection, oHit, nWeight );
         if ( ! ( nWeight > 0.0 ) )
             continue;
 
-        CColor  oGlow( oScene.GlowAt( oLightRay, pHit, oHit ) );
+        CColor  oGlow( oScene.GlowAt( oLightRay, pGlowing, oHit ) );
 
         if ( oGlow.GetR() == 0.0 && oGlow.GetG() == 0.0 && oGlow.GetB() == 0.0 )
             continue;
