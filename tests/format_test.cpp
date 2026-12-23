@@ -1577,8 +1577,118 @@ static void ParallelBuildChecks( void )
                           ( "\"objects\": [ " + strBad + " ]" ).c_str() ), BAD_FILE, "objects[0]" );
 }
 
+    // A triangle's hit test by the angles its corners make alone, as it was
+    // before points plainly inside or outside were told apart first.
+static BOOL PlainHitFace( const CVector anCorner[ 3 ], CVector oNormal, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT &nT )
+{
+    CVector oFirst( anCorner[ 0 ] );
+    FLT     nD = -( ( oNormal.GetX() * oFirst.GetX() ) + ( oFirst.GetY() * oNormal.GetY() ) + ( oFirst.GetZ() * oNormal.GetZ() ) );
+    FLT     nNumer = -( ( oNormal.GetX() * anOrigin[ 0 ] ) + ( oNormal.GetY() * anOrigin[ 1 ] ) + ( oNormal.GetZ() * anOrigin[ 2 ] ) + nD );
+    FLT     nDenom = ( oNormal.GetX() * anDirection[ 0 ] ) + ( oNormal.GetY() * anDirection[ 1 ] ) + ( oNormal.GetZ() * anDirection[ 2 ] );
+
+    if ( nDenom == 0.0 )
+        return FALSE;
+    nT = nNumer / nDenom;
+    if ( ! ( nT > 0.0 ) )
+        return FALSE;
+
+    CVector oPoint( ( anDirection[ 0 ] * nT ) + anOrigin[ 0 ], ( anDirection[ 1 ] * nT ) + anOrigin[ 1 ], ( anDirection[ 2 ] * nT ) + anOrigin[ 2 ] );
+    CVector aoLine[ 3 ];
+
+    for ( int nCorner = 0; nCorner < 3; nCorner++ )
+    {
+        aoLine[ nCorner ] = CVector( anCorner[ nCorner ] ) - oPoint;
+        aoLine[ nCorner ].Normalize();
+    }
+
+    FLT nAngle = ACOS( aoLine[ 0 ].Dot( aoLine[ 1 ] ) );
+
+    nAngle += ACOS( aoLine[ 1 ].Dot( aoLine[ 2 ] ) );
+    nAngle += ACOS( aoLine[ 2 ].Dot( aoLine[ 0 ] ) );
+    return ( ABS( nAngle - ( 2 * PI ) ) < 1e-6 ) ? TRUE : FALSE;
+}
+
+    // Triangles of every size, some slivers, some far from the origin, hit all
+    // over and close to their edges: the quick test and the angles agree.
+static void TriangleHitChecks( void )
+{
+    unsigned nState = 4242u;
+    int      nHits = 0;
+    int      nDiffer = 0;
+    auto     Next = [ & ]( void ) { nState = ( nState * 1664525u ) + 1013904223u; return (double)( nState >> 4 ) / (double)( 1u << 28 ); };
+    auto     Either = [ & ]( void ) { return ( Next() * 2.0 ) - 1.0; };
+
+    for ( int nTry = 0; nTry < 200000; nTry++ )
+    {
+        double  dSize = pow( 10.0, Either() * 4.0 );
+        double  dAway = pow( 10.0, ( Next() * 6.0 ) - 1.0 );
+        double  dThin = ( nTry % 4 == 0 ) ? pow( 10.0, -5.0 * Next() ) : 1.0;
+        double  anAt[ 3 ], anEdge1[ 3 ], anEdge2[ 3 ];
+        double  dAlong = Next();
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            anAt[ nAxis ] = Either() * dAway;
+            anEdge1[ nAxis ] = Either() * dSize;
+            anEdge2[ nAxis ] = ( anEdge1[ nAxis ] * dAlong ) + ( Either() * dSize * dThin );
+        }
+
+        CVector aoCorner[ 3 ] = { CVector( anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] ),
+                                  CVector( anAt[ 0 ] + anEdge1[ 0 ], anAt[ 1 ] + anEdge1[ 1 ], anAt[ 2 ] + anEdge1[ 2 ] ),
+                                  CVector( anAt[ 0 ] + anEdge2[ 0 ], anAt[ 1 ] + anEdge2[ 1 ], anAt[ 2 ] + anEdge2[ 2 ] ) };
+        CVector oNormal = CTriangle::FaceNormal( aoCorner[ 0 ], aoCorner[ 1 ], aoCorner[ 2 ] );
+
+        if ( ! ( oNormal.Magnitude() > 0.5 ) )
+            continue;
+
+        double  dU = ( nTry % 3 == 0 ) ? ( Next() * 0.04 ) - 0.02 : ( Next() * 1.2 ) - 0.1;
+        double  dV = ( Next() * 1.2 ) - 0.1;
+        double  dFar = dSize * pow( 10.0, Next() * 3.0 );
+        CVector oWay( Either(), Either(), Either() );
+        FLT     anOrigin[ 3 ], anDirection[ 3 ];
+
+        if ( ! ( oWay.Magnitude() > 0.0 ) )
+            continue;
+        oWay.Normalize();
+        anDirection[ 0 ] = oWay.GetX();
+        anDirection[ 1 ] = oWay.GetY();
+        anDirection[ 2 ] = oWay.GetZ();
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            anOrigin[ nAxis ] = anAt[ nAxis ] + ( dU * anEdge1[ nAxis ] ) + ( dV * anEdge2[ nAxis ] ) - ( anDirection[ nAxis ] * dFar );
+
+        FLT     nPlainT = 0.0;
+        FLT     nT = 0.0;
+        CVector oPoint;
+        BOOL    bPlain = PlainHitFace( aoCorner, oNormal, anOrigin, anDirection, nPlainT );
+        BOOL    bHit = CTriangle::HitFace( aoCorner[ 0 ], aoCorner[ 1 ], aoCorner[ 2 ], oNormal, TRUE, anOrigin, anDirection, 1e100, nT, oPoint );
+
+        if ( bPlain )
+            nHits++;
+        if ( ! bPlain != ! bHit || ( bHit && nT != nPlainT ) )
+            nDiffer++;
+    }
+    Check( nHits > 40000, "many rays at the triangles hit them" );
+    Check( nDiffer == 0, "a triangle's quick hit test finds what the angles its corners make find" );
+
+        // The bytes of a picture, decoded from sRGB through the table.
+    int nBytesDiffer = 0;
+
+    for ( int nByte = 0; nByte < 256; nByte++ )
+    {
+        double dValue = nByte / 255.0;
+        double dLinear = ( dValue <= 0.04045 ) ? dValue / 12.92 : pow( ( dValue + 0.055 ) / 1.055, 2.4 );
+
+        if ( RayShared::ByteValue<double>( (unsigned char)nByte, true ) != dLinear ||
+             RayShared::ByteValue<double>( (unsigned char)nByte, false ) != dValue )
+            nBytesDiffer++;
+    }
+    Check( nBytesDiffer == 0, "a picture's bytes decode as the sRGB formula does, bit for bit" );
+}
+
 static void MeshTreeChecks( const char *strScenes )
 {
+    TriangleHitChecks();
+
     CScene  oScene;
 
     Check( oScene.Load( ( std::string( strScenes ) + "/teapot.ray" ).c_str() ) == 0, "the teapot loads" );

@@ -111,9 +111,10 @@ BOOL CTriangle::Intersect( CRay &oRay, CVector &oIntersect )
     return TRUE;
 }
 
-    // Whether oPoint lies beyond one of the triangle's edges by more than
-    // 1% of its longest edge, measured in the triangle's plane.
-static inline BOOL OutsideEdges( CVector &oCorner1, CVector &oCorner2, CVector &oCorner3, CVector &oPoint )
+    // Where a point of the triangle's plane plainly lies: beyond one of the
+    // triangle's edges by more than 1% of its longest edge (-1), or inside all
+    // three by as much (1); 0 if neither.
+static inline int SideOfEdges( CVector &oCorner1, CVector &oCorner2, CVector &oCorner3, CVector &oPoint )
 {
     const FLT anA[ 3 ] = { oCorner1.GetX(), oCorner1.GetY(), oCorner1.GetZ() };
     const FLT anB[ 3 ] = { oCorner2.GetX(), oCorner2.GetY(), oCorner2.GetZ() };
@@ -142,7 +143,10 @@ static inline BOOL OutsideEdges( CVector &oCorner1, CVector &oCorner2, CVector &
     FLT nLongest2 = (std::max)( anLength2[ 0 ], (std::max)( anLength2[ 1 ], anLength2[ 2 ] ) );
 
     if ( ! ( nCross2 > 0.0 ) || ! ( nLongest2 > 0.0 ) )
-        return FALSE;
+        return 0;
+
+    int nInside = 0;
+
     for ( int nEdge = 0; nEdge < 3; nEdge++ )
     {
         const FLT *pFrom = apCorner[ nEdge ];
@@ -155,10 +159,20 @@ static inline BOOL OutsideEdges( CVector &oCorner1, CVector &oCorner2, CVector &
                       ( ( anP[ 2 ] - pFrom[ 2 ] ) * anOut[ 2 ] );
 
             // beyond / ( |e| |c| ) > 0.01 |longest|, squared.
-        if ( nBeyond > 0.0 && ( nBeyond * nBeyond ) > 1e-4 * nLongest2 * anLength2[ nEdge ] * nCross2 )
-            return TRUE;
+        if ( ( nBeyond * nBeyond ) > 1e-4 * nLongest2 * anLength2[ nEdge ] * nCross2 )
+        {
+            if ( nBeyond > 0.0 )
+                return -1;
+            nInside++;
+        }
     }
-    return FALSE;
+    if ( nInside < 3 )
+        return 0;
+
+        // In the plane, to 1e-7 of the longest edge.
+    FLT nOff = ( ( anP[ 0 ] - anA[ 0 ] ) * anCross[ 0 ] ) + ( ( anP[ 1 ] - anA[ 1 ] ) * anCross[ 1 ] ) + ( ( anP[ 2 ] - anA[ 2 ] ) * anCross[ 2 ] );
+
+    return ( ( nOff * nOff ) <= 1e-14 * nLongest2 * nCross2 ) ? 1 : 0;
 }
 
 BOOL CTriangle::HitFace( const CVector &oCorner1In, const CVector &oCorner2In, const CVector &oCorner3In, const CVector &oNormalIn,
@@ -221,8 +235,14 @@ BOOL CTriangle::HitFace( const CVector &oCorner1In, const CVector &oCorner2In, c
             // (2026-alpha-0.34. Edge i's outward normal is the edge crossed
             // with the face's normal c = e1 x e2, |e||c| long; a triangle
             // with no area has c = 0 and is never turned away here.)
-        if ( OutsideEdges( oCorner1, oCorner2, oCorner3, oPoint ) )
-            return FALSE;
+            // A point as plainly inside is kept without them too (1.1.7): it
+            // sees each edge under an angle from about 1e-4 to 0.02 short of a
+            // half turn, where the arc cosine is good to about 1e-12, and lies
+            // in the plane, so the sum is 2 pi to far within the 1e-6.
+        int nSide = SideOfEdges( oCorner1, oCorner2, oCorner3, oPoint );
+
+        if ( nSide != 0 )
+            return ( nSide > 0 ) ? TRUE : FALSE;
         nAngle = 0.0;
         oLine1 = oCorner1 - oPoint;
         oLine2 = oCorner2 - oPoint;

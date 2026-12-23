@@ -877,8 +877,11 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      the torture test.
   7. **1.1.6: noise, photon lookups and tube lights on the CPU**, brought forward from 1.4: another 6%
      off the torture test's CPU time.
-  8. **Next:** less local memory per thread; compact the scene's trees; and an intersection
-     program for each kind of shape, the torus solved in float first (at most 8% on the torture test).
+  8. **1.1.7: triangle hits, pictures and the closest-hit search on the CPU**: 8% off the chess
+     scene's CPU time.
+  9. **Next:** a faster tree for meshes on the CPU; less local memory per thread; compact the scene's
+     trees; and an intersection program for each kind of shape, the torus solved in float first (at
+     most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and

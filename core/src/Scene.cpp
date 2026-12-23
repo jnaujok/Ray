@@ -286,6 +286,24 @@ BOOL CScene::Intersect( CRay &oRay, CObjects *pIgnore )
     return FALSE;
 }
 
+    // The next number above a distance: std::nextafter's answer without the
+    // library call, which the closest hit made for every object tried.
+static inline FLT NextUp( FLT nT )
+{
+#if defined( __NUMERIC_COPROCESSOR )
+    return std::nextafter( nT, nT * 2.0 + 1.0 );
+#else
+    uint64_t nBits;
+
+    if ( ! ( nT > 0.0 ) || ! ( nT < 1.0e300 ) )
+        return std::nextafter( nT, nT * 2.0 + 1.0 );
+    memcpy( &nBits, &nT, sizeof( nBits ) );
+    nBits++;
+    memcpy( &nT, &nBits, sizeof( nBits ) );
+    return nT;
+#endif
+}
+
 CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
 {
     if ( ! m_bTreeBuilt )
@@ -299,6 +317,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
         // the copies take turns, the winner's kept while the other is tried
         // next, and the winner's records go on the ray.
     FLT     nBest = oRay.GetT();
+    FLT     nJustPast = nBest;
     int     nWinner = -1;
     CRay    aoTry[ 2 ];
     int     nFree = 0;
@@ -309,7 +328,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
 
         oTry.SetFrom( oRay );
         if ( nWinner >= 0 )
-            oTry.SetT( std::nextafter( nBest, nBest * 2.0 + 1.0 ) );
+            oTry.SetT( nJustPast );
         if ( m_oObjects[ nObject ]->Intersect( oTry, oHit, pDeny ) )
         {
             FLT nT = oTry.GetT();
@@ -317,6 +336,7 @@ CObjects *CScene::ClosestHit( CRay &oRay, CVector &oIntersect, CObjects *pDeny )
             if ( nWinner < 0 || nT < nBest || ( nT == nBest && nObject < nWinner ) )
             {
                 nBest = nT;
+                nJustPast = NextUp( nBest );
                 nWinner = nObject;
                 oIntersect = oHit;
                 nFree = 1 - nFree;

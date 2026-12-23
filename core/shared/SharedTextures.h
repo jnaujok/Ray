@@ -384,6 +384,41 @@ namespace RayShared
             nSum = (long long)Floor( (double)( nU / nSize ) ) + (long long)Floor( (double)( nV / nSize ) );
         return ( nSum & 1 ) ? 1 : 0;
     }
+        /// A picture's byte as 0 to 1, decoded from sRGB if asked.
+    template <class T> RAY_HD_INLINE T ByteValue( unsigned char nByte, bool bSrgb )
+    {
+        T nValue = nByte / (T)255.0;
+
+        if ( bSrgb )
+            nValue = ( nValue <= (T)0.04045 ) ? nValue / (T)12.92 : Pow( ( nValue + (T)0.055 ) / (T)1.055, (T)2.4 );
+        return nValue;
+    }
+
+#if ! defined( __CUDACC__ )
+        // The CPU looks the 256 answers up (1.1.7): a pixel blended from four
+        // took twelve powers.
+    template <> inline double ByteValue<double>( unsigned char nByte, bool bSrgb )
+    {
+        struct STable
+        {
+            double anLinear[ 256 ];
+
+            STable( void )
+            {
+                for ( int nIndex = 0; nIndex < 256; nIndex++ )
+                {
+                    double nValue = nIndex / 255.0;
+
+                    anLinear[ nIndex ] = ( nValue <= 0.04045 ) ? nValue / 12.92 : pow( ( nValue + 0.055 ) / 1.055, 2.4 );
+                }
+            }
+        };
+        static const STable s_oTable;
+
+        return bSrgb ? s_oTable.anLinear[ nByte ] : nByte / 255.0;
+    }
+#endif
+
         /// An 8-bit picture's pixel (three bytes a pixel, top row first), 0
         /// to 1, repeated beyond the picture or with its edges stretched,
         /// decoded from sRGB if asked (CImageTexture::Pixel).
@@ -405,13 +440,7 @@ namespace RayShared
         T                    anChannel[ 3 ];
 
         for ( int nIndex = 0; nIndex < 3; nIndex++ )
-        {
-            T nValue = pPixel[ nIndex ] / (T)255.0;
-
-            if ( bSrgb )
-                nValue = ( nValue <= (T)0.04045 ) ? nValue / (T)12.92 : Pow( ( nValue + (T)0.055 ) / (T)1.055, (T)2.4 );
-            anChannel[ nIndex ] = nValue;
-        }
+            anChannel[ nIndex ] = ByteValue<T>( pPixel[ nIndex ], bSrgb );
         return Color<T>( anChannel[ 0 ], anChannel[ 1 ], anChannel[ 2 ] );
     }
 
@@ -533,13 +562,7 @@ namespace RayShared
             const unsigned char *pPixel = anPixels + ( (size_t)nPY * (size_t)nWidth + (size_t)nPX ) * 3;
 
             for ( int nChannel = 0; nChannel < 3; nChannel++ )
-            {
-                T nValue = pPixel[ nChannel ] / (T)255.0;
-
-                if ( bSrgb )
-                    nValue = ( nValue <= (T)0.04045 ) ? nValue / (T)12.92 : Pow( ( nValue + (T)0.055 ) / (T)1.055, (T)2.4 );
-                anSum[ nChannel ] += nWeight * nValue;
-            }
+                anSum[ nChannel ] += nWeight * ByteValue<T>( pPixel[ nChannel ], bSrgb );
         }
         return Color<T>( anSum[ 0 ], anSum[ 1 ], anSum[ 2 ] );
     }
