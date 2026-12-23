@@ -10,6 +10,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-23
+
+The photon map's lookups on the GPU.
+
+### Changed
+
+- **Photon mapped caustics 4 to 5% faster on the GPU**: a lookup reads where hundreds or thousands
+  of photons are and the light of only the few near enough, so the places are now packed together,
+  apart from the rest. The torture test takes 4% less GPU time, `cornell_caustic` and
+  `cornell_spheres` 5% and `naujok_box` 4%; `caustics_test` and `picks_test` stay within the noise.
+  Every image is the same byte for byte. Cells half as wide, tried too, sped the torture test up
+  but slowed the other scenes, and were dropped (`docs/performance.md`).
+
 ## [1.1.2] - 2026-12-22
 
 Pixels in blocks, and bigger launches on the GPU.

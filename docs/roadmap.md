@@ -867,9 +867,15 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      from 11 minutes to about 20 seconds. The torture test, which uses nearly everything, gains 1%.
   3. **1.1.2: pixels in blocks, and bigger launches.** Up to 1.25 times as fast, and nothing
      slower; scenes with photon mapped caustics keep their rows.
-  4. **Next:** finer cells for the photon map (5% on the torture test); less local memory per
-     thread; compact the scene's trees; and an intersection program for each kind of shape, the
-     torus solved in float first (at most 8% on the torture test).
+  4. **1.1.3: the photons' places packed together.** Photon mapped caustics 4 to 5% faster, the torture
+     test 4%. Finer cells for the photon map sped the torture test up but slowed other scenes, and
+     were dropped.
+  5. **Next, 1.1.4: compiling ahead of time** (Jeffrey, 2026-12-22): a `raythrower` option that
+     compiles the GPU's program for a scene before it is rendered, a setting in `ray-editor` that
+     compiles in the background as new kinds of objects are added, and one compile for a whole
+     animation.
+  6. **Then:** less local memory per thread; compact the scene's trees; and an intersection
+     program for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; link-time and profile-guided optimization; fewer allocations while tracing.
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and

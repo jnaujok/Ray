@@ -239,6 +239,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oLights;
         SDeviceBuffer           m_oGlowing;
         SDeviceBuffer           m_oObjects;
+        SDeviceBuffer           m_oPhotonsAt;
         SDeviceBuffer           m_oPhotons;
         SDeviceBuffer           m_oPhotonCells;
         SDeviceBuffer           m_oTextures;
@@ -338,7 +339,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -609,14 +610,16 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     }
         // The caustics photon map: the same layout as the snapshot's.
     std::vector<RayGpu::GPhoton>     aoPhotons( oSnapshot.aoPhotons.size() );
+    std::vector<RayGpu::GPhotonAt>   aoPhotonsAt( oSnapshot.aoPhotons.size() );
     std::vector<RayGpu::GPhotonCell> aoPhotonCells( oSnapshot.aoPhotonCells.size() );
 
     for ( size_t nPhoton = 0; nPhoton < aoPhotons.size(); nPhoton++ )
     {
         memset( &aoPhotons[ nPhoton ], 0, sizeof( aoPhotons[ nPhoton ] ) );
-        memcpy( aoPhotons[ nPhoton ].anAt, oSnapshot.aoPhotons[ nPhoton ].anAt, sizeof( aoPhotons[ nPhoton ].anAt ) );
-        memcpy( aoPhotons[ nPhoton ].anPower, oSnapshot.aoPhotons[ nPhoton ].anPower, sizeof( aoPhotons[ nPhoton ].anPower ) );
-        memcpy( aoPhotons[ nPhoton ].anWay, oSnapshot.aoPhotons[ nPhoton ].anWay, sizeof( aoPhotons[ nPhoton ].anWay ) );
+        memset( &aoPhotonsAt[ nPhoton ], 0, sizeof( aoPhotonsAt[ nPhoton ] ) );
+        memcpy( aoPhotonsAt[ nPhoton ].anAt, oSnapshot.aoPhotons[ nPhoton ].anAt, sizeof( oSnapshot.aoPhotons[ nPhoton ].anAt ) );
+        memcpy( aoPhotons[ nPhoton ].anPower, oSnapshot.aoPhotons[ nPhoton ].anPower, sizeof( oSnapshot.aoPhotons[ nPhoton ].anPower ) );
+        memcpy( aoPhotons[ nPhoton ].anWay, oSnapshot.aoPhotons[ nPhoton ].anWay, sizeof( oSnapshot.aoPhotons[ nPhoton ].anWay ) );
     }
     for ( size_t nCell = 0; nCell < aoPhotonCells.size(); nCell++ )
     {
@@ -1058,7 +1061,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     size_t nTotal = 0;
     size_t nNeeded = oSnapshot.abImages.size() + aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
                      ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( float ) +
-                     anTriangles.size() * sizeof( float ) * 2 + aoPhotons.size() * sizeof( RayGpu::GPhoton ) +
+                     anTriangles.size() * sizeof( float ) * 2 + aoPhotons.size() * ( sizeof( RayGpu::GPhoton ) + sizeof( RayGpu::GPhotonAt ) ) +
                      aoPhotonCells.size() * sizeof( RayGpu::GPhotonCell ) + ( 64u << 20 );
 
     RAY_CUDA_TRY( cudaMemGetInfo( &nFree, &nTotal ), "cudaMemGetInfo" );
@@ -1109,7 +1112,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oAnalyticPiece, anAnalyticPiece, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oObjects, aoObjects, strError ) ||
-         ! UploadVector( m_oPhotons, aoPhotons, strError ) || ! UploadVector( m_oPhotonCells, aoPhotonCells, strError ) ||
+         ! UploadVector( m_oPhotonsAt, aoPhotonsAt, strError ) || ! UploadVector( m_oPhotons, aoPhotons, strError ) || ! UploadVector( m_oPhotonCells, aoPhotonCells, strError ) ||
          ! UploadVector( m_oAabbs, aoAabbs, strError ) || ! UploadVector( m_oTextures, aoTextures, strError ) ||
          ! UploadVector( m_oBumps, aoBumps, strError ) ||
          ! UploadVector( m_oScalars, aoScalars, strError ) || ! UploadVector( m_oHazes, aoHazes, strError ) ||
@@ -1250,6 +1253,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pGlowing = (const int *)m_oGlowing.pData;
     oLaunch.pObjects = (const RayGpu::GObject *)m_oObjects.pData;
     oLaunch.nObjects = (int)oSnapshot.aoObjects.size();
+    oLaunch.pPhotonsAt = (const RayGpu::GPhotonAt *)m_oPhotonsAt.pData;
     oLaunch.pPhotons = (const RayGpu::GPhoton *)m_oPhotons.pData;
     oLaunch.pPhotonCells = (const RayGpu::GPhotonCell *)m_oPhotonCells.pData;
     oLaunch.nPhotons = (int)oSnapshot.aoPhotons.size();
