@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.13",
+    "date": "2026-12-23",
+    "summary": "A mesh's tree takes less than half the memory on the GPU: the Benchy's goes from 15.8 MB to 6.7 MB. Images and speed are the same.",
+    "shots": [],
+    "none": "Images are the same."
+  },
+  {
     "v": "1.1.12",
     "date": "2026-12-23",
     "summary": "When the GPU ran out of memory partway through a render, its tiles stayed black and the render still ended as if it had worked. Now the CPU's threads finish the image with --device hybrid, and the render fails with an error with --device cuda. Images are otherwise the same.",
