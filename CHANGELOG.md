@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.9] - 2026-12-23
+
+Big scans load faster.
+
+### Changed
+
+- **Big scans smoothed by `creaseAngle` load faster**: `classic_nefertiti` loads in about 30 seconds,
+  where it took 51. The corners at each place of a mesh, and an OBJ file's vertices, are found with a
+  hash table (`core/include/PlaceIndex.h`) instead of an ordered map; the smoothed normals are summed
+  on every core; and the OBJ reader puts the text of an error together only when there is one. Every
+  image is the same byte for byte.
+
 ## [1.1.8] - 2026-12-23
 
 Rays walk meshes four boxes at a time on the CPU.

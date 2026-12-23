@@ -4,6 +4,7 @@
 #include "SharedTextures.h"
 
 #include "Mesh.h"
+#include "PlaceIndex.h"
 #include "CavityTexture.h"
 #include "Simd.h"
 #include "Parallel.h"
@@ -199,7 +200,10 @@ namespace
         size_t  nFaces = anFaces.size() / 3;
         std::vector<CVector> aoFaceNormals( nFaces, CVector( 0.0, 0.0, 0.0 ) );
         std::vector<FLT>     anAreas( nFaces, 0.0 );
-        std::map< std::tuple<long long, long long, long long>, std::vector<size_t> > oAt;
+            // The corners at each place, in the order of the faces: which
+            // place each corner is at, then the corners sorted by it.
+        CPlaceIndex          oPlaces;
+        std::vector<size_t>  anPlaceOf( anFaces.size() );
 
         for ( size_t nFace = 0; nFace < nFaces; nFace++ )
         {
@@ -219,8 +223,11 @@ namespace
             {
                 CVector oV = aoVertices[ (size_t)anFaces[ nFace * 3 + (size_t)nCorner ] ];
 
-                oAt[ std::make_tuple( (long long)llround( oV.GetX() / nCell ), (long long)llround( oV.GetY() / nCell ),
-                                      (long long)llround( oV.GetZ() / nCell ) ) ].push_back( nFace * 3 + (size_t)nCorner );
+                bool    bNew;
+
+                anPlaceOf[ nFace * 3 + (size_t)nCorner ] = oPlaces.Find( (long long)llround( oV.GetX() / nCell ),
+                                                                         (long long)llround( oV.GetY() / nCell ),
+                                                                         (long long)llround( oV.GetZ() / nCell ), bNew );
             }
         }
 
@@ -229,41 +236,63 @@ namespace
         std::vector<int>     anCornerFaces( anFaces.size() );
         std::vector<FLT>     anCornerUVs;
 
-        for ( auto &oEntry : oAt )
+        std::vector<size_t>  anStart( oPlaces.Count() + 1, 0 );
+        std::vector<size_t>  anSorted( anFaces.size() );
+
+        for ( size_t nCorner = 0; nCorner < nFaces * 3; nCorner++ )
+            anStart[ anPlaceOf[ nCorner ] + 1 ]++;
+        for ( size_t nPlace = 0; nPlace < oPlaces.Count(); nPlace++ )
+            anStart[ nPlace + 1 ] += anStart[ nPlace ];
+
+        std::vector<size_t>  anNext( anStart );
+
+        for ( size_t nCorner = 0; nCorner < nFaces * 3; nCorner++ )
+            anSorted[ anNext[ anPlaceOf[ nCorner ] ]++ ] = nCorner;
+
+            // Each place's corners on their own, so the places are shared out
+            // among the cores.
+        const size_t nRun = 4096;
+        size_t       nPlaces = oPlaces.Count();
+
+        RayParallel::For( (int)( ( nPlaces + nRun - 1 ) / nRun ), [ & ]( int nJob )
         {
-            const std::vector<size_t> &anCorners = oEntry.second;
-
-            for ( size_t nI = 0; nI < anCorners.size(); nI++ )
+            for ( size_t nPlace = (size_t)nJob * nRun; nPlace < (std::min)( nPlaces, ( (size_t)nJob + 1 ) * nRun ); nPlace++ )
             {
-                CVector oN = aoFaceNormals[ anCorners[ nI ] / 3 ];
-                FLT     anSum[ 3 ] = { 0.0, 0.0, 0.0 };
+                const size_t *anCorners = &anSorted[ anStart[ nPlace ] ];
+                size_t        nCorners = anStart[ nPlace + 1 ] - anStart[ nPlace ];
 
-                for ( size_t nJ = 0; nJ < anCorners.size(); nJ++ )
+                for ( size_t nI = 0; nI < nCorners; nI++ )
                 {
-                    size_t  nOther = anCorners[ nJ ] / 3;
-                    CVector oM = aoFaceNormals[ nOther ];
-                    FLT     nDot = oN.GetX() * oM.GetX() + oN.GetY() * oM.GetY() + oN.GetZ() * oM.GetZ();
+                    CVector oN = aoFaceNormals[ anCorners[ nI ] / 3 ];
+                    FLT     anSum[ 3 ] = { 0.0, 0.0, 0.0 };
 
-                    if ( fabs( nDot ) >= nMinCos )
+                    for ( size_t nJ = 0; nJ < nCorners; nJ++ )
                     {
-                        FLT nSign = ( nDot < 0.0 ) ? -1.0 : 1.0;
+                        size_t  nOther = anCorners[ nJ ] / 3;
+                        CVector oM = aoFaceNormals[ nOther ];
+                        FLT     nDot = oN.GetX() * oM.GetX() + oN.GetY() * oM.GetY() + oN.GetZ() * oM.GetZ();
 
-                        anSum[ 0 ] += nSign * oM.GetX() * anAreas[ nOther ];
-                        anSum[ 1 ] += nSign * oM.GetY() * anAreas[ nOther ];
-                        anSum[ 2 ] += nSign * oM.GetZ() * anAreas[ nOther ];
+                        if ( fabs( nDot ) >= nMinCos )
+                        {
+                            FLT nSign = ( nDot < 0.0 ) ? -1.0 : 1.0;
+
+                            anSum[ 0 ] += nSign * oM.GetX() * anAreas[ nOther ];
+                            anSum[ 1 ] += nSign * oM.GetY() * anAreas[ nOther ];
+                            anSum[ 2 ] += nSign * oM.GetZ() * anAreas[ nOther ];
+                        }
                     }
+
+                    FLT nLength = sqrt( anSum[ 0 ] * anSum[ 0 ] + anSum[ 1 ] * anSum[ 1 ] + anSum[ 2 ] * anSum[ 2 ] );
+
+                    if ( nLength > 0.0 )
+                        aoCornerNormals[ anCorners[ nI ] ].Set( anSum[ 0 ] / nLength, anSum[ 1 ] / nLength, anSum[ 2 ] / nLength );
+                    else if ( oN.Magnitude() > 0.0 )
+                        aoCornerNormals[ anCorners[ nI ] ] = oN;
+                    else
+                        aoCornerNormals[ anCorners[ nI ] ].Set( 0.0, 1.0, 0.0 );
                 }
-
-                FLT nLength = sqrt( anSum[ 0 ] * anSum[ 0 ] + anSum[ 1 ] * anSum[ 1 ] + anSum[ 2 ] * anSum[ 2 ] );
-
-                if ( nLength > 0.0 )
-                    aoCornerNormals[ anCorners[ nI ] ].Set( anSum[ 0 ] / nLength, anSum[ 1 ] / nLength, anSum[ 2 ] / nLength );
-                else if ( oN.Magnitude() > 0.0 )
-                    aoCornerNormals[ anCorners[ nI ] ] = oN;
-                else
-                    aoCornerNormals[ anCorners[ nI ] ].Set( 0.0, 1.0, 0.0 );
             }
-        }
+        } );
         if ( ! anUVs.empty() )
             anCornerUVs.resize( anFaces.size() * 2 );
         for ( size_t nCorner = 0; nCorner < anFaces.size(); nCorner++ )

@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.9",
+    "date": "2026-12-23",
+    "summary": "Big scans smoothed by a crease angle load faster: the Nefertiti scan in about 30 seconds instead of 51. Corners and vertices are found with a hash table instead of an ordered map, and the normals are summed on every core. Every image is the same byte for byte.",
+    "shots": [],
+    "none": "Every image is the same byte for byte."
+  },
+  {
     "v": "1.1.8",
     "date": "2026-12-23",
     "summary": "Rays walk a mesh's tree four boxes at a time on the CPU, in floats made a little larger than their rounding: 15% less processor time on Benchy, no change where meshes are a small part of the work. Every image is the same byte for byte.",
