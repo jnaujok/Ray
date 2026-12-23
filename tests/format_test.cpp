@@ -1887,30 +1887,33 @@ class CQuitter : public CSocketTaskSlave
         }
 };
 
-    // An engine whose device fails its second tile, as a GPU does that runs
-    // out of memory partway.
+    // Stands in for a GPU that runs out of memory: every tile fails.
 class CFailingBackend : public CCpuBackend
 {
-    protected:
-        int     m_nTiles;
-
     public:
-        CFailingBackend( void ) : m_nTiles( 0 ) {}
+        static std::atomic<int> s_nFailed;
 
         virtual long long TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
         {
-            if ( ++m_nTiles < 2 )
-                return CCpuBackend::TraceTile( oScene, oTile, anColors, pCounts );
+            (void)oScene; (void)pCounts;
             anColors.assign( (size_t)oTile.Pixels() * 3, 0.0 );
+            s_nFailed++;
             return -1;
         }
 };
 
-class CFailer : public CSocketTaskSlave
+std::atomic<int> CFailingBackend::s_nFailed( 0 );
+
+static IRenderBackend *MakeFailingBackend( void )
 {
-    public:
-        virtual IRenderBackend *MakeBackend( void ) { return new CFailingBackend; }
-};
+    return new CFailingBackend;
+}
+
+static BOOL ProbeFailingBackend( std::string &strDevice )
+{
+    strDevice = "a GPU that fails every tile";
+    return TRUE;
+}
 
 static std::atomic<bool> g_bReleaseHangers( false );
 
@@ -1985,47 +1988,39 @@ static bool TraceWithHanger( CScene &oScene, const std::string &strImage, bool b
     return bTraced;
 }
 
-    // A tile its engine's device failed is traced by another engine, never
-    // left black.
+    // A tile the GPU fails is traced by the CPU's threads beside it, and fails
+    // the trace if there are none; it is never left black. (Run last: it
+    // registers a GPU that fails.)
 static void FailedTileChecks( CScene &oScene, const std::string &strThreads, const char *strDir )
 {
-    std::string         strImage = std::string( strDir ) + "/failed_tile.raw";
-    CSocketTaskMaster   oMaster( 0, 30 );
-    std::atomic<int>    nFailed( -1 );
+    std::string strImage = std::string( strDir ) + "/failed_tile.raw";
 
-    Check( oMaster.Listen() == TRUE, "the master listens for an engine that will fail" );
-
-    int         nPort = oMaster.GetPort();
-    std::thread oFailing( [ nPort, &nFailed ]()
+    RayDevice::RegisterCuda( MakeFailingBackend, ProbeFailingBackend );
     {
-        CFailer oEngine;
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
 
-        if ( oEngine.Connect( "127.0.0.1", nPort, 10 ) )
-            nFailed = oEngine.RunEngine() ? 0 : 1;
-    } );
-
-    oMaster.SetTileSize( 16 );
-    Check( oMaster.SpawnTasks( 1 ) == TRUE, "the engine that will fail connects" );
-
-    std::thread oSound( [ nPort ]()
-    {
-        CSocketTaskSlave oEngine;
-
-        std::this_thread::sleep_for( std::chrono::milliseconds( 300 ) );
-        if ( oEngine.Connect( "127.0.0.1", nPort, 10 ) )
-            oEngine.RunEngine();
-    } );
-
-    {
-        CImageFile oImage( strImage.c_str(), 96, 72, FALSE );
-
-        Check( oMaster.TraceScene( oScene, oImage ) == TRUE, "the trace finishes though an engine's device failed a tile" );
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTileSize( 32 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 3 );
+        Check( oMaster.TraceScene( oScene, oImage ) == TRUE, "the CPU's threads finish an image whose tiles the GPU fails" );
+        oMaster.EndTasks();
     }
-    oMaster.EndTasks();
-    oFailing.join();
-    oSound.join();
-    Check( nFailed == 1, "the engine whose device failed gives up" );
-    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, with a failed tile traced again" );
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, though the GPU failed a tile" );
+
+    CFailingBackend::s_nFailed = 0;
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 1 );
+        Check( oMaster.TraceScene( oScene, oImage ) == FALSE, "a trace on a GPU that fails a tile fails" );
+        oMaster.EndTasks();
+    }
+    Check( CFailingBackend::s_nFailed == 1, "the GPU's task gives up at its first failed tile" );
     remove( strImage.c_str() );
 }
 
