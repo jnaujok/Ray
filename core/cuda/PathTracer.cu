@@ -3481,11 +3481,12 @@ namespace
 
                     unsigned int   nFirst = __ldg( &params.pPhotonCells[ nSlot ].nFirst );
                     unsigned int   nCount = __ldg( &params.pPhotonCells[ nSlot ].nCount );
+                    const float4  *pAt = (const float4 *)( params.pPhotonsAt + nFirst );
                     const float4  *pPhotons = (const float4 *)( params.pPhotons + nFirst );
 
                     for ( unsigned int nIndex = 0; nIndex < nCount; nIndex++ )
                     {
-                        float4 oAt = __ldg( &pPhotons[ 3 * nIndex ] );
+                        float4 oAt = __ldg( &pAt[ nIndex ] );
                         float  nOffX = oAt.x - oPoint.x;
                         float  nOffY = oAt.y - oPoint.y;
                         float  nOffZ = oAt.z - oPoint.z;
@@ -3497,12 +3498,12 @@ namespace
                         if ( nSquared >= nRadius * nRadius || fabsf( nOffX * oUp.x + nOffY * oUp.y + nOffZ * oUp.z ) > nSlab )
                             continue;
 
-                        float4 oWay = __ldg( &pPhotons[ 3 * nIndex + 1 ] );
+                        float4 oWay = __ldg( &pPhotons[ 2 * nIndex ] );
 
                         if ( oWay.x * oUp.x + oWay.y * oUp.y + oWay.z * oUp.z >= 0.0f )
                             continue;
 
-                        float4 oPower = __ldg( &pPhotons[ 3 * nIndex + 2 ] );
+                        float4 oPower = __ldg( &pPhotons[ 2 * nIndex + 1 ] );
                         float  nWeight = 1.0f - ( sqrtf( nSquared ) * nPer );
 
                         anSum[ 0 ] += oPower.x * nWeight;

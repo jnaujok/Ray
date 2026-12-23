@@ -26,10 +26,16 @@ namespace RayGpu
         // A caustics photon and a cell of the photon map's table
         // (RaySnapshot::SPhoton, SPhotonCell; 2026-alpha-0.39.3).
         // (Each part four floats on a 16-byte line, so the GPU reads each
-        // with one load, and the way and power only of photons near enough.)
-    struct alignas( 16 ) GPhoton
+        // with one load, and the way and power only of photons near enough;
+        // where they are is apart, packed together, since most are read only
+        // for that: 1.1.3.)
+    struct alignas( 16 ) GPhotonAt
     {
         float       anAt[ 4 ];
+    };
+
+    struct alignas( 16 ) GPhoton
+    {
         float       anWay[ 4 ];
         float       anPower[ 4 ];
     };
@@ -328,6 +334,7 @@ namespace RayGpu
         const GLight       *pLights;
         const int          *pGlowing;               // glowing shapes, by their place among the glowing
         const GObject      *pObjects;               // the scene's objects, for gathered bounce light
+        const GPhotonAt    *pPhotonsAt;             // where each photon is
         const GPhoton      *pPhotons;               // the caustics photon map (2026-alpha-0.39.3), by cell
         const GPhotonCell  *pPhotonCells;
         const GTexture     *pTextures;

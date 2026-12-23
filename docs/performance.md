@@ -80,6 +80,33 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The photons' places packed together (1.1.3)
+
+A lookup in the photon map reads every photon in the cells round a point to find those near enough
+to count, and only then the way and power of those few. In `caustics_test` a photon's cell holds
+9,466 photons on average (weighted by photon), and in `cornell_caustic` 1,505. All three parts sat
+together, 48 bytes a photon, so most of what the GPU fetched it never used. The places are now in
+an array of their own, 16 bytes each.
+
+`RAY_GPU_TIMES`, seconds on the GPU, best of 2, pico-dev's laptop RTX 3050 (hot and on a busy
+machine, so about twice the times it shows when cool; the two builds took turns):
+
+| Case | 1.1.2 | 1.1.3 | Speed-up |
+|---|---:|---:|---:|
+| `torture_test`, 160×120 | 127.81 s | 123.41 s | 1.04× |
+| `cornell_caustic`, 320×240 | 37.59 s | 35.69 s | 1.05× |
+| `cornell_spheres`, 320×240 | 36.74 s | 34.87 s | 1.05× |
+| `naujok_box`, 320×240 | 93.41 s | 89.74 s | 1.04× |
+| `picks_test`, 320×240 | 10.36 s | 10.62 s | 0.98× |
+| `caustics_test`, 640×480 | 4.97 s | 5.02 s | 0.99× |
+
+The last two swing by more than that from run to run. Every image is the same byte for byte.
+
+**Dropped: finer cells.** Cells half the lookup's radius across, looked through five by five by five
+rather than three by three by three, pass over more of the photons that are too far. The torture
+test, whose photons are spread thin, gained 5%; `cornell_caustic`, `cornell_spheres` and
+`naujok_box`, whose lookups then visit more cells, lost 8 to 22% against the packing alone.
+
 ## Pixels in blocks, and bigger launches (1.1.2)
 
 A map of the GPU's clock pixel by pixel showed how uneven the work is: in the torture test the

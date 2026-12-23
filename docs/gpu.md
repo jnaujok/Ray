@@ -37,6 +37,9 @@ The GPU traces a tile a launch at a time (1.1.2): 32,768 pixels to start with, a
 while launches come back within a quarter of a second, so a heavy scene doesn't hold up the desktop
 for longer than it did.
 
+A photon map's lookups read the photons' places from an array of their own (1.1.3), since most
+photons they read are too far off to count.
+
 ## Integrators
 
 | Feature | CPU | GPU | Since |
