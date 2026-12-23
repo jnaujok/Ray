@@ -155,6 +155,17 @@ class CMesh : public CObjects
             int                 nCount;
         };
 
+            // The tree as rays walk it (1.1.8): the same leaves, up to four
+            // children a node, with their boxes together as floats, measured
+            // from the mesh's middle and made larger than their rounding.
+        struct SWideNode
+        {
+            float               anMin[ 3 ][ 4 ];    // by axis, then child; an empty place's box holds nothing
+            float               anMax[ 3 ][ 4 ];
+            int                 anChild[ 4 ];       // a node, or the first of a leaf's faces in anOrder
+            int                 anCount[ 4 ];       // the leaf's faces; 0 for a node, -1 for an empty place
+        };
+
             // Everything about a mesh's shape, built once and never changed
             // after: what SetGeometry was given, and the faces, normals,
             // surface coordinates and tree worked out from it. Faces are
@@ -233,6 +244,9 @@ class CMesh : public CObjects
             FLT                         nMargin = 0.0;      // how much larger the boxes are than their faces
             std::vector<SNode>          aoNodes;            // the root first
             std::vector<int>            anOrder;            // face indices, grouped by leaf
+            std::vector<SWideNode>      aoWide;             // aoNodes as rays walk it, the root first
+            FLT                         anMiddle[ 3 ] = { 0.0, 0.0, 0.0 };  // what aoWide's boxes are measured from
+            FLT                         nReach = 0.0;       // from there to the root box's farthest side
 
             int                         FaceCount( void ) const { return (int)aoFaceNormals.size(); }
         };
@@ -306,7 +320,6 @@ class CMesh : public CObjects
             // A stand-in triangle for face nFace (for shading and the like).
         CTriangle              *MakeFace( int nFace );
 
-        BOOL                    HitsBox( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit );
             // Builds a geometry's faces, normals, coordinates and tree.
         static void             Build( SGeometry &oGeometry );
         static void             ShapeBasics( const SGeometry &oGeometry, std::vector<CVector> &aoNormals, FLT &nSize, FLT &nEdge );
@@ -316,6 +329,8 @@ class CMesh : public CObjects
             // Builds the tree, each box nMargin larger than its faces: a
             // large mesh's on every core, unless bParallel is FALSE.
         static void             BuildTree( SGeometry &oGeometry, FLT nMargin, BOOL bParallel = TRUE );
+            // Works aoWide out from aoNodes.
+        static void             BuildWide( SGeometry &oGeometry );
             // A run of anOrder whose subtree is left to be built on its own
             // (by BuildNode, into its own list of nodes).
         struct SPendingNode
@@ -332,7 +347,6 @@ class CMesh : public CObjects
                                            const std::vector<FLT> &anCenters, FLT nMargin, int nDepth,
                                            std::vector<SPendingNode> *apPending = NULL, int nPendingMost = 0 );
             // Whether the ray passes through a node's box before nLimit.
-        static BOOL             HitsNode( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit );
             // HitsNode, and where the ray enters the box (0 if it starts inside).
         static BOOL             NodeEntry( const SNode &oNode, const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLimit, FLT &nEntry );
 

@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.8",
+    "date": "2026-12-23",
+    "summary": "Rays walk a mesh's tree four boxes at a time on the CPU, in floats made a little larger than their rounding: 15% less processor time on Benchy, no change where meshes are a small part of the work. Every image is the same byte for byte.",
+    "shots": [],
+    "none": "Every image is the same byte for byte."
+  },
+  {
     "v": "1.1.7",
     "date": "2026-12-23",
     "summary": "Triangle hits, pictures and the closest-hit search faster on the CPU: 8% less processor time on the chess scene, about 4% on the Cornell box with caustics, and no change on the torture test. Triangles hit well inside their edges skip three arc cosines, pictures decode sRGB through a table, and the search over the scene's objects drops a library call for each. Every image is the same byte for byte.",

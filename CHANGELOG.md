@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-23
+
+Rays walk meshes four boxes at a time on the CPU.
+
+### Changed
+
+- **Meshes are faster on the CPU**: 15% less processor time on `benchy_test`, whose boat has 225,706
+  triangles. Rays walk a mesh's tree four boxes at a time, kept as floats made a little larger than
+  their rounding, where they walked it two at a time in doubles. The triangles themselves are tested
+  as before, so every image is the same byte for byte. Scenes where meshes are a small part of the
+  work are no faster.
+
 ## [1.1.7] - 2026-12-23
 
 Triangle hits, pictures and the closest-hit search faster on the CPU.
