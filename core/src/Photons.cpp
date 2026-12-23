@@ -91,12 +91,49 @@ CColor CPhotonMap::Irradiance( const CVector &oPoint, const CVector &oNormal, co
     double  adSum[ 3 ] = { 0.0, 0.0, 0.0 };
     int64_t anCell[ 3 ] = { CellOf( oAt.GetX() ), CellOf( oAt.GetY() ), CellOf( oAt.GetZ() ) };
 
+        // A cell whose nearest corner is past the radius, or that lies wholly
+        // in front of the surface or behind it, holds nothing that counts
+        // (1.1.6): with a hair of room, it isn't looked up. Its center and
+        // half its size, from oAt:
+    double  dHalf = 0.5 * dRadius;
+    double  dSlab = ( 0.25 * dRadius ) + ( dHalf * ( fabs( adFacing[ 0 ] ) + fabs( adFacing[ 1 ] ) + fabs( adFacing[ 2 ] ) ) );
+    double  adCenter[ 3 ][ 3 ];
+    double  adNearest[ 3 ][ 3 ];
+
+    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+    {
+        for ( int nStep = 0; nStep < 3; nStep++ )
+        {
+            double dCenter = ( ( (double)( anCell[ nAxis ] + nStep - 1 ) + 0.5 ) * dRadius ) - adAt[ nAxis ];
+            double dAway = (std::max)( fabs( dCenter ) - dHalf, 0.0 );
+
+            adCenter[ nAxis ][ nStep ] = dCenter;
+            adNearest[ nAxis ][ nStep ] = dAway * dAway;
+        }
+    }
+
+    double  dRoom = 1e-9 * ( dRadius + fabs( adAt[ 0 ] ) + fabs( adAt[ 1 ] ) + fabs( adAt[ 2 ] ) );
+    double  dFar = ( dRadius + dRoom ) * ( dRadius + dRoom );
+
+    dSlab += dRoom;
     for ( int64_t nX = anCell[ 0 ] - 1; nX <= anCell[ 0 ] + 1; nX++ )
     {
+        int     nStepX = (int)( nX - anCell[ 0 ] ) + 1;
+
         for ( int64_t nY = anCell[ 1 ] - 1; nY <= anCell[ 1 ] + 1; nY++ )
         {
+            int     nStepY = (int)( nY - anCell[ 1 ] ) + 1;
+            double  dNear = adNearest[ 0 ][ nStepX ] + adNearest[ 1 ][ nStepY ];
+            double  dCenterAcross = ( adCenter[ 0 ][ nStepX ] * adFacing[ 0 ] ) + ( adCenter[ 1 ][ nStepY ] * adFacing[ 1 ] );
+
             for ( int64_t nZ = anCell[ 2 ] - 1; nZ <= anCell[ 2 ] + 1; nZ++ )
             {
+                int     nStepZ = (int)( nZ - anCell[ 2 ] ) + 1;
+
+                if ( dNear + adNearest[ 2 ][ nStepZ ] > dFar ||
+                     fabs( dCenterAcross + ( adCenter[ 2 ][ nStepZ ] * adFacing[ 2 ] ) ) > dSlab )
+                    continue;
+
                 auto oFound = m_oCells.find( CellKey( nX, nY, nZ ) );
 
                 if ( oFound == m_oCells.end() )

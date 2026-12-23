@@ -80,6 +80,34 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Noise, photon lookups and tube lights on the CPU (1.1.6)
+
+A preloaded sampling profiler (a timer signal every 2 ms of CPU time) found the torture test's
+time spread thin, with three places that could do the same arithmetic with less work:
+
+- **Perlin noise** called the library's `floor` three times and chose each corner's gradient by
+  branches that guess wrong half the time. `RayShared::Noise<double>` now floors by converting to an
+  integer and back, and takes the gradients from a table: 169 ns a call became 64. `format_test` holds
+  it to the plain formula bit for bit. The GPU keeps the plain formula.
+- **A caustic lookup** searched all 27 cells round the point in the photon map's hash table. A cell
+  whose nearest corner is past the radius, or that lies wholly in front of the surface or behind
+  it, is no longer looked up.
+- **Picking a point on a round tube light** (`CSweep::AimAt`) worked out each piece's share of the
+  light, then worked them out again to find the piece. The shares are kept, and each point's distance
+  serves the pieces on both sides of it.
+
+User CPU time, best of 2 (torture) or 6, the two builds taking turns, on a busy machine:
+
+| Render | 1.1.5 | 1.1.6 | Speed-up |
+|---|---:|---:|---:|
+| `torture_test`, 160×120 | 181.0 s | 171.5 s | 1.06× |
+| `solid_textures_test`, 320×240 | 0.41 s | 0.37 s | 1.12× |
+| `cornell_caustic`, 80×60 | 13.2 s | 12.4 s | 1.07× (1.00× by the median) |
+
+Every image is the same byte for byte. Tried in the same step and not kept: the polynomial root finder
+compiled once for each degree (no clear difference on lathes and blobs), and a build guided by a
+profile (4% faster on the torture test, but slower on `benchy_test`).
+
 ## Almost no allocations while tracing (1.1.5)
 
 A preloaded library that counts `malloc` calls, and records the callers of one in a thousand,

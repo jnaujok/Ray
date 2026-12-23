@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-23
+
+Noise, photon lookups and tube lights faster on the CPU.
+
+### Changed
+
+- **Three hot spots of the CPU tracer are faster**: another 6% off the torture test's processor
+  time, and 12% off `solid_textures_test`. Perlin noise takes well under half the time (floors without a
+  library call, gradients from a table instead of branches); a caustic lookup skips the cells of the
+  photon map that can't hold a photon near enough or on the surface; and picking a point on a round
+  tube light works each piece's share out once, not up to twice. Every image is the same byte for byte.
+
 ## [1.1.5] - 2026-12-23
 
 Fewer allocations while tracing on the CPU.

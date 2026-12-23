@@ -107,6 +107,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "SharedTextures.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -532,8 +533,77 @@ static std::string WithTexture( const char *strTexture )
     return Minimal( "\"radius\": 1", strTo.c_str() );
 }
 
+    // Perlin's noise as RayShared::Noise writes it for the GPU, for the CPU's
+    // faster version to be held to.
+static double PlainNoise( const unsigned char *anPermute, double nX, double nY, double nZ )
+{
+    double nFloorX = floor( nX ), nFloorY = floor( nY ), nFloorZ = floor( nZ );
+    int    nCellX = (int)( (long long)nFloorX & 255 ), nCellY = (int)( (long long)nFloorY & 255 ), nCellZ = (int)( (long long)nFloorZ & 255 );
+    double anEdge[ 2 ];
+
+    nX -= nFloorX;
+    nY -= nFloorY;
+    nZ -= nFloorZ;
+    for ( int nK = 0; nK < 2; nK++ )
+    {
+        double anRow[ 2 ];
+
+        for ( int nJ = 0; nJ < 2; nJ++ )
+        {
+            double anCorner[ 2 ];
+
+            for ( int nI = 0; nI < 2; nI++ )
+            {
+                int nHash = anPermute[ anPermute[ anPermute[ nCellX + nI ] + nCellY + nJ ] + nCellZ + nK ];
+
+                anCorner[ nI ] = RayShared::Gradient<double>( nHash, nI ? nX - 1.0 : nX, nJ ? nY - 1.0 : nY, nK ? nZ - 1.0 : nZ );
+            }
+            anRow[ nJ ] = RayShared::Lerp( RayShared::NoiseFade( nX ), anCorner[ 0 ], anCorner[ 1 ] );
+        }
+        anEdge[ nK ] = RayShared::Lerp( RayShared::NoiseFade( nY ), anRow[ 0 ], anRow[ 1 ] );
+    }
+    return RayShared::Lerp( RayShared::NoiseFade( nZ ), anEdge[ 0 ], anEdge[ 1 ] );
+}
+
+static void NoiseBitChecks( void )
+{
+    unsigned char anPermute[ 512 ];
+    unsigned int  nState = 99u;
+    int           nDiffer = 0;
+    auto Next = [ & ]( void ) { nState = ( nState * 1664525u ) + 1013904223u; return (double)( nState >> 4 ) / (double)( 1u << 28 ); };
+
+    for ( int nIndex = 0; nIndex < 256; nIndex++ )
+        anPermute[ nIndex ] = (unsigned char)nIndex;
+    for ( int nIndex = 255; nIndex > 0; nIndex-- )
+        std::swap( anPermute[ nIndex ], anPermute[ (int)( Next() * ( nIndex + 1 ) ) ] );
+    for ( int nIndex = 0; nIndex < 256; nIndex++ )
+        anPermute[ nIndex + 256 ] = anPermute[ nIndex ];
+    for ( int nTry = 0; nTry < 200000; nTry++ )
+    {
+        double anAt[ 3 ];
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+        {
+            double nSize = ( nTry % 4 == 0 ) ? 2.0 : ( nTry % 4 == 1 ) ? 600.0 : ( nTry % 4 == 2 ) ? 1.0e7 : 1.0e17;
+
+            anAt[ nAxis ] = ( Next() - 0.5 ) * nSize;
+            if ( nTry % 7 == nAxis )        // on the lattice, and at both zeros
+                anAt[ nAxis ] = ( nTry % 5 == 0 ) ? -0.0 : floor( anAt[ nAxis ] );
+        }
+
+        double nFast = RayShared::Noise<double>( anPermute, anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] );
+        double nPlain = PlainNoise( anPermute, anAt[ 0 ], anAt[ 1 ], anAt[ 2 ] );
+
+        if ( memcmp( &nFast, &nPlain, sizeof( nFast ) ) != 0 )
+            nDiffer++;
+    }
+    Check( nDiffer == 0, "the CPU's fast noise is the plain formula's, bit for bit" );
+}
+
 static void SolidTextureChecks( void )
 {
+    NoiseBitChecks();
+
     CNoiseTexture   oNoise;
     double          dLargest = 0.0;
     bool            bSmooth = true;

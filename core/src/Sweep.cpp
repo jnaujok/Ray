@@ -11,6 +11,7 @@
 #include "Sweep.h"
 #include "Extruder.h"
 #include "SceneJson.h"
+#include "Scratch.h"
 #include "SharedBridge.h"
 #include "SharedShapes.h"
 
@@ -422,12 +423,43 @@ BOOL CSweep::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, F
         // Each piece of the middle line's share: about the angle it fills
         // seen from oFrom; the chosen piece's own angle is worked out
         // exactly, and the weight undoes the difference, so the guide
-        // changes only the noise (the shared code's, SharedShapes.h).
+        // changes only the noise (the shared code's, SharedShapes.h). Its
+        // SweepAim works each share out from its two ends, and again to
+        // find the piece; here (1.1.6) the shares are kept, and each point's
+        // distance serves the pieces on both sides, for the same numbers.
     SSpine                   oSpine = { &m_aoSpine };
+    RayShared::TVec3<double> oEye = RayBridge::Vec( oFrom );
     RayShared::TVec3<double> oAim;
+    int                      nPieces = (int)m_aoSpine.size() - 1;
+    TScratch<double>         oShares;
+    std::vector<double>     &anShares = *oShares;
+    double                   nTotal = 0.0;
+    RayShared::TVec3<double> oA = RayShared::Sub( oSpine( 0 ), oEye );
+    double                   nALength = RayShared::Magnitude( oA );
 
-    if ( ! RayShared::SweepAim<double>( oSpine, (int)m_aoSpine.size(), m_nRadius, m_nSegments, RayBridge::Vec( oFrom ), nU, nV, oAim, nWeight,
-                                        nReach ) )
+    anShares.resize( (size_t)nPieces );
+    for ( int nPiece = 0; nPiece < nPieces; nPiece++ )
+    {
+        RayShared::TVec3<double> oB = RayShared::Sub( oSpine( nPiece + 1 ), oEye );
+        double                   nBLength = RayShared::Magnitude( oB );
+        double                   nShare = RayShared::SweepShareOf<double>( oA, nALength, oB, nBLength );
+
+        anShares[ (size_t)nPiece ] = nShare;
+        nTotal = nTotal + nShare;
+        oA = oB;
+        nALength = nBLength;
+    }
+    if ( ! ( nTotal > 0.0 ) )
+        return FALSE;
+
+    double nPick = nU * nTotal;
+    int    nPiece = 0;
+
+    while ( nPiece + 1 < nPieces && nPick >= anShares[ (size_t)nPiece ] )
+        nPick = nPick - anShares[ (size_t)nPiece++ ];
+    if ( ! ( anShares[ (size_t)nPiece ] > 0.0 ) ||
+         ! RayShared::SweepAimPiece<double>( oSpine, nPiece, nPick, anShares[ (size_t)nPiece ], nTotal, m_nRadius, m_nSegments, oEye, nV,
+                                             oAim, nWeight, nReach ) )
         return FALSE;
     oDirection = CVector( oAim.x, oAim.y, oAim.z );
     return TRUE;
