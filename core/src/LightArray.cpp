@@ -31,13 +31,6 @@ int CLightArray::Insert( CLight *pObject, int nIndex )
     return (int)m_apoItems.Insert( (size_t)nIndex, pObject );
 }
 
-CLight *CLightArray::GetAt( int nIndex )
-{
-    if ( ( nIndex < 0 ) || ( nIndex >= GetSize() ) )
-        return NULL;
-    return m_apoItems[ (size_t)nIndex ];
-}
-
 void CLightArray::RemoveAll( void )
 {
     m_apoItems.DeleteAll();

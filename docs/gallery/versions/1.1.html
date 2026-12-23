@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.1.10",
+    "date": "2026-12-23",
+    "summary": "Rays are cheaper to read on the CPU: about 10% less processor time on the Cornell box with caustics, 5% on the chess scene and a little on the torture test. Getters that were virtual functions, though nothing overrides them, are now read in place. Every image is the same byte for byte.",
+    "shots": [],
+    "none": "Every image is the same byte for byte."
+  },
+  {
     "v": "1.1.9",
     "date": "2026-12-23",
     "summary": "Big scans smoothed by a crease angle load faster: the Nefertiti scan in about 30 seconds instead of 51. Corners and vertices are found with a hash table instead of an ordered map, and the normals are summed on every core. Every image is the same byte for byte.",

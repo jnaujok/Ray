@@ -80,6 +80,28 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Rays read in place (1.1.10)
+
+`CRay`'s getters had been virtual since 1997. Nothing overrides them, but each `GetX` was a call through
+a table that the compiler couldn't see past, a dozen of them for every object a ray is tested
+against. They are plain inline functions now, as are `SetT`, the check for hit records to free, and
+`GetAt` of the lists of objects, lights and materials.
+
+User CPU time with four threads, the two builds taking turns (7 runs each of the first three, 4 of the
+others), on a busy machine:
+
+| Render | 1.1.9, best / median | 1.1.10, best / median | Speed-up |
+|---|---:|---:|---:|
+| `cornell_spheres`, 60×45 | 11.71 / 13.75 s | 10.56 / 12.19 s | 1.11× / 1.13× |
+| `cornell_path`, 96×96 | 1.65 / 1.89 s | 1.37 / 1.63 s | 1.21× / 1.16× |
+| `chess_dof_test`, 160×120 | 6.58 / 7.82 s | 5.67 / 7.44 s | 1.16× / 1.05× |
+| `benchy_test`, 240×180 | 1.02 / 1.24 s | 1.08 / 1.11 s | 0.95× / 1.11× |
+| `torture_test`, 64×48 | 91.0 / 93.4 s | 84.4 / 91.5 s | 1.08× / 1.02× |
+
+Every image is the same byte for byte. Tried in the same step and not kept: visiting the nearer child
+of the scene's tree first (2% to 5% slower on three of four scenes, which have few objects), and
+putting back only a ray's distance and records between objects, not the whole ray (no difference).
+
 ## Loading a big scan (1.1.9)
 
 `classic_nefertiti` spends most of a small render reading its model. The sampling profiler put over a
