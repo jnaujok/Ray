@@ -46,6 +46,12 @@ BOOL CTaskSlave::RunEngine( void )
                 CRayCounts oCounts;
                 long long  nRays = pBackend->TraceTile( *pScene, oTile, anColors, &oCounts );
 
+                    // A backend that failed the tile (the GPU ran out of
+                    // memory for it) gives up its task, as a lost engine
+                    // does: the tile goes to another, or the trace fails.
+                if ( nRays < 0 )
+                    return FALSE;
+
                 m_nTilesTraced++;
                 m_nRaysTraced += nRays;
                 if ( ! PixelsToMaster( nTrace, oTile, oCounts, anColors ) || ! RequestWork() )

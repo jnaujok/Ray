@@ -1887,6 +1887,31 @@ class CQuitter : public CSocketTaskSlave
         }
 };
 
+    // An engine whose device fails its second tile, as a GPU does that runs
+    // out of memory partway.
+class CFailingBackend : public CCpuBackend
+{
+    protected:
+        int     m_nTiles;
+
+    public:
+        CFailingBackend( void ) : m_nTiles( 0 ) {}
+
+        virtual long long TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
+        {
+            if ( ++m_nTiles < 2 )
+                return CCpuBackend::TraceTile( oScene, oTile, anColors, pCounts );
+            anColors.assign( (size_t)oTile.Pixels() * 3, 0.0 );
+            return -1;
+        }
+};
+
+class CFailer : public CSocketTaskSlave
+{
+    public:
+        virtual IRenderBackend *MakeBackend( void ) { return new CFailingBackend; }
+};
+
 static std::atomic<bool> g_bReleaseHangers( false );
 
     // An engine that hangs on its first tile without closing its connection:
@@ -1958,6 +1983,50 @@ static bool TraceWithHanger( CScene &oScene, const std::string &strImage, bool b
     oHung.join();
     oGood.join();
     return bTraced;
+}
+
+    // A tile its engine's device failed is traced by another engine, never
+    // left black.
+static void FailedTileChecks( CScene &oScene, const std::string &strThreads, const char *strDir )
+{
+    std::string         strImage = std::string( strDir ) + "/failed_tile.raw";
+    CSocketTaskMaster   oMaster( 0, 30 );
+    std::atomic<int>    nFailed( -1 );
+
+    Check( oMaster.Listen() == TRUE, "the master listens for an engine that will fail" );
+
+    int         nPort = oMaster.GetPort();
+    std::thread oFailing( [ nPort, &nFailed ]()
+    {
+        CFailer oEngine;
+
+        if ( oEngine.Connect( "127.0.0.1", nPort, 10 ) )
+            nFailed = oEngine.RunEngine() ? 0 : 1;
+    } );
+
+    oMaster.SetTileSize( 16 );
+    Check( oMaster.SpawnTasks( 1 ) == TRUE, "the engine that will fail connects" );
+
+    std::thread oSound( [ nPort ]()
+    {
+        CSocketTaskSlave oEngine;
+
+        std::this_thread::sleep_for( std::chrono::milliseconds( 300 ) );
+        if ( oEngine.Connect( "127.0.0.1", nPort, 10 ) )
+            oEngine.RunEngine();
+    } );
+
+    {
+        CImageFile oImage( strImage.c_str(), 96, 72, FALSE );
+
+        Check( oMaster.TraceScene( oScene, oImage ) == TRUE, "the trace finishes though an engine's device failed a tile" );
+    }
+    oMaster.EndTasks();
+    oFailing.join();
+    oSound.join();
+    Check( nFailed == 1, "the engine whose device failed gives up" );
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, with a failed tile traced again" );
+    remove( strImage.c_str() );
 }
 
     // Engines that hang without closing their connections: one gone silent
@@ -2043,6 +2112,7 @@ static void EngineChecks( const char *strScenes, const char *strDir )
     Check( ReadFile( strEngines ).size() == 4 + 96 * 72 * 3 && ReadFile( strEngines ) == ReadFile( strThreads ),
            "the image is exactly what threads make, with an engine lost and one joining late" );
     HangChecks( oScene, strThreads, strDir );
+    FailedTileChecks( oScene, strThreads, strDir );
     remove( strThreads.c_str() );
     remove( strEngines.c_str() );
 }
