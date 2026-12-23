@@ -102,6 +102,7 @@ the one to read.
 | `csg_test` 640×480 | 15 | 0.631 | 0.612 | 1.03× |
 | `benchy_test` 640×480 | 15 | 0.144 | 0.139 | 1.04× |
 | `naujok_box` 160×120 | 15 | 53.491 | 49.712 | 1.07× |
+| `torture_test` 96×72 | 5 | 98.093 | 97.138 | 1.01× |
 
 The images are the same. The check that a scene fits on the GPU now counts what the threads keep, about
 180 MB on this card, which the driver takes at the first launch; before, a scene could pass the
