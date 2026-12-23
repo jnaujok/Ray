@@ -1915,6 +1915,37 @@ static BOOL ProbeFailingBackend( std::string &strDevice )
     return TRUE;
 }
 
+    // Stands in for a GPU that is slow at a tile: it holds each one until
+    // it is let go (or ten seconds have passed), then traces it.
+class CSlowBackend : public CCpuBackend
+{
+    public:
+        static std::atomic<bool> s_bRelease;
+        static std::atomic<int>  s_nHeld;
+
+        virtual long long TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts )
+        {
+            s_nHeld++;
+            for ( int nWait = 0; nWait < 1000 && ! s_bRelease; nWait++ )
+                std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+            return CCpuBackend::TraceTile( oScene, oTile, anColors, pCounts );
+        }
+};
+
+std::atomic<bool> CSlowBackend::s_bRelease( false );
+std::atomic<int>  CSlowBackend::s_nHeld( 0 );
+
+static IRenderBackend *MakeSlowBackend( void )
+{
+    return new CSlowBackend;
+}
+
+static BOOL ProbeSlowBackend( std::string &strDevice )
+{
+    strDevice = "a GPU that is slow at every tile";
+    return TRUE;
+}
+
 static std::atomic<bool> g_bReleaseHangers( false );
 
     // An engine that hangs on its first tile without closing its connection:
@@ -2024,6 +2055,68 @@ static void FailedTileChecks( CScene &oScene, const std::string &strThreads, con
     remove( strImage.c_str() );
 }
 
+    // The threads take over the tile the GPU is still at when they have
+    // nothing left (1.2), so a trace never waits for the GPU's last tile; and
+    // one task alone is given its tiles whole. (It registers a slow GPU.)
+static void TakeOverChecks( CScene &oScene, const std::string &strThreads, const char *strDir )
+{
+    std::string strImage = std::string( strDir ) + "/take_over.raw";
+
+    RayDevice::RegisterCuda( MakeSlowBackend, ProbeSlowBackend );
+    CSlowBackend::s_bRelease = false;
+    CSlowBackend::s_nHeld = 0;
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+        BOOL                bTraced;
+
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTileSize( 32 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 3 );
+        bTraced = oMaster.TraceScene( oScene, oImage );
+        Check( bTraced == TRUE && ! CSlowBackend::s_bRelease && CSlowBackend::s_nHeld == 1,
+               "the trace finishes while the GPU is still at its first tile" );
+        Check( oMaster.GetTilesTakenOver() == 1, "the threads took the GPU's tile over" );
+        CSlowBackend::s_bRelease = true;
+        oMaster.EndTasks();
+    }
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "the image is exactly what threads make, with the GPU's tile taken over" );
+
+        // A GPU that keeps up is left its tiles.
+    CSlowBackend::s_nHeld = 0;
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+
+        oMaster.SetTileSize( 16 );
+        oMaster.SetGpuTileSize( 32 );
+        oMaster.SetGpuTasks( 1 );
+        oMaster.SpawnTasks( 3 );
+        Check( oMaster.TraceScene( oScene, oImage ) == TRUE && CSlowBackend::s_nHeld >= 1, "a GPU that keeps up traces beside the threads" );
+        oMaster.EndTasks();
+    }
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "and the image is exactly what threads make" );
+
+        // One task alone: nine tiles of 32 pixels, none cut smaller at the
+        // end.
+    {
+        CThreadTaskMaster   oMaster;
+        CImageFile          oImage( strImage.c_str(), 96, 72, FALSE );
+
+        oMaster.SetTileSize( 32 );
+        oMaster.SpawnTasks( 1 );
+        Check( oMaster.TraceScene( oScene, oImage ) == TRUE, "one task traces the image" );
+
+        std::vector<CTaskMaster::SEngineStats> aoEngines = oMaster.GetEngineStats();
+
+        Check( aoEngines.size() == 1 && aoEngines[ 0 ].nTiles == 9, "one task alone is given its tiles whole" );
+        oMaster.EndTasks();
+    }
+    Check( ReadFile( strImage ) == ReadFile( strThreads ), "and its image is exactly what threads make" );
+    remove( strImage.c_str() );
+}
+
     // Engines that hang without closing their connections: one gone silent
     // is dropped by the heartbeat, and the tile of one that still answers
     // goes to another engine when its time is up.
@@ -2107,6 +2200,7 @@ static void EngineChecks( const char *strScenes, const char *strDir )
     Check( ReadFile( strEngines ).size() == 4 + 96 * 72 * 3 && ReadFile( strEngines ) == ReadFile( strThreads ),
            "the image is exactly what threads make, with an engine lost and one joining late" );
     HangChecks( oScene, strThreads, strDir );
+    TakeOverChecks( oScene, strThreads, strDir );
     FailedTileChecks( oScene, strThreads, strDir );
     remove( strThreads.c_str() );
     remove( strEngines.c_str() );

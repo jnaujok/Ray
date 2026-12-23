@@ -1417,6 +1417,8 @@ int main( int argc, char **argv )
             }
             if ( ! oOptions.bQuiet && pMaster->GetTilesTimedOut() > 0 )
                 printf( "%d tile(s) took too long and were traced by another engine\n", pMaster->GetTilesTimedOut() );
+            if ( ! oOptions.bQuiet && pMaster->GetTilesTakenOver() > 0 )
+                printf( "%d of the GPU's tile(s) were finished by the CPU's threads, which had nothing left\n", pMaster->GetTilesTakenOver() );
             if ( ! oOptions.bQuiet && pMaster->GetResumedPixels() > 0 )
                 printf( "Picked up %lld pixels from the checkpoint %s\n", pMaster->GetResumedPixels(), strFrameCheckpoint.c_str() );
 

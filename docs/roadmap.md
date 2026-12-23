@@ -891,7 +891,13 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
       the kinds a scene has, and the torture test could gain at most 8%.
 - **1.2: hybrid CPU and GPU.** CPU threads and the GPU on one render as a matter of course. (Fewer
   allocations while tracing came early, in 1.1.5. Link-time optimization was timed again on 1.1.13's
-  code, gave no clear gain on any scene, and was dropped.)
+  code, gave no clear gain on any scene, and was dropped.) In steps:
+  1. **1.2.0: the GPU's last tiles, and the tiles it shares.** *Done.* The GPU alone keeps its last
+     tiles whole (1.17 to 2.56 times as fast where pixels are slow); in `--device hybrid` the GPU
+     takes the biggest tile left and a thread with nothing left takes over the GPU's tile (up to
+     19% faster than it was).
+  2. **1.2.1: bigger tiles for a quick GPU**, so that hybrid is no slower than the GPU alone on
+     scenes that take a second, and `--device auto` can pick it.
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and
   a wavefront path tracer as an experiment.
 - **1.4: the CPU's own.** (Faster noise came early, in 1.1.6.) Float nodes in the scene's tree where they give the

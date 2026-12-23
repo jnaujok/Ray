@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 1.2 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#1.2">every version</a></span>
+    <h1>Version 1.2</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "1.2.0",
+    "date": "2026-12-23",
+    "summary": "The GPU alone no longer cuts its last tiles into small pieces, each of which cost it as long as its slowest pixel: scenes with slow pixels trace 1.17 to 2.56 times as fast on the GPU (the torture test at 96×72 in 17.7 s, from 46.2 s), with the same images. In hybrid mode the GPU takes the biggest tile left, and a thread with nothing left takes over the tile the GPU is still at, so a render never waits for the GPU; hybrid is up to 19% faster than it was.",
+    "shots": [],
+    "none": "No image changed: this release is about speed."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

@@ -54,6 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [1.2](versions/1.2.md) | 1 | 2026-12-23 |
 | [1.1](versions/1.1.md) | 16 | 2026-12-22 to 2026-12-23 |
 | [1.0](versions/1.0.md) | 5 | 2026-12-20 to 2026-12-22 |
 | [alpha 0.39](versions/0.39.md) | 5 | 2026-12-19 to 2026-12-20 |
@@ -99,8 +100,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.1 | GPU quick wins, the rest of them: the program compiled for each scene, bigger launches, faster photon caustics, compiling ahead of time, less local memory, compact trees | Being worked on |
-| 1.2 | CPU threads and the GPU on one render as a matter of course; link-time and profile-guided optimization; fewer allocations | Planned |
+| 1.2 | CPU threads and the GPU on one render as a matter of course: bigger tiles for a quick GPU, so that --device auto can use both | Being worked on |
 | 1.3 | Keeping the GPU full: path regeneration, and a wavefront path tracer as an experiment | Planned |
 | 1.4 | The CPU's own: faster noise, and float nodes in the scene's tree | Planned |
 | 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |
