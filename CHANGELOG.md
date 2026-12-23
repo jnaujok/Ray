@@ -10,6 +10,25 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-22
+
+The GPU's program, compiled for each scene.
+
+### Added
+
+- `RAY_GPU_WHOLE_PROGRAM` in the environment compiles the GPU's whole program, as before 1.1.1, to
+  check the scene's own against it.
+
+### Changed
+
+- **GPU renders up to 2.4 times as fast**: the GPU's program is compiled for the scene, with
+  only the kinds of shapes, materials, lights and textures it has and the features it uses. On the
+  laptop RTX 3050 the Cornell box is 1.9 times as fast, chess 1.8, the Benchy 2.1, csgs 2.1, a
+  real lens 1.7 and glTF 1.6; the torture test, which uses nearly everything, gains 1%. The first
+  render of each mix compiles in about 20 seconds (4 minutes for the torture test) where the
+  whole program took 11 minutes. The CPU's images are untouched; the GPU's match as before
+  (`docs/performance.md`).
+
 ## [1.1.0] - 2026-12-22
 
 Where the GPU's time goes, measured before anything is changed.

@@ -25,6 +25,14 @@ the program prints, on stderr, the seconds its launches ran on the GPU, the seco
 and the seconds the processor spent on a real lens's rays. `tools/gpu_bench.py` compares builds
 that way over 14 scenes.
 
+The GPU's program is compiled for the scene (1.1.1): OptiX is told which kinds of shapes,
+materials, lights and textures the scene has and which features it leaves off (haze, motion blur,
+an environment, gathered light, caustics and so on), and leaves out the code for the rest. The
+first render of each mix takes about 20 seconds to compile, or a few minutes for a scene that uses
+nearly everything, and the driver keeps each one. Changing a number, a color or a position never
+compiles again; adding the scene's first glass object does. `RAY_GPU_WHOLE_PROGRAM` in the
+environment compiles everything in instead, to check one against the other.
+
 ## Integrators
 
 | Feature | CPU | GPU | Since |

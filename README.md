@@ -791,7 +791,8 @@ SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.p
 - **NVIDIA GPU builds** (`-cuda`, Linux and Windows, from 1.0.0-rc3): the CUDA runtime is linked
   in (`-DRAY_CUDA_STATIC_RUNTIME=ON`), so they need only NVIDIA's driver (R570 or later, for
   OptiX 9). Without a driver or a GPU they render on the processor, byte for byte as the plain
-  builds do. The first GPU render compiles the GPU's program, which takes a few minutes; the
+  builds do. The first GPU render of a kind of scene compiles the GPU's program for what that
+  scene has (about 20 seconds for most, a few minutes for one that uses nearly everything); the
   driver keeps it for later renders.
 
 Everything is made by `.github/workflows/release.yml`, run by hand for a tag from the Actions page

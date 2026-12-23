@@ -80,6 +80,42 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The GPU's program compiled for the scene (1.1.1)
+
+The path tracer's program had grown to carry every shape, material, light and texture Ray has, all
+inlined into two OptiX programs, so a Cornell box paid for lathes, B-spline patches, glTF and haze it
+doesn't have (most likely in registers and stack kept around every ray, and in the size of the code
+the GPU's threads fetch). Now the backend passes OptiX the kinds the scene has (a mask each for shapes, local
+shapes, materials, lights and textures) and the features it leaves off as bound values of the
+launch parameters, constants its compiler folds, so the code behind them is dropped. A feature the
+scene does use is still read as the program runs, so changing its settings doesn't compile again.
+
+`tools/gpu_bench.py`, seconds on the GPU, best of 2, the two builds' renders taken in turn, on pico-dev's
+laptop RTX 3050:
+
+| Case | 1.1.0 | 1.1.1 | Speed-up | First compile |
+|---|---:|---:|---:|---:|
+| `cornell_path`, 512×512, adaptive | 47.24 s | 24.49 s | 1.93× | 20 s |
+| `chess_dof_test`, path, 640×480 | 8.48 s | 4.71 s | 1.80× | 21 s |
+| `gpu_gltf_test`, 640×480 | 2.53 s | 1.62 s | 1.56× | 23 s |
+| `benchy_test`, path, 640×480 | 0.67 s | 0.32 s | 2.07× | 18 s |
+| `tranquility_test`, path, 640×480 | 3.60 s | 2.32 s | 1.56× | 20 s |
+| `gpu_torus_test`, 640×480 | 1.02 s | 0.90 s | 1.14× | 19 s |
+| `gpu_csg_test`, 640×480 | 2.20 s | 1.07 s | 2.06× | 21 s |
+| `gpu_shapes_test`, 640×480 | 0.79 s | 0.33 s | 2.38× | 18 s |
+| `gpu_beams_test`, 320×240 | 3.42 s | 2.80 s | 1.22× | 29 s |
+| `glow_test`, 320×240 | 4.16 s | 3.90 s | 1.07× | 29 s |
+| `lens_test`, 640×480 | 2.72 s | 1.60 s | 1.70× | 20 s |
+| `spectral_lens_test`, path | 0.97 s | 0.69 s | 1.41× | 18 s |
+| `cutout_path`, path, 640×480 | 0.16 s | 0.07 s | 2.37× | 18 s |
+| `torture_test`, 160×120 | 61.75 s | 61.11 s | 1.01× | 238 s |
+
+The whole program took 11 minutes to compile (with 1.1.0's code, on one busy core); the first compile
+is now 18 to 29 seconds, and about 4 minutes for the torture test. Thirteen of the 14 images are the
+same byte for byte; `gpu_gltf_test` differs in 14 pixels by at most 6 levels of 255. The torture
+test has nearly every kind there is, so there is next to nothing to leave out: its gain
+has to come from the shapes' own tests.
+
 ## Where the GPU's time goes (1.1.0)
 
 The first step of the 1.1 to 1.5 speed push measures before changing anything. With
