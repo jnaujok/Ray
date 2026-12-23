@@ -48,6 +48,7 @@ namespace
         ID_DEVICE_CPU,
         ID_DEVICE_GPU,
         ID_DEVICE_HYBRID,
+        ID_WARM_UP,
         ID_ADD_FIRST = wxID_HIGHEST + 100
     };
 
@@ -82,7 +83,7 @@ namespace
 }
 
 CMainFrame::CMainFrame( void )
-    : wxFrame( NULL, wxID_ANY, "Ray Editor", wxDefaultPosition, wxSize( 1400, 860 ) ), m_bFilling( false )
+    : wxFrame( NULL, wxID_ANY, "Ray Editor", wxDefaultPosition, wxSize( 1400, 860 ) ), m_oWarmUp( m_oDocument ), m_bFilling( false )
 {
         // Menus.
     wxMenuBar  *pBar = new wxMenuBar;
@@ -141,6 +142,9 @@ CMainFrame::CMainFrame( void )
     pRender->AppendRadioItem( ID_DEVICE_CPU, "On the &CPU", "Render on the processor's threads" );
     pRender->AppendRadioItem( ID_DEVICE_GPU, "On the &GPU", "Render on the NVIDIA GPU, where the build and the scene allow it; else on the CPU" );
     pRender->AppendRadioItem( ID_DEVICE_HYBRID, "On the GPU &and CPU", "Render on the GPU beside the processor's threads, where the build and the scene allow it; else on the CPU" );
+    pRender->AppendCheckItem( ID_WARM_UP, "Compile for the GPU in the &Background",
+                              "Rendering on the GPU: when an edit brings in a new kind of object, material or light, compile the GPU's program for it at once, so the next render needn't wait" );
+    pRender->Check( ID_WARM_UP, true );
     pRender->AppendSeparator();
     pRender->Append( ID_FILM, "&Film and Lab...", "The camera's film stock, its print's layers and the lab's processes" );
 
@@ -191,6 +195,12 @@ CMainFrame::CMainFrame( void )
     };
     m_pCanvas->m_fnLeftSceneCamera = [ this ]() { GetMenuBar()->Check( ID_SCENE_CAMERA, false ); };
     m_pCanvas->m_fnStatus = [ this ]( const wxString &strText ) { SetStatusText( strText, 1 ); };
+        // (A render says what it is doing in the same place.)
+    m_oWarmUp.m_fnStatus = [ this ]( const wxString &strText )
+    {
+        if ( ! m_pCanvas->IsRendering() )
+            SetStatusText( strText, 1 );
+    };
     m_pProperties->m_fnChanged = [ this ]()
     {
             // Rebuild after the grid's event has finished with its properties.
@@ -226,7 +236,9 @@ CMainFrame::CMainFrame( void )
 
         m_pCanvas->SetRenderDevice( ( nId == ID_DEVICE_GPU ) ? RayDevice::DEVICE_CUDA :
                                     ( nId == ID_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID : RayDevice::DEVICE_CPU );
+        UpdateWarmUp();
     }, ID_DEVICE_CPU, ID_DEVICE_HYBRID );
+    Bind( wxEVT_MENU, [ this ]( wxCommandEvent & ) { UpdateWarmUp(); }, ID_WARM_UP );
     Bind( wxEVT_MENU, &CMainFrame::OnAbout, this, wxID_ABOUT );
     Bind( wxEVT_CLOSE_WINDOW, &CMainFrame::OnClose, this );
     Bind( wxEVT_UPDATE_UI, &CMainFrame::OnUpdateUI, this, wxID_SAVE );
@@ -244,6 +256,13 @@ CMainFrame::CMainFrame( void )
     UpdateTitle();
     SetStatusText( "Drag to orbit, right-drag or Shift-drag to pan, wheel to zoom, click to select; "
                    "drag the selected object to move it (Ctrl: up and down)" );
+}
+
+void CMainFrame::UpdateWarmUp( void )
+{
+    std::string strDevice;
+
+    m_oWarmUp.SetOn( GetMenuBar()->IsChecked( ID_WARM_UP ) && ! GetMenuBar()->IsChecked( ID_DEVICE_CPU ) && RayDevice::ProbeCuda( strDevice ) );
 }
 
 void CMainFrame::OpenAtStart( const wxString &strPath )
@@ -315,6 +334,7 @@ void CMainFrame::Rebuild( bool bFrame )
     m_pCanvas->SetScene( m_oDocument.Scene(), bFrame );
     m_pCanvas->SetSelected( IndexIn( m_pProperties->GetPart(), "objects" ), IndexIn( m_pProperties->GetPart(), "lights" ) );
     UpdateTitle();
+    m_oWarmUp.SceneChanged();
 }
 
 void CMainFrame::SelectPart( const std::string &strPart, int nMaterial )
@@ -532,6 +552,7 @@ void CMainFrame::OnClose( wxCloseEvent &oEvent )
         return;
     }
     m_pCanvas->StopRender();
+    m_oWarmUp.SetOn( false );
     Destroy();
 }
 

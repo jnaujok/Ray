@@ -43,7 +43,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <chrono>
+#include <condition_variable>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -55,6 +57,11 @@ extern const size_t g_nRayPathTracerPtx;
 
 namespace
 {
+        // The most threads compiling the GPU's program, and the most tasks
+        // one of OptiX's compile tasks may add (it gives about ten).
+    const int COMPILE_THREADS = 10;
+    const int COMPILE_TASKS = 32;
+
         // Launches start at this many pixels at a time, so no one launch runs
         // long enough to trip a display's watchdog. While they come back
         // quickly they double, up to the most (1.1.2): the GPU idles at the
@@ -289,13 +296,22 @@ class CCudaBackend : public IRenderBackend
         int                     m_bHaze = 0;
         RayGpu::GLaunch         m_oLaunch;
         BOOL                    m_bPrepared = FALSE;
+            // What another frame of the scene's animation may have (BoundValues):
+            // a camera moving while the shutter is open, and photons (the
+            // caustics are on, and an animated object may bring some).
+        BOOL                    m_bMayMove = FALSE;
+        BOOL                    m_bMayFocus = FALSE;
 
         BOOL                    MakeContext( std::string &strError );
         void                    BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &aoBound );
         void                    DropPipeline( void );
+        OptixResult             CompileModule( const OptixModuleCompileOptions &oModuleOptions, const OptixPipelineCompileOptions &oPipelineOptions,
+                                               char *strLog, size_t &nLog );
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
+        BOOL                    UploadScene( CScene &oScene, std::string &strError );
+        BOOL                    MakeProgram( std::string &strError );
         BOOL                    Launch( long long nLaunch, std::string &strError );
         void                    LensRays( CScene &oScene, const std::vector<int> &anPixels, int nFirstRay, int nRays, std::vector<float> &anRays );
         BOOL                    TraceAdaptiveRounds( CScene &oScene, const std::vector<int> &anTilePixels, long long nPixels, std::string &strError );
@@ -317,6 +333,7 @@ class CCudaBackend : public IRenderBackend
         virtual                ~CCudaBackend( void );
         virtual const char     *Name( void ) const { return "cuda"; }
         virtual BOOL            Prepare( CScene &oScene, std::string &strError );
+        virtual BOOL            WarmUp( CScene &oScene, std::string &strError );
         virtual long long       TraceTile( CScene &oScene, const STile &oTile, std::vector<double> &anColors, CRayCounts *pCounts );
         virtual void            Forget( void );
 };
@@ -387,8 +404,11 @@ void CCudaBackend::BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &
     if ( getenv( "RAY_GPU_WHOLE_PROGRAM" ) )
         return;
 
-    #define RAY_BOUND( field, always )                                                                                              \
-        if ( always || ! m_oLaunch.field )                                                                                          \
+        // (sometimes: another frame of the animation may have it, so it is
+        // read as the program runs even when this one doesn't.)
+    #define RAY_BOUND( field, always ) RAY_BOUND_UNLESS( field, always, false )
+    #define RAY_BOUND_UNLESS( field, always, sometimes )                                                                            \
+        if ( always || ( ! m_oLaunch.field && ! ( sometimes ) ) )                                                                   \
         {                                                                                                                           \
             OptixModuleCompileBoundValueEntry oEntry;                                                                               \
                                                                                                                                     \
@@ -411,19 +431,20 @@ void CCudaBackend::BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &
     RAY_BOUND( bHaze, false )
     RAY_BOUND( nHazes, false )
     RAY_BOUND( bSpectral, false )
-    RAY_BOUND( bMotion, false )
+    RAY_BOUND_UNLESS( bMotion, false, m_bMayMove )
     RAY_BOUND( bTextureFiltering, false )
     RAY_BOUND( nConeSpread, false )
     RAY_BOUND( bEnvironment, false )
     RAY_BOUND( bEnvironmentImage, false )
     RAY_BOUND( nSkySamples, false )
     RAY_BOUND( nIndirectBounces, false )
-    RAY_BOUND( nPhotons, false )
+    RAY_BOUND_UNLESS( nPhotons, false, m_bMayFocus )
     RAY_BOUND( nLights, false )
     RAY_BOUND( nGlowing, false )
     RAY_BOUND( nLightPicks, false )
     RAY_BOUND( nClamp, false )
     #undef RAY_BOUND
+    #undef RAY_BOUND_UNLESS
 }
 
 void CCudaBackend::DropPipeline( void )
@@ -440,6 +461,66 @@ void CCudaBackend::DropPipeline( void )
     if ( m_pModule )
         optixModuleDestroy( m_pModule );
     m_pModule = NULL;
+}
+
+    // Compiles the module (m_pModule) as the tasks OptiX splits it into, on
+    // up to COMPILE_THREADS threads (1.1.4): about half the time of
+    // optixModuleCreate for a simple scene. The first task is on its own, and
+    // gives about ten more.
+OptixResult CCudaBackend::CompileModule( const OptixModuleCompileOptions &oModuleOptions, const OptixPipelineCompileOptions &oPipelineOptions,
+                                         char *strLog, size_t &nLog )
+{
+    OptixTask   pFirst = NULL;
+    OptixResult nResult = optixModuleCreateWithTasks( m_pContext, &oModuleOptions, &oPipelineOptions, g_acRayPathTracerPtx,
+                                                      g_nRayPathTracerPtx, strLog, &nLog, &m_pModule, &pFirst );
+
+    if ( nResult != OPTIX_SUCCESS || pFirst == NULL )
+        return nResult;
+
+    std::mutex               oLock;
+    std::condition_variable  oChanged;
+    std::vector<OptixTask>   apTasks( 1, pFirst );
+    std::vector<std::thread> aoThreads;
+    int                      nRunning = 0;
+    int                      nThreads = (std::min)( (int)std::thread::hardware_concurrency(), COMPILE_THREADS );
+
+    auto fnWork = [ & ]( void )
+    {
+        std::unique_lock<std::mutex> oHeld( oLock );
+
+        for ( ;; )
+        {
+                // More may come from the tasks still running.
+            oChanged.wait( oHeld, [ & ]() { return ! apTasks.empty() || nRunning == 0; } );
+            if ( apTasks.empty() || nResult != OPTIX_SUCCESS )
+                break;
+
+            OptixTask    pTask = apTasks.back();
+            OptixTask    apMore[ COMPILE_TASKS ];
+            unsigned int nMore = 0;
+
+            apTasks.pop_back();
+            nRunning++;
+            oHeld.unlock();
+
+            OptixResult nTask = optixTaskExecute( pTask, apMore, COMPILE_TASKS, &nMore );
+
+            oHeld.lock();
+            nRunning--;
+            if ( nTask != OPTIX_SUCCESS )
+                nResult = nTask;
+            apTasks.insert( apTasks.end(), apMore, apMore + nMore );
+            oChanged.notify_all();
+        }
+        oChanged.notify_all();
+    };
+
+    for ( int nThread = 1; nThread < nThreads; nThread++ )
+        aoThreads.push_back( std::thread( fnWork ) );
+    fnWork();
+    for ( std::thread &oThread : aoThreads )
+        oThread.join();
+    return nResult;
 }
 
 BOOL CCudaBackend::MakePipeline( std::string &strError )
@@ -481,8 +562,7 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     oPipelineOptions.pipelineLaunchParamsVariableName = "params";
     oPipelineOptions.usesPrimitiveTypeFlags = OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE | OPTIX_PRIMITIVE_TYPE_FLAGS_CUSTOM;
 
-    OptixResult nResult = optixModuleCreate( m_pContext, &oModuleOptions, &oPipelineOptions, g_acRayPathTracerPtx, g_nRayPathTracerPtx,
-                                             acLog, &nLog, &m_pModule );
+    OptixResult nResult = CompileModule( oModuleOptions, oPipelineOptions, acLog, nLog );
 
     if ( nResult != OPTIX_SUCCESS )
     {
@@ -1375,12 +1455,15 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     return TRUE;
 }
 
-BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
+    // Everything a launch of the scene needs on the GPU but its program.
+BOOL CCudaBackend::UploadScene( CScene &oScene, std::string &strError )
 {
     SSceneSnapshot oSnapshot;
 
     Forget();
     m_nLaunchPixels = LAUNCH_PIXELS;
+    m_bMayMove = ( oScene.GetCamera().HasKeys() && oScene.GetSettings().GetAnimation().nShutter > 0.0 ) ? TRUE : FALSE;
+    m_bMayFocus = ( oScene.IsAnimated() && oScene.GetSettings().GetCausticPhotons() > 0 && ! oScene.GetSettings().IsPathTracing() ) ? TRUE : FALSE;
     if ( ! MakeContext( strError ) )
         return FALSE;
     if ( ! oSnapshot.Build( oScene ) )
@@ -1441,7 +1524,12 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
             m_bLens = FALSE;
         }
     }
-        // The program for this scene, now its launch is filled in.
+    return TRUE;
+}
+
+    // The program for the scene, once its launch is filled in.
+BOOL CCudaBackend::MakeProgram( std::string &strError )
+{
     double dMaking = 0.0;
     BOOL   bMade;
 
@@ -1457,9 +1545,26 @@ BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
     }
     if ( m_bTimes )
         fprintf( stderr, "GPU program made in %.1f s\n", dMaking );
+    return TRUE;
+}
+
+BOOL CCudaBackend::Prepare( CScene &oScene, std::string &strError )
+{
+    if ( ! UploadScene( oScene, strError ) || ! MakeProgram( strError ) )
+        return FALSE;
     m_oLaunch.pCounts = (unsigned long long *)m_oCounts.pData;
     m_bPrepared = TRUE;
     return TRUE;
+}
+
+BOOL CCudaBackend::WarmUp( CScene &oScene, std::string &strError )
+{
+    if ( ! UploadScene( oScene, strError ) )
+        return FALSE;
+        // The launch is filled in: the scene needn't hold the GPU's memory
+        // while its program compiles.
+    Forget();
+    return MakeProgram( strError );
 }
 
     // A real lens's camera rays for some pixels (x, y pairs), as the tile

@@ -80,6 +80,24 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Compiling the GPU's program ahead, and on more threads (1.1.4)
+
+OptiX can hand a compile out as tasks (`optixModuleCreateWithTasks`). The first, which reads and
+prepares the program, has to run alone; it then gives ten more that can run side by side, and Ray
+runs them on up to ten threads. On pico-dev, busy with other work, with an empty cache:
+
+| Scene | One thread | Threads | First task | Longest of the rest |
+|---|---:|---:|---:|---:|
+| `cornell_path` | 47 s | 27 s | 18 s | 9 s |
+| `torture_test` | about 540 s (its tasks added up) | 374 s | 20 s | 354 s |
+
+The torture test's longest task is one function with nearly everything in it, which only splitting
+the program could shorten.
+
+`raythrower cornell_path.ray --warm-up` took 29 seconds with an empty cache, and the render after it
+had its program in 0.1 second. A camera that holds still for four frames and then moves rendered
+all seven frames tried with one program, where the fifth used to wait 27 seconds for another.
+
 ## The photons' places packed together (1.1.3)
 
 A lookup in the photon map reads every photon in the cells round a point to find those near enough

@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-23
+
+Compiling the GPU's program ahead of the render.
+
+### Added
+
+- **`raythrower --warm-up`** compiles the GPU's program for a scene and ends, tracing nothing, so the
+  first render of it on the GPU starts at once. The driver keeps the program, for every scene made of
+  the same kinds of things.
+- **`ray-editor` compiles for the GPU in the background** (*Render > Compile for the GPU in the
+  Background*, on unless you turn it off): while a GPU is picked to render on, an edit that brings in a new kind of
+  object, material, light or setting starts a compile a moment later, at low priority, and the
+  status bar says when it is ready. Moving, copying or recoloring things doesn't. Another such
+  edit, or closing the editor, ends the one going. The editor runs itself for it:
+  `ray-editor --warm-up scene.ray`.
+
+### Changed
+
+- **The GPU's program compiles on up to ten threads**: 27 seconds rather than 47 for
+  `cornell_path`. The torture test gains less, since one part of it is most of the work.
+- **An animation compiles once.** A camera that stood still at first and then moved, with the shutter
+  open, made the GPU compile a second program at its first moving frame (27 seconds), and a scene
+  whose photon mapped caustics reached nothing in some frames could have too.
+
 ## [1.1.3] - 2026-12-23
 
 The photon map's lookups on the GPU.

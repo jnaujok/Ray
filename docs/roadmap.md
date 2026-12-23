@@ -870,11 +870,10 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   4. **1.1.3: the photons' places packed together.** Photon mapped caustics 4 to 5% faster, the torture
      test 4%. Finer cells for the photon map sped the torture test up but slowed other scenes, and
      were dropped.
-  5. **Next, 1.1.4: compiling ahead of time** (Jeffrey, 2026-12-22): a `raythrower` option that
-     compiles the GPU's program for a scene before it is rendered, a setting in `ray-editor` that
-     compiles in the background as new kinds of objects are added, and one compile for a whole
-     animation.
-  6. **Then:** less local memory per thread; compact the scene's trees; and an intersection
+  5. **1.1.4: compiling ahead of time** (Jeffrey, 2026-12-22). `raythrower --warm-up`; `ray-editor`
+     compiling in the background as new kinds of objects are added; one compile for a whole
+     animation; and up to ten threads for each compile.
+  6. **Next:** less local memory per thread; compact the scene's trees; and an intersection
      program for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
   course; link-time and profile-guided optimization; fewer allocations while tracing.

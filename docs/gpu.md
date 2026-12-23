@@ -33,6 +33,11 @@ nearly everything, and the driver keeps each one. Changing a number, a color or 
 compiles again; adding the scene's first glass object does. `RAY_GPU_WHOLE_PROGRAM` in the
 environment compiles everything in instead, to check one against the other.
 
+To have it ready beforehand (1.1.4), run `raythrower <scene> --warm-up`, with the same `--aa` or
+`--integrator` as the render; it compiles, on up to ten threads, and ends. `ray-editor` does the same in the
+background as a scene gains new kinds of things (*Render > Compile for the GPU in the Background*).
+An animation compiles once for all its frames.
+
 The GPU traces a tile a launch at a time (1.1.2): 32,768 pixels to start with, and up to 131,072
 while launches come back within a quarter of a second, so a heavy scene doesn't hold up the desktop
 for longer than it did.

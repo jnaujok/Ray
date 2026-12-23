@@ -72,6 +72,24 @@ IRenderBackend *RayDevice::MakeCuda( std::string &strError )
     return ( *s_fnMakeCuda )();
 }
 
+BOOL RayDevice::WarmUp( CScene &oScene, std::string &strError )
+{
+    std::string strWhy;
+
+    if ( Choose( DEVICE_CUDA, oScene, strWhy ) != DEVICE_CUDA )
+    {
+        strError = strWhy;
+        return FALSE;
+    }
+
+    std::unique_ptr<IRenderBackend> pBackend( MakeCuda( strError ) );
+
+    if ( ! pBackend )
+        return FALSE;
+    oScene.PrepareToTrace();
+    return pBackend->WarmUp( oScene, strError );
+}
+
 int RayDevice::Choose( int nAsked, CScene &oScene, std::string &strWhy )
 {
     strWhy.clear();

@@ -15,6 +15,7 @@
 #include "Globals.h"
 #include "EditorDocument.h"
 #include "FilmSettings.h"
+#include "ProgramMix.h"
 #include "RenderJob.h"
 #include "RenderBackend.h"
 #include "Tessellator.h"
@@ -780,6 +781,45 @@ static void TestGpuRender( const std::string &strScenes )
     }
 }
 
+    // The kinds of things in a scene, which the GPU's program is compiled for
+    // (1.1.4): the same when an object moves, changes size or color or is
+    // copied; another when a new kind of object, material, light or feature
+    // comes in.
+static void TestProgramMix( void )
+{
+    CEditorDocument oDoc;
+    std::string     strError, strPart, strList;
+    auto            fnMix = [ & ]() { return ProgramMix( oDoc.Scene().ToJson( TRUE ) ); };
+    std::string     strFirst = fnMix();
+
+    CHECK( ! strFirst.empty() );
+    CHECK( ProgramMix( "not JSON" ).empty() );
+    CHECK( oDoc.Move( "objects/1", SVec3( 1.5, 0.25, -2.0 ), strError ) );
+    CHECK( fnMix() == strFirst );
+    CHECK( oDoc.Duplicate( "objects/1", strPart, strError ) );
+    CHECK( fnMix() == strFirst );
+
+    std::string strNew = CEditorDocument::NewPartJson( "cone", strList );
+
+    CHECK( oDoc.Add( strList, strNew, strPart, strError ) );
+
+    std::string strCone = fnMix();
+
+    CHECK( strCone != strFirst );
+    CHECK( oDoc.Add( strList, strNew, strPart, strError ) );
+    CHECK( fnMix() == strCone );
+    strNew = CEditorDocument::NewPartJson( "spot", strList );
+    CHECK( oDoc.Add( strList, strNew, strPart, strError ) );
+    CHECK( fnMix() != strCone );
+    CHECK( oDoc.Undo() && oDoc.Undo() && oDoc.Undo() );
+    CHECK( fnMix() == strFirst );
+
+    CSettings &oSettings = oDoc.Scene().GetSettings();
+
+    oSettings.SetIndirect( oSettings.GetIndirectBounces() > 0 ? 0 : 1, 4, oSettings.GetIndirectDistance(), oSettings.GetIndirectStrength() );
+    CHECK( fnMix() != strFirst );
+}
+
 int main( int argc, char *argv[] )
 {
     std::string strScenes = ( argc > 1 ) ? argv[ 1 ] : "scenes";
@@ -793,6 +833,7 @@ int main( int argc, char *argv[] )
     TestFiles( strScenes, strScratch );
     TestRender();
     TestGpuRender( strScenes );
+    TestProgramMix();
     TestFilm();
 
     printf( "%d checks, %d failed\n", g_nChecks, g_nFailures );
