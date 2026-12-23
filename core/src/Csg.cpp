@@ -13,6 +13,7 @@
 #include "Material.h"
 #include "SceneJson.h"
 #include "Motion.h"
+#include "Scratch.h"
 
 #include <algorithm>
 #include <math.h>
@@ -297,11 +298,14 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
 
     FLT                     nFrom = nMinimum / nLength;
     FLT                     nStep = m_nEpsilon / nLength;
-    std::vector<SCrossing>  aoCrossings;
+    TScratch<SCrossing>     oCrossings;
+    TScratch<char>          oInside;
+    std::vector<SCrossing> &aoCrossings = *oCrossings;
+    std::vector<char>      &abInside = *oInside;
     CKeptHits               oKept;
-    std::vector<char>       abInside( m_apParts.size(), 0 );
 
     aoCrossings.reserve( m_apParts.size() * 2 );
+    abInside.assign( m_apParts.size(), 0 );
 
         // One probe for every try (Set clears its records).
     CProbe                  oProbe;
@@ -345,8 +349,8 @@ BOOL CCsg::Find( CRay &oRay, CVector &oIntersect, FLT nMinimum )
             return FALSE;
     }
 
-    std::stable_sort( aoCrossings.begin(), aoCrossings.end(),
-                      []( const SCrossing &oA, const SCrossing &oB ) { return oA.nT < oB.nT || ( oA.nT == oB.nT && oA.nPart < oB.nPart ); } );
+    RayScratch::StableSort( aoCrossings, []( const SCrossing &oA, const SCrossing &oB )
+                                         { return oA.nT < oB.nT || ( oA.nT == oB.nT && oA.nPart < oB.nPart ); } );
 
     BOOL bInside = Inside( abInside );
 

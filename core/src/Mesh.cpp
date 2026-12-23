@@ -522,6 +522,7 @@ namespace
             const CObjects *m_pMesh;
             int             m_nFace;
             const CMesh::SGeometry *m_pGeometry;
+            CMaterialList  *m_pWorn;            // the mesh's own list, or NULL: a copy in m_oMaterials
 
                 // Corner nCorner of face nFace, where it is in the scene.
             static CVector  Corner( const CMesh::SGeometry &oGeometry, int nFace, int nCorner, const CMesh::SPlace *pPlace )
@@ -533,12 +534,13 @@ namespace
 
         public:
                             CMeshFace( const CObjects *pMesh, int nFace, const CMesh::SGeometry &oGeometry, CMaterialList *pMaterials,
-                                       const CMesh::SPlace *pPlace = NULL ) :
+                                       const CMesh::SPlace *pPlace = NULL, BOOL bWear = FALSE ) :
                                 CTriangle( Corner( oGeometry, nFace, 0, pPlace ), Corner( oGeometry, nFace, 1, pPlace ),
-                                           Corner( oGeometry, nFace, 2, pPlace ), oGeometry.bDoubleSided, oGeometry.bSmooth, pMaterials ),
+                                           Corner( oGeometry, nFace, 2, pPlace ), oGeometry.bDoubleSided, oGeometry.bSmooth, bWear ? NULL : pMaterials ),
                                 m_pMesh( pMesh ),
                                 m_nFace( nFace ),
-                                m_pGeometry( &oGeometry )
+                                m_pGeometry( &oGeometry ),
+                                m_pWorn( bWear ? pMaterials : NULL )
                             {
                                 size_t nAt = (size_t)nFace * 3;
 
@@ -556,6 +558,8 @@ namespace
                                                       oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 2 ] ] );
                             }
 
+            virtual CMaterialList &ShadeMaterials( void ) { return m_pWorn ? *m_pWorn : m_oMaterials; }
+            virtual int     GlowSamples( void ) { return GlowSamplesOf( ShadeMaterials() ); }
             virtual int     MeshFaceOf( const CObjects *pMesh ) const { return ( pMesh == m_pMesh ) ? m_nFace : -1; }
             virtual CObjects *ShadedWhole( void ) { return const_cast<CObjects *>( m_pMesh ); }
                 // How hollow the mesh is at a point on the face: its
@@ -2413,7 +2417,9 @@ CColor CMesh::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
 
     std::shared_ptr<const CBumpMap> pBump;
     CMaterialList                  *pMaterials = FaceMaterials( nHitFace, pBump );
-    CMeshFace                       oFace( this, nHitFace, *m_pGeometry, pMaterials, m_pPlace.get() );
+        // It wears the mesh's own list rather than a copy (1.1.5), unless a
+        // texture drives an influence: a copy takes only the constants.
+    CMeshFace                       oFace( this, nHitFace, *m_pGeometry, pMaterials, m_pPlace.get(), ! pMaterials->HasInfluenceMaps() );
 
     oFace.SetBump( pBump );
     if ( m_pTextureFrame )

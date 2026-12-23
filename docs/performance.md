@@ -80,6 +80,31 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Almost no allocations while tracing (1.1.5)
+
+A preloaded library that counts `malloc` calls, and records the callers of one in a thousand,
+found the tracer allocating for nearly every ray it shaded: three times for the triangle that
+stands in for a mesh's face (its list of materials, copied from the mesh's), and again for the
+working lists of blobs, csgs, light picking, gathered bounce light and lenses, `std::stable_sort`'s
+own buffer among them. The stand-in now wears the mesh's own list, and each thread keeps its working
+lists for the next ray (`TScratch`; a ray traced while shading another gets lists of its own).
+
+| Render | Allocations before | After |
+|---|---:|---:|
+| `torture_test`, 80×60 | 31.7 million | 0.64 million |
+| `cornell_spheres`, 80×60 | 22.5 million | 14 thousand |
+| `chess_dof_test`, 160×120 | 6.2 million | 0.84 million |
+
+Most of what is left is reading the scene. User CPU time with four threads, best of 5 with the two
+builds taking turns, on a busy machine:
+
+| Render | 1.1.4 | 1.1.5 | Speed-up |
+|---|---:|---:|---:|
+| `torture_test`, 64×48 | 96.7 s | 90.9 s | 1.06× |
+| `cornell_spheres`, 60×45 | 12.8 s | 11.9 s | 1.08× |
+| `benchy_test`, 240×180 | 1.81 s | 1.78 s | 1.02× |
+| `chess_dof_test`, 160×120 | 8.08 s | 8.05 s | 1.00× |
+
 ## Compiling the GPU's program ahead, and on more threads (1.1.4)
 
 OptiX can hand a compile out as tasks (`optixModuleCreateWithTasks`). The first, which reads and

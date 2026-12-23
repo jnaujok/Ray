@@ -10,6 +10,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-23
+
+Fewer allocations while tracing on the CPU.
+
+### Changed
+
+- **The CPU tracer allocates almost no memory while it traces**: the torture test takes 6% less
+  processor time and `cornell_spheres` 7%. A mesh's face wears the mesh's own material list when it
+  is shaded rather than a copy, and the working lists of blobs, csgs, light picking, gathered bounce
+  light, haze volumes and lenses are kept by each thread from one ray to the next
+  (`core/include/Scratch.h`). An 80×60 torture test makes 0.6 million allocations, where it made 31.7
+  million. Every image is the same byte for byte.
+
 ## [1.1.4] - 2026-12-23
 
 Compiling the GPU's program ahead of the render.

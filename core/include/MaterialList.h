@@ -44,7 +44,7 @@ class CMaterialList
         BOOL            ReadMaterial( const IASLib::CJsonNode &oMaterial );
 
     public:
-        explicit        CMaterialList( int nSize = 1 );
+        explicit        CMaterialList( int nSize = 0 );
         virtual        ~CMaterialList( void ) {}
 
         int             Add( CMaterial *pObject, FLT nInfluence );
@@ -60,6 +60,8 @@ class CMaterialList
             // share then varies over the surface.
         void            SetInfluenceMap( int nIndex, const CScalarMap &oMap );
         BOOL            IsInfluenceMapped( int nIndex ) const;
+            // Whether a texture drives any of them.
+        BOOL            HasInfluenceMaps( void ) const;
             // Material nIndex's influence at a point: its constant, or its
             // texture there.
         FLT             InfluenceAt( int nIndex, CMapPoint &oAt );

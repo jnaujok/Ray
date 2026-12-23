@@ -873,10 +873,12 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   5. **1.1.4: compiling ahead of time** (Jeffrey, 2026-12-22). `raythrower --warm-up`; `ray-editor`
      compiling in the background as new kinds of objects are added; one compile for a whole
      animation; and up to ten threads for each compile.
-  6. **Next:** less local memory per thread; compact the scene's trees; and an intersection
+  6. **1.1.5: almost no allocations while tracing**, brought forward from 1.2: the CPU 6% faster on
+     the torture test.
+  7. **Next:** less local memory per thread; compact the scene's trees; and an intersection
      program for each kind of shape, the torus solved in float first (at most 8% on the torture test).
 - **1.2: hybrid CPU and GPU, and the build.** CPU threads and the GPU on one render as a matter of
-  course; link-time and profile-guided optimization; fewer allocations while tracing.
+  course; and link-time optimization. (Fewer allocations while tracing came early, in 1.1.5.)
 - **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and
   a wavefront path tracer as an experiment.
 - **1.4: the CPU's own.** Faster noise, and float nodes in the scene's tree where they give the

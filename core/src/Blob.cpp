@@ -10,6 +10,7 @@
 
 #include "Blob.h"
 #include "SceneJson.h"
+#include "Scratch.h"
 
 #include <algorithm>
 #include <math.h>
@@ -148,9 +149,18 @@ RayShared::SBlob CBlob::View( void ) const
 BOOL CBlob::FieldHit( const double anOrigin[ 3 ], const double anDirection[ 3 ], double nLow, double nHigh, double &nT ) const
 {
     size_t                              nBalls = m_aoBalls.size();
-    std::vector<RayShared::SBlobEvent>  aoEvents( 2 * nBalls );
-    std::vector<double>                 anB( nBalls ), anC( nBalls );
-    std::vector<int>                    anActive( nBalls + 1 );
+    TScratch<RayShared::SBlobEvent>     oEvents;
+    TScratch<double>                    oB, oC;
+    TScratch<int>                       oActive;
+    std::vector<RayShared::SBlobEvent> &aoEvents = *oEvents;
+    std::vector<double>                &anB = *oB, &anC = *oC;
+    std::vector<int>                   &anActive = *oActive;
+
+    aoEvents.resize( 2 * nBalls );
+    anB.resize( nBalls );
+    anC.resize( nBalls );
+    anActive.resize( nBalls + 1 );
+
     RayShared::SBlobScratch             oScratch = { aoEvents.empty() ? NULL : &aoEvents[ 0 ], anB.empty() ? NULL : &anB[ 0 ],
                                                      anC.empty() ? NULL : &anC[ 0 ], &anActive[ 0 ] };
     SBackend                            oBackend;

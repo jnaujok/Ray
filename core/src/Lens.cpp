@@ -6,6 +6,7 @@
 #include "SharedLens.h"
 #include "SimdLevel.h"
 #include "SceneJson.h"
+#include "Scratch.h"
 #include "Threading/Thread.h"
 #include "JSON/ObjectNode.h"
 
@@ -818,7 +819,7 @@ namespace
         std::vector<FLT>            anOX, anOY, anOZ, anDX, anDY, anDZ;
         std::vector<unsigned char>  abPassed;
 
-        void Clear( void )
+        void clear( void )
         {
             anOX.clear(); anOY.clear(); anOZ.clear(); anDX.clear(); anDY.clear(); anDZ.clear(); abPassed.clear();
         }
@@ -1315,7 +1316,8 @@ void CLens::TraceMany( int nRays, FLT *anOX, FLT *anOY, FLT *anOZ, FLT *anDX, FL
                        int nChannel, unsigned char *abPassed ) const
 {
     RaySimd::ELevel                     eLevel = RaySimd::Active();
-    std::vector<RayLensPlan::SSurface>  aoPlan;
+    TScratch<RayLensPlan::SSurface>     oSurfaces;
+    std::vector<RayLensPlan::SSurface> &aoPlan = *oSurfaces;
 
     if ( nRays <= 0 )
         return;
@@ -2166,7 +2168,7 @@ void CLens::FindPupil( int nRing, SPupil &oPupil ) const
 
             for ( int nChannel = 0; ! anWaiting.empty() && nChannel < nChannels; nChannel++ )
             {
-                oBatch.Clear();
+                oBatch.clear();
                 for ( size_t nWait = 0; nWait < anWaiting.size(); nWait++ )
                 {
                     FLT nX = anGridX[ (size_t)anWaiting[ nWait ] ];
@@ -2591,7 +2593,7 @@ FLT CLens::PassShare( FLT nSensorX, FLT nSensorY, FLT nSensorZ, int nChannel ) c
     FLT nHigh = ( nMaxY - nMinY ) / EXPOSURE_FINE;
     int nPassed = 0;
 
-    oBatch.Clear();
+    oBatch.clear();
     anAt.clear();
     for ( int nRow = 0; nRow < EXPOSURE_FINE; nRow++ )
     {
@@ -3110,11 +3112,17 @@ BOOL CLens::RayFrom( const FLT anFilm[ 3 ], FLT nLensU, FLT nLensV, FLT anOrigin
 void CLens::RayForMany( int nRays, const FLT *anScreenX, const FLT *anScreenY, FLT nAspect, const FLT *anLensU, const FLT *anLensV,
                         int nChannel, FLT *anOrigins, FLT *anDirections, FLT *anWeights, unsigned char *abMade ) const
 {
-    std::vector<SAim>   aoAim( (size_t)nRays );
-    std::vector<int>    anTraced;       // the rays whose first try is traced together
-    SRayBatch           oBatch;
-    FLT                 nHalfWidth = m_nSensorWidth / 2.0;
-    FLT                 nHalfHeight = nHalfWidth * m_nSqueeze / nAspect;
+    TScratch<SAim>          oAims;
+    TScratch<int>           oTraced;
+    TScratchOf<SRayBatch>   oHeld;
+    std::vector<SAim>      &aoAim = *oAims;
+    std::vector<int>       &anTraced = *oTraced;    // the rays whose first try is traced together
+    SRayBatch              &oBatch = *oHeld;
+    FLT                     nHalfWidth = m_nSensorWidth / 2.0;
+    FLT                     nHalfHeight = nHalfWidth * m_nSqueeze / nAspect;
+
+    aoAim.resize( (size_t)nRays );
+
     auto Alone = [ & ]( int nRay )
     {
         abMade[ nRay ] = RayFor( anScreenX[ nRay ], anScreenY[ nRay ], nAspect, anLensU[ nRay ], anLensV[ nRay ],

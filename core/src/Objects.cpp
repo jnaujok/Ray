@@ -22,6 +22,7 @@
 #include "Motion.h"
 #include "Passes.h"
 #include "Material.h"
+#include "Scratch.h"
 
 #include <string.h>
 #include <algorithm>
@@ -599,7 +600,8 @@ void CObjects::PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect
         // or through a filter) still gets picked now and then: the light
         // stays the same on average however rough the guesses are.
     const FLT   nEven = 0.1;
-    std::vector<SEmitter> aoEmitters;
+    TScratch<SEmitter>      oEmitters;
+    std::vector<SEmitter>  &aoEmitters = *oEmitters;
     CVector     oUp( oNormal );
     CVector     oView( oIntersect.GetX() - oRay.GetX(), oIntersect.GetY() - oRay.GetY(), oIntersect.GetZ() - oRay.GetZ() );
     CColor      oBlack( 0, 0, 0 );
@@ -704,7 +706,10 @@ void CObjects::PickedLightShade( CScene &oScene, CRay &oRay, CVector &oIntersect
 
     FLT     nFirstU;
     FLT     nFirstV;
-    std::vector<int> anPicked( (size_t)nCount, 0 );
+    TScratch<int>       oPicked;
+    std::vector<int>   &anPicked = *oPicked;
+
+    anPicked.assign( (size_t)nCount, 0 );
 
         // The picks, by the chance of each. One picked twice is shaded once
         // and counted twice: its light here doesn't depend on the pick.
@@ -1333,8 +1338,10 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
             FLT         nCenterDistance;
             FLT         nReach;             // cone and half: far enough to get past the object
         };
-        std::vector<int>        anNearby;
-        std::vector<STarget>    aoTargets;
+        TScratch<int>           oNearby;
+        TScratch<STarget>       oTargets;
+        std::vector<int>       &anNearby = *oNearby;
+        std::vector<STarget>   &aoTargets = *oTargets;
         CVector                 oAt( oIntersect );
 
         oScene.Nearby( oAt, nDistance, anNearby );
@@ -1468,8 +1475,7 @@ void CObjects::IndirectShade( CScene &oScene, CRay &oRay, CVector &oIntersect, C
         }
             // The ones that cover the most of the view first (in scene order
             // where they tie), as many as "objects" allows.
-        std::stable_sort( aoTargets.begin(), aoTargets.end(),
-                          []( const STarget &oA, const STarget &oB ) { return oA.nSolidAngle > oB.nSolidAngle; } );
+        RayScratch::StableSort( aoTargets, []( const STarget &oA, const STarget &oB ) { return oA.nSolidAngle > oB.nSolidAngle; } );
         if ( (int)aoTargets.size() > oSettings.GetIndirectObjects() )
             aoTargets.resize( (size_t)oSettings.GetIndirectObjects() );
 
