@@ -204,7 +204,7 @@ So at best about twice on the heavy scenes, and likely 1.2 to 1.5 times once the
 each path's state in memory and sorting the batches is paid; nothing on quick scenes. Against
 that stands a second GPU integrator (the first is about 5,200 lines) to keep matching the CPU on
 all 114 check scenes. It was not built in Ray (Jeffrey, 2026-12-24); the design is written up as
-a possible project of its own, "Wave": https://claude.ai/artifact/DGiFPonMrnhiygJqQTsqKb
+a possible project of its own, "Wave": https://github.com/jnaujok/Wave (private for now)
 
 ## Threads that take the next pixel, on the GPU (1.3.0)
 
