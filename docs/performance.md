@@ -186,6 +186,26 @@ was the scene's tree:
 
 So 1.4 has no release of its own.
 
+## What a wavefront path tracer could win (1.3.1, not built)
+
+A wavefront path tracer advances every path one bounce at a time, in batches sorted by what each
+does next, so the GPU's 32 threads in step all do the same work. The most it could win is the gap
+between the rays a second the GPU traces where pixels are quick and even and where they are slow
+and uneven. With 1.3.0's program on a quiet GPU (pico-dev, RTX 3050 Laptop, `--device cuda`):
+
+| Scene | Rays a second | Time to trace |
+|---|---:|---:|
+| `benchy_test` | 60.3 M | 0.55 s |
+| `cornell_path` | 43.9 M | 2.96 s |
+| `naujok_box` | 26.3 M | 11.84 s |
+| `cornell_spheres` | 25.6 M | 9.18 s |
+
+So at best about twice on the heavy scenes, and likely 1.2 to 1.5 times once the cost of keeping
+each path's state in memory and sorting the batches is paid; nothing on quick scenes. Against
+that stands a second GPU integrator (the first is about 5,200 lines) to keep matching the CPU on
+all 114 check scenes. It was not built in Ray (Jeffrey, 2026-12-24); the design is written up as
+a possible project of its own, "Wave": https://claude.ai/artifact/DGiFPonMrnhiygJqQTsqKb
+
 ## Threads that take the next pixel, on the GPU (1.3.0)
 
 The GPU runs a launch's threads 32 in step. With a thread for each pixel, a thread whose pixel is

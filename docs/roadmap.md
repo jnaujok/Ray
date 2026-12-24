@@ -904,7 +904,11 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   1. **1.3.0: threads that take the next pixel.** *Done.* Where pixels are slow a launch has
      fewer threads than pixels, and a thread whose pixel is done takes the next: 1.10 to 1.19
      times as fast on scenes with slow pixels, the same images.
-  2. **1.3.1: a wavefront path tracer**, as an experiment.
+  2. **1.3.1: a wavefront path tracer.** *Not built in Ray* (Jeffrey, 2026-12-24). What it
+     could win was measured (see `docs/performance.md`): at most about twice on heavy scenes
+     and likely 1.2 to 1.5 times, for a second GPU integrator kept in step with the first. The
+     design is written up as a possible project of its own, "Wave":
+     https://claude.ai/artifact/DGiFPonMrnhiygJqQTsqKb
 - **1.4: the CPU's own.** *Closed, with no release of its own.* Faster noise came early, in 1.1.6.
   For the scene's tree, testing a node's box by multiplying with the ray's inverse direction, not
   dividing six times a step, was tried on four scenes and gave no gain (0.93 to 1.09 times,
@@ -931,8 +935,8 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      light and, apart from that, a traced reflection, not as one surface with a chance for each
      direction. Weighing the two against each other needs every
      glossy material (`pbr`, `metal`, `reflective`, `layered`) to give that chance, on the CPU
-     and in the GPU's program, and changes how those materials look with `--fast`. Waiting on
-     Jeffrey's word whether to do it.
+     and in the GPU's program, and changes how those materials look with `--fast`. *Not
+     done:* 1.5 closes here (Jeffrey, 2026-12-24).
 
 ## 1.6 and 1.7: a render farm on the network
 
