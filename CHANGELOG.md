@@ -10,6 +10,12 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Roadmap 1.4 is closed** with no release: its faster noise came in 1.1.6, a multiply-by-inverse
+  box test for the scene's tree was measured and gave no gain, and float nodes were not built
+  after that (`docs/performance.md`). No code changed.
+
 ## [1.3.0] - 2026-12-23
 
 Threads that take the next pixel, on the GPU.
