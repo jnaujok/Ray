@@ -7,6 +7,9 @@
 ; with Start menu shortcuts (the editor, a command prompt with Ray on its PATH, the guides) and an
 ; uninstaller listed in Settings > Apps. It changes no system PATH: the command prompt shortcut
 ; sets it for its own window.
+;
+; It also registers the standing engine (rayengine --serve) as a Windows service (1.6.2), switched
+; off until someone enables it (rayengine/README.md), and keeps its settings through an upgrade.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -32,6 +35,7 @@ SetCompressor /SOLID lzma
 
 !include "MUI2.nsh"
 !include "x64.nsh"
+!include "LogicLib.nsh"
 
 Name "Ray ${VERSION}"
 OutFile "${OUT}"
@@ -69,6 +73,11 @@ FunctionEnd
 Section "Ray" SecRay
   SectionIn RO
   SetShellVarContext all
+
+  ; The standing engine's program can't be replaced while its service runs: $R1 is 0 if it did.
+  nsExec::Exec '"$SYSDIR\net.exe" stop rayengine'
+  Pop $R1
+
   SetOutPath "$INSTDIR"
   File /r "${SRC}\*.*"
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -86,6 +95,19 @@ Section "Ray" SecRay
   CreateShortcut "$SMPROGRAMS\Ray\Ray User Guides.lnk" "$INSTDIR\guide\README.md"
   CreateShortcut "$SMPROGRAMS\Ray\Uninstall Ray.lnk" "$INSTDIR\uninstall.exe"
 
+  ; The service, unless it is there from before; with the rights of the least account.
+  nsExec::Exec '"$SYSDIR\sc.exe" query rayengine'
+  Pop $0
+  ${If} $0 != 0
+    nsExec::ExecToLog '"$SYSDIR\sc.exe" create rayengine binPath= "\"$INSTDIR\rayengine.exe\" --serve --service" start= disabled obj= "NT AUTHORITY\LocalService" DisplayName= "Ray render engine"'
+    Pop $0
+    nsExec::Exec '"$SYSDIR\sc.exe" description rayengine "Renders for raythrower --farm on the local network. Anyone who can reach its port can send it work: enable it only on a network you trust."'
+    Pop $0
+  ${ElseIf} $R1 == 0
+    nsExec::Exec '"$SYSDIR\net.exe" start rayengine'
+    Pop $0
+  ${EndIf}
+
   WriteRegStr HKLM "Software\Ray" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Ray"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -101,6 +123,16 @@ SectionEnd
 
 Section "Uninstall"
   SetShellVarContext all
+  nsExec::Exec '"$SYSDIR\net.exe" stop rayengine'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\sc.exe" delete rayengine'
+  Pop $0
+  ; The firewall rule rayengine/README.md has someone who enables the service add.
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Ray render engine"'
+  Pop $0
+  Delete "$APPDATA\Ray\rayengine.log"
+  Delete "$APPDATA\Ray\rayengine.log.old"
+  RMDir "$APPDATA\Ray"
   Delete "$SMPROGRAMS\Ray\*.lnk"
   RMDir "$SMPROGRAMS\Ray"
   ; Only what the installer put there: the folders it made and the files it wrote, so anything

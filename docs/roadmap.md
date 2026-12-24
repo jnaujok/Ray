@@ -959,7 +959,7 @@ find each other and share. None of it touches tracing: every step keeps images b
 - **1.6.1: discovery.** *Done.* Engines announce themselves by multicast, broadcast and DNS-SD;
   `raythrower --farm`, `--farm-list` and `RAY_ENGINES`. The messages have a version of their own,
   so `RAY_WIRE_VERSION` stays 16.
-- **1.6.2: services.** The systemd unit, the Windows service and the launchd agent, installed
+- **1.6.2: services.** *Done.* The systemd unit, the Windows service and the launchd agent, installed
   switched off until 1.7's farm key, and the 1,000-render soak test.
 
 1. **Standing engines.** `rayengine --serve [port]` runs as a service (a systemd unit in the

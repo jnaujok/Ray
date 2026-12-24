@@ -18,6 +18,11 @@ set(RAY_PACKAGE_STAGE "" CACHE STRING "A pre-release stage for the packages (alp
 install(TARGETS raythrower rayengine RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT ray)
 
 if(UNIX AND NOT APPLE)
+    # The standing engine as a systemd service (1.6.2), switched off until someone enables it.
+    file(READ ${PROJECT_SOURCE_DIR}/packaging/linux/rayengine.service RAY_UNIT)
+    string(REPLACE "/usr/bin/rayengine" "${CMAKE_INSTALL_FULL_BINDIR}/rayengine" RAY_UNIT "${RAY_UNIT}")
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/rayengine.service "${RAY_UNIT}")
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/rayengine.service DESTINATION lib/systemd/system COMPONENT ray)
     # The sample scenes, with their models, fonts and textures, so they render as they are.
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/scenes/ DESTINATION ${CMAKE_INSTALL_DATADIR}/ray/scenes COMPONENT ray)
     install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/NOTICE ${PROJECT_SOURCE_DIR}/README.md
@@ -87,6 +92,9 @@ set(CPACK_DEBIAN_PACKAGE_RELEASE "1")
 set(CPACK_DEBIAN_PACKAGE_SECTION "graphics")
 set(CPACK_DEBIAN_PACKAGE_PRIORITY "optional")
 set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
+set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/postinst
+    ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/prerm ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/postrm)
+set(CPACK_DEBIAN_PACKAGE_CONTROL_STRICT_PERMISSION TRUE)
 if(RAY_BUILD_EDITOR)
     # dpkg-shlibdeps finds the C and C++ runtime; GTK and OpenGL are named too, in case it can't.
     set(CPACK_DEBIAN_PACKAGE_DEPENDS "libgtk-3-0t64 | libgtk-3-0, libgl1, libglu1-mesa")
@@ -106,6 +114,9 @@ set(CPACK_RPM_PACKAGE_LICENSE "Apache-2.0")
 set(CPACK_RPM_PACKAGE_GROUP "Applications/Graphics")
 set(CPACK_RPM_PACKAGE_URL "https://github.com/jnaujok/Ray")
 set(CPACK_RPM_PACKAGE_AUTOREQ ON)
+set(CPACK_RPM_POST_INSTALL_SCRIPT_FILE ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/postinst)
+set(CPACK_RPM_PRE_UNINSTALL_SCRIPT_FILE ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/prerm)
+set(CPACK_RPM_POST_UNINSTALL_SCRIPT_FILE ${PROJECT_SOURCE_DIR}/packaging/linux/scripts/postrm)
 if(RAY_BUILD_EDITOR)
     set(CPACK_RPM_PACKAGE_REQUIRES "gtk3, mesa-libGL, mesa-libGLU")
 endif()
@@ -113,6 +124,7 @@ endif()
 set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/scalable /usr/share/icons/hicolor/scalable/apps
-    /usr/share/icons/hicolor/256x256 /usr/share/icons/hicolor/256x256/apps /usr/share/doc)
+    /usr/share/icons/hicolor/256x256 /usr/share/icons/hicolor/256x256/apps /usr/share/doc
+    /usr/lib/systemd /usr/lib/systemd/system)
 
 include(CPack)

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Before removing Ray, not before an upgrade: stops the standing engine's service and switches
+# it off. (For the .deb, called with "remove", and the .rpm, with 0.)
+set -e
+case "$1" in
+    remove|0)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable --now rayengine.service || true
+        fi
+        ;;
+esac
+exit 0

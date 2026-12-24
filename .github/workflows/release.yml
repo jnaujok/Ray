@@ -201,12 +201,14 @@ jobs:
             done
             if [ "$RUNNER_OS" = "macOS" ]; then
               cp -R "$(find build -name 'ray-editor.app' -type d | head -1)" "dist/$NAME/"
+              cp packaging/macos/io.github.jnaujok.rayengine.plist "dist/$NAME/"
             else
               # The editor behind a launcher that checks for GTK, OpenGL and a display first.
               mkdir -p "dist/$NAME/bin"
               cp "$(find build -type f -name 'ray-editor' -perm -u+x | head -1)" "dist/$NAME/bin/ray-editor-bin"
               cp packaging/linux/ray-editor.sh "dist/$NAME/ray-editor"
               chmod +x "dist/$NAME/ray-editor"
+              sed 's|/usr/bin/rayengine|/usr/local/bin/rayengine|' packaging/linux/rayengine.service > "dist/$NAME/rayengine.service"
             fi
           fi
           cp LICENSE NOTICE README.md CHANGELOG.md "dist/$NAME/"
@@ -376,6 +378,9 @@ jobs:
           missing=$(ldd /usr/bin/ray-editor | grep "not found" || true)
           if [ -n "$missing" ]; then echo "ray-editor is missing libraries:"; echo "$missing"; exit 1; fi
           test -f /usr/share/applications/io.github.jnaujok.Ray.desktop
+          # The standing engine's service is there, and switched off.
+          test -f /usr/lib/systemd/system/rayengine.service
+          test -z "$(find /etc/systemd/system -name rayengine.service 2> /dev/null)"
           echo "installed and rendered on ${{ matrix.image }}"
 
   flatpak:

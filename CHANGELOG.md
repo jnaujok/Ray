@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-12-24
+
+The render farm starts with the machine. The last step of roadmap 1.6.
+
+### Added
+
+- **A standing engine as a service**, on every system, installed **switched off**: until the farm
+  key of roadmap 1.7 anyone who can reach its port can send it work, so it is for you to enable, on
+  a network you trust. [`rayengine/README.md`](rayengine/README.md#as-a-service) has the commands.
+  - **Linux:** a systemd unit, `rayengine.service`, in the `.deb` and `.rpm`, and in the archive to
+    copy into place. It runs as a user of its own that exists only while it does, sees none of the
+    machine's files but its own directory, which only it can read, and takes its options from
+    `/etc/default/rayengine`. An upgrade restarts it if it was running; removing Ray stops it and
+    removes what it kept.
+  - **Windows:** the installer registers a service, `rayengine`, that runs as the
+    `LocalService` account. An upgrade keeps its settings and starts it again if it was running;
+    the uninstaller removes it.
+  - **macOS:** a launchd agent, `io.github.jnaujok.rayengine.plist`, in the archive and the disk
+    image, which starts an engine when you log in once you have copied it into place.
+- **`rayengine --serve --log <file>`** adds the log to a file instead of printing it. A file over
+  1 MB is renamed to `<file>.old` when the engine starts. The Windows service logs to
+  `C:\ProgramData\Ray\rayengine.log`.
+- **A soak test**: `tests/serve_test.py --renders 100` or more renders ten scenes in turn on one
+  engine and fails if the service ends holding over 4 MB more memory than after the first, or more
+  than two more files or threads. Run on pico-dev through 1,000 renders, the service held 6.0 MB
+  after the first and 6.0 MB after the last.
+
 ## [1.6.1] - 2026-12-24
 
 The render farm finds itself.
