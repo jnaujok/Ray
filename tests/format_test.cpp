@@ -8,6 +8,8 @@
 #include "Decompress.h"
 #include "DracoDecoder.h"
 #include "ModelFile.h"
+#include "DnsSd.h"
+#include "Farm.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
 #include "PlaceIndex.h"
@@ -114,6 +116,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <memory>
+#include <random>
 #include <string>
 
 static int g_nFailures = 0;
@@ -142,6 +145,77 @@ static CObjects *HitFace( CObjects *pObject, CRay &oRay, std::unique_ptr<CObject
         pPart = oHold.get();
     }
     return pPart;
+}
+
+    // What engines and masters say to find each other (Farm.h, DnsSd.h).
+static void FarmChecks( void )
+{
+    RayFarm::SEngine    oEngine, oRead;
+    std::string         strFarm;
+    bool                bUnicast = false;
+
+    oEngine.strName = "render1";
+    oEngine.strFarm = "shop-2";
+    oEngine.nPort = 7997;
+    oEngine.nVersion = RAY_WIRE_VERSION;
+    oEngine.nThreads = 16;
+    oEngine.bBusy = true;
+    oEngine.nMemory = 5000000000ULL;
+    oEngine.nInstance = 0x123456789ABCDEF0ULL;
+
+    auto Same = [ & ]
+    {
+        return oRead.strName == oEngine.strName && oRead.strFarm == oEngine.strFarm && oRead.nPort == oEngine.nPort &&
+               oRead.nVersion == oEngine.nVersion && oRead.nThreads == oEngine.nThreads && oRead.bBusy && oRead.nMemory == oEngine.nMemory &&
+               oRead.nInstance == oEngine.nInstance;
+    };
+
+    Check( RayFarm::IsFarmName( "Shop_2" ) && ! RayFarm::IsFarmName( "" ) && ! RayFarm::IsFarmName( "-q" ) &&
+           ! RayFarm::IsFarmName( "scene.ray" ) && ! RayFarm::IsFarmName( std::string( 33, 'a' ) ), "farm names are told from others" );
+    Check( RayFarm::DecodeQuery( RayFarm::EncodeQuery( "shop-2" ), strFarm ) && strFarm == "shop-2" &&
+           RayFarm::DecodeQuery( RayFarm::EncodeQuery( "" ), strFarm ) && strFarm.empty(), "a question for engines reads back" );
+
+    std::string strMessage = RayFarm::EncodeEngine( oEngine );
+    std::string strPacket = RayDnsSd::EncodeEngine( oEngine, { 0x7F000001, 0x0A000001 }, NULL, false );
+    std::string strAsked = RayDnsSd::EncodeQuery();
+    std::string strAnswer = RayDnsSd::EncodeEngine( oEngine, { 0x7F000001 }, &strAsked, false );
+
+    Check( RayFarm::DecodeEngine( strMessage, oRead ) && Same(), "an engine's description reads back" );
+    Check( RayFarm::DecodeEngine( strMessage + "more", oRead ) && Same(), "a later release's longer one does too" );
+    Check( RayDnsSd::DecodeEngine( strPacket, oRead ) && Same() && RayDnsSd::DecodeEngine( strAnswer, oRead ) && Same() &&
+           strPacket.size() <= RAY_FARM_MAX_MESSAGE, "its DNS-SD records read back" );
+    Check( RayDnsSd::IsForEngine( strAsked, oEngine, bUnicast ) && bUnicast && ! RayDnsSd::IsForEngine( strPacket, oEngine, bUnicast ),
+           "a DNS-SD question is told from an answer" );
+    Check( ! RayDnsSd::DecodeEngine( RayDnsSd::EncodeEngine( oEngine, {}, NULL, true ), oRead ), "an engine that is going isn't there" );
+
+        // None of these is whole, or in range.
+    bool        bRefused = true;
+    std::string strLoop( "\0\0\x84\0\0\0\0\x01\0\0\0\0\xC0\x0C\0\x10\0\x01\0\0\0\x78\0\0", 24 );
+
+    for ( size_t nSize = 0; nSize < strMessage.size(); nSize++ )
+        bRefused = bRefused && ! RayFarm::DecodeEngine( strMessage.substr( 0, nSize ), oRead );
+    for ( size_t nSize = 0; nSize < strPacket.size(); nSize++ )
+        (void)RayDnsSd::DecodeEngine( strPacket.substr( 0, nSize ), oRead );
+    oEngine.nPort = 0;
+    bRefused = bRefused && ! RayFarm::DecodeEngine( RayFarm::EncodeEngine( oEngine ), oRead );
+    oEngine.nPort = 7997;
+    oEngine.nThreads = 1000000;
+    bRefused = bRefused && ! RayFarm::DecodeEngine( RayFarm::EncodeEngine( oEngine ), oRead );
+    Check( bRefused && ! RayDnsSd::DecodeEngine( strLoop, oRead ), "a cut or impossible description is refused, and a name that goes round" );
+
+        // Spoiled at random, for the sanitizers to watch.
+    std::minstd_rand oRandom( 1 );
+
+    for ( int nTry = 0; nTry < 20000; nTry++ )
+    {
+        std::string strSpoiled = ( nTry & 1 ) ? strPacket : strMessage;
+
+        for ( int nByte = 0; nByte < 4; nByte++ )
+            strSpoiled[ oRandom() % strSpoiled.size() ] = (char)oRandom();
+        (void)RayDnsSd::DecodeEngine( strSpoiled, oRead );
+        (void)RayDnsSd::IsForEngine( strSpoiled, oEngine, bUnicast );
+        (void)RayFarm::DecodeEngine( strSpoiled, oRead );
+    }
 }
 
 static void WireChecks( void )
@@ -12006,6 +12080,7 @@ int main( int argc, char **argv )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
     else
     {
+        FarmChecks();
         WireChecks();
         JsonChecks();
         TriangleChecks();

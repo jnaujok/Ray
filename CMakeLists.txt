@@ -90,6 +90,8 @@ set(RAY_CORE_SOURCES
     core/src/Camera.cpp
     core/src/CausticsTexture.cpp
     core/src/CombineTexture.cpp
+    core/src/DnsSd.cpp
+    core/src/Farm.cpp
     core/src/CavityTexture.cpp
     core/src/CellsTexture.cpp
     core/src/CheckerTexture.cpp
@@ -248,6 +250,10 @@ if(RAY_SIMD_X86)
     target_compile_definitions(ray_core PRIVATE RAY_SIMD_KERNELS_X86=1)
 endif()
 target_link_libraries(ray_core PUBLIC IASLib::IASLib)
+if(WIN32)
+    # For Farm.cpp: the networks the machine is on.
+    target_link_libraries(ray_core PUBLIC iphlpapi)
+endif()
 if(RAY_CUDA)
     include(cmake/RayCuda.cmake)
 endif()
@@ -308,7 +314,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "1.6.0")
+set(RAY_RELEASE "1.6.1")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

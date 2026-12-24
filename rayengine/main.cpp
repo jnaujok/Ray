@@ -62,7 +62,8 @@ namespace
         printf( "                 [--nice <0-19>]\n" );
         printf( "       rayengine --serve [port] [-N<threads>] [--nice <0-19>]\n" );
         printf( "                 [--max-load <percent>] [--bind <address>]\n" );
-        printf( "                 [--scratch <directory>] [--lock-memory]\n\n" );
+        printf( "                 [--scratch <directory>] [--lock-memory]\n" );
+        printf( "                 [--farm <name>] [--no-announce]\n\n" );
         printf( "Connects to a raythrower started with --listen (default port %d)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "and traces until the master says the image is done. -N (or\n" );
         printf( "--threads) traces on that many threads (default: one for each CPU),\n" );
@@ -71,11 +72,15 @@ namespace
         printf( "listening yet. --nice runs the engine at that priority, 0 (normal) to\n" );
         printf( "19 (lowest), default %d (%d with --serve), so the machine's other work\n", RayPriority::DEFAULT_NICE, SERVE_NICE );
         printf( "comes first.\n\n" );
-        printf( "With --serve it stays running, and a raythrower --engines connects to\n" );
-        printf( "it (default port %d; 0 for any free one). It traces for one master at a\n", RAY_WIRE_DEFAULT_PORT );
+        printf( "With --serve it stays running, and a raythrower --farm finds it on the\n" );
+        printf( "local network, or a raythrower --engines connects to it by its address\n" );
+        printf( "(default port %d; 0 for any free one). It traces for one master at a\n", RAY_WIRE_DEFAULT_PORT );
         printf( "time, each render in a process of its own that ends with it, so nothing\n" );
         printf( "of a render stays in memory or on disk. ANYONE who can reach the port can\n" );
         printf( "send it work: serve only on a network you trust.\n\n" );
+        printf( "  --farm <name>           The farm it belongs to (default \"%s\"): a\n", RAY_FARM_DEFAULT );
+        printf( "                          raythrower --farm finds only its own farm's\n" );
+        printf( "  --no-announce           Stay unseen on the network: only for --engines\n" );
         printf( "  --max-load <percent>    Take no more tiles while the machine's other work\n" );
         printf( "                          uses more than this much of its CPUs (default: take\n" );
         printf( "                          them whatever the load)\n" );
@@ -119,6 +124,22 @@ namespace
             {
                 oOptions.strServeOnly = "--lock-memory";
                 oOptions.oService.bLockMemory = true;
+            }
+            else if ( strArg == "--no-announce" )
+            {
+                oOptions.strServeOnly = "--no-announce";
+                oOptions.oService.bAnnounce = false;
+            }
+            else if ( strArg == "--farm" )
+            {
+                if ( strNext == NULL || ! RayFarm::IsFarmName( strNext ) )
+                {
+                    fprintf( stderr, "--farm needs a name: up to %d letters, digits, - and _\n", (int)RAY_FARM_MAX_NAME );
+                    return false;
+                }
+                oOptions.strServeOnly = "--farm";
+                oOptions.oService.strFarm = strNext;
+                nCount++;
             }
             else if ( strArg == "--worker" && strNext )
             {
@@ -235,10 +256,12 @@ namespace
         }
 
         std::string strLoad;
+        std::string strFarm = oOptions.bAnnounce ? ", farm " + oOptions.strFarm : ", not announced";
 
         if ( oOptions.nMaxLoad > 0 )
             strLoad = ", pausing while other work uses over " + std::to_string( oOptions.nMaxLoad ) + "% of the CPUs";
-        CService::Log( "Serving on port %d with %d thread(s), nice %d%s", oService.GetPort(), oOptions.nThreads, nNice, strLoad.c_str() );
+        CService::Log( "Serving on port %d with %d thread(s), nice %d%s%s", oService.GetPort(), oOptions.nThreads, nNice, strFarm.c_str(),
+                        strLoad.c_str() );
 
 #if defined( _WIN32 )
         WaitForSingleObject( s_hEnd, INFINITE );

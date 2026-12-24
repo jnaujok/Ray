@@ -27,19 +27,23 @@ import time
 WINDOWS = os.name == "nt"
 GREETING, REFUSED, HELLO = 0x0A, 0x0B, 0x07
 MAGIC = 0x52415931
+FARM = f"test-{os.getpid()}"        # one no engine but this test's belongs to
 
 
 class Engine:
     """A rayengine --serve on a port of its own, on loopback, and what it has logged."""
 
+    every = []
+
     def __init__(self, options, *extra):
-        self.scratch = os.path.join(options.work, "scratch")
+        self.scratch = os.path.join(options.work, f"scratch{len(Engine.every)}")
+        Engine.every.append(self)
         self.lines = []
         self.wake = threading.Condition()
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
         self.process = subprocess.Popen(
             [options.rayengine, "--serve", "0", "--bind", "127.0.0.1", "--threads", "3", "--nice", "0",
-             "--scratch", self.scratch, *extra],
+             "--scratch", self.scratch, "--farm", FARM, *extra],
             stdout=subprocess.PIPE, text=True, creationflags=flags)
         atexit.register(self.process.kill)      # if the test fails
         threading.Thread(target=self._read, daemon=True).start()
@@ -202,6 +206,45 @@ def main():
     if len(traced) != 1:
         fail(f"the animation took {len(traced)} workers, not one")
 
+    say("Found on the local network")
+    unlisted = {**os.environ, "RAY_ENGINES": ""}
+
+    def listed(farm):
+        done = subprocess.run([options.raythrower, "--farm-list", farm], capture_output=True, text=True, timeout=60)
+        return done.returncode, [line for line in done.stdout.splitlines() if f" {FARM} " in line]
+
+    code, engines = listed(FARM)
+    if code != 0 or len(engines) != 1 or f":{engine.port} " not in engines[0] or not re.search(r" 3 free ", engines[0]):
+        fail(f"--farm-list ended with code {code} and showed {engines}")
+    if listed(FARM + "x") != (1, []):
+        fail("--farm-list showed another farm's engine")
+    since = engine.mark()
+    render = subprocess.Popen(command("glow_test", "found.raw", "--farm", FARM, "--size", "240x180"),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=unlisted)
+    engine.wait("Tracing for", since)
+    late = Engine(options)      # one more, in the middle of the render
+    late.wait("Tracing for")
+    said = render.communicate(timeout=240)[0]
+    if render.returncode != 0:
+        fail(f"the render on the farm failed:\n{said}")
+    run("glow_test", "large.raw", "-N3", "--size", "240x180")
+    same(path("found.raw"), path("large.raw"), "the farm's render")
+    late.wait("Done for")
+    late.stop()
+    if len(listed(FARM)[1]) != 1:
+        fail("an engine that stopped is still listed")
+    hidden = Engine(options, "--no-announce")
+    if len(listed(FARM)[1]) != 1:
+        fail("an engine that isn't announced is listed")
+    since = hidden.mark()
+    named = {**os.environ, "RAY_ENGINES": f"127.0.0.1:{hidden.port}"}
+    done = subprocess.run(command("glow_test", "named.raw", "--farm", FARM + "x", "--size", "96x72"),
+                          capture_output=True, text=True, timeout=120, env=named)
+    if done.returncode != 0:
+        fail(f"the render on RAY_ENGINES failed:\n{done.stdout}{done.stderr}")
+    same(path("named.raw"), path("glow_test.raw"), "RAY_ENGINES' render")
+    hidden.stop()
+
     say("Strangers and other versions")
     if ask(engine.port, b"GET / HTTP/1.0\r\n\r\n"):
         fail("the engine answered a web browser")
@@ -232,7 +275,6 @@ def main():
 
     if sys.platform == "linux":
         say("A worker killed in the middle of a render, which another takes up")
-        run("glow_test", "large.raw", "-N3", "--size", "240x180")
         since = engine.mark()
         render = subprocess.Popen(command("glow_test", "killed.raw", *farm, "--size", "240x180"),
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
