@@ -12,9 +12,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
-- **Roadmap 1.4 is closed** with no release: its faster noise came in 1.1.6, and float nodes in
-  the scene's tree and a multiply-by-inverse box test were measured and gave no gain
-  (`docs/performance.md`). No code changed.
+- **Roadmap 1.4 is closed** with no release: its faster noise came in 1.1.6, a multiply-by-inverse
+  box test for the scene's tree was measured and gave no gain, and float nodes were not built
+  after that (`docs/performance.md`). No code changed.
 
 ## [1.3.0] - 2026-12-23
 

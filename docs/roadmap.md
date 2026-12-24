@@ -906,9 +906,10 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      times as fast on scenes with slow pixels, the same images.
   2. **1.3.1: a wavefront path tracer**, as an experiment.
 - **1.4: the CPU's own.** *Closed, with no release of its own.* Faster noise came early, in 1.1.6.
-  Float nodes in the scene's tree, where they give the same hits, were tried on four scenes and
-  gave no gain; so was testing a node's box by multiplying with the ray's inverse direction
-  (0.93 to 1.09 times across the scenes, which is noise; the same images). Neither was kept.
+  For the scene's tree, testing a node's box by multiplying with the ray's inverse direction, not
+  dividing six times a step, was tried on four scenes and gave no gain (0.93 to 1.09 times,
+  which is noise; the same images), and was not kept. Float nodes were then not built: the tree
+  holds a scene's objects, not a mesh's triangles, and is too small for smaller nodes to matter.
 - **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's
   denoiser, all behind one opt-in `raythrower` flag (`--fast`) that trades exact images for
   speed; without it renders are as before (Jeffrey, 2026-12-17).

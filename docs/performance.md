@@ -82,13 +82,15 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 
 ## Tried for 1.4 on the CPU, and left out
 
-Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. The other two
-were measured on 1.1's code and dropped, since neither showed a gain:
+Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. What was left
+was the scene's tree:
 
-- **Float nodes in the scene's tree**, with the hits kept the same by widening each float box to
-  hold its double one: no gain on any of four scenes.
-- **A node's box tested by multiplying with the ray's inverse direction**, not dividing: 0.93 to
-  1.09 times as fast across the scenes, run to run, which is noise. The images were the same.
+- **A node's box tested by multiplying with the ray's inverse direction**, not dividing six times
+  a step, was measured on 1.1's code on four scenes: 0.93 to 1.09 times as fast, run to run,
+  which is noise. The images were the same. It was not kept.
+- **Float nodes** were then not built. The scene's tree holds a scene's objects, not a mesh's
+  triangles (a mesh has its own tree, walked four boxes at a time since 1.1.8), so it is small,
+  and if a cheaper test of its boxes gains nothing, smaller boxes won't.
 
 So 1.4 has no release of its own.
 
