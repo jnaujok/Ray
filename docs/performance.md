@@ -169,8 +169,8 @@ against each other), so the bounce has nothing to add, and the rest of the noise
 The trial was not kept.
 
 Where it could win is glossy surfaces under large lights. Ray lights those with a highlight from
-each light and a traced reflection, as separate materials' light; weighing them needs each glossy
-material to report the chance of a direction, on both backends. That is not built.
+each light and, apart from that, a traced reflection; weighing the two against each other needs
+each glossy material to report the chance of a direction, on both backends. That is not built.
 
 ## Tried for 1.4 on the CPU, and left out
 

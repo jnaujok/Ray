@@ -927,9 +927,9 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      matte surfaces and not kept:* the error at 4 rays a pixel was the same with it (see
      `docs/performance.md`). Rays aimed at a glowing object already sample a matte surface's
      light well, and most of a path-traced image's noise is bounce light, which this doesn't
-     touch. *Glossy surfaces are open:* Ray lights a glossy surface twice over, with a highlight
-     from each light and a traced reflection, as two materials' worth of light and not one
-     surface with a chance for each direction. Weighing the two against each other needs every
+     touch. *Glossy surfaces are open:* Ray lights a glossy surface with a highlight from each
+     light and, apart from that, a traced reflection, not as one surface with a chance for each
+     direction. Weighing the two against each other needs every
      glossy material (`pbr`, `metal`, `reflective`, `layered`) to give that chance, on the CPU
      and in the GPU's program, and changes how those materials look with `--fast`. Waiting on
      Jeffrey's word whether to do it.
