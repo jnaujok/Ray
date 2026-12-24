@@ -140,6 +140,38 @@ gain on a quiet machine is larger:
 | `benchy_test --fast`, 1280×960 | 9.5 s | 5.8 s | 1.6× |
 | `lamps_test --fast`, 640×480 | 6.4 s | 3.1 s | 2.1× |
 
+### Multiple importance sampling on matte surfaces: tried, not kept (1.5.3)
+
+On a path, a matte surface's bounce ray that meets a glowing object leaves its glow out: the rays
+aimed at the object (its `samples`) have already counted it. Multiple importance sampling counts
+both and weighs each by its chance (the balance heuristic), which wins where one way of sampling
+is poor. A trial did that for matte surfaces (the bounce's chance the cosine over pi, the aimed
+ray's one over the solid angle it stands for).
+
+First, how much of the noise is direct light at all. The error (root mean square, of 255) of a
+4-ray render against a 256-ray one, 160×120, with the path integrator:
+
+| Scene | Direct light only (`bounces` 0) | All of it (`bounces` 8) | Direct light's share of the variance |
+|---|---:|---:|---:|
+| `cornell_path` | 7.9 | 26.6 | 9% |
+| `glow_test` | 5.1 | 7.7 | 44% |
+
+Then the trial, the same way:
+
+| Scene | As it is | With the trial |
+|---|---:|---:|
+| `cornell_path` | 26.6 | 26.8 |
+| `glow_test` | 7.7 | 7.8 |
+
+No gain. The aimed rays already sample a glowing object's light on a matte surface about as well
+as can be done (a cone over a sphere; a mesh's faces by area and its cone, themselves weighed
+against each other), so the bounce has nothing to add, and the rest of the noise is bounce light.
+The trial was not kept.
+
+Where it could win is glossy surfaces under large lights. Ray lights those with a highlight from
+each light and, apart from that, a traced reflection; weighing the two against each other needs
+each glossy material to report the chance of a direction, on both backends. That is not built.
+
 ## Tried for 1.4 on the CPU, and left out
 
 Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. What was left
