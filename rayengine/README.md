@@ -28,6 +28,7 @@ machines need no one to start an engine for each render:
 ```sh
 rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
           [--bind <address>] [--scratch <directory>] [--lock-memory]
+          [--farm <name>] [--no-announce]
 ```
 
 | Option | Meaning |
@@ -35,6 +36,8 @@ rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
 | `--serve [port]` | Listen on this port (default 7997; 0 picks a free one, which the first line it prints names) |
 | `-N<threads>`, `--threads <threads>` | As above |
 | `--nice <0-19>` | As above, but 19, the lowest, by default |
+| `--farm <name>` | The farm it belongs to (default `default`; up to 32 letters, digits, `-` and `_`). `raythrower --farm` finds only its own farm's engines |
+| `--no-announce` | Don't make it known on the network; masters then need its address |
 | `--max-load <percent>` | Finish the tiles it has and take no more while the machine's other work uses more than this much of all its CPUs together; go on when that has fallen 5 points below. Measured every second. By default it takes tiles whatever the load |
 | `--bind <address>` | Listen on this address only (default: every one). `127.0.0.1` takes masters on this machine alone |
 | `--scratch <directory>` | Where renders' temporary files go (default: the system's temporary directory) |
@@ -43,7 +46,13 @@ rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
 **Anyone who can reach the port can send it work.** There is no farm key yet (roadmap 1.7), so run
 one only on a network you trust, or behind a firewall.
 
-- **One master at a time.** `raythrower --engines <file>` connects and greets it. Another master is
+- **It makes itself known** on the local network, so `raythrower --farm` needs no list of hosts
+  (1.6.1). Every 5 seconds, and at once when a master asks, it sends its name, port, protocol
+  version, threads, farm, memory and whether it is busy, in a UDP message on port 7998: to the
+  multicast group 239.255.97.121, and by broadcast for networks that drop multicast. It is a
+  DNS-SD service too, `_rayengine._tcp`. None of this passes a router. A firewall must let in UDP
+  7998 as well as the TCP port. With `--bind`, it announces itself on that address's network only.
+- **One master at a time.** `raythrower --farm` or `--engines <file>` connects and greets it. Another master is
   told it is busy, and asks again every few seconds until it is free. A master of another version
   is told so and stops asking. Anything that isn't a master is disconnected without an answer, after
   at most 256 bytes and 5 seconds.
@@ -64,7 +73,8 @@ one only on a network you trust, or behind a firewall.
   stops the engine and the render it has; the master gives its tiles to others.
 
 The service is [`Service.cpp`](Service.cpp), the worker [`Worker.cpp`](Worker.cpp), and what they
-ask the system [`Machine.cpp`](Machine.cpp).
+ask the system [`Machine.cpp`](Machine.cpp). Discovery is
+[`Farm.cpp`](../core/src/Farm.cpp) and [`DnsSd.cpp`](../core/src/DnsSd.cpp).
 
 ## What it does
 

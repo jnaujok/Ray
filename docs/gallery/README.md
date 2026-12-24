@@ -54,7 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.6](versions/1.6.md) | 1 | 2026-12-24 |
+| [1.6](versions/1.6.md) | 2 | 2026-12-24 |
 | [1.5](versions/1.5.md) | 3 | 2026-12-23 |
 | [1.3](versions/1.3.md) | 1 | 2026-12-23 |
 | [1.2](versions/1.2.md) | 1 | 2026-12-23 |
@@ -103,6 +103,5 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.6.1 | The render farm finds itself: standing engines announce themselves on the local network, and raythrower --farm uses every one of them, with no list of hosts to keep | Planned |
 | 1.6.2 | Standing engines as a service that starts with the machine, on Linux, Windows and macOS | Planned |
 | 1.7 | A render farm, part 2: several renders sharing the farm at once, a farm key, and "Render on the farm" in the editor and the Unreal plugin | Planned |

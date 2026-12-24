@@ -100,6 +100,19 @@ render2.example.com
 The render starts with the engines that answer within a second. One that is switched on later, or
 is busy with another render, joins when it can.
 
+On one network you need no list (1.6.1):
+
+```sh
+raythrower --farm-list                          # which engines there are, and which are busy
+raythrower scene.ray --farm --png out.png       # render on all of them
+```
+
+An engine started while the render is going joins it. To keep two sets of machines apart, give
+each a name: `rayengine --serve --farm films`, then `raythrower scene.ray --farm films`. Machines
+beyond a router aren't found; name them in `RAY_ENGINES`, such as `RAY_ENGINES="render5 render6"`,
+and `--farm` uses them too. If engines on your network aren't listed, check that their firewalls let in UDP
+port 7998 and TCP port 7997.
+
 - **It stays out of the way.** A standing engine runs at the lowest priority. On a machine someone
   is using, `--max-load 30` has it take no more tiles while other work uses over 30% of the
   processors.

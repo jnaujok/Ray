@@ -31,6 +31,8 @@ raythrower <FileToTrace> [options]
 | `--stop-after <tiles>` | Stop the trace after this many tiles have come in, as if it crashed, leaving the checkpoint (to test `--checkpoint`) |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
 | `--engines <file>` | Trace with the standing engines (`rayengine --serve`) a file lists, one `host` or `host:port` a line (default port 7997; `[address]:port` for IPv6; `#` starts a comment) (1.6.0). It gives each a second to answer and starts with those that have, or waits up to `--timeout` for the first; the others join when they answer or come free, and one that is lost is connected to again. With `-N`, it waits for that many tasks before it starts. Add `--listen` to take engines that connect themselves too |
+| `--farm [name]` | Trace with every standing engine on the local network that belongs to this farm (default `default`), and with those the `RAY_ENGINES` environment variable names (addresses as in `--engines`, with spaces or commas between them), for machines beyond a router (1.6.1). It looks for a second, starts with the engines there are, and goes on looking to the end. An engine both found and named can show as busy, with this same render |
+| `--farm-list [name]` | List the standing engines on the local network, of this farm or of all: name, address, farm, threads, free or busy, memory and protocol version. Needs no scene. The exit code is 1 if there are none |
 | `--spawn` | With `--listen` (on any free port without it), start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
@@ -54,7 +56,7 @@ raythrower <FileToTrace> [options]
 | `--save-json <file>` | Save it as plain JSON for editing by hand, writing the files it uses beside it, and exit |
 | `-q`, `--quiet` | Print only errors |
 
-Without `--listen` or `--engines` it traces with one thread per task, the threads sharing one copy of the scene
+Without `--listen`, `--engines` or `--farm` it traces with one thread per task, the threads sharing one copy of the scene
 (before 2026-alpha-0.29.11 each thread read a copy of its own). When the trace finishes it prints the pixel
 count, the rays traced, the elapsed time, and the pixels per second.
 
@@ -120,6 +122,9 @@ raythrower scenes/scan_test.ray --listen 7997 -N48
 
 # Standing engines (`rayengine --serve` on each machine), listed one a line in farm.txt
 raythrower scenes/scan_test.ray --engines farm.txt
+
+# Or every one there is on the local network
+raythrower scenes/scan_test.ray --farm
 
 # An animation's 24 frames as anim_0000.png to anim_0023.png, then a film of them
 raythrower scenes/animation_test.ray --frames 0-23 -o anim_####.raw --png anim_####.png
