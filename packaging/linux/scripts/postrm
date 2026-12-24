@@ -1,0 +1,14 @@
+#!/bin/sh
+# After removing Ray: nothing of its standing engine's service stays. (For the .deb, called with
+# "remove" and "purge", and the .rpm, with 0.)
+set -e
+case "$1" in
+    remove|purge|0)
+        rm -rf /var/lib/private/rayengine
+        rm -f /var/lib/rayengine
+        if [ -d /run/systemd/system ]; then
+            systemctl daemon-reload || true
+        fi
+        ;;
+esac
+exit 0

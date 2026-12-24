@@ -1051,7 +1051,9 @@ raythrower scenes/scan_test.ray --farm                  # trace with all of them
 A standing engine traces for one master at a time, each render in a process of its own that takes
 its memory and its files with it when it ends. Anyone who can reach its port can send it work, so
 run one only on a network you trust. [`rayengine/README.md`](rayengine/README.md#standing-engines)
-has its options.
+has its options, and how to have it start with the machine (1.6.2): Ray installs a systemd unit on
+Linux and a service on Windows, both switched off until you enable them, and the macOS archive has
+a launchd agent.
 
 An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
 copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).

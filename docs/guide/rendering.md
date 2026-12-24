@@ -113,6 +113,16 @@ beyond a router aren't found; name them in `RAY_ENGINES`, such as `RAY_ENGINES="
 and `--farm` uses them too. If engines on your network aren't listed, check that their firewalls let in UDP
 port 7998 and TCP port 7997.
 
+To have an engine start with the machine (1.6.2), enable the service Ray installs, which is switched
+off until you do:
+
+```sh
+sudo systemctl enable --now rayengine           # Linux, from the .deb or .rpm
+```
+
+[`rayengine/README.md`](https://github.com/jnaujok/Ray/blob/main/rayengine/README.md#as-a-service) has the commands for Windows and
+macOS, and how to give it options.
+
 - **It stays out of the way.** A standing engine runs at the lowest priority. On a machine someone
   is using, `--max-load 30` has it take no more tiles while other work uses over 30% of the
   processors.

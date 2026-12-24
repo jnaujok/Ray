@@ -1,0 +1,69 @@
+# A standing Ray engine, for `raythrower --farm` and `--engines` (rayengine/README.md).
+#
+# The .deb and .rpm install it. From the Linux archive, copy rayengine to /usr/local/bin and this
+# to /etc/systemd/system, and run `sudo systemctl daemon-reload`.
+#
+# It is installed switched off: until engines have a farm key (roadmap 1.7), anyone who can reach
+# its port can send it work. On a network you trust:
+#
+#     sudo systemctl enable --now rayengine
+#
+# Its options go in /etc/default/rayengine (there is none until you make it), such as
+#
+#     RAYENGINE_OPTIONS="--farm films --threads 12 --max-load 30"
+#
+# and take effect with `sudo systemctl restart rayengine`. Its log: journalctl -u rayengine
+
+[Unit]
+Description=Ray standing render engine
+Documentation=https://github.com/jnaujok/Ray/blob/main/rayengine/README.md
+Wants=network-online.target
+After=network-online.target
+# An option it doesn't take, or a port in use, won't mend itself: ten tries, then it is failed.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+Environment=RAYENGINE_OPTIONS=
+EnvironmentFile=-/etc/default/rayengine
+# What a power cut left of a render, whichever user it ran as.
+ExecStartPre=/usr/bin/find ${STATE_DIRECTORY} -mindepth 1 -delete
+ExecStart=/usr/bin/rayengine --serve $RAYENGINE_OPTIONS --scratch ${STATE_DIRECTORY}
+Restart=on-failure
+RestartSec=5
+# The engine ends a render that is going on by itself.
+KillMode=mixed
+TimeoutStopSec=15
+
+# A user of its own that lasts as long as it runs, and a directory only that user can read.
+DynamicUser=yes
+StateDirectory=rayengine
+StateDirectoryMode=0700
+UMask=0077
+# No scene in a core dump; and room for --lock-memory.
+LimitCORE=0
+LimitMEMLOCK=infinity
+
+# It needs the network and its own directory, and nothing else.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

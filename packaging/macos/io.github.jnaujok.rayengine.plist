@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  A standing Ray engine that starts when you log in, for `raythrower -farm` and `-engines`
+  (two dashes each; see rayengine/README.md). Until engines have a farm key (roadmap 1.7), anyone
+  who can reach its port can send it work, so use it only on a network you trust.
+
+  Put rayengine in /usr/local/bin (or change the path below), then:
+
+      cp io.github.jnaujok.rayengine.plist ~/Library/LaunchAgents/
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.jnaujok.rayengine.plist
+
+  To stop it for good:
+
+      launchctl bootout gui/$(id -u)/io.github.jnaujok.rayengine
+      rm ~/Library/LaunchAgents/io.github.jnaujok.rayengine.plist
+
+  Options go in ProgramArguments, one string each. The log is /tmp/rayengine.log.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>io.github.jnaujok.rayengine</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/usr/local/bin/rayengine</string>
+        <string>--serve</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <dict>
+        <key>SuccessfulExit</key>
+        <false/>
+    </dict>
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>HardResourceLimits</key>
+    <dict>
+        <key>Core</key>
+        <integer>0</integer>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>/tmp/rayengine.log</string>
+    <key>StandardErrorPath</key>
+    <string>/tmp/rayengine.log</string>
+</dict>
+</plist>

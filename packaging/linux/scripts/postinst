@@ -1,0 +1,10 @@
+#!/bin/sh
+# After installing: tells systemd of the standing engine's service, which stays switched off
+# until someone enables it, and restarts it after an upgrade if it was running.
+# (For the .deb, called with "configure", and the .rpm, with 1 or 2.)
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    systemctl try-restart rayengine.service || true
+fi
+exit 0

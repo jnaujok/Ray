@@ -4,11 +4,16 @@
     serve_test.py --rayengine <file> --raythrower <file> --scenes <dir> --work <dir> [--renders <n>]
 
 Checks that renders by one standing engine match threads byte for byte, one after another and for
-every frame of an animation; that a second master is turned away while the engine is busy and
-served once it is free; that a render survives its worker being killed; that a master of another
-version, and a stranger, are turned away; and that no file of a render is left, whether it ended,
-was killed or lost its master. Under a sanitizer, a leak or error in the worker or the service
-makes it exit with a code, which the test looks for. Uses only the standard library.
+every frame of an animation; that it is found on the network, and can log to a file; that a second
+master is turned away while the engine is busy and served once it is free; that a render survives
+its worker being killed; that a master of another version, and a stranger, are turned away; and
+that no file of a render is left, whether it ended, was killed or lost its master. Under a
+sanitizer, a leak or error in the worker or the service makes it exit with a code, which the test
+looks for. Uses only the standard library.
+
+With --renders 100 or more it is a soak test, of ten scenes in turn: on Linux it then fails too if
+the service holds over 4 MB more memory after the last render than after the first, or more than two
+more files or threads.
 """
 
 import argparse
@@ -28,6 +33,7 @@ WINDOWS = os.name == "nt"
 GREETING, REFUSED, HELLO = 0x0A, 0x0B, 0x07
 MAGIC = 0x52415931
 FARM = f"test-{os.getpid()}"        # one no engine but this test's belongs to
+SOAK = 100                          # this many renders or more is a soak test: more scenes, and the service's memory watched
 PATIENCE = 1200                     # seconds for a render: under ThreadSanitizer on a busy machine it takes minutes
 
 
@@ -36,7 +42,7 @@ class Engine:
 
     every = []
 
-    def __init__(self, options, *extra):
+    def __init__(self, options, *extra, log=None):
         self.scratch = os.path.join(options.work, f"scratch{len(Engine.every)}")
         Engine.every.append(self)
         self.lines = []
@@ -44,10 +50,10 @@ class Engine:
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
         self.process = subprocess.Popen(
             [options.rayengine, "--serve", "0", "--bind", "127.0.0.1", "--threads", "3", "--nice", "0",
-             "--scratch", self.scratch, "--farm", FARM, *extra],
+             "--scratch", self.scratch, "--farm", FARM, *extra, *(("--log", log) if log else ())],
             stdout=subprocess.PIPE, text=True, creationflags=flags)
         atexit.register(self.process.kill)      # if the test fails
-        threading.Thread(target=self._read, daemon=True).start()
+        threading.Thread(target=self._read_log if log else self._read, args=(log,) if log else (), daemon=True).start()
         self.port = int(self.wait(r"Serving on port (\d+)").group(1))
 
     def _read(self):
@@ -58,6 +64,18 @@ class Engine:
         with self.wake:
             self.lines.append("(ended)")
             self.wake.notify_all()
+
+    def _read_log(self, log):
+        ended = False
+        while not ended:
+            ended = self.process.poll() is not None
+            if os.path.exists(log) and os.path.getsize(log) < 1000000:
+                with open(log) as written:
+                    lines = written.read().splitlines()
+                with self.wake:
+                    self.lines = lines
+                    self.wake.notify_all()
+            time.sleep(0.05)
 
     def mark(self):
         with self.wake:
@@ -101,6 +119,13 @@ class Engine:
             if int(fields[1]) == self.process.pid and fields[0] != "Z":
                 return int(pid)
         return None
+
+    def holds(self):
+        """The service's own resident memory in MB, open files and threads (Linux only)."""
+        with open(f"/proc/{self.process.pid}/status") as status:
+            fields = dict(line.split(":", 1) for line in status)
+        return (int(fields["VmRSS"].split()[0]) / 1024, len(os.listdir(f"/proc/{self.process.pid}/fd")),
+                int(fields["Threads"]))
 
     def stop(self):
         self.process.send_signal(signal.CTRL_BREAK_EVENT if WINDOWS else signal.SIGTERM)
@@ -181,17 +206,30 @@ def main():
         listed.write(f"# the farm\n\n127.0.0.1:{engine.port}   # this one\n")
     farm = ("--engines", hosts, "--timeout", "60")
 
-    say("Renders one after another, of two scenes in turn")
     small = {"glow_test": "96x72", "text_test": "96x72"}
+    if options.renders >= SOAK:
+        for scene in ("shapes_test", "csg_test", "volume_test", "benchy_test", "maps_test", "instances_test", "smoke_test",
+                      "materials_test"):
+            small[scene] = "64x48"
     for scene, size in small.items():
         run(scene, scene + ".raw", "-N3", "--size", size)
+    say(f"{options.renders} renders one after another, of {len(small)} scenes in turn")
+    holds = []
     for number in range(options.renders):
-        scene = list(small)[number % 2]
+        scene = list(small)[number % len(small)]
         since = engine.mark()
         run(scene, "served.raw", *farm, "--size", small[scene])
         same(path("served.raw"), path(scene + ".raw"), "a served render")
         engine.wait(r"Done for .*: \d+ tiles", since)
         engine.check_clean("after a render")
+        if options.renders >= SOAK and sys.platform == "linux":
+            holds.append(engine.holds())
+            if len(holds) % 100 in (0, 1) or len(holds) == options.renders:
+                say("  after {} renders the service holds {:.1f} MB, {} files and {} threads".format(len(holds), *holds[-1]))
+    if holds:
+        for what, most, first, last in zip(("MB", "files", "threads"), (4, 2, 2), holds[0], holds[-1]):
+            if last > first + most:
+                fail(f"after {options.renders} renders the service holds {last:.1f} {what}, and after the first {first:.1f}")
 
     say("An animation: one render, whose frames share the worker")
     run("animation_test", "film.raw", "-N3", "--frames", "0-3", "--size", "80x60")
@@ -234,7 +272,11 @@ def main():
     late.stop()
     if len(listed(FARM)[1]) != 1:
         fail("an engine that stopped is still listed")
-    hidden = Engine(options, "--no-announce")
+    log = path(os.path.join("logs", "engine.log"))
+    os.makedirs(os.path.dirname(log))
+    with open(log, "w") as old:
+        old.write("x" * 1000001)
+    hidden = Engine(options, "--no-announce", log=log)
     if len(listed(FARM)[1]) != 1:
         fail("an engine that isn't announced is listed")
     since = hidden.mark()
@@ -245,6 +287,10 @@ def main():
         fail(f"the render on RAY_ENGINES failed:\n{done.stdout}{done.stderr}")
     same(path("named.raw"), path("glow_test.raw"), "RAY_ENGINES' render")
     hidden.stop()
+    with open(log) as written:
+        lines = written.read().splitlines()
+    if not re.search("Serving on port", lines[0]) or not re.search("Stopped", lines[-1]) or not os.path.exists(log + ".old"):
+        fail(f"the log file holds {lines}")
 
     say("Strangers and other versions")
     if ask(engine.port, b"GET / HTTP/1.0\r\n\r\n"):

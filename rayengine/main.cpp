@@ -16,6 +16,7 @@
 #include "Machine.h"
 #include "Service.h"
 #include "SocketTaskSlave.h"
+#include "WindowsService.h"
 #include "WireProtocol.h"
 #include "Worker.h"
 
@@ -23,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <filesystem>
 #include <string>
 #include <thread>
 
@@ -39,6 +41,8 @@ namespace
         // The priority a standing engine runs at unless told otherwise: only
         // when nothing else wants the CPU.
     const int SERVE_NICE = 19;
+        // A log longer than this is put aside when the engine starts.
+    const uintmax_t MOST_LOG = 1000000;
 
     struct SOptions
     {
@@ -50,6 +54,8 @@ namespace
         int                 nNice = -1;         // -1: the default
         bool                bServe = false;
         bool                bWorker = false;    // a standing engine's own process for a render
+        bool                bService = false;   // started by Windows, as a service
+        std::string         strLog;             // where a standing engine's log goes; empty: standard output
         const char         *strServeOnly = NULL;    // an option given that only --serve has
         SServiceOptions     oService;
         SWorkerOptions      oWorker;
@@ -63,7 +69,7 @@ namespace
         printf( "       rayengine --serve [port] [-N<threads>] [--nice <0-19>]\n" );
         printf( "                 [--max-load <percent>] [--bind <address>]\n" );
         printf( "                 [--scratch <directory>] [--lock-memory]\n" );
-        printf( "                 [--farm <name>] [--no-announce]\n\n" );
+        printf( "                 [--farm <name>] [--no-announce] [--log <file>]\n\n" );
         printf( "Connects to a raythrower started with --listen (default port %d)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "and traces until the master says the image is done. -N (or\n" );
         printf( "--threads) traces on that many threads (default: one for each CPU),\n" );
@@ -89,8 +95,12 @@ namespace
         printf( "  --scratch <directory>   Where a render's temporary files go, in a directory\n" );
         printf( "                          of its own that is removed with it (default: the\n" );
         printf( "                          system's temporary directory)\n" );
+        printf( "  --log <file>            Add the log to this file, instead of printing it\n" );
         printf( "  --lock-memory           Keep a render's memory out of the swap file (Linux;\n" );
         printf( "                          needs an unlimited \"ulimit -l\")\n" );
+#if defined( _WIN32 )
+        printf( "  --service               Run as a Windows service (only Windows can start it so)\n" );
+#endif
     }
 
     bool ParseNumber( const char *strValue, long nLeast, long nMost, int &nNumber )
@@ -124,6 +134,24 @@ namespace
             {
                 oOptions.strServeOnly = "--lock-memory";
                 oOptions.oService.bLockMemory = true;
+            }
+#if defined( _WIN32 )
+            else if ( strArg == "--service" )
+            {
+                oOptions.strServeOnly = "--service";
+                oOptions.bService = true;
+            }
+#endif
+            else if ( strArg == "--log" )
+            {
+                if ( strNext == NULL || *strNext == '\0' )
+                {
+                    fprintf( stderr, "--log needs a file\n" );
+                    return false;
+                }
+                oOptions.strServeOnly = "--log";
+                oOptions.strLog = strNext;
+                nCount++;
             }
             else if ( strArg == "--no-announce" )
             {
@@ -219,15 +247,40 @@ namespace
     }
 #endif
 
+        // Sends what the engine prints to a file, after what is in it.
+    bool OpenLog( const std::string &strFile )
+    {
+        std::error_code         oError;
+        std::filesystem::path   oFile( strFile );
+
+        if ( oFile.has_parent_path() )
+            std::filesystem::create_directories( oFile.parent_path(), oError );
+
+        uintmax_t nBytes = std::filesystem::file_size( oFile, oError );
+
+        if ( ! oError && nBytes > MOST_LOG )
+            std::filesystem::rename( oFile, strFile + ".old", oError );
+        if ( freopen( strFile.c_str(), "a", stdout ) == NULL || freopen( strFile.c_str(), "a", stderr ) == NULL )
+            return false;
+        setvbuf( stderr, NULL, _IONBF, 0 );
+        return true;
+    }
+
         // Runs a standing engine until the system or the user ends it.
-    int Serve( const SServiceOptions &oOptions, int nNice )
+    int Serve( const SServiceOptions &oOptions, int nNice, bool bService )
     {
         std::string strError;
 
 #if defined( _WIN32 )
-        s_hEnd = CreateEventA( NULL, TRUE, FALSE, NULL );
-        SetConsoleCtrlHandler( OnConsole, TRUE );
+            // A service's was made before it, for the manager to set.
+        if ( ! bService )
+        {
+            s_hEnd = CreateEventA( NULL, TRUE, FALSE, NULL );
+            SetConsoleCtrlHandler( OnConsole, TRUE );
+        }
 #else
+        (void)bService;
+
         sigset_t    stEnd;
         int         nSignal = 0;
 
@@ -264,6 +317,8 @@ namespace
                         strLoad.c_str() );
 
 #if defined( _WIN32 )
+        if ( bService )
+            WindowsService::Running();
         WaitForSingleObject( s_hEnd, INFINITE );
 #else
         while ( sigwait( &stEnd, &nSignal ) != 0 )
@@ -319,7 +374,40 @@ int main( int argc, char **argv )
     if ( oOptions.bServe )
     {
         oOptions.oService.nThreads = oOptions.nThreads;
-        return Serve( oOptions.oService, oOptions.nNice );
+#if defined( _WIN32 )
+        if ( oOptions.bService && oOptions.strLog.empty() )
+        {
+                // A service has nowhere to print.
+            const char *strData = getenv( "ProgramData" );
+
+            if ( strData )
+                oOptions.strLog = std::string( strData ) + "\\Ray\\rayengine.log";
+        }
+        if ( oOptions.bService )
+        {
+            auto fnServe = [ &oOptions ]
+            {
+                    // It serves without a log sooner than not at all.
+                if ( ! oOptions.strLog.empty() )
+                    OpenLog( oOptions.strLog );
+                return Serve( oOptions.oService, oOptions.nNice, true );
+            };
+
+            s_hEnd = CreateEventA( NULL, TRUE, FALSE, NULL );
+            if ( ! WindowsService::Run( fnServe, [] { SetEvent( s_hEnd ); } ) )
+            {
+                fprintf( stderr, "rayengine: --service is for Windows to start (rayengine/README.md)\n" );
+                return 1;
+            }
+            return 0;
+        }
+#endif
+        if ( ! oOptions.strLog.empty() && ! OpenLog( oOptions.strLog ) )
+        {
+            fprintf( stderr, "rayengine: can't write to %s\n", oOptions.strLog.c_str() );
+            return 1;
+        }
+        return Serve( oOptions.oService, oOptions.nNice, false );
     }
 
     CSocketTaskSlave oEngine;

@@ -28,7 +28,7 @@ machines need no one to start an engine for each render:
 ```sh
 rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
           [--bind <address>] [--scratch <directory>] [--lock-memory]
-          [--farm <name>] [--no-announce]
+          [--farm <name>] [--no-announce] [--log <file>]
 ```
 
 | Option | Meaning |
@@ -41,6 +41,7 @@ rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
 | `--max-load <percent>` | Finish the tiles it has and take no more while the machine's other work uses more than this much of all its CPUs together; go on when that has fallen 5 points below. Measured every second. By default it takes tiles whatever the load |
 | `--bind <address>` | Listen on this address only (default: every one). `127.0.0.1` takes masters on this machine alone |
 | `--scratch <directory>` | Where renders' temporary files go (default: the system's temporary directory) |
+| `--log <file>` | Add the log to this file instead of printing it (1.6.2). If the file is over 1 MB when the engine starts, it is renamed to `<file>.old` first |
 | `--lock-memory` | Keep a render's memory out of the swap file. Linux only, and the engine must be allowed to lock all it uses (`ulimit -l unlimited`, or root); otherwise it doesn't start |
 
 **Anyone who can reach the port can send it work.** There is no farm key yet (roadmap 1.7), so run
@@ -66,13 +67,69 @@ one only on a network you trust, or behind a firewall.
   or the power fails, the next engine started on that port removes what is there. Core dumps are off.
 - **A scene can't read the machine's files.** Everything a scene uses comes with it from the
   master; if it names a file that didn't, the render is refused.
-- **The log** (standard output) names each master and counts its tiles, rays, seconds and most
+- **The log** (standard output, or `--log`) names each master and counts its tiles, rays, seconds and most
   memory. It says nothing of the scene.
 - When the master stops the render, or is lost, threads have 2 seconds to finish tiles nobody waits
   for before the worker ends. `SIGTERM`, `SIGINT` or `SIGHUP` (on Windows, Ctrl+C or Ctrl+Break)
   stops the engine and the render it has; the master gives its tiles to others.
 
-The service is [`Service.cpp`](Service.cpp), the worker [`Worker.cpp`](Worker.cpp), and what they
+### As a service
+
+A standing engine can start with the machine (1.6.2). Ray installs the service **switched off**, as
+anyone who can reach its port can send it work: enable it only on a network you trust.
+
+**Linux, from the `.deb` or `.rpm`:**
+
+```sh
+sudo systemctl enable --now rayengine       # start it, now and with the machine
+journalctl -u rayengine                     # its log
+sudo systemctl disable --now rayengine      # stop it for good
+```
+
+Its options go in `/etc/default/rayengine`, which there is none of until you make it, and take
+effect with `sudo systemctl restart rayengine`:
+
+```sh
+RAYENGINE_OPTIONS="--farm films --threads 12 --max-load 30"
+```
+
+It runs as a user of its own that exists only while it does, with no rights and no sight of
+the machine's files beyond its scratch directory, `/var/lib/rayengine`. `--lock-memory` works in it.
+A firewall must let in TCP 7997 and UDP 7998. From the Linux archive, copy `rayengine` to
+`/usr/local/bin` and `rayengine.service` to `/etc/systemd/system`, and run
+`sudo systemctl daemon-reload` first.
+
+**Windows, from the installer**, at a command prompt run as administrator:
+
+```bat
+sc config rayengine start= auto
+netsh advfirewall firewall add rule name="Ray render engine" dir=in action=allow profile=private program="C:\Program Files\Ray\rayengine.exe"
+sc start rayengine
+```
+
+The rule lets it be reached on networks Windows has as private. Its log is
+`C:\ProgramData\Ray\rayengine.log`. To give it options, put them after `--service`:
+
+```bat
+sc config rayengine binPath= "\"C:\Program Files\Ray\rayengine.exe\" --serve --service --threads 12 --max-load 30"
+```
+
+`sc stop rayengine` and `sc config rayengine start= disabled` stop it for good. It runs as
+`LocalService`, an account with few rights. Uninstalling Ray removes the service and the rule.
+
+**macOS**, from the archive or disk image: copy `rayengine` to `/usr/local/bin`, then
+
+```sh
+cp io.github.jnaujok.rayengine.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.jnaujok.rayengine.plist
+```
+
+It starts when you log in, and its log is `/tmp/rayengine.log`. Options are strings in the file's
+`ProgramArguments`. `launchctl bootout gui/$(id -u)/io.github.jnaujok.rayengine` stops it, and
+deleting the copied file keeps it stopped.
+
+The service is [`Service.cpp`](Service.cpp) (and on Windows [`WindowsService.cpp`](WindowsService.cpp),
+which speaks to the service manager), the worker [`Worker.cpp`](Worker.cpp), and what they
 ask the system [`Machine.cpp`](Machine.cpp). Discovery is
 [`Farm.cpp`](../core/src/Farm.cpp) and [`DnsSd.cpp`](../core/src/DnsSd.cpp).
 
