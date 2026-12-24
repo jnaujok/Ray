@@ -7,6 +7,12 @@ with something the GPU can't render goes to the CPU under `auto` and `hybrid`, a
 `cuda`. Either way the program says why ("the GPU can't render camera filters yet"). The editor's
 progressive render and the Unreal pass's Device setting choose the same way.
 
+Under `hybrid` the GPU is one task beside the CPU's threads. It takes the biggest tile left, from
+the end of the image, and the threads cut theirs smaller from the start. A thread with nothing left
+takes over the tile the GPU is still at, so the trace never waits for the GPU's last tile (1.2.0).
+`auto` still picks the GPU alone: hybrid is the faster of the two where pixels are slow, and the
+slower on scenes that take about a second or less.
+
 If the GPU fails partway, most likely because another program took the memory it needed, the CPU's
 threads finish the image under `hybrid`, and the render fails with an error under `cuda` and `auto`
 (1.1.12).

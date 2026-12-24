@@ -80,6 +80,60 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## The GPU's last tiles, and the tiles it shares with the threads (1.2.0)
+
+A tile takes the GPU as long as its slowest pixel: every pixel of a launch has a thread of its
+own, and the launch ends when the last one does. So a small tile costs it nearly what a big one
+does, where a CPU thread's cost follows the pixels. Two things followed from not allowing for
+that.
+
+**The GPU alone.** Near the end of a trace the tiles still waiting are cut into quarters, down to
+8 pixels, so that no task waits while another finishes a big one. With one task (`--device cuda`,
+or `-N1`) nobody waits, and the cutting only made launches: a 320×240 image, one tile, went out
+as 17. They now go out whole.
+
+**The GPU beside the threads** (`--device hybrid`). The tiles wait at the GPU's size and a thread
+cuts the one it takes down to its own, leaving the other pieces in its place. The GPU took the
+first tile bigger than a thread's, which was usually one of those pieces while whole tiles
+waited behind it: 126 tiles for the GPU in `cornell_path` at 1280×960, 53 now. It now takes the
+biggest tile left, from the end of the image, and the pieces only when nothing else is left.
+What to give it at the end can't be worked out from how fast it has gone (in `cornell_spheres`
+the threads' pixels a second fell to a third once the cheap pixels were done), so nothing is
+worked out: a thread with nothing left takes over the tile the GPU is still at. The tile goes
+out again in the threads' pieces, whichever traces a pixel first has it, and the trace ends when
+the image is whole.
+
+Wall seconds to trace, best of five, the old and new binaries taking turns (pico-dev, RTX 3050
+Laptop, 16 threads, another project's builds running beside them; `raythrower --device cuda`
+and `--device hybrid`, the scenes as they are):
+
+| Scene | GPU, 1.1.15 | GPU, 1.2.0 | | Hybrid, 1.1.15 | Hybrid, 1.2.0 | |
+|---|---:|---:|---:|---:|---:|---:|
+| `naujok_box`, 240×180 | 30.96 s | 13.13 s | 2.34× | 10.26 s | 9.43 s | 1.07× |
+| `cornell_spheres`, 320×240 | 15.19 s | 10.63 s | 1.41× | 7.93 s | 7.88 s | 1.05× |
+| `chess_dof_test`, 640×480 | 1.63 s | 1.37 s | 1.17× | 1.66 s | 1.63 s | 1.11× |
+| `cornell_path`, 1280×960 | 3.18 s | 3.18 s | 0.99× | 3.38 s | 3.01 s | 1.06× |
+| `benchy_test`, 1280×960 | 0.57 s | 0.56 s | 1.02× | 0.99 s | 0.98 s | 1.04× |
+| `materials_test`, 1280×960 | 0.44 s | 0.43 s | 1.00× | 0.61 s | 0.53 s | 1.19× |
+| `torture_test`, 96×72 | 46.16 s | 17.69 s | 2.56× | 8.98 s | 8.77 s | 0.98× |
+
+The GPU's ratios are the medians of the five pairs; the hybrid's set its two medians against
+the same rounds' GPU renders. (At 96×72 the torture test has no tile big enough to be worth the
+GPU's while, and the threads trace nearly all of a hybrid render.) The images of `--device cuda` are the same, byte
+for byte; a hybrid image depends on which tiles the GPU took, as before.
+
+Hybrid against the GPU alone, both 1.2.0: ahead where pixels are slow (`naujok_box` 1.39 times
+as fast, `cornell_spheres` 1.35), level on `cornell_path`, and behind on the scenes that take
+about a second or less (`chess_dof_test` 0.84, `materials_test` 0.81, `benchy_test` 0.57).
+There the GPU spends 3 ms on a tile and waits 10 ms for the next: its 128-pixel tiles are too
+small for a scene it would finish in half a second, and 15 busy threads leave no core for the thread
+that feeds it. So `--device auto` still picks the GPU alone.
+
+Tried and left out: sizing the GPU's tiles from the pixels a second each side had done (the GPU
+took too much or too little wherever the pixels' cost was uneven: `cornell_spheres` 14.2 s
+against 10.7 s), and queueing 512-pixel tiles for the GPU beside the threads (the same, and the
+patch probe lost its aim: `naujok_box` 20.4 s against 14.5 s).
+
 ## Rays that miss a torus, on the GPU (1.1.15)
 
 A torus is met at a root of a quartic, which has to be solved in double, and the GPU does doubles far

@@ -113,6 +113,7 @@ class CTaskMaster
         long long               m_nResumedPixels;   // read back from the checkpoint by the last trace
         int                     m_nTileLimitMs;     // 0: tiles have no time limit
         int                     m_nTilesTimedOut;   // by the last trace
+        int                     m_nTilesTakenOver = 0;  // the GPU's, by idle threads, in the last trace (1.2)
         CLensFlare::SReport     m_oFlareReport;     // the last trace's flare pass
         BOOL                    m_bFrameStep;       // the next trace's scene is the last one's at another frame
         FLT                     m_nFrame;
@@ -194,6 +195,9 @@ class CTaskMaster
         int                     GetTileLimit( void ) const { return m_nTileLimitMs; }
             /// How many tiles the last trace gave to another task in time.
         int                     GetTilesTimedOut( void ) const { return m_nTilesTimedOut; }
+            /// How many of the GPU's tiles idle threads traced again in the
+            /// last trace, GPU and CPU together (1.2).
+        int                     GetTilesTakenOver( void ) const { return m_nTilesTakenOver; }
             /// What the last trace's lens flare pass did (no sources: none).
         const CLensFlare::SReport &GetFlareReport( void ) const { return m_oFlareReport; }
             /// How many pixels the last trace read from its checkpoint.

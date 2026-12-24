@@ -297,6 +297,7 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     m_nRaysTraced = 0;
     m_nResumedPixels = 0;
     m_nTilesTimedOut = 0;
+    m_nTilesTakenOver = 0;
     m_oRayCounts.Clear();
     m_strLastError.clear();
         // A color model that works on the whole image (film) needs every
@@ -688,6 +689,28 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             // A tile that timed out may have come in since.
         while ( ! aoTiles.empty() && DoneIn( aoTiles.front() ) == 2 )
             aoTiles.pop_front();
+            // A thread with nothing left takes over the tile the GPU is at
+            // (1.2): the tile goes out again, in the threads' pieces, and
+            // whichever traces a pixel first has it. The GPU cannot be told
+            // how long a tile will take it, and takes as long over a tile
+            // as over its slowest pixel.
+        if ( bMixed && ! TaskOnGpu( nTask ) && ( aoTiles.empty() || ! MayGive( aoTiles.front() ) ) )
+        {
+            for ( int nOther = 0; nOther < (int)aaoOut.size(); nOther++ )
+            {
+                if ( ! TaskOnGpu( nOther ) )
+                    continue;
+                for ( SOut &oOut : aaoOut[ (size_t)nOther ] )
+                {
+                    if ( ! oOut.bTimedOut && DoneIn( oOut.oTile ) != 2 )
+                    {
+                        oOut.bTimedOut = TRUE;
+                        aoTiles.push_front( oOut.oTile );
+                        m_nTilesTakenOver++;
+                    }
+                }
+            }
+        }
         if ( aoTiles.empty() || ! MayGive( aoTiles.front() ) )
         {
             anIdle.push_back( nTask );
@@ -702,7 +725,24 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
         int nLive = (int)std::count( m_abLive.begin(), m_abLive.end(), (char)1 );
         int nWaiting = ( nProgressive > 0 ) ? (int)std::count_if( aoTiles.begin(), aoTiles.end(), MayGive ) : (int)aoTiles.size();
 
-        while ( ! aoTiles.empty() && nWaiting < 2 * nLive && Splits( aoTiles.front() ) )
+            // Beside the GPU the tiles wait at its size, each as many of the
+            // CPU's as it will be split into.
+        if ( bMixed )
+        {
+            long long nUnits = 0;
+
+            for ( const STile &oAt : aoTiles )
+            {
+                if ( MayGive( oAt ) )
+                    nUnits += (long long)( ( oAt.nWidth + m_nTileSize * oAt.nStep - 1 ) / ( m_nTileSize * oAt.nStep ) ) *
+                              (long long)( ( oAt.nHeight + m_nTileSize * oAt.nStep - 1 ) / ( m_nTileSize * oAt.nStep ) );
+            }
+            nWaiting = (int)(std::min)( nUnits, (long long)1000000 );
+        }
+
+            // One task alone has nobody to leave idle, and the GPU takes as
+            // long over a small tile as over its slowest pixel (1.2).
+        while ( nLive > 1 && ! aoTiles.empty() && nWaiting < 2 * nLive && Splits( aoTiles.front() ) )
         {
             std::vector<STile> aoParts;
 
@@ -717,12 +757,15 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
 
         if ( bMixed )
         {
-                // The GPU takes the first whole (GPU-sized) tile with no patch
-                // surface, else the first with none, else the first; a CPU
-                // task the first with a patch surface, else the first.
+                // The GPU takes the biggest tile with no patch surface (the
+                // last of them: the threads cut into the first), else the
+                // biggest (1.2): a tile takes it as long as its slowest
+                // pixel, however small, so the pieces the threads leave are
+                // its last choice. A CPU task takes the first tile with a
+                // patch surface, else the first.
             bool   bGpu = TaskOnGpu( nTask ) ? true : false;
             size_t nWhole = (size_t)-1;
-            size_t nPlain = (size_t)-1;
+            size_t nWholePatch = (size_t)-1;
             size_t nPatch = (size_t)-1;
 
             for ( size_t nAt = 0; nAt < aoTiles.size() && MayGive( aoTiles[ nAt ] ); nAt++ )
@@ -733,25 +776,27 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
                     continue;
 
                 bool bPatches = TileHasPatches( oAt ) ? true : false;
-                bool bWhole = oAt.nWidth > m_nTileSize * oAt.nStep || oAt.nHeight > m_nTileSize * oAt.nStep;
 
-                if ( bPatches )
-                {
-                    if ( nPatch == (size_t)-1 )
-                        nPatch = nAt;
-                }
-                else
-                {
-                    if ( nPlain == (size_t)-1 )
-                        nPlain = nAt;
-                    if ( bWhole && nWhole == (size_t)-1 )
-                        nWhole = nAt;
-                }
-                if ( bGpu ? ( nWhole != (size_t)-1 ) : ( nPatch != (size_t)-1 ) )
+                if ( bPatches && nPatch == (size_t)-1 )
+                    nPatch = nAt;
+                size_t &nBig = bPatches ? nWholePatch : nWhole;
+
+                if ( nBig == (size_t)-1 || oAt.Pixels() >= aoTiles[ nBig ].Pixels() )
+                    nBig = nAt;
+                if ( ! bGpu && nPatch != (size_t)-1 )
                     break;
             }
             if ( bGpu )
-                nPick = ( nWhole != (size_t)-1 ) ? nWhole : ( nPlain != (size_t)-1 ) ? nPlain : 0;
+            {
+                size_t nTake = ( nWhole != (size_t)-1 ) ? nWhole : nWholePatch;
+
+                if ( nTake == (size_t)-1 && nLive > 1 )
+                {
+                    anIdle.push_back( nTask );
+                    return FALSE;
+                }
+                nPick = ( nTake != (size_t)-1 ) ? nTake : 0;
+            }
             else
                 nPick = ( nPatch != (size_t)-1 ) ? nPatch : 0;
             if ( ! bGpu )
@@ -833,13 +878,14 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
             break;
         }
 
-        while ( ! anIdle.empty() && ! aoTiles.empty() )
+            // Each waiting task once: one that gets none waits again (the
+            // tiles left wait for a pass to come in, or are not the GPU's).
+        for ( size_t nAsk = anIdle.size(); nAsk > 0; nAsk-- )
         {
             int nTask = anIdle.front();
 
             anIdle.pop_front();
-            if ( ! Give( nTask ) )
-                break;      // the tiles left wait for a pass to come in
+            Give( nTask );
         }
 
         SEvent oEvent;

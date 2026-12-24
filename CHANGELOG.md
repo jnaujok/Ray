@@ -10,6 +10,29 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+The GPU's last tiles, and the tiles it shares with the CPU's threads.
+
+### Changed
+
+- **The GPU alone no longer cuts its last tiles into pieces**. The last tiles of a trace
+  were cut into quarters, down to 8 pixels, so that no thread waited while another finished a big
+  one. One task has nobody to wait for, and a tile takes the GPU as long as its slowest pixel
+  however small it is. `--device cuda` is 1.17 to 2.56 times as fast on scenes with slow pixels
+  (the torture test at 96×72: 46.2 s to 17.7 s; `naujok_box` at 240×180: 31.0 s to 13.1 s) and
+  unchanged on light ones. The images don't change:
+  a pixel comes out the same in any tile. A single CPU thread (`-N1`) keeps its tiles whole too.
+- **`--device hybrid` shares the tiles better**, up to 19% faster than it was (seven scenes; six gained 4% or more).
+  The GPU takes the biggest tile left, starting from the end of the image, where it used to take
+  the threads' leftover pieces while whole tiles waited. And a thread with nothing left takes over
+  the tile the GPU is still at: it goes out again in the threads' pieces, whichever traces a pixel
+  first has it, and the trace ends without waiting for the GPU. `raythrower` says how many tiles
+  were taken over. Hybrid is now level with the GPU alone or ahead of it on every scene that takes
+  more than a second or two (`cornell_spheres` 1.36 times as fast, `naujok_box` 1.39), but still
+  behind it on scenes that take less, so `--device auto` still picks the GPU alone. See
+  `docs/performance.md`.
+
 ## [1.1.15] - 2026-12-23
 
 Rays that miss a torus, on the GPU.
