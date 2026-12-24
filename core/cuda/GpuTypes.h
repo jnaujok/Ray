@@ -467,6 +467,8 @@ namespace RayGpu
         const int          *pPixels;                // NULL: the rectangle
         int                 nPixels;
         int                 nFirst;                 // this launch's first pixel (launches go a share of a tile at a time)
+        int                 nPull;                  // > 0: its threads each take the next of this many pixels until none is left
+        unsigned int       *pNext;                  // how many have been taken from the end, then whether each pixel is taken
         float              *pColors;                // three a pixel, in the tile's order
             // The passes (Passes.h), when the scene asks for them: nine a
             // tile pixel, the sums of albedo, normal and depth, the samples
