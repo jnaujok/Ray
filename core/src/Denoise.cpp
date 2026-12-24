@@ -9,6 +9,7 @@
 #include "Globals.h"
 
 #include "Denoise.h"
+#include "Parallel.h"
 #include "Passes.h"
 #include "SceneJson.h"
 
@@ -212,7 +213,9 @@ void CDenoise::Wavelet( std::vector<FLT> &anColors, const std::vector<double> &a
         for ( size_t nAt = 0; nAt < nPixels * 3; nAt++ )
             anKey[ nAt ] = Compress( anLight[ nAt ] * anScale[ nAt ] * nExpose );
 
-        for ( int nY = 0; nY < nHeight; nY++ )
+            // A row a job, on every core (1.5.2): a pixel reads only the
+            // round before, so the rows come out the same in any order.
+        RayParallel::For( nHeight, [ & ]( int nY )
         {
             for ( int nX = 0; nX < nWidth; nX++ )
             {
@@ -285,7 +288,7 @@ void CDenoise::Wavelet( std::vector<FLT> &anColors, const std::vector<double> &a
                     anNext[ nAt ] = ( nWeights > 0.0 ) ? anSum[ nAxis ] / nWeights : anLight[ nAt ];
                 }
             }
-        }
+        } );
         anLight.swap( anNext );
         nColor *= 0.5;
     }

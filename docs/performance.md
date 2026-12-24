@@ -122,8 +122,23 @@ the mean difference of a channel is 3.9 of 255 with four picks and 3.8 without.
 A light tree was not built. It makes choosing among very many lights cheap; the most lights in a
 scene of Ray's is eight, where weighing every one costs nothing that shows.
 
-What `--fast` costs on the CPU now is mostly Ray's own denoiser, which runs on one thread: about
-a second at 640×480, and four at 1280×960. That is 1.5.2.
+What `--fast` cost on the CPU after that was mostly Ray's own denoiser, which ran on one thread:
+about a second at 640×480, and four at 1280×960.
+
+### The denoiser on every core (1.5.2)
+
+Ray's own denoiser (the wavelet filter) makes `levels` rounds over the image, and in a round a
+pixel reads only the round before. Each round now runs a row a job on every core
+(`RayParallel::For`), so the image is byte for byte what one thread made. Seconds to trace, best
+of three, 16 threads, on a machine busy with other work (a load of 26 before Ray started), so the
+gain on a quiet machine is larger:
+
+| Render | 1.5.1 | 1.5.2 | |
+|---|---:|---:|---:|
+| `denoise_test`, 1280×960 | 17.4 s | 8.2 s | 2.1× |
+| `cornell_path --fast`, 1280×960 | 8.2 s | 5.4 s | 1.5× |
+| `benchy_test --fast`, 1280×960 | 9.5 s | 5.8 s | 1.6× |
+| `lamps_test --fast`, 640×480 | 6.4 s | 3.1 s | 2.1× |
 
 ## Tried for 1.4 on the CPU, and left out
 

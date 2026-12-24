@@ -920,8 +920,9 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      a point) in scenes with more than four lights: 1.8 times faster again on `lamps_test`. A
      light tree was not built: it speeds the choosing among hundreds of lights, and Ray's scenes
      have eight at most; it can come back with a scene that needs it.
-  3. **1.5.2: the denoiser on every thread.** Ray's own denoiser runs on one thread and takes
-     about a second at 640×480, most of what `--fast` costs on the CPU.
+  3. **1.5.2: the denoiser on every thread.** *Done.* Ray's own denoiser ran on one thread and
+     took about a second at 640×480, most of what `--fast` cost on the CPU; it now filters a
+     row a job on every core, with the same images.
   4. **1.5.3: multiple importance sampling** between light and surface sampling, for glossy
      surfaces and area lights.
 

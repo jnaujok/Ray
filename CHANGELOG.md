@@ -10,6 +10,22 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-23
+
+Ray's own denoiser on every core.
+
+### Changed
+
+- **Ray's own denoiser runs on every core**. It filtered the whole image on one thread,
+  about a second at 640×480 and four at 1280×960, which was most of what `raythrower --fast`
+  cost on the CPU and all of what `denoise` cost a scene that asks for it. Each round now
+  filters a row a job across the cores (`RayParallel::For`); a pixel reads only the round
+  before, so every image is byte for byte the same. Best of three on 16 threads, with the
+  machine busy with other work: `denoise_test` at 1280×960 8.2 s from 17.4 s, `cornell_path`
+  with `--fast` at 1280×960 5.4 s from 8.2 s, `benchy_test` with `--fast` 5.8 s from 9.5 s,
+  `lamps_test` with `--fast` at 640×480 3.1 s from 6.4 s. Open Image Denoise and the GPU's
+  denoiser are as they were.
+
 ## [1.5.1] - 2026-12-23
 
 Lights under --fast.
