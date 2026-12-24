@@ -916,9 +916,13 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   1. **1.5.0: the flag, fewer rays and a denoiser.** *Done.* `--fast` sends about a quarter of
      the rays a pixel and denoises the image (NVIDIA's denoiser on the GPU, else Open Image
      Denoise, else Ray's own): a half to a third of the time where pixels are slow.
-  2. **1.5.1: a light tree**, so a shading point samples the lights that matter to it and not
-     every light.
-  3. **1.5.2: multiple importance sampling** between light and surface sampling, for glossy
+  2. **1.5.1: the lights that matter.** *Done.* `--fast` turns on weighted light picking (four
+     a point) in scenes with more than four lights: 1.8 times faster again on `lamps_test`. A
+     light tree was not built: it speeds the choosing among hundreds of lights, and Ray's scenes
+     have eight at most; it can come back with a scene that needs it.
+  3. **1.5.2: the denoiser on every thread.** Ray's own denoiser runs on one thread and takes
+     about a second at 640×480, most of what `--fast` costs on the CPU.
+  4. **1.5.3: multiple importance sampling** between light and surface sampling, for glossy
      surfaces and area lights.
 
 ## 1.6 and 1.7: a render farm on the network

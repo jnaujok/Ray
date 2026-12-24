@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-23
+
+Lights under --fast.
+
+### Changed
+
+- **`raythrower --fast` picks four lights a point** in a scene with more than four lights
+  that doesn't pick already: the scene's own `lightSampling` (`weighted`, `picks` 4), which the
+  CPU and the GPU both have, so each point is lit by the four lights that matter most there and
+  not by every one. `lamps_test` (six lights and a neon tube, 640×480, 16 threads) traces in 2.8 s
+  where `--fast` took 5.0 s and the full render 15.0 s; `showcase_lantern` in 24.8 s where
+  `--fast` took 28.4 s and the full render 71 s. Two picks were faster by little and left dark
+  speckles the denoiser can't take out; four come out nearly clean. A light tree (roadmap 1.5) was
+  not built: it speeds the choosing among hundreds of lights, and no scene here has more than
+  eight. Renders without `--fast` are unchanged.
+
+  ![The street lamps as the scene says, and with --fast: four lights picked a point, a quarter of the rays, denoised](docs/images/changelog/fast-lamps.png)
+
+  Left the full render, 15.0 s; right `--fast`, 2.8 s. The light on the wall and floor is the
+  same; look for a little grain left at the ends of the neon tube.
+- **`--fast` leaves the denoiser off where it saved no rays**: a scene whose sampler has none to
+  spare and that has four lights or fewer (`projector_test` took 1.1 s with `--fast` against 0.2 s
+  without, all of it the denoiser).
+
 ## [1.5.0] - 2026-12-23
 
 The first step of roadmap 1.5: an opt-in flag that trades an exact image for speed.
