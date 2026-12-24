@@ -12,6 +12,11 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
+- **Docs: roadmap 1.3 and 1.5 closed.** The wavefront path tracer (1.3.1) is not built in Ray:
+  `docs/performance.md` records what it could win (25.6 to 60.3 million rays a second across
+  four scenes, so at most about twice on heavy ones), and its design is written up as a
+  possible project of its own, "Wave". Multiple importance sampling for glossy surfaces
+  (1.5.3) is not done either. No code changed.
 - **Docs: multiple importance sampling was tried for matte surfaces and not kept** (roadmap
   1.5.3). A trial weighed a path's bounce ray that meets a glowing object against the rays aimed
   at it (the balance heuristic), where today the bounce's glow is left out. At 4 rays a pixel
