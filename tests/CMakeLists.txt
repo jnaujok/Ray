@@ -1028,7 +1028,7 @@ if(Python3_Interpreter_FOUND)
                      --raythrower $<TARGET_FILE:raythrower>
                      --scenes ${PROJECT_SOURCE_DIR}/scenes
                      --work ${RENDER_DIR}/standing_engine)
-    set_tests_properties(standing_engine PROPERTIES PROCESSORS 4 TIMEOUT 1500)
+    set_tests_properties(standing_engine PROPERTIES PROCESSORS 4 TIMEOUT 3000)
 endif()
 
 # PNG and Radiance HDR output, checked with Python's own zlib.

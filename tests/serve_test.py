@@ -28,6 +28,7 @@ WINDOWS = os.name == "nt"
 GREETING, REFUSED, HELLO = 0x0A, 0x0B, 0x07
 MAGIC = 0x52415931
 FARM = f"test-{os.getpid()}"        # one no engine but this test's belongs to
+PATIENCE = 1200                     # seconds for a render: under ThreadSanitizer on a busy machine it takes minutes
 
 
 class Engine:
@@ -170,7 +171,7 @@ def main():
         return [options.raythrower, os.path.join(options.scenes, scene + ".ray"), "-o", path(output), *extra]
 
     def run(scene, output, *extra):
-        done = subprocess.run(command(scene, output, *extra), capture_output=True, text=True, timeout=300)
+        done = subprocess.run(command(scene, output, *extra), capture_output=True, text=True, timeout=PATIENCE)
         if done.returncode != 0:
             fail(f"raythrower {scene} ended with code {done.returncode}:\n{done.stdout}{done.stderr}")
         return done.stdout
@@ -224,7 +225,7 @@ def main():
     engine.wait("Tracing for", since)
     late = Engine(options)      # one more, in the middle of the render
     late.wait("Tracing for")
-    said = render.communicate(timeout=240)[0]
+    said = render.communicate(timeout=PATIENCE)[0]
     if render.returncode != 0:
         fail(f"the render on the farm failed:\n{said}")
     run("glow_test", "large.raw", "-N3", "--size", "240x180")
@@ -239,7 +240,7 @@ def main():
     since = hidden.mark()
     named = {**os.environ, "RAY_ENGINES": f"127.0.0.1:{hidden.port}"}
     done = subprocess.run(command("glow_test", "named.raw", "--farm", FARM + "x", "--size", "96x72"),
-                          capture_output=True, text=True, timeout=120, env=named)
+                          capture_output=True, text=True, timeout=PATIENCE, env=named)
     if done.returncode != 0:
         fail(f"the render on RAY_ENGINES failed:\n{done.stdout}{done.stderr}")
     same(path("named.raw"), path("glow_test.raw"), "RAY_ENGINES' render")
@@ -267,7 +268,7 @@ def main():
         fail(f"the second master didn't wait:\n{second.stdout.read()}")
     first.close()       # the first is lost, and the second gets its turn
     engine.wait("Lost first", since)
-    said = second.communicate(timeout=120)[0]
+    said = second.communicate(timeout=PATIENCE)[0]
     if second.returncode != 0:
         fail(f"the second master failed:\n{said}")
     same(path("second.raw"), path("glow_test.raw"), "the second master's render")
@@ -285,7 +286,7 @@ def main():
             fail("the render ended before its worker could be killed: use a larger one")
         os.kill(worker, signal.SIGKILL)
         engine.wait("Failed tracing .* signal 9", since)
-        said = render.communicate(timeout=240)[0]
+        said = render.communicate(timeout=PATIENCE)[0]
         if render.returncode != 0:
             fail(f"the render whose worker was killed failed:\n{said}")
         same(path("killed.raw"), path("large.raw"), "the render whose worker was killed")
