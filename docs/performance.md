@@ -80,6 +80,18 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Tried for 1.4 on the CPU, and left out
+
+Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. The other two
+were measured on 1.1's code and dropped, since neither showed a gain:
+
+- **Float nodes in the scene's tree**, with the hits kept the same by widening each float box to
+  hold its double one: no gain on any of four scenes.
+- **A node's box tested by multiplying with the ray's inverse direction**, not dividing: 0.93 to
+  1.09 times as fast across the scenes, run to run, which is noise. The images were the same.
+
+So 1.4 has no release of its own.
+
 ## Threads that take the next pixel, on the GPU (1.3.0)
 
 The GPU runs a launch's threads 32 in step. With a thread for each pixel, a thread whose pixel is
