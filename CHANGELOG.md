@@ -10,6 +10,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Docs: multiple importance sampling was tried for matte surfaces and not kept** (roadmap
+  1.5.3). A trial weighed a path's bounce ray that meets a glowing object against the rays aimed
+  at it (the balance heuristic), where today the bounce's glow is left out. At 4 rays a pixel
+  against a 256-ray reference the error was the same with and without it: 7.8 against 7.7 on
+  `glow_test`, 26.8 against 26.6 on `cornell_path`. `docs/performance.md` has the numbers and
+  why; the roadmap says what is left (glossy surfaces) and what it would take. No code changed.
+
 ## [1.5.2] - 2026-12-23
 
 Ray's own denoiser on every core.

@@ -923,8 +923,16 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   3. **1.5.2: the denoiser on every thread.** *Done.* Ray's own denoiser ran on one thread and
      took about a second at 640×480, most of what `--fast` cost on the CPU; it now filters a
      row a job on every core, with the same images.
-  4. **1.5.3: multiple importance sampling** between light and surface sampling, for glossy
-     surfaces and area lights.
+  4. **1.5.3: multiple importance sampling** between light and surface sampling. *Tried for
+     matte surfaces and not kept:* the error at 4 rays a pixel was the same with it (see
+     `docs/performance.md`). Rays aimed at a glowing object already sample a matte surface's
+     light well, and most of a path-traced image's noise is bounce light, which this doesn't
+     touch. *Glossy surfaces are open:* Ray lights a glossy surface twice over, with a highlight
+     from each light and a traced reflection, as two materials' worth of light and not one
+     surface with a chance for each direction. Weighing the two against each other needs every
+     glossy material (`pbr`, `metal`, `reflective`, `layered`) to give that chance, on the CPU
+     and in the GPU's program, and changes how those materials look with `--fast`. Waiting on
+     Jeffrey's word whether to do it.
 
 ## 1.6 and 1.7: a render farm on the network
 
