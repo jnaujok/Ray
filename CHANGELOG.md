@@ -10,8 +10,40 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-24
+
+The first step of roadmap 1.6, the render farm: engines that stay running.
+
+### Added
+
+- **`rayengine --serve [port]`: a standing engine.** It stays running, and masters connect to it,
+  the reverse of `rayengine <master-host>` (which works as before). It traces for one master at a
+  time; another is told it is busy, and gets its turn when it asks again.
+  - **Nothing of a render stays behind.** Each render runs in a process of its own that ends with
+    it, so the system takes back every byte of its memory. Its temporary files go into a directory
+    of its own that only the engine's user can read, removed when the render ends, is stopped or
+    crashes; directories left by a crash of the engine itself are removed when it next starts on
+    that port. Core dumps are off, and the log names the master and counts tiles but says nothing
+    of the scene. An animation is one render, so its frames share the scene the engine has read.
+  - It runs at the lowest priority (`--nice 19`) unless told otherwise. `--max-load <percent>` has
+    it take no more tiles while the machine's other work uses more than that much of its CPUs.
+    `--bind <address>` listens on one address only, `--scratch <directory>` says where temporary
+    files go, and `--lock-memory` keeps a render out of the swap file (Linux).
+  - `--threads <count>` is the same as `-N<count>`, for every engine.
+- **`raythrower --engines <file>`** traces with the standing engines a file lists, one `host` or
+  `host:port` a line. It starts with those that answer first and brings the others in as they
+  answer or come free. An engine that is lost gives its tiles to the others and is connected to
+  again. `-N` is optional with it. Images are byte for byte those of threads.
+- **The `standing_engine` test** runs in CI, under the sanitizers too: renders one after another,
+  an animation, a second master, strangers and other versions, a worker killed in the middle of a
+  render, and a check after each that no file is left.
+
 ### Changed
 
+- **The wire protocol is version 16**: a master greets a standing engine, which answers with its
+  hello or a refusal. Use engines and masters of one release.
+- `raythrower --spawn` without `--listen` picks a free port, so it works on a machine whose
+  standing engine has the default one.
 - **Docs: roadmap 1.3 and 1.5 closed.** The wavefront path tracer (1.3.1) is not built in Ray:
   `docs/performance.md` records what it could win (25.6 to 60.3 million rays a second across
   four scenes, so at most about twice on heavy ones), and its design is written up as a
@@ -23,6 +55,21 @@ Every change that alters rendered output shows its before and after images here.
   against a 256-ray reference the error was the same with and without it: 7.8 against 7.7 on
   `glow_test`, 26.8 against 26.6 on `cornell_path`. `docs/performance.md` has the numbers and
   why; the roadmap says what is left (glossy surfaces) and what it would take. No code changed.
+
+### Fixed
+
+- **Windows programs built with MinGW no longer crash now and then as a tracing thread ends**
+  (`tools/cross_windows.sh`'s, two runs in eight of `rayengine` under wine). MinGW frees a thread's
+  storage before it destroys the objects kept there. The Windows downloads are built with
+  Microsoft's compiler, which doesn't.
+
+### Security
+
+- **A standing engine takes work from anyone who can reach its port** until the farm key of
+  roadmap 1.7, so run one only on a network you trust, or with `--bind 127.0.0.1`. It reads nothing
+  from its own disk for a scene: every file a scene uses comes with it, and a scene that names
+  another is refused. It reads at most 256 bytes from a connection before it knows it for a
+  master's.
 
 ## [1.5.2] - 2026-12-23
 

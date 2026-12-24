@@ -30,7 +30,8 @@ raythrower <FileToTrace> [options]
 | `--status <seconds>` | Every so many seconds print how far the trace is and each engine's tiles and rays a second |
 | `--stop-after <tiles>` | Stop the trace after this many tiles have come in, as if it crashed, leaving the checkpoint (to test `--checkpoint`) |
 | `--listen [port]` | Trace with engines that connect on this port (default 7997; 0 picks a free port) |
-| `--spawn` | With `--listen`, start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
+| `--engines <file>` | Trace with the standing engines (`rayengine --serve`) a file lists, one `host` or `host:port` a line (default port 7997; `[address]:port` for IPv6; `#` starts a comment) (1.6.0). It gives each a second to answer and starts with those that have, or waits up to `--timeout` for the first; the others join when they answer or come free, and one that is lost is connected to again. With `-N`, it waits for that many tasks before it starts. Add `--listen` to take engines that connect themselves too |
+| `--spawn` | With `--listen` (on any free port without it), start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
 | `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
@@ -40,8 +41,8 @@ raythrower <FileToTrace> [options]
 | `--denoise <method>[:<strength>]` | Denoise the image once it is traced (2026-alpha-0.38.5.2): `wavelet` (Ray's own), `oidn` (Open Image Denoise, in a build with `RAY_OIDN`), `optix` (NVIDIA's OptiX AI denoiser on the GPU, in a build with `RAY_CUDA`) or `off`; the strength, 0 to 1, defaults to the scene's `denoise` strength, else 1. A method this build or machine lacks falls back to `oidn`, then `wavelet` |
 | `--warm-up` | Compile the GPU's program for the scene and end, tracing nothing (1.1.4), so the first render of it with `--device cuda` or `hybrid` needn't wait. Give it the same `--aa`, `--integrator` and other settings as the render. Fails, saying why, if there is no GPU or the scene has something it can't render |
 | `--gpu-tile <pixels>` | With `--device hybrid`, the side of the GPU's tiles (default 128, 2026-alpha-0.38.5.1); the CPU's threads split those they take down to `--tile` |
-| `--heartbeat <seconds>` | With `--listen`, how long an engine may say nothing before it is dropped and its tiles go to the others (default 30). The master sends each engine a heartbeat whenever the line has been quiet for a sixth of that, and engines send their own as often, even while tracing, so only an engine that has hung or whose machine has left the network goes quiet |
-| `--tile-limit <seconds>` | With `--listen`, how long a tile may be out before it goes to another engine: this (default 60), or 10 times what the slowest tile so far took for its size if that is longer; 0 for no limit. For an engine that still answers but never sends its tile back. If the first engine's pixels come before the other's they are used, and the tile counts once |
+| `--heartbeat <seconds>` | With `--listen` or `--engines`, how long an engine may say nothing before it is dropped and its tiles go to the others (default 30). The master sends each engine a heartbeat whenever the line has been quiet for a sixth of that, and engines send their own as often, even while tracing, so only an engine that has hung or whose machine has left the network goes quiet |
+| `--tile-limit <seconds>` | With `--listen` or `--engines`, how long a tile may be out before it goes to another engine: this (default 60), or 10 times what the slowest tile so far took for its size if that is longer; 0 for no limit. For an engine that still answers but never sends its tile back. If the first engine's pixels come before the other's they are used, and the tile counts once |
 | `--aa <sampler>` | Pixel sampler, instead of the scene's: `none`, `corners`, `box`, `random`, `stratified`, or `adaptive`, with any settings after a colon (`random:samples=9,seed=2`, `stratified:grid=8`, `adaptive:min=16,max=100,threshold=0.005`) |
 | `--integrator <method>` | How light is gathered, instead of the scene's `settings.integrator` (2026-alpha-0.34): `whitted` (Ray's own) or `path` (a path tracer for reference renders), with any settings after a colon (`path:bounces=12,roulette=4`). Give a path tracer many samples a pixel (`--aa stratified:grid=16`) |
 | `--color <model>` | Color model, instead of the scene's: `clip`, `gamma`, `srgb`, `reinhard`, or `hdr`, with settings as for `--aa` (`reinhard:exposure=1.5`, `hdr:exposure=2`) |
@@ -53,7 +54,7 @@ raythrower <FileToTrace> [options]
 | `--save-json <file>` | Save it as plain JSON for editing by hand, writing the files it uses beside it, and exit |
 | `-q`, `--quiet` | Print only errors |
 
-Without `--listen` it traces with one thread per task, the threads sharing one copy of the scene
+Without `--listen` or `--engines` it traces with one thread per task, the threads sharing one copy of the scene
 (before 2026-alpha-0.29.11 each thread read a copy of its own). When the trace finishes it prints the pixel
 count, the rays traced, the elapsed time, and the pixels per second.
 
@@ -116,6 +117,9 @@ raythrower scenes/scan_test.ray --listen --spawn -N8 --engine-threads 4
 # Engines on other machines: start this, then `rayengine <this-host> -N16` on each of three
 # sixteen-core machines (-N counts tasks, and each engine thread is one)
 raythrower scenes/scan_test.ray --listen 7997 -N48
+
+# Standing engines (`rayengine --serve` on each machine), listed one a line in farm.txt
+raythrower scenes/scan_test.ray --engines farm.txt
 
 # An animation's 24 frames as anim_0000.png to anim_0023.png, then a film of them
 raythrower scenes/animation_test.ray --frames 0-23 -o anim_####.raw --png anim_####.png

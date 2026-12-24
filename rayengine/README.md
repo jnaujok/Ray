@@ -16,16 +16,62 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 |----------|---------|
 | `master-host` | Host name or address of a `raythrower` started with `--listen` |
 | `port` | The master's port (default 7997) |
-| `-N<threads>` | Trace on this many threads (default: one for each CPU), which share one copy of the scene; the master counts each as a task |
+| `-N<threads>`, `--threads <threads>` | Trace on this many threads (default: one for each CPU), which share one copy of the scene; the master counts each as a task |
 | `--retry <seconds>` | Keep trying to connect for this long if the master isn't listening yet |
 | `--nice <0-19>` | Run at this priority, 0 (normal) to 19 (lowest), so the machine's other work comes first (default 10) |
+
+## Standing engines
+
+`rayengine --serve` stays running and waits for masters to connect to it (1.6.0), so render
+machines need no one to start an engine for each render:
+
+```sh
+rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
+          [--bind <address>] [--scratch <directory>] [--lock-memory]
+```
+
+| Option | Meaning |
+|--------|---------|
+| `--serve [port]` | Listen on this port (default 7997; 0 picks a free one, which the first line it prints names) |
+| `-N<threads>`, `--threads <threads>` | As above |
+| `--nice <0-19>` | As above, but 19, the lowest, by default |
+| `--max-load <percent>` | Finish the tiles it has and take no more while the machine's other work uses more than this much of all its CPUs together; go on when that has fallen 5 points below. Measured every second. By default it takes tiles whatever the load |
+| `--bind <address>` | Listen on this address only (default: every one). `127.0.0.1` takes masters on this machine alone |
+| `--scratch <directory>` | Where renders' temporary files go (default: the system's temporary directory) |
+| `--lock-memory` | Keep a render's memory out of the swap file. Linux only, and the engine must be allowed to lock all it uses (`ulimit -l unlimited`, or root); otherwise it doesn't start |
+
+**Anyone who can reach the port can send it work.** There is no farm key yet (roadmap 1.7), so run
+one only on a network you trust, or behind a firewall.
+
+- **One master at a time.** `raythrower --engines <file>` connects and greets it. Another master is
+  told it is busy, and asks again every few seconds until it is free. A master of another version
+  is told so and stops asking. Anything that isn't a master is disconnected without an answer, after
+  at most 256 bytes and 5 seconds.
+- **Each render is a process of its own** (a worker), given the master's connection. It ends with
+  the render, so nothing of the render stays in memory, whatever a bug forgot. An animation is one
+  render: its worker lasts from the first frame to the last, and keeps the scene between them. If a
+  worker crashes, the engine goes on, and the master connects again and gets a new one.
+- **Nothing is left on disk.** A render's temporary files go into a directory of its own,
+  `rayengine-<user>-<port>/render-<n>` in the scratch directory, readable only by the engine's user.
+  The engine removes it once the worker has ended, however it ended. If the engine itself is killed
+  or the power fails, the next engine started on that port removes what is there. Core dumps are off.
+- **A scene can't read the machine's files.** Everything a scene uses comes with it from the
+  master; if it names a file that didn't, the render is refused.
+- **The log** (standard output) names each master and counts its tiles, rays, seconds and most
+  memory. It says nothing of the scene.
+- When the master stops the render, or is lost, threads have 2 seconds to finish tiles nobody waits
+  for before the worker ends. `SIGTERM`, `SIGINT` or `SIGHUP` (on Windows, Ctrl+C or Ctrl+Break)
+  stops the engine and the render it has; the master gives its tiles to others.
+
+The service is [`Service.cpp`](Service.cpp), the worker [`Worker.cpp`](Worker.cpp), and what they
+ask the system [`Machine.cpp`](Machine.cpp).
 
 ## What it does
 
 1. Connects to the master and sends a hello with the protocol version, how many tracing tasks
    (threads) it runs and its machine's name, which the master's table of engines shows. The
    master turns away an engine of a different version, so engines and masters must come from the
-   same release (version 15: the scene as SJSON with its large files beside it, then tiles of the
+   same release (version 16: the scene as SJSON with its large files beside it, then tiles of the
    image, each for one of the engine's tasks, frame messages and heartbeats). A tile can be sparse,
    a progressive pass's: only its pixels on a grid of its step, less the coarser grid's, which the
    engine traces as runs of their own and sends back alone.

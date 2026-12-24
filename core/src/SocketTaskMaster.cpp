@@ -13,7 +13,16 @@
 #include "Threading/Thread.h"
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <stdio.h>
+#include <string.h>
+
+#if ! defined( _WIN32 )
+#include <fcntl.h>
+#include <netinet/tcp.h>
+#include <poll.h>
+#endif
 
 namespace
 {
@@ -27,6 +36,23 @@ namespace
     // How often the background acceptor looks up from waiting to see if it
     // should stop.
 #define ACCEPT_POLL_MS      250
+
+    // Standing engines: how long a connection may take, and an engine to
+    // answer a greeting (it may wait for its last render's process to end).
+#define DIAL_CONNECT_MS     5000
+#define DIAL_ANSWER_MS      15000
+    // How long until the next try: from the first of these, half as long
+    // again each time, up to the second (a busy engine's) or the third.
+#define DIAL_RETRY_MS       1000
+#define DIAL_BUSY_MOST_MS   5000
+#define DIAL_LOST_MOST_MS   30000
+    // An engine lost this many times running within DIAL_QUICK_MS of
+    // joining is left alone: something it is sent brings it down.
+#define DIAL_QUICK_LOSSES   3
+#define DIAL_QUICK_MS       5000
+    // With no count of tasks asked for, how long engines have to answer
+    // before the trace starts with those that have.
+#define GATHER_MS           1000
 
     // One connected rayengine, which runs one or more tasks (its hello
     // says how many): task numbers m_nFirstTask on. The master thread writes
@@ -50,6 +76,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         std::atomic<bool>           m_bDropped;
         std::set<std::string>       m_oSent;    // the keys of the files the engine has (master's thread only)
         std::string                 m_strName;  // its machine's name and address
+        std::atomic<bool>           m_bDone;    // the reader has ended: the connection is gone
 
         void Send( uint8_t nTag, const std::string &strPayload )
         {
@@ -71,7 +98,8 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             m_oIn( pSocket ),
             m_nLastSentMs( NowMs() ),
             m_nLastHeardMs( NowMs() ),
-            m_bDropped( false )
+            m_bDropped( false ),
+            m_bDone( false )
         {
             m_oIn.SetNoDelete();
         }
@@ -96,15 +124,19 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         }
         int GetFirstTask( void ) const { return m_nFirstTask; }
         int GetTasks( void ) const { return m_nTasks; }
+        bool IsDone( void ) const { return m_bDone; }
 
-            /// Reads the engine's hello. Call before Start().
-        bool Handshake( void )
+            /// Reads the engine's hello, unless pstrHello is it. Call before
+            /// Start().
+        bool Handshake( const std::string *pstrHello )
         {
-            uint8_t     nTag;
+            uint8_t     nTag = MESSAGE_HELLO;
             std::string strPayload;
             uint32_t    nTasks = 1;
 
-            if ( ! RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
+            if ( pstrHello )
+                strPayload = *pstrHello;
+            else if ( ! RayWire::ReceiveFrame( m_oIn, nTag, strPayload ) )
                 return false;
             std::string strName;
 
@@ -238,6 +270,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
 
             if ( ! m_oMaster.m_bClosing )
                 PostLost();
+            m_bDone = true;
             return NULL;
         }
 
@@ -278,18 +311,276 @@ class CSocketTaskMaster::CAcceptor : public IASLib::CThread
                     continue;
 
                 int nTasks = 0;
-                int nTask = m_oMaster.AddConnection( pSocket, nTasks );
 
-                for ( int nIndex = 0; nTask >= 0 && nIndex < nTasks; nIndex++ )
-                {
-                    CTaskMaster::SEvent oJoined;
-
-                    oJoined.nKind = CTaskMaster::SEvent::EVENT_JOINED;
-                    oJoined.nTask = nTask + nIndex;
-                    m_oMaster.PostEvent( std::move( oJoined ) );
-                }
+                m_oMaster.AddConnection( pSocket, nTasks, NULL, true );
             }
             return NULL;
+        }
+};
+
+    // Keeps the master connected to one standing engine: dials it, greets
+    // it, and dials it again when it was busy or is lost.
+class CSocketTaskMaster::CDialer : public IASLib::CThread
+{
+    protected:
+        CSocketTaskMaster          &m_oMaster;
+        std::string                 m_strHost;
+        int                         m_nPort;
+        std::mutex                  m_mutex;        // everything below
+        std::condition_variable     m_condStop;
+        bool                        m_bStop;
+        bool                        m_bAnswered;    // has joined, or been found wanting, at least once
+        bool                        m_bGivenUp;
+        std::string                 m_strProblem;   // why it isn't tracing; empty while it is
+        IASLib::CSocket            *m_pGreeting;    // being greeted, for Stop to close
+
+            /// Waits nMs, or less if stopped: true if so.
+        bool Rest( int nMs )
+        {
+            std::unique_lock<std::mutex> oLock( m_mutex );
+
+            return m_condStop.wait_for( oLock, std::chrono::milliseconds( nMs ), [ this ] { return m_bStop; } );
+        }
+
+        void Problem( const std::string &strWhy, bool bGiveUp = false )
+        {
+            std::lock_guard<std::mutex> oLock( m_mutex );
+
+            m_strProblem = strWhy;
+            m_bAnswered = true;
+            m_bGivenUp = bGiveUp;
+        }
+
+            /// Waits until hSocket, connecting without blocking, is
+            /// connected. False if it failed, took too long or was stopped.
+        bool AwaitConnect( SOCKET hSocket )
+        {
+            long long nEnd = NowMs() + DIAL_CONNECT_MS;
+
+            while ( NowMs() < nEnd && ! Rest( 0 ) )
+            {
+#if defined( _WIN32 )
+                    // WSAPoll didn't report failed connections before
+                    // Windows 10 2004; select does.
+                fd_set  setWrite, setFailed;
+                timeval tvWait = { 0, 100000 };
+
+                FD_ZERO( &setWrite );
+                FD_ZERO( &setFailed );
+                FD_SET( hSocket, &setWrite );
+                FD_SET( hSocket, &setFailed );
+                if ( select( 0, NULL, &setWrite, &setFailed, &tvWait ) <= 0 )
+                    continue;
+#else
+                struct pollfd stPoll = { hSocket, POLLOUT, 0 };
+
+                if ( poll( &stPoll, 1, 100 ) <= 0 )
+                    continue;
+#endif
+                int       nError = 0;
+                socklen_t nLength = (socklen_t)sizeof( nError );
+
+                return getsockopt( hSocket, SOL_SOCKET, SO_ERROR, (char *)&nError, &nLength ) == 0 && nError == 0;
+            }
+            return false;
+        }
+
+            /// A connection to the engine, or NULL with why in strWhy. Its
+            /// own, not CClientSocket's, whose wait for a machine that is
+            /// off can be minutes and can't be stopped.
+        IASLib::CSocket *Dial( std::string &strWhy )
+        {
+            struct addrinfo  stHints;
+            struct addrinfo *pAddresses = NULL;
+            char             achPort[ 16 ];
+            SOCKET           hFound = NULL_SOCKET;
+
+            memset( &stHints, 0, sizeof( stHints ) );
+            stHints.ai_family = AF_UNSPEC;
+            stHints.ai_socktype = SOCK_STREAM;
+            snprintf( achPort, sizeof( achPort ), "%d", m_nPort );
+            IASLib::CSocket::InitializeNetworking();
+            if ( getaddrinfo( m_strHost.c_str(), achPort, &stHints, &pAddresses ) != 0 || pAddresses == NULL )
+            {
+                strWhy = "no machine of that name was found";
+                return NULL;
+            }
+            strWhy = "no engine answered";
+            for ( struct addrinfo *pTry = pAddresses; pTry && hFound == NULL_SOCKET && ! Rest( 0 ); pTry = pTry->ai_next )
+            {
+                SOCKET hSocket = socket( pTry->ai_family, pTry->ai_socktype, pTry->ai_protocol );
+
+                if ( hSocket == NULL_SOCKET )
+                    continue;
+                IASLib::CSocket::PrepareHandle( hSocket );
+                SetBlocking( hSocket, false );
+                if ( connect( hSocket, pTry->ai_addr, (int)pTry->ai_addrlen ) == 0 || AwaitConnect( hSocket ) )
+                    hFound = hSocket;
+                else
+                    IASLib::CSocket::CloseHandle( hSocket );
+            }
+            freeaddrinfo( pAddresses );
+            if ( hFound == NULL_SOCKET )
+                return NULL;
+            SetBlocking( hFound, true );
+            return new IASLib::CSocket( hFound, "rayengine" );
+        }
+
+        static void SetBlocking( SOCKET hSocket, bool bBlock )
+        {
+#if defined( _WIN32 )
+            u_long nDontBlock = bBlock ? 0 : 1;
+
+            ioctlsocket( hSocket, FIONBIO, &nDontBlock );
+#else
+            int nFlags = fcntl( hSocket, F_GETFL );
+
+            if ( nFlags >= 0 )
+                fcntl( hSocket, F_SETFL, bBlock ? ( nFlags & ~O_NONBLOCK ) : ( nFlags | O_NONBLOCK ) );
+#endif
+        }
+
+            /// Greets the engine and reads its answer.
+        bool Greet( IASLib::CSocket *pSocket, uint8_t &nTag, std::string &strAnswer )
+        {
+            bool bAnswered = false;
+
+            {
+                std::lock_guard<std::mutex> oLock( m_mutex );
+
+                if ( m_bStop )
+                    return false;
+                m_pGreeting = pSocket;
+            }
+            try
+            {
+                IASLib::CSocketStream oOut( pSocket );
+
+                oOut.SetNoDelete();
+                RayWire::SendFrame( oOut, MESSAGE_GREETING, RayWire::EncodeGreeting( RayWire::MachineName() ) );
+                bAnswered = RayWire::ReceiveSmallFrame( *pSocket, nTag, strAnswer, RAY_WIRE_MAX_GREETING, DIAL_ANSWER_MS );
+            }
+            catch ( IASLib::CException & )
+            {
+            }
+
+            std::lock_guard<std::mutex> oLock( m_mutex );
+
+            m_pGreeting = NULL;
+            return bAnswered;
+        }
+
+    public:
+        CDialer( CSocketTaskMaster &oMaster, const std::string &strHost, int nPort ) :
+            IASLib::CThread( "rayengine dialer", true, false, true ),
+            m_oMaster( oMaster ),
+            m_strHost( strHost ),
+            m_nPort( nPort ),
+            m_bStop( false ),
+            m_bAnswered( false ),
+            m_bGivenUp( false ),
+            m_strProblem( "not connected" ),
+            m_pGreeting( NULL )
+        {
+        }
+
+        const std::string &GetHost( void ) const { return m_strHost; }
+        int GetPort( void ) const { return m_nPort; }
+
+        void Stop( void )
+        {
+            std::lock_guard<std::mutex> oLock( m_mutex );
+
+            m_bStop = true;
+            if ( m_pGreeting )
+                m_pGreeting->Shutdown();
+            m_condStop.notify_all();
+        }
+
+        void State( bool &bAnswered, bool &bGivenUp, std::string &strProblem )
+        {
+            std::lock_guard<std::mutex> oLock( m_mutex );
+
+            bAnswered = m_bAnswered;
+            bGivenUp = m_bGivenUp;
+            strProblem = m_strProblem;
+        }
+
+        virtual void *Run( void )
+        {
+            int nWait = DIAL_RETRY_MS;
+            int nQuickLosses = 0;
+
+            for ( ;; )
+            {
+                std::string      strWhy;
+                std::string      strAnswer;
+                uint8_t          nTag = 0;
+                uint32_t         nVersion = 0, nWhy = 0;
+                int              nTasks = 0;
+                int              nTask = -1;
+                int              nMost = DIAL_LOST_MOST_MS;
+                IASLib::CSocket *pSocket;
+
+                if ( Rest( 0 ) )
+                    return NULL;
+                pSocket = Dial( strWhy );
+                if ( pSocket )
+                {
+                    if ( ! Greet( pSocket, nTag, strAnswer ) )
+                        strWhy = "it didn't answer as a rayengine --serve does";
+                    else if ( nTag == MESSAGE_REFUSED && RayWire::DecodeRefusal( strAnswer, nVersion, nWhy ) )
+                    {
+                        if ( nWhy != RayWire::REFUSED_BUSY )
+                        {
+                            delete pSocket;
+                            Problem( "it is of another version (its protocol is " + std::to_string( nVersion ) + ", this one's " +
+                                     std::to_string( RAY_WIRE_VERSION ) + ")", true );
+                            return NULL;
+                        }
+                        strWhy = "it is busy with another render";
+                        nMost = DIAL_BUSY_MOST_MS;
+                    }
+                    else if ( nTag == MESSAGE_HELLO )
+                    {
+                        nTask = m_oMaster.AddConnection( pSocket, nTasks, &strAnswer, true );
+                        pSocket = NULL;     // the connection's, or gone
+                        if ( nTask < 0 )
+                            strWhy = "its hello could not be read";
+                    }
+                    else
+                        strWhy = "it didn't answer as a rayengine --serve does";
+                    delete pSocket;
+                }
+
+                if ( nTask >= 0 )
+                {
+                    CConnection *pConnection = m_oMaster.GetConnection( nTask );
+                    long long    nJoined = NowMs();
+
+                    Problem( std::string() );
+                        // Connections live until EndTasks, which waits for
+                        // this thread first.
+                    while ( pConnection && ! pConnection->IsDone() )
+                    {
+                        if ( Rest( 250 ) )
+                            return NULL;
+                    }
+                    nQuickLosses = ( NowMs() - nJoined < DIAL_QUICK_MS ) ? nQuickLosses + 1 : 0;
+                    if ( nQuickLosses >= DIAL_QUICK_LOSSES )
+                    {
+                        Problem( "it was lost " + std::to_string( nQuickLosses ) + " times soon after joining", true );
+                        return NULL;
+                    }
+                    strWhy = "it was lost";
+                    nWait = DIAL_RETRY_MS;
+                }
+                Problem( strWhy );
+                nWait = (std::min)( nWait, nMost );
+                if ( Rest( nWait ) )
+                    return NULL;
+                nWait = nWait * 3 / 2;
+            }
         }
 };
 
@@ -360,6 +651,8 @@ CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
 CSocketTaskMaster::~CSocketTaskMaster( void )
 {
     EndTasks();
+    for ( CDialer *pDialer : m_apDialers )
+        delete pDialer;
     delete m_pServer;
 }
 
@@ -398,14 +691,14 @@ std::vector<CSocketTaskMaster::CConnection *> CSocketTaskMaster::Connections( vo
     return apConnections;
 }
 
-int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket, int &nTasks )
+int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket, int &nTasks, const std::string *pstrHello, bool bPost )
 {
     CConnection *pConnection = new CConnection( *this, pSocket );
     bool         bAccepted = false;
 
     try
     {
-        bAccepted = pConnection->Handshake();
+        bAccepted = pConnection->Handshake( pstrHello );
     }
     catch ( IASLib::CException & )
     {
@@ -428,6 +721,15 @@ int CSocketTaskMaster::AddConnection( IASLib::CSocket *pSocket, int &nTasks )
         pConnection->SetFirstTask( nTask );
         m_apConnections.insert( m_apConnections.end(), (size_t)nTasks, pConnection );
     }
+        // Before its reader starts, so the engine is never lost before it joins.
+    for ( int nIndex = 0; bPost && nIndex < nTasks; nIndex++ )
+    {
+        SEvent oJoined;
+
+        oJoined.nKind = SEvent::EVENT_JOINED;
+        oJoined.nTask = nTask + nIndex;
+        PostEvent( std::move( oJoined ) );
+    }
     pConnection->Start();
         // Tells it the interval at once.
     pConnection->SendHeartbeat( ( m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT > 0 ) ? m_nHeartbeatMs / RAY_WIRE_HEARTBEATS_PER_TIMEOUT : 1 );
@@ -446,6 +748,8 @@ CSocketTaskMaster::CConnection *CSocketTaskMaster::GetConnection( int nTask )
 BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
 {
     EndTasks();
+    if ( ! m_apDialers.empty() )
+        return GatherEngines( nTasksToSpawn );
     if ( ! Listen() )
         return FALSE;
 
@@ -489,11 +793,151 @@ BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
     return TRUE;
 }
 
+void CSocketTaskMaster::AddEngine( const std::string &strHost, int nPort )
+{
+        // One listed twice is one engine.
+    for ( CDialer *pDialer : m_apDialers )
+    {
+        if ( pDialer->GetHost() == strHost && pDialer->GetPort() == nPort )
+            return;
+    }
+    m_apDialers.push_back( new CDialer( *this, strHost, nPort ) );
+}
+
+std::vector<std::string> CSocketTaskMaster::EngineProblems( void )
+{
+    std::vector<std::string> astrProblems;
+
+    for ( CDialer *pDialer : m_apDialers )
+    {
+        bool        bAnswered, bGivenUp;
+        std::string strProblem;
+
+        pDialer->State( bAnswered, bGivenUp, strProblem );
+        if ( ! strProblem.empty() )
+            astrProblems.push_back( pDialer->GetHost() + ":" + std::to_string( pDialer->GetPort() ) + ": " + strProblem );
+    }
+    return astrProblems;
+}
+
+bool CSocketTaskMaster::ParseAddress( const std::string &strText, std::string &strHost, int &nPort )
+{
+    std::string strPort;
+    size_t      nColon = strText.rfind( ':' );
+    bool        bPort = false;
+
+    if ( ! strText.empty() && strText[ 0 ] == '[' )
+    {
+        size_t nEnd = strText.find( ']' );
+
+        if ( nEnd == std::string::npos )
+            return false;
+        strHost = strText.substr( 1, nEnd - 1 );
+        bPort = ( nEnd + 1 < strText.size() );
+        if ( bPort && strText[ nEnd + 1 ] != ':' )
+            return false;
+        if ( bPort )
+            strPort = strText.substr( nEnd + 2 );
+    }
+    else if ( nColon != std::string::npos && strText.find( ':' ) == nColon )
+    {
+        strHost = strText.substr( 0, nColon );
+        strPort = strText.substr( nColon + 1 );
+        bPort = true;
+    }
+    else
+        strHost = strText;      // a name, or an IPv6 address alone
+
+    if ( strHost.empty() || strHost.find_first_of( " \t[]" ) != std::string::npos )
+        return false;
+    if ( ! bPort )
+        return true;
+    if ( strPort.empty() || strPort.size() > 5 || strPort.find_first_not_of( "0123456789" ) != std::string::npos )
+        return false;
+
+    int nParsed = std::stoi( strPort );
+
+    if ( nParsed < 1 || nParsed > 65535 )
+        return false;
+    nPort = nParsed;
+    return true;
+}
+
+BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
+{
+    long long nStart = NowMs();
+
+    m_bClosing = false;
+    m_pHeartbeat = new CHeartbeat( *this );
+    m_pHeartbeat->Start();
+    if ( m_pServer )
+    {
+        m_pAcceptor = new CAcceptor( *this );
+        m_pAcceptor->Start();
+    }
+        // A thread runs once, so each gathering has dialers of its own.
+    for ( CDialer *&pDialer : m_apDialers )
+    {
+        CDialer *pFresh = new CDialer( *this, pDialer->GetHost(), pDialer->GetPort() );
+
+        delete pDialer;
+        pDialer = pFresh;
+        pDialer->Start();
+    }
+
+    for ( ;; )
+    {
+        SEvent    oEvent;
+        bool      bAllAnswered = true;
+        bool      bAllGivenUp = ( m_pServer == NULL );
+        long long nWaited = NowMs() - nStart;
+
+        for ( CDialer *pDialer : m_apDialers )
+        {
+            bool        bAnswered, bGivenUp;
+            std::string strProblem;
+
+            pDialer->State( bAnswered, bGivenUp, strProblem );
+            bAllAnswered = bAllAnswered && bAnswered;
+            bAllGivenUp = bAllGivenUp && bGivenUp;
+        }
+            // An engine posts that it joined before it counts as answered.
+        while ( m_oEvents.TryPop( oEvent ) )
+        {
+            if ( oEvent.nKind == SEvent::EVENT_JOINED )
+                TaskStarted( oEvent.nTask );
+            else if ( oEvent.nKind == SEvent::EVENT_LOST && oEvent.nTask >= 0 && (size_t)oEvent.nTask < m_abLive.size() )
+                m_abLive[ (size_t)oEvent.nTask ] = 0;
+        }
+
+        int nCount = GetTaskCount();
+
+        if ( nTasksWanted > 0 ? nCount >= nTasksWanted : ( nCount > 0 && ( bAllAnswered || nWaited >= GATHER_MS ) ) )
+            return TRUE;
+        if ( nWaited >= m_nAcceptTimeoutMs || bAllGivenUp )
+        {
+            if ( nTasksWanted > 0 && nCount > 0 )
+                m_strLastError = ( "Only " + std::to_string( nCount ) + " of " + std::to_string( nTasksWanted ) + " tasks joined" ).c_str();
+            else
+                m_strLastError = "No engine joined";
+            for ( const std::string &strProblem : EngineProblems() )
+                m_strLastError += ( "\n  " + strProblem ).c_str();
+            return FALSE;
+        }
+        IASLib::CThread::Millisleep( 20 );
+    }
+}
+
 BOOL CSocketTaskMaster::EndTasks( void )
 {
     std::vector<CConnection *> apConnections;
 
     m_bClosing = true;
+        // Before the connections, which the dialers look at.
+    for ( CDialer *pDialer : m_apDialers )
+        pDialer->Stop();
+    for ( CDialer *pDialer : m_apDialers )
+        pDialer->Join();
     if ( m_pAcceptor )
     {
         m_pAcceptor->Join();

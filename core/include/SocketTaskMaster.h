@@ -16,6 +16,12 @@
 *   starts asking for tiles, even in the middle of a trace. An engine    *
 *   that drops out has its unfinished tiles handed to the others.        *
 *                                                                        *
+*   Or the master connects to standing engines (rayengine --serve) at    *
+*   addresses it is given (AddEngine), a thread for each: one that is    *
+*   busy with another master is asked again until it is free, and one    *
+*   that is lost is connected to again. The trace starts with those that *
+*   answer first, and the others join it as they come.                   *
+*                                                                        *
 *   An engine that hangs, or a machine that drops off the network,       *
 *   without closing its connection is caught two ways. A heartbeat goes  *
 *   to each engine whenever the line has been quiet for a sixth of the   *
@@ -52,6 +58,7 @@ class CSocketTaskMaster : public CTaskMaster
         class CConnection;
         class CAcceptor;
         class CHeartbeat;
+        class CDialer;
 
     protected:
         int                         m_nPort;
@@ -61,6 +68,7 @@ class CSocketTaskMaster : public CTaskMaster
         std::vector<CConnection *>  m_apConnections;    // by task (an engine's tasks share one); only ever added to during a run
         CAcceptor                  *m_pAcceptor;
         CHeartbeat                 *m_pHeartbeat;
+        std::vector<CDialer *>      m_apDialers;        // one for each standing engine
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
@@ -72,8 +80,13 @@ class CSocketTaskMaster : public CTaskMaster
 
             /// Reads a new engine's hello and adds it. Returns its first
             /// task's number (nTasks gets how many it runs, numbered on from
-            /// that), or -1 if it isn't a rayengine of this version.
-        int             AddConnection( IASLib::CSocket *pSocket, int &nTasks );
+            /// that), or -1 if it isn't a rayengine of this version. pstrHello
+            /// is the hello if it has been read already; with bPost the
+            /// tasks are posted as joined.
+        int             AddConnection( IASLib::CSocket *pSocket, int &nTasks, const std::string *pstrHello = NULL,
+                                       bool bPost = false );
+            /// Waits for standing engines: SpawnTasks when there are any.
+        BOOL            GatherEngines( int nTasksWanted );
             /// Every connection, once each.
         std::vector<CConnection *> Connections( void );
         CConnection    *GetConnection( int nTask );
@@ -109,8 +122,21 @@ class CSocketTaskMaster : public CTaskMaster
             /// For the heartbeat thread: beats and drops silent engines.
         void            Beat( void );
 
+            /// Has SpawnTasks connect to the standing engine (rayengine
+            /// --serve) at strHost:nPort. Any number; call before SpawnTasks.
+        void            AddEngine( const std::string &strHost, int nPort );
+            /// How each standing engine that isn't tracing for this master
+            /// stands: "host:port: why".
+        std::vector<std::string> EngineProblems( void );
+            /// Reads a "host", "host:port" or "[IPv6 address]:port"; the port
+            /// is left as it is if there is none. False if it isn't one.
+        static bool     ParseAddress( const std::string &strText, std::string &strHost, int &nPort );
+
             /// Waits for nTasksToSpawn engines to connect and say hello, then
-            /// keeps accepting more in the background.
+            /// keeps accepting more in the background. With standing engines
+            /// (AddEngine), 0 is as many as answer: it waits for each to
+            /// answer or a second, whichever is sooner, then for the first;
+            /// and it listens for others only if Listen was called.
         virtual BOOL    SpawnTasks( int nTasksToSpawn );
         virtual BOOL    EndTasks( void );
 

@@ -1017,8 +1017,21 @@ add_test(NAME checkpoint_network
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/CheckpointTest.cmake)
 set_tests_properties(checkpoint_network PROPERTIES PROCESSORS 4 TIMEOUT 300)
 
-# PNG and Radiance HDR output, checked with Python's own zlib.
+# A standing engine (rayengine --serve): renders one after another, an animation, a busy engine,
+# strangers, a killed worker, and nothing left on disk. In CI, and under the sanitizers there, where
+# a leak in the service or a render's worker fails it.
 find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME standing_engine
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/serve_test.py
+                     --rayengine $<TARGET_FILE:rayengine>
+                     --raythrower $<TARGET_FILE:raythrower>
+                     --scenes ${PROJECT_SOURCE_DIR}/scenes
+                     --work ${RENDER_DIR}/standing_engine)
+    set_tests_properties(standing_engine PROPERTIES PROCESSORS 4 TIMEOUT 1500)
+endif()
+
+# PNG and Radiance HDR output, checked with Python's own zlib.
 if(Python3_Interpreter_FOUND)
     add_test(NAME image_output
              COMMAND ${CMAKE_COMMAND}

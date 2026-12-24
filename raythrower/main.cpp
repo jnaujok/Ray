@@ -35,6 +35,7 @@
 #include "SimdLevel.h"
 
 #include <chrono>
+#include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
@@ -77,6 +78,8 @@ namespace
         std::string strSaveObjectFile;
         bool        bSaveObjectJson = false;
         int         nTasks = 0;
+        bool        bTasksGiven = false;    // -N, rather than one a CPU
+        std::string strEngines;             // --engines: a file of standing engines' addresses
         int         nDevice = -1;           // --device (RayDevice::EDevice); -1: what the scene says
         int         nEngineThreads = 1;     // --engine-threads: each spawned engine's tasks
         int         nNice = RayPriority::DEFAULT_NICE;  // --nice
@@ -99,6 +102,8 @@ namespace
         FLT         nLastFrame = 0.0;
         bool        bSkipDone = false;  // --skip-done: leave out frames already written
         int         nStatus = 0;        // --status: seconds between status lines (0: none)
+
+        bool        Networked( void ) const { return bListen || ! strEngines.empty(); }
     };
 
     void ShowUsage( void )
@@ -132,6 +137,11 @@ namespace
         printf( "                              instead of threads\n" );
         printf( "  --spawn                     With --listen, start the rayengines on this machine:\n" );
         printf( "                              enough for -N tasks, --engine-threads each\n" );
+        printf( "  --engines <file>            Trace with the standing engines (rayengine --serve) at the\n" );
+        printf( "                              addresses in this file, one host or host:port a line (#\n" );
+        printf( "                              starts a comment). Starts with those that answer first;\n" );
+        printf( "                              the rest join as they answer or come free. With -N, waits\n" );
+        printf( "                              for that many tasks before it starts\n" );
         printf( "  --engine-threads <count>    With --spawn, how many threads (tasks) each engine\n" );
         printf( "                              runs, sharing one copy of the scene (default 1)\n" );
         printf( "  --nice <0-19>               Trace at this priority, 0 (normal) to 19 (lowest), so the\n" );
@@ -824,7 +834,8 @@ namespace
                 nCount += 2;
             }
             else if ( strArg == "-o" || strArg == "--output" || strArg == "--ppm" || strArg == "--png" ||
-                      strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" || strArg == "--save" ||
+                      strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" ||
+                      strArg == "--engines" || strArg == "--save" ||
                       strArg == "--save-json" || strArg == "--stats-json" || strArg == "--checkpoint" ||
                       strArg == "--progressive" )
             {
@@ -843,6 +854,7 @@ namespace
                                          ( strArg == "--progressive" ) ? oOptions.strProgressive :
                                          ( strArg == "--save" ) ? oOptions.strSave :
                                          ( strArg == "--save-json" ) ? oOptions.strSaveJson :
+                                         ( strArg == "--engines" ) ? oOptions.strEngines :
                                          ( strArg == "--engine" ) ? oOptions.strEngine : oOptions.strOutput;
                 strTarget = strNext;
                 nCount++;
@@ -870,9 +882,15 @@ namespace
             fprintf( stderr, "Give --frame or --frames, not both\n" );
             return false;
         }
+        oOptions.bTasksGiven = ( oOptions.nTasks > 0 );
         if ( oOptions.bSpawn && ! oOptions.bListen )
+        {
+                // Its own engines are told the port, so any will do: the
+                // default one may be a standing engine's.
             oOptions.bListen = true;
-        if ( oOptions.bListen && ! oOptions.strRayCount.empty() )
+            oOptions.nPort = 0;
+        }
+        if ( oOptions.Networked() && ! oOptions.strRayCount.empty() )
         {
             fprintf( stderr, "--ray-count works with threads only: networked engines don't send ray counts\n" );
             return false;
@@ -896,6 +914,43 @@ namespace
 #else
         return strDir.empty() ? std::string( "rayengine" ) : strDir + "rayengine";
 #endif
+    }
+
+        // Adds the standing engines a --engines file lists.
+    bool ReadEngines( const std::string &strFile, CSocketTaskMaster &oMaster )
+    {
+        std::ifstream   oFile( strFile );
+        std::string     strLine;
+        int             nLine = 0, nEngines = 0;
+
+        if ( ! oFile )
+        {
+            fprintf( stderr, "Can't read %s\n", strFile.c_str() );
+            return false;
+        }
+        while ( std::getline( oFile, strLine ) )
+        {
+            std::string strHost;
+            int         nPort = RAY_WIRE_DEFAULT_PORT;
+            size_t      nFirst;
+
+            nLine++;
+            strLine = strLine.substr( 0, strLine.find( '#' ) );
+            nFirst = strLine.find_first_not_of( " \t\r" );
+            if ( nFirst == std::string::npos )
+                continue;
+            strLine = strLine.substr( nFirst, strLine.find_last_not_of( " \t\r" ) + 1 - nFirst );
+            if ( ! CSocketTaskMaster::ParseAddress( strLine, strHost, nPort ) )
+            {
+                fprintf( stderr, "%s, line %d: \"%s\" isn't a host, or a host:port\n", strFile.c_str(), nLine, strLine.c_str() );
+                return false;
+            }
+            oMaster.AddEngine( strHost, nPort );
+            nEngines++;
+        }
+        if ( nEngines == 0 )
+            fprintf( stderr, "%s lists no engines\n", strFile.c_str() );
+        return nEngines > 0;
     }
 
         // Local rayengine processes started by --spawn. They are started
@@ -1207,11 +1262,11 @@ int main( int argc, char **argv )
     {
         std::string strWhy;
 
-        if ( oOptions.bListen )
+        if ( oOptions.Networked() )
             strWhy = "networked engines trace on their CPUs";
         else
             nDevice = RayDevice::Choose( nAskedDevice, oScene, strWhy );
-        if ( oOptions.bListen && ( nAskedDevice == RayDevice::DEVICE_CUDA ) )
+        if ( oOptions.Networked() && ( nAskedDevice == RayDevice::DEVICE_CUDA ) )
             nDevice = -1;
         if ( nDevice < 0 )
         {
@@ -1231,16 +1286,20 @@ int main( int argc, char **argv )
     std::unique_ptr<CTaskMaster>    pMaster;
     CEngineProcesses                oEngines;
 
-    if ( oOptions.bListen )
+    if ( oOptions.Networked() )
     {
         CSocketTaskMaster *pSockets = new CSocketTaskMaster( oOptions.nPort, oOptions.nTimeout );
+            // With standing engines, as many tasks as answer will do.
+        int                nWanted = ( oOptions.strEngines.empty() || oOptions.bTasksGiven ) ? oOptions.nTasks : 0;
 
         pMaster.reset( pSockets );
         if ( oOptions.nHeartbeat > 0.0 )
             pSockets->SetHeartbeat( (int)( oOptions.nHeartbeat * 1000.0 + 0.5 ) );
         if ( oOptions.nTileLimit >= 0.0 )
             pSockets->SetTileLimit( (int)( oOptions.nTileLimit * 1000.0 + 0.5 ) );
-        if ( ! pSockets->Listen() )
+        if ( ! oOptions.strEngines.empty() && ! ReadEngines( oOptions.strEngines, *pSockets ) )
+            return 1;
+        if ( oOptions.bListen && ! pSockets->Listen() )
         {
             fprintf( stderr, "Couldn't listen on port %d: %s\n", pSockets->GetPort(), pSockets->GetLastError() );
             return 1;
@@ -1254,14 +1313,29 @@ int main( int argc, char **argv )
             return 1;
         }
         else if ( ! oOptions.bQuiet )
-            printf( "Waiting for rayengines with %d task(s) on port %d\n", oOptions.nTasks, pSockets->GetPort() );
+        {
+            if ( oOptions.strEngines.empty() )
+                printf( "Waiting for rayengines with %d task(s) on port %d\n", oOptions.nTasks, pSockets->GetPort() );
+            else
+                printf( "Connecting to the engines in %s\n", oOptions.strEngines.c_str() );
+            if ( ! oOptions.strEngines.empty() && oOptions.bListen )
+                printf( "Listening for others on port %d\n", pSockets->GetPort() );
+            fflush( stdout );
+        }
 
-        if ( ! pSockets->SpawnTasks( oOptions.nTasks ) )
+        if ( ! pSockets->SpawnTasks( nWanted ) )
         {
             fprintf( stderr, "Couldn't start the tasks: %s\n", pSockets->GetLastError() );
             pMaster.reset();
             oEngines.WaitAll();
             return 1;
+        }
+        if ( ! oOptions.strEngines.empty() && ! oOptions.bQuiet )
+        {
+            printf( "Starting with %d task(s)\n", pSockets->GetTaskCount() );
+            for ( const std::string &strProblem : pSockets->EngineProblems() )
+                printf( "  Without %s\n", strProblem.c_str() );
+            fflush( stdout );
         }
     }
     else

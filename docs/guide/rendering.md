@@ -79,6 +79,35 @@ engines need no copy of the scene. The image is the same, byte for byte, as a re
 - **`--spawn`** starts the engines on the master's own machine, which is useful for testing.
 - **`--status 30`** prints the progress and each engine's speed every 30 seconds.
 
+### Engines that stay running
+
+Rather than start an engine for each render, leave one running on each machine (1.6.0):
+
+```sh
+rayengine --serve                                       # on each machine, once
+raythrower scene.ray --engines farm.txt --png out.png   # on any machine
+```
+
+`farm.txt` lists the machines, one a line, with a port if it isn't 7997:
+
+```
+# the render room
+render1
+render2.example.com
+192.168.1.40:8000
+```
+
+The render starts with the engines that answer within a second. One that is switched on later, or
+is busy with another render, joins when it can.
+
+- **It stays out of the way.** A standing engine runs at the lowest priority. On a machine someone
+  is using, `--max-load 30` has it take no more tiles while other work uses over 30% of the
+  processors.
+- **It keeps nothing.** Each render runs in a process of its own, which ends with the render. Its
+  temporary files are deleted then too.
+- **It trusts the network.** Anyone who can reach its port can send it work, so run one only on a
+  network you trust. `--bind 127.0.0.1` limits it to its own machine.
+
 ## The GPU
 
 On a machine with an NVIDIA GPU (an RTX card, with a driver of R570 or later), Ray can trace on the

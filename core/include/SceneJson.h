@@ -191,6 +191,11 @@ namespace RayJson
         /// one by that name, else from the disk (relative to the scene file).
         /// strPath is where on the disk it came from (empty: the archive).
     BOOL            ReadSceneFile( const std::string &strName, std::string &strData, std::string &strPath, std::string &strError );
+        /// Whether ReadSceneFile may open files on this machine's disk (it may
+        /// unless told otherwise). A standing engine turns it off, so a scene
+        /// a stranger sends can't have it read the machine's files: every
+        /// file a scene uses comes with it.
+    void            AllowDiskFiles( bool bAllow );
 
         /// While one exists, files a scene names are collected as it is
         /// written, to go into an archive (or out beside a JSON file).

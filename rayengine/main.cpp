@@ -7,118 +7,302 @@
 *   that many threads (one a CPU by default), all tracing one copy of    *
 *   the scene.                                                           *
 *                                                                        *
+*   With --serve it stays running instead, and masters connect to it     *
+*   (Service.h).                                                         *
+*                                                                        *
 * Copyright (c) 1997, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #include "Globals.h"
+#include "Machine.h"
+#include "Service.h"
 #include "SocketTaskSlave.h"
 #include "WireProtocol.h"
+#include "Worker.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include <string>
 #include <thread>
 
 #include "ProcessPriority.h"
 
+#if defined( _WIN32 )
+#include <windows.h>
+#else
+#include <signal.h>
+#endif
+
 namespace
 {
+        // The priority a standing engine runs at unless told otherwise: only
+        // when nothing else wants the CPU.
+    const int SERVE_NICE = 19;
+
+    struct SOptions
+    {
+        const char         *strHost = NULL;
+        int                 nPort = RAY_WIRE_DEFAULT_PORT;
+        bool                bHavePort = false;
+        int                 nRetry = 0;
+        int                 nThreads = 0;       // 0: one a CPU
+        int                 nNice = -1;         // -1: the default
+        bool                bServe = false;
+        bool                bWorker = false;    // a standing engine's own process for a render
+        const char         *strServeOnly = NULL;    // an option given that only --serve has
+        SServiceOptions     oService;
+        SWorkerOptions      oWorker;
+    };
+
     void ShowUsage( void )
     {
         printf( "Distributed Ray Tracer - Ray Engine\n\n" );
         printf( "Usage: rayengine <master-host> [port] [-N<threads>] [--retry <seconds>]\n" );
-        printf( "                 [--nice <0-19>]\n\n" );
+        printf( "                 [--nice <0-19>]\n" );
+        printf( "       rayengine --serve [port] [-N<threads>] [--nice <0-19>]\n" );
+        printf( "                 [--max-load <percent>] [--bind <address>]\n" );
+        printf( "                 [--scratch <directory>] [--lock-memory]\n\n" );
         printf( "Connects to a raythrower started with --listen (default port %d)\n", RAY_WIRE_DEFAULT_PORT );
-        printf( "and traces until the master says the image is done. -N traces on\n" );
-        printf( "that many threads (default: one for each CPU), which share one copy\n" );
-        printf( "of the scene; the master counts each as a task. --retry keeps\n" );
-        printf( "trying to connect for that long if the master is not listening yet.\n" );
-        printf( "--nice runs the engine at that priority, 0 (normal) to 19 (lowest),\n" );
-        printf( "default %d, so the machine's other work comes first.\n", RayPriority::DEFAULT_NICE );
+        printf( "and traces until the master says the image is done. -N (or\n" );
+        printf( "--threads) traces on that many threads (default: one for each CPU),\n" );
+        printf( "which share one copy of the scene; the master counts each as a task.\n" );
+        printf( "--retry keeps trying to connect for that long if the master is not\n" );
+        printf( "listening yet. --nice runs the engine at that priority, 0 (normal) to\n" );
+        printf( "19 (lowest), default %d (%d with --serve), so the machine's other work\n", RayPriority::DEFAULT_NICE, SERVE_NICE );
+        printf( "comes first.\n\n" );
+        printf( "With --serve it stays running, and a raythrower --engines connects to\n" );
+        printf( "it (default port %d; 0 for any free one). It traces for one master at a\n", RAY_WIRE_DEFAULT_PORT );
+        printf( "time, each render in a process of its own that ends with it, so nothing\n" );
+        printf( "of a render stays in memory or on disk. ANYONE who can reach the port can\n" );
+        printf( "send it work: serve only on a network you trust.\n\n" );
+        printf( "  --max-load <percent>    Take no more tiles while the machine's other work\n" );
+        printf( "                          uses more than this much of its CPUs (default: take\n" );
+        printf( "                          them whatever the load)\n" );
+        printf( "  --bind <address>        Listen on this address only (default: every one);\n" );
+        printf( "                          127.0.0.1 for masters on this machine alone\n" );
+        printf( "  --scratch <directory>   Where a render's temporary files go, in a directory\n" );
+        printf( "                          of its own that is removed with it (default: the\n" );
+        printf( "                          system's temporary directory)\n" );
+        printf( "  --lock-memory           Keep a render's memory out of the swap file (Linux;\n" );
+        printf( "                          needs an unlimited \"ulimit -l\")\n" );
     }
 
-    bool ParsePort( const char *strValue, int &nPort )
+    bool ParseNumber( const char *strValue, long nLeast, long nMost, int &nNumber )
     {
         char   *pEnd = NULL;
-        long    nParsed = strtol( strValue, &pEnd, 10 );
+        long    nParsed;
 
-        if ( *pEnd != '\0' || nParsed < 1 || nParsed > 65535 )
+        if ( strValue == NULL || *strValue == '\0' )
             return false;
-        nPort = (int)nParsed;
+        nParsed = strtol( strValue, &pEnd, 10 );
+        if ( *pEnd != '\0' || nParsed < nLeast || nParsed > nMost )
+            return false;
+        nNumber = (int)nParsed;
         return true;
+    }
+
+    bool ParseCommands( SOptions &oOptions, int nArgs, char **astrArgs )
+    {
+        for ( int nCount = 1; nCount < nArgs; nCount++ )
+        {
+            std::string strArg = astrArgs[ nCount ];
+            const char *strNext = ( nCount + 1 < nArgs ) ? astrArgs[ nCount + 1 ] : NULL;
+
+            if ( strArg == "--serve" )
+            {
+                oOptions.bServe = true;
+                if ( ParseNumber( strNext, 0, 65535, oOptions.oService.nPort ) )
+                    nCount++;
+            }
+            else if ( strArg == "--lock-memory" )
+            {
+                oOptions.strServeOnly = "--lock-memory";
+                oOptions.oService.bLockMemory = true;
+            }
+            else if ( strArg == "--worker" && strNext )
+            {
+                oOptions.bWorker = true;
+                oOptions.oWorker.nSocket = atoi( strNext );
+                nCount++;
+            }
+            else if ( strArg == "--retry" || strArg == "--nice" || strArg == "--threads" || strArg == "--max-load" )
+            {
+                bool bGood = ( strArg == "--retry" ) ? ParseNumber( strNext, 0, 1000000000, oOptions.nRetry ) :
+                             ( strArg == "--nice" ) ? RayPriority::ParseNice( strNext, oOptions.nNice ) :
+                             ( strArg == "--threads" ) ? ParseNumber( strNext, 1, (long)RAY_WIRE_MAX_TASKS, oOptions.nThreads ) :
+                                                         ParseNumber( strNext, 0, 100, oOptions.oService.nMaxLoad );
+
+                if ( ! bGood )
+                {
+                    fprintf( stderr, "%s needs a number\n", strArg.c_str() );
+                    return false;
+                }
+                if ( strArg == "--max-load" )
+                    oOptions.strServeOnly = "--max-load";
+                nCount++;
+            }
+            else if ( strArg == "--bind" || strArg == "--scratch" )
+            {
+                if ( strNext == NULL || *strNext == '\0' )
+                {
+                    fprintf( stderr, "%s needs a value\n", strArg.c_str() );
+                    return false;
+                }
+                oOptions.strServeOnly = ( strArg == "--bind" ) ? "--bind" : "--scratch";
+                ( ( strArg == "--bind" ) ? oOptions.oService.strBind : oOptions.oService.strScratch ) = strNext;
+                nCount++;
+            }
+            else if ( strArg.compare( 0, 2, "-N" ) == 0 && strArg.size() > 2 )
+            {
+                if ( ! ParseNumber( strArg.c_str() + 2, 1, (long)RAY_WIRE_MAX_TASKS, oOptions.nThreads ) )
+                    return false;
+            }
+            else if ( strArg[ 0 ] == '-' )
+            {
+                fprintf( stderr, "Unknown option: %s\n", strArg.c_str() );
+                return false;
+            }
+            else if ( oOptions.strHost == NULL )
+                oOptions.strHost = astrArgs[ nCount ];
+            else if ( ! oOptions.bHavePort && ParseNumber( strArg.c_str(), 1, 65535, oOptions.nPort ) )
+                oOptions.bHavePort = true;
+            else
+                return false;
+        }
+        if ( oOptions.bWorker )
+            return true;
+        if ( oOptions.bServe && oOptions.strHost )
+        {
+            fprintf( stderr, "An engine that serves waits for masters: it takes no host (and a port follows --serve)\n" );
+            return false;
+        }
+        if ( ! oOptions.bServe && oOptions.strServeOnly )
+        {
+            fprintf( stderr, "%s goes with --serve\n", oOptions.strServeOnly );
+            return false;
+        }
+        return oOptions.bServe || oOptions.strHost != NULL;
+    }
+
+#if defined( _WIN32 )
+    HANDLE  s_hEnd = NULL;
+
+    BOOL WINAPI OnConsole( DWORD )
+    {
+        SetEvent( s_hEnd );
+            // Windows ends the process once this returns for a closed window
+            // or a shutdown, so leave the service time to stop.
+        Sleep( 10000 );
+        return TRUE;
+    }
+#endif
+
+        // Runs a standing engine until the system or the user ends it.
+    int Serve( const SServiceOptions &oOptions, int nNice )
+    {
+        std::string strError;
+
+#if defined( _WIN32 )
+        s_hEnd = CreateEventA( NULL, TRUE, FALSE, NULL );
+        SetConsoleCtrlHandler( OnConsole, TRUE );
+#else
+        sigset_t    stEnd;
+        int         nSignal = 0;
+
+            // Every thread is started with these held, and this one waits
+            // for them.
+        sigemptyset( &stEnd );
+        sigaddset( &stEnd, SIGTERM );
+        sigaddset( &stEnd, SIGINT );
+        sigaddset( &stEnd, SIGHUP );
+        pthread_sigmask( SIG_BLOCK, &stEnd, NULL );
+        signal( SIGPIPE, SIG_IGN );
+#endif
+
+        if ( oOptions.bLockMemory && ! Machine::LockMemory( strError ) )
+        {
+            fprintf( stderr, "rayengine: can't lock memory: %s\n", strError.c_str() );
+            return 1;
+        }
+
+        CService    oService( oOptions );
+
+        if ( ! oService.Start( strError ) )
+        {
+            fprintf( stderr, "rayengine: %s\n", strError.c_str() );
+            return 1;
+        }
+
+        std::string strLoad;
+
+        if ( oOptions.nMaxLoad > 0 )
+            strLoad = ", pausing while other work uses over " + std::to_string( oOptions.nMaxLoad ) + "% of the CPUs";
+        CService::Log( "Serving on port %d with %d thread(s), nice %d%s", oService.GetPort(), oOptions.nThreads, nNice, strLoad.c_str() );
+
+#if defined( _WIN32 )
+        WaitForSingleObject( s_hEnd, INFINITE );
+#else
+        while ( sigwait( &stEnd, &nSignal ) != 0 )
+            ;
+#endif
+        oService.Stop();
+        CService::Log( "Stopped" );
+        return 0;
     }
 }
 
 int main( int argc, char **argv )
 {
-    const char *strHost = NULL;
-    int         nPort = RAY_WIRE_DEFAULT_PORT;
-    int         nRetry = 0;
-    int         nThreads = 0;
-    int         nNice = RayPriority::DEFAULT_NICE;
-    bool        bHavePort = false;
+    SOptions    oOptions;
 
     for ( int nCount = 1; nCount < argc; nCount++ )
     {
-        if ( strcmp( argv[ nCount ], "--retry" ) == 0 && nCount + 1 < argc )
-            nRetry = atoi( argv[ ++nCount ] );
-        else if ( strcmp( argv[ nCount ], "--nice" ) == 0 )
-        {
-            if ( nCount + 1 >= argc || ! RayPriority::ParseNice( argv[ ++nCount ], nNice ) )
-            {
-                ShowUsage();
-                return 1;
-            }
-        }
-        else if ( strncmp( argv[ nCount ], "-N", 2 ) == 0 && argv[ nCount ][ 2 ] != '\0' )
-        {
-            char *pEnd = NULL;
-            long  nParsed = strtol( argv[ nCount ] + 2, &pEnd, 10 );
-
-            if ( *pEnd != '\0' || nParsed < 1 || nParsed > (long)RAY_WIRE_MAX_TASKS )
-            {
-                ShowUsage();
-                return 1;
-            }
-            nThreads = (int)nParsed;
-        }
-        else if ( strcmp( argv[ nCount ], "-h" ) == 0 || strcmp( argv[ nCount ], "--help" ) == 0 )
+        if ( strcmp( argv[ nCount ], "-h" ) == 0 || strcmp( argv[ nCount ], "--help" ) == 0 )
         {
             ShowUsage();
             return 0;
         }
-        else if ( strHost == NULL )
-            strHost = argv[ nCount ];
-        else if ( ! bHavePort && ParsePort( argv[ nCount ], nPort ) )
-            bHavePort = true;
-        else
-        {
-            ShowUsage();
-            return 1;
-        }
     }
-
-    if ( strHost == NULL )
+    if ( ! ParseCommands( oOptions, argc, argv ) )
     {
         ShowUsage();
         return 1;
     }
 
-        // Before any thread starts, so every one runs at it.
-    if ( ! RayPriority::SetNice( nNice ) )
-        fprintf( stderr, "rayengine: couldn't lower the priority to %d\n", nNice );
-
-    if ( nThreads <= 0 )
+    if ( oOptions.nThreads <= 0 )
     {
-        nThreads = (int)std::thread::hardware_concurrency();
-        if ( nThreads <= 0 )
-            nThreads = 1;
+        oOptions.nThreads = (int)std::thread::hardware_concurrency();
+        if ( oOptions.nThreads <= 0 )
+            oOptions.nThreads = 1;
+    }
+
+    if ( oOptions.bWorker )
+    {
+            // At the service's priority already.
+        oOptions.oWorker.nThreads = oOptions.nThreads;
+        oOptions.oWorker.nMaxLoad = oOptions.oService.nMaxLoad;
+        oOptions.oWorker.bLockMemory = oOptions.oService.bLockMemory;
+        oOptions.oWorker.strScratch = oOptions.oService.strScratch;
+        return RunWorker( oOptions.oWorker );
+    }
+
+        // Before any thread starts, so every one runs at it.
+    if ( oOptions.nNice < 0 )
+        oOptions.nNice = oOptions.bServe ? SERVE_NICE : RayPriority::DEFAULT_NICE;
+    if ( ! RayPriority::SetNice( oOptions.nNice ) )
+        fprintf( stderr, "rayengine: couldn't lower the priority to %d\n", oOptions.nNice );
+
+    if ( oOptions.bServe )
+    {
+        oOptions.oService.nThreads = oOptions.nThreads;
+        return Serve( oOptions.oService, oOptions.nNice );
     }
 
     CSocketTaskSlave oEngine;
 
-    oEngine.SetTasks( nThreads );
-    if ( ! oEngine.Connect( strHost, nPort, nRetry ) )
+    oEngine.SetTasks( oOptions.nThreads );
+    if ( ! oEngine.Connect( oOptions.strHost, oOptions.nPort, oOptions.nRetry ) )
     {
         fprintf( stderr, "rayengine: %s\n", oEngine.GetLastError() );
         return 1;
