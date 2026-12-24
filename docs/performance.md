@@ -80,6 +80,30 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## `--fast`: fewer rays and a denoiser (1.5.0)
+
+`raythrower --fast` is where roadmap 1.5's faster, inexact images live; without it nothing
+changes. Its first step sends about a quarter of the rays a pixel and denoises the image.
+
+Seconds to trace (`raythrower`, pico-dev, RTX 3050 Laptop with another program sharing it, 16
+threads; the CPU build here has no Open Image Denoise, so its denoiser is Ray's own):
+
+| Render | As the scene says | `--fast` | |
+|---|---:|---:|---:|
+| `cornell_path`, 1280×960, GPU | 4.30 s | 2.32 s | 1.9× |
+| `cornell_path`, 1280×960, 16 threads | 15.31 s | 5.03 s | 3.0× |
+| `cornell_spheres`, GPU | 4.61 s | 1.51 s | 3.1× |
+| `benchy_test`, 1280×960, GPU | 0.64 s | 0.99 s | 0.6× |
+
+A quarter of the rays is not a quarter of the time: a pixel's set-up and the denoiser's passes
+(albedo, normal and depth for every pixel) stay. Where pixels are quick, as in `benchy_test`,
+the passes cost more than the rays saved, and `--fast` is slower. With one ray a pixel there is
+no anti-aliasing left but the denoiser's, so edges are a little rougher.
+
+How close the image is depends on the denoiser. Against the full render at 96×72, with Ray's
+own denoiser (the least of the three), the mean difference of a channel is 3.6 to 4.7 of 255 on
+`cornell_box`, `bounce_test` and `glow_test`; the `render_fast_*` tests allow 8.
+
 ## Tried for 1.4 on the CPU, and left out
 
 Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. What was left

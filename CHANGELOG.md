@@ -10,6 +10,30 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
+The first step of roadmap 1.5: an opt-in flag that trades an exact image for speed.
+
+### Added
+
+- **`raythrower --fast`** trades an exact image for speed, and is the only way to get the
+  faster images of roadmap 1.5: without it every render is exactly as before. Its first step is
+  fewer rays and a denoiser. The camera's sampler sends about a quarter of the rays a pixel (a
+  stratified grid of half the side, rounded up; an adaptive sampler's fewest and most rays
+  quartered, but no fewer than 4), and the image is denoised as `--denoise optix` does: NVIDIA's
+  denoiser on the GPU, else Open Image Denoise, else Ray's own. `--aa`, `--denoise` and a scene's
+  own denoiser are kept as given. `cornell_path` at 1280×960 traces in 2.3 s where it took 4.3 s
+  on the GPU (another program sharing it), and in 5.0 s where it took 15.3 s on 16 threads;
+  `cornell_spheres` on the GPU in 1.5 s where it took 4.6 s. A scene of quick pixels gains
+  nothing (`benchy_test` 0.99 s against 0.64 s: the denoiser's passes cost more than the rays
+  saved). Three new tests (`render_fast_*`) hold it to about a quarter of the camera rays and an
+  image close to the full render's.
+
+  ![The Cornell box as the scene says, 4 rays a pixel, and with --fast, 1 ray a pixel and denoised](docs/images/changelog/fast-cornell-path.png)
+
+  Left as the scene says, right with `--fast`, both on the GPU: the grain is gone and the light
+  is the same; edges are a little rougher at one ray a pixel.
+
 ### Changed
 
 - **Roadmap 1.4 is closed** with no release: its faster noise came in 1.1.6, a multiply-by-inverse

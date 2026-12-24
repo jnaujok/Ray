@@ -117,6 +117,24 @@ CPixelSampler *CAdaptiveSampler::Clone( void ) const
     return pCopy;
 }
 
+    // A quarter of the fewest and of the most rays a pixel, but no fewer than
+    // 4 (the spread of fewer says little), nor more than it sent already.
+CPixelSampler *CAdaptiveSampler::Fewer( void ) const
+{
+    int nMinimum = ( std::min )( m_nMinimum, ( std::max )( 4, ( m_nMinimum + 3 ) / 4 ) );
+    int nMaximum = ( std::max )( nMinimum, ( m_nMaximum + 3 ) / 4 );
+
+    if ( nMinimum == m_nMinimum && nMaximum == m_nMaximum )
+        return NULL;
+
+    CAdaptiveSampler *pFewer = static_cast<CAdaptiveSampler *>( Clone() );
+
+    pFewer->m_nMinimum = nMinimum;
+    pFewer->m_nMaximum = nMaximum;
+    pFewer->MakeFactors();
+    return pFewer;
+}
+
 long long CAdaptiveSampler::Begin( int nLeft, int nTop, int nWidth, int nHeight )
 {
     m_nLeft = nLeft;

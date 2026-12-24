@@ -45,10 +45,14 @@ int main( int argc, char **argv )
     int                         nWidthA, nHeightA, nWidthB, nHeightB;
     std::vector<unsigned char>  aActual, aExpected;
     bool                        bExact = ( argc > 3 ) && ( strcmp( argv[ 3 ], "--exact" ) == 0 );
+        // --mean <limit>: alike when the mean difference of a channel is
+        // under the limit, however many pixels differ (images that are meant
+        // to differ a little everywhere, as raythrower --fast's are).
+    double                      dMeanLimit = ( argc > 4 && strcmp( argv[ 3 ], "--mean" ) == 0 ) ? atof( argv[ 4 ] ) : 0.0;
 
     if ( argc < 3 )
     {
-        fprintf( stderr, "usage: compare_images <actual> <expected> [--exact]\n" );
+        fprintf( stderr, "usage: compare_images <actual> <expected> [--exact | --mean <limit>]\n" );
         return 2;
     }
 
@@ -94,6 +98,8 @@ int main( int argc, char **argv )
 
     if ( bExact )
         return ( nDifferent == 0 ) ? 0 : 1;
+    if ( dMeanLimit > 0.0 )
+        return ( dMean < dMeanLimit ) ? 0 : 1;
 
     bool bMatch = ( (double)nBadPixels <= (double)nPixels * 0.01 ) && ( dMean < 1.0 );
     return bMatch ? 0 : 1;

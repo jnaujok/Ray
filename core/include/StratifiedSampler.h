@@ -41,6 +41,7 @@ class CStratifiedSampler : public CPixelSampler
         explicit                CStratifiedSampler( int nGrid = 4, int nSeed = 0 );
 
         virtual CPixelSampler  *Clone( void ) const { return new CStratifiedSampler( m_nGrid, m_nSeed ); }
+        virtual CPixelSampler  *Fewer( void ) const { return ( m_nGrid < 2 ) ? NULL : new CStratifiedSampler( ( m_nGrid + 1 ) / 2, m_nSeed ); }
         virtual const char     *GetName( void ) const { return "stratified"; }
 
         int                     GetGrid( void ) const { return m_nGrid; }

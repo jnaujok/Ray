@@ -778,6 +778,21 @@ foreach(scene IN ITEMS soft lights environment bounce glow)
     set_tests_properties(ray_counts_${scene} PROPERTIES PROCESSORS 4 TIMEOUT 300)
 endforeach()
 
+# raythrower --fast (1.5.0): about a quarter of the camera rays, and an image close to the full
+# render's. Run on three scenes: direct light, bounce light and glowing objects.
+foreach(scene cornell_box bounce_test glow_test)
+    add_test(NAME render_fast_${scene}
+             COMMAND ${CMAKE_COMMAND}
+                     -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                     -DCOMPARE=$<TARGET_FILE:compare_images>
+                     -DSCENE=${PROJECT_SOURCE_DIR}/scenes/${scene}.ray
+                     -DOUTPUT=${RENDER_DIR}
+                     -DSIZE=${RAY_NETWORK_SIZE}
+                     -DMEAN=8
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/FastTest.cmake)
+    set_tests_properties(render_fast_${scene} PROPERTIES PROCESSORS 4 TIMEOUT 300)
+endforeach()
+
 # The random sampler's points must not depend on which task traces a ray, and
 # the adaptive sampler decides on rays from colors; engines must decide the same.
 ray_network_test(sampler_random4 ${PROJECT_SOURCE_DIR}/scenes/${RAY_SAMPLER_SCENE}.ray AA random:samples=4)

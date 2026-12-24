@@ -54,6 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [1.5](versions/1.5.md) | 1 | 2026-12-23 |
 | [1.3](versions/1.3.md) | 1 | 2026-12-23 |
 | [1.2](versions/1.2.md) | 1 | 2026-12-23 |
 | [1.1](versions/1.1.md) | 16 | 2026-12-22 to 2026-12-23 |
@@ -102,6 +103,6 @@ in a browser, or through GitHub Pages).
 | Version | Plan | State |
 |---|---|---|
 | 1.3 | Keeping the GPU full: a wavefront path tracer as an experiment | Being worked on |
-| 1.5 | Faster images that differ (multiple importance sampling, a light tree, the GPU's denoiser), only with an opt-in --fast flag | Planned |
+| 1.5 | More for --fast: a light tree, and multiple importance sampling | Being worked on |
 | 1.6 | A render farm, part 1: engines that run as a service and announce themselves on the network, so raythrower --farm finds and uses every one, no host list needed; each render in its own process, so nothing leaks between renders and a remote render's files are deleted when it is complete | Planned |
 | 1.7 | A render farm, part 2: several renders sharing the farm at once, a farm key, and "Render on the farm" in the editor and the Unreal plugin | Planned |
