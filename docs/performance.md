@@ -80,6 +80,56 @@ seconds and 34 minutes 35 seconds of wall time on the shared machine, against 19
 - The master still encodes the scene with IASLib's SJSON bit writer, about 2.4 s for Benchy; large
   embedded files could travel outside SJSON. *(Done in 2026-alpha-0.29; see below.)*
 
+## Threads that take the next pixel, on the GPU (1.3.0)
+
+The GPU runs a launch's threads 32 in step. With a thread for each pixel, a thread whose pixel is
+done waits for the slowest of its 32, and at the end the whole launch waits for its slowest few
+pixels. Where pixels differ a lot in cost (glass beside a plain wall, an adaptive sampler) most of
+the GPU's threads spend most of a launch waiting.
+
+A launch may now have fewer threads than pixels. A thread traces its own pixels first, every
+*n*-th from its index where *n* is the number of threads, so the 32 in step keep to one 8×4 block
+of pixels after another; then it takes any pixel still waiting, from the end of the launch, where
+the slowest threads' last pixels are. A flag for each pixel, set atomically, says it is taken.
+Each pixel is traced once, by one thread, exactly as before, so the images are the same byte for
+byte.
+
+It doesn't pay everywhere. Threads that start new pixels on their own drift out of step, and on a
+scene of quick, even pixels that costs more than the waiting did (`materials_test` 0.48 s to
+0.65 s, `chess_dof_test` 1.44 s to 1.57 s with it forced on). So a launch goes this way only
+when the last launch's pixels took 2 microseconds or more each, and never for an adaptive
+sampler's rounds through a lens, whose pixels are already handed out again each round. Such a
+launch has 16,384 threads at most, and at least two pixels a thread. It takes as many pixels as
+a second traces, and no fewer than a launch had before: a launch is no longer than it was, for
+the display's watchdog (one launch of a whole tile was faster still, `cornell_spheres` 11.2 s to
+8.8 s, but could run for half a minute).
+
+Wall seconds to trace, best of five, with it off and on in turn (`raythrower --device cuda`;
+pico-dev, RTX 3050 Laptop, while another program was using the GPU, so every time is longer
+than in the tables above and only these compare):
+
+| Scene | Off | On | |
+|---|---:|---:|---:|
+| `cornell_path`, 1280×960 | 5.21 s | 4.43 s | 1.17× |
+| `cornell_spheres`, 320×240 | 15.76 s | 11.28 s | 1.13× |
+| `naujok_box`, 240×180 | 21.18 s | 19.39 s | 1.10× |
+| `chess_dof_test`, 640×480 (through a lens) | 2.30 s | 2.32 s | 0.99× |
+| `benchy_test`, 1280×960 | 0.90 s | 0.90 s | 1.00× |
+| `materials_test`, 1280×960 | 0.66 s | 0.67 s | 0.94× |
+| `torture_test`, 160×120 | 41.29 s | 41.44 s | 1.00× |
+
+The ratios are the medians of the pairs (the torture test's is of two pairs). A second run of
+`cornell_path` gave 1.19, and `materials_test` 1.00: its launches never go the new way, so its
+0.94 is noise. The torture test has too few pixels at this size for a launch of the new kind to
+do much. The program's one loop around a pixel costs 2% at most when it is off: against 1.2.0's
+program, 1.00 on `cornell_path`, 0.99 on `benchy_test` and `materials_test`, 0.98 on
+`chess_dof_test`.
+
+Tried on the way: taking pixels from one counter with no pixels of a thread's own (the same
+gain, and no faster where pixels are even, so the loss there is not the order of the pixels);
+and the pixel's code called from three places (the torture test's program was still compiling
+after twenty minutes, since each call is compiled in whole).
+
 ## The GPU's last tiles, and the tiles it shares with the threads (1.2.0)
 
 A tile takes the GPU as long as its slowest pixel: every pixel of a launch has a thread of its

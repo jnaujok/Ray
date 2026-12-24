@@ -10,6 +10,21 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+Threads that take the next pixel, on the GPU.
+
+### Changed
+
+- **The GPU's threads take the next pixel when theirs is done, where pixels are slow**.
+  A launch had a thread for each pixel, and the GPU runs threads 32 in step: 31 that were done
+  waited for the slowest, and a whole launch for its slowest few. A launch whose pixels take two
+  microseconds or more each now has fewer threads than pixels (16,384 at most), and each thread
+  takes one pixel after another until none is left. Scenes with slow pixels trace 1.10 to 1.19
+  times as fast on the GPU (`cornell_path` at 1280×960: 5.19 s to 4.36 s, with another program
+  sharing the GPU), light scenes and renders through a lens go as before, and every image is the
+  same, byte for byte. Launches are no longer than they were. See `docs/performance.md`.
+
 ## [1.2.0] - 2026-12-23
 
 The GPU's last tiles, and the tiles it shares with the CPU's threads.

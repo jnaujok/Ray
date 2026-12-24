@@ -48,6 +48,10 @@ To have it ready beforehand (1.1.4), run `raythrower <scene> --warm-up`, with th
 background as a scene gains new kinds of things (*Render > Compile for the GPU in the Background*).
 An animation compiles once for all its frames.
 
+Where pixels are slow (2 microseconds or more each in the last launch) a launch has fewer threads
+than pixels, 16,384 at most, and a thread whose pixel is done takes the next one (1.3.0), so the
+threads the GPU runs in step don't wait for the slowest of them. The images are the same.
+
 The GPU traces a tile a launch at a time (1.1.2): 32,768 pixels to start with, and up to 131,072
 while launches come back within a quarter of a second, so a heavy scene doesn't hold up the desktop
 for longer than it did.

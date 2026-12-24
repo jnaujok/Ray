@@ -71,6 +71,14 @@ namespace
     const double    LAUNCH_QUICK = 0.25;    // seconds: a launch under this lets the next be twice as big
     const double    LAUNCH_SLOW = 1.0;      // and one over this, half
 
+        // A launch whose pixels took this long each (the last launch's did)
+        // has this many threads at most, which take its pixels one after
+        // another (1.3.0); one of fewer pixels than twice the fewest goes as
+        // before, a thread a pixel.
+    const double    PULL_PIXEL_SECONDS = 2.0e-6;
+    const int       PULL_THREADS = 16384;
+    const long long PULL_FEWEST = 4096;
+
     std::string CudaError( const char *strWhat, cudaError_t nError )
     {
         return std::string( strWhat ) + ": " + cudaGetErrorString( nError );
@@ -249,6 +257,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oPhotonsAt;
         SDeviceBuffer           m_oStackBlocks;     // rays still to trace past a thread's own few (1.1.14)
         SDeviceBuffer           m_oStackTaken;
+        SDeviceBuffer           m_oTaken;               // a pulled launch's next, and whether each of its pixels is taken
         SDeviceBuffer           m_oPhotons;
         SDeviceBuffer           m_oPhotonCells;
         SDeviceBuffer           m_oTextures;
@@ -324,6 +333,7 @@ class CCudaBackend : public IRenderBackend
         double                  m_dTileSeconds = 0.0;
         double                  m_dLensSeconds = 0.0;
         long long               m_nLaunches = 0;
+        double                  m_dPixelSeconds = 0.0;              // what a pixel of the last launch took
         long long               m_nLaunchPixels = LAUNCH_PIXELS;    // the next launch's most (Launch)
         long long               m_nTiles = 0;
         cudaEvent_t             m_apTimes[ 2 ] = { NULL, NULL };
@@ -359,7 +369,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -1525,6 +1535,7 @@ BOOL CCudaBackend::UploadScene( CScene &oScene, std::string &strError )
 
     Forget();
     m_nLaunchPixels = LAUNCH_PIXELS;
+    m_dPixelSeconds = 0.0;
     m_bMayMove = ( oScene.GetCamera().HasKeys() && oScene.GetSettings().GetAnimation().nShutter > 0.0 ) ? TRUE : FALSE;
     m_bMayFocus = ( oScene.IsAnimated() && oScene.GetSettings().GetCausticPhotons() > 0 && ! oScene.GetSettings().IsPathTracing() ) ? TRUE : FALSE;
     if ( ! MakeContext( strError ) )
@@ -1766,10 +1777,33 @@ BOOL CCudaBackend::Launch( long long nLaunch, std::string &strError )
         nCount = ( nLaunch - nFirst < m_nLaunchPixels ) ? nLaunch - nFirst : m_nLaunchPixels;
 
         m_oLaunch.nFirst = (int)nFirst;
+
+        long long nThreads = nCount;
+
+            // Where pixels are slow, fewer threads than pixels, each taking
+            // the next pixel when its own is done (1.3.0): as many pixels as
+            // a second takes, and no fewer than a launch had anyway.
+        m_oLaunch.nPull = 0;
+        if ( m_dPixelSeconds >= PULL_PIXEL_SECONDS && m_oLaunch.nRoundRays == 0 )
+        {
+            long long nSecond = (long long)( LAUNCH_SLOW / m_dPixelSeconds );
+
+            if ( nCount < nSecond )
+                nCount = ( nLaunch - nFirst < nSecond ) ? nLaunch - nFirst : nSecond;
+            if ( nCount >= 2 * PULL_FEWEST )
+            {
+                nThreads = ( nCount / 2 < PULL_THREADS ) ? nCount / 2 : PULL_THREADS;
+                m_oLaunch.nPull = (int)nCount;
+                if ( m_oTaken.nBytes < (size_t)( nCount + 1 ) * sizeof( unsigned int ) && ! m_oTaken.Alloc( (size_t)( nCount + 1 ) * sizeof( unsigned int ), strError ) )
+                    return FALSE;
+                m_oLaunch.pNext = (unsigned int *)m_oTaken.pData;
+                RAY_CUDA_TRY( cudaMemsetAsync( m_oLaunch.pNext, 0, (size_t)( nCount + 1 ) * sizeof( unsigned int ), m_pStream ), "cudaMemsetAsync" );
+            }
+        }
         RAY_CUDA_TRY( cudaMemcpyAsync( m_oParams.pData, &m_oLaunch, sizeof( m_oLaunch ), cudaMemcpyHostToDevice, m_pStream ), "cudaMemcpyAsync" );
         if ( m_bTimes )
             RAY_CUDA_TRY( cudaEventRecord( m_apTimes[ 0 ], m_pStream ), "cudaEventRecord" );
-        RAY_OPTIX_TRY( optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nCount, 1, 1 ),
+        RAY_OPTIX_TRY( optixLaunch( m_pPipeline, m_pStream, m_oParams.Pointer(), sizeof( m_oLaunch ), &m_oTable, (unsigned int)nThreads, 1, 1 ),
                        "optixLaunch" );
         if ( m_bTimes )
             RAY_CUDA_TRY( cudaEventRecord( m_apTimes[ 1 ], m_pStream ), "cudaEventRecord" );
@@ -1787,6 +1821,10 @@ BOOL CCudaBackend::Launch( long long nLaunch, std::string &strError )
             // nothing of a full one.)
         double dSeconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - oStart ).count();
 
+        if ( nCount >= PULL_FEWEST )
+            m_dPixelSeconds = dSeconds / (double)nCount;
+        if ( m_oLaunch.nPull > 0 )
+            continue;
         if ( dSeconds > LAUNCH_SLOW && m_nLaunchPixels > LAUNCH_PIXELS )
             m_nLaunchPixels /= 2;
         else if ( dSeconds < LAUNCH_QUICK && nCount == m_nLaunchPixels && m_nLaunchPixels < LAUNCH_PIXELS_MOST )

@@ -896,10 +896,15 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      tiles whole (1.17 to 2.56 times as fast where pixels are slow); in `--device hybrid` the GPU
      takes the biggest tile left and a thread with nothing left takes over the GPU's tile (up to
      19% faster than it was).
-  2. **1.2.1: bigger tiles for a quick GPU**, so that hybrid is no slower than the GPU alone on
-     scenes that take a second, and `--device auto` can pick it.
-- **1.3: keeping the GPU full.** Path regeneration (a finished path's thread starts a new one), and
-  a wavefront path tracer as an experiment.
+  2. **1.2.1: bigger tiles for a quick GPU** was tried and dropped: tiles that grow to 512 pixels
+     while the GPU is quick made hybrid about 25% faster on scenes that take a second, still
+     behind the GPU alone there, and 7% to 10% slower on heavy scenes. `--device auto` stays the
+     GPU alone.
+- **1.3: keeping the GPU full.** In steps:
+  1. **1.3.0: threads that take the next pixel.** *Done.* Where pixels are slow a launch has
+     fewer threads than pixels, and a thread whose pixel is done takes the next: 1.10 to 1.19
+     times as fast on scenes with slow pixels, the same images.
+  2. **1.3.1: a wavefront path tracer**, as an experiment.
 - **1.4: the CPU's own.** (Faster noise came early, in 1.1.6.) Float nodes in the scene's tree where they give the
   same hits.
 - **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's

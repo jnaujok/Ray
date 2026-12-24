@@ -4433,10 +4433,8 @@ __device__ C3 CameraRay( int nPixel, int nRays, int nRay, double nImageX, double
 
     // One thread a pixel: every ray of its sampler, averaged; the adaptive
     // sampler's until the pixel settles (CAdaptiveSampler, SharedAdaptive.h).
-extern "C" __global__ void __raygen__pixel( void )
+static __forceinline__ __device__ void TraceSlot( int nSlot )
 {
-    uint3 oIndex = optixGetLaunchIndex();
-    int   nSlot = (int)oIndex.x + params.nFirst;      // its place in this launch's rays (pPrimary)
     int   nPixel = nSlot;
     int   nX;
     int   nY;
@@ -4618,6 +4616,51 @@ extern "C" __global__ void __raygen__pixel( void )
     {
         if ( anCounts[ nKind ] )
             atomicAdd( &params.pCounts[ nKind ], anCounts[ nKind ] );
+    }
+}
+
+extern "C" __global__ void __raygen__pixel( void )
+{
+    unsigned int nThreads = optixGetLaunchDimensions().x;
+    unsigned int nOwn = optixGetLaunchIndex().x;
+    unsigned int nMost = ( params.nPull > 0 ) ? (unsigned int)params.nPull : 0u;
+    bool         bOwn = true;
+
+        // A thread a pixel; or, where pixels are slow, fewer threads than
+        // pixels (1.3.0). A thread then takes its own, every nThreads-th
+        // from its index, so the 32 the GPU runs in step keep to one block
+        // of pixels after another; and then any still waiting, from the end,
+        // where the slowest threads' last are. (One call of TraceSlot: each
+        // would be compiled into the program whole.)
+    for ( ;; )
+    {
+        unsigned int nSlot = nOwn;
+
+        if ( nMost > 0u )
+        {
+            if ( bOwn )
+            {
+                if ( nOwn >= nMost )
+                {
+                    bOwn = false;
+                    continue;
+                }
+                nOwn += nThreads;
+            }
+            else
+            {
+                unsigned int nTaken = atomicAdd( params.pNext, 1u );
+
+                if ( nTaken >= nMost )
+                    break;
+                nSlot = nMost - 1u - nTaken;
+            }
+            if ( atomicExch( &params.pNext[ 1 + nSlot ], 1u ) != 0u )
+                continue;
+        }
+        TraceSlot( (int)nSlot + params.nFirst );
+        if ( nMost == 0u )
+            break;
     }
 }
 
