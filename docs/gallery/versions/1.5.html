@@ -23,6 +23,20 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.5.1",
+    "date": "2026-12-23",
+    "summary": "raythrower --fast now also picks four lights a point in scenes with more than four, so each point is lit by the lights that matter most there. The street-lamp scene traces in 2.8 s where --fast took 5.0 s and the full render 15.0 s. A scene with no rays to save is no longer denoised for nothing.",
+    "shots": [
+      {
+        "src": "images/a1.5.1-fast-lamps.jpg",
+        "wide": true,
+        "title": "--fast on the street lamps",
+        "cap": "Left the full render: every light at every point, 16 rays a pixel, 15.0 seconds on 16 threads. Right with --fast: four lights picked a point, 4 rays a pixel, denoised, 2.8 seconds."
+      }
+    ],
+    "none": ""
+  },
+  {
     "v": "1.5.0",
     "date": "2026-12-23",
     "summary": "raythrower --fast trades an exact image for speed: about a quarter of the scene's rays a pixel, and the image denoised (NVIDIA's denoiser on the GPU, else Open Image Denoise, else Ray's own). The path-traced Cornell box at 1280x960 traces in 2.3 s where it took 4.3 s on the GPU, and in 5.0 s where it took 15.3 s on 16 threads. Without the flag every render is exactly as before.",

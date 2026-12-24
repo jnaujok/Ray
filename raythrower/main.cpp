@@ -166,10 +166,11 @@ namespace
         printf( "                              falls back to oidn, then wavelet\n" );
         printf( "  --fast                      Trade an exact image for speed: about a quarter of the\n" );
         printf( "                              scene's rays a pixel (a stratified grid of half the side,\n" );
-        printf( "                              an adaptive sampler's fewest and most quartered), and the\n" );
-        printf( "                              image denoised (as --denoise optix). --aa and --denoise,\n" );
-        printf( "                              and a scene's own denoiser, are kept as given. Without\n" );
-        printf( "                              it images are exactly as before\n" );
+        printf( "                              an adaptive sampler's fewest and most quartered;\n" );
+        printf( "                              four lights picked a point where the scene has more), and\n" );
+        printf( "                              the image then denoised (as --denoise optix). --aa and\n" );
+        printf( "                              --denoise, and a scene's own denoiser and light picks, are\n" );
+        printf( "                              kept as given. Without it images are exactly as before\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -1079,11 +1080,22 @@ int main( int argc, char **argv )
         // scene's own denoiser already says how.
     if ( oOptions.bFast )
     {
+        const int      FAST_LIGHT_PICKS = 4;
         CPixelSampler *pFewer = oOptions.strSampler.empty() ? oScene.GetCamera().GetSampler().Fewer() : NULL;
-        bool           bDenoise = ( oOptions.nDenoiseMethod == -1 && ! oScene.GetCamera().GetDenoise().IsOn() );
+            // 1.5.1: with more than four lights, each point is lit by four picked
+            // by what they add there (the scene's "lightSampling", weighted),
+            // not by every one, unless the scene picks already.
+        bool           bPicks = ( oScene.GetSettings().GetLightPicks() == 0 && oScene.GetLightCount() > FAST_LIGHT_PICKS );
+            // The denoiser only where rays were saved (or --aa chose them):
+            // a scene that keeps every ray has no more noise to take out, and
+            // the denoiser's passes would only cost it time.
+        bool           bDenoise = ( oOptions.nDenoiseMethod == -1 && ! oScene.GetCamera().GetDenoise().IsOn() &&
+                                    ( pFewer || bPicks || ! oOptions.strSampler.empty() ) );
 
         if ( pFewer )
             oScene.GetCamera().SetSampler( pFewer );
+        if ( bPicks )
+            oScene.GetSettings().SetLightPicks( FAST_LIGHT_PICKS );
         if ( bDenoise )
         {
             CDenoise oDenoise( oScene.GetCamera().GetDenoise() );
@@ -1093,7 +1105,8 @@ int main( int argc, char **argv )
             oScene.GetCamera().SetDenoise( oDenoise );
         }
         if ( ! oOptions.bQuiet )
-            printf( "--fast: %s, %s\n", pFewer ? "about a quarter of the rays a pixel" : "the rays a pixel as they were",
+            printf( "--fast: %s%s, %s\n", pFewer ? "about a quarter of the rays a pixel" : "the rays a pixel as they were",
+                    bPicks ? ", four lights picked a point" : "",
                     bDenoise ? "and the image denoised" : "and the denoiser as it was" );
     }
     if ( ! oOptions.strIntegrator.empty() )

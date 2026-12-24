@@ -104,6 +104,27 @@ How close the image is depends on the denoiser. Against the full render at 96×7
 own denoiser (the least of the three), the mean difference of a channel is 3.6 to 4.7 of 255 on
 `cornell_box`, `bounce_test` and `glow_test`; the `render_fast_*` tests allow 8.
 
+### Four lights picked a point (1.5.1)
+
+In a scene with more than four lights `--fast` also turns on the scene's weighted light picking
+with four picks. Seconds to trace at 640×480 on 16 threads (the machine busy with other work, so
+compare along a row), and rays cast:
+
+| Scene | Full | `--fast`, every light | `--fast`, four picked | |
+|---|---:|---:|---:|---:|
+| `lamps_test` (6 lights, a neon tube) | 15.0 s, 133.7 M | 5.0 s, 33.4 M | 2.8 s, 15.0 M | 1.8× |
+| `showcase_lantern` (5 lights) | 71.0 s, 542 M | 28.4 s, 224 M | 24.8 s, 185 M | 1.15× |
+
+Two picks were tried first: 3.1 s on `lamps_test` against 3.2 s for four, with dark speckles by
+the lamps that Ray's own denoiser leaves in; four come out nearly clean. Against the full render
+the mean difference of a channel is 3.9 of 255 with four picks and 3.8 without.
+
+A light tree was not built. It makes choosing among very many lights cheap; the most lights in a
+scene of Ray's is eight, where weighing every one costs nothing that shows.
+
+What `--fast` costs on the CPU now is mostly Ray's own denoiser, which runs on one thread: about
+a second at 640×480, and four at 1280×960. That is 1.5.2.
+
 ## Tried for 1.4 on the CPU, and left out
 
 Roadmap 1.4 was the CPU's own speed-ups. Faster noise had already come in 1.1.6. What was left

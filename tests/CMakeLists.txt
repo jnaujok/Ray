@@ -779,8 +779,9 @@ foreach(scene IN ITEMS soft lights environment bounce glow)
 endforeach()
 
 # raythrower --fast (1.5.0): about a quarter of the camera rays, and an image close to the full
-# render's. Run on three scenes: direct light, bounce light and glowing objects.
-foreach(scene cornell_box bounce_test glow_test)
+# render's. Run on four scenes: direct light, bounce light, glowing objects, and six lamps (four
+# picked a point, 1.5.1).
+foreach(scene cornell_box bounce_test glow_test lamps_test)
     add_test(NAME render_fast_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
