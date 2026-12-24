@@ -912,7 +912,14 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
   holds a scene's objects, not a mesh's triangles, and is too small for smaller nodes to matter.
 - **1.5: faster images that differ.** Multiple importance sampling, a light tree and the GPU's
   denoiser, all behind one opt-in `raythrower` flag (`--fast`) that trades exact images for
-  speed; without it renders are as before (Jeffrey, 2026-12-17).
+  speed; without it renders are as before (Jeffrey, 2026-12-17). In steps:
+  1. **1.5.0: the flag, fewer rays and a denoiser.** *Done.* `--fast` sends about a quarter of
+     the rays a pixel and denoises the image (NVIDIA's denoiser on the GPU, else Open Image
+     Denoise, else Ray's own): a half to a third of the time where pixels are slow.
+  2. **1.5.1: a light tree**, so a shading point samples the lights that matter to it and not
+     every light.
+  3. **1.5.2: multiple importance sampling** between light and surface sampling, for glossy
+     surfaces and area lights.
 
 ## 1.6 and 1.7: a render farm on the network
 

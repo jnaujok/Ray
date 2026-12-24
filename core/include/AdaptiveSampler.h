@@ -77,6 +77,7 @@ class CAdaptiveSampler : public CPixelSampler
                                 CAdaptiveSampler( void );
 
         virtual CPixelSampler  *Clone( void ) const;
+        virtual CPixelSampler  *Fewer( void ) const;
         virtual const char     *GetName( void ) const { return "adaptive"; }
 
         virtual long long       Begin( int nLeft, int nTop, int nWidth, int nHeight );

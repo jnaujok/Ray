@@ -601,7 +601,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   render needs fewer rays a pixel. In a build with `RAY_OIDN`, `"method": "oidn"` uses Intel's
   Open Image Denoise instead, a neural network that cleans a path-traced image of 4 rays a pixel,
   and in a build with `RAY_CUDA`, `"method": "optix"` NVIDIA's OptiX denoiser on the GPU
-  (2026-alpha-0.38.5.2; `raythrower --denoise optix`).
+  (2026-alpha-0.38.5.2; `raythrower --denoise optix`). `raythrower --fast` (1.5.0) sends about
+  a quarter of the scene's rays a pixel and denoises the image, for a render that is close, not
+  exact, in a half to a third of the time where pixels are slow.
 
   <img src="docs/images/changelog/oidn_cornell_path.jpg" alt="A path-traced Cornell box at 4 rays a pixel: as traced, with Ray's own denoiser, and with Open Image Denoise" width="640">
 - **Progressive refinement:** a render someone is watching (the editor's *Render* view, and

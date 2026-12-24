@@ -89,6 +89,7 @@ namespace
         bool        bListen = false;
         bool        bSpawn = false;
         bool        bQuiet = false;
+        bool        bFast = false;      // --fast: fewer rays a pixel and a denoiser, for speed (1.5.0)
         bool        bWarmUp = false;    // --warm-up: only compile the GPU's program
         bool        bStats = false;     // --stats: the ray counts even when quiet
         bool        bFrame = false;     // --frame: one frame of the animation
@@ -163,6 +164,12 @@ namespace
         printf( "                              -DRAY_CUDA=ON) or off; s, the strength from 0 to 1 (default:\n" );
         printf( "                              the scene's, else 1). A method this build or machine hasn't\n" );
         printf( "                              falls back to oidn, then wavelet\n" );
+        printf( "  --fast                      Trade an exact image for speed: about a quarter of the\n" );
+        printf( "                              scene's rays a pixel (a stratified grid of half the side,\n" );
+        printf( "                              an adaptive sampler's fewest and most quartered), and the\n" );
+        printf( "                              image denoised (as --denoise optix). --aa and --denoise,\n" );
+        printf( "                              and a scene's own denoiser, are kept as given. Without\n" );
+        printf( "                              it images are exactly as before\n" );
         printf( "  --aa <sampler>              How each pixel is sampled (anti-aliasing), instead\n" );
         printf( "                              of what the scene says. Settings follow a colon:\n" );
         printf( "                              --aa random:samples=9,seed=2\n" );
@@ -587,6 +594,8 @@ namespace
                 return false;
             else if ( strArg == "-q" || strArg == "--quiet" )
                 oOptions.bQuiet = true;
+            else if ( strArg == "--fast" )
+                oOptions.bFast = true;
             else if ( strArg == "--warm-up" )
                 oOptions.bWarmUp = true;
             else if ( strArg == "--stats" )
@@ -1064,6 +1073,28 @@ int main( int argc, char **argv )
     {
         std::string strError;
         oScene.GetCamera().SetSampler( MakeModel<CPixelSampler>( oOptions.strSampler, strError ) );
+    }
+        // --fast (1.5.0): about a quarter of the rays a pixel, and a denoiser
+        // to take out the noise that leaves, unless --aa or --denoise or the
+        // scene's own denoiser already says how.
+    if ( oOptions.bFast )
+    {
+        CPixelSampler *pFewer = oOptions.strSampler.empty() ? oScene.GetCamera().GetSampler().Fewer() : NULL;
+        bool           bDenoise = ( oOptions.nDenoiseMethod == -1 && ! oScene.GetCamera().GetDenoise().IsOn() );
+
+        if ( pFewer )
+            oScene.GetCamera().SetSampler( pFewer );
+        if ( bDenoise )
+        {
+            CDenoise oDenoise( oScene.GetCamera().GetDenoise() );
+
+            oDenoise.Set( (FLT)1.0, oDenoise.GetLevels(), oDenoise.GetColor() );
+            oDenoise.SetMethod( CDenoise::METHOD_OPTIX );
+            oScene.GetCamera().SetDenoise( oDenoise );
+        }
+        if ( ! oOptions.bQuiet )
+            printf( "--fast: %s, %s\n", pFewer ? "about a quarter of the rays a pixel" : "the rays a pixel as they were",
+                    bDenoise ? "and the image denoised" : "and the denoiser as it was" );
     }
     if ( ! oOptions.strIntegrator.empty() )
     {

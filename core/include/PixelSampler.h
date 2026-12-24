@@ -67,6 +67,10 @@ class CPixelSampler
             /// A new sampler of the same kind and settings, without any trace
             /// in progress.
         virtual CPixelSampler  *Clone( void ) const = 0;
+            /// A new sampler of the same kind and settings that sends about a
+            /// quarter of the rays a pixel, for raythrower --fast (1.5.0), or
+            /// NULL if this one has none to spare.
+        virtual CPixelSampler  *Fewer( void ) const { return NULL; }
             /// The name it is chosen by, such as "corners".
         virtual const char     *GetName( void ) const = 0;
 
