@@ -7,6 +7,7 @@
 #include "Exceptions/StreamException.h"
 #include "JSON/ArrayNode.h"
 #include "JSON/ObjectNode.h"
+#include "Sockets/Socket.h"
 
 #include <algorithm>
 #include <chrono>
@@ -48,6 +49,17 @@ namespace
 
         memcpy( &dValue, &nBits, sizeof( dValue ) );
         return dValue;
+    }
+
+        // Anything outside printable ASCII in a peer's name becomes '?', so
+        // it can't disturb a log or a terminal.
+    void CleanName( std::string &strName )
+    {
+        for ( char &chName : strName )
+        {
+            if ( (unsigned char)chName < 32 || (unsigned char)chName > 126 )
+                chName = '?';
+        }
     }
 
         // A tile's header: the trace number, left, top, width, height, and
@@ -165,12 +177,98 @@ namespace RayWire
             return false;
         nTasks = GetUInt32( strPayload, 8 );
         strName = strPayload.substr( 12 );
-        for ( char &chName : strName )
-        {
-            if ( (unsigned char)chName < 32 || (unsigned char)chName > 126 )
-                chName = '?';
-        }
+        CleanName( strName );
         return nTasks >= 1 && nTasks <= RAY_WIRE_MAX_TASKS;
+    }
+
+    bool ReceiveSmallFrame( IASLib::CSocket &oSocket, uint8_t &nTag, std::string &strPayload, uint32_t nMaxPayload, int nTimeoutMs )
+    {
+        auto tEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds( nTimeoutMs );
+        auto Read = [ & ]( std::string &strInto, size_t nBytes )
+        {
+            strInto.assign( nBytes, '\0' );
+            for ( size_t nAt = 0; nAt < nBytes; )
+            {
+                long long nLeft = (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                                      tEnd - std::chrono::steady_clock::now() ).count();
+
+                if ( nLeft <= 0 )
+                    return false;
+
+                int nRead = oSocket.ReadWithTimeout( &strInto[ nAt ], (int)( nBytes - nAt ), (int)nLeft );
+
+                if ( nRead == IASLib::CSocket::READ_TIMEOUT )
+                    continue;
+                if ( nRead <= 0 )
+                    return false;
+                nAt += (size_t)nRead;
+            }
+            return true;
+        };
+        std::string strHead;
+
+        if ( ! Read( strHead, 5 ) )
+            return false;
+        nTag = (uint8_t)strHead[ 0 ];
+
+        uint32_t nLength = GetUInt32( strHead, 1 );
+
+        return nLength <= nMaxPayload && Read( strPayload, nLength );
+    }
+
+    std::string EncodeGreeting( const std::string &strName )
+    {
+        std::string strGreeting;
+
+        PutUInt32( strGreeting, RAY_WIRE_MAGIC );
+        PutUInt32( strGreeting, RAY_WIRE_VERSION );
+        strGreeting += strName.substr( 0, RAY_WIRE_MAX_NAME );
+        return strGreeting;
+    }
+
+    bool DecodeGreeting( const std::string &strPayload, uint32_t &nVersion, std::string &strName )
+    {
+        if ( strPayload.size() < 8 || GetUInt32( strPayload, 0 ) != RAY_WIRE_MAGIC )
+            return false;
+        nVersion = GetUInt32( strPayload, 4 );
+        strName = strPayload.substr( 8, RAY_WIRE_MAX_NAME );
+        CleanName( strName );
+        return true;
+    }
+
+    std::string EncodeRefusal( ERefusal eWhy )
+    {
+        std::string strRefusal;
+
+        PutUInt32( strRefusal, RAY_WIRE_MAGIC );
+        PutUInt32( strRefusal, RAY_WIRE_VERSION );
+        PutUInt32( strRefusal, (uint32_t)eWhy );
+        return strRefusal;
+    }
+
+    bool DecodeRefusal( const std::string &strPayload, uint32_t &nVersion, uint32_t &nWhy )
+    {
+        if ( strPayload.size() < 12 || GetUInt32( strPayload, 0 ) != RAY_WIRE_MAGIC )
+            return false;
+        nVersion = GetUInt32( strPayload, 4 );
+        nWhy = GetUInt32( strPayload, 8 );
+        return true;
+    }
+
+    std::string MachineName( void )
+    {
+        char achName[ 256 ] = { 0 };
+
+#if defined( _WIN32 )
+        DWORD nSize = sizeof( achName );
+
+        if ( ! GetComputerNameA( achName, &nSize ) )
+            return std::string();
+#else
+        if ( gethostname( achName, sizeof( achName ) - 1 ) != 0 )
+            return std::string();
+#endif
+        return std::string( achName );
     }
 
     std::string EncodeFrame( uint32_t nTrace, double dFrame )

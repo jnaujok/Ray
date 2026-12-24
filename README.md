@@ -1034,6 +1034,18 @@ raythrower scenes/scan_test.ray --listen 7997 -N48     # on the master
 rayengine master.example.com 7997 -N16                  # on each of three 16-core machines
 ```
 
+**Or leave an engine running on each machine**, and list the machines in a file (1.6.0):
+
+```sh
+rayengine --serve                                       # on each machine, once
+raythrower scenes/scan_test.ray --engines farm.txt      # one host, or host:port, a line
+```
+
+A standing engine traces for one master at a time, each render in a process of its own that takes
+its memory and its files with it when it ends. Anyone who can reach its port can send it work, so
+run one only on a network you trust. [`rayengine/README.md`](rayengine/README.md#standing-engines)
+has its options.
+
 An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
 copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).
 Engines and `raythrower` trace at a lowered priority (nice 10 unless `--nice` says otherwise), so a
@@ -1053,14 +1065,15 @@ long render takes only the CPU time the machine's other work leaves.
 | `--skip-done` | With frames, leave out those already written |
 | `--status <seconds>` | Print the trace's progress and each engine's speed every so many seconds |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
+| `--engines <file>` | Trace with the standing engines (`rayengine --serve`) at the hosts in this file, one `host` or `host:port` a line; starts with those that answer, and the rest join later |
 | `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
 | `--nice <0-19>` | Trace at this priority, 0 (normal) to 19 (lowest), so the machine's other work, yours included, comes first (default 10; engines it spawns too) |
 | `--timeout <seconds>` | How long to wait for engines to connect (default 60) |
 | `--tile <pixels>` | Size of the square tiles tasks ask for (default 32) |
-| `--heartbeat <seconds>` | With `--listen`, drop an engine silent this long (hung, or its machine off the network) and give its tiles to the others (default 30; heartbeats go both ways six times as often) |
-| `--tile-limit <seconds>` | With `--listen`, give a tile not back in this long, or in 10 times what the slowest tile so far took for its size if that is longer, to another engine (default 60; 0 for no limit) |
+| `--heartbeat <seconds>` | With `--listen` or `--engines`, drop an engine silent this long (hung, or its machine off the network) and give its tiles to the others (default 30; heartbeats go both ways six times as often) |
+| `--tile-limit <seconds>` | With `--listen` or `--engines`, give a tile not back in this long, or in 10 times what the slowest tile so far took for its size if that is longer, to another engine (default 60; 0 for no limit) |
 | `--aa <sampler>` | Pixel sampler, instead of the scene's: `none`, `corners`, `box`, `random`, `stratified`, or `adaptive`; settings after a colon, as in `random:samples=9` or `adaptive:min=16,threshold=0.005` |
 | `--color <model>` | Color model, instead of the scene's: `clip`, `gamma`, `srgb`, `reinhard`, or `hdr`; settings as for `--aa`, as in `reinhard:exposure=1.5` |
 | `--size <w>x<h>` | Image size, instead of the scene's |
@@ -1140,7 +1153,8 @@ the tracer's camera does, picking, model import, saving, and the progressive ren
 They check that a lens has the focal length, f-number, focus and color dispersion its
 prescription should, that
 networked engines produce exactly the same bytes as threads (even when an engine drops out mid-render
-and another joins, or an engine hangs without disconnecting), that a progressive trace's finished
+and another joins, or an engine hangs without disconnecting), that a standing engine serves one
+render after another and leaves no file of any (`standing_engine`), that a progressive trace's finished
 image is byte for byte a top-down one's (`render_progressive_*` with every sampler, the denoiser's
 passes, a lens and the torture test, `network_progressive` on engines and `checkpoint_progressive`
 resumed from its sparse tiles), and that tiles and pixels cross the wire

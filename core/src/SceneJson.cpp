@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdio.h>
 
+#include <atomic>
 #include <filesystem>
 #include <memory>
 #include <mutex>
@@ -369,6 +370,13 @@ namespace RayJson
         t_strError = m_strError;
     }
 
+    static std::atomic<bool> s_bDiskFiles( true );
+
+    void AllowDiskFiles( bool bAllow )
+    {
+        s_bDiskFiles = bAllow;
+    }
+
     BOOL ReadSceneFile( const std::string &strName, std::string &strData, std::string &strPath, std::string &strError )
     {
         short nFolder, nResource;
@@ -396,6 +404,11 @@ namespace RayJson
 
         if ( oArchiveLock.owns_lock() )
             oArchiveLock.unlock();
+        if ( ! s_bDiskFiles )
+        {
+            strError = "\"" + strName + "\" didn't come with the scene, and this engine reads no files of its own";
+            return FALSE;
+        }
         strPath = ResolvePath( strName );
 
         FILE   *pFile = fopen( strPath.c_str(), "rb" );

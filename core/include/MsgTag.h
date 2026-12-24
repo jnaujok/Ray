@@ -13,5 +13,7 @@
 #define MESSAGE_HEARTBEAT   0x07    // both ways: still here, when the line is quiet
 #define MESSAGE_DATA        0x08    // master -> task: a file the next scene names by its key
 #define MESSAGE_FRAME       0x09    // master -> task: the scene steps to another frame
+#define MESSAGE_GREETING    0x0A    // master -> serving engine: first message on a connection the master made
+#define MESSAGE_REFUSED     0x0B    // serving engine -> master: not now (busy), or never (another version)
 
 #endif

@@ -17,30 +17,10 @@
 
 #include <memory>
 #include <string>
-#if ! defined( _WIN32 )
-#include <unistd.h>
-#endif
 #include <vector>
 
 namespace
 {
-        // This machine's name, for the master's status.
-    std::string MachineName( void )
-    {
-        char achName[ 256 ] = { 0 };
-
-#if defined( _WIN32 )
-        DWORD nSize = sizeof( achName );
-
-        if ( ! GetComputerNameA( achName, &nSize ) )
-            return std::string();
-#else
-        if ( gethostname( achName, sizeof( achName ) - 1 ) != 0 )
-            return std::string();
-#endif
-        return std::string( achName );
-    }
-
     long long NowMs( void )
     {
         return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -178,7 +158,12 @@ CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_nBusy( 0 ),
     m_nTasks( 1 ),
     m_nFromTask( 0 ),
-    m_oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID )
+    m_oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID ),
+    m_bPaused( false ),
+    m_bEnding( false ),
+    m_bStopped( false ),
+    m_nTilesSent( 0 ),
+    m_nRaysSent( 0 )
 {
 }
 
@@ -255,15 +240,7 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
 
         if ( pSocket && pSocket->IsConnected() )
         {
-            IASLib::CMutexLock oLock( m_mutexSend );
-
-                // Reading and sending go through streams of their own, since
-                // the heartbeat thread sends while the engine reads.
-            m_pStream = new IASLib::CSocketStream( pSocket );
-            m_pIn = new IASLib::CSocketStream( pSocket );
-            m_pIn->SetNoDelete();
-            m_pSocket = pSocket;
-            break;
+            return Attach( pSocket );
         }
 
         int nError = errno;
@@ -276,8 +253,32 @@ BOOL CSocketTaskSlave::Connect( const char *strHost, int nPort, int nRetrySecond
         }
         IASLib::CThread::Millisleep( 250 );
     }
+}
 
-    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks, MachineName() ) ) )
+BOOL CSocketTaskSlave::Attach( IASLib::CSocket *pSocket )
+{
+    Disconnect();
+    {
+        IASLib::CMutexLock oLock( m_mutexSend );
+
+            // Reading and sending go through streams of their own, since the
+            // heartbeat thread sends while the engine reads.
+        m_pStream = new IASLib::CSocketStream( pSocket );
+        m_pIn = new IASLib::CSocketStream( pSocket );
+        m_pIn->SetNoDelete();
+        m_pSocket = pSocket;
+    }
+    return Hello();
+}
+
+BOOL CSocketTaskSlave::Hello( void )
+{
+    {
+        std::lock_guard<std::mutex> oLock( m_mutexPause );
+
+        m_bEnding = false;
+    }
+    if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks, RayWire::MachineName() ) ) )
         return FALSE;
     m_nLastHeardMs = NowMs();
     CHeartbeat *pHeartbeat = new CHeartbeat( *this );
@@ -414,13 +415,43 @@ BOOL CSocketTaskSlave::PixelsToMaster( uint32_t nTrace, const STile &oTile, cons
 
 BOOL CSocketTaskSlave::RequestFor( uint32_t nTask )
 {
+    {
+        std::unique_lock<std::mutex> oLock( m_mutexPause );
+
+        m_condPause.wait( oLock, [ this ] { return ! m_bPaused || m_bEnding; } );
+        if ( m_bEnding )
+            return TRUE;        // The task's stop is on its way to it.
+    }
     return Send( MESSAGE_REQUEST, RayWire::ForTask( nTask, std::string() ) );
+}
+
+void CSocketTaskSlave::Pause( bool bPause )
+{
+    {
+        std::lock_guard<std::mutex> oLock( m_mutexPause );
+
+        m_bPaused = bPause;
+    }
+    m_condPause.notify_all();
+}
+
+bool CSocketTaskSlave::IsEnding( bool *pbStopped )
+{
+    std::lock_guard<std::mutex> oLock( m_mutexPause );
+
+    if ( pbStopped )
+        *pbStopped = m_bStopped;
+    return m_bEnding;
 }
 
 BOOL CSocketTaskSlave::PixelsFor( uint32_t nTask, uint32_t nTrace, const STile &oTile, const CRayCounts &oCounts,
                                   const std::vector<double> &anColors )
 {
-    return Send( MESSAGE_PIXELS, RayWire::ForTask( nTask, RayWire::EncodePixels( nTrace, oTile, oCounts, anColors ) ) );
+    if ( ! Send( MESSAGE_PIXELS, RayWire::ForTask( nTask, RayWire::EncodePixels( nTrace, oTile, oCounts, anColors ) ) ) )
+        return FALSE;
+    m_nTilesSent++;
+    m_nRaysSent += (long long)oCounts.Total();
+    return TRUE;
 }
 
 void CSocketTaskSlave::SetTasks( int nTasks )
@@ -485,6 +516,14 @@ BOOL CSocketTaskSlave::RunEngine( void )
     CWorker::SInbox oStop;
     BOOL            bFailed = FALSE;
 
+        // Tasks held by a pause go on to their stop.
+    {
+        std::lock_guard<std::mutex> oLock( m_mutexPause );
+
+        m_bEnding = true;
+        m_bStopped = ( bStopped != FALSE );
+    }
+    m_condPause.notify_all();
     oStop.nKind = FROM_MASTER_STOP;
     for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
         pWorker->Send( oStop );

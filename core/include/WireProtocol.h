@@ -59,6 +59,20 @@
 *                       that), and an engine waiting for work gives up   *
 *                       on a master as silent as long.                   *
 *                                                                        *
+*   A standing engine (rayengine --serve) is connected to by the master   *
+*   instead, which then speaks first:                                    *
+*                                                                        *
+*       MESSAGE_GREETING master: RAY_WIRE_MAGIC, RAY_WIRE_VERSION, then  *
+*                       the master's machine's name (up to 64 bytes). At *
+*                       most RAY_WIRE_MAX_GREETING bytes, so an engine   *
+*                       reads nothing large from a stranger.             *
+*       MESSAGE_REFUSED engine: RAY_WIRE_MAGIC, its RAY_WIRE_VERSION and *
+*                       why (ERefusal), 32-bit each, and it closes the   *
+*                       connection. These two keep their form in every   *
+*                       later version, so versions can tell each other   *
+*                       apart. Otherwise the engine's hello follows, and *
+*                       all goes on as above.                            *
+*                                                                        *
 *   All numbers are big-endian. Pixels are doubles, carried exactly, so  *
 *   networked engines give the same image as threads. When the master    *
 *   has no tile for a request it leaves it unanswered until it has one   *
@@ -84,9 +98,11 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)15)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes)
+#define RAY_WIRE_VERSION        ((uint32_t)16)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes); 16: greetings and refusals (standing engines)
     // The longest name an engine's hello may carry.
 #define RAY_WIRE_MAX_NAME       ((size_t)64)
+    // The most bytes a greeting or a refusal may be.
+#define RAY_WIRE_MAX_GREETING   ((uint32_t)256)
     // The most tasks one engine may run.
 #define RAY_WIRE_MAX_TASKS      ((uint32_t)4096)
 #define RAY_WIRE_DEFAULT_PORT   7997
@@ -112,6 +128,7 @@ class CScene;
 namespace IASLib
 {
     class CJsonNode;
+    class CSocket;
 }
 
 namespace RayWire
@@ -126,6 +143,27 @@ namespace RayWire
         // than a heartbeat to cross keeps its line counted as alive.
     bool        ReceiveFrame( IASLib::CStream &oStream, uint8_t &nTag, std::string &strPayload,
                               std::atomic<long long> *pnHeard = NULL );
+        /// Reads one message of at most nMaxPayload bytes, all of it within
+        /// nTimeoutMs, taking nothing after it off the socket. For a peer
+        /// not known yet: false if it is late, closes, or sends more.
+    bool        ReceiveSmallFrame( IASLib::CSocket &oSocket, uint8_t &nTag, std::string &strPayload, uint32_t nMaxPayload,
+                                   int nTimeoutMs );
+
+        /// Why a serving engine turns a master away.
+    enum ERefusal
+    {
+        REFUSED_BUSY = 1,       // tracing for another master; ask again later
+        REFUSED_VERSION = 2     // another version of the protocol
+    };
+
+        /// A master's greeting to a serving engine. DecodeGreeting is false
+        /// if it isn't one; nVersion may be another than this one's.
+    std::string EncodeGreeting( const std::string &strName );
+    bool        DecodeGreeting( const std::string &strPayload, uint32_t &nVersion, std::string &strName );
+    std::string EncodeRefusal( ERefusal eWhy );
+    bool        DecodeRefusal( const std::string &strPayload, uint32_t &nVersion, uint32_t &nWhy );
+        /// This machine's name, for a hello or a greeting; empty if unknown.
+    std::string MachineName( void );
 
         /// strName says which engine it is (its machine's name), for the
         /// master's status; up to RAY_WIRE_MAX_NAME bytes.

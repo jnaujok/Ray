@@ -162,6 +162,41 @@ static void WireChecks( void )
     Check( RayWire::DecodeHello( RayWire::EncodeHello( 16 ), nHelloTasks ) && nHelloTasks == 16, "the hello reads back, with its tasks" );
     Check( ! RayWire::DecodeHello( RayWire::EncodeHello( 0 ), nHelloTasks ), "a hello with no tasks is refused" );
 
+        // A master's greeting to a standing engine, and the engine's refusal.
+    std::string strGreeting = RayWire::EncodeGreeting( std::string( "box\x1b[2J" ) + std::string( 200, 'x' ) );
+    std::string strMaster;
+    uint32_t    nVersion = 0, nWhy = 0;
+
+    Check( RayWire::DecodeGreeting( strGreeting, nVersion, strMaster ) && nVersion == RAY_WIRE_VERSION &&
+           strMaster.size() == RAY_WIRE_MAX_NAME && strMaster.compare( 0, 7, "box?[2J" ) == 0 && strGreeting.size() <= RAY_WIRE_MAX_GREETING,
+           "a greeting reads back, its name cut to length and made printable" );
+    Check( ! RayWire::DecodeGreeting( strGreeting.substr( 0, 7 ), nVersion, strMaster ) &&
+           ! RayWire::DecodeGreeting( "GET / HTTP/1.0", nVersion, strMaster ), "what isn't a greeting isn't read as one" );
+    Check( RayWire::DecodeRefusal( RayWire::EncodeRefusal( RayWire::REFUSED_BUSY ), nVersion, nWhy ) && nVersion == RAY_WIRE_VERSION &&
+           nWhy == RayWire::REFUSED_BUSY && ! RayWire::DecodeRefusal( std::string( 11, '\0' ), nVersion, nWhy ),
+           "a refusal reads back" );
+
+    auto Address = []( const char *strText )
+    {
+        std::string strHost;
+        int         nPort = 1;
+
+        return CSocketTaskMaster::ParseAddress( strText, strHost, nPort ) ? strHost + "|" + std::to_string( nPort ) : std::string( "no" );
+    };
+
+    Check( Address( "box" ) == "box|1" && Address( "box.lan:80" ) == "box.lan|80" && Address( "[::1]:80" ) == "::1|80" &&
+           Address( "fe80::2" ) == "fe80::2|1" && Address( "[fe80::2]" ) == "fe80::2|1", "engines' addresses are read" );
+    Check( Address( "" ) == "no" && Address( ":80" ) == "no" && Address( "box:" ) == "no" && Address( "box:0" ) == "no" &&
+           Address( "box:65536" ) == "no" && Address( "box:8o" ) == "no" && Address( "two boxes" ) == "no" && Address( "[::1" ) == "no" &&
+           Address( "[::1]80" ) == "no", "what isn't an address is refused" );
+
+        // A standing engine never opens a file a scene names.
+    std::string strData, strPath, strError;
+
+    RayJson::AllowDiskFiles( false );
+    Check( ! RayJson::ReadSceneFile( __FILE__, strData, strPath, strError ) && strData.empty(), "a standing engine reads no files of its own" );
+    RayJson::AllowDiskFiles( true );
+
     std::string strForTask = RayWire::ForTask( 7, "abc" );
     uint32_t    nForTask = 0;
 

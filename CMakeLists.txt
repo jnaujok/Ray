@@ -308,7 +308,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "1.5.2")
+set(RAY_RELEASE "1.6.0")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON
@@ -345,7 +345,12 @@ endif()
 add_executable(raythrower raythrower/main.cpp)
 target_link_libraries(raythrower PRIVATE ray_core)
 
-add_executable(rayengine rayengine/main.cpp)
+add_executable(rayengine
+    rayengine/main.cpp
+    rayengine/Machine.cpp
+    rayengine/Service.cpp
+    rayengine/Worker.cpp
+)
 target_link_libraries(rayengine PRIVATE ray_core)
 
 # On Windows, Open Image Denoise's DLLs go beside the programs (elsewhere the

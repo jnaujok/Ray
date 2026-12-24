@@ -950,7 +950,15 @@ scene. The engines already do the hard parts: they join mid-render, keep large f
 heartbeat, and give back tiles when they drop. So the farm is mostly about how engines and masters
 find each other and share. None of it touches tracing: every step keeps images byte for byte.
 
-**1.6: engines that stay up and can be found.**
+**1.6: engines that stay up and can be found.** In three steps:
+
+- **1.6.0: standing engines.** *Done.* `rayengine --serve` and `raythrower --engines <file>`, each
+  render in a process and a scratch folder of its own, `--threads`, `--max-load` and
+  `--lock-memory`. Large files stay in memory, as in any engine, so a scene must fit there:
+  spilling them to the scratch folder is not done, and only a scene's archives go through it.
+- **1.6.1: discovery.** Engines announce themselves, and `raythrower --farm` and `--farm-list`.
+- **1.6.2: services.** The systemd unit, the Windows service and the launchd agent, installed
+  switched off until 1.7's farm key, and the 1,000-render soak test.
 
 1. **Standing engines.** `rayengine --serve [port]` runs as a service (a systemd unit in the
    `.deb`, `.rpm` and Linux archive, a Windows service from the installer, a launchd agent on

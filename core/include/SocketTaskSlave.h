@@ -16,6 +16,10 @@
 *   for its own tiles over the one connection. The thread that calls     *
 *   RunEngine reads what the master sends and hands it to them.          *
 *                                                                        *
+*   A standing engine (rayengine --serve) is given a connection a master *
+*   made (Attach) rather than making one, and may be paused: tasks       *
+*   finish the tiles they have and ask for no more until resumed.        *
+*                                                                        *
 *************************************************************************/
 #ifndef __SOCKETTASKSLAVE_H__
 #define __SOCKETTASKSLAVE_H__
@@ -26,6 +30,8 @@
 #include "Threading/Mutex.h"
 
 #include <atomic>
+#include <condition_variable>
+#include <mutex>
 #include <stdint.h>
 #include <string>
 
@@ -57,6 +63,13 @@ class CSocketTaskSlave : public CTaskSlave
         RayWire::CDecoder       m_oDecoder;     // the scene from the master
         RayJson::SDataSet       m_oData;        // the files the master has sent, by key, for its scenes
         IASLib::CString         m_strLastError;
+        std::mutex              m_mutexPause;
+        std::condition_variable m_condPause;
+        bool                    m_bPaused;      // tasks ask for no tiles
+        bool                    m_bEnding;      // the master has stopped the engine, or gone
+        bool                    m_bStopped;     // which: it has stopped it
+        std::atomic<long long>  m_nTilesSent;   // so far, while RunEngine runs
+        std::atomic<long long>  m_nRaysSent;
 
     public:
                             CSocketTaskSlave( void );
@@ -65,6 +78,20 @@ class CSocketTaskSlave : public CTaskSlave
             /// Connects to the master and says hello. With nRetrySeconds,
             /// keeps trying that long for the master to start listening.
         BOOL                Connect( const char *strHost, int nPort, int nRetrySeconds = 0 );
+            /// Says hello over a connection that is already open, and takes
+            /// it over.
+        BOOL                Attach( IASLib::CSocket *pSocket );
+            /// While paused, tasks finish the tiles they have and ask for no
+            /// more. From any thread.
+        void                Pause( bool bPause );
+            /// The master has stopped the engine, or its connection is gone:
+            /// only tiles nobody waits for are still being traced. pbStopped
+            /// gets which: true if it was stopped.
+        bool                IsEnding( bool *pbStopped = NULL );
+            /// Tiles and rays whose pixels have gone to the master so far
+            /// (GetTilesTraced and GetRaysTraced are known at the end only).
+        long long           GetTilesSent( void ) const { return m_nTilesSent; }
+        long long           GetRaysSent( void ) const { return m_nRaysSent; }
             /// How many tasks (threads) to trace with, 1 to RAY_WIRE_MAX_TASKS.
             /// Set before Connect, whose hello tells the master.
         void                SetTasks( int nTasks );
@@ -103,6 +130,7 @@ class CSocketTaskSlave : public CTaskSlave
 
     private:
         BOOL                Send( uint8_t nTag, const std::string &strPayload );
+        BOOL                Hello( void );
 
                             CSocketTaskSlave( const CSocketTaskSlave & );
         CSocketTaskSlave   &operator =( const CSocketTaskSlave & );
