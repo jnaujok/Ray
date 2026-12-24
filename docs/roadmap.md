@@ -908,7 +908,7 @@ measured). Every step keeps the default images byte for byte, except 1.5's.
      could win was measured (see `docs/performance.md`): at most about twice on heavy scenes
      and likely 1.2 to 1.5 times, for a second GPU integrator kept in step with the first. The
      design is written up as a possible project of its own, "Wave":
-     https://claude.ai/artifact/DGiFPonMrnhiygJqQTsqKb
+     https://github.com/jnaujok/Wave (private for now)
 - **1.4: the CPU's own.** *Closed, with no release of its own.* Faster noise came early, in 1.1.6.
   For the scene's tree, testing a node's box by multiplying with the ray's inverse direction, not
   dividing six times a step, was tried on four scenes and gave no gain (0.93 to 1.09 times,
