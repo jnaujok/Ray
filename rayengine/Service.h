@@ -15,6 +15,7 @@
 #ifndef __RAYENGINE_SERVICE_H__
 #define __RAYENGINE_SERVICE_H__
 
+#include "Farm.h"
 #include "WireProtocol.h"
 
 #include <atomic>
@@ -35,6 +36,8 @@ namespace IASLib
 struct SServiceOptions
 {
     int             nPort = RAY_WIRE_DEFAULT_PORT;    // 0: any free one
+    std::string     strFarm = RAY_FARM_DEFAULT;     // the farm it belongs to
+    bool            bAnnounce = true;       // make it known on the local network
     std::string     strBind;                // the address to listen on; empty: every one
     int             nThreads = 1;
     int             nMaxLoad = 0;           // percent of the CPU others may use before it pauses; 0: any
@@ -59,6 +62,7 @@ class CService
         std::unique_ptr<IASLib::CServerSocket>  m_pServer;
         std::filesystem::path                   m_oScratch;     // this engine's own directory
         std::thread                             m_oAcceptor;
+        std::unique_ptr<RayFarm::CAnnouncer>    m_pAnnouncer;
         std::vector<std::unique_ptr<SVisit>>    m_apVisits;     // the acceptor's thread only, until Stop
         std::atomic<bool>                       m_bStop;
         std::mutex                              m_mutex;        // what follows
@@ -72,6 +76,8 @@ class CService
         void            Visit( SVisit &oVisit, IASLib::CSocket *pSocket );
         void            Render( IASLib::CSocket *pSocket, const std::string &strMaster );
         void            Reap( bool bAll );
+            /// What it says of itself on the network.
+        RayFarm::SEngine Describe( void );
         bool            MakeScratch( std::string &strError );
 
     public:

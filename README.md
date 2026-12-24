@@ -1041,6 +1041,13 @@ rayengine --serve                                       # on each machine, once
 raythrower scenes/scan_test.ray --engines farm.txt      # one host, or host:port, a line
 ```
 
+**Or let it find them** on the local network (1.6.1):
+
+```sh
+raythrower --farm-list                                  # which engines there are
+raythrower scenes/scan_test.ray --farm                  # trace with all of them
+```
+
 A standing engine traces for one master at a time, each render in a process of its own that takes
 its memory and its files with it when it ends. Anyone who can reach its port can send it work, so
 run one only on a network you trust. [`rayengine/README.md`](rayengine/README.md#standing-engines)
@@ -1066,6 +1073,8 @@ long render takes only the CPU time the machine's other work leaves.
 | `--status <seconds>` | Print the trace's progress and each engine's speed every so many seconds |
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
 | `--engines <file>` | Trace with the standing engines (`rayengine --serve`) at the hosts in this file, one `host` or `host:port` a line; starts with those that answer, and the rest join later |
+| `--farm [name]` | Trace with every standing engine of this farm (default `default`) found on the local network, and those `RAY_ENGINES` names; one started later joins |
+| `--farm-list [name]` | List the standing engines on the local network, of one farm or all, and end |
 | `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: the one next to `raythrower`) |
@@ -1154,7 +1163,7 @@ They check that a lens has the focal length, f-number, focus and color dispersio
 prescription should, that
 networked engines produce exactly the same bytes as threads (even when an engine drops out mid-render
 and another joins, or an engine hangs without disconnecting), that a standing engine serves one
-render after another and leaves no file of any (`standing_engine`), that a progressive trace's finished
+render after another, is found on the network and leaves no file of any (`standing_engine`), that a progressive trace's finished
 image is byte for byte a top-down one's (`render_progressive_*` with every sampler, the denoiser's
 passes, a lens and the torture test, `network_progressive` on engines and `checkpoint_progressive`
 resumed from its sparse tiles), and that tiles and pixels cross the wire

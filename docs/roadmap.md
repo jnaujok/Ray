@@ -956,7 +956,9 @@ find each other and share. None of it touches tracing: every step keeps images b
   render in a process and a scratch folder of its own, `--threads`, `--max-load` and
   `--lock-memory`. Large files stay in memory, as in any engine, so a scene must fit there:
   spilling them to the scratch folder is not done, and only a scene's archives go through it.
-- **1.6.1: discovery.** Engines announce themselves, and `raythrower --farm` and `--farm-list`.
+- **1.6.1: discovery.** *Done.* Engines announce themselves by multicast, broadcast and DNS-SD;
+  `raythrower --farm`, `--farm-list` and `RAY_ENGINES`. The messages have a version of their own,
+  so `RAY_WIRE_VERSION` stays 16.
 - **1.6.2: services.** The systemd unit, the Windows service and the launchd agent, installed
   switched off until 1.7's farm key, and the 1,000-render soak test.
 

@@ -445,11 +445,36 @@ bool CService::Start( std::string &strError )
     if ( ! MakeScratch( strError ) )
         return false;
     m_oAcceptor = std::thread( [ this ] { Accept(); } );
+    if ( m_oOptions.bAnnounce )
+    {
+        m_pAnnouncer.reset( new RayFarm::CAnnouncer( m_oOptions.strBind, [ this ] { return Describe(); } ) );
+        m_pAnnouncer->Start();
+    }
     return true;
+}
+
+RayFarm::SEngine CService::Describe( void )
+{
+    RayFarm::SEngine oEngine;
+
+    oEngine.strName = RayWire::MachineName();
+    oEngine.strFarm = m_oOptions.strFarm;
+    oEngine.nPort = m_oOptions.nPort;
+    oEngine.nVersion = RAY_WIRE_VERSION;
+    oEngine.nThreads = m_oOptions.nThreads;
+    oEngine.nMemory = (uint64_t)( Machine::ResidentBytes() + m_nWorkerBytes );
+    {
+        std::lock_guard<std::mutex> oLock( m_mutex );
+
+        oEngine.bBusy = m_bBusy;
+    }
+    return oEngine;
 }
 
 void CService::Stop( void )
 {
+        // Says it is going before it goes.
+    m_pAnnouncer.reset();
     m_bStop = true;
     if ( m_oAcceptor.joinable() )
         m_oAcceptor.join();

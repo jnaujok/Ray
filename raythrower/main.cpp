@@ -15,6 +15,7 @@
 #include "ThreadTaskMaster.h"
 #include "RenderBackend.h"
 #include "Denoise.h"
+#include "Farm.h"
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 #include "PixelSampler.h"
@@ -34,11 +35,13 @@
 
 #include "SimdLevel.h"
 
+#include <algorithm>
 #include <chrono>
 #include <fstream>
 #include <memory>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 
 #if ! defined( _WIN32 )
@@ -80,6 +83,9 @@ namespace
         int         nTasks = 0;
         bool        bTasksGiven = false;    // -N, rather than one a CPU
         std::string strEngines;             // --engines: a file of standing engines' addresses
+        bool        bFarm = false;          // --farm: with the standing engines found on the network
+        bool        bFarmList = false;      // --farm-list: only show them
+        std::string strFarm;                // --farm's or --farm-list's name; empty: the default, or all of them
         int         nDevice = -1;           // --device (RayDevice::EDevice); -1: what the scene says
         int         nEngineThreads = 1;     // --engine-threads: each spawned engine's tasks
         int         nNice = RayPriority::DEFAULT_NICE;  // --nice
@@ -103,13 +109,15 @@ namespace
         bool        bSkipDone = false;  // --skip-done: leave out frames already written
         int         nStatus = 0;        // --status: seconds between status lines (0: none)
 
-        bool        Networked( void ) const { return bListen || ! strEngines.empty(); }
+        bool        Networked( void ) const { return bListen || Standing(); }
+        bool        Standing( void ) const { return bFarm || ! strEngines.empty(); }
     };
 
     void ShowUsage( void )
     {
         printf( "Distributed Ray Tracer - Ray Thrower\n\n" );
-        printf( "Usage: raythrower <FileToTrace> [options]\n\n" );
+        printf( "Usage: raythrower <FileToTrace> [options]\n" );
+        printf( "       raythrower --farm-list [name]\n\n" );
         printf( "  -N<count>, --tasks <count>  Number of tracing tasks (default: one per CPU)\n" );
         printf( "  -o, --output <file>         Image file to write (default: the one named in the scene)\n" );
         printf( "  --ppm <file>                Also write the image as a PPM file\n" );
@@ -142,6 +150,13 @@ namespace
         printf( "                              starts a comment). Starts with those that answer first;\n" );
         printf( "                              the rest join as they answer or come free. With -N, waits\n" );
         printf( "                              for that many tasks before it starts\n" );
+        printf( "  --farm [name]               Trace with every standing engine found on the local\n" );
+        printf( "                              network that belongs to this farm (default \"%s\"),\n", RAY_FARM_DEFAULT );
+        printf( "                              and at the addresses in RAY_ENGINES (as in --engines,\n" );
+        printf( "                              with spaces or commas between them). Looks for a second,\n" );
+        printf( "                              starts with those there are, and goes on looking\n" );
+        printf( "  --farm-list [name]          List the standing engines on the local network, of this\n" );
+        printf( "                              farm or of all, and end\n" );
         printf( "  --engine-threads <count>    With --spawn, how many threads (tasks) each engine\n" );
         printf( "                              runs, sharing one copy of the scene (default 1)\n" );
         printf( "  --nice <0-19>               Trace at this priority, 0 (normal) to 19 (lowest), so the\n" );
@@ -744,6 +759,16 @@ namespace
                 if ( strNext && strNext[ 0 ] != '-' && ParseInt( strNext, oOptions.nPort ) )
                     nCount++;
             }
+            else if ( strArg == "--farm" || strArg == "--farm-list" )
+            {
+                ( ( strArg == "--farm" ) ? oOptions.bFarm : oOptions.bFarmList ) = true;
+                    // A scene's name has a dot, which a farm's can't.
+                if ( strNext && RayFarm::IsFarmName( strNext ) )
+                {
+                    oOptions.strFarm = strNext;
+                    nCount++;
+                }
+            }
             else if ( strArg == "--size" )
             {
                 int nWidth = 0, nHeight = 0;
@@ -896,7 +921,7 @@ namespace
             return false;
         }
 
-        return ! oOptions.strScene.empty();
+        return oOptions.bFarmList || ! oOptions.strScene.empty();
     }
 
         // The rayengine next to this program, unless one was named.
@@ -951,6 +976,74 @@ namespace
         if ( nEngines == 0 )
             fprintf( stderr, "%s lists no engines\n", strFile.c_str() );
         return nEngines > 0;
+    }
+
+        // Adds the standing engines RAY_ENGINES names, for --farm.
+    bool ReadEngineSetting( CSocketTaskMaster &oMaster )
+    {
+        const char *strSetting = getenv( "RAY_ENGINES" );
+        std::string strLeft = strSetting ? strSetting : "";
+
+        for ( size_t nFirst; ( nFirst = strLeft.find_first_not_of( " ,\t" ) ) != std::string::npos; )
+        {
+            size_t      nEnd = strLeft.find_first_of( " ,\t", nFirst );
+            std::string strOne = strLeft.substr( nFirst, ( nEnd == std::string::npos ) ? nEnd : nEnd - nFirst );
+            std::string strHost;
+            int         nPort = RAY_WIRE_DEFAULT_PORT;
+
+            if ( ! CSocketTaskMaster::ParseAddress( strOne, strHost, nPort ) )
+            {
+                fprintf( stderr, "RAY_ENGINES: \"%s\" isn't a host, or a host:port\n", strOne.c_str() );
+                return false;
+            }
+            oMaster.AddEngine( strHost, nPort );
+            strLeft = ( nEnd == std::string::npos ) ? std::string() : strLeft.substr( nEnd );
+        }
+        return true;
+    }
+
+        // --farm-list: what engines say of themselves. Returns the exit code:
+        // 1 if there are none.
+    int ListFarm( const std::string &strFarm )
+    {
+        RayFarm::CFinder                oFinder( strFarm );
+        std::vector<RayFarm::SEngine>   aoEngines;
+
+        if ( ! oFinder.Open() )
+        {
+            fprintf( stderr, "Couldn't look for engines: the network isn't there\n" );
+            return 1;
+        }
+            // Asked more than once, as a question or an answer may be lost.
+        for ( int nAsk = 0; nAsk < 3; nAsk++ )
+        {
+            auto tEnd = std::chrono::steady_clock::now() + std::chrono::milliseconds( 500 );
+
+            oFinder.Ask();
+            while ( std::chrono::steady_clock::now() < tEnd )
+            {
+                RayFarm::SEngine oEngine;
+
+                if ( oFinder.Hear( oEngine, 50 ) )
+                    aoEngines.push_back( oEngine );
+            }
+        }
+        if ( aoEngines.empty() )
+        {
+            printf( "No engines answered\n" );
+            return 1;
+        }
+        std::sort( aoEngines.begin(), aoEngines.end(), []( const RayFarm::SEngine &oOne, const RayFarm::SEngine &oOther )
+        {
+            return std::tie( oOne.strFarm, oOne.strName, oOne.nPort ) < std::tie( oOther.strFarm, oOther.strName, oOther.nPort );
+        } );
+        printf( "%-24s %-21s %-16s %7s %-5s %9s  %s\n", "Engine", "Address", "Farm", "Threads", "State", "Memory", "Protocol" );
+        for ( const RayFarm::SEngine &oEngine : aoEngines )
+            printf( "%-24s %-21s %-16s %7d %-5s %6llu MB  %u%s\n", oEngine.strName.c_str(),
+                    ( oEngine.strAddress + ":" + std::to_string( oEngine.nPort ) ).c_str(), oEngine.strFarm.c_str(), oEngine.nThreads,
+                    oEngine.bBusy ? "busy" : "free", (unsigned long long)( oEngine.nMemory / 1000000 ), (unsigned)oEngine.nVersion,
+                    ( oEngine.nVersion == RAY_WIRE_VERSION ) ? "" : " (not this one's: update one or the other)" );
+        return 0;
     }
 
         // Local rayengine processes started by --spawn. They are started
@@ -1091,6 +1184,9 @@ int main( int argc, char **argv )
         ShowUsage();
         return 1;
     }
+
+    if ( oOptions.bFarmList )
+        return ListFarm( oOptions.strFarm );
 
         // Before any thread starts (or engine is spawned), so every one runs at it.
     if ( ! RayPriority::SetNice( oOptions.nNice ) )
@@ -1290,7 +1386,7 @@ int main( int argc, char **argv )
     {
         CSocketTaskMaster *pSockets = new CSocketTaskMaster( oOptions.nPort, oOptions.nTimeout );
             // With standing engines, as many tasks as answer will do.
-        int                nWanted = ( oOptions.strEngines.empty() || oOptions.bTasksGiven ) ? oOptions.nTasks : 0;
+        int                nWanted = ( ! oOptions.Standing() || oOptions.bTasksGiven ) ? oOptions.nTasks : 0;
 
         pMaster.reset( pSockets );
         if ( oOptions.nHeartbeat > 0.0 )
@@ -1299,6 +1395,12 @@ int main( int argc, char **argv )
             pSockets->SetTileLimit( (int)( oOptions.nTileLimit * 1000.0 + 0.5 ) );
         if ( ! oOptions.strEngines.empty() && ! ReadEngines( oOptions.strEngines, *pSockets ) )
             return 1;
+        if ( oOptions.bFarm )
+        {
+            if ( ! ReadEngineSetting( *pSockets ) )
+                return 1;
+            pSockets->FindEngines( oOptions.strFarm.empty() ? std::string( RAY_FARM_DEFAULT ) : oOptions.strFarm );
+        }
         if ( oOptions.bListen && ! pSockets->Listen() )
         {
             fprintf( stderr, "Couldn't listen on port %d: %s\n", pSockets->GetPort(), pSockets->GetLastError() );
@@ -1314,11 +1416,13 @@ int main( int argc, char **argv )
         }
         else if ( ! oOptions.bQuiet )
         {
-            if ( oOptions.strEngines.empty() )
+            if ( ! oOptions.Standing() )
                 printf( "Waiting for rayengines with %d task(s) on port %d\n", oOptions.nTasks, pSockets->GetPort() );
-            else
+            if ( ! oOptions.strEngines.empty() )
                 printf( "Connecting to the engines in %s\n", oOptions.strEngines.c_str() );
-            if ( ! oOptions.strEngines.empty() && oOptions.bListen )
+            if ( oOptions.bFarm )
+                printf( "Looking for the engines of farm %s\n", oOptions.strFarm.empty() ? RAY_FARM_DEFAULT : oOptions.strFarm.c_str() );
+            if ( oOptions.Standing() && oOptions.bListen )
                 printf( "Listening for others on port %d\n", pSockets->GetPort() );
             fflush( stdout );
         }
@@ -1330,7 +1434,7 @@ int main( int argc, char **argv )
             oEngines.WaitAll();
             return 1;
         }
-        if ( ! oOptions.strEngines.empty() && ! oOptions.bQuiet )
+        if ( oOptions.Standing() && ! oOptions.bQuiet )
         {
             printf( "Starting with %d task(s)\n", pSockets->GetTaskCount() );
             for ( const std::string &strProblem : pSockets->EngineProblems() )

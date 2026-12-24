@@ -3,6 +3,7 @@
 #include "Scene.h"
 
 #include <set>
+#include "Farm.h"
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 
@@ -53,6 +54,11 @@ namespace
     // With no count of tasks asked for, how long engines have to answer
     // before the trace starts with those that have.
 #define GATHER_MS           1000
+    // How often a master asks which engines there are: a few times at first,
+    // as a question or its answer may be lost, then now and again.
+#define SEEK_FIRST_MS       300
+#define SEEK_FIRST_TIMES    3
+#define SEEK_MS             3000
 
     // One connected rayengine, which runs one or more tasks (its hello
     // says how many): task numbers m_nFirstTask on. The master thread writes
@@ -618,6 +624,50 @@ class CSocketTaskMaster::CHeartbeat : public IASLib::CThread
         }
 };
 
+    // Looks for the standing engines of a farm while the master has tasks.
+class CSocketTaskMaster::CSeeker : public IASLib::CThread
+{
+    protected:
+        CSocketTaskMaster  &m_oMaster;
+        std::string         m_strFarm;
+        std::atomic<bool>   m_bStop;
+
+    public:
+        CSeeker( CSocketTaskMaster &oMaster, const std::string &strFarm ) :
+            IASLib::CThread( "rayengine seeker", true, false, true ),
+            m_oMaster( oMaster ),
+            m_strFarm( strFarm ),
+            m_bStop( false )
+        {
+        }
+
+        void Stop( void ) { m_bStop = true; }
+
+        virtual void *Run( void )
+        {
+            RayFarm::CFinder    oFinder( m_strFarm );
+            long long           nNextMs = 0;
+            int                 nAsked = 0;
+
+            if ( ! oFinder.Open() )
+                return NULL;
+            while ( ! m_bStop )
+            {
+                RayFarm::SEngine oEngine;
+
+                if ( NowMs() >= nNextMs )
+                {
+                    oFinder.Ask();
+                    nNextMs = NowMs() + ( ( ++nAsked < SEEK_FIRST_TIMES ) ? SEEK_FIRST_MS : SEEK_MS );
+                }
+                    // One of another version is asked too, and says so.
+                if ( oFinder.Hear( oEngine, 50 ) )
+                    m_oMaster.AddDialer( oEngine.strAddress, oEngine.nPort, true );
+            }
+            return NULL;
+        }
+};
+
 void CSocketTaskMaster::Beat( void )
 {
     std::vector<CConnection *> apConnections = Connections();
@@ -640,6 +690,8 @@ CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
     m_pServer( NULL ),
     m_pAcceptor( NULL ),
     m_pHeartbeat( NULL ),
+    m_pSeeker( NULL ),
+    m_bSeek( false ),
     m_nHeartbeatMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS ),
     m_bClosing( false )
 {
@@ -748,7 +800,7 @@ CSocketTaskMaster::CConnection *CSocketTaskMaster::GetConnection( int nTask )
 BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
 {
     EndTasks();
-    if ( ! m_apDialers.empty() )
+    if ( ! m_apDialers.empty() || m_bSeek )
         return GatherEngines( nTasksToSpawn );
     if ( ! Listen() )
         return FALSE;
@@ -795,6 +847,19 @@ BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
 
 void CSocketTaskMaster::AddEngine( const std::string &strHost, int nPort )
 {
+    AddDialer( strHost, nPort, false );
+}
+
+void CSocketTaskMaster::FindEngines( const std::string &strFarm )
+{
+    m_bSeek = true;
+    m_strFarm = strFarm;
+}
+
+void CSocketTaskMaster::AddDialer( const std::string &strHost, int nPort, bool bStart )
+{
+    std::lock_guard<std::mutex> oLock( m_mutexDialers );
+
         // One listed twice is one engine.
     for ( CDialer *pDialer : m_apDialers )
     {
@@ -802,11 +867,14 @@ void CSocketTaskMaster::AddEngine( const std::string &strHost, int nPort )
             return;
     }
     m_apDialers.push_back( new CDialer( *this, strHost, nPort ) );
+    if ( bStart )
+        m_apDialers.back()->Start();
 }
 
 std::vector<std::string> CSocketTaskMaster::EngineProblems( void )
 {
-    std::vector<std::string> astrProblems;
+    std::vector<std::string>    astrProblems;
+    std::lock_guard<std::mutex> oLock( m_mutexDialers );
 
     for ( CDialer *pDialer : m_apDialers )
     {
@@ -876,7 +944,7 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
         m_pAcceptor->Start();
     }
         // A thread runs once, so each gathering has dialers of its own.
-    for ( CDialer *&pDialer : m_apDialers )
+    for ( CDialer *&pDialer : m_apDialers )     // (the seeker isn't running yet)
     {
         CDialer *pFresh = new CDialer( *this, pDialer->GetHost(), pDialer->GetPort() );
 
@@ -884,22 +952,32 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
         pDialer = pFresh;
         pDialer->Start();
     }
+    if ( m_bSeek )
+    {
+        m_pSeeker = new CSeeker( *this, m_strFarm );
+        m_pSeeker->Start();
+    }
 
     for ( ;; )
     {
         SEvent    oEvent;
-        bool      bAllAnswered = true;
-        bool      bAllGivenUp = ( m_pServer == NULL );
+            // While it looks for engines, there may be more.
+        bool      bAllAnswered = ! m_bSeek;
+        bool      bAllGivenUp = ( m_pServer == NULL && ! m_bSeek );
         long long nWaited = NowMs() - nStart;
 
-        for ( CDialer *pDialer : m_apDialers )
         {
-            bool        bAnswered, bGivenUp;
-            std::string strProblem;
+            std::lock_guard<std::mutex> oLock( m_mutexDialers );
 
-            pDialer->State( bAnswered, bGivenUp, strProblem );
-            bAllAnswered = bAllAnswered && bAnswered;
-            bAllGivenUp = bAllGivenUp && bGivenUp;
+            for ( CDialer *pDialer : m_apDialers )
+            {
+                bool        bAnswered, bGivenUp;
+                std::string strProblem;
+
+                pDialer->State( bAnswered, bGivenUp, strProblem );
+                bAllAnswered = bAllAnswered && bAnswered;
+                bAllGivenUp = bAllGivenUp && bGivenUp;
+            }
         }
             // An engine posts that it joined before it counts as answered.
         while ( m_oEvents.TryPop( oEvent ) )
@@ -920,6 +998,8 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
                 m_strLastError = ( "Only " + std::to_string( nCount ) + " of " + std::to_string( nTasksWanted ) + " tasks joined" ).c_str();
             else
                 m_strLastError = "No engine joined";
+            if ( m_bSeek )
+                m_strLastError += ( " (looked for farm \"" + m_strFarm + "\" on the local network)" ).c_str();
             for ( const std::string &strProblem : EngineProblems() )
                 m_strLastError += ( "\n  " + strProblem ).c_str();
             return FALSE;
@@ -933,7 +1013,15 @@ BOOL CSocketTaskMaster::EndTasks( void )
     std::vector<CConnection *> apConnections;
 
     m_bClosing = true;
-        // Before the connections, which the dialers look at.
+        // The seeker first, which starts dialers; and those before the
+        // connections, which they look at.
+    if ( m_pSeeker )
+    {
+        m_pSeeker->Stop();
+        m_pSeeker->Join();
+        delete m_pSeeker;
+        m_pSeeker = NULL;
+    }
     for ( CDialer *pDialer : m_apDialers )
         pDialer->Stop();
     for ( CDialer *pDialer : m_apDialers )

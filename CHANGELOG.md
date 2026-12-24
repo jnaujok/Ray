@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-24
+
+The render farm finds itself.
+
+### Added
+
+- **`raythrower --farm [name]`** traces with every standing engine (`rayengine --serve`) on the
+  local network, with no list of hosts to keep. It looks for a second, starts with the engines
+  there are, and goes on looking, so one started in the middle of a render joins it. `-N` is
+  optional. Images are byte for byte those of threads.
+- **`raythrower --farm-list [name]`** lists the engines on the network: name, address, farm,
+  threads, free or busy, memory held, and protocol version.
+- **`rayengine --serve --farm <name>`** says which farm an engine belongs to (`default` unless
+  told otherwise), so two farms on one network stay apart. `--no-announce` keeps an engine unseen.
+- **`RAY_ENGINES`** names standing engines `--farm` uses besides those it finds, for machines
+  beyond a router, which discovery doesn't pass.
+- Engines announce themselves in small UDP messages on port 7998, by multicast (239.255.97.121)
+  and broadcast, every 5 seconds and at once when a master asks. They are also a DNS-SD service,
+  `_rayengine._tcp`, which `avahi-browse` and `dns-sd` show.
+
+### Security
+
+- A farm's name keeps farms tidy, not safe: anyone on the network can announce an engine, and a
+  master that uses `--farm` sends it the scene. Use it only on a network you trust until the farm
+  key of roadmap 1.7. An engine answers only machines on its own networks, at most 50 times a
+  second, and one bound to one address announces itself only there.
+
 ## [1.6.0] - 2026-12-24
 
 The first step of roadmap 1.6, the render farm: engines that stay running.

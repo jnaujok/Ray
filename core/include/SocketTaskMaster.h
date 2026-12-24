@@ -20,7 +20,9 @@
 *   addresses it is given (AddEngine), a thread for each: one that is    *
 *   busy with another master is asked again until it is free, and one    *
 *   that is lost is connected to again. The trace starts with those that *
-*   answer first, and the others join it as they come.                   *
+*   answer first, and the others join it as they come. FindEngines has   *
+*   it look for them on the local network too (Farm.h), all through the  *
+*   trace.                                                               *
 *                                                                        *
 *   An engine that hangs, or a machine that drops off the network,       *
 *   without closing its connection is caught two ways. A heartbeat goes  *
@@ -43,6 +45,7 @@
 #include "Threading/Mutex.h"
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -59,6 +62,7 @@ class CSocketTaskMaster : public CTaskMaster
         class CAcceptor;
         class CHeartbeat;
         class CDialer;
+        class CSeeker;
 
     protected:
         int                         m_nPort;
@@ -68,7 +72,11 @@ class CSocketTaskMaster : public CTaskMaster
         std::vector<CConnection *>  m_apConnections;    // by task (an engine's tasks share one); only ever added to during a run
         CAcceptor                  *m_pAcceptor;
         CHeartbeat                 *m_pHeartbeat;
+        std::mutex                  m_mutexDialers;     // m_apDialers, which the seeker adds to
         std::vector<CDialer *>      m_apDialers;        // one for each standing engine
+        CSeeker                    *m_pSeeker;
+        bool                        m_bSeek;            // FindEngines was called
+        std::string                 m_strFarm;          // whose engines to look for
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
@@ -85,6 +93,9 @@ class CSocketTaskMaster : public CTaskMaster
             /// tasks are posted as joined.
         int             AddConnection( IASLib::CSocket *pSocket, int &nTasks, const std::string *pstrHello = NULL,
                                        bool bPost = false );
+            /// Adds a standing engine, unless it is there already; with
+            /// bStart, connects to it at once.
+        void            AddDialer( const std::string &strHost, int nPort, bool bStart );
             /// Waits for standing engines: SpawnTasks when there are any.
         BOOL            GatherEngines( int nTasksWanted );
             /// Every connection, once each.
@@ -125,6 +136,10 @@ class CSocketTaskMaster : public CTaskMaster
             /// Has SpawnTasks connect to the standing engine (rayengine
             /// --serve) at strHost:nPort. Any number; call before SpawnTasks.
         void            AddEngine( const std::string &strHost, int nPort );
+            /// Has SpawnTasks look on the local network for the standing
+            /// engines of farm strFarm, and go on looking until EndTasks.
+            /// Call before SpawnTasks.
+        void            FindEngines( const std::string &strFarm );
             /// How each standing engine that isn't tracing for this master
             /// stands: "host:port: why".
         std::vector<std::string> EngineProblems( void );
@@ -135,7 +150,8 @@ class CSocketTaskMaster : public CTaskMaster
             /// Waits for nTasksToSpawn engines to connect and say hello, then
             /// keeps accepting more in the background. With standing engines
             /// (AddEngine), 0 is as many as answer: it waits for each to
-            /// answer or a second, whichever is sooner, then for the first;
+            /// answer or a second, whichever is sooner (the whole second
+            /// with FindEngines), then for the first;
             /// and it listens for others only if Listen was called.
         virtual BOOL    SpawnTasks( int nTasksToSpawn );
         virtual BOOL    EndTasks( void );
