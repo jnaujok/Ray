@@ -123,7 +123,7 @@ namespace
             else if ( strArg == "--worker" && strNext )
             {
                 oOptions.bWorker = true;
-                oOptions.oWorker.nSocket = strtoull( strNext, NULL, 10 );
+                oOptions.oWorker.nSocket = atoi( strNext );
                 nCount++;
             }
             else if ( strArg == "--retry" || strArg == "--nice" || strArg == "--threads" || strArg == "--max-load" )

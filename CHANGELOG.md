@@ -56,6 +56,13 @@ The first step of roadmap 1.6, the render farm: engines that stay running.
   `glow_test`, 26.8 against 26.6 on `cornell_path`. `docs/performance.md` has the numbers and
   why; the roadmap says what is left (glossy surfaces) and what it would take. No code changed.
 
+### Fixed
+
+- **Windows programs built with MinGW no longer crash now and then as a tracing thread ends**
+  (`tools/cross_windows.sh`'s, two runs in eight of `rayengine` under wine). MinGW frees a thread's
+  storage before it destroys the objects kept there. The Windows downloads are built with
+  Microsoft's compiler, which doesn't.
+
 ### Security
 
 - **A standing engine takes work from anyone who can reach its port** until the farm key of

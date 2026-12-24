@@ -49,6 +49,7 @@ class CService::CWorkerProcess
 #if defined( _WIN32 )
         HANDLE      m_hProcess = NULL;
         HANDLE      m_hJob = NULL;
+        SOCKET      m_hSocket = NULL_SOCKET;    // until the worker has opened its own copy
 #else
         pid_t       m_nPid = 0;
         std::mutex  m_mutex;        // m_nPid, so Kill never hits another process
@@ -63,6 +64,7 @@ class CService::CWorkerProcess
             if ( m_pTells )
                 fclose( m_pTells );
 #if defined( _WIN32 )
+            IASLib::CSocket::CloseHandle( m_hSocket );
             if ( m_hProcess )
                 CloseHandle( m_hProcess );
             if ( m_hJob )
@@ -75,7 +77,18 @@ class CService::CWorkerProcess
         bool Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, const std::string &strScratch, std::string &strError );
 
             /// The next line it says. False once it has nothing more to say.
-        bool Read( char *achLine, int nSize ) { return fgets( achLine, nSize, m_pTells ) != NULL; }
+        bool Read( char *achLine, int nSize )
+        {
+            bool bRead = ( fgets( achLine, nSize, m_pTells ) != NULL );
+
+#if defined( _WIN32 )
+                // It speaks first when it has the connection. Held any longer,
+                // this copy would keep the line open after the worker ended.
+            IASLib::CSocket::CloseHandle( m_hSocket );
+            m_hSocket = NULL_SOCKET;
+#endif
+            return bRead;
+        }
 
             /// Waits for it to end. Empty if it ended well, else how it didn't.
         std::string Wait( void );
@@ -88,22 +101,23 @@ class CService::CWorkerProcess
 bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, const std::string &strScratch,
                                       std::string &strError )
 {
-    SOCKET              hSocket = pSocket->ReleaseHandle();
     SECURITY_ATTRIBUTES stInherit = { sizeof( stInherit ), NULL, TRUE };
-    HANDLE              hRead = NULL, hWrite = NULL;
+    HANDLE              hRead = NULL, hWrite = NULL;        // what it says
+    HANDLE              hTake = NULL, hGive = NULL;         // the connection, to it
     HANDLE              hNothing = CreateFileA( "NUL", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &stInherit,
                                                 OPEN_EXISTING, 0, NULL );
     bool                bStarted = false;
 
+    m_hSocket = pSocket->ReleaseHandle();
     if ( CreatePipe( &hRead, &hWrite, &stInherit, 0 ) && SetHandleInformation( hRead, HANDLE_FLAG_INHERIT, 0 ) &&
-         SetHandleInformation( (HANDLE)hSocket, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT ) )
+         CreatePipe( &hTake, &hGive, &stInherit, 0 ) && SetHandleInformation( hGive, HANDLE_FLAG_INHERIT, 0 ) )
     {
             // Only these handles go to it, not whatever else is open.
-        HANDLE              ahInherit[ 3 ] = { (HANDLE)hSocket, hWrite, hNothing };
+        HANDLE              ahInherit[ 3 ] = { hTake, hWrite, hNothing };
         SIZE_T              nSize = 0;
         STARTUPINFOEXA      stStartup;
         PROCESS_INFORMATION stProcess;
-        std::string         strCommand = "\"" + Machine::OwnPath() + "\" --worker " + std::to_string( (unsigned long long)hSocket ) +
+        std::string         strCommand = "\"" + Machine::OwnPath() + "\" --worker 0" +
                                          " --threads " + std::to_string( oOptions.nThreads ) + " --max-load " +
                                          std::to_string( oOptions.nMaxLoad ) + ( oOptions.bLockMemory ? " --lock-memory" : "" ) +
                                          " --scratch \"" + strScratch + "\"";
@@ -118,7 +132,7 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         memset( &stProcess, 0, sizeof( stProcess ) );
         stStartup.StartupInfo.cb = sizeof( stStartup );
         stStartup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-        stStartup.StartupInfo.hStdInput = hNothing;
+        stStartup.StartupInfo.hStdInput = hTake;
         stStartup.StartupInfo.hStdOutput = hWrite;
         stStartup.StartupInfo.hStdError = hNothing;
         stStartup.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)achAttributes.data();
@@ -146,6 +160,19 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
                 SetInformationJobObject( m_hJob, JobObjectExtendedLimitInformation, &stLimits, sizeof( stLimits ) );
                 AssignProcessToJobObject( m_hJob, stProcess.hProcess );
             }
+
+                // A socket can't simply be inherited, as a file can: Winsock
+                // makes a copy for the process, which opens it from this.
+            WSAPROTOCOL_INFOA   stShared;
+            DWORD               nGiven = 0;
+
+            if ( WSADuplicateSocketA( m_hSocket, stProcess.dwProcessId, &stShared ) != 0 ||
+                 ! WriteFile( hGive, &stShared, sizeof( stShared ), &nGiven, NULL ) || nGiven != sizeof( stShared ) )
+            {
+                strError = "it couldn't be given the connection";
+                TerminateProcess( stProcess.hProcess, 1 );
+                bStarted = false;
+            }
             ResumeThread( stProcess.hThread );
             CloseHandle( stProcess.hThread );
             m_hProcess = stProcess.hProcess;
@@ -159,9 +186,12 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         CloseHandle( hRead );
     if ( hWrite )
         CloseHandle( hWrite );
+    if ( hTake )
+        CloseHandle( hTake );
+    if ( hGive )
+        CloseHandle( hGive );
     if ( hNothing != INVALID_HANDLE_VALUE )
         CloseHandle( hNothing );
-    IASLib::CSocket::CloseHandle( hSocket );
     return bStarted && m_pTells != NULL;
 }
 

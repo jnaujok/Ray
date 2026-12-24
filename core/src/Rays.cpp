@@ -66,12 +66,29 @@ namespace
     // Each thread's heap for hit records: only its own rays use it, so it
     // takes no lock. Rays are made and gone on the thread that traces them,
     // before the thread (and this heap) ends.
+#if defined( __MINGW32__ )
+        // MinGW frees a thread's storage before it destroys what is in it, so
+        // a heap kept there would be destroyed after its memory was given
+        // away, and now and then crash as the thread ended. Made here, and
+        // left when the thread ends (its blocks have all been returned).
+    thread_local IASLib::CMemoryFixedHeap *t_pHitBlocks = NULL;
+
+    inline IASLib::CMemoryFixedHeap &HitBlocks( void )
+    {
+        if ( t_pHitBlocks == NULL )
+            t_pHitBlocks = new IASLib::CMemoryFixedHeap( sizeof( SRayHit ), 256, NULL, IASLib::CMemoryFixedHeap::ONE_THREAD );
+        return *t_pHitBlocks;
+    }
+#else
     thread_local IASLib::CMemoryFixedHeap t_oHitBlocks( sizeof( SRayHit ), 256, NULL, IASLib::CMemoryFixedHeap::ONE_THREAD );
+
+    inline IASLib::CMemoryFixedHeap &HitBlocks( void ) { return t_oHitBlocks; }
+#endif
 }
 
 void CRay::RecordHit( const SRayHit &oHit )
 {
-    SRayHit *pHit = (SRayHit *)t_oHitBlocks.AllocateBlock();
+    SRayHit *pHit = (SRayHit *)HitBlocks().AllocateBlock();
 
     *pHit = oHit;
     pHit->pNext = m_pHits;
@@ -84,7 +101,7 @@ void CRay::FreeHits( void )
     {
         SRayHit *pBefore = m_pHits->pNext;
 
-        t_oHitBlocks.ReleaseBlock( m_pHits );
+        HitBlocks().ReleaseBlock( m_pHits );
         m_pHits = pBefore;
     }
 }
@@ -125,7 +142,7 @@ void CRay::CopyHits( const CRay &oSource )
 
     for ( const SRayHit *pHit = oSource.m_pHits; pHit != NULL; pHit = pHit->pNext )
     {
-        SRayHit *pCopy = (SRayHit *)t_oHitBlocks.AllocateBlock();
+        SRayHit *pCopy = (SRayHit *)HitBlocks().AllocateBlock();
 
         *pCopy = *pHit;
         pCopy->pNext = NULL;

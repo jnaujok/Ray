@@ -7,6 +7,10 @@
 #include "Exceptions/Exception.h"
 #include "Sockets/Socket.h"
 
+#if defined( _WIN32 )
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,6 +81,22 @@ namespace
             }
         }
     }
+
+        // The master's connection, as the service handed it over.
+    SOCKET OpenConnection( const SWorkerOptions &oOptions )
+    {
+#if defined( _WIN32 )
+        WSAPROTOCOL_INFOA stShared;
+
+        (void)oOptions;
+        _setmode( _fileno( stdin ), _O_BINARY );
+        if ( fread( &stShared, sizeof( stShared ), 1, stdin ) != 1 )
+            return INVALID_SOCKET;
+        return WSASocketA( FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &stShared, 0, WSA_FLAG_OVERLAPPED );
+#else
+        return oOptions.nSocket;
+#endif
+    }
 }
 
 int RunWorker( const SWorkerOptions &oOptions )
@@ -111,11 +131,16 @@ int RunWorker( const SWorkerOptions &oOptions )
 
     IASLib::CSocket::InitializeNetworking();
 
+    SOCKET           hSocket = OpenConnection( oOptions );
     CSocketTaskSlave oEngine;
     BOOL             bStopped = FALSE;
 
+    if ( hSocket == INVALID_SOCKET )
+        return 1;
+    Tell( "M %lld\n", Machine::ResidentBytes() );
+
     oEngine.SetTasks( oOptions.nThreads );
-    if ( oEngine.Attach( new IASLib::CSocket( (SOCKET)oOptions.nSocket, "master" ) ) )
+    if ( oEngine.Attach( new IASLib::CSocket( hSocket, "master" ) ) )
     {
         std::atomic<bool> bDone( false );
         std::thread       oWatch( [ & ] { Watch( oEngine, oOptions.nMaxLoad, bDone ); } );
