@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Prints one release's section of CHANGELOG.md, for its GitHub Release notes.
+"""Prints a release's GitHub Release notes: docs/releases/<tag>.md if there is one, else its section
+of CHANGELOG.md.
 
     changelog_section.py <tag> [CHANGELOG.md] [owner/repo]
 
-The section is everything under "## [<tag>]" up to the next "## [" heading, without the heading
-itself. Images and links to files in the repository (docs/images/...) are made absolute, to the
+A minor release's tag (1.7) covers several sections (1.7.0 to 1.7.2), so its notes are a file of
+their own. The section is everything under "## [<tag>]" up to the next "## [" heading, without the
+heading itself. Images and links to files in the repository (docs/images/...) are made absolute, to the
 files as they are at the tag, so they show on the release page. owner/repo defaults to
 $GITHUB_REPOSITORY, then jnaujok/Ray. Exits with 1 if the changelog has no such section.
 """
@@ -39,10 +41,15 @@ def main(argv):
     tag = argv[0]
     path = argv[1] if len(argv) > 1 else 'CHANGELOG.md'
     repo = argv[2] if len(argv) > 2 else os.environ.get('GITHUB_REPOSITORY', 'jnaujok/Ray')
-    with open(path, encoding='utf-8') as f:
-        found = section(f.read(), tag)
+    notes = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'docs', 'releases', tag + '.md')
+    if os.path.isfile(notes):
+        with open(notes, encoding='utf-8') as f:
+            found = f.read().strip('\n')
+    else:
+        with open(path, encoding='utf-8') as f:
+            found = section(f.read(), tag)
     if found is None:
-        print('CHANGELOG has no section for %s' % tag, file=sys.stderr)
+        print('no docs/releases/%s.md, and CHANGELOG has no section for %s' % (tag, tag), file=sys.stderr)
         return 1
     print(absolute(found, tag, repo))
     return 0

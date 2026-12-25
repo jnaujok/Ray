@@ -785,8 +785,8 @@ SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.p
 - **Windows:** x86-64. `raythrower` and `rayengine` are built with the static Visual C++ runtime
   and need nothing installed; `ray-editor.exe` needs the
   [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
-  (x64), which most Windows machines already have. The programs aren't signed, so SmartScreen may
-  warn: choose "More info", then "Run anyway". (The 1997 MFC editor, `Ray.exe`, was in the
+  (x64), which most Windows machines already have. The programs are signed from 1.0.0; if
+  SmartScreen still warns, choose "More info", then "Run anyway". (The 1997 MFC editor, `Ray.exe`, was in the
   2026-alpha-0.21.1 archive, its last.) The installer (`packaging/windows/ray.nsi`, made with
   NSIS) puts them in Program Files with Start menu shortcuts for the editor, a command prompt with
   Ray on its PATH, the sample scenes and the guides; it changes no system PATH, and its uninstaller
@@ -799,7 +799,8 @@ SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.p
   driver keeps it for later renders.
 
 Everything is made by `.github/workflows/release.yml`, run by hand for a tag from the Actions page
-(Release, Run workflow) or with `gh workflow run release.yml -f tag=<tag>`. The release notes are that tag's section of the
+(Release, Run workflow) or with `gh workflow run release.yml -f tag=<tag>`. The release notes are
+`docs/releases/<tag>.md` if there is one ([1.7](docs/releases/1.7.md)), else that tag's section of the
 changelog (`tools/changelog_section.py`). To build the packages yourself, see
 [Packages](#packages) below.
 

@@ -551,7 +551,8 @@ jobs:
     if: inputs.publish && !inputs.skip_macos
     runs-on: ubuntu-latest
     steps:
-      # The workflow's own commit, for its scripts; the notes come from the tag's CHANGELOG.
+      # The workflow's own commit, for its scripts; the notes come from
+      # docs/releases/<tag>.md there, or else the tag's CHANGELOG.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0

@@ -224,8 +224,8 @@ every time. Zstandard needs `pip install zstandard`.
 
 ## `changelog_section.py`
 
-Prints one release's section of `CHANGELOG.md` (`changelog_section.py <tag> [CHANGELOG.md]
-[owner/repo]`), with links and images made absolute to the files at that tag, for the GitHub
+Prints a release's notes (`changelog_section.py <tag> [CHANGELOG.md] [owner/repo]`):
+`docs/releases/<tag>.md` if there is one, else its section of `CHANGELOG.md`, with links and images made absolute to the files at that tag, for the GitHub
 Release's notes; `.github/workflows/release.yml` uses it.
 
 ## `make_image_fixtures.py`
