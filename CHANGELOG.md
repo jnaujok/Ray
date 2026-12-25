@@ -10,6 +10,17 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **Release notes for 1.7** (`docs/releases/1.7.md`): what came since 1.0.0, how to set up a render
+  farm, and what is not tried yet. A minor release's tag covers several changelog sections, so
+  `tools/changelog_section.py`, and with it `release.yml`, uses `docs/releases/<tag>.md` when there is
+  one.
+
+### Fixed
+
+- The README said that the Windows programs aren't signed; they are, from 1.0.0.
+
 ## [1.7.2] - 2026-12-24
 
 "Render on the farm" in the editor and the Unreal plugin: the last step of roadmap 1.7.
