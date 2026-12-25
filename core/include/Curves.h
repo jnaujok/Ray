@@ -146,6 +146,9 @@ class CCurves : public CLocalShape
         virtual void        LocalTriangles( int nSegments, std::vector<FLT> &anPositions, std::vector<FLT> &anNormals );
         virtual BOOL        CenterRequired( void ) { return FALSE; }
 
+            // Reads and writes a width: a number, or [root, tip].
+        static BOOL         ReadWidth( const IASLib::CJsonNode &oNode, double &nRoot, double &nTip );
+        static void         WriteWidth( IASLib::CObjectNode &oNode, double nRoot, double nTip );
         void                AddSegment( const double anBezier[ 4 ][ 4 ], int nStrand, int nInStrand, int nOfStrand );
         void                MakeParts( int nSegment );
         void                BuildTree( void );

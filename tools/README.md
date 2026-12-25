@@ -319,6 +319,23 @@ tools/make_hair_scene.py
 tools/make_pbrt_hair.py PBRT_V4_SCENES OUTPUT --scene hair-actual-bsdf --size 512 --grid 8
 ```
 
+## `make_fur_scene.py` and `make_pbrt_fur.py`
+
+`make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of
+the groom each.
+
+`make_pbrt_fur.py` sets up the furry bunny of [pbrt-v4-scenes](https://github.com/mmp/pbrt-v4-scenes)
+for Ray, with pbrt's camera, stage and light, wearing pbrt's own 1.5 million hairs (`--fur pbrt`) or a
+groom of Ray's (`--fur ray`). The sun is taken out of the sky image and made a light of its own, so
+that the floor isn't grainy. It reads a checkout of their repository and writes outside this one:
+nothing of pbrt's belongs in it. The bunny is Stanford's (the Stanford 3D Scanning Repository), the
+sky "Abandoned Tank Farm 03" from Poly Haven (CC0). `--fur ray` takes about 16 GB. Needs NumPy and OpenEXR.
+
+```sh
+tools/make_fur_scene.py
+tools/make_pbrt_fur.py PBRT_V4_SCENES OUTPUT --fur ray --size 600 --grid 8
+```
+
 ## `make_historic_scenes.py`
 
 Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),

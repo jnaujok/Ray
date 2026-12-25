@@ -23,6 +23,20 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.8.3",
+    "date": "2026-12-25",
+    "summary": "Fur. A fur object grows hairs on a mesh when the scene loads, from a groom: how many, how long, combed which way or following hand-drawn guide hairs, and how they clump, curl, frizz and droop. Textures can thin, lengthen and color it. The scene holds the settings, never the hairs, and every engine of a farm grows the same ones. Wearing the 1.5 million hairs of pbrt's furry bunny, Ray's picture agrees with theirs within 5% on the fur and 1% around it. Fur renders on the CPU for now.",
+    "shots": [
+      {
+        "src": "images/a1.8.3-fur.jpg",
+        "wide": true,
+        "title": "Six grooms",
+        "cap": "7,000 hairs each. Back: combed down and patchy; the same drawn into clumps; loose curls. Front: following five guide hairs; colored and lengthened by a pattern on the skin; short and frizzy."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte. This release adds an object."
+  },
+  {
     "v": "1.8.2",
     "date": "2026-12-25",
     "summary": "A hair material. Light glints off a hair's scales, passes through its colored inside and bounces within it, by the model of Chiang and others (2016), and only the pigment takes any: melanin and pheomelanin make hair black, brown, red or blond, or a color sets it. Kajiya and Kay's 1989 model is there for a cheap, drawn look. Rays are aimed at the bright parts of an HDR sky, so sunlit hair comes out clean, and strands can be read from pbrt's curve files. Ray's picture of pbrt's own hair scene agrees with the one its authors publish within 5% in each color. Hair renders on the CPU for now.",

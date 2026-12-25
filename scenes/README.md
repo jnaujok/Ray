@@ -102,6 +102,7 @@ when the binary format was dropped; they are in the repository's history.
 | `patches_test.ray` | | Bezier patches: the Utah teapot as Martin Newell's 32 bicubic patches (`models/teapot.bpt`, traced exactly) on the right, beside the mesh teapot made from them on the left, in the same red glaze, with the `corners` sampler |
 | `curves_test.ray` | | Curves (1.8.1): the same five points as straight pieces (red), a Catmull-Rom curve (green) and a cubic B-spline (blue), with small spheres on the points; a spring that tapers to a point; a tuft of 260 round blades of grass, each tapering to its tip; and a tuft of 120 flat ribbons with a checker texture along them. Made by `tools/make_curves_scene.py` |
 | `hair_test.ray` | | Hair (1.8.2): seven hanging locks of 300 strands each in the `hair` material: blond, red, brown and black by their melanin and pheomelanin, brown again but smoother, a dyed blue given as a `color`, and that blue in the cheap Kajiya-Kay model; path traced, 320×160. Made by `tools/make_hair_scene.py` |
+| `fur_test.ray` | | Fur (1.8.3): six balls with 7,000 hairs each. Back: combed down, half as thick in some patches by a `density` map; the same drawn into clumps; loose curls. Front: fur that follows five guide hairs; light and dark patches from a texture read at each hair's root, longer in the dark ones; and a short, frizzy coat. Made by `tools/make_fur_scene.py`. Path traced with 12 bounces |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
 | `lathe_test.ray` | | Solids of revolution: a black pawn and a white rook (profiles of lines and curves), a black queen (a smooth profile through points), a glass goblet, an open terracotta vase (the `terracotta` preset; an open profile, a shell) and an orange with a quarter cut away (`sweep` 270), with the `corners` sampler |
@@ -742,6 +743,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `bezier` | `patches` (required, unless `file`): each `{ "points": [...] }` (u varies fastest) or `{ "indices": [...] }` into the shape's own `points`, with `degree` (`[u, v]`, from 1 to 15; needed unless the points are a square number: 16 is bicubic) and `uv` (default `[0, 0, 1, 1]`); or `file`: a `.bpt` file of patches; `points`: the shared points for `indices`; a point is `[x, y, z]` or `[x, y, z, weight]`; `scale` (default `1`): a number or `[x, y, z]`; `closed` (default `false`); `center` (default `[0, 0, 0]`); `rotation` |
 | `bspline` | `points` (required): rows of points along v, each an array along u, `[x, y, z]` or `[x, y, z, weight]`; `degree` (default `[3, 3]`, or one number for both); `knotsU`, `knotsV` (default clamped and evenly spaced): points in a row (or rows) + degree + 1 numbers, never decreasing; `scale`; `closed`; `center` (default `[0, 0, 0]`); `rotation` |
 | `curves` | `strands` (required, or `file`): each a list of points, `[x, y, z]` or `[x, y, z, width]`, or `{ "points": [...], "width": ... }` for a width of its own; `file`: a strand file to read them from instead (1.8.2, see below); `basis` (default `"catmull-rom"`): `"catmull-rom"`, `"bspline"`, `"bezier"` or `"linear"`; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons that face each ray; `center` (default `[0, 0, 0]`); `rotation` |
+| `fur` | Hairs grown on a mesh when the scene loads (1.8.3, see below). `mesh` (required): a `mesh` object to grow on, written as any other; `count` (default `10000`, up to 20 million): hairs over the whole mesh; `density` (default `1`; a number or a map, 0 to 1): the share of them kept; `length` (default `0.1`; a number or a map); `lengthVariation` (default `0.2`): up to this share shorter, at random; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons, as for `curves`; `points` (default `6`, 2 to 64): control points a hair; `comb` (default `[0, 0, 0]`): the way hairs lie; `lay` (default `0.6`; a number or a map): how flat, 0 standing to 1 lying; `guides`: hairs to follow instead of `comb` and `lay`, each a list of points; `droop` (default `0`): how much their weight bends them down; `stray` (default `0.1`): how far each leans its own way; `clump` (default `0`; a number or a map, 0 to 1), `clumps` (default one for every 50 hairs) and `clumpShape` (default `1.5`); `curl` (default `0`): a curl's radius, and `curls` (default `2`): its turns; `frizz` (default `0`); `coords` (default `"strand"`, or `"skin"`); `seed` (default `0`); `center`; `rotation` |
 | `implicit` | `formula` (required): see below; `parameters`: an object of names and numbers; `bounds` (required): half-sizes, a number or `[x, y, z]`; `steps` (default `256`, 4 to 1000000); `lipschitz` (default none); `scale` (default `1`); `center` (required); `rotation` |
 | `blob` | `balls` (required): `{ "center", "radius", "strength" }` each (`strength` default `1`); `threshold` (default `0.5`); `scale`; `center` (required); `rotation` |
 | `fractal` | `kind` (required): `"mandelbulb"`, `"menger"` or `"sierpinski"`; `iterations`; `power`, `bailout` (mandelbulb only); `epsilon` (default `0.0001`); `maxSteps` (default `256`); `stepFactor` (default `1`); `scale`; `center` (required); `rotation` |
@@ -938,6 +940,39 @@ CPU.
 With `file` (1.8.2) the strands come from pbrt's curve lists, `Shape "curve"` after `Shape "curve"`
 with their points, widths and basis, as pbrt's own hair scenes keep them, gzipped or not. The file
 goes into a saved scene's archive, and to networked engines inside the scene.
+
+**Fur.** A `fur` object grows hairs on a mesh. The scene file holds the mesh and the groom, never
+the hairs: every engine of a farm grows the same ones from the same `seed`. The mesh is only what
+the fur grows on, so give the scene the same mesh as an object of its own for the skin to show
+between the hairs. Roots are spread evenly over the mesh's area, and a hair leaves its root along
+the skin's normal, on the side the faces' fronts are.
+
+- **Combing.** `comb` is a direction in the scene; each hair bends over toward it along the skin,
+  as flat as `lay` says. Where the comb points straight into or out of the skin, hairs stand.
+- **Guides.** For a groom a single direction can't give, `guides` are hairs drawn by hand, each a
+  list of points from its root to its tip. A hair takes the shapes of the guides around it, the
+  nearest counting most, each turned from the skin where the guide grows to the skin where the hair
+  does. Without a `length` it takes their lengths too. Fur takes guides, or `comb` and `lay`, not both.
+- **Clumps.** Each hair goes `clump` of the way to its clump's middle hair at its tip, and less
+  toward its root: `clumpShape` is the power the pull grows by, so more than 1 keeps hairs apart
+  until near their tips, and less draws them together at once, as wet fur or locks.
+- **Curl and frizz.** A curl winds round the hair's own line `curls` times with radius `curl`; give
+  it at least 6 `points` a turn. `frizz` moves each point at random, by up to that share of the
+  hair's length.
+- **Maps.** `density`, `length`, `lay` and `clump` can be textures, read at the hair's root with the
+  mesh's surface coordinates. With `"coords": "skin"` the material's textures are read at the root
+  as well, so a picture made for the skin colors the fur; with `"strand"`, they run round and
+  along each hair, as on `curves`.
+
+```json
+{ "type": "fur", "mesh": { "type": "mesh", "file": "bunny.obj", "smooth": true },
+  "count": 1500000, "length": 0.095, "width": [0.0006, 0.00005], "comb": [1, -0.6, 0], "lay": 0.7,
+  "clump": 0.4, "seed": 3, "materials": [ { "type": "hair", "melanin": 0.3 } ] }
+```
+
+Hairs take a lot of memory for now: 1.6 million of them, with 7 points each, a clump and some frizz,
+took 16 GB, about 10 KB a hair (1.8.5 is to pack them). Fur renders on the CPU for now, as the `hair`
+material does.
 
 **Implicit surfaces, blobs and fractals.** These three are defined by a number at every point:
 negative inside, zero on the surface. Each is worked out at size 1 in its own frame, scaled by

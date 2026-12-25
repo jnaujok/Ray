@@ -86,6 +86,7 @@
 #include "Text.h"
 #include "Bezier.h"
 #include "Curves.h"
+#include "Fur.h"
 #include "BSpline.h"
 #include "Lathe.h"
 #include "Expression.h"
@@ -7537,6 +7538,170 @@ static void HairChecks( void )
            strError.find( "2 points" ) != std::string::npos, "a strand file's curve with too few points is refused" );
 }
 
+    // Fur (1.8.3): hairs grown on a mesh.
+static CFur *FurOn( CScene &oScene, const char *strGroom )
+{
+        // A flat square, 2 by 2, facing up, its u along x and its v along z.
+    std::string strFur = "{ \"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], "
+                         "\"faces\": [ [0, 3, 2], [0, 2, 1] ], \"uvs\": [ [0, 0], [1, 0], [1, 1], [0, 1] ] }, ";
+
+    return dynamic_cast<CFur *>( FirstObject( oScene, ( strFur + strGroom + " }" ).c_str() ) );
+}
+
+static void FurChecks( void )
+{
+    CScene  oPlain, oSame, oOther, oThin, oFlat, oClump, oGuided, oPattern, oDroop;
+    CFur   *pFur = FurOn( oPlain, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3" );
+    CFur   *pSame = FurOn( oSame, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3" );
+    CFur   *pOther = FurOn( oOther, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 4" );
+
+    Check( pFur != NULL && pFur->GetStrands().size() == 9000 && pFur->GetRoots().size() == 9000, "fur grows the hairs it is asked for" );
+    if ( pFur == NULL || pSame == NULL || pOther == NULL )
+        return;
+
+    BOOL    bSame = TRUE, bOther = FALSE, bUp = TRUE, bOn = TRUE;
+    int     anQuarter[ 4 ] = { 0, 0, 0, 0 };
+    double  nShortest = 1.0, nLongest = 0.0;
+
+    for ( size_t n = 0; n < pFur->GetStrands().size(); n++ )
+    {
+        const std::vector<double>  &anHair = pFur->GetStrands()[ n ].anPoints;
+        size_t                      nTip = anHair.size() - 3;
+        double                      nTall = anHair[ nTip + 1 ];
+
+        if ( anHair != pSame->GetStrands()[ n ].anPoints )
+            bSame = FALSE;
+        if ( anHair != pOther->GetStrands()[ n ].anPoints )
+            bOther = TRUE;
+        if ( ABS( anHair[ nTip ] - anHair[ 0 ] ) > 1e-9 || ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) > 1e-9 )
+            bUp = FALSE;
+        if ( ABS( anHair[ 1 ] ) > 1e-12 || ABS( anHair[ 0 ] ) > 1.0 || ABS( anHair[ 2 ] ) > 1.0 ||
+             ABS( pFur->GetRoots()[ n ].nU - ( ( anHair[ 0 ] + 1.0 ) / 2.0 ) ) > 1e-9 ||
+             ABS( pFur->GetRoots()[ n ].nV - ( ( anHair[ 2 ] + 1.0 ) / 2.0 ) ) > 1e-9 )
+            bOn = FALSE;
+        anQuarter[ ( anHair[ 0 ] > 0.0 ? 1 : 0 ) + ( anHair[ 2 ] > 0.0 ? 2 : 0 ) ]++;
+        nShortest = (std::min)( nShortest, nTall );
+        nLongest = (std::max)( nLongest, nTall );
+    }
+    Check( bSame, "the same seed grows the same hairs, whatever thread grows them" );
+    Check( bOther, "another seed grows others" );
+    Check( bUp, "uncombed hairs stand straight up from the skin" );
+    Check( bOn, "every hair's root is on the skin, with the skin's coordinates there" );
+    Check( nShortest >= 0.3 - 1e-9 && nShortest < 0.31 && nLongest <= 0.5 + 1e-9 && nLongest > 0.49, "hairs are up to lengthVariation shorter than length" );
+    for ( int n = 0; n < 4; n++ )
+        Check( anQuarter[ n ] > 2100 && anQuarter[ n ] < 2400, "roots are spread evenly over the skin's area" );
+
+        // Thinned by a map: none where it is 0, all where it is 1.
+    CFur   *pThin = FurOn( oThin, "\"count\": 4000, \"density\": { \"texture\": { \"type\": \"checker\", \"colors\": [ [1, 1, 1], [0, 0, 0] ], \"size\": 0.5 } }" );
+
+    if ( pThin )
+    {
+        BOOL    bThin = TRUE;
+
+        for ( size_t n = 0; n < pThin->GetRoots().size(); n++ )
+        {
+            const CFur::SRoot &oRoot = pThin->GetRoots()[ n ];
+
+            if ( ( oRoot.nU < 0.5 ) != ( oRoot.nV < 0.5 ) )
+                bThin = FALSE;
+        }
+        Check( bThin && pThin->GetRoots().size() > 1850 && pThin->GetRoots().size() < 2150, "a density map leaves hairs out where it is 0" );
+    }
+
+        // Combed flat, along x.
+    CFur   *pFlat = FurOn( oFlat, "\"count\": 200, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"comb\": [1, -5, 0], \"lay\": 1, \"points\": 12" );
+
+    if ( pFlat )
+    {
+        const std::vector<double> &anHair = pFlat->GetStrands()[ 0 ].anPoints;
+        size_t                     nTip = anHair.size() - 3;
+
+        Check( anHair[ nTip ] - anHair[ 0 ] > 0.35 && ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) < 1e-9 && anHair[ nTip + 1 ] > 0.0 && anHair[ nTip + 1 ] < 0.25,
+               "combed hairs bend over along the skin the way they are combed" );
+        Check( anHair[ nTip + 1 ] - anHair[ nTip - 2 ] < 0.003, "with lay 1 a hair's tip lies along the skin" );
+    }
+
+        // One clump, pulled all the way: every tip in one place.
+    CFur   *pClump = FurOn( oClump, "\"count\": 300, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"clump\": 1, \"clumps\": 1" );
+
+    if ( pClump )
+    {
+        const std::vector<double> &anFirst = pClump->GetStrands()[ 0 ].anPoints;
+        int                        nTogether = 0;
+
+        for ( size_t n = 0; n < pClump->GetStrands().size(); n++ )
+        {
+            const std::vector<double> &anHair = pClump->GetStrands()[ n ].anPoints;
+            size_t                     nTip = anHair.size() - 3;
+
+            if ( ABS( anHair[ nTip ] - anFirst[ nTip ] ) < 1e-9 && ABS( anHair[ nTip + 1 ] - anFirst[ nTip + 1 ] ) < 1e-9 &&
+                 ABS( anHair[ nTip + 2 ] - anFirst[ nTip + 2 ] ) < 1e-9 )
+                nTogether++;
+        }
+        Check( nTogether == 300, "a full clump draws its hairs' tips together" );
+    }
+
+        // One guide: every hair is a copy of it.
+    CFur   *pGuided = FurOn( oGuided, "\"count\": 100, \"lengthVariation\": 0, \"stray\": 0, \"points\": 3, \"guides\": [ [ [0, 0, 0], [0, 0.3, 0], [0.3, 0.3, 0] ] ]" );
+
+    if ( pGuided )
+    {
+        const std::vector<double> &anHair = pGuided->GetStrands()[ 7 ].anPoints;
+
+        Check( ABS( anHair[ 4 ] - 0.3 ) < 1e-9 && ABS( anHair[ 3 ] - anHair[ 0 ] ) < 1e-9 && ABS( anHair[ 6 ] - anHair[ 0 ] - 0.3 ) < 1e-9 &&
+               ABS( anHair[ 7 ] - 0.3 ) < 1e-9, "hairs follow the guides, at the guides' length" );
+    }
+
+        // Drooping hairs come down, and keep their length.
+    CFur   *pDroop = FurOn( oDroop, "\"count\": 10, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"comb\": [1, 0, 0], \"lay\": 1, \"droop\": 2, \"points\": 24" );
+
+    if ( pDroop )
+    {
+        const std::vector<double> &anHair = pDroop->GetStrands()[ 0 ].anPoints;
+        double                     nLong = 0.0;
+
+        for ( size_t n = 3; n < anHair.size(); n += 3 )
+            nLong += sqrt( pow( anHair[ n ] - anHair[ n - 3 ], 2 ) + pow( anHair[ n + 1 ] - anHair[ n - 2 ], 2 ) + pow( anHair[ n + 2 ] - anHair[ n - 1 ], 2 ) );
+        Check( anHair[ anHair.size() - 2 ] < anHair[ 1 ] + 0.05 && ABS( nLong - 0.5 ) < 1e-6, "drooping hairs bend down and stay as long" );
+    }
+
+        // Textures read where the hair grows.
+    CFur   *pPattern = FurOn( oPattern, "\"count\": 50, \"length\": 0.5, \"stray\": 0.4, \"width\": 0.02, \"coords\": \"skin\"" );
+
+    if ( pPattern )
+    {
+        const CCurves::SSegment    &oLast = pPattern->GetSegments().back();
+        const CFur::SRoot          &oRoot = pPattern->GetRoots()[ (size_t)oLast.nStrand ];
+        double                      anAt[ 4 ], anSlope[ 4 ];
+        STexturePoint               oAt;
+
+        CCurves::Evaluate( oLast, 0.5, anAt, anSlope );
+
+        CVector                     oSlope( anSlope[ 0 ], anSlope[ 1 ], anSlope[ 2 ] );
+        CVector                     oAside( oSlope.Cross( CVector( 0.3, 0.5, 0.8 ) ) );
+
+        FLT                         nOut = anAt[ 3 ] / oAside.Magnitude();
+
+        CVector                     oPoint( anAt[ 0 ] + ( oAside.GetX() * nOut ), anAt[ 1 ] + ( oAside.GetY() * nOut ),
+                                            anAt[ 2 ] + ( oAside.GetZ() * nOut ) );
+
+        pPattern->TextureAt( oPoint, oAt );
+        Check( oAt.bHasUV && ABS( oAt.nU - oRoot.nU ) < 1e-12 && ABS( oAt.nV - oRoot.nV ) < 1e-12 &&
+               ABS( oAt.oPoint.GetY() ) < 1e-12, "with \"coords\": \"skin\", a hair's textures are read at its root" );
+    }
+
+    const char *strBall = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+    const char *strMesh = "\"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [0, 0, 0], [0, 0, 1], [1, 0, 0] ], \"faces\": [ [0, 1, 2] ] }";
+
+    ExpectError( Minimal( strBall, "\"type\": \"fur\", \"count\": 5" ), BAD_FILE, "needs \"mesh\"" );
+    ExpectError( Minimal( strBall, "\"type\": \"fur\", \"mesh\": { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }" ), BAD_FILE,
+                 "fur grows on an object of type \"mesh\", not \"sphere\"" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"lay\": 2" ).c_str() ), BAD_FILE, "density, lay and clump must be from 0 to 1" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"comb\": [1, 0, 0], \"guides\": [ [ [0, 0, 0], [0, 1, 0] ] ]" ).c_str() ), BAD_FILE,
+                 "fur takes guides, or comb and lay, not both" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"guides\": [ [ [0, 0, 0] ] ]" ).c_str() ), BAD_FILE, "guides[0]: must be a list of at least two points" );
+}
+
     // Strands (1.8.1): tubes and ribbons along curves.
 static void CurveChecks( void )
 {
@@ -12596,6 +12761,7 @@ int main( int argc, char **argv )
         PatchChecks();
         CurveChecks();
         HairChecks();
+        FurChecks();
         LatheChecks();
         ExtrusionChecks();
         MathShapeChecks();

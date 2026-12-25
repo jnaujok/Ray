@@ -10,6 +10,37 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.3] - 2026-12-25
+
+Fur: hairs grown on a mesh when the scene loads.
+
+### Added
+
+- **A `fur` object.** It grows up to 20 million hairs on a mesh, their roots spread evenly over its
+  area. Hairs are combed in a direction (`comb`, `lay`), or follow guide hairs the scene draws, each
+  turned from its own place on the skin to theirs and blended by nearness. They droop, stray, gather in
+  clumps, curl and frizz. `density`, `length`, `lay` and `clump` can be textures, and with
+  `"coords": "skin"` the fur's color is read where each hair grows. The scene holds the settings, never
+  the hairs: every engine of a farm grows the same ones from the same `seed`, whatever its cores.
+
+  ![Six furry balls: combed and patchy, clumped, curly, following guide hairs, patterned by its skin, and frizzy](docs/gallery/images/a1.8.3-fur.jpg)
+- `scenes/fur_test.ray` (made by `tools/make_fur_scene.py`), its `render_fur`, `roundtrip_fur_test`,
+  `network_fur` and `network_threaded_fur` tests, and `format_test`'s fur checks.
+- `tools/make_pbrt_fur.py` sets up the furry bunny of pbrt's authors for Ray. With pbrt's own 1.5
+  million hairs, camera and light, Ray's picture (600×450, 64 rays a pixel) agrees with
+  [the one they publish](https://github.com/mmp/pbrt-v4-scenes/blob/master/images/bunny-fur/bunny-fur.png)
+  within 1% on the floor and wall and 5% on the fur, tuft for tuft. It can put a groom of Ray's on the
+  same bunny instead. None of pbrt's files are in this repository.
+
+### Changed
+
+- `CObjects::TextureAt` is virtual, so an object can say where its textures are read.
+
+### Not yet
+
+- Fur takes a lot of memory: about 10 KB a hair, 16 GB for 1.6 million. 1.8.5 is to pack it.
+- Fur renders on the CPU for now, and waits with hair to join the torture test in 1.8.6.
+
 ## [1.8.2] - 2026-12-25
 
 A hair material: the second step of roadmap 1.8. It renders on the CPU for now.

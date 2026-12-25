@@ -1068,11 +1068,13 @@ adds a new kind of object or material, so existing scenes keep their images byte
   image's sun, and their cases in `tests/reference/gpu_tolerances.json`. Until then a scene with hair
   renders on the CPU, and hair stays out of the torture test, which the GPU checks need: it joins with
   the furry monster (1.8.6).
-- **1.8.3: a groom, Ray's own gofur.** `"type": "fur"` on a mesh: guide hairs given or grown from
+- **1.8.3: a groom, Ray's own gofur.** *Done, on the CPU.* `"type": "fur"` on a mesh: guide hairs given or grown from
   the mesh's normals, and hairs grown between them when the scene loads, by density (a number, or
   a texture), length, width, clumping, curl, frizz and a random seed, each hair's root kept to the
   surface and the guides' shape carried across. Grown on every engine from the same seed, so a
-  farm sends the groom's settings, not its millions of hairs. *L.*
+  farm sends the groom's settings, not its millions of hairs. *L.* Without guides, hairs are combed in a
+  direction. `tools/make_pbrt_fur.py` sets up pbrt's furry bunny to compare with. Still to do for the
+  GPU: textures read at a hair's root (`"coords": "skin"`), after the hair material.
 - **1.8.4: hair that moves.** The guides simulated as strands on the cloth solver (XPBD, 0.34.1):
   stretch and bend constraints along each strand, gravity, wind, collisions with the body and
   the scene, and roots that follow the skin when the mesh is animated. Baked once as cloth is,

@@ -292,33 +292,32 @@ namespace
 
     void Normalize( double anVector[ 3 ] ) { RayShared::CurveUnit<double>( anVector ); }
     void SquareTo( const double anAxis[ 3 ], double anOut[ 3 ] ) { RayShared::CurveSquareTo<double>( anAxis, anOut ); }
-
-        // Reads a width: a number, or [root, tip].
-    BOOL ReadWidth( const IASLib::CJsonNode &oNode, double &nRoot, double &nTip )
-    {
-        if ( oNode.isNumber() )
-            nRoot = nTip = oNode.doubleValue();
-        else if ( oNode.isArray() && oNode.size() == 2 && oNode.get( 0 )->isNumber() && oNode.get( 1 )->isNumber() )
-        {
-            nRoot = oNode.get( 0 )->doubleValue();
-            nTip = oNode.get( 1 )->doubleValue();
-        }
-        else
-            return RayJson::Fail( "must be a number, or [root, tip]" );
-        if ( ! ( nRoot >= 0.0 && nTip >= 0.0 ) || ! ( ( nRoot + nTip ) > 0.0 ) )
-            return RayJson::Fail( "must be more than 0 (the root or the tip may be 0)" );
-        return TRUE;
-    }
-
-    void WriteWidth( IASLib::CObjectNode &oNode, double nRoot, double nTip )
-    {
-        if ( nRoot == nTip )
-            oNode.put( "width", RayJson::Rounded( nRoot ) );
-        else
-            oNode.putArray( "width" )->add( RayJson::Rounded( nRoot ) )->add( RayJson::Rounded( nTip ) );
-    }
 }
 
+
+BOOL CCurves::ReadWidth( const IASLib::CJsonNode &oNode, double &nRoot, double &nTip )
+{
+    if ( oNode.isNumber() )
+        nRoot = nTip = oNode.doubleValue();
+    else if ( oNode.isArray() && oNode.size() == 2 && oNode.get( 0 )->isNumber() && oNode.get( 1 )->isNumber() )
+    {
+        nRoot = oNode.get( 0 )->doubleValue();
+        nTip = oNode.get( 1 )->doubleValue();
+    }
+    else
+        return RayJson::Fail( "must be a number, or [root, tip]" );
+    if ( ! ( nRoot >= 0.0 && nTip >= 0.0 ) || ! ( ( nRoot + nTip ) > 0.0 ) )
+        return RayJson::Fail( "must be more than 0 (the root or the tip may be 0)" );
+    return TRUE;
+}
+
+void CCurves::WriteWidth( IASLib::CObjectNode &oNode, double nRoot, double nTip )
+{
+    if ( nRoot == nTip )
+        oNode.put( "width", RayJson::Rounded( nRoot ) );
+    else
+        oNode.putArray( "width" )->add( RayJson::Rounded( nRoot ) )->add( RayJson::Rounded( nTip ) );
+}
 
 CCurves::CCurves( void ) :
     m_nBasis( BASIS_CATMULL_ROM ),

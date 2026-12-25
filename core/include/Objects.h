@@ -150,7 +150,7 @@ class CObjects
         virtual BOOL        Place( const SPlacement &oPlace ) { (void)oPlace; return FALSE; }
             // Everything a texture looks up at a point on the object: the
             // point in texture space, its surface coordinates and its color.
-        void                TextureAt( CVector &oPoint, STexturePoint &oAt );
+        virtual void        TextureAt( CVector &oPoint, STexturePoint &oAt );
             // How far across a footprint on the object reaches in surface
             // coordinates and texture space, into oAt (STexturePoint::Widths).
         void                FootprintAt( const SFootprint &oFootprint, CVector &oPoint, const STexturePoint &oAt );

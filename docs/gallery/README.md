@@ -54,7 +54,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.8](versions/1.8.md) | 2 | 2026-12-25 |
+| [1.8](versions/1.8.md) | 3 | 2026-12-25 |
 | [1.7](versions/1.7.md) | 3 | 2026-12-24 |
 | [1.6](versions/1.6.md) | 3 | 2026-12-24 |
 | [1.5](versions/1.5.md) | 3 | 2026-12-23 |
@@ -105,4 +105,4 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.8 | The rest of hair and fur: grooming, hair that moves, millions of hairs and a furry monster | In progress |
+| 1.8 | The rest of hair and fur: hair that moves, millions of hairs and a furry monster | In progress |
