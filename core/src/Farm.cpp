@@ -79,6 +79,8 @@ namespace
                 return nValue;
             }
 
+            size_t Left( void ) const { return m_strFrom.size() - m_nAt; }
+
                 // Printable ASCII only: anything else becomes '?'.
             std::string Text( size_t nMost )
             {
@@ -177,6 +179,8 @@ std::string RayFarm::EncodeEngine( const SEngine &oEngine )
     PutBytes( strMessage, oEngine.nInstance, 8 );
     PutText( strMessage, oEngine.strFarm, RAY_FARM_MAX_NAME );
     PutText( strMessage, oEngine.strName, RAY_WIRE_MAX_NAME );
+    PutBytes( strMessage, (uint64_t)oEngine.nRenders, 4 );
+    PutBytes( strMessage, (uint64_t)oEngine.nMostRenders, 4 );
     return strMessage;
 }
 
@@ -197,6 +201,14 @@ bool RayFarm::DecodeEngine( const std::string &strMessage, SEngine &oEngine )
     oEngine.nInstance = oReader.Number( 8 );
     oEngine.strFarm = oReader.Text( RAY_FARM_MAX_NAME );
     oEngine.strName = oReader.Text( RAY_WIRE_MAX_NAME );
+    oEngine.nRenders = oEngine.bBusy ? 1 : 0;
+    oEngine.nMostRenders = 1;
+    if ( oReader.m_bGood && oReader.Left() > 0 )
+    {
+            // Since 1.7.1; an engine before it takes one at a time.
+        oEngine.nRenders = (int)(std::min)( oReader.Number( 4 ), (uint64_t)RAY_FARM_MOST_RENDERS );
+        oEngine.nMostRenders = (int)(std::min)( oReader.Number( 4 ), (uint64_t)RAY_FARM_MOST_RENDERS );
+    }
     if ( ! oReader.m_bGood || nPort < 1 || nPort > 65535 || nThreads < 1 || nThreads > RAY_WIRE_MAX_TASKS || ! IsFarmName( oEngine.strFarm ) )
         return false;
     oEngine.nPort = (int)nPort;

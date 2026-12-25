@@ -265,6 +265,8 @@ std::string RayDnsSd::EncodeEngine( const RayFarm::SEngine &oEngine, const std::
     PutText( strData, "threads=" + std::to_string( oEngine.nThreads ) );
     PutText( strData, std::string( "busy=" ) + ( oEngine.bBusy ? "1" : "0" ) );
     PutText( strData, "memory=" + std::to_string( oEngine.nMemory ) );
+    PutText( strData, "renders=" + std::to_string( oEngine.nRenders ) );
+    PutText( strData, "most=" + std::to_string( oEngine.nMostRenders ) );
     PutText( strData, "farm=" + oEngine.strFarm );
     PutText( strData, "name=" + oEngine.strName );
     PutText( strData, std::string( "id=" ) + achInstance );
@@ -345,6 +347,9 @@ bool RayDnsSd::DecodeEngine( const std::string &strPacket, RayFarm::SEngine &oEn
                     oEngine.bBusy = ( strValue == "1" );
                 else if ( strKey == "memory" )
                     oEngine.nMemory = strtoull( strValue.c_str(), NULL, 10 );
+                else if ( strKey == "renders" || strKey == "most" )
+                    ( ( strKey == "most" ) ? oEngine.nMostRenders : oEngine.nRenders ) =
+                        (int)(std::min)( strtoull( strValue.c_str(), NULL, 10 ), (unsigned long long)RAY_FARM_MOST_RENDERS );
                 else if ( strKey == "farm" )
                     oEngine.strFarm = strValue;
                 else if ( strKey == "name" )

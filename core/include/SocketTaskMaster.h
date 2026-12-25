@@ -18,7 +18,7 @@
 *                                                                        *
 *   Or the master connects to standing engines (rayengine --serve) at    *
 *   addresses it is given (AddEngine), a thread for each: one that is    *
-*   busy with another master is asked again until it is free, and one    *
+*   with no room for this render is asked again until it has, and one   *
 *   that is lost is connected to again. The trace starts with those that *
 *   answer first, and the others join it as they come. FindEngines has   *
 *   it look for them on the local network too (Farm.h), all through the  *
@@ -81,6 +81,7 @@ class CSocketTaskMaster : public CTaskMaster
         std::string                 m_strFarm;          // whose engines to look for
         CFarmKey                    m_oKey;             // the standing engines' farm key
         std::string                 m_strKeyNote;       // why there is none, if there is more to say
+        int                         m_nPriority;        // the render's, on standing engines
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
@@ -114,6 +115,7 @@ class CSocketTaskMaster : public CTaskMaster
         virtual int     EngineOf( int nTask ) const;
         virtual std::string EngineName( int nEngine ) const;
         virtual int     EngineTasks( int nEngine ) const;
+        virtual int     EngineShare( int nEngine ) const;
             /// Engines can join late, so a trace waits for one as long as
             /// SpawnTasks waits for each.
         virtual int     JoinWaitMs( void ) const { return m_nAcceptTimeoutMs; }
@@ -150,6 +152,11 @@ class CSocketTaskMaster : public CTaskMaster
             /// said to. Call before SpawnTasks.
         void            SetFarmKey( const CFarmKey &oKey, const std::string &strNote = std::string() )
                             { m_oKey = oKey; m_strKeyNote = strNote; }
+            /// The render's priority on standing engines, 1 to
+            /// RAY_FARM_MOST_PRIORITY (RAY_FARM_PRIORITY unless set): an
+            /// engine with several renders shares its threads among them in
+            /// these proportions. Call before SpawnTasks.
+        void            SetPriority( int nPriority ) { m_nPriority = nPriority; }
             /// How each standing engine that isn't tracing for this master
             /// stands: "host:port: why".
         std::vector<std::string> EngineProblems( void );

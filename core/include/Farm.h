@@ -38,6 +38,8 @@
 #define RAY_FARM_PORT           7998
 #define RAY_FARM_GROUP          "239.255.97.121"
 #define RAY_FARM_DEFAULT        "default"
+    // The most renders an engine may trace at once.
+#define RAY_FARM_MOST_RENDERS   64
     // The longest farm name.
 #define RAY_FARM_MAX_NAME       ((size_t)32)
     // The longest message, there or here: one packet on any network.
@@ -54,8 +56,10 @@ namespace RayFarm
         int             nPort = 0;          // where it takes masters
         uint32_t        nVersion = 0;       // its RAY_WIRE_VERSION
         int             nThreads = 0;
-        bool            bBusy = false;      // tracing for a master
-        uint64_t        nMemory = 0;        // bytes the engine holds, its render's process with it
+        bool            bBusy = false;      // tracing for as many masters as it takes
+        int             nRenders = 0;       // masters it traces for now
+        int             nMostRenders = 1;   // and at most
+        uint64_t        nMemory = 0;        // bytes the engine holds, its renders' processes with it
         uint64_t        nInstance = 0;      // a random number of its own, to know it by wherever it is heard
     };
 

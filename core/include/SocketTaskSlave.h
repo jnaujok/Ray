@@ -17,8 +17,9 @@
 *   RunEngine reads what the master sends and hands it to them.          *
 *                                                                        *
 *   A standing engine (rayengine --serve) is given a connection a master *
-*   made (Attach) rather than making one, and may be paused: tasks       *
-*   finish the tiles they have and ask for no more until resumed.        *
+*   made (Attach) rather than making one, and may be held to some of its *
+*   tasks (SetLimit), or none: the others finish the tiles they have and *
+*   ask for no more until there is room.                                 *
 *                                                                        *
 *************************************************************************/
 #ifndef __SOCKETTASKSLAVE_H__
@@ -34,6 +35,7 @@
 #include <mutex>
 #include <stdint.h>
 #include <string>
+#include <vector>
 
 namespace IASLib
 {
@@ -63,9 +65,12 @@ class CSocketTaskSlave : public CTaskSlave
         RayWire::CDecoder       m_oDecoder;     // the scene from the master
         RayJson::SDataSet       m_oData;        // the files the master has sent, by key, for its scenes
         IASLib::CString         m_strLastError;
-        std::mutex              m_mutexPause;
-        std::condition_variable m_condPause;
-        bool                    m_bPaused;      // tasks ask for no tiles
+        std::mutex              m_mutexTurns;   // what follows, to m_bStopped
+        std::condition_variable m_condTurns;
+        int                     m_nLimit;       // tasks that may have a turn at once
+        int                     m_nTurns;       // tasks that have one: a tile, or a request for it
+        std::vector<char>       m_abTurn;       // by task: whether it has one
+        std::vector<int>        m_anInbox;      // by task: what the reader has handed it that it hasn't taken
         bool                    m_bEnding;      // the master has stopped the engine, or gone
         bool                    m_bStopped;     // which: it has stopped it
         std::atomic<long long>  m_nTilesSent;   // so far, while RunEngine runs
@@ -81,9 +86,13 @@ class CSocketTaskSlave : public CTaskSlave
             /// Says hello over a connection that is already open, and takes
             /// it over.
         BOOL                Attach( IASLib::CSocket *pSocket );
-            /// While paused, tasks finish the tiles they have and ask for no
-            /// more. From any thread.
-        void                Pause( bool bPause );
+            /// Has at most nLimit tasks (0: none) trace or ask for tiles at
+            /// once; the others finish the tiles they have and wait. Tells
+            /// the master. Before Attach, or then from any thread.
+        void                SetLimit( int nLimit );
+            /// Whether it is doing anything: tracing a tile, or reading a
+            /// scene. If not, the master has nothing for it.
+        bool                IsWorking( void ) const { return m_nBusy > 0 || ! m_bWaiting; }
             /// The master has stopped the engine, or its connection is gone:
             /// only tiles nobody waits for are still being traced. pbStopped
             /// gets which: true if it was stopped.
@@ -131,6 +140,9 @@ class CSocketTaskSlave : public CTaskSlave
     private:
         BOOL                Send( uint8_t nTag, const std::string &strPayload );
         BOOL                Hello( void );
+            /// The reader hands task nTask something; the task takes it.
+        void                Handed( uint32_t nTask );
+        void                Taken( uint32_t nTask, bool bTile );
 
                             CSocketTaskSlave( const CSocketTaskSlave & );
         CSocketTaskSlave   &operator =( const CSocketTaskSlave & );

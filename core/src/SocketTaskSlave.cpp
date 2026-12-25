@@ -15,6 +15,7 @@
 #include <string.h>
 #include <time.h>
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -90,7 +91,11 @@ class CSocketTaskSlave::CWorker : public IASLib::CThread, public CTaskSlave
         {
         }
 
-        void Send( SInbox oItem ) { m_oInbox.Push( std::move( oItem ) ); }
+        void Send( SInbox oItem )
+        {
+            m_oEngine.Handed( m_nTask );
+            m_oInbox.Push( std::move( oItem ) );
+        }
 
         virtual void *Run( void )
         {
@@ -107,6 +112,7 @@ class CSocketTaskSlave::CWorker : public IASLib::CThread, public CTaskSlave
         {
             SInbox oItem = m_oInbox.Pop();
 
+            m_oEngine.Taken( m_nTask, oItem.nKind == FROM_MASTER_TILE );
             if ( oItem.nKind == FROM_MASTER_SCENE )
             {
                 pScene = oItem.pScene;
@@ -159,7 +165,8 @@ CSocketTaskSlave::CSocketTaskSlave( void ) :
     m_nTasks( 1 ),
     m_nFromTask( 0 ),
     m_oDecoder( RAY_WIRE_ENGINE_ID, RAY_WIRE_MASTER_ID ),
-    m_bPaused( false ),
+    m_nLimit( (int)RAY_WIRE_MAX_TASKS ),
+    m_nTurns( 0 ),
     m_bEnding( false ),
     m_bStopped( false ),
     m_nTilesSent( 0 ),
@@ -274,11 +281,13 @@ BOOL CSocketTaskSlave::Attach( IASLib::CSocket *pSocket )
 BOOL CSocketTaskSlave::Hello( void )
 {
     {
-        std::lock_guard<std::mutex> oLock( m_mutexPause );
+        std::lock_guard<std::mutex> oLock( m_mutexTurns );
 
         m_bEnding = false;
     }
     if ( ! Send( MESSAGE_HELLO, RayWire::EncodeHello( (uint32_t)m_nTasks, RayWire::MachineName() ) ) )
+        return FALSE;
+    if ( m_nLimit < m_nTasks && ! Send( MESSAGE_SHARE, RayWire::EncodeShare( (uint32_t)m_nLimit ) ) )
         return FALSE;
     m_nLastHeardMs = NowMs();
     CHeartbeat *pHeartbeat = new CHeartbeat( *this );
@@ -416,28 +425,75 @@ BOOL CSocketTaskSlave::PixelsToMaster( uint32_t nTrace, const STile &oTile, cons
 BOOL CSocketTaskSlave::RequestFor( uint32_t nTask )
 {
     {
-        std::unique_lock<std::mutex> oLock( m_mutexPause );
+        std::unique_lock<std::mutex> oLock( m_mutexTurns );
 
-        m_condPause.wait( oLock, [ this ] { return ! m_bPaused || m_bEnding; } );
-        if ( m_bEnding )
-            return TRUE;        // The task's stop is on its way to it.
+        if ( nTask < m_abTurn.size() )
+        {
+                // Its last tile is done, so its turn is another's.
+            if ( m_abTurn[ nTask ] )
+            {
+                m_abTurn[ nTask ] = 0;
+                m_nTurns--;
+                m_condTurns.notify_one();
+            }
+                // What the reader has handed it comes first: every task must
+                // take a new scene, whether or not it has a turn, and it
+                // asks again after that.
+            m_condTurns.wait( oLock, [ this, nTask ] { return m_nTurns < m_nLimit || m_anInbox[ nTask ] > 0 || m_bEnding; } );
+            if ( m_anInbox[ nTask ] > 0 || m_bEnding )
+            {
+                    // It may have been woken for the turn.
+                m_condTurns.notify_one();
+                return TRUE;
+            }
+            m_abTurn[ nTask ] = 1;
+            m_nTurns++;
+        }
     }
     return Send( MESSAGE_REQUEST, RayWire::ForTask( nTask, std::string() ) );
 }
 
-void CSocketTaskSlave::Pause( bool bPause )
+void CSocketTaskSlave::Handed( uint32_t nTask )
 {
     {
-        std::lock_guard<std::mutex> oLock( m_mutexPause );
+        std::lock_guard<std::mutex> oLock( m_mutexTurns );
 
-        m_bPaused = bPause;
+        m_anInbox[ nTask ]++;
     }
-    m_condPause.notify_all();
+    m_condTurns.notify_all();
+}
+
+void CSocketTaskSlave::Taken( uint32_t nTask, bool bTile )
+{
+    std::lock_guard<std::mutex> oLock( m_mutexTurns );
+
+    m_anInbox[ nTask ]--;
+        // A tile the master owed it from before (a request the last trace
+        // ended without answering) is traced without waiting for a turn.
+    if ( bTile && ! m_abTurn[ nTask ] )
+    {
+        m_abTurn[ nTask ] = 1;
+        m_nTurns++;
+    }
+}
+
+void CSocketTaskSlave::SetLimit( int nLimit )
+{
+    nLimit = (std::max)( 0, (std::min)( nLimit, m_nTasks ) );
+    {
+        std::lock_guard<std::mutex> oLock( m_mutexTurns );
+
+        if ( nLimit == m_nLimit )
+            return;
+        m_nLimit = nLimit;
+    }
+    m_condTurns.notify_all();
+    Send( MESSAGE_SHARE, RayWire::EncodeShare( (uint32_t)nLimit ) );
 }
 
 bool CSocketTaskSlave::IsEnding( bool *pbStopped )
 {
-    std::lock_guard<std::mutex> oLock( m_mutexPause );
+    std::lock_guard<std::mutex> oLock( m_mutexTurns );
 
     if ( pbStopped )
         *pbStopped = m_bStopped;
@@ -472,6 +528,13 @@ BOOL CSocketTaskSlave::RunEngine( void )
     std::vector< std::unique_ptr<CWorker> > apWorkers;
     BOOL                                    bStopped = FALSE;
 
+    {
+        std::lock_guard<std::mutex> oLock( m_mutexTurns );
+
+        m_nTurns = 0;
+        m_abTurn.assign( (size_t)m_nTasks, 0 );
+        m_anInbox.assign( (size_t)m_nTasks, 0 );
+    }
     for ( int nTask = 0; nTask < m_nTasks; nTask++ )
     {
         apWorkers.emplace_back( new CWorker( *this, (uint32_t)nTask ) );
@@ -516,14 +579,14 @@ BOOL CSocketTaskSlave::RunEngine( void )
     CWorker::SInbox oStop;
     BOOL            bFailed = FALSE;
 
-        // Tasks held by a pause go on to their stop.
+        // Tasks waiting for a turn go on to their stop.
     {
-        std::lock_guard<std::mutex> oLock( m_mutexPause );
+        std::lock_guard<std::mutex> oLock( m_mutexTurns );
 
         m_bEnding = true;
         m_bStopped = ( bStopped != FALSE );
     }
-    m_condPause.notify_all();
+    m_condTurns.notify_all();
     oStop.nKind = FROM_MASTER_STOP;
     for ( std::unique_ptr<CWorker> &pWorker : apWorkers )
         pWorker->Send( oStop );

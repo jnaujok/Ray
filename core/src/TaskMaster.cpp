@@ -89,6 +89,7 @@ std::vector<CTaskMaster::SEngineStats> CTaskMaster::GetEngineStats( void ) const
         if ( m_bTracing && oEngine.nTraceFirstMs >= 0 )
             oEngine.dActiveSeconds += (double)( nNow - oEngine.nTraceFirstMs ) / 1000.0;
         oEngine.bLive = FALSE;
+        oEngine.nShare = (std::min)( EngineShare( (int)nEngine ), oEngine.nTasks );
         for ( size_t nTask = 0; nTask < m_abLive.size(); nTask++ )
         {
             if ( m_abLive[ nTask ] && EngineOf( (int)nTask ) == (int)nEngine )

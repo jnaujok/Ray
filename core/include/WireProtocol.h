@@ -76,12 +76,19 @@
 *                       bytes, new for each connection.                  *
 *       MESSAGE_ANSWER  master: a random number of its own, then its      *
 *                       proof that it holds the key (zeros if the engine *
-*                       doesn't want it), 32 bytes each.                 *
+*                       doesn't want it), 32 bytes each, then what its   *
+*                       render asks of the engine (STerms), which the    *
+*                       proof vouches for too: its priority, 32-bit, and *
+*                       the memory its scene takes the master, 64-bit.   *
 *       MESSAGE_PROOF   engine: its own proof, 32 bytes, if it has a key. *
 *                       A master with a key sends a scene to no engine   *
 *                       on another machine without one. The engine's     *
 *                       hello follows, and all goes on as above, or a    *
-*                       refusal if it is busy.                           *
+*                       refusal if it has no room for another render.    *
+*       MESSAGE_SHARE   engine: how many of the tasks in its hello may   *
+*                       trace at once, 32-bit, now it has other renders  *
+*                       (or none again). Those over it finish their      *
+*                       tiles and ask for no more until it grows.        *
 *                                                                        *
 *   All numbers are big-endian. Pixels are doubles, carried exactly, so  *
 *   networked engines give the same image as threads. When the master    *
@@ -108,7 +115,7 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)17)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes); 16: greetings and refusals (standing engines); 17: the farm key
+#define RAY_WIRE_VERSION        ((uint32_t)18)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes); 16: greetings and refusals (standing engines); 17: the farm key; 18: a render's priority and memory, and its share of an engine
     // The longest name an engine's hello may carry.
 #define RAY_WIRE_MAX_NAME       ((size_t)64)
     // The most bytes a greeting or a refusal may be.
@@ -116,6 +123,10 @@
     // The most tasks one engine may run.
 #define RAY_WIRE_MAX_TASKS      ((uint32_t)4096)
 #define RAY_WIRE_DEFAULT_PORT   7997
+    // A render's priority on a standing engine: what it is unless it says,
+    // and the most.
+#define RAY_FARM_PRIORITY       5
+#define RAY_FARM_MOST_PRIORITY  10
     // How long a peer may be silent before it is given up on, by default,
     // and how many heartbeats go in that time.
 #define RAY_WIRE_DEFAULT_HEARTBEAT_MS   30000
@@ -162,10 +173,11 @@ namespace RayWire
         /// Why a serving engine turns a master away.
     enum ERefusal
     {
-        REFUSED_BUSY = 1,       // tracing for another master; ask again later
+        REFUSED_BUSY = 1,       // tracing for as many masters as it takes; ask again later
         REFUSED_VERSION = 2,    // another version of the protocol
         REFUSED_KEY = 3,        // the master didn't prove it holds the engine's farm key
-        REFUSED_NO_KEY = 4      // the engine has no farm key, so takes masters on its own machine only
+        REFUSED_NO_KEY = 4,     // the engine has no farm key, so takes masters on its own machine only
+        REFUSED_MEMORY = 5      // it hasn't the memory for this render beside its others; ask again later
     };
 
         /// A master's greeting to a serving engine. DecodeGreeting is false
@@ -179,8 +191,20 @@ namespace RayWire
         /// are RAY_FARM_NONCE_SIZE bytes (FarmKey.h).
     std::string EncodeChallenge( bool bWantsKey, const std::string &strNonce );
     bool        DecodeChallenge( const std::string &strPayload, bool &bWantsKey, std::string &strNonce );
-    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof );
-    bool        DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof );
+    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof, const std::string &strTerms );
+    bool        DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof, std::string &strTerms );
+
+        /// What a render asks of a standing engine.
+    struct STerms
+    {
+        int             nPriority = RAY_FARM_PRIORITY;  // its share of the engine, against others' (1 to RAY_FARM_MOST_PRIORITY)
+        uint64_t        nMemory = 0;                    // bytes the master holds with the scene read
+    };
+    std::string EncodeTerms( const STerms &oTerms );
+    bool        DecodeTerms( const std::string &strTerms, STerms &oTerms );
+        /// How many of an engine's tasks may trace at once.
+    std::string EncodeShare( uint32_t nShare );
+    bool        DecodeShare( const std::string &strPayload, uint32_t &nShare );
         /// This machine's name, for a hello or a greeting; empty if unknown.
     std::string MachineName( void );
 

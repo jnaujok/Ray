@@ -3,11 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
 #include <vector>
 
 #if defined( _WIN32 )
 #include <windows.h>
-#include <psapi.h>
 #else
 #include <errno.h>
 #include <sys/mman.h>
@@ -18,7 +18,9 @@
 #include <stdio.h>
 #include <sys/prctl.h>
 #elif defined( __APPLE__ )
+#include <libproc.h>
 #include <mach/mach.h>
+#include <mach/mach_time.h>
 #include <mach-o/dyld.h>
 #endif
 #endif
@@ -100,12 +102,7 @@ namespace
     double OwnSeconds( void )
     {
 #if defined( _WIN32 )
-        FILETIME ftStart, ftEnd, ftKernel, ftUser;
-
-        if ( ! GetProcessTimes( GetCurrentProcess(), &ftStart, &ftEnd, &ftKernel, &ftUser ) )
-            return 0.0;
-        return ( ( (double)ftKernel.dwHighDateTime + (double)ftUser.dwHighDateTime ) * 4294967296.0 +
-                 (double)ftKernel.dwLowDateTime + (double)ftUser.dwLowDateTime ) / 1.0e7;
+        return (std::max)( 0.0, Machine::ProcessSeconds( GetCurrentProcess() ) );
 #else
         struct rusage stUsage;
 
@@ -126,10 +123,10 @@ Machine::CLoad::CLoad( void ) :
 {
 }
 
-double Machine::CLoad::Others( void )
+double Machine::CLoad::Others( double dRenders )
 {
     double dBusy, dTotal;
-    double dOwn = OwnSeconds();
+    double dOwn = OwnSeconds() + dRenders;
 
     if ( ! SystemTimes( dBusy, dTotal ) )
         return 0.0;
@@ -148,36 +145,55 @@ double Machine::CLoad::Others( void )
     return m_dPercent;
 }
 
-long long Machine::ResidentBytes( void )
-{
 #if defined( _WIN32 )
-    PROCESS_MEMORY_COUNTERS stMemory;
 
-    memset( &stMemory, 0, sizeof( stMemory ) );
-    if ( ! K32GetProcessMemoryInfo( GetCurrentProcess(), &stMemory, sizeof( stMemory ) ) )
-        return 0;
-    return (long long)stMemory.WorkingSetSize;
-#elif defined( __linux__ )
-    FILE      *pFile = fopen( "/proc/self/statm", "r" );
-    long long  nSize = 0, nResident = 0;
+double Machine::ProcessSeconds( void *hProcess )
+{
+    FILETIME ftStart, ftEnd, ftKernel, ftUser;
 
-    if ( pFile == NULL )
-        return 0;
-    if ( fscanf( pFile, "%lld %lld", &nSize, &nResident ) != 2 )
-        nResident = 0;
-    fclose( pFile );
-    return nResident * (long long)sysconf( _SC_PAGESIZE );
-#elif defined( __APPLE__ )
-    mach_task_basic_info_data_t stInfo;
-    mach_msg_type_number_t      nCount = MACH_TASK_BASIC_INFO_COUNT;
+    if ( ! GetProcessTimes( (HANDLE)hProcess, &ftStart, &ftEnd, &ftKernel, &ftUser ) )
+        return -1.0;
+    return ( ( (double)ftKernel.dwHighDateTime + (double)ftUser.dwHighDateTime ) * 4294967296.0 +
+             (double)ftKernel.dwLowDateTime + (double)ftUser.dwLowDateTime ) / 1.0e7;
+}
 
-    if ( task_info( mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&stInfo, &nCount ) != KERN_SUCCESS )
-        return 0;
-    return (long long)stInfo.resident_size;
 #else
-    return 0;
+
+double Machine::ProcessSeconds( int hProcess )
+{
+#if defined( __linux__ )
+    char                achFile[ 64 ], achLine[ 1024 ];
+    FILE               *pFile;
+    const char         *pAfter = NULL;
+    unsigned long long  nUser = 0, nSystem = 0;
+
+    snprintf( achFile, sizeof( achFile ), "/proc/%d/stat", hProcess );
+    pFile = fopen( achFile, "r" );
+    if ( pFile == NULL )
+        return -1.0;
+    if ( fgets( achLine, sizeof( achLine ), pFile ) )
+        pAfter = strrchr( achLine, ')' );       // its name may hold anything
+    fclose( pFile );
+        // After the name: state, then ten numbers, then its user and system time.
+    if ( pAfter == NULL ||
+         sscanf( pAfter + 1, " %*c %*s %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu", &nUser, &nSystem ) != 2 )
+        return -1.0;
+    return (double)( nUser + nSystem ) / (double)sysconf( _SC_CLK_TCK );
+#elif defined( __APPLE__ )
+    struct proc_taskinfo        stInfo;
+    mach_timebase_info_data_t   stBase;
+
+    if ( proc_pidinfo( hProcess, PROC_PIDTASKINFO, 0, &stInfo, sizeof( stInfo ) ) != (int)sizeof( stInfo ) ||
+         mach_timebase_info( &stBase ) != KERN_SUCCESS || stBase.denom == 0 )
+        return -1.0;
+    return (double)( stInfo.pti_total_user + stInfo.pti_total_system ) * (double)stBase.numer / (double)stBase.denom / 1.0e9;
+#else
+    (void)hProcess;
+    return -1.0;
 #endif
 }
+
+#endif
 
 std::string Machine::OwnPath( void )
 {

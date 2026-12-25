@@ -83,6 +83,7 @@ namespace
         int         nTasks = 0;
         bool        bTasksGiven = false;    // -N, rather than one a CPU
         std::string strEngines;             // --engines: a file of standing engines' addresses
+        int         nPriority = 0;          // --priority; 0: the default
         std::string strFarmKey;             // --farm-key: its file; empty: this user's or machine's
         bool        bFarm = false;          // --farm: with the standing engines found on the network
         bool        bFarmList = false;      // --farm-list: only show them
@@ -156,6 +157,9 @@ namespace
         printf( "                              and at the addresses in RAY_ENGINES (as in --engines,\n" );
         printf( "                              with spaces or commas between them). Looks for a second,\n" );
         printf( "                              starts with those there are, and goes on looking\n" );
+        printf( "  --priority <1-%d>           With --farm or --engines, this render's share of each\n", RAY_FARM_MOST_PRIORITY );
+        printf( "                              engine that has others too: one of %d gets twice the\n", RAY_FARM_MOST_PRIORITY );
+        printf( "                              threads of one of %d (default %d)\n", RAY_FARM_MOST_PRIORITY / 2, RAY_FARM_PRIORITY );
         printf( "  --farm-key <file>           With --farm or --engines, the key those engines ask for\n" );
         printf( "                              (default: the file %s names, else\n", RAY_FARM_KEY_SETTING );
         printf( "                              %s, else\n", CFarmKey::UserFile().c_str() );
@@ -295,13 +299,18 @@ namespace
         if ( ! bShort )
         {
             printf( "Engines:\n" );
-            printf( "  %-32s %5s %8s %10s %14s %16s %6s\n", "engine", "tasks", "tiles", "tiles/s", "rays/s", "rays/s per task", "busy" );
+            printf( "  %-32s %7s %8s %10s %14s %16s %6s\n", "engine", "tasks", "tiles", "tiles/s", "rays/s", "rays/s per task", "busy" );
         }
         for ( const CTaskMaster::SEngineStats &oEngine : aoEngines )
         {
-            double dRays = oEngine.RaysPerSecond();
+            double      dRays = oEngine.RaysPerSecond();
+            std::string strTasks = std::to_string( oEngine.nTasks );
 
-            printf( "  %-32.32s %5d %8lld %10.2f %14.0f %16.0f %5.1f%%%s\n", oEngine.strName.c_str(), oEngine.nTasks, oEngine.nTiles,
+                // Beside other renders it has only some of the engine's.
+            if ( oEngine.bLive && oEngine.nShare < oEngine.nTasks )
+                strTasks = std::to_string( oEngine.nShare ) + "/" + strTasks;
+
+            printf( "  %-32.32s %7s %8lld %10.2f %14.0f %16.0f %5.1f%%%s\n", oEngine.strName.c_str(), strTasks.c_str(), oEngine.nTiles,
                     oEngine.TilesPerSecond(), dRays, ( oEngine.nTasks > 0 ) ? dRays / (double)oEngine.nTasks : 0.0,
                     100.0 * oEngine.Busy(), oEngine.bLive ? "" : " (gone)" );
         }
@@ -337,9 +346,9 @@ namespace
                     strName += '\\';
                 strName += chName;
             }
-            fprintf( pFile, "%s\n    { \"name\": \"%s\", \"tasks\": %d, \"tiles\": %lld, \"pixels\": %lld, \"rays\": %llu, "
+            fprintf( pFile, "%s\n    { \"name\": \"%s\", \"tasks\": %d, \"share\": %d, \"tiles\": %lld, \"pixels\": %lld, \"rays\": %llu, "
                      "\"activeSeconds\": %.3f, \"tilesPerSecond\": %.3f, \"raysPerSecond\": %.1f, \"busy\": %.4f }",
-                     nEngine ? "," : "", strName.c_str(), oEngine.nTasks, oEngine.nTiles, oEngine.nPixels, oEngine.nRays,
+                     nEngine ? "," : "", strName.c_str(), oEngine.nTasks, oEngine.nShare, oEngine.nTiles, oEngine.nPixels, oEngine.nRays,
                      oEngine.dActiveSeconds, oEngine.TilesPerSecond(), oEngine.RaysPerSecond(), oEngine.Busy() );
         }
         fprintf( pFile, "%s]\n}\n", aoEngines.empty() ? "" : "\n  " );
@@ -843,6 +852,15 @@ namespace
                 }
                 nCount++;
             }
+            else if ( strArg == "--priority" )
+            {
+                if ( ! ParseInt( strNext, oOptions.nPriority ) || oOptions.nPriority < 1 || oOptions.nPriority > RAY_FARM_MOST_PRIORITY )
+                {
+                    fprintf( stderr, "--priority needs a number from 1 to %d\n", RAY_FARM_MOST_PRIORITY );
+                    return false;
+                }
+                nCount++;
+            }
             else if ( strArg == "--nice" )
             {
                 if ( ! RayPriority::ParseNice( strNext, oOptions.nNice ) )
@@ -925,6 +943,11 @@ namespace
         if ( ! oOptions.strFarmKey.empty() && ! oOptions.Standing() )
         {
             fprintf( stderr, "--farm-key goes with --farm or --engines\n" );
+            return false;
+        }
+        if ( oOptions.nPriority > 0 && ! oOptions.Standing() )
+        {
+            fprintf( stderr, "--priority goes with --farm or --engines\n" );
             return false;
         }
         if ( oOptions.Networked() && ! oOptions.strRayCount.empty() )
@@ -1064,12 +1087,17 @@ namespace
         {
             return std::tie( oOne.strFarm, oOne.strName, oOne.nPort ) < std::tie( oOther.strFarm, oOther.strName, oOther.nPort );
         } );
-        printf( "%-24s %-21s %-16s %7s %-5s %9s  %s\n", "Engine", "Address", "Farm", "Threads", "State", "Memory", "Protocol" );
+        printf( "%-24s %-21s %-16s %7s %-7s %9s  %s\n", "Engine", "Address", "Farm", "Threads", "State", "Memory", "Protocol" );
         for ( const RayFarm::SEngine &oEngine : aoEngines )
-            printf( "%-24s %-21s %-16s %7d %-5s %6llu MB  %u%s\n", oEngine.strName.c_str(),
+        {
+            std::string strState = oEngine.bBusy ? "busy" : ( oEngine.nRenders == 0 ) ? "free" :
+                                   std::to_string( oEngine.nRenders ) + " of " + std::to_string( oEngine.nMostRenders );
+
+            printf( "%-24s %-21s %-16s %7d %-7s %6llu MB  %u%s\n", oEngine.strName.c_str(),
                     ( oEngine.strAddress + ":" + std::to_string( oEngine.nPort ) ).c_str(), oEngine.strFarm.c_str(), oEngine.nThreads,
-                    oEngine.bBusy ? "busy" : "free", (unsigned long long)( oEngine.nMemory / 1000000 ), (unsigned)oEngine.nVersion,
+                    strState.c_str(), (unsigned long long)( oEngine.nMemory / 1000000 ), (unsigned)oEngine.nVersion,
                     ( oEngine.nVersion == RAY_WIRE_VERSION ) ? "" : " (not this one's: update one or the other)" );
+        }
         return 0;
     }
 
@@ -1420,6 +1448,8 @@ int main( int argc, char **argv )
             pSockets->SetHeartbeat( (int)( oOptions.nHeartbeat * 1000.0 + 0.5 ) );
         if ( oOptions.nTileLimit >= 0.0 )
             pSockets->SetTileLimit( (int)( oOptions.nTileLimit * 1000.0 + 0.5 ) );
+        if ( oOptions.nPriority > 0 )
+            pSockets->SetPriority( oOptions.nPriority );
         if ( oOptions.Standing() && ! ReadFarmKey( oOptions.strFarmKey, *pSockets ) )
             return 1;
         if ( ! oOptions.strEngines.empty() && ! ReadEngines( oOptions.strEngines, *pSockets ) )

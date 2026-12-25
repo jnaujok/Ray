@@ -5,6 +5,7 @@
 #include <set>
 #include "Farm.h"
 #include "SocketTaskMaster.h"
+#include "SystemMemory.h"
 #include "WireProtocol.h"
 
 #include "Exceptions/Exception.h"
@@ -72,6 +73,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         CSocketTaskMaster          &m_oMaster;
         int                         m_nFirstTask;
         int                         m_nTasks;
+        std::atomic<int>            m_nShare;       // how many of them may trace now (all, unless it says)
         uint32_t                    m_nSceneTrace;  // the trace whose scene it has (master's thread only)
         IASLib::CSocket            *m_pSocket;
         IASLib::CSocketStream       m_oOut;     // owns the socket
@@ -98,6 +100,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
             m_oMaster( oMaster ),
             m_nFirstTask( -1 ),
             m_nTasks( 1 ),
+            m_nShare( (int)RAY_WIRE_MAX_TASKS ),
             m_nSceneTrace( 0 ),
             m_pSocket( pSocket ),
             m_oOut( pSocket ),
@@ -130,6 +133,7 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
         }
         int GetFirstTask( void ) const { return m_nFirstTask; }
         int GetTasks( void ) const { return m_nTasks; }
+        int GetShare( void ) const { return m_nShare; }
         bool IsDone( void ) const { return m_bDone; }
 
             /// Reads the engine's hello, unless pstrHello is it. Call before
@@ -250,6 +254,15 @@ class CSocketTaskMaster::CConnection : public IASLib::CThread
                     m_nLastHeardMs = NowMs();
                     if ( nTag == MESSAGE_HEARTBEAT )
                         continue;
+                    if ( nTag == MESSAGE_SHARE )
+                    {
+                        uint32_t nShare;
+
+                        if ( ! RayWire::DecodeShare( strPayload, nShare ) )
+                            break;
+                        m_nShare = (int)nShare;
+                        continue;
+                    }
                     if ( nTag != MESSAGE_REQUEST && nTag != MESSAGE_PIXELS )
                         continue;
                     if ( ! RayWire::TaskOf( strPayload, nTask ) || nTask >= (uint32_t)m_nTasks )
@@ -486,8 +499,16 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                     strWhy = "it has no farm key, so it isn't trusted with a scene";
                     return NEVER;
                 }
+
+                RayWire::STerms oTerms;
+                std::string     strTerms;
+
+                oTerms.nPriority = m_oMaster.m_nPriority;
+                oTerms.nMemory = (uint64_t)SystemMemory::ResidentBytes();
+                strTerms = RayWire::EncodeTerms( oTerms );
                 if ( ! Say( pSocket, MESSAGE_ANSWER,
-                            RayWire::EncodeAnswer( strMine, bWantsKey ? oKey.Prove( CFarmKey::MASTER, strTheirs, strMine ) : std::string() ) ) ||
+                            RayWire::EncodeAnswer( strMine, bWantsKey ? oKey.Prove( CFarmKey::MASTER, strTheirs, strMine, strTerms ) : std::string(),
+                                                   strTerms ) ) ||
                      ! Hear( pSocket, nTag, strAnswer ) )
                     return FAILED;
                 if ( bWantsKey && nTag != MESSAGE_REFUSED )
@@ -508,7 +529,10 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
             switch ( nWhy )
             {
                 case RayWire::REFUSED_BUSY:
-                    strWhy = "it is busy with another render";
+                    strWhy = "it is busy with as many renders as it takes";
+                    return BUSY;
+                case RayWire::REFUSED_MEMORY:
+                    strWhy = "it hasn't the memory for this render beside its others";
                     return BUSY;
                 case RayWire::REFUSED_KEY:
                     strWhy = "its farm key isn't the one here (" + oKey.GetFile() + ")";
@@ -772,6 +796,7 @@ CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
     m_pHeartbeat( NULL ),
     m_pSeeker( NULL ),
     m_bSeek( false ),
+    m_nPriority( RAY_FARM_PRIORITY ),
     m_nHeartbeatMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS ),
     m_bClosing( false )
 {
@@ -1231,4 +1256,11 @@ int CSocketTaskMaster::EngineTasks( int nEngine ) const
     CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nEngine );
 
     return pConnection ? pConnection->GetTasks() : 1;
+}
+
+int CSocketTaskMaster::EngineShare( int nEngine ) const
+{
+    CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nEngine );
+
+    return pConnection ? pConnection->GetShare() : (int)RAY_WIRE_MAX_TASKS;
 }

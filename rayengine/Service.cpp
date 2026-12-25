@@ -2,12 +2,14 @@
 #include "Machine.h"
 #include "MsgTag.h"
 #include "Service.h"
+#include "SystemMemory.h"
 
 #include "Exceptions/Exception.h"
 #include "Sockets/ServerSocket.h"
 #include "Sockets/Socket.h"
 #include "Streams/SocketStream.h"
 
+#include <algorithm>
 #include <chrono>
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,6 +25,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -35,11 +38,18 @@ namespace
     const int ACCEPT_POLL_MS = 250;
         // How long a new connection has to say it is a master.
     const int GREETING_MS = 5000;
-        // How long a master waits for the last render's process to end
-        // before it is told the engine is busy.
+        // How long a master waits for a render's process to end before it is
+        // told the engine has no room.
     const int SLOT_MS = 3000;
         // Connections looked at at once; more are closed unread.
-    const size_t MOST_VISITS = 16;
+    const size_t MOST_VISITS = 16 + RAY_FARM_MOST_RENDERS;
+        // What a render may need for each byte its master holds, and what is
+        // to be left over for the machine's other work.
+    const double MEMORY_MARGIN = 1.5;
+    const double MEMORY_LEFT = 256.0e6;
+        // How far below the most the load must fall to go on, so the engine
+        // doesn't stop and start on every sample.
+    const double LOAD_MARGIN = 5.0;
 }
 
     // A render's process, from its start until it has ended.
@@ -50,9 +60,12 @@ class CService::CWorkerProcess
         HANDLE      m_hProcess = NULL;
         HANDLE      m_hJob = NULL;
         SOCKET      m_hSocket = NULL_SOCKET;    // until the worker has opened its own copy
+        HANDLE      m_hGive = NULL;     // its standard input
 #else
         pid_t       m_nPid = 0;
-        std::mutex  m_mutex;        // m_nPid, so Kill never hits another process
+        std::mutex  m_mutex;            // m_nPid and m_dSeconds, so Kill never hits another process
+        double      m_dSeconds = 0.0;   // the CPU time it used, once it has ended
+        int         m_nGive = -1;       // its standard input
 #endif
         FILE       *m_pTells = NULL;
 
@@ -65,16 +78,27 @@ class CService::CWorkerProcess
                 fclose( m_pTells );
 #if defined( _WIN32 )
             IASLib::CSocket::CloseHandle( m_hSocket );
+            if ( m_hGive )
+                CloseHandle( m_hGive );
             if ( m_hProcess )
                 CloseHandle( m_hProcess );
             if ( m_hJob )
                 CloseHandle( m_hJob );      // kills it if it still runs
+#else
+            if ( m_nGive >= 0 )
+                close( m_nGive );
 #endif
         }
 
             /// Starts the process with a master's connection, which this
             /// copy gives up (it is the worker's now).
-        bool Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, const std::string &strScratch, std::string &strError );
+        bool Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, int nShare, const std::string &strScratch,
+                    std::string &strError );
+
+            /// Tells it how many of its threads may trace.
+        void Tell( int nShare );
+            /// The CPU time it has used, in seconds.
+        double Seconds( void );
 
             /// The next line it says. False once it has nothing more to say.
         bool Read( char *achLine, int nSize )
@@ -98,8 +122,8 @@ class CService::CWorkerProcess
 
 #if defined( _WIN32 )
 
-bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, const std::string &strScratch,
-                                      std::string &strError )
+bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, int nShare,
+                                      const std::string &strScratch, std::string &strError )
 {
     SECURITY_ATTRIBUTES stInherit = { sizeof( stInherit ), NULL, TRUE };
     HANDLE              hRead = NULL, hWrite = NULL;        // what it says
@@ -118,8 +142,8 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         STARTUPINFOEXA      stStartup;
         PROCESS_INFORMATION stProcess;
         std::string         strCommand = "\"" + Machine::OwnPath() + "\" --worker 0" +
-                                         " --threads " + std::to_string( oOptions.nThreads ) + " --max-load " +
-                                         std::to_string( oOptions.nMaxLoad ) + ( oOptions.bLockMemory ? " --lock-memory" : "" ) +
+                                         " --threads " + std::to_string( oOptions.nThreads ) + " --share " +
+                                         std::to_string( nShare ) + ( oOptions.bLockMemory ? " --lock-memory" : "" ) +
                                          " --scratch \"" + strScratch + "\"";
         std::vector<char>   achCommand( strCommand.begin(), strCommand.end() );
 
@@ -178,6 +202,8 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
             m_hProcess = stProcess.hProcess;
             m_pTells = _fdopen( _open_osfhandle( (intptr_t)hRead, _O_RDONLY ), "r" );
             hRead = NULL;       // m_pTells's
+            m_hGive = hGive;
+            hGive = NULL;
         }
     }
     else
@@ -193,6 +219,22 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
     if ( hNothing != INVALID_HANDLE_VALUE )
         CloseHandle( hNothing );
     return bStarted && m_pTells != NULL;
+}
+
+void CService::CWorkerProcess::Tell( int nShare )
+{
+    std::string strLine = "S " + std::to_string( nShare ) + "\n";
+    DWORD       nGiven = 0;
+
+        // If it has ended, its end is on its way here.
+    if ( m_hGive )
+        (void)WriteFile( m_hGive, strLine.data(), (DWORD)strLine.size(), &nGiven, NULL );
+}
+
+double CService::CWorkerProcess::Seconds( void )
+{
+        // Its handle knows, even once it has ended.
+    return m_hProcess ? (std::max)( 0.0, Machine::ProcessSeconds( m_hProcess ) ) : 0.0;
 }
 
 std::string CService::CWorkerProcess::Wait( void )
@@ -212,15 +254,16 @@ void CService::CWorkerProcess::Kill( void )
 
 #else
 
-bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, const std::string &strScratch,
-                                      std::string &strError )
+bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOptions &oOptions, int nShare,
+                                      const std::string &strScratch, std::string &strError )
 {
     const int   WORKER_SOCKET = 3;
     SOCKET      hSocket = pSocket->ReleaseHandle();
         // Clear of the numbers they are to have in the worker.
     int         nSocket = fcntl( hSocket, F_DUPFD_CLOEXEC, 10 );
-    int         anPipe[ 2 ] = { -1, -1 };
-    int         nWrite = -1;
+    int         anPipe[ 2 ] = { -1, -1 };   // what it says
+    int         anGive[ 2 ] = { -1, -1 };   // what it is told
+    int         nWrite = -1, nTake = -1;
     int         nError = 0;
 
     IASLib::CSocket::CloseHandle( hSocket );
@@ -230,14 +273,20 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         nWrite = fcntl( anPipe[ 1 ], F_DUPFD_CLOEXEC, 10 );
         close( anPipe[ 1 ] );
     }
-    if ( nSocket < 0 || nWrite < 0 )
+    if ( nWrite >= 0 && pipe( anGive ) == 0 )
+    {
+        fcntl( anGive[ 1 ], F_SETFD, FD_CLOEXEC );
+        nTake = fcntl( anGive[ 0 ], F_DUPFD_CLOEXEC, 10 );
+        close( anGive[ 0 ] );
+    }
+    if ( nSocket < 0 || nWrite < 0 || nTake < 0 )
         nError = errno;
     else
     {
         std::string strPath = Machine::OwnPath();
         std::vector<std::string> astrArgs = { "rayengine", "--worker", std::to_string( WORKER_SOCKET ),
                                               "--threads", std::to_string( oOptions.nThreads ),
-                                              "--max-load", std::to_string( oOptions.nMaxLoad ), "--scratch", strScratch };
+                                              "--share", std::to_string( nShare ), "--scratch", strScratch };
         std::vector<char *>         apchArgs;
         posix_spawn_file_actions_t  stActions;
         posix_spawnattr_t           stAttributes;
@@ -250,7 +299,7 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         apchArgs.push_back( NULL );
 
         posix_spawn_file_actions_init( &stActions );
-        posix_spawn_file_actions_addopen( &stActions, 0, "/dev/null", O_RDONLY, 0 );
+        posix_spawn_file_actions_adddup2( &stActions, nTake, 0 );
         posix_spawn_file_actions_adddup2( &stActions, nWrite, 1 );
             // What it might say there may be about the scene. (A sanitizer's
             // report is about Ray, and wanted.)
@@ -280,19 +329,39 @@ bool CService::CWorkerProcess::Start( IASLib::CSocket *pSocket, const SServiceOp
         close( nSocket );
     if ( nWrite >= 0 )
         close( nWrite );
+    if ( nTake >= 0 )
+        close( nTake );
     if ( m_nPid > 0 )
         m_pTells = fdopen( anPipe[ 0 ], "r" );
     else if ( anPipe[ 0 ] >= 0 )
         close( anPipe[ 0 ] );
+    m_nGive = anGive[ 1 ];
     if ( nError != 0 )
         strError = strerror( nError );
     return m_nPid > 0;
 }
 
+void CService::CWorkerProcess::Tell( int nShare )
+{
+    std::string strLine = "S " + std::to_string( nShare ) + "\n";
+
+        // If it has ended, its end is on its way here.
+    while ( m_nGive >= 0 && write( m_nGive, strLine.data(), strLine.size() ) < 0 && errno == EINTR )
+        ;
+}
+
+double CService::CWorkerProcess::Seconds( void )
+{
+    std::lock_guard<std::mutex> oLock( m_mutex );
+
+    return ( m_nPid > 0 ) ? (std::max)( 0.0, Machine::ProcessSeconds( (int)m_nPid ) ) : m_dSeconds;
+}
+
 std::string CService::CWorkerProcess::Wait( void )
 {
-    siginfo_t   stInfo;
-    int         nStatus = 0;
+    siginfo_t       stInfo;
+    struct rusage   stUsage;
+    int             nStatus = 0;
 
         // Left as it is until the lock is held, so its number can't be
         // another process's by the time Kill uses it.
@@ -301,9 +370,12 @@ std::string CService::CWorkerProcess::Wait( void )
 
     std::lock_guard<std::mutex> oLock( m_mutex );
 
-    while ( waitpid( m_nPid, &nStatus, 0 ) < 0 && errno == EINTR )
+    memset( &stUsage, 0, sizeof( stUsage ) );
+    while ( wait4( m_nPid, &nStatus, 0, &stUsage ) < 0 && errno == EINTR )
         ;
     m_nPid = 0;
+    m_dSeconds = (double)( stUsage.ru_utime.tv_sec + stUsage.ru_stime.tv_sec ) +
+                 (double)( stUsage.ru_utime.tv_usec + stUsage.ru_stime.tv_usec ) / 1.0e6;
     if ( WIFSIGNALED( nStatus ) )
         return std::string( "it was ended by signal " ) + std::to_string( WTERMSIG( nStatus ) );
     if ( WEXITSTATUS( nStatus ) != 0 )
@@ -324,9 +396,9 @@ void CService::CWorkerProcess::Kill( void )
 CService::CService( const SServiceOptions &oOptions ) :
     m_oOptions( oOptions ),
     m_bStop( false ),
-    m_bBusy( false ),
     m_nRenders( 0 ),
-    m_nWorkerBytes( 0 )
+    m_bPaused( false ),
+    m_dEndedSeconds( 0.0 )
 {
 }
 
@@ -451,6 +523,8 @@ bool CService::Start( std::string &strError )
     if ( ! MakeScratch( strError ) )
         return false;
     m_oAcceptor = std::thread( [ this ] { Accept(); } );
+    if ( m_oOptions.nMaxLoad > 0 )
+        m_oWatcher = std::thread( [ this ] { WatchLoad(); } );
     if ( m_oOptions.bAnnounce )
     {
         m_pAnnouncer.reset( new RayFarm::CAnnouncer( m_oOptions.strBind, [ this ] { return Describe(); } ) );
@@ -468,12 +542,16 @@ RayFarm::SEngine CService::Describe( void )
     oEngine.nPort = m_oOptions.nPort;
     oEngine.nVersion = RAY_WIRE_VERSION;
     oEngine.nThreads = m_oOptions.nThreads;
-    oEngine.nMemory = (uint64_t)( Machine::ResidentBytes() + m_nWorkerBytes );
+    oEngine.nMemory = (uint64_t)SystemMemory::ResidentBytes();
+    oEngine.nMostRenders = m_oOptions.nMostRenders;
     {
         std::lock_guard<std::mutex> oLock( m_mutex );
 
-        oEngine.bBusy = m_bBusy;
+        for ( const std::shared_ptr<SRender> &pRender : m_apRenders )
+            oEngine.nMemory += (uint64_t)pRender->nBytes;
+        oEngine.nRenders = (int)m_apRenders.size();
     }
+    oEngine.bBusy = ( oEngine.nRenders >= oEngine.nMostRenders );
     return oEngine;
 }
 
@@ -492,10 +570,15 @@ void CService::Stop( void )
             if ( pVisit->pSocket )
                 pVisit->pSocket->Shutdown();
         }
-        if ( m_pWorker )
-            m_pWorker->Kill();
+        for ( std::shared_ptr<SRender> &pRender : m_apRenders )
+        {
+            if ( pRender->pWorker )
+                pRender->pWorker->Kill();
+        }
         m_condFree.notify_all();
     }
+    if ( m_oWatcher.joinable() )
+        m_oWatcher.join();
     Reap( true );
     m_pServer.reset();
     if ( ! m_oScratch.empty() )
@@ -575,11 +658,11 @@ namespace
     }
 }
 
-bool CService::Admit( IASLib::CSocket *pSocket, const std::string &strMaster )
+bool CService::Admit( IASLib::CSocket *pSocket, const std::string &strMaster, RayWire::STerms &oTerms )
 {
     const CFarmKey &oKey = m_oOptions.oKey;
     std::string     strMine = CFarmKey::Nonce();
-    std::string     strPayload, strTheirs, strProof;
+    std::string     strPayload, strTheirs, strProof, strTerms;
     uint8_t         nTag = 0;
 
     if ( ! oKey.IsSet() && ! CFarmKey::IsOwnMachine( *pSocket ) )
@@ -590,7 +673,7 @@ bool CService::Admit( IASLib::CSocket *pSocket, const std::string &strMaster )
     }
     if ( ! Say( pSocket, MESSAGE_CHALLENGE, RayWire::EncodeChallenge( oKey.IsSet(), strMine ) ) ||
          ! RayWire::ReceiveSmallFrame( *pSocket, nTag, strPayload, RAY_WIRE_MAX_GREETING, GREETING_MS ) || nTag != MESSAGE_ANSWER ||
-         ! RayWire::DecodeAnswer( strPayload, strTheirs, strProof ) )
+         ! RayWire::DecodeAnswer( strPayload, strTheirs, strProof, strTerms ) || ! RayWire::DecodeTerms( strTerms, oTerms ) )
     {
         if ( ! m_bStop )
             Log( "Turned away %s: it didn't answer for the farm key", strMaster.c_str() );
@@ -598,7 +681,7 @@ bool CService::Admit( IASLib::CSocket *pSocket, const std::string &strMaster )
     }
     if ( ! oKey.IsSet() )
         return true;
-    if ( ! oKey.Check( strProof, CFarmKey::MASTER, strMine, strTheirs ) )
+    if ( ! oKey.Check( strProof, CFarmKey::MASTER, strMine, strTheirs, strTerms ) )
     {
         Log( "Turned away %s: it doesn't hold this engine's farm key", strMaster.c_str() );
         Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_KEY ) );
@@ -643,42 +726,160 @@ void CService::Visit( SVisit &oVisit, IASLib::CSocket *pSocket )
         return;
     }
 
-    bool bAdmitted = Admit( pSocket, strName );
+    std::shared_ptr<SRender>    pRender( new SRender );
+    bool                        bAdmitted = Admit( pSocket, strName, pRender->oTerms );
 
     Release();
     if ( ! bAdmitted )
         return;
+    pRender->strMaster = strName;
     {
-        std::unique_lock<std::mutex> oLock( m_mutex );
+        std::unique_lock<std::mutex>    oLock( m_mutex );
+        RayWire::ERefusal               eWhy = RayWire::REFUSED_BUSY;
 
-        if ( ! m_condFree.wait_for( oLock, std::chrono::milliseconds( SLOT_MS ), [ this ] { return ! m_bBusy || m_bStop; } ) || m_bStop )
+        if ( ! m_condFree.wait_for( oLock, std::chrono::milliseconds( SLOT_MS ),
+                                    [ & ] { return m_bStop || HasRoom( pRender->oTerms, eWhy ); } ) || m_bStop )
         {
             oLock.unlock();
-            Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_BUSY ) );
+            Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( eWhy ) );
             return;
         }
-        m_bBusy = true;
+        m_apRenders.push_back( pRender );
+        Allot();
     }
-    Render( pSocket, strName );
+    Render( pSocket, *pRender );
     {
         std::lock_guard<std::mutex> oLock( m_mutex );
 
-        m_bBusy = false;
+        if ( pRender->pWorker )
+            m_dEndedSeconds += pRender->pWorker->Seconds();
+        m_apRenders.erase( std::find( m_apRenders.begin(), m_apRenders.end(), pRender ) );
+        Allot();
     }
-    m_condFree.notify_one();
+    m_condFree.notify_all();
 }
 
-void CService::Render( IASLib::CSocket *pSocket, const std::string &strMaster )
+bool CService::HasRoom( const RayWire::STerms &oTerms, RayWire::ERefusal &eWhy ) const
+{
+        // Alone, a render has the whole machine, as it always had.
+    if ( m_apRenders.empty() )
+        return true;
+    if ( (int)m_apRenders.size() >= m_oOptions.nMostRenders )
+    {
+        eWhy = RayWire::REFUSED_BUSY;
+        return false;
+    }
+
+    double dNeeded = (double)oTerms.nMemory * MEMORY_MARGIN + MEMORY_LEFT;
+    double dAvailable = (double)SystemMemory::AvailableBytes();
+
+        // What those there have still to take, too.
+    for ( const std::shared_ptr<SRender> &pRender : m_apRenders )
+        dNeeded += (std::max)( 0.0, (double)pRender->oTerms.nMemory * MEMORY_MARGIN - (double)pRender->nBytes );
+    eWhy = RayWire::REFUSED_MEMORY;
+    return dAvailable < 0.0 || dNeeded <= dAvailable;
+}
+
+void CService::Allot( void )
+{
+    std::vector<SRender *>  apWorking;
+    std::vector<int>        anShare;
+    int                     nPriorities = 0;
+    int                     nLeft = m_oOptions.nThreads;
+
+    for ( std::shared_ptr<SRender> &pRender : m_apRenders )
+    {
+        if ( pRender->bWorking )
+        {
+            apWorking.push_back( pRender.get() );
+            nPriorities += pRender->oTerms.nPriority;
+        }
+    }
+        // One each at least, then each thread to the one furthest short of
+        // its part.
+    anShare.assign( apWorking.size(), 1 );
+    nLeft -= (int)apWorking.size();
+    for ( ; nLeft > 0 && ! apWorking.empty(); nLeft-- )
+    {
+        size_t  nMost = 0;
+        double  dMost = 0.0;
+
+        for ( size_t nAt = 0; nAt < apWorking.size(); nAt++ )
+        {
+            double dShort = (double)m_oOptions.nThreads * apWorking[ nAt ]->oTerms.nPriority / nPriorities - anShare[ nAt ];
+
+            if ( nAt == 0 || dShort > dMost )
+            {
+                nMost = nAt;
+                dMost = dShort;
+            }
+        }
+        anShare[ nMost ]++;
+    }
+
+    size_t nWorking = 0;
+
+    for ( std::shared_ptr<SRender> &pRender : m_apRenders )
+    {
+            // One with no work has a thread to begin on when some comes, or
+            // them all if there is no other.
+        int nShare = pRender->bWorking ? anShare[ nWorking++ ] : apWorking.empty() ? m_oOptions.nThreads : 1;
+
+        if ( m_bPaused )
+            nShare = 0;
+        if ( nShare != pRender->nShare )
+        {
+            pRender->nShare = nShare;
+            if ( pRender->pWorker )
+                pRender->pWorker->Tell( nShare );
+        }
+    }
+}
+
+    // Pauses every render while other work needs the machine.
+void CService::WatchLoad( void )
+{
+    Machine::CLoad                  oLoad;
+    std::unique_lock<std::mutex>    oLock( m_mutex );
+
+    while ( ! m_bStop )
+    {
+        double dRenders = m_dEndedSeconds;
+
+        for ( const std::shared_ptr<SRender> &pRender : m_apRenders )
+            dRenders += pRender->pWorker ? pRender->pWorker->Seconds() : 0.0;
+
+        double dOthers = oLoad.Others( dRenders );
+        double dMost = (double)m_oOptions.nMaxLoad;
+        bool   bPause = m_bPaused ? ( dOthers > dMost - LOAD_MARGIN ) : ( dOthers > dMost );
+
+        if ( bPause != m_bPaused )
+        {
+            m_bPaused = bPause;
+            Allot();
+        }
+        m_condFree.wait_for( oLock, std::chrono::seconds( 1 ), [ this ] { return m_bStop.load(); } );
+    }
+}
+
+void CService::Render( IASLib::CSocket *pSocket, SRender &oRender )
 {
     std::error_code         oError;
-    std::filesystem::path   oScratch = m_oScratch / ( "render-" + std::to_string( ++m_nRenders ) );
+    std::filesystem::path   oScratch;
     std::string             strError;
+    const char             *strMaster = oRender.strMaster.c_str();
     CWorkerProcess         *pWorker = NULL;
     auto                    tStart = std::chrono::steady_clock::now();
     long long               nTiles = 0, nRays = 0, nMost = 0;
     int                     nStopped = -1;
+    int                     nShare = 0, nOthers = 0;
     char                    achLine[ 128 ];
 
+    {
+        std::lock_guard<std::mutex> oLock( m_mutex );
+
+        oScratch = m_oScratch / ( "render-" + std::to_string( ++m_nRenders ) );
+    }
     std::filesystem::create_directory( oScratch, oError );
     if ( oError )
         strError = "can't make its directory: " + oError.message();
@@ -690,27 +891,41 @@ void CService::Render( IASLib::CSocket *pSocket, const std::string &strMaster )
             strError = "the engine is stopping";
         else
         {
-            m_pWorker.reset( new CWorkerProcess );
-            if ( m_pWorker->Start( pSocket, m_oOptions, oScratch.string(), strError ) )
-                pWorker = m_pWorker.get();
+            nShare = oRender.nShare;
+            nOthers = (int)m_apRenders.size() - 1;
+            oRender.pWorker.reset( new CWorkerProcess );
+            if ( oRender.pWorker->Start( pSocket, m_oOptions, nShare, oScratch.string(), strError ) )
+                pWorker = oRender.pWorker.get();
             else
-                m_pWorker.reset();
+                oRender.pWorker.reset();
         }
     }
 
     if ( pWorker == NULL )
-        Log( "Couldn't start a render for %s: %s", strMaster.c_str(), strError.c_str() );
+        Log( "Couldn't start a render for %s: %s", strMaster, strError.c_str() );
     else
     {
-        Log( "Tracing for %s", strMaster.c_str() );
+        if ( nOthers > 0 )
+            Log( "Tracing for %s, priority %d, beside %d other(s): %d of %d thread(s)", strMaster, oRender.oTerms.nPriority, nOthers, nShare,
+                 m_oOptions.nThreads );
+        else
+            Log( "Tracing for %s", strMaster );
         while ( pWorker->Read( achLine, sizeof( achLine ) ) )
         {
             long long nBytes = 0;
+            int       nWorking = 1;
 
-            if ( sscanf( achLine, "M %lld", &nBytes ) == 1 )
+            if ( sscanf( achLine, "M %lld %d", &nBytes, &nWorking ) == 2 )
             {
-                m_nWorkerBytes = nBytes;
+                std::lock_guard<std::mutex> oLock( m_mutex );
+
                 nMost = (std::max)( nMost, nBytes );
+                oRender.nBytes = nBytes;
+                if ( oRender.bWorking != ( nWorking != 0 ) )
+                {
+                    oRender.bWorking = ( nWorking != 0 );
+                    Allot();
+                }
             }
             else
                 (void)sscanf( achLine, "T %lld %lld %d", &nTiles, &nRays, &nStopped );
@@ -719,17 +934,11 @@ void CService::Render( IASLib::CSocket *pSocket, const std::string &strMaster )
         std::string strHow = pWorker->Wait();
         double      dSeconds = std::chrono::duration<double>( std::chrono::steady_clock::now() - tStart ).count();
 
-        {
-            std::lock_guard<std::mutex> oLock( m_mutex );
-
-            m_pWorker.reset();
-        }
-        m_nWorkerBytes = 0;
         if ( ! strHow.empty() || nStopped < 0 )
-            Log( "%s for %s after %.1f s: %s", m_bStop ? "Stopped tracing" : "Failed tracing", strMaster.c_str(), dSeconds,
+            Log( "%s for %s after %.1f s: %s", m_bStop ? "Stopped tracing" : "Failed tracing", strMaster, dSeconds,
                  m_bStop ? "the engine is stopping" : strHow.empty() ? "it ended early" : strHow.c_str() );
         else
-            Log( "%s %s: %lld tiles, %lld rays in %.1f s, %lld MB at most", nStopped ? "Done for" : "Lost", strMaster.c_str(), nTiles,
+            Log( "%s %s: %lld tiles, %lld rays in %.1f s, %lld MB at most", nStopped ? "Done for" : "Lost", strMaster, nTiles,
                  nRays, dSeconds, nMost / 1000000 );
     }
     std::filesystem::remove_all( oScratch, oError );
