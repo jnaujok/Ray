@@ -29,6 +29,7 @@
 #include "Include.h"
 #include "Instance.h"
 #include "Animated.h"
+#include "Fur.h"
 #include "Cloth.h"
 
 #include "Exceptions/Exception.h"
@@ -921,6 +922,8 @@ BOOL CScene::ApplyFrame( void )
     BOOL                       bAnimated = m_oCamera.HasKeys();
 
     m_oCamera.SetFrame( oAnimation.nFrame, oAnimation.nShutter );
+    if ( ! SettleFur() )
+        return FALSE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
         CAnimated *pAnimated = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
@@ -940,6 +943,58 @@ BOOL CScene::ApplyFrame( void )
     }
     if ( bAnimated )
         ForgetTree();
+    return TRUE;
+}
+
+BOOL CScene::HasMovingFur( void )
+{
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        CFur      *pFur = dynamic_cast<CFur *>( m_oObjects[ nIndex ] );
+        CAnimated *pCarrier = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+
+        if ( pFur && pFur->HasMotion() )
+            return TRUE;
+        for ( int n = 0; pCarrier && n < pCarrier->GetObjectCount(); n++ )
+        {
+            pFur = dynamic_cast<CFur *>( pCarrier->GetObject( n ) );
+            if ( pFur && pFur->HasMotion() )
+                return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+BOOL CScene::SettleFur( void )
+{
+    const RayKeys::SAnimation  &oAnimation = m_oSettings.GetAnimation();
+    std::vector<CObjects *>     apObjects;
+
+    if ( ! HasMovingFur() )
+        return TRUE;
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+        apObjects.push_back( m_oObjects[ nIndex ] );
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        RayJson::CWhere oWhere( "objects", nIndex );
+        CFur           *pFur = dynamic_cast<CFur *>( m_oObjects[ nIndex ] );
+        CAnimated      *pCarrier = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+        BOOL            bDone = pFur ? pFur->Settle( oAnimation, apObjects, NULL ) : TRUE;
+
+        for ( int n = 0; bDone && pCarrier && n < pCarrier->GetObjectCount(); n++ )
+        {
+            pFur = dynamic_cast<CFur *>( pCarrier->GetObject( n ) );
+            if ( pFur )
+                bDone = pFur->Settle( oAnimation, apObjects, pCarrier );
+        }
+        if ( ! bDone )
+        {
+            m_strLoadError = RayJson::GetError();
+            RayJson::ClearError();
+            return FALSE;
+        }
+    }
+    ForgetTree();
     return TRUE;
 }
 
@@ -2002,6 +2057,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
         // load inside another's keeps the outer one's list.
     std::vector<CCloth *>               apOuterCloths = CCloth::TakeUnbaked();
     std::vector<CCloth *>               apCloths;
+    CFur::CLoading                      oFurs;
 
     RayJson::ClearError();
 
@@ -2114,6 +2170,25 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
             bTop = ( apObjects[ nIndex ] == apCloths[ nCloth ] ) ? TRUE : FALSE;
         if ( ! bTop )
             bRead = RayJson::Fail( "a cloth must be one of the scene's objects, not in a csg, an include, a moving object or the prototypes" );
+    }
+
+        // So is moving fur, which an animated object of the scene may carry.
+    for ( size_t nFur = 0; bRead && nFur < oFurs.GetFurs().size(); nFur++ )
+    {
+        BOOL bFound = FALSE;
+
+        for ( size_t nIndex = 0; ! bFound && nIndex < apObjects.size(); nIndex++ )
+        {
+            CAnimated *pCarrier = dynamic_cast<CAnimated *>( apObjects[ nIndex ] );
+
+            bFound = ( apObjects[ nIndex ] == oFurs.GetFurs()[ nFur ] ) ? TRUE : FALSE;
+            for ( int n = 0; pCarrier && ! bFound && n < pCarrier->GetObjectCount(); n++ )
+                bFound = ( pCarrier->GetObject( n ) == oFurs.GetFurs()[ nFur ] ) ? TRUE : FALSE;
+            if ( pCarrier && bFound && ! pCarrier->HasPivot() )
+                bRead = RayJson::Fail( "an animated object that carries fur with a motion needs a pivot" );
+        }
+        if ( bRead && ! bFound )
+            bRead = RayJson::Fail( "fur with a motion must be one of the scene's objects, or in one of its animated objects" );
     }
 
     if ( ! bRead )

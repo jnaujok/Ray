@@ -10,6 +10,36 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.4] - 2026-12-25
+
+Hair that moves.
+
+### Added
+
+- **A fur's `motion`.** Fur hangs under gravity, blows in a wind with drifting eddies, falls on its own
+  skin and on the scene's still objects, and swings on an `animated` object that carries it. A few
+  hundred plain hairs of the groom are worked out as thin elastic rods, and every other hair bends as
+  those around it do, keeping its length, curl and clump. A rod's bending is solved exactly each step,
+  so stiff hair needs no tiny steps. `stiffness` is in the units of gravity: a level hair sags by
+  gravity / (8 × `stiffness`) of its length, as an elastic rod held at one end does. The tests hold it to
+  that: within 3% at the default step, and 0.5% at a fifth of it.
+
+  ![Three balls of moving fur: brown fur blown to the right by a gusty wind, long blond hair hanging down to the floor, and red fur flung out as its ball spins](docs/gallery/images/a1.8.4-fur-motion.webp)
+- A frame's fur is the same whichever frames were made before it. On a farm, or through RayCore, the
+  frames of a scene with moving fur are sent whole, so the motion is worked out once.
+- `raythrower --bake` also saves where moving fur is.
+- `scenes/fur_motion_test.ray`, `render_fur_motion` (threads stepping through frames, frames rendered
+  afresh and engines must agree byte for byte), `roundtrip_fur_motion_test`, and `format_test`'s checks.
+
+### Changed
+
+- Cloth's wind noise moved to `WindNoise.h`, which fur's wind shares. Cloth renders as it did.
+
+### Not yet
+
+- Hairs don't push each other apart, don't meet moving objects, and don't follow a skin that changes
+  its own shape. A hair's own swinging within a frame isn't blurred.
+
 ## [1.8.3] - 2026-12-25
 
 Fur: hairs grown on a mesh when the scene loads.

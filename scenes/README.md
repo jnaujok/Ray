@@ -103,6 +103,7 @@ when the binary format was dropped; they are in the repository's history.
 | `curves_test.ray` | | Curves (1.8.1): the same five points as straight pieces (red), a Catmull-Rom curve (green) and a cubic B-spline (blue), with small spheres on the points; a spring that tapers to a point; a tuft of 260 round blades of grass, each tapering to its tip; and a tuft of 120 flat ribbons with a checker texture along them. Made by `tools/make_curves_scene.py` |
 | `hair_test.ray` | | Hair (1.8.2): seven hanging locks of 300 strands each in the `hair` material: blond, red, brown and black by their melanin and pheomelanin, brown again but smoother, a dyed blue given as a `color`, and that blue in the cheap Kajiya-Kay model; path traced, 320×160. Made by `tools/make_hair_scene.py` |
 | `fur_test.ray` | | Fur (1.8.3): six balls with 7,000 hairs each. Back: combed down, half as thick in some patches by a `density` map; the same drawn into clumps; loose curls. Front: fur that follows five guide hairs; light and dark patches from a texture read at each hair's root, longer in the dark ones; and a short, frizzy coat. Made by `tools/make_fur_scene.py`. Path traced with 12 bounces |
+| `fur_motion_test.ray` | | Fur that moves (1.8.4; made by `tools/make_fur_scene.py`): three balls with 9,000 hairs each, one blown by a gusty wind, one with limp hair long enough to lie on the floor, and one whose hair is flung out as it spins twice a second; frames 0 to 23; 240×160 |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
 | `lathe_test.ray` | | Solids of revolution: a black pawn and a white rook (profiles of lines and curves), a black queen (a smooth profile through points), a glass goblet, an open terracotta vase (the `terracotta` preset; an open profile, a shell) and an orange with a quarter cut away (`sweep` 270), with the `corners` sampler |
@@ -743,7 +744,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `bezier` | `patches` (required, unless `file`): each `{ "points": [...] }` (u varies fastest) or `{ "indices": [...] }` into the shape's own `points`, with `degree` (`[u, v]`, from 1 to 15; needed unless the points are a square number: 16 is bicubic) and `uv` (default `[0, 0, 1, 1]`); or `file`: a `.bpt` file of patches; `points`: the shared points for `indices`; a point is `[x, y, z]` or `[x, y, z, weight]`; `scale` (default `1`): a number or `[x, y, z]`; `closed` (default `false`); `center` (default `[0, 0, 0]`); `rotation` |
 | `bspline` | `points` (required): rows of points along v, each an array along u, `[x, y, z]` or `[x, y, z, weight]`; `degree` (default `[3, 3]`, or one number for both); `knotsU`, `knotsV` (default clamped and evenly spaced): points in a row (or rows) + degree + 1 numbers, never decreasing; `scale`; `closed`; `center` (default `[0, 0, 0]`); `rotation` |
 | `curves` | `strands` (required, or `file`): each a list of points, `[x, y, z]` or `[x, y, z, width]`, or `{ "points": [...], "width": ... }` for a width of its own; `file`: a strand file to read them from instead (1.8.2, see below); `basis` (default `"catmull-rom"`): `"catmull-rom"`, `"bspline"`, `"bezier"` or `"linear"`; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons that face each ray; `center` (default `[0, 0, 0]`); `rotation` |
-| `fur` | Hairs grown on a mesh when the scene loads (1.8.3, see below). `mesh` (required): a `mesh` object to grow on, written as any other; `count` (default `10000`, up to 20 million): hairs over the whole mesh; `density` (default `1`; a number or a map, 0 to 1): the share of them kept; `length` (default `0.1`; a number or a map); `lengthVariation` (default `0.2`): up to this share shorter, at random; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons, as for `curves`; `points` (default `6`, 2 to 64): control points a hair; `comb` (default `[0, 0, 0]`): the way hairs lie; `lay` (default `0.6`; a number or a map): how flat, 0 standing to 1 lying; `guides`: hairs to follow instead of `comb` and `lay`, each a list of points; `droop` (default `0`): how much their weight bends them down; `stray` (default `0.1`): how far each leans its own way; `clump` (default `0`; a number or a map, 0 to 1), `clumps` (default one for every 50 hairs) and `clumpShape` (default `1.5`); `curl` (default `0`): a curl's radius, and `curls` (default `2`): its turns; `frizz` (default `0`); `coords` (default `"strand"`, or `"skin"`); `seed` (default `0`); `center`; `rotation` |
+| `fur` | Hairs grown on a mesh when the scene loads (1.8.3, see below). `mesh` (required): a `mesh` object to grow on, written as any other; `count` (default `10000`, up to 20 million): hairs over the whole mesh; `density` (default `1`; a number or a map, 0 to 1): the share of them kept; `length` (default `0.1`; a number or a map); `lengthVariation` (default `0.2`): up to this share shorter, at random; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons, as for `curves`; `points` (default `6`, 2 to 64): control points a hair; `comb` (default `[0, 0, 0]`): the way hairs lie; `lay` (default `0.6`; a number or a map): how flat, 0 standing to 1 lying; `guides`: hairs to follow instead of `comb` and `lay`, each a list of points; `droop` (default `0`): how much their weight bends them down; `stray` (default `0.1`): how far each leans its own way; `clump` (default `0`; a number or a map, 0 to 1), `clumps` (default one for every 50 hairs) and `clumpShape` (default `1.5`); `curl` (default `0`): a curl's radius, and `curls` (default `2`): its turns; `frizz` (default `0`); `coords` (default `"strand"`, or `"skin"`); `seed` (default `0`); `motion`: how it moves (1.8.4, see below); `center`; `rotation` |
 | `implicit` | `formula` (required): see below; `parameters`: an object of names and numbers; `bounds` (required): half-sizes, a number or `[x, y, z]`; `steps` (default `256`, 4 to 1000000); `lipschitz` (default none); `scale` (default `1`); `center` (required); `rotation` |
 | `blob` | `balls` (required): `{ "center", "radius", "strength" }` each (`strength` default `1`); `threshold` (default `0.5`); `scale`; `center` (required); `rotation` |
 | `fractal` | `kind` (required): `"mandelbulb"`, `"menger"` or `"sierpinski"`; `iterations`; `power`, `bailout` (mandelbulb only); `epsilon` (default `0.0001`); `maxSteps` (default `256`); `stepFactor` (default `1`); `scale`; `center` (required); `rotation` |
@@ -968,6 +969,49 @@ the skin's normal, on the side the faces' fronts are.
 { "type": "fur", "mesh": { "type": "mesh", "file": "bunny.obj", "smooth": true },
   "count": 1500000, "length": 0.095, "width": [0.0006, 0.00005], "comb": [1, -0.6, 0], "lay": 0.7,
   "clump": 0.4, "seed": 3, "materials": [ { "type": "hair", "melanin": 0.3 } ] }
+```
+
+**Fur that moves.** With a `motion` (1.8.4), fur hangs, blows in the wind, meets the scene's
+objects, and swings on an `animated` object that carries it. `"motion": {}` gives it weight and no
+more. A few hundred plain hairs of the groom, the `movers`, are worked out as thin elastic rods
+when the scene loads or goes to another frame, and every hair bends as those around it do.
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `gravity` | `[0, -9.81, 0]` | In the scene's units a second squared |
+| `wind` | `[0, 0, 0]` | The air's velocity |
+| `gust` | `0` | How strong the wind's eddies are, as a share of its speed; they drift along with it |
+| `gustScale` | `1` | The eddies' size |
+| `stiffness` | `40` | How well hairs keep their groomed shape, in the units of `gravity`: a level hair sags by gravity / (8 × `stiffness`) of its length, so 3% by default. Around 1, hair is limp and hangs; 0 leaves only its length |
+| `drag` | `2` | How fast a hair takes up the air's velocity, by the second |
+| `damping` | `4` | How fast it takes up its skin's, which quiets its swinging |
+| `friction` | `0.5` | Against what it lies on |
+| `thickness` | `0` | How far hairs keep off the skin and the scene's objects (never less than 1% of their length) |
+| `movers` | `500` | The hairs worked out. More follow smaller eddies and finer shapes |
+| `settle` | `1` | Seconds it hangs before the animation starts (or, with none, before the picture) |
+| `step` | `0.005` | Seconds a step |
+
+- The groom is the shape at rest: combed hair springs back to where it is combed, so a hair that
+  should hang needs a small `stiffness`, not much `droop`.
+- Moving fur must be one of the scene's `objects`, or in the `objects` of an `animated` one, which
+  then needs a `pivot`. Put the skin in with it.
+- Fur meets its own skin and the scene's objects that stand still, but not moving objects, other
+  hairs, or other fur.
+- A frame comes out the same whichever frames were made before it. On a farm the frames of such a
+  scene are worked out once, by the master, and sent whole.
+- `raythrower --bake` saves where the movers are at the scene's frame as `baked`, so the saved scene
+  loads at that frame without working them out.
+- With the shutter open, carried fur streaks as its carrier does; its own swinging within the
+  frame is not blurred.
+
+```json
+{ "type": "animated", "pivot": [0, 1, 0], "keys": [
+    { "frame": 0, "turn": [0, 0, 0] }, { "frame": 24, "turn": [0, 360, 0] } ], "objects": [
+    { "type": "mesh", "file": "bunny.obj", "smooth": true },
+    { "type": "fur", "mesh": { "type": "mesh", "file": "bunny.obj", "smooth": true },
+      "count": 200000, "length": 0.3, "comb": [0, -1, 0], "lay": 0.7,
+      "motion": { "wind": [2, 0, 0], "gust": 0.5, "stiffness": 10 },
+      "materials": [ { "type": "hair", "melanin": 0.3 } ] } ] }
 ```
 
 Hairs take a lot of memory for now: 1.6 million of them, with 7 points each, a clump and some frizz,

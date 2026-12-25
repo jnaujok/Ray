@@ -865,6 +865,22 @@ add_test(NAME render_animation
                  -DREFERENCE=${REFERENCE_DIR}/animation_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_animation PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+
+# Moving fur (tools/make_fur_scene.py): blown by a gusty wind, limp on the
+# floor, and flung out on a spinning ball. Each frame is worked out afresh or
+# from the one before, and sent to engines as worked out; all must agree.
+add_test(NAME render_fur_motion
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray
+                 -DDIR=${RENDER_DIR}/fur_motion
+                 -DFIRST=11
+                 -DLAST=12
+                 -DREFERENCE=${REFERENCE_DIR}/fur_motion_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_fur_motion PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+add_test(NAME roundtrip_fur_motion_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
 
 # The model showcases (tools/make_model_showcases.py): public-domain glTF

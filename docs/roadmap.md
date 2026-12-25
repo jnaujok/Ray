@@ -1075,10 +1075,12 @@ adds a new kind of object or material, so existing scenes keep their images byte
   farm sends the groom's settings, not its millions of hairs. *L.* Without guides, hairs are combed in a
   direction. `tools/make_pbrt_fur.py` sets up pbrt's furry bunny to compare with. Still to do for the
   GPU: textures read at a hair's root (`"coords": "skin"`), after the hair material.
-- **1.8.4: hair that moves.** The guides simulated as strands on the cloth solver (XPBD, 0.34.1):
-  stretch and bend constraints along each strand, gravity, wind, collisions with the body and
-  the scene, and roots that follow the skin when the mesh is animated. Baked once as cloth is,
-  saved with `raythrower --bake`, and the grown hairs follow their guides. *M to L.*
+- **1.8.4: hair that moves.** *Done, on the CPU.* A fur's `motion`: a few hundred plain hairs worked out as thin
+  rods (bending solved exactly each step, then lengths put right as cloth's are), with gravity,
+  gusty wind, collisions with the skin and the scene's still objects, and roots that follow an
+  `animated` object. Worked out once a frame, saved with `raythrower --bake`, and the grown hairs
+  bend as those round them do. Not yet: a skin whose own shape changes, hairs that push each other
+  apart, and other moving objects' collisions. A GPU gets the grown hairs as it does still fur's. *M to L.*
 - **1.8.5: millions of hairs in memory.** Each strand's points packed in float, its boxes made
   from its own segments, and level of detail for far-off fur (after Pixar's stochastic
   simplification, Cook and others 2007: fewer, wider hairs with the same look). The goal is a

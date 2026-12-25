@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes scenes/fur_test.ray: the test scene of fur grown on meshes (1.8.3).
+"""Writes scenes/fur_test.ray and scenes/fur_motion_test.ray: the test scenes of
+fur grown on meshes (1.8.3) and of fur that moves (1.8.4).
 
 Six balls, each showing a part of the groom. Back row: fur combed down that
 thins out toward the top; the same fur drawn into clumps; loose curls. Front
@@ -91,9 +92,44 @@ def main():
         if n == 3:
             fur["guides"] = guides(*at)
         objects += [skin, dict(fur, color=[0.5, 0.5, 0.5], materials=[dict({"type": "hair"}, **hair)])]
+    write(objects, "fur_test")
+    write(moving(), "fur_motion_test", {"start": 0, "end": 23, "fps": 24}, 240, 3)
+
+
+def moving():
+    """Three balls of moving fur (1.8.4): blown by a gusty wind, limp and long
+    enough to lie on the floor, and flung out by spinning."""
+    objects = [
+        {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
+         "materials": [{"type": "diffuse", "color": [0.45, 0.43, 0.4]}]},
+        {"type": "plane", "position": [0.0, 0.0, 4.0], "normal": [0.0, 0.0, -1.0], "color": [0.5, 0.5, 0.5],
+         "materials": [{"type": "diffuse", "color": [0.5, 0.48, 0.45]}]},
+    ]
+    motions = [
+        ({"length": 0.45, "width": [0.011, 0.002], "comb": [0, -1, 0], "lay": 0.4, "clump": 0.7, "clumps": 200},
+         {"wind": [9, 0, 0], "gust": 0.6, "gustScale": 0.5, "drag": 10, "stiffness": 12, "movers": 300}, {"melanin": 0.9, "pheomelanin": 0.3}),
+        ({"length": 1.65, "width": [0.011, 0.003], "comb": [0, -1, 0], "lay": 0.8, "points": 14, "clump": 0.6, "clumps": 200},
+         {"stiffness": 0.5, "movers": 300, "settle": 2}, {"melanin": 0.15, "pheomelanin": 0.25}),
+        ({"length": 0.45, "width": [0.011, 0.002], "comb": [0, -1, 0], "lay": 0.8, "clump": 0.7, "clumps": 200, "points": 8},
+         {"stiffness": 10, "damping": 1, "movers": 300}, {"melanin": 0.15, "pheomelanin": 1.0}),
+    ]
+    for n, (groom, motion, hair) in enumerate(motions):
+        at = [-2.0 + (2.0 * n), 1.75, 0.0]
+        skin = dict(ball(*at), color=[0.5, 0.5, 0.5], materials=[{"type": "diffuse", "color": [0.25, 0.17, 0.13]}])
+        fur = dict({"type": "fur", "mesh": ball(*at), "count": 9000, "seed": n + 1}, **groom, motion=motion, color=[0.5, 0.5, 0.5],
+                   materials=[dict({"type": "hair"}, **hair)])
+        if n == 2:
+            objects.append({"type": "animated", "interpolation": "linear", "pivot": at, "objects": [skin, fur],
+                            "keys": [{"frame": 0, "turn": [0, 0, 0]}, {"frame": 24, "turn": [0, -720, 0]}]})
+        else:
+            objects += [skin, fur]
+    return objects
+
+
+def write(objects, name, animation=None, width=300, grid=5):
     scene = {
         "format": "Ray scene", "version": 3,
-        "settings": {"imageWidth": 300, "imageHeight": 200, "imageFile": "fur_test.out", "colorDepth": 8,
+        "settings": {"imageWidth": width, "imageHeight": width * 2 // 3, "imageFile": "%s.out" % name, "colorDepth": 8,
                      "maximumDepth": 40, "depthThreshold": 0.001,
                      "integrator": {"method": "path", "bounces": 12, "roulette": 4}},
         "background": [0.0, 0.0, 0.0],
@@ -101,18 +137,20 @@ def main():
                         "samples": 1},
         "camera": {"position": [0.0, 2.4, -9.0], "lookAt": [0.0, 1.72, 0.0], "up": [0.0, 1.0, 0.0],
                    "verticalAngle": 25.0, "horizontalAngle": 37.5, "aspectRatio": 1.5,
-                   "sampler": {"type": "stratified", "grid": 5}, "colorModel": "srgb"},
+                   "sampler": {"type": "stratified", "grid": grid}, "colorModel": "srgb"},
         "objects": objects,
         "lights": [
             {"type": "sphereLight", "position": [-4.0, 7.0, -6.0], "radius": 0.8, "color": [0.9, 0.86, 0.8]},
             {"type": "sphereLight", "position": [5.0, 5.0, 1.8], "radius": 0.5, "color": [0.7, 0.72, 0.8]},
         ],
     }
+    if animation:
+        scene["settings"]["animation"] = animation
     text = json.dumps(scene, indent=2)
     # Points, faces and guides on a line each, so the file stays short.
     text = re.sub(r"\[\s+(-?[\d.e-]+(?:,\s+-?[\d.e-]+)+)\s+\]", lambda m: "[" + re.sub(r"\s+", " ", m[1]) + "]", text)
     text = re.sub(r"\[\s+((?:\[[^\[\]]*\],?\s+)+)\]", lambda m: "[" + re.sub(r"\s*\n\s*", " ", m[1]).strip() + "]", text)
-    path = os.path.join(HERE, "..", "scenes", "fur_test.ray")
+    path = os.path.join(HERE, "..", "scenes", name + ".ray")
     with open(path, "w", newline="\n") as out:
         out.write(text + "\n")
     print("wrote", os.path.normpath(path))

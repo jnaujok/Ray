@@ -25,6 +25,7 @@
 #include "ColorModel.h"
 #include "SceneJson.h"
 #include "Cloth.h"
+#include "Fur.h"
 
 #include "Exceptions/Exception.h"
 
@@ -642,7 +643,10 @@ namespace
             else if ( strArg == "--stats" )
                 oOptions.bStats = true;
             else if ( strArg == "--bake" )
+            {
                 CCloth::SetSaveBaked( TRUE );
+                CFur::SetSaveSettled( TRUE );
+            }
             else if ( strArg == "--spawn" )
                 oOptions.bSpawn = true;
             else if ( strArg == "--skip-done" )
@@ -1630,8 +1634,8 @@ int main( int argc, char **argv )
                 break;
             }
                 // The tasks step the scene they have, rather than being sent
-                // it again.
-            if ( bAnyTraced )
+                // it again; but moving fur is worked out once, here.
+            if ( bAnyTraced && ! oScene.HasMovingFur() )
                 pMaster->SetFrameStep( nFrame );
         }
         pMaster->SetCheckpoint( strFrameCheckpoint );

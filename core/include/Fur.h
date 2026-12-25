@@ -14,6 +14,11 @@
 *   nearest counting most. Then it is pulled toward its clump's middle   *
 *   hair, more toward the tip, and curled and frizzed.                   *
 *                                                                        *
+*   With a motion (1.8.4) the fur hangs, blows in the wind and swings on *
+*   an animated object: a few hundred plain hairs, the movers, are       *
+*   worked out as thin rods when the scene is loaded or goes to another  *
+*   frame (FurMotion.cpp), and every hair bends as those round it do.    *
+*                                                                        *
 *   The mesh is only what the fur grows on: give the scene the same mesh *
 *   as an object of its own for the skin under it to show.               *
 *                                                                        *
@@ -24,12 +29,14 @@
 #define __FUR_H__
 
 #include "Curves.h"
+#include "Keyframes.h"
 #include "Maps.h"
 
 #include <cstdint>
 #include <memory>
 #include <vector>
 
+class CAnimated;
 class CMesh;
 
 class CFur : public CCurves
@@ -44,6 +51,46 @@ class CFur : public CCurves
             double  nU;
             double  nV;
             BOOL    bHasUV;
+        };
+
+            // How the fur moves ("motion"). Lengths are the scene's, times
+            // seconds.
+        struct SMotion
+        {
+            CVector oGravity = CVector( 0.0, -9.81, 0.0 );
+            CVector oWind = CVector( 0.0, 0.0, 0.0 );
+            FLT     nGust = 0.0;            // the eddies' speed, as a share of the wind's
+            FLT     nGustScale = 1.0;       // and their size
+            FLT     nStiffness = 40.0;      // a level hair sags by gravity / (8 stiffness) of its length
+            FLT     nDrag = 2.0;            // how fast a hair takes up the air's speed, by the second
+            FLT     nDamping = 4.0;         // and its skin's
+            FLT     nFriction = 0.5;
+            FLT     nThickness = 0.0;       // how far hairs keep off what they meet (at least 1% of their length)
+            int     nMovers = 500;          // the hairs worked out
+            FLT     nSettle = 1.0;          // how long it hangs before the animation starts
+            FLT     nStep = 0.005;
+        };
+
+            // While one exists, furs with a motion that are read on this
+            // thread grow no hairs until they are settled, and are listed.
+        class CLoading
+        {
+                std::vector<CFur *>     m_apFurs;
+                std::vector<CFur *>    *m_papOuter;
+
+            public:
+                                        CLoading( void );
+                                       ~CLoading( void );
+                std::vector<CFur *>    &GetFurs( void ) { return m_apFurs; }
+        };
+
+            // While one exists, a fur is written with where its motion has
+            // it, for a copy of it to be there too.
+        class CKeep
+        {
+            public:
+                                        CKeep( void );
+                                       ~CKeep( void );
         };
 
     protected:
@@ -82,13 +129,36 @@ class CFur : public CCurves
             // Worked out by Grow: each hair's root, by strand.
         std::vector<SRoot>      m_aoRoots;
 
+            // Its motion: the movers' places at the frame they were worked
+            // out for, from their roots in the skin's frame, for a hair of
+            // length 1; and where the steps got to, to go on from.
+        BOOL                    m_bMotion;
+        SMotion                 m_oMotion;
+        std::vector<double>     m_anMoved;
+        FLT                     m_nMovedFrame;
+        BOOL                    m_bMovedGiven;      // the scene file had them ("baked")
+        std::vector<double>     m_anAt;
+        std::vector<double>     m_anSpeed;
+        int                     m_nStepsMade;
+
+        BOOL                    Waits( void ) const;    // for Settle
+        void                    Register( void );
+        void                    Unregister( void );
+        void                    MotionToJson( IASLib::CObjectNode &oNode ) const;
+        BOOL                    MotionFromJson( const IASLib::CJsonNode &oNode );
+            // The movers' roots and their shapes as groomed.
+        void                    RestMovers( const std::vector<double> &anAreas, std::vector<SRoot> &aoRoots, std::vector<double> &anRest ) const;
+
+            // The skin's faces' areas, each added to those before it.
+        BOOL                    SkinAreas( std::vector<double> &anAreas ) const;
         BOOL                    Grow( void );
             // The nIndex-th of nCount roots spread over the skin, for one
             // use of them (nSalt).
         void                    Place( const std::vector<double> &anAreas, uint64_t nSalt, int nIndex, int nCount, SRoot &oRoot ) const;
             // A hair's shape before it is clumped: steps from its root,
-            // m_nPoints of them.
-        void                    Style( const SRoot &oRoot, uint64_t nKey, double *anShape ) const;
+            // m_nPoints of them. A plain hair has nothing of its own: no
+            // stray, curl or random length.
+        void                    Style( const SRoot &oRoot, uint64_t nKey, double *anShape, BOOL bPlain = FALSE ) const;
         BOOL                    ReadGuides( const IASLib::CJsonNode &oNode );
         void                    PrepareGuides( void );
 
@@ -104,6 +174,14 @@ class CFur : public CCurves
         virtual                ~CFur( void );
 
         const std::vector<SRoot> &GetRoots( void ) const { return m_aoRoots; }
+        BOOL                    HasMotion( void ) const { return m_bMotion; }
+            /// Works out where the fur's motion has it at the animation's
+            /// frame, among the scene's objects (it meets those that stand
+            /// still) and carried by pCarrier (or NULL), and grows it there.
+            /// FALSE, with RayJson::Fail, if it can't.
+        BOOL                    Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObjects *> &apScene, const CAnimated *pCarrier );
+            /// Whether saved scenes keep where fur was moved to (--bake).
+        static void             SetSaveSettled( BOOL bSave );
             /// Fur's hairs go to a backend as curves do, but it reads their
             /// textures along the strand only.
         virtual BOOL            Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape );

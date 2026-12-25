@@ -88,6 +88,7 @@ class CMoving : public CObjects
         void                                    AddObject( CObjects *pObject ) { m_apObjects.push_back( pObject ); }
         BOOL                                    SetMotion( const CVector &oMove, const CVector &oTurn, int nSteps,
                                                            const CVector *pPivot = NULL );
+        BOOL                                    HasPivot( void ) const { return m_bPivotGiven; }
         int                                     GetObjectCount( void ) const { return (int)m_apObjects.size(); }
         CObjects                               *GetObject( int nIndex ) { return m_apObjects[ (size_t)nIndex ]; }
         int                                     GetSteps( void ) const { return m_nSteps; }

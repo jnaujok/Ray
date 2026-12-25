@@ -26,7 +26,7 @@ namespace
     const int MOST_POINTS = 64;
 
         // What a random number is for: each has a stream of its own.
-    enum ESalt { SALT_ROOT = 1, SALT_CLUMP = 2, SALT_KEEP = 3, SALT_LENGTH = 4, SALT_STRAY = 5, SALT_CURL = 6, SALT_FRIZZ = 7 };
+    enum ESalt { SALT_ROOT = 1, SALT_CLUMP = 2, SALT_KEEP = 3, SALT_LENGTH = 4, SALT_STRAY = 5, SALT_CURL = 6, SALT_FRIZZ = 7, SALT_MOVER = 8 };
 
     double Random( uint64_t nKey, uint64_t nSalt )
     {
@@ -125,7 +125,11 @@ CFur::CFur( void ) :
     m_nCurls( 2.0 ),
     m_nFrizz( 0.0 ),
     m_nSeed( 0 ),
-    m_bSkinCoords( FALSE )
+    m_bSkinCoords( FALSE ),
+    m_bMotion( FALSE ),
+    m_nMovedFrame( 0.0 ),
+    m_bMovedGiven( FALSE ),
+    m_nStepsMade( 0 )
 {
     m_nDensity.SetRange( 0.0, 1.0 );
     m_nLength.SetRange( 0.0, 1e30 );
@@ -135,6 +139,7 @@ CFur::CFur( void ) :
 
 CFur::~CFur( void )
 {
+    Unregister();
 }
 
 void CFur::Place( const std::vector<double> &anAreas, uint64_t nSalt, int nIndex, int nCount, SRoot &oRoot ) const
@@ -265,7 +270,7 @@ void CFur::PrepareGuides( void )
     }
 }
 
-void CFur::Style( const SRoot &oRoot, uint64_t nKey, double *anShape ) const
+void CFur::Style( const SRoot &oRoot, uint64_t nKey, double *anShape, BOOL bPlain ) const
 {
     STexturePoint   oAt;
     double          nLength;
@@ -278,10 +283,11 @@ void CFur::Style( const SRoot &oRoot, uint64_t nKey, double *anShape ) const
     double nZ = 1.0 - ( 2.0 * Random( nKey, SALT_STRAY ) );
     double nTurn = 2.0 * PI * Random( nKey, SALT_STRAY + 32 );
     double nR = sqrt( (std::max)( 0.0, 1.0 - ( nZ * nZ ) ) );
+    double nStray = bPlain ? 0.0 : (double)m_nStray;
 
-    anOwn[ 0 ] = nR * cos( nTurn ) * m_nStray;
-    anOwn[ 1 ] = nR * sin( nTurn ) * m_nStray;
-    anOwn[ 2 ] = nZ * m_nStray;
+    anOwn[ 0 ] = nR * cos( nTurn ) * nStray;
+    anOwn[ 1 ] = nR * sin( nTurn ) * nStray;
+    anOwn[ 2 ] = nZ * nStray;
 
     for ( int c = 0; c < 3; c++ )
         anShape[ c ] = 0.0;
@@ -390,11 +396,12 @@ void CFur::Style( const SRoot &oRoot, uint64_t nKey, double *anShape ) const
         }
     }
 
-    nLength *= 1.0 - ( m_nLengthVariation * Random( nKey, SALT_LENGTH ) );
+    if ( ! bPlain )
+        nLength *= 1.0 - ( m_nLengthVariation * Random( nKey, SALT_LENGTH ) );
     for ( int n = 3; n < m_nPoints * 3; n++ )
         anShape[ n ] *= nLength;
 
-    if ( m_nCurl > 0.0 && m_nCurls != 0.0 )
+    if ( m_nCurl > 0.0 && m_nCurls != 0.0 && ! bPlain )
     {
             // Round and round the line from its root to its tip, opening
             // over its first turn.
@@ -419,17 +426,12 @@ void CFur::Style( const SRoot &oRoot, uint64_t nKey, double *anShape ) const
     }
 }
 
-BOOL CFur::Grow( void )
+BOOL CFur::SkinAreas( std::vector<double> &anAreas ) const
 {
-    m_aoStrands.clear();
-    m_aoRoots.clear();
-    if ( ! m_pSkin || ! m_pSkin->GetGeometry() || m_pSkin->GetGeometry()->FaceCount() == 0 )
-        return TRUE;
-
     const CMesh::SGeometry &oSkin = *m_pSkin->GetGeometry();
-    std::vector<double>     anAreas( (size_t)oSkin.FaceCount() );
     double                  nArea = 0.0;
 
+    anAreas.resize( (size_t)oSkin.FaceCount() );
     for ( size_t nFace = 0; nFace < anAreas.size(); nFace++ )
     {
         CVector oA( oSkin.aoVertices[ (size_t)oSkin.anKept[ nFace * 3 ] ] );
@@ -444,8 +446,171 @@ BOOL CFur::Grow( void )
     }
     if ( ! ( nArea > 0.0 ) )
         return RayJson::Fail( "the mesh fur grows on has no area" );
+    return TRUE;
+}
+
+void CFur::RestMovers( const std::vector<double> &anAreas, std::vector<SRoot> &aoRoots, std::vector<double> &anRest ) const
+{
+    size_t  nEach = (size_t)m_nPoints * 3;
+    int     nMovers = m_oMotion.nMovers;
+
+    aoRoots.resize( (size_t)nMovers );
+    anRest.assign( (size_t)nMovers * nEach, 0.0 );
+    InBlocks( nMovers, [ & ]( int nFirst, int nLast )
+    {
+        for ( int n = nFirst; n < nLast; n++ )
+        {
+            Place( anAreas, SALT_MOVER, n, nMovers, aoRoots[ (size_t)n ] );
+            Style( aoRoots[ (size_t)n ], 0, &anRest[ (size_t)n * nEach ], TRUE );
+        }
+    } );
+}
+
+namespace
+{
+        // How far the movers have been moved from their groomed shapes, and
+        // the hairs that bend with them.
+    class CFollow
+    {
+            size_t                              m_nPoints;
+            double                              m_nReach;
+            const std::vector<CFur::SRoot>     &m_aoRoots;
+            std::vector<double>                 m_anBy;     // for a hair of length 1
+            std::unordered_map<uint64_t, std::vector<int> > m_oCells;
+
+            int64_t CellOf( double nAt ) const { return (int64_t)floor( nAt / m_nReach ); }
+            static uint64_t Key( int64_t nX, int64_t nY, int64_t nZ )
+            {
+                return ( (uint64_t)( nX & 0x1FFFFF ) << 42 ) | ( (uint64_t)( nY & 0x1FFFFF ) << 21 ) | (uint64_t)( nZ & 0x1FFFFF );
+            }
+
+        public:
+            CFollow( size_t nPoints, double nArea, const std::vector<CFur::SRoot> &aoRoots, const std::vector<double> &anRest,
+                     const std::vector<double> &anMoved ) :
+                m_nPoints( nPoints ),
+                    // Wide enough to find several movers everywhere.
+                m_nReach( 2.0 * sqrt( nArea / (double)aoRoots.size() ) ),
+                m_aoRoots( aoRoots ),
+                m_anBy( anMoved )
+            {
+                for ( size_t n = 0; n < aoRoots.size(); n++ )
+                {
+                    const double *anAt = aoRoots[ n ].anAt;
+                    const double *anShape = &anRest[ n * nPoints * 3 ];
+                    double        nLong = Length( anShape );
+
+                    for ( size_t c = 0; c < nPoints * 3; c++ )
+                        m_anBy[ ( n * nPoints * 3 ) + c ] = ( nLong > 0.0 ) ? m_anBy[ ( n * nPoints * 3 ) + c ] - ( anShape[ c ] / nLong ) : 0.0;
+                    if ( nLong > 0.0 )
+                        m_oCells[ Key( CellOf( anAt[ 0 ] ), CellOf( anAt[ 1 ] ), CellOf( anAt[ 2 ] ) ) ].push_back( (int)n );
+                }
+            }
+
+            double Length( const double *anShape ) const
+            {
+                double nLong = 0.0;
+
+                for ( size_t p = 1; p < m_nPoints; p++ )
+                    nLong += Piece( anShape, p );
+                return nLong;
+            }
+
+            static double Piece( const double *anShape, size_t p )
+            {
+                double anPiece[ 3 ];
+
+                for ( size_t c = 0; c < 3; c++ )
+                    anPiece[ c ] = anShape[ ( p * 3 ) + c ] - anShape[ ( ( p - 1 ) * 3 ) + c ];
+                return sqrt( Dot( anPiece, anPiece ) );
+            }
+
+                // Bends a groomed hair as the movers round its root are, each
+                // of its pieces keeping its length.
+            void Bend( const CFur::SRoot &oRoot, double *anShape ) const
+            {
+                std::vector<double> anBy( m_nPoints * 3, 0.0 );
+                std::vector<double> anLong( m_nPoints, 0.0 );
+                double              nAll = 0.0;
+                double              nLong = 0.0;
+
+                for ( int nNear = 0; nNear < 27; nNear++ )
+                {
+                    auto oFound = m_oCells.find( Key( CellOf( oRoot.anAt[ 0 ] ) + ( nNear % 3 ) - 1, CellOf( oRoot.anAt[ 1 ] ) + ( ( nNear / 3 ) % 3 ) - 1,
+                                                      CellOf( oRoot.anAt[ 2 ] ) + ( nNear / 9 ) - 1 ) );
+
+                    if ( oFound == m_oCells.end() )
+                        continue;
+                    for ( int nMover : oFound->second )
+                    {
+                        const CFur::SRoot  &oMover = m_aoRoots[ (size_t)nMover ];
+                        double              anOff[ 3 ];
+
+                        for ( int c = 0; c < 3; c++ )
+                            anOff[ c ] = oMover.anAt[ c ] - oRoot.anAt[ c ];
+
+                        double nShare = 1.0 - ( Dot( anOff, anOff ) / ( m_nReach * m_nReach ) );
+                        double nSame = Dot( oMover.anNormal, oRoot.anNormal );
+
+                        if ( ! ( nShare > 0.0 ) || ! ( nSame > 0.0 ) )
+                            continue;
+                        nShare *= nShare * nSame;
+                        nAll += nShare;
+                        for ( size_t p = 1; p < m_nPoints; p++ )
+                        {
+                            double anTurned[ 3 ];
+
+                            Carry( oMover.anNormal, oRoot.anNormal, &m_anBy[ ( ( (size_t)nMover * m_nPoints ) + p ) * 3 ], anTurned );
+                            for ( size_t c = 0; c < 3; c++ )
+                                anBy[ ( p * 3 ) + c ] += anTurned[ c ] * nShare;
+                        }
+                    }
+                }
+                if ( ! ( nAll > 0.0 ) )
+                    return;
+                for ( size_t p = 1; p < m_nPoints; p++ )
+                    nLong += anLong[ p ] = Piece( anShape, p );
+                for ( size_t n = 3; n < m_nPoints * 3; n++ )
+                    anBy[ n ] = anShape[ n ] + ( anBy[ n ] * nLong / nAll );
+                for ( size_t p = 1; p < m_nPoints; p++ )
+                {
+                    double nIs = Piece( &anBy[ 0 ], p );
+
+                    for ( size_t c = 0; c < 3; c++ )
+                    {
+                        double nStep = ( nIs > 0.0 ) ? ( anBy[ ( p * 3 ) + c ] - anBy[ ( ( p - 1 ) * 3 ) + c ] ) * anLong[ p ] / nIs : 0.0;
+
+                        anShape[ ( p * 3 ) + c ] = anShape[ ( ( p - 1 ) * 3 ) + c ] + nStep;
+                    }
+                }
+            }
+    };
+}
+
+BOOL CFur::Grow( void )
+{
+    m_aoStrands.clear();
+    m_aoRoots.clear();
+    if ( ! m_pSkin || ! m_pSkin->GetGeometry() || m_pSkin->GetGeometry()->FaceCount() == 0 )
+        return TRUE;
+    if ( Waits() )
+        return TRUE;
+
+    std::vector<double>         anAreas;
+    std::vector<SRoot>          aoMovers;
+    std::vector<double>         anRest;
+    std::unique_ptr<CFollow>    pFollow;
+
+    if ( ! SkinAreas( anAreas ) )
+        return FALSE;
+
+    double                      nArea = anAreas.back();
 
     PrepareGuides();
+    if ( m_bMotion && ! m_anMoved.empty() )
+    {
+        RestMovers( anAreas, aoMovers, anRest );
+        pFollow.reset( new CFollow( (size_t)m_nPoints, nArea, aoMovers, anRest, m_anMoved ) );
+    }
 
         // The clumps' middle hairs, and a grid of cells to find the nearest
         // by. They are styled as any hair.
@@ -469,6 +634,8 @@ BOOL CFur::Grow( void )
             Place( anAreas, SALT_CLUMP, n, nClumps, aoClumps[ (size_t)n ] );
             Style( aoClumps[ (size_t)n ], RaySampling::Mix( ( (uint64_t)(uint32_t)m_nSeed << 32 ) ^ (uint64_t)(uint32_t)n ^ 0x434C554D50000000ULL ),
                    &anClumps[ (size_t)n * nEach ] );
+            if ( pFollow )
+                pFollow->Bend( aoClumps[ (size_t)n ], &anClumps[ (size_t)n * nEach ] );
         }
     } );
     for ( int n = 0; n < nClumps; n++ )
@@ -497,6 +664,8 @@ BOOL CFur::Grow( void )
             if ( Random( nKey, SALT_KEEP ) >= (double)m_nDensity.At( oAt ) )
                 continue;
             Style( oRoot, nKey, &anShape[ 0 ] );
+            if ( pFollow )
+                pFollow->Bend( oRoot, &anShape[ 0 ] );
 
             double nPull = bClumps ? (double)m_nClump.At( oAt ) : 0.0;
 
@@ -644,7 +813,7 @@ const char *const *CFur::ShapeFields( void )
 {
     static const char *const astrFields[] = { "mesh", "count", "density", "length", "lengthVariation", "width", "flat", "points",
                                               "comb", "lay", "droop", "stray", "clump", "clumps", "clumpShape", "curl", "curls",
-                                              "frizz", "guides", "coords", "seed", NULL };
+                                              "frizz", "guides", "coords", "seed", "motion", NULL };
 
     return astrFields;
 }
@@ -697,6 +866,7 @@ void CFur::ShapeToJson( IASLib::CObjectNode &oNode )
     if ( m_bSkinCoords )
         oNode.put( "coords", "skin" );
     oNode.put( "seed", m_nSeed );
+    MotionToJson( oNode );
 }
 
 BOOL CFur::ReadGuides( const IASLib::CJsonNode &oNode )
@@ -798,6 +968,9 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
     if ( ! ( m_nClumpShape > 0.0 ) )
         return RayJson::Fail( "clumpShape must be more than 0" );
     m_nBasis = BASIS_CATMULL_ROM;
+    if ( ! MotionFromJson( oNode ) )
+        return FALSE;
+    Register();
     return TRUE;
 }
 

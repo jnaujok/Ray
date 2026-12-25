@@ -7702,6 +7702,143 @@ static void FurChecks( void )
     ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"guides\": [ [ [0, 0, 0] ] ]" ).c_str() ), BAD_FILE, "guides[0]: must be a list of at least two points" );
 }
 
+    // Moving fur (1.8.4): how far a tip is from where a straight hair of
+    // FurOn's would have it, by the hair's length.
+static void TipOf( CFur &oFur, size_t nHair, double nLength, double anOff[ 3 ] )
+{
+    const std::vector<double> &anHair = oFur.GetStrands()[ nHair ].anPoints;
+
+    for ( size_t c = 0; c < 3; c++ )
+        anOff[ c ] = ( anHair[ anHair.size() - 3 + c ] - anHair[ c ] - ( ( c == 1 ) ? nLength : 0.0 ) ) / nLength;
+}
+
+static double LongOf( const std::vector<double> &anHair )
+{
+    double nLong = 0.0;
+
+    for ( size_t n = 3; n < anHair.size(); n += 3 )
+        nLong += sqrt( pow( anHair[ n ] - anHair[ n - 3 ], 2 ) + pow( anHair[ n + 1 ] - anHair[ n - 2 ], 2 ) + pow( anHair[ n + 2 ] - anHair[ n - 1 ], 2 ) );
+    return nLong;
+}
+
+static void FurMotionChecks( void )
+{
+    const char *strPlain = "\"count\": 60, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, ";
+    CScene      oSag, oFine, oWind, oFall, oDirect, oStepped;
+    double      anOff[ 3 ];
+
+        // A rod held at one end sags by q L^4 / (8 E I) under its own weight:
+        // gravity / (8 stiffness) of its length, whatever its length and the
+        // step. Gravity is sideways, across hairs that stand up.
+    CFur *pSag = FurOn( oSag, ( std::string( strPlain ) + "\"points\": 17, \"motion\": { \"gravity\": [4, 0, 0], \"stiffness\": 40, \"movers\": 40, \"settle\": 6 }" ).c_str() );
+
+    if ( pSag )
+    {
+        TipOf( *pSag, 7, 0.5, anOff );
+        Check( ABS( ( anOff[ 0 ] * 8.0 * 40.0 / 4.0 ) - 1.0 ) < 0.03 && ABS( anOff[ 2 ] ) < 1e-5, "a hair sags as an elastic rod does, by gravity / (8 stiffness) of its length" );
+        if ( ABS( ( anOff[ 0 ] * 80.0 ) - 1.0 ) >= 0.03 )
+            printf( "  sagged %g times what it should\n", anOff[ 0 ] * 80.0 );
+    }
+
+    CFur *pFine = FurOn( oFine, ( std::string( strPlain ) + "\"points\": 17, \"motion\": { \"gravity\": [4, 0, 0], \"stiffness\": 40, \"movers\": 40, \"settle\": 6, \"step\": 0.001 }" ).c_str() );
+
+    if ( pSag && pFine )
+    {
+        TipOf( *pFine, 7, 0.5, anOff );
+        Check( ABS( ( anOff[ 0 ] * 80.0 ) - 1.0 ) < 0.005, "and finer steps come closer to it" );
+    }
+
+        // Blown along by the wind, as long as before, rooted where it was.
+    CFur *pWind = FurOn( oWind, ( std::string( strPlain ) + "\"motion\": { \"gravity\": [0, 0, 0], \"wind\": [0, 0, 6], \"gust\": 0.3, \"stiffness\": 3, \"movers\": 40 }" ).c_str() );
+
+    if ( pWind )
+    {
+        BOOL bBlown = TRUE, bLong = TRUE;
+
+        for ( size_t n = 0; n < pWind->GetStrands().size(); n++ )
+        {
+            TipOf( *pWind, n, 0.5, anOff );
+            bBlown = ( bBlown && anOff[ 2 ] > 0.15 ) ? TRUE : FALSE;
+            bLong = ( bLong && ABS( LongOf( pWind->GetStrands()[ n ].anPoints ) - 0.5 ) < 1e-9 && pWind->GetStrands()[ n ].anPoints[ 1 ] == 0.0 ) ? TRUE : FALSE;
+        }
+        Check( bBlown, "fur bends the way the wind blows" );
+        Check( bLong, "moved hairs keep their length and their roots" );
+    }
+
+        // Limp hairs fall over and lie on their skin, not through it.
+    CFur *pFall = FurOn( oFall, ( std::string( strPlain ) + "\"points\": 8, \"comb\": [1, 0, 0], \"lay\": 0.5, \"motion\": { \"stiffness\": 0.2, \"movers\": 200, \"settle\": 3 }" ).c_str() );
+
+    if ( pFall )
+    {
+        double nLowest = 1.0, nHighest = 0.0;
+
+        for ( size_t n = 0; n < pFall->GetStrands().size(); n++ )
+        {
+            const std::vector<double> &anHair = pFall->GetStrands()[ n ].anPoints;
+
+                // Those over the square's edge hang down past it.
+            if ( ABS( anHair[ 0 ] ) > 0.4 || ABS( anHair[ 2 ] ) > 0.4 )
+                continue;
+            for ( size_t c = 4; c < anHair.size(); c += 3 )
+                nLowest = (std::min)( nLowest, anHair[ c ] );
+            nHighest = (std::max)( nHighest, anHair[ anHair.size() - 2 ] );
+        }
+        Check( nLowest > 0.0 && nHighest < 0.1, "limp hairs fall and lie on the skin" );
+        if ( ! ( nLowest > 0.0 && nHighest < 0.1 ) )
+            printf( "  they lie from %g to %g\n", nLowest, nHighest );
+    }
+
+        // Carried about: a frame is the same whichever came before it, and
+        // the fur trails behind.
+    std::string strCarried = "\"type\": \"animated\", \"pivot\": [0, 0, 0], \"interpolation\": \"linear\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] }, "
+                             "{ \"frame\": 24, \"move\": [6, 0, 0], \"turn\": [0, 40, 0] } ], \"objects\": [ { \"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", "
+                             "\"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], \"faces\": [ [0, 3, 2], [0, 2, 1] ] }, \"count\": 60, "
+                             "\"length\": 0.5, \"stray\": 0, \"motion\": { \"stiffness\": 10, \"damping\": 1, \"movers\": 40 } } ]";
+    CAnimated  *pDirect = dynamic_cast<CAnimated *>( FirstObject( oDirect, ( "{ " + strCarried + " }" ).c_str() ) );
+    CAnimated  *pStepped = dynamic_cast<CAnimated *>( FirstObject( oStepped, ( "{ " + strCarried + " }" ).c_str() ) );
+
+    if ( pDirect && pStepped )
+    {
+        auto PointsAt = []( CScene &oScene, CAnimated &oCarrier, FLT nFrame )
+        {
+            std::vector<double> anAll;
+            CFur               *pFur = oScene.SetFrame( nFrame ) ? dynamic_cast<CFur *>( oCarrier.GetStep( 0 )[ 0 ] ) : NULL;
+
+            for ( size_t n = 0; pFur && n < pFur->GetStrands().size(); n++ )
+                anAll.insert( anAll.end(), pFur->GetStrands()[ n ].anPoints.begin(), pFur->GetStrands()[ n ].anPoints.end() );
+            return anAll;
+        };
+        std::vector<double> anStill = PointsAt( oStepped, *pStepped, 0.0 );
+        std::vector<double> anStepped, anDirect = PointsAt( oDirect, *pDirect, 12.0 );
+
+        PointsAt( oStepped, *pStepped, 5.0 );
+        PointsAt( oStepped, *pStepped, 20.0 );
+        PointsAt( oStepped, *pStepped, 7.0 );
+        anStepped = PointsAt( oStepped, *pStepped, 12.0 );
+        Check( ! anDirect.empty() && anDirect == anStepped, "a frame's fur is the same whichever frames came before" );
+        Check( oDirect.HasMovingFur() && ! anStill.empty() && anStill != anDirect, "carried fur moves" );
+        if ( ! anStill.empty() && anStill.size() == anDirect.size() )
+        {
+                // In the skin's frame, so against the way it goes.
+            size_t nTip = 15;
+
+            Check( ( anDirect[ nTip ] - anDirect[ 0 ] ) < ( anStill[ nTip ] - anStill[ 0 ] ) - 0.02, "and trails behind what carries it" );
+        }
+        Check( PointsAt( oStepped, *pStepped, 0.0 ) == anStill, "and goes back to where it started" );
+    }
+
+    const char *strBall = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+    const std::string strMesh = "\"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [0, 0, 0], [0, 0, 1], [1, 0, 0] ], \"faces\": [ [0, 1, 2] ] }, \"count\": 5, ";
+
+    ExpectError( Minimal( strBall, ( strMesh + "\"motion\": { \"step\": 0 }" ).c_str() ), BAD_FILE, "step must be from 0.0001 to 0.1 seconds" );
+    ExpectError( Minimal( strBall, ( strMesh + "\"motion\": { \"baked\": { \"frame\": 0, \"points\": [ [0, 0, 0] ] } }" ).c_str() ), BAD_FILE,
+                 "must be a list of movers times points places" );
+    ExpectError( Minimal( strBall, ( "\"type\": \"moving\", \"move\": [1, 0, 0], \"objects\": [ { " + strMesh + "\"motion\": {} } ]" ).c_str() ), BAD_FILE,
+                 "fur with a motion must be one of the scene's objects" );
+    ExpectError( Minimal( strBall, ( "\"type\": \"animated\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] } ], \"objects\": [ { " + strMesh + "\"motion\": {} } ]" ).c_str() ),
+                 BAD_FILE, "needs a pivot" );
+}
+
     // Strands (1.8.1): tubes and ribbons along curves.
 static void CurveChecks( void )
 {
@@ -12762,6 +12899,7 @@ int main( int argc, char **argv )
         CurveChecks();
         HairChecks();
         FurChecks();
+        FurMotionChecks();
         LatheChecks();
         ExtrusionChecks();
         MathShapeChecks();
