@@ -10,6 +10,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **The engine's guide has the whole of a Windows service's setup,** from making the farm key to
+  checking that the engine runs, and says which prompt each step needs. The 1.7 release was tried on
+  a real Windows 11 PC for the first time: the service installed, started, stopped and started again,
+  a render through it on that PC was byte for byte the threads' own, and masters with no key or
+  another were turned away.
+
+### Fixed
+
+- The getting started guide said that the Windows programs aren't signed; they are, from 1.0.0.
+
 ## [1.8.1] - 2026-12-25
 
 A curve primitive: the first step of roadmap 1.8, hair and fur.
