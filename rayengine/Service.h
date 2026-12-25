@@ -6,6 +6,10 @@
 *   (Worker.h), which the system clears away with everything in it. The  *
 *   service itself reads only a master's greeting, never a scene.        *
 *                                                                        *
+*   A master must prove it holds the farm's key (FarmKey.h) before the   *
+*   engine does anything for it; an engine without a key takes masters   *
+*   on its own machine only.                                             *
+*                                                                        *
 *   A second master is told the engine is busy, and asks again. What a   *
 *   render writes to disk goes into a directory made for it and removed  *
 *   with it; directories an engine that crashed left are removed when    *
@@ -16,6 +20,7 @@
 #define __RAYENGINE_SERVICE_H__
 
 #include "Farm.h"
+#include "FarmKey.h"
 #include "WireProtocol.h"
 
 #include <atomic>
@@ -37,6 +42,7 @@ struct SServiceOptions
 {
     int             nPort = RAY_WIRE_DEFAULT_PORT;    // 0: any free one
     std::string     strFarm = RAY_FARM_DEFAULT;     // the farm it belongs to
+    CFarmKey        oKey;                   // what masters must hold; none: only masters on this machine
     bool            bAnnounce = true;       // make it known on the local network
     std::string     strBind;                // the address to listen on; empty: every one
     int             nThreads = 1;
@@ -74,6 +80,9 @@ class CService
 
         void            Accept( void );
         void            Visit( SVisit &oVisit, IASLib::CSocket *pSocket );
+            /// Whether a master that greeted the engine may use it: says why
+            /// not, to it and in the log.
+        bool            Admit( IASLib::CSocket *pSocket, const std::string &strMaster );
         void            Render( IASLib::CSocket *pSocket, const std::string &strMaster );
         void            Reap( bool bAll );
             /// What it says of itself on the network.

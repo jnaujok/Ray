@@ -6,7 +6,8 @@
 Checks that renders by one standing engine match threads byte for byte, one after another and for
 every frame of an animation; that it is found on the network, and can log to a file; that a second
 master is turned away while the engine is busy and served once it is free; that a render survives
-its worker being killed; that a master of another version, and a stranger, are turned away; and
+its worker being killed; that a master of another version, and a stranger, are turned away; that the
+engine and the master each want proof that the other holds the farm's key; and
 that no file of a render is left, whether it ended, was killed or lost its master. Under a
 sanitizer, a leak or error in the worker or the service makes it exit with a code, which the test
 looks for. Uses only the standard library.
@@ -18,6 +19,8 @@ more files or threads.
 
 import argparse
 import atexit
+import hashlib
+import hmac
 import os
 import re
 import shutil
@@ -30,7 +33,7 @@ import threading
 import time
 
 WINDOWS = os.name == "nt"
-GREETING, REFUSED, HELLO = 0x0A, 0x0B, 0x07
+HELLO, GREETING, REFUSED, CHALLENGE, ANSWER, PROOF = 0x04, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E
 MAGIC = 0x52415931
 FARM = f"test-{os.getpid()}"        # one no engine but this test's belongs to
 SOAK = 100                          # this many renders or more is a soak test: more scenes, and the service's memory watched
@@ -42,14 +45,14 @@ class Engine:
 
     every = []
 
-    def __init__(self, options, *extra, log=None):
+    def __init__(self, options, *extra, log=None, bind="127.0.0.1"):
         self.scratch = os.path.join(options.work, f"scratch{len(Engine.every)}")
         Engine.every.append(self)
         self.lines = []
         self.wake = threading.Condition()
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0
         self.process = subprocess.Popen(
-            [options.rayengine, "--serve", "0", "--bind", "127.0.0.1", "--threads", "3", "--nice", "0",
+            [options.rayengine, "--serve", "0", "--bind", bind, "--threads", "3", "--nice", "0",
              "--scratch", self.scratch, "--farm", FARM, *extra, *(("--log", log) if log else ())],
             stdout=subprocess.PIPE, text=True, creationflags=flags)
         atexit.register(self.process.kill)      # if the test fails
@@ -176,6 +179,91 @@ def ask(port, data):
         return answer
 
 
+def receive(line):
+    """The next message on a connection: its tag and payload; (None, b"") if it was closed."""
+    def exactly(size):
+        data = b""
+        while len(data) < size:
+            got = line.recv(size - len(data))
+            if not got:
+                return None
+            data += got
+        return data
+    try:
+        head = exactly(5)
+        if head is None:
+            return None, b""
+        tag, size = struct.unpack(">BI", head)
+        return tag, exactly(size) or b""
+    except ConnectionError:
+        return None, b""
+
+
+def prove(key, side, number, engine, master, more=b""):
+    """The proof that side holds the key (CFarmKey::Prove)."""
+    said = f"ray farm {side} {number}\n".encode() + engine + master + more
+    return hmac.new(key, said, hashlib.sha256).digest()
+
+
+def join(options, port, name, key=None, source=None, answer=None):
+    """Connects as a master of this version; the connection, what the engine last said, and the answer
+    sent. With a key it proves it holds it; answer is one overheard, sent again."""
+    line = socket.create_connection(("127.0.0.1", port) if source is None else (source[1], port), 10,
+                                    source_address=None if source is None else (source[0], 0))
+    line.settimeout(30)
+    line.sendall(frame(GREETING, struct.pack(">I", MAGIC) + version(options) + name))
+    tag, said = receive(line)
+    if tag != CHALLENGE:
+        return line, tag, said, None
+    wants, engine = struct.unpack(">I", said[:4])[0], said[4:]
+    if len(engine) != 32 or wants != (key is not None):
+        fail(f"the engine's challenge was {said!r}")
+    master = os.urandom(32)
+    number = struct.unpack(">I", version(options))[0]
+    answer = answer or master + (prove(key, "master", number, engine, master) if key else bytes(32))
+    line.sendall(frame(ANSWER, answer))
+    tag, said = receive(line)
+    if key and tag == PROOF:
+        if said != prove(key, "engine", number, engine, answer[:32]):
+            fail("the engine's proof is wrong")
+        tag, said = receive(line)
+    return line, tag, said, answer
+
+
+def false_engine():
+    """An engine that doesn't hold the key: its port, and a list of what a master sent it."""
+    server = socket.create_server(("127.0.0.1", 0))
+    got = []
+
+    def serve():
+        while True:
+            line = server.accept()[0]
+            line.settimeout(10)
+            try:
+                got.append(receive(line)[0])
+                line.sendall(frame(CHALLENGE, struct.pack(">I", 1) + bytes(32)))
+                got.append(receive(line)[0])
+                line.sendall(frame(PROOF, os.urandom(32)) + frame(HELLO, struct.pack(">I", MAGIC) + bytes(8)))
+                got.append(receive(line)[0])
+            except OSError:
+                got.append(None)
+            line.close()
+    threading.Thread(target=serve, daemon=True).start()
+    return server.getsockname()[1], got
+
+
+def two_addresses():
+    """Two addresses of this machine that aren't loopback, on Linux, or None."""
+    if not sys.platform.startswith("linux"):
+        return None
+    try:
+        found = subprocess.run(["hostname", "-I"], capture_output=True, text=True).stdout.split()
+    except OSError:
+        return None
+    found = [address for address in found if ":" not in address]
+    return found[:2] if len(found) >= 2 else None
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("rayengine", "raythrower", "scenes", "work"):
@@ -183,6 +271,7 @@ def main():
     parser.add_argument("--renders", type=int, default=3, help="how many renders one after another")
     options = parser.parse_args()
     options.work = os.path.abspath(options.work)
+    os.environ["RAY_FARM_KEY"] = ""         # not one this machine may have
 
     shutil.rmtree(options.work, ignore_errors=True)
     os.makedirs(options.work)
@@ -302,10 +391,88 @@ def main():
         fail(f"a master of version 9999 got {answer!r}")
     engine.wait(r"Turned away tomorrow\?\[2J ")
 
+    say("The farm key")
+    keys = [path("farm.key"), path("other.key")]
+    for key in keys:
+        subprocess.run([options.rayengine, "--make-key", key], check=True, stdout=subprocess.DEVNULL)
+    if subprocess.run([options.rayengine, "--make-key", keys[0]], capture_output=True).returncode != 1:
+        fail("--make-key made a key over another")
+    with open(keys[0]) as made:
+        secret = made.read().strip().encode()
+    if len(secret) != 64:
+        fail(f"the key made has {len(secret)} characters")
+    if not WINDOWS:
+        if os.stat(keys[0]).st_mode & 0o077:
+            fail("others can read the key made")
+        shutil.copy(keys[0], path("open.key"))
+        os.chmod(path("open.key"), 0o644)
+        done = subprocess.run([options.rayengine, "--serve", "0", "--farm-key", path("open.key")],
+                              capture_output=True, text=True, timeout=60)
+        if done.returncode != 1 or "chmod" not in done.stderr:
+            fail(f"an engine took a key everyone can read: {done.stdout}{done.stderr}")
+    locked = Engine(options, "--farm-key", keys[0])
+    locked.wait("farm key in ")
+    with open(path("locked.txt"), "w") as listed_file:
+        listed_file.write(f"127.0.0.1:{locked.port}\n")
+
+    def try_key(port_file, *extra):
+        done = subprocess.run(command("glow_test", "keyed.raw", "--engines", port_file, "--timeout", "30", "--size", "96x72", *extra),
+                              capture_output=True, text=True, timeout=PATIENCE)
+        return done.returncode, done.stdout + done.stderr
+
+    code, said = try_key(path("locked.txt"), "--farm-key", keys[0])
+    if code != 0:
+        fail(f"a master with the farm's key was turned away:\n{said}")
+    same(path("keyed.raw"), path("glow_test.raw"), "the render with a key")
+    if secret.decode() in said or secret.decode() in "".join(locked.lines):
+        fail("the key was printed")
+    locked.wait("Done for")
+    since = locked.mark()
+    for extra, why in (("--farm-key", keys[1]), "isn't the one here"), ((), "wants its farm's key"):
+        code, said = try_key(path("locked.txt"), *extra)
+        if code == 0 or why not in said:
+            fail(f"a master with {extra or 'no key'} got code {code}:\n{said}")
+    line, tag, said, overheard = join(options, locked.port, b"keyed", secret)
+    if tag != HELLO:
+        fail(f"a master with the key got {tag}: {said!r}")
+    line.close()
+    locked.wait("Lost keyed", since)
+    line, tag, said, _ = join(options, locked.port, b"thief", secret, answer=overheard)
+    if tag != REFUSED or struct.unpack(">I", said[8:12])[0] != 3:
+        fail(f"an answer overheard and sent again got {tag}: {said!r}")
+    line.close()
+    locked.wait("Turned away thief", since)
+    if any("Tracing for thief" in line for line in locked.lines):
+        fail("the engine traced for a master without its key")
+    locked.stop()
+
+    port, got = false_engine()
+    with open(path("false.txt"), "w") as listed_file:
+        listed_file.write(f"127.0.0.1:{port}\n")
+    code, said = try_key(path("false.txt"), "--farm-key", keys[0])
+    if code == 0 or "didn't prove" not in said or got[:3] != [GREETING, ANSWER, None]:
+        fail(f"a false engine was sent {got}, and the master said (code {code}):\n{said}")
+
+    addresses = two_addresses()
+    if addresses:
+        say("  and an engine without one, from another address")
+        wide = Engine(options, bind="0.0.0.0")
+        line, tag, said, _ = join(options, wide.port, b"afar", source=addresses)
+        if tag != REFUSED or struct.unpack(">I", said[8:12])[0] != 4:
+            fail(f"an engine with no key answered a master elsewhere with {tag}: {said!r}")
+        line.close()
+        line, tag, said, _ = join(options, wide.port, b"near", source=(addresses[0], addresses[0]))
+        if tag != HELLO:
+            fail(f"an engine with no key answered a master on its own machine with {tag}: {said!r}")
+        line.close()
+        wide.wait("Lost near")
+        wide.stop()
+
     say("A second master, turned away while the first has the engine")
     since = engine.mark()
-    first = socket.create_connection(("127.0.0.1", engine.port), 10)
-    first.sendall(frame(GREETING, struct.pack(">I", MAGIC) + version(options) + b"first"))
+    first, tag, said, _ = join(options, engine.port, b"first")
+    if tag != HELLO:
+        fail(f"the engine answered its first master with {tag}: {said!r}")
     engine.wait("Tracing for first", since)
     second = subprocess.Popen(command("glow_test", "second.raw", *farm, "--size", "96x72"),
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -340,9 +507,8 @@ def main():
         engine.check_clean("after a worker was killed")
 
     say("Stopping the engine, with a render on it")
-    first = socket.create_connection(("127.0.0.1", engine.port), 10)
     since = engine.mark()
-    first.sendall(frame(GREETING, struct.pack(">I", MAGIC) + version(options) + b"last"))
+    first = join(options, engine.port, b"last")[0]
     engine.wait("Tracing for last", since)
     engine.stop()
     first.close()

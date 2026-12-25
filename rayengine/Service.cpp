@@ -430,6 +430,12 @@ bool CService::MakeScratch( std::string &strError )
 bool CService::Start( std::string &strError )
 {
     IASLib::CSocket::InitializeNetworking();
+        // Leaves the settings a worker inherits without the key's place.
+#if defined( _WIN32 )
+    _putenv_s( RAY_FARM_KEY_SETTING, "" );
+#else
+    unsetenv( RAY_FARM_KEY_SETTING );
+#endif
     try
     {
         m_pServer.reset( new IASLib::CServerSocket( IASLib::CSocketConfig(), m_oOptions.nPort,
@@ -550,6 +556,57 @@ void CService::Accept( void )
     }
 }
 
+namespace
+{
+    bool Say( IASLib::CSocket *pSocket, uint8_t nTag, const std::string &strPayload )
+    {
+        try
+        {
+            IASLib::CSocketStream oOut( pSocket );
+
+            oOut.SetNoDelete();
+            RayWire::SendFrame( oOut, nTag, strPayload );
+            return true;
+        }
+        catch ( IASLib::CException & )
+        {
+            return false;
+        }
+    }
+}
+
+bool CService::Admit( IASLib::CSocket *pSocket, const std::string &strMaster )
+{
+    const CFarmKey &oKey = m_oOptions.oKey;
+    std::string     strMine = CFarmKey::Nonce();
+    std::string     strPayload, strTheirs, strProof;
+    uint8_t         nTag = 0;
+
+    if ( ! oKey.IsSet() && ! CFarmKey::IsOwnMachine( *pSocket ) )
+    {
+        Log( "Turned away %s: without a farm key this engine takes masters on its own machine only", strMaster.c_str() );
+        Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_NO_KEY ) );
+        return false;
+    }
+    if ( ! Say( pSocket, MESSAGE_CHALLENGE, RayWire::EncodeChallenge( oKey.IsSet(), strMine ) ) ||
+         ! RayWire::ReceiveSmallFrame( *pSocket, nTag, strPayload, RAY_WIRE_MAX_GREETING, GREETING_MS ) || nTag != MESSAGE_ANSWER ||
+         ! RayWire::DecodeAnswer( strPayload, strTheirs, strProof ) )
+    {
+        if ( ! m_bStop )
+            Log( "Turned away %s: it didn't answer for the farm key", strMaster.c_str() );
+        return false;
+    }
+    if ( ! oKey.IsSet() )
+        return true;
+    if ( ! oKey.Check( strProof, CFarmKey::MASTER, strMine, strTheirs ) )
+    {
+        Log( "Turned away %s: it doesn't hold this engine's farm key", strMaster.c_str() );
+        Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_KEY ) );
+        return false;
+    }
+    return Say( pSocket, MESSAGE_PROOF, oKey.Prove( CFarmKey::ENGINE, strMine, strTheirs ) );
+}
+
 void CService::Visit( SVisit &oVisit, IASLib::CSocket *pSocket )
 {
     std::unique_ptr<IASLib::CSocket>    pOwned( pSocket );
@@ -560,47 +617,44 @@ void CService::Visit( SVisit &oVisit, IASLib::CSocket *pSocket )
     uint32_t                            nVersion = 0;
     bool                                bGreeted = RayWire::ReceiveSmallFrame( *pSocket, nTag, strPayload, RAY_WIRE_MAX_GREETING, GREETING_MS ) &&
                                                    nTag == MESSAGE_GREETING && RayWire::DecodeGreeting( strPayload, nVersion, strName );
-
+    auto Release = [ & ]
     {
         std::lock_guard<std::mutex> oLock( m_mutex );
 
         oVisit.pSocket = NULL;
-    }
+    };
+
     if ( ! bGreeted )
+    {
+        Release();
         return;     // Not a master: nothing to say to it.
+    }
 
     const char *strFrom = pSocket->GetAddressString( true, false );
 
     strAddress = strFrom ? strFrom : "?";
     strName = strName.empty() ? strAddress : strName + " (" + strAddress + ")";
 
-    auto Refuse = [ & ]( RayWire::ERefusal eWhy )
-    {
-        try
-        {
-            IASLib::CSocketStream oOut( pSocket );
-
-            oOut.SetNoDelete();
-            RayWire::SendFrame( oOut, MESSAGE_REFUSED, RayWire::EncodeRefusal( eWhy ) );
-        }
-        catch ( IASLib::CException & )
-        {
-        }
-    };
-
     if ( nVersion != RAY_WIRE_VERSION )
     {
         Log( "Turned away %s: its protocol is version %u, this engine's %u", strName.c_str(), (unsigned)nVersion, (unsigned)RAY_WIRE_VERSION );
-        Refuse( RayWire::REFUSED_VERSION );
+        Release();
+        Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_VERSION ) );
         return;
     }
+
+    bool bAdmitted = Admit( pSocket, strName );
+
+    Release();
+    if ( ! bAdmitted )
+        return;
     {
         std::unique_lock<std::mutex> oLock( m_mutex );
 
         if ( ! m_condFree.wait_for( oLock, std::chrono::milliseconds( SLOT_MS ), [ this ] { return ! m_bBusy || m_bStop; } ) || m_bStop )
         {
             oLock.unlock();
-            Refuse( RayWire::REFUSED_BUSY );
+            Say( pSocket, MESSAGE_REFUSED, RayWire::EncodeRefusal( RayWire::REFUSED_BUSY ) );
             return;
         }
         m_bBusy = true;

@@ -380,6 +380,8 @@ jobs:
           test -f /usr/share/applications/io.github.jnaujok.Ray.desktop
           # The standing engine's service is there, and switched off.
           test -f /usr/lib/systemd/system/rayengine.service
+          # And its farm key was made, for root alone (1.7.0).
+          test "$(stat -c '%a %U' /etc/ray/farm.key)" = "600 root"
           test -z "$(find /etc/systemd/system -name rayengine.service 2> /dev/null)"
           echo "installed and rendered on ${{ matrix.image }}"
 

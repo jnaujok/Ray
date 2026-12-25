@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   A standing Ray engine that starts when you log in, for `raythrower -farm` and `-engines`
-  (two dashes each; see rayengine/README.md). Until engines have a farm key (roadmap 1.7), anyone
-  who can reach its port can send it work, so use it only on a network you trust.
+  (two dashes each; see rayengine/README.md). It takes work only from machines that hold its farm
+  key, ~/Library/Application Support/Ray/farm.key: make one with rayengine's make-key option, or copy
+  the farm's there. Without one it takes work from this Mac only.
 
   Put rayengine in /usr/local/bin (or change the path below), then:
 

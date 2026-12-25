@@ -22,7 +22,8 @@
 *   that is lost is connected to again. The trace starts with those that *
 *   answer first, and the others join it as they come. FindEngines has   *
 *   it look for them on the local network too (Farm.h), all through the  *
-*   trace.                                                               *
+*   trace. The two prove to each other that they hold the farm's key     *
+*   (SetFarmKey, FarmKey.h) before a scene is sent.                      *
 *                                                                        *
 *   An engine that hangs, or a machine that drops off the network,       *
 *   without closing its connection is caught two ways. A heartbeat goes  *
@@ -40,6 +41,7 @@
 #define __SOCKETTASKMASTER_H__
 
 #include "TaskMaster.h"
+#include "FarmKey.h"
 #include "SceneJson.h"
 #include "WireProtocol.h"
 #include "Threading/Mutex.h"
@@ -77,6 +79,8 @@ class CSocketTaskMaster : public CTaskMaster
         CSeeker                    *m_pSeeker;
         bool                        m_bSeek;            // FindEngines was called
         std::string                 m_strFarm;          // whose engines to look for
+        CFarmKey                    m_oKey;             // the standing engines' farm key
+        std::string                 m_strKeyNote;       // why there is none, if there is more to say
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
@@ -140,6 +144,12 @@ class CSocketTaskMaster : public CTaskMaster
             /// engines of farm strFarm, and go on looking until EndTasks.
             /// Call before SpawnTasks.
         void            FindEngines( const std::string &strFarm );
+            /// The key standing engines ask for and prove they hold. Without
+            /// one, only engines on this machine that have none either will
+            /// do; strNote is added to what an engine that wants one is
+            /// said to. Call before SpawnTasks.
+        void            SetFarmKey( const CFarmKey &oKey, const std::string &strNote = std::string() )
+                            { m_oKey = oKey; m_strKeyNote = strNote; }
             /// How each standing engine that isn't tracing for this master
             /// stands: "host:port: why".
         std::vector<std::string> EngineProblems( void );

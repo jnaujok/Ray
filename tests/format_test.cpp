@@ -10,6 +10,7 @@
 #include "ModelFile.h"
 #include "DnsSd.h"
 #include "Farm.h"
+#include "FarmKey.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
 #include "PlaceIndex.h"
@@ -249,6 +250,67 @@ static void WireChecks( void )
     Check( RayWire::DecodeRefusal( RayWire::EncodeRefusal( RayWire::REFUSED_BUSY ), nVersion, nWhy ) && nVersion == RAY_WIRE_VERSION &&
            nWhy == RayWire::REFUSED_BUSY && ! RayWire::DecodeRefusal( std::string( 11, '\0' ), nVersion, nWhy ),
            "a refusal reads back" );
+
+        // The farm's key: HMAC-SHA-256 against RFC 4231's cases 1, 2 and 6,
+        // the challenge and the answer, and proofs that only fit once.
+    auto Hex = []( const std::string &strBytes )
+    {
+        std::string strHex;
+
+        for ( unsigned char chByte : strBytes )
+        {
+            char achHex[ 3 ];
+
+            snprintf( achHex, sizeof( achHex ), "%02x", (unsigned)chByte );
+            strHex += achHex;
+        }
+        return strHex;
+    };
+
+    Check( Hex( CFarmKey::Hmac( std::string( 20, '\x0b' ), "Hi There" ) ) ==
+               "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7" &&
+           Hex( CFarmKey::Hmac( "Jefe", "what do ya want for nothing?" ) ) ==
+               "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843" &&
+           Hex( CFarmKey::Hmac( std::string( 131, '\xaa' ), "Test Using Larger Than Block-Size Key - Hash Key First" ) ) ==
+               "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+           "HMAC-SHA-256 gives RFC 4231's results" );
+
+    std::string strKeyFile = "format_test_farm.key", strOtherFile = "format_test_other.key";
+    std::string strWrong, strProof, strRead;
+    std::string strEngineNonce = CFarmKey::Nonce(), strMasterNonce = CFarmKey::Nonce();
+    CFarmKey    oKey, oSameKey, oOtherKey, oNoKey;
+    bool        bWantsKey = false;
+
+    remove( strKeyFile.c_str() );
+    remove( strOtherFile.c_str() );
+    Check( CFarmKey::Write( strKeyFile, strWrong ) && CFarmKey::Write( strOtherFile, strWrong ) &&
+           oKey.Read( strKeyFile, strWrong ) && oSameKey.Read( strKeyFile, strWrong ) && oOtherKey.Read( strOtherFile, strWrong ),
+           "farm keys are made and read" );
+    Check( ! CFarmKey::Write( strKeyFile, strWrong ), "a farm key there already is left alone" );
+    strProof = oKey.Prove( CFarmKey::MASTER, strEngineNonce, strMasterNonce, "more" );
+    Check( oSameKey.Check( strProof, CFarmKey::MASTER, strEngineNonce, strMasterNonce, "more" ), "a farm key's proof is good to one that holds it" );
+    Check( ! oOtherKey.Check( strProof, CFarmKey::MASTER, strEngineNonce, strMasterNonce, "more" ) &&
+           ! oNoKey.Check( oNoKey.Prove( CFarmKey::MASTER, strEngineNonce, strMasterNonce ), CFarmKey::MASTER, strEngineNonce, strMasterNonce ) &&
+           ! oSameKey.Check( strProof, CFarmKey::ENGINE, strEngineNonce, strMasterNonce, "more" ) &&
+           ! oSameKey.Check( strProof, CFarmKey::MASTER, CFarmKey::Nonce(), strMasterNonce, "more" ) &&
+           ! oSameKey.Check( strProof, CFarmKey::MASTER, strEngineNonce, strMasterNonce, "less" ) &&
+           ! oSameKey.Check( strProof.substr( 1 ), CFarmKey::MASTER, strEngineNonce, strMasterNonce, "more" ) &&
+           ! oSameKey.Check( std::string(), CFarmKey::MASTER, strEngineNonce, strMasterNonce, "more" ),
+           "and to no other key, side, connection or message" );
+    Check( RayWire::DecodeChallenge( RayWire::EncodeChallenge( true, strEngineNonce ), bWantsKey, strRead ) && bWantsKey &&
+           strRead == strEngineNonce && ! RayWire::DecodeChallenge( std::string( 35, '\0' ), bWantsKey, strRead ),
+           "an engine's challenge reads back" );
+    Check( RayWire::DecodeAnswer( RayWire::EncodeAnswer( strMasterNonce, strProof ), strRead, strWrong ) && strRead == strMasterNonce &&
+           strWrong == strProof && RayWire::EncodeAnswer( strMasterNonce, "" ).size() == 64 &&
+           ! RayWire::DecodeAnswer( std::string( 63, '\0' ), strRead, strWrong ), "a master's answer reads back" );
+    if ( FILE *pShort = fopen( strOtherFile.c_str(), "w" ) )
+    {
+        fputs( "  swordfish  \n0123456789012345678901234567890123456789\n", pShort );
+        fclose( pShort );
+    }
+    Check( ! oOtherKey.Read( strOtherFile, strWrong ) && ! oOtherKey.IsSet(), "too short a farm key is refused" );
+    remove( strKeyFile.c_str() );
+    remove( strOtherFile.c_str() );
 
     auto Address = []( const char *strText )
     {

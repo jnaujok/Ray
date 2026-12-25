@@ -10,6 +10,8 @@
 ;
 ; It also registers the standing engine (rayengine --serve) as a Windows service (1.6.2), switched
 ; off until someone enables it (rayengine/README.md), and keeps its settings through an upgrade.
+; The farm key the service asks masters for (1.7.0) is made in ProgramData\Ray, unless there is one:
+; only the system, administrators and the service's account can read it.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -95,13 +97,21 @@ Section "Ray" SecRay
   CreateShortcut "$SMPROGRAMS\Ray\Ray User Guides.lnk" "$INSTDIR\guide\README.md"
   CreateShortcut "$SMPROGRAMS\Ray\Uninstall Ray.lnk" "$INSTDIR\uninstall.exe"
 
+  ; The farm key, the service's to read (*S-1-5-19 is LocalService) once it is made.
+  ${IfNot} ${FileExists} "$APPDATA\Ray\farm.key"
+    nsExec::ExecToLog '"$INSTDIR\rayengine.exe" --make-key "$APPDATA\Ray\farm.key"'
+    Pop $0
+    nsExec::Exec '"$SYSDIR\icacls.exe" "$APPDATA\Ray\farm.key" /grant *S-1-5-19:R'
+    Pop $0
+  ${EndIf}
+
   ; The service, unless it is there from before; with the rights of the least account.
   nsExec::Exec '"$SYSDIR\sc.exe" query rayengine'
   Pop $0
   ${If} $0 != 0
     nsExec::ExecToLog '"$SYSDIR\sc.exe" create rayengine binPath= "\"$INSTDIR\rayengine.exe\" --serve --service" start= disabled obj= "NT AUTHORITY\LocalService" DisplayName= "Ray render engine"'
     Pop $0
-    nsExec::Exec '"$SYSDIR\sc.exe" description rayengine "Renders for raythrower --farm on the local network. Anyone who can reach its port can send it work: enable it only on a network you trust."'
+    nsExec::Exec '"$SYSDIR\sc.exe" description rayengine "Renders for raythrower --farm on the local network. It takes work from machines that hold the farm key in ProgramData\Ray\farm.key."'
     Pop $0
   ${ElseIf} $R1 == 0
     nsExec::Exec '"$SYSDIR\net.exe" start rayengine'
@@ -132,6 +142,7 @@ Section "Uninstall"
   Pop $0
   Delete "$APPDATA\Ray\rayengine.log"
   Delete "$APPDATA\Ray\rayengine.log.old"
+  Delete "$APPDATA\Ray\farm.key"
   RMDir "$APPDATA\Ray"
   Delete "$SMPROGRAMS\Ray\*.lnk"
   RMDir "$SMPROGRAMS\Ray"

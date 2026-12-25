@@ -1049,11 +1049,13 @@ raythrower scenes/scan_test.ray --farm                  # trace with all of them
 ```
 
 A standing engine traces for one master at a time, each render in a process of its own that takes
-its memory and its files with it when it ends. Anyone who can reach its port can send it work, so
-run one only on a network you trust. [`rayengine/README.md`](rayengine/README.md#standing-engines)
-has its options, and how to have it start with the machine (1.6.2): Ray installs a systemd unit on
-Linux and a service on Windows, both switched off until you enable them, and the macOS archive has
-a launchd agent.
+its memory and its files with it when it ends. It takes work from other machines only if they hold
+its farm key (1.7.0), a small file `rayengine --make-key` makes, which goes on every machine of the
+farm; without one it serves its own machine alone.
+[`rayengine/README.md`](rayengine/README.md#the-farm-key) says where the file goes, and has the
+engine's options and how to have it start with the machine (1.6.2): Ray installs a systemd unit on
+Linux and a service on Windows, both switched off until you enable them, and the macOS archive has a
+launchd agent.
 
 An engine traces on one thread for each CPU unless `-N` says otherwise, its threads sharing one
 copy of the scene, and the master counts each thread as a task (`-N` on the master counts tasks).
@@ -1076,6 +1078,7 @@ long render takes only the CPU time the machine's other work leaves.
 | `--listen [port]` | Use engines over TCP on this port (default 7997; 0 picks a free one) |
 | `--engines <file>` | Trace with the standing engines (`rayengine --serve`) at the hosts in this file, one `host` or `host:port` a line; starts with those that answer, and the rest join later |
 | `--farm [name]` | Trace with every standing engine of this farm (default `default`) found on the local network, and those `RAY_ENGINES` names; one started later joins |
+| `--farm-key <file>` | With `--farm` or `--engines`, the farm's key (default: this user's or machine's, [`rayengine/README.md`](rayengine/README.md#the-farm-key)) |
 | `--farm-list [name]` | List the standing engines on the local network, of one farm or all, and end |
 | `--spawn` | Start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |

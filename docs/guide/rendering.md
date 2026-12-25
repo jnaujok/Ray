@@ -81,9 +81,12 @@ engines need no copy of the scene. The image is the same, byte for byte, as a re
 
 ### Engines that stay running
 
-Rather than start an engine for each render, leave one running on each machine (1.6.0):
+Rather than start an engine for each render, leave one running on each machine (1.6.0). The
+machines of a farm share a key, so nobody else can send them work (1.7.0). Make one, and copy the
+file it names to the same place on every machine:
 
 ```sh
+rayengine --make-key                                    # on one machine, once
 rayengine --serve                                       # on each machine, once
 raythrower scene.ray --engines farm.txt --png out.png   # on any machine
 ```
@@ -117,6 +120,7 @@ To have an engine start with the machine (1.6.2), enable the service Ray install
 off until you do:
 
 ```sh
+sudo install -m 600 farm.key /etc/ray/farm.key  # the farm's key, for the service
 sudo systemctl enable --now rayengine           # Linux, from the .deb or .rpm
 ```
 
@@ -128,8 +132,9 @@ macOS, and how to give it options.
   processors.
 - **It keeps nothing.** Each render runs in a process of its own, which ends with the render. Its
   temporary files are deleted then too.
-- **It trusts the network.** Anyone who can reach its port can send it work, so run one only on a
-  network you trust. `--bind 127.0.0.1` limits it to its own machine.
+- **It takes work only from machines with its farm key.** Without a key it serves its own machine
+  alone. The key doesn't hide a scene from someone who can read your network's traffic. [Where the
+  key goes](https://github.com/jnaujok/Ray/blob/main/rayengine/README.md#the-farm-key) has the details.
 
 ## The GPU
 

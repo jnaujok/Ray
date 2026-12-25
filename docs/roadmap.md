@@ -1009,7 +1009,12 @@ find each other and share. None of it touches tracing: every step keeps images b
    `raythrower --farm-list` prints what it hears: each engine, its threads, version and whether it
    is busy. *M; a new message bumps `RAY_WIRE_VERSION`.*
 
-**1.7: sharing the farm, safely.**
+**1.7: sharing the farm, safely.** In three steps:
+
+- **1.7.0: the farm key.** *Done.* `rayengine --make-key` and `--farm-key`; an engine and a master
+  each prove to the other that they hold it. It doesn't encrypt what follows.
+- **1.7.1: several masters at once,** and `--priority`.
+- **1.7.2: "Render on the farm"** in the editor and the Unreal plugin.
 
 1. **Several masters at once.** An engine takes work from more than one master: each connection
    gets its own scene, and the engine's threads take tiles from its masters in turn, so two

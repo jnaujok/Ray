@@ -10,6 +10,43 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-24
+
+The render farm gets a key. The first step of roadmap 1.7.
+
+### Added
+
+- **The farm key.** A standing engine (`rayengine --serve`) with a key takes work only from masters
+  that prove they hold the same one. A master with a key sends a scene to an engine on another
+  machine only once that engine has proved it too, so a machine that only says it is an engine is
+  sent nothing. The key itself never crosses the network.
+- **`rayengine --make-key [file]`** makes a new random key, in a file only its owner can read. Copy
+  it to every machine of the farm. It never replaces a file that is there.
+- **`--farm-key <file>`** on `rayengine --serve` and on `raythrower` with `--farm` or `--engines`
+  names the key's file. Without it they use the file the `RAY_FARM_KEY` environment variable names,
+  else the user's own (`~/.config/ray/farm.key` on Linux, `%APPDATA%\Ray\farm.key` on Windows,
+  `~/Library/Application Support/Ray/farm.key` on macOS), else the machine's (`/etc/ray/farm.key`,
+  `C:\ProgramData\Ray\farm.key`, `/Library/Application Support/Ray/farm.key`).
+- **The installers make a key** for the engine's service, unless there is one: the `.deb` and
+  `.rpm` in `/etc/ray/farm.key`, which root alone can read (systemd hands the service a copy), and
+  the Windows installer in `C:\ProgramData\Ray\farm.key`, for administrators and the service. The
+  service is still installed switched off.
+
+### Changed
+
+- **A standing engine without a key takes masters on its own machine only.** Before, it took them
+  from anywhere. Farms of 1.6 need a key on every machine.
+- `RAY_WIRE_VERSION` is 17, so engines and masters must both be of this release.
+
+### Security
+
+- The key says who may use the farm. It doesn't encrypt: a scene and its pixels cross the network
+  as they did, for anyone who can read its traffic.
+- It covers standing engines. An engine that dials a master itself (`rayengine <master-host>`, with
+  `raythrower --listen`) is not asked for a key, as before.
+- A key file that every user of the machine can read or change is refused, except on Windows, where
+  it isn't checked.
+
 ## [1.6.2] - 2026-12-24
 
 The render farm starts with the machine. The last step of roadmap 1.6.

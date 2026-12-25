@@ -28,7 +28,8 @@ machines need no one to start an engine for each render:
 ```sh
 rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
           [--bind <address>] [--scratch <directory>] [--lock-memory]
-          [--farm <name>] [--no-announce] [--log <file>]
+          [--farm <name>] [--farm-key <file>] [--no-announce] [--log <file>]
+rayengine --make-key [file]
 ```
 
 | Option | Meaning |
@@ -37,6 +38,7 @@ rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
 | `-N<threads>`, `--threads <threads>` | As above |
 | `--nice <0-19>` | As above, but 19, the lowest, by default |
 | `--farm <name>` | The farm it belongs to (default `default`; up to 32 letters, digits, `-` and `_`). `raythrower --farm` finds only its own farm's engines |
+| `--farm-key <file>` | The farm's key (1.7.0). [Below](#the-farm-key) is where it is looked for without this |
 | `--no-announce` | Don't make it known on the network; masters then need its address |
 | `--max-load <percent>` | Finish the tiles it has and take no more while the machine's other work uses more than this much of all its CPUs together; go on when that has fallen 5 points below. Measured every second. By default it takes tiles whatever the load |
 | `--bind <address>` | Listen on this address only (default: every one). `127.0.0.1` takes masters on this machine alone |
@@ -44,8 +46,8 @@ rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
 | `--log <file>` | Add the log to this file instead of printing it (1.6.2). If the file is over 1 MB when the engine starts, it is renamed to `<file>.old` first |
 | `--lock-memory` | Keep a render's memory out of the swap file. Linux only, and the engine must be allowed to lock all it uses (`ulimit -l unlimited`, or root); otherwise it doesn't start |
 
-**Anyone who can reach the port can send it work.** There is no farm key yet (roadmap 1.7), so run
-one only on a network you trust, or behind a firewall.
+It takes work only from masters that hold its [farm key](#the-farm-key). Without a key, it takes
+masters on its own machine only.
 
 - **It makes itself known** on the local network, so `raythrower --farm` needs no list of hosts
   (1.6.1). Every 5 seconds, and at once when a master asks, it sends its name, port, protocol
@@ -53,6 +55,8 @@ one only on a network you trust, or behind a firewall.
   multicast group 239.255.97.121, and by broadcast for networks that drop multicast. It is a
   DNS-SD service too, `_rayengine._tcp`. None of this passes a router. A firewall must let in UDP
   7998 as well as the TCP port. With `--bind`, it announces itself on that address's network only.
+- **Masters prove they hold the farm key** before the engine does anything for them, and the log
+  names any it turns away. The process that reads the scene has no key.
 - **One master at a time.** `raythrower --farm` or `--engines <file>` connects and greets it. Another master is
   told it is busy, and asks again every few seconds until it is free. A master of another version
   is told so and stops asking. Anything that isn't a master is disconnected without an answer, after
@@ -73,14 +77,50 @@ one only on a network you trust, or behind a firewall.
   for before the worker ends. `SIGTERM`, `SIGINT` or `SIGHUP` (on Windows, Ctrl+C or Ctrl+Break)
   stops the engine and the render it has; the master gives its tiles to others.
 
+### The farm key
+
+A farm's machines share a secret, the farm key (1.7.0), in a small file. Make one on any machine, and
+copy the file to each of the others:
+
+```sh
+rayengine --make-key                        # prints where it put the key
+```
+
+An engine and a master each look for the key here, and use the first they find:
+
+| | Linux | Windows | macOS |
+|---|---|---|---|
+| Named | `--farm-key <file>` or `RAY_FARM_KEY` | the same | the same |
+| The user's | `~/.config/ray/farm.key` | `%APPDATA%\Ray\farm.key` | `~/Library/Application Support/Ray/farm.key` |
+| The machine's | `/etc/ray/farm.key` | `C:\ProgramData\Ray\farm.key` | `/Library/Application Support/Ray/farm.key` |
+
+- **The machine's key is its service's.** The installers make one, which users can't read. For a
+  farm of services, put one machine's key in that place on all of them, and a copy in the user's
+  place for each person who renders on the farm.
+- **Both sides prove they hold it,** each with an HMAC-SHA-256 of random numbers made for that
+  connection. The key never crosses the network, and a proof someone overhears is no use again. A
+  master with no key, or another, is turned away; and a master sends a scene to an engine on another
+  machine only once it has proved it holds the key.
+- **It doesn't encrypt.** Scenes and pixels cross the network as they are. Where someone may be
+  reading the traffic, run the farm over a VPN.
+- **Without a key** an engine serves masters on its own machine only, and any user of it. To the
+  engine, what comes through a tunnel or proxy on its machine is from its machine.
+- The file must not be one that every user of the machine can read (`chmod 600`), or it is refused; on
+  Windows that isn't checked. Its first line is the key: 32 characters at least, 64 random ones as
+  `--make-key` makes it. To change the key, replace the file everywhere and restart the engines.
+- An engine that connects to a master itself (`rayengine <master-host>`) isn't asked for a key, and
+  asks for none.
+
 ### As a service
 
-A standing engine can start with the machine (1.6.2). Ray installs the service **switched off**, as
-anyone who can reach its port can send it work: enable it only on a network you trust.
+A standing engine can start with the machine (1.6.2). Ray installs the service **switched off**, and
+(1.7.0) makes it a farm key of its own. First put the farm's [key](#the-farm-key) on the machine, in
+place of the one the installer made.
 
 **Linux, from the `.deb` or `.rpm`:**
 
 ```sh
+sudo install -m 600 farm.key /etc/ray/farm.key      # the farm's key
 sudo systemctl enable --now rayengine       # start it, now and with the machine
 journalctl -u rayengine                     # its log
 sudo systemctl disable --now rayengine      # stop it for good
@@ -97,11 +137,14 @@ It runs as a user of its own that exists only while it does, with no rights and 
 the machine's files beyond its scratch directory, `/var/lib/rayengine`. `--lock-memory` works in it.
 A firewall must let in TCP 7997 and UDP 7998. From the Linux archive, copy `rayengine` to
 `/usr/local/bin` and `rayengine.service` to `/etc/systemd/system`, and run
-`sudo systemctl daemon-reload` first.
+`sudo systemctl daemon-reload` first; without `/etc/ray/farm.key` the service doesn't start.
+Removing the package leaves the key, and purging the `.deb` removes it.
 
-**Windows, from the installer**, at a command prompt run as administrator:
+**Windows, from the installer**, at a command prompt run as administrator (`type` writes
+into the file the installer made, which keeps its rights):
 
 ```bat
+type farm.key > C:\ProgramData\Ray\farm.key
 sc config rayengine start= auto
 netsh advfirewall firewall add rule name="Ray render engine" dir=in action=allow profile=private program="C:\Program Files\Ray\rayengine.exe"
 sc start rayengine
@@ -115,9 +158,10 @@ sc config rayengine binPath= "\"C:\Program Files\Ray\rayengine.exe\" --serve --s
 ```
 
 `sc stop rayengine` and `sc config rayengine start= disabled` stop it for good. It runs as
-`LocalService`, an account with few rights. Uninstalling Ray removes the service and the rule.
+`LocalService`, an account with few rights. Uninstalling Ray removes the service, the rule and the key.
 
-**macOS**, from the archive or disk image: copy `rayengine` to `/usr/local/bin`, then
+**macOS**, from the archive or disk image: copy `rayengine` to `/usr/local/bin`, put the farm's key in
+`~/Library/Application Support/Ray/farm.key`, then
 
 ```sh
 cp io.github.jnaujok.rayengine.plist ~/Library/LaunchAgents/
@@ -131,14 +175,15 @@ deleting the copied file keeps it stopped.
 The service is [`Service.cpp`](Service.cpp) (and on Windows [`WindowsService.cpp`](WindowsService.cpp),
 which speaks to the service manager), the worker [`Worker.cpp`](Worker.cpp), and what they
 ask the system [`Machine.cpp`](Machine.cpp). Discovery is
-[`Farm.cpp`](../core/src/Farm.cpp) and [`DnsSd.cpp`](../core/src/DnsSd.cpp).
+[`Farm.cpp`](../core/src/Farm.cpp) and [`DnsSd.cpp`](../core/src/DnsSd.cpp), and the farm key
+[`FarmKey.cpp`](../core/src/FarmKey.cpp).
 
 ## What it does
 
 1. Connects to the master and sends a hello with the protocol version, how many tracing tasks
    (threads) it runs and its machine's name, which the master's table of engines shows. The
    master turns away an engine of a different version, so engines and masters must come from the
-   same release (version 16: the scene as SJSON with its large files beside it, then tiles of the
+   same release (version 17: the scene as SJSON with its large files beside it, then tiles of the
    image, each for one of the engine's tasks, frame messages and heartbeats). A tile can be sparse,
    a progressive pass's: only its pixels on a grid of its step, less the coarser grid's, which the
    engine traces as runs of their own and sends back alone.
