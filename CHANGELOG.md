@@ -19,6 +19,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Fixed
 
+- CI builds four files at a time (`build.yml`), as `release.yml` does. `cmake --build --parallel` with
+  no number has `make` start every file at once, and GitHub lost the machine of the sanitizer job
+  partway through its build several times, probably for want of memory.
 - The README said that the Windows programs aren't signed; they are, from 1.0.0.
 
 ## [1.7.2] - 2026-12-24
