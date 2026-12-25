@@ -9,11 +9,14 @@
     #include "Globals.h"
 
 #include "Curves.h"
+#include "Parallel.h"
 #include "SceneJson.h"
 #include "SharedCurves.h"
 #include "Decompress.h"
 
 #include <algorithm>
+#include <functional>
+#include <mutex>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,6 +28,7 @@ namespace
 {
     const int   MAX_DEPTH = 8;          // halvings of a segment, at most
     const int   TREE_DEPTH = 2;         // of those, done when the tree is built
+    const int   MOST_POINTS = 1000000;  // a strand's, so a part can say which piece it is of
     const double FLATNESS = 0.05;       // how straight a piece is taken to be, in widths
 
     const char *const s_astrBasis[] = { "catmull-rom", "bspline", "bezier", "linear" };
@@ -239,10 +243,8 @@ namespace
         }
     }
 
-        // A Bezier piece in the ray's frame: dropped if the ray can't touch
-        // it, halved while it still bends, then solved as a straight piece.
-    void CurvedPiece( const double anPoints[ 4 ][ 4 ], const double anStart[ 3 ], const double anEnd[ 3 ], double nFrom, double nTo,
-                      int nDepth, int nEnds, int nSegment, SSearch &oSearch )
+        // Whether the ray can't touch a Bezier piece in its frame.
+    bool Misses( const double anPoints[ 4 ][ 4 ], const SSearch &oSearch )
     {
         double nWidest = 0.0;
 
@@ -260,11 +262,21 @@ namespace
             if ( c < 2 )
             {
                 if ( ( nLowest - nWidest ) > 0.0 || ( nHighest + nWidest ) < 0.0 )
-                    return;
+                    return true;
             }
             else if ( ( nHighest + nWidest ) < oSearch.nLow || ( nLowest - nWidest ) > oSearch.nBest )
-                return;
+                return true;
         }
+        return false;
+    }
+
+        // A Bezier piece in the ray's frame: dropped if the ray can't touch
+        // it, halved while it still bends, then solved as a straight piece.
+    void CurvedPiece( const double anPoints[ 4 ][ 4 ], const double anStart[ 3 ], const double anEnd[ 3 ], double nFrom, double nTo,
+                      int nDepth, int nEnds, int nSegment, SSearch &oSearch )
+    {
+        if ( Misses( anPoints, oSearch ) )
+            return;
         if ( nDepth <= 0 )
         {
             StraightPiece( anPoints[ 0 ], anPoints[ 3 ], anStart, anEnd, nFrom, nTo, nEnds, nSegment, oSearch );
@@ -324,11 +336,8 @@ CCurves::CCurves( void ) :
     m_bFlat( FALSE ),
     m_bThrough( FALSE ),
     m_nRootWidth( 0.01 ),
-    m_nTipWidth( 0.01 ),
-    m_nSize( 0.0 )
+    m_nTipWidth( 0.01 )
 {
-    for ( int c = 0; c < 3; c++ )
-        m_anLow[ c ] = m_anHigh[ c ] = 0.0;
     Prepare();
 }
 
@@ -349,24 +358,6 @@ BOOL CCurves::SetStrands( const std::vector<SStrand> &aoStrands, int nBasis, BOO
 void CCurves::Evaluate( const SSegment &oSegment, double nAt, double anPoint[ 4 ], double anSlope[ 4 ] )
 {
     RayShared::CurvePoint<double>( &oSegment.anPoints[ 0 ][ 0 ], nAt, anPoint, anSlope );
-}
-
-void CCurves::AddSegment( const double anBezier[ 4 ][ 4 ], int nStrand, int nInStrand, int nOfStrand )
-{
-    SSegment oSegment;
-
-    for ( int i = 0; i < 4; i++ )
-    {
-        for ( int c = 0; c < 4; c++ )
-            oSegment.anPoints[ i ][ c ] = anBezier[ i ][ c ];
-            // A spline can swing a radius below 0 between its points.
-        if ( oSegment.anPoints[ i ][ 3 ] < 0.0 )
-            oSegment.anPoints[ i ][ 3 ] = 0.0;
-    }
-    oSegment.nStrand = nStrand;
-    oSegment.nInStrand = nInStrand;
-    oSegment.nOfStrand = nOfStrand;
-    m_aoSegments.push_back( oSegment );
 }
 
     // The direction a Bezier curve leaves its first point in (bEnd: reaches
@@ -395,76 +386,247 @@ static void EndDirection( const double anPoints[ 4 ][ 4 ], BOOL bEnd, double anO
     anOut[ 2 ] = 0.0;
 }
 
-void CCurves::MakeParts( int nSegment )
+    // A part of a piece: halved as its path says (1, then a bit a halving, 0
+    // for the first half).
+static void Part( const double anPiece[ 4 ][ 4 ], int nPath, double anPart[ 4 ][ 4 ] )
 {
-    const SSegment &oSegment = m_aoSegments[ (size_t)nSegment ];
-    double          nWidest = 0.0;
+    int nLevel = 0;
 
-    for ( int i = 0; i < 4; i++ )
-        nWidest = ( oSegment.anPoints[ i ][ 3 ] > nWidest ) ? oSegment.anPoints[ i ][ 3 ] : nWidest;
-    if ( ! ( nWidest > 0.0 ) )
-        return;         // nothing to see
-
-        // Its nearly straight parts, each with a box in the tree: halved
-        // here while it bends by more than its width, and the rest of the
-        // way (to a twentieth of its width) when a ray tests it.
-    int nWhole = Halvings( oSegment.anPoints, FLATNESS * 2.0 * nWidest, MAX_DEPTH );
-    int nNow = Halvings( oSegment.anPoints, 2.0 * nWidest, TREE_DEPTH );
-    int nEnds = ( ( oSegment.nInStrand == 0 ) ? 1 : 0 ) | ( ( oSegment.nInStrand == oSegment.nOfStrand - 1 ) ? 2 : 0 );
-
-    std::vector<SPart> aoParts( 1 );
-
-    for ( int i = 0; i < 4; i++ )
+    while ( ( nPath >> ( nLevel + 1 ) ) != 0 )
+        nLevel++;
+    memcpy( anPart, anPiece, sizeof( double ) * 16 );
+    while ( nLevel-- > 0 )
     {
-        for ( int c = 0; c < 4; c++ )
-            aoParts[ 0 ].anPoints[ i ][ c ] = oSegment.anPoints[ i ][ c ];
-    }
-    for ( int c = 0; c < 3; c++ )
-    {
-        aoParts[ 0 ].anStart[ c ] = oSegment.anStart[ c ];
-        aoParts[ 0 ].anEnd[ c ] = oSegment.anEnd[ c ];
-    }
-    aoParts[ 0 ].nFrom = 0.0;
-    aoParts[ 0 ].nTo = 1.0;
-    aoParts[ 0 ].nSegment = nSegment;
-    aoParts[ 0 ].nDepth = nWhole - nNow;
-    aoParts[ 0 ].nEnds = nEnds;
-    for ( int nLevel = 0; nLevel < nNow; nLevel++ )
-    {
-        std::vector<SPart> aoHalves;
+        double anFirst[ 4 ][ 4 ], anSecond[ 4 ][ 4 ];
 
-        for ( size_t n = 0; n < aoParts.size(); n++ )
-        {
-            SPart oFirst = aoParts[ n ], oSecond = aoParts[ n ];
-
-            Halve( aoParts[ n ].anPoints, oFirst.anPoints, oSecond.anPoints );
-            oFirst.nTo = oSecond.nFrom = 0.5 * ( aoParts[ n ].nFrom + aoParts[ n ].nTo );
-            oFirst.nEnds &= 1;
-            oSecond.nEnds &= 2;
-            EndDirection( oSecond.anPoints, FALSE, oSecond.anStart );
-            for ( int c = 0; c < 3; c++ )
-                oFirst.anEnd[ c ] = oSecond.anStart[ c ];
-            aoHalves.push_back( oFirst );
-            aoHalves.push_back( oSecond );
-        }
-        aoParts.swap( aoHalves );
+        Halve( anPart, anFirst, anSecond );
+        memcpy( anPart, ( ( nPath >> nLevel ) & 1 ) ? anSecond : anFirst, sizeof( double ) * 16 );
     }
-    m_aoParts.insert( m_aoParts.end(), aoParts.begin(), aoParts.end() );
 }
 
-BOOL CCurves::PrepareShape( void )
+    // The stretch of its piece's parameter a part covers.
+static void Stretch( int nPath, double &nFrom, double &nTo )
 {
-    m_aoSegments.clear();
-    m_aoParts.clear();
-    m_aoNodes.clear();
-    m_anOrder.clear();
+    int nLevel = 0;
+
+    while ( ( nPath >> ( nLevel + 1 ) ) != 0 )
+        nLevel++;
+    nFrom = (double)( nPath - ( 1 << nLevel ) ) / ( 1 << nLevel );
+    nTo = (double)( nPath - ( 1 << nLevel ) + 1 ) / ( 1 << nLevel );
+}
+
+    // Bit 0: the part starts its strand; bit 1: it ends it.
+static int EndBits( int nPath, int nPiece, int nPieces )
+{
+    BOOL bFirst = ( ( nPath & ( nPath - 1 ) ) == 0 ) ? TRUE : FALSE;
+    BOOL bLast = ( ( nPath & ( nPath + 1 ) ) == 0 ) ? TRUE : FALSE;
+
+    return ( ( bFirst && nPiece == 0 ) ? 1 : 0 ) | ( ( bLast && nPiece == nPieces - 1 ) ? 2 : 0 );
+}
+
+void CCurves::PartEnds( size_t nStrand, int nPiece, const double anPiece[ 4 ][ 4 ], int nPath, double anStart[ 3 ], double anEnd[ 3 ] ) const
+{
+    double  anPart[ 4 ][ 4 ];
+    int     nLevel = 0;
+
+    while ( ( nPath >> ( nLevel + 1 ) ) != 0 )
+        nLevel++;
+    EndsOf( nStrand, nPiece, anPiece, anStart, anEnd );
+    memcpy( anPart, anPiece, sizeof( anPart ) );
+    while ( nLevel-- > 0 )
+    {
+        double  anFirst[ 4 ][ 4 ], anSecond[ 4 ][ 4 ];
+        BOOL    bSecond = ( ( nPath >> nLevel ) & 1 ) ? TRUE : FALSE;
+
+        Halve( anPart, anFirst, anSecond );
+        EndDirection( anSecond, FALSE, bSecond ? anStart : anEnd );
+        memcpy( anPart, bSecond ? anSecond : anFirst, sizeof( anPart ) );
+    }
+}
+
+size_t CCurves::StrandOf( size_t nSegment ) const
+{
+    if ( m_pTree->oStore.nPoints )
+        return nSegment / (size_t)( m_pTree->oStore.nPoints - 1 );
+    return (size_t)( std::upper_bound( m_pTree->oStore.anFirst.begin(), m_pTree->oStore.anFirst.end(), (uint32_t)nSegment ) - m_pTree->oStore.anFirst.begin() ) - 1;
+}
+
+void CCurves::StrandPoint( size_t nStrand, int nPoint, double anPoint[ 4 ] ) const
+{
+    if ( m_pTree->oStore.nPoints )
+    {
+        const double *anAt = &m_pTree->oStore.anGrown[ ( ( nStrand * (size_t)m_pTree->oStore.nPoints ) + (size_t)nPoint ) * 3 ];
+
+        for ( int c = 0; c < 3; c++ )
+            anPoint[ c ] = anAt[ c ];
+        anPoint[ 3 ] = 0.5 * ( m_pTree->nRootWidth + ( ( m_pTree->nTipWidth - m_pTree->nRootWidth ) * nPoint / ( m_pTree->oStore.nPoints - 1 ) ) );
+        return;
+    }
+
+        // A strand has a point more than it has pieces, or for Bezier
+        // curves than three times as many.
+    size_t          nFirst = ( (size_t)m_pTree->oStore.anFirst[ nStrand ] * ( ( m_nBasis == BASIS_BEZIER ) ? 3 : 1 ) ) + nStrand;
+    const double   *anAt = &m_pTree->oStore.anWide[ ( nFirst + (size_t)nPoint ) * 4 ];
+
+    for ( int c = 0; c < 4; c++ )
+        anPoint[ c ] = anAt[ c ];
+}
+
+void CCurves::PieceOf( size_t nStrand, int nPiece, double anBezier[ 4 ][ 4 ] ) const
+{
+    if ( m_nBasis == BASIS_BEZIER )
+    {
+        for ( int i = 0; i < 4; i++ )
+            StrandPoint( nStrand, ( nPiece * 3 ) + i, anBezier[ i ] );
+    }
+    else if ( m_nBasis == BASIS_LINEAR )
+    {
+        double anA[ 4 ], anB[ 4 ];
+
+        StrandPoint( nStrand, nPiece, anA );
+        StrandPoint( nStrand, nPiece + 1, anB );
+        for ( int c = 0; c < 4; c++ )
+        {
+            anBezier[ 0 ][ c ] = anA[ c ];
+            anBezier[ 1 ][ c ] = anA[ c ] + ( ( anB[ c ] - anA[ c ] ) / 3.0 );
+            anBezier[ 2 ][ c ] = anA[ c ] + ( ( anB[ c ] - anA[ c ] ) * 2.0 / 3.0 );
+            anBezier[ 3 ][ c ] = anB[ c ];
+        }
+    }
+    else
+    {
+            // A spline: a point is added before the first and after the
+            // last (each end's neighbor mirrored through it), so the curve
+            // runs from the first point to the last.
+        int    nPieces = PiecesOf( nStrand );
+        double anP[ 4 ][ 4 ];
+
+        StrandPoint( nStrand, nPiece, anP[ 1 ] );
+        StrandPoint( nStrand, nPiece + 1, anP[ 2 ] );
+        if ( nPiece > 0 )
+            StrandPoint( nStrand, nPiece - 1, anP[ 0 ] );
+        if ( nPiece + 1 < nPieces )
+            StrandPoint( nStrand, nPiece + 2, anP[ 3 ] );
+        for ( int c = 0; c < 4; c++ )
+        {
+            if ( nPiece == 0 )
+                anP[ 0 ][ c ] = ( 2.0 * anP[ 1 ][ c ] ) - anP[ 2 ][ c ];
+            if ( nPiece + 1 == nPieces )
+                anP[ 3 ][ c ] = ( 2.0 * anP[ 2 ][ c ] ) - anP[ 1 ][ c ];
+
+            double a = anP[ 0 ][ c ], b = anP[ 1 ][ c ], d = anP[ 2 ][ c ], e = anP[ 3 ][ c ];
+
+            if ( m_nBasis == BASIS_BSPLINE )
+            {
+                anBezier[ 0 ][ c ] = ( a + ( 4.0 * b ) + d ) / 6.0;
+                anBezier[ 1 ][ c ] = ( ( 4.0 * b ) + ( 2.0 * d ) ) / 6.0;
+                anBezier[ 2 ][ c ] = ( ( 2.0 * b ) + ( 4.0 * d ) ) / 6.0;
+                anBezier[ 3 ][ c ] = ( b + ( 4.0 * d ) + e ) / 6.0;
+            }
+            else
+            {
+                anBezier[ 0 ][ c ] = b;
+                anBezier[ 1 ][ c ] = b + ( ( d - a ) / 6.0 );
+                anBezier[ 2 ][ c ] = d - ( ( e - b ) / 6.0 );
+                anBezier[ 3 ][ c ] = d;
+            }
+        }
+    }
+        // A spline can swing a radius below 0 between its points.
+    for ( int i = 0; i < 4; i++ )
+        anBezier[ i ][ 3 ] = ( anBezier[ i ][ 3 ] < 0.0 ) ? 0.0 : anBezier[ i ][ 3 ];
+}
+
+void CCurves::EndsOf( size_t nStrand, int nPiece, const double anBezier[ 4 ][ 4 ], double anStart[ 3 ], double anEnd[ 3 ] ) const
+{
+    EndDirection( anBezier, FALSE, anStart );
+    EndDirection( anBezier, TRUE, anEnd );
+    for ( int nSide = 0; nSide < 2; nSide++ )
+    {
+        double  anOther[ 4 ][ 4 ], anThere[ 3 ], anBoth[ 3 ];
+        double *anHere = nSide ? anEnd : anStart;
+
+        if ( nSide ? ( nPiece + 1 >= PiecesOf( nStrand ) ) : ( nPiece == 0 ) )
+            continue;
+        PieceOf( nStrand, nSide ? nPiece + 1 : nPiece - 1, anOther );
+        EndDirection( anOther, nSide ? FALSE : TRUE, anThere );
+        for ( int c = 0; c < 3; c++ )
+            anBoth[ c ] = anHere[ c ] + anThere[ c ];
+        if ( ( ( anBoth[ 0 ] * anBoth[ 0 ] ) + ( anBoth[ 1 ] * anBoth[ 1 ] ) + ( anBoth[ 2 ] * anBoth[ 2 ] ) ) < 1e-12 )
+            continue;       // the strand doubles back on itself: each cut square
+        Normalize( anBoth );
+        for ( int c = 0; c < 3; c++ )
+            anHere[ c ] = anBoth[ c ];
+    }
+}
+
+CCurves::SSegment CCurves::GetSegment( size_t nSegment ) const
+{
+    SSegment oSegment;
+    size_t   nStrand = StrandOf( nSegment );
+
+    oSegment.nStrand = (int)nStrand;
+    oSegment.nInStrand = (int)( nSegment - FirstPiece( nStrand ) );
+    oSegment.nOfStrand = PiecesOf( nStrand );
+    PieceOf( nStrand, oSegment.nInStrand, oSegment.anPoints );
+    EndsOf( nStrand, oSegment.nInStrand, oSegment.anPoints, oSegment.anStart, oSegment.anEnd );
+    return oSegment;
+}
+
+std::vector<double> CCurves::StrandPoints( size_t nStrand ) const
+{
+    int                 nPoints = ( PiecesOf( nStrand ) * ( ( m_nBasis == BASIS_BEZIER ) ? 3 : 1 ) ) + 1;
+    std::vector<double> anPoints;
+
+    for ( int n = 0; n < nPoints; n++ )
+    {
+        double anPoint[ 4 ];
+
+        StrandPoint( nStrand, n, anPoint );
+        anPoints.insert( anPoints.end(), anPoint, anPoint + 3 );
+    }
+    return anPoints;
+}
+
+size_t CCurves::GetBytes( void ) const
+{
+    return ( m_pTree->oStore.anWide.capacity() * sizeof( double ) ) + ( m_pTree->oStore.anGrown.capacity() * sizeof( double ) ) +
+           ( m_pTree->oStore.anFirst.capacity() * sizeof( uint32_t ) ) +
+           ( m_pTree->aoParts.capacity() * sizeof( SPart ) ) + ( m_pTree->aoNodes.capacity() * sizeof( SNode ) );
+}
+
+BOOL CCurves::CheckWidth( void ) const
+{
     if ( ! ( m_nRootWidth >= 0.0 && m_nTipWidth >= 0.0 ) || ! ( ( m_nRootWidth + m_nTipWidth ) > 0.0 ) )
     {
         RayJson::CWhere oWhere( "width" );
 
         return RayJson::Fail( "must be more than 0 (the root or the tip may be 0)" );
     }
+    return TRUE;
+}
 
+BOOL CCurves::PrepareShape( void )
+{
+    SStore oStore;
+
+    if ( ! CheckWidth() )
+        return FALSE;
+        // A file's strands are stored once and not kept beside that.
+    if ( m_pTree && ! m_strFile.empty() && m_aoStrands.empty() )
+        return TRUE;
+    if ( ! StoreStrands( oStore ) )
+        return FALSE;
+    if ( ! m_strFile.empty() )
+        std::vector<SStrand>().swap( m_aoStrands );
+    BuildTree( oStore );
+    return TRUE;
+}
+
+BOOL CCurves::StoreStrands( SStore &oStore ) const
+{
+    oStore = SStore();
+    oStore.anFirst.push_back( 0 );
     for ( size_t nStrand = 0; nStrand < m_aoStrands.size(); nStrand++ )
     {
         RayJson::CWhere oWhere( "strands", (int)nStrand );
@@ -478,14 +640,15 @@ BOOL CCurves::PrepareShape( void )
         }
         else if ( nPoints < 2 )
             return RayJson::Fail( "a strand needs at least 2 points" );
+        if ( nPoints > MOST_POINTS )
+            return RayJson::Fail( "a strand can't have more than a million points" );
         if ( (int)oStrand.anWidths.size() != nPoints )
             return RayJson::Fail( "needs a width (or none) for each point" );
 
             // Each point with its radius: its own width, or the strand's
             // (else the object's) from root to tip.
-        std::vector<double> anAll( (size_t)nPoints * 4 );
-        double              nRoot = ( oStrand.nRootWidth >= 0.0 ) ? oStrand.nRootWidth : m_nRootWidth;
-        double              nTip = ( oStrand.nRootWidth >= 0.0 ) ? oStrand.nTipWidth : m_nTipWidth;
+        double nRoot = ( oStrand.nRootWidth >= 0.0 ) ? oStrand.nRootWidth : m_nRootWidth;
+        double nTip = ( oStrand.nRootWidth >= 0.0 ) ? oStrand.nTipWidth : m_nTipWidth;
 
         for ( int n = 0; n < nPoints; n++ )
         {
@@ -494,203 +657,480 @@ BOOL CCurves::PrepareShape( void )
             if ( nWidth < 0.0 )
                 nWidth = nRoot + ( ( nTip - nRoot ) * n / ( nPoints - 1 ) );
             for ( int c = 0; c < 3; c++ )
-                anAll[ ( (size_t)n * 4 ) + c ] = oStrand.anPoints[ ( (size_t)n * 3 ) + c ];
-            anAll[ ( (size_t)n * 4 ) + 3 ] = 0.5 * nWidth;
+                oStore.anWide.push_back( oStrand.anPoints[ ( (size_t)n * 3 ) + c ] );
+            oStore.anWide.push_back( 0.5 * nWidth );
         }
-
-        double anBezier[ 4 ][ 4 ];
-
-        if ( m_nBasis == BASIS_BEZIER )
-        {
-            int nPieces = ( nPoints - 1 ) / 3;
-
-            for ( int nPiece = 0; nPiece < nPieces; nPiece++ )
-            {
-                for ( int i = 0; i < 4; i++ )
-                {
-                    for ( int c = 0; c < 4; c++ )
-                        anBezier[ i ][ c ] = anAll[ ( (size_t)( ( nPiece * 3 ) + i ) * 4 ) + c ];
-                }
-                AddSegment( anBezier, (int)nStrand, nPiece, nPieces );
-            }
-            continue;
-        }
-        if ( m_nBasis == BASIS_LINEAR )
-        {
-            for ( int nPiece = 0; nPiece < nPoints - 1; nPiece++ )
-            {
-                const double *anA = &anAll[ (size_t)nPiece * 4 ];
-                const double *anB = anA + 4;
-
-                for ( int c = 0; c < 4; c++ )
-                {
-                    anBezier[ 0 ][ c ] = anA[ c ];
-                    anBezier[ 1 ][ c ] = anA[ c ] + ( ( anB[ c ] - anA[ c ] ) / 3.0 );
-                    anBezier[ 2 ][ c ] = anA[ c ] + ( ( anB[ c ] - anA[ c ] ) * 2.0 / 3.0 );
-                    anBezier[ 3 ][ c ] = anB[ c ];
-                }
-                AddSegment( anBezier, (int)nStrand, nPiece, nPoints - 1 );
-            }
-            continue;
-        }
-
-            // A spline: a point is added before the first and after the
-            // last (each end's neighbor mirrored through it), so the curve
-            // runs from the first point to the last.
-        std::vector<double> anSpline( (size_t)( nPoints + 2 ) * 4 );
-
-        for ( int c = 0; c < 4; c++ )
-        {
-            anSpline[ (size_t)c ] = ( 2.0 * anAll[ (size_t)c ] ) - anAll[ 4 + (size_t)c ];
-            anSpline[ ( (size_t)( nPoints + 1 ) * 4 ) + c ] = ( 2.0 * anAll[ ( (size_t)( nPoints - 1 ) * 4 ) + c ] ) -
-                                                             anAll[ ( (size_t)( nPoints - 2 ) * 4 ) + c ];
-        }
-        for ( size_t n = 0; n < anAll.size(); n++ )
-            anSpline[ 4 + n ] = anAll[ n ];
-        for ( int nPiece = 0; nPiece < nPoints - 1; nPiece++ )
-        {
-            const double *anP = &anSpline[ (size_t)nPiece * 4 ];
-
-            for ( int c = 0; c < 4; c++ )
-            {
-                double a = anP[ c ], b = anP[ 4 + c ], d = anP[ 8 + c ], e = anP[ 12 + c ];
-
-                if ( m_nBasis == BASIS_BSPLINE )
-                {
-                    anBezier[ 0 ][ c ] = ( a + ( 4.0 * b ) + d ) / 6.0;
-                    anBezier[ 1 ][ c ] = ( ( 4.0 * b ) + ( 2.0 * d ) ) / 6.0;
-                    anBezier[ 2 ][ c ] = ( ( 2.0 * b ) + ( 4.0 * d ) ) / 6.0;
-                    anBezier[ 3 ][ c ] = ( b + ( 4.0 * d ) + e ) / 6.0;
-                }
-                else
-                {
-                    anBezier[ 0 ][ c ] = b;
-                    anBezier[ 1 ][ c ] = b + ( ( d - a ) / 6.0 );
-                    anBezier[ 2 ][ c ] = d - ( ( e - b ) / 6.0 );
-                    anBezier[ 3 ][ c ] = d;
-                }
-            }
-            AddSegment( anBezier, (int)nStrand, nPiece, nPoints - 1 );
-        }
+        oStore.anFirst.push_back( oStore.anFirst.back() + (uint32_t)( ( nPoints - 1 ) / ( ( m_nBasis == BASIS_BEZIER ) ? 3 : 1 ) ) );
     }
-
-        // Where two pieces of a strand meet, both end at the plane that
-        // halves the angle between them; then each piece's parts.
-    for ( size_t n = 0; n < m_aoSegments.size(); n++ )
-    {
-        EndDirection( m_aoSegments[ n ].anPoints, FALSE, m_aoSegments[ n ].anStart );
-        EndDirection( m_aoSegments[ n ].anPoints, TRUE, m_aoSegments[ n ].anEnd );
-    }
-    for ( size_t n = 0; n + 1 < m_aoSegments.size(); n++ )
-    {
-        SSegment &oThis = m_aoSegments[ n ];
-        SSegment &oNext = m_aoSegments[ n + 1 ];
-        double    anBoth[ 3 ];
-
-        if ( oNext.nStrand != oThis.nStrand )
-            continue;
-        for ( int c = 0; c < 3; c++ )
-            anBoth[ c ] = oThis.anEnd[ c ] + oNext.anStart[ c ];
-        if ( ( ( anBoth[ 0 ] * anBoth[ 0 ] ) + ( anBoth[ 1 ] * anBoth[ 1 ] ) + ( anBoth[ 2 ] * anBoth[ 2 ] ) ) < 1e-12 )
-            continue;       // the strand doubles back on itself: each cut square
-        Normalize( anBoth );
-        for ( int c = 0; c < 3; c++ )
-            oThis.anEnd[ c ] = oNext.anStart[ c ] = anBoth[ c ];
-    }
-    for ( size_t n = 0; n < m_aoSegments.size(); n++ )
-        MakeParts( (int)n );
-    BuildTree();
+    oStore.anWide.shrink_to_fit();
+    oStore.anFirst.shrink_to_fit();
     return TRUE;
 }
 
-void CCurves::BuildTree( void )
+    // A part while the tree is built: its box, the middle of its ends (twice
+    // over) and what is kept of it.
+struct CCurves::SBuild
 {
-    for ( int c = 0; c < 3; c++ )
-        m_anLow[ c ] = m_anHigh[ c ] = 0.0;
-    m_nSize = 0.0;
-    m_anOrder.resize( m_aoParts.size() );
-    for ( size_t n = 0; n < m_aoParts.size(); n++ )
-        m_anOrder[ n ] = (int)n;
-    m_aoNodes.reserve( m_aoParts.size() );
-    if ( m_aoParts.empty() )
-        return;
-    BuildNode( 0, (int)m_aoParts.size() );
-    for ( int c = 0; c < 3; c++ )
-    {
-        m_anLow[ c ] = m_aoNodes[ 0 ].anLow[ c ];
-        m_anHigh[ c ] = m_aoNodes[ 0 ].anHigh[ c ];
-        m_nSize += m_anHigh[ c ] - m_anLow[ c ];
-    }
-}
+    float   anLow[ 3 ];
+    float   anHigh[ 3 ];
+    float   anMiddle[ 3 ];
+    SPart   oPart;
+};
 
-int CCurves::BuildNode( int nFirst, int nCount )
+namespace
 {
-    SNode oNode;
-    int   nIndex = (int)m_aoNodes.size();
-
-    for ( int c = 0; c < 3; c++ )
+        // The float at or below (above) a number, so a box holds what the
+        // doubles it was made from hold.
+    float Below( double nValue )
     {
-        oNode.anLow[ c ] = 1e300;
-        oNode.anHigh[ c ] = -1e300;
+        float nNear = (float)nValue;
+
+        return ( (double)nNear > nValue ) ? nextafterf( nNear, -HUGE_VALF ) : nNear;
     }
-    for ( int n = nFirst; n < nFirst + nCount; n++ )
-    {
-        const SPart &oPart = m_aoParts[ (size_t)m_anOrder[ (size_t)n ] ];
-        double       nWidest = 0.0;
 
-            // A Bezier curve lies inside the hull of its points, and its
-            // radius never passes the largest of theirs.
-        for ( int i = 0; i < 4; i++ )
-            nWidest = ( oPart.anPoints[ i ][ 3 ] > nWidest ) ? oPart.anPoints[ i ][ 3 ] : nWidest;
-        for ( int i = 0; i < 4; i++ )
+    float Above( double nValue )
+    {
+        float nNear = (float)nValue;
+
+        return ( (double)nNear < nValue ) ? nextafterf( nNear, HUGE_VALF ) : nNear;
+    }
+
+        // A quick hash of nBytes bytes (a multiple of 4), going on from nHash.
+    uint64_t HashOf( const void *pData, size_t nBytes, uint64_t nHash )
+    {
+        const unsigned char *pAt = (const unsigned char *)pData;
+
+        for ( size_t n = 0; n + 4 <= nBytes; n += 8 )
+        {
+            uint64_t nWord = 0;
+
+            memcpy( &nWord, pAt + n, ( n + 8 <= nBytes ) ? 8 : 4 );
+            nHash = ( nHash ^ nWord ) * 0x9E3779B97F4A7C15ULL;
+            nHash ^= nHash >> 29;
+        }
+        return nHash;
+    }
+
+        // Half the area of a box's faces: how often a ray crossing the tree
+        // enters it.
+    float BoxArea( const float anLow[ 3 ], const float anHigh[ 3 ] )
+    {
+        float nX = anHigh[ 0 ] - anLow[ 0 ], nY = anHigh[ 1 ] - anLow[ 1 ], nZ = anHigh[ 2 ] - anLow[ 2 ];
+
+        return ( nX * nY ) + ( nY * nZ ) + ( nZ * nX );
+    }
+
+    const int   BINS = 16;              // places a branch may be split along each axis
+    const int   MOST_IN_LEAF = 4;
+    const uint32_t ASIDE = 0xFFFFFFFFu;    // a node that stands for a branch built apart
+
+    int BinOf( float nMiddle, float nLeast, float nScale )
+    {
+        int nBin = (int)( ( nMiddle - nLeast ) * nScale );
+
+        return ( nBin < 0 ) ? 0 : ( nBin >= BINS ) ? BINS - 1 : nBin;
+    }
+
+        // The box round some boxes, empty at first.
+    struct SReach
+    {
+        float   anLow[ 3 ] = { HUGE_VALF, HUGE_VALF, HUGE_VALF };
+        float   anHigh[ 3 ] = { -HUGE_VALF, -HUGE_VALF, -HUGE_VALF };
+
+        void Add( const float anMoreLow[ 3 ], const float anMoreHigh[ 3 ] )
         {
             for ( int c = 0; c < 3; c++ )
             {
-                double nLowest = oPart.anPoints[ i ][ c ] - nWidest;
-                double nHighest = oPart.anPoints[ i ][ c ] + nWidest;
+                anLow[ c ] = ( anMoreLow[ c ] < anLow[ c ] ) ? anMoreLow[ c ] : anLow[ c ];
+                anHigh[ c ] = ( anMoreHigh[ c ] > anHigh[ c ] ) ? anMoreHigh[ c ] : anHigh[ c ];
+            }
+        }
+    };
 
-                oNode.anLow[ c ] = ( nLowest < oNode.anLow[ c ] ) ? nLowest : oNode.anLow[ c ];
-                oNode.anHigh[ c ] = ( nHighest > oNode.anHigh[ c ] ) ? nHighest : oNode.anHigh[ c ];
+        // The parts of a branch by where along each axis their middles are.
+    struct SBins
+    {
+        size_t  anIn[ 3 ][ BINS ] = {};
+        SReach  aoReach[ 3 ][ BINS ];
+    };
+}
+
+    // Whether two trees are, or will be, of the same strands.
+bool CCurves::SameStrands( const STree &oA, const STree &oB )
+{
+    return oA.nHash == oB.nHash && oA.nBasis == oB.nBasis && oA.nRootWidth == oB.nRootWidth && oA.nTipWidth == oB.nTipWidth &&
+           oA.oStore.nPoints == oB.oStore.nPoints && oA.oStore.anFirst == oB.oStore.anFirst && oA.oStore.anWide == oB.oStore.anWide &&
+           oA.oStore.anGrown == oB.oStore.anGrown;
+}
+
+void CCurves::BuildTree( SStore &oStore, double nWiden )
+{
+        // The trees in use, for objects with the same strands to share.
+    static std::mutex                               s_oLock;
+    static std::vector<std::weak_ptr<const STree> > s_apTrees;
+
+    std::shared_ptr<STree>              pTree = std::make_shared<STree>();
+    STree                              &oTree = *pTree;
+
+    std::swap( oTree.oStore, oStore );
+    oTree.nBasis = m_nBasis;
+    oTree.nRootWidth = m_nRootWidth * nWiden;
+    oTree.nTipWidth = m_nTipWidth * nWiden;
+    oTree.nHash = HashOf( &m_nBasis, sizeof( m_nBasis ), (uint64_t)oTree.oStore.nPoints );
+    oTree.nHash = HashOf( &oTree.nRootWidth, sizeof( double ), oTree.nHash );
+    oTree.nHash = HashOf( &oTree.nTipWidth, sizeof( double ), oTree.nHash );
+    oTree.nHash = HashOf( oTree.oStore.anWide.data(), oTree.oStore.anWide.size() * sizeof( double ), oTree.nHash );
+    oTree.nHash = HashOf( oTree.oStore.anGrown.data(), oTree.oStore.anGrown.size() * sizeof( double ), oTree.nHash );
+    oTree.nHash = HashOf( oTree.oStore.anFirst.data(), oTree.oStore.anFirst.size() * sizeof( uint32_t ), oTree.nHash );
+    for ( int c = 0; c < 3; c++ )
+        oTree.anLow[ c ] = oTree.anHigh[ c ] = 0.0;
+    oTree.nSize = 0.0;
+    {
+        std::lock_guard<std::mutex>     oGuard( s_oLock );
+
+        for ( size_t n = 0; n < s_apTrees.size(); )
+        {
+            std::shared_ptr<const STree> pOther = s_apTrees[ n ].lock();
+
+            if ( ! pOther )
+            {
+                s_apTrees.erase( s_apTrees.begin() + (std::ptrdiff_t)n );
+                continue;
+            }
+            if ( SameStrands( *pOther, oTree ) )
+            {
+                m_pTree = pOther;
+                return;
+            }
+            n++;
+        }
+    }
+    m_pTree = pTree;
+
+    const size_t                        BLOCK = 2048;
+    const size_t                        nStrands = oTree.oStore.Strands();
+    const size_t                        nBlocks = ( nStrands + BLOCK - 1 ) / BLOCK;
+    std::vector<size_t>                 anStart( nBlocks + 1, 0 );
+    std::unique_ptr<SBuild[]>           pBuild;
+
+        // Each piece's nearly straight parts, each with a box in the tree:
+        // halved here while it bends by more than its width, and the rest of
+        // the way (to a twentieth of its width) when a ray tests it. Counted
+        // first, then put in their places.
+    auto Halved = [ this ]( size_t nStrand, int nPiece, double anBezier[ 4 ][ 4 ], double &nWidest )
+    {
+        PieceOf( nStrand, nPiece, anBezier );
+        nWidest = 0.0;
+        for ( int i = 0; i < 4; i++ )
+            nWidest = ( anBezier[ i ][ 3 ] > nWidest ) ? anBezier[ i ][ 3 ] : nWidest;
+        return ( nWidest > 0.0 ) ? Halvings( anBezier, 2.0 * nWidest, TREE_DEPTH ) : -1;    // -1: nothing to see
+    };
+
+    RayParallel::For( (int)nBlocks, [ & ]( int nBlock )
+    {
+        size_t nParts = 0;
+
+        for ( size_t n = (size_t)nBlock * BLOCK; n < (std::min)( nStrands, (size_t)( nBlock + 1 ) * BLOCK ); n++ )
+        {
+            for ( int nPiece = 0; nPiece < PiecesOf( n ); nPiece++ )
+            {
+                double  anBezier[ 4 ][ 4 ], nWidest;
+                int     nNow = Halved( n, nPiece, anBezier, nWidest );
+
+                nParts += ( nNow < 0 ) ? 0 : ( (size_t)1 << nNow );
+            }
+        }
+        anStart[ (size_t)nBlock + 1 ] = nParts;
+    } );
+    for ( size_t n = 0; n < nBlocks; n++ )
+        anStart[ n + 1 ] += anStart[ n ];
+
+    const size_t nParts = anStart[ nBlocks ];
+
+    if ( nParts == 0 )
+        return;
+
+    std::vector<double> anLows( nBlocks * 3, 1e300 ), anHighs( nBlocks * 3, -1e300 );
+
+    pBuild.reset( new SBuild[ nParts ] );
+    RayParallel::For( (int)nBlocks, [ & ]( int nBlock )
+    {
+        SBuild *pNext = &pBuild[ anStart[ (size_t)nBlock ] ];
+
+        for ( size_t n = (size_t)nBlock * BLOCK; n < (std::min)( nStrands, (size_t)( nBlock + 1 ) * BLOCK ); n++ )
+        {
+            for ( int nPiece = 0; nPiece < PiecesOf( n ); nPiece++ )
+            {
+                double  anBezier[ 4 ][ 4 ], nWidest;
+                int     nNow = Halved( n, nPiece, anBezier, nWidest );
+                int     nWhole = ( nNow < 0 ) ? 0 : Halvings( anBezier, FLATNESS * 2.0 * nWidest, MAX_DEPTH );
+
+                for ( int nPath = ( nNow < 0 ) ? 0 : ( 1 << nNow ); nPath < ( ( nNow < 0 ) ? 0 : ( 2 << nNow ) ); nPath++ )
+                {
+                    double  anPart[ 4 ][ 4 ];
+                    double  nRound = 0.0;
+
+                    Part( anBezier, nPath, anPart );
+                        // A Bezier curve lies inside the hull of its points,
+                        // and its radius never passes the largest of theirs.
+                    for ( int i = 0; i < 4; i++ )
+                        nRound = ( anPart[ i ][ 3 ] > nRound ) ? anPart[ i ][ 3 ] : nRound;
+                    for ( int c = 0; c < 3; c++ )
+                    {
+                        double nLow = 1e300, nHigh = -1e300;
+
+                        for ( int i = 0; i < 4; i++ )
+                        {
+                            nLow = (std::min)( nLow, anPart[ i ][ c ] - nRound );
+                            nHigh = (std::max)( nHigh, anPart[ i ][ c ] + nRound );
+                        }
+                        anLows[ ( (size_t)nBlock * 3 ) + c ] = (std::min)( anLows[ ( (size_t)nBlock * 3 ) + c ], nLow );
+                        anHighs[ ( (size_t)nBlock * 3 ) + c ] = (std::max)( anHighs[ ( (size_t)nBlock * 3 ) + c ], nHigh );
+                        pNext->anLow[ c ] = Below( nLow );
+                        pNext->anHigh[ c ] = Above( nHigh );
+                        pNext->anMiddle[ c ] = (float)( anPart[ 0 ][ c ] + anPart[ 3 ][ c ] );
+                    }
+                    pNext->oPart.nStrand = (uint32_t)n;
+                    pNext->oPart.nPiece = (uint32_t)nPiece;
+                    pNext->oPart.nPath = (uint32_t)nPath;
+                    pNext->oPart.nDepth = (uint32_t)( nWhole - nNow );
+                    pNext++;
+                }
+            }
+        }
+    } );
+    for ( int c = 0; c < 3; c++ )
+    {
+        oTree.anLow[ c ] = 1e300;
+        oTree.anHigh[ c ] = -1e300;
+        for ( size_t n = 0; n < nBlocks; n++ )
+        {
+            oTree.anLow[ c ] = (std::min)( oTree.anLow[ c ], anLows[ ( n * 3 ) + c ] );
+            oTree.anHigh[ c ] = (std::max)( oTree.anHigh[ c ], anHighs[ ( n * 3 ) + c ] );
+        }
+        oTree.nSize += oTree.anHigh[ c ] - oTree.anLow[ c ];
+    }
+
+        // The top of the tree, then its branches side by side, each in a
+        // list of its own that keeps only the room it needs.
+    std::vector<size_t>                 anAside;
+    std::vector<SNode>                  aoTop;
+    size_t                              nAlone = (std::max)( (size_t)4096, nParts / 256 );
+
+    BuildNode( aoTop, &pBuild[ 0 ], nAlone, 0, nParts, &anAside );
+
+    std::vector<std::vector<SNode> >    aoBranches( anAside.size() / 2 );
+
+    RayParallel::For( (int)aoBranches.size(), [ & ]( int n )
+    {
+        std::vector<SNode> &aoBranch = aoBranches[ (size_t)n ];
+
+        BuildNode( aoBranch, &pBuild[ 0 ], 0, anAside[ (size_t)n * 2 ], anAside[ ( (size_t)n * 2 ) + 1 ], NULL );
+        std::vector<SNode>( aoBranch ).swap( aoBranch );
+    } );
+    oTree.aoParts.resize( nParts );
+    for ( size_t n = 0; n < nParts; n++ )
+        oTree.aoParts[ n ] = pBuild[ n ].oPart;
+    pBuild.reset();
+
+        // One tree of them: the top's nodes, each of its notes replaced by
+        // the branch it stands for.
+    size_t                              nNodes = 0;
+    std::vector<uint32_t>               anPlace( aoTop.size() );
+
+    for ( size_t n = 0; n < aoTop.size(); n++ )
+    {
+        anPlace[ n ] = (uint32_t)nNodes;
+        nNodes += ( aoTop[ n ].nCount == ASIDE ) ? aoBranches[ aoTop[ n ].nNext ].size() : 1;
+    }
+    oTree.aoNodes.reserve( nNodes );
+    for ( size_t n = 0; n < aoTop.size(); n++ )
+    {
+        if ( aoTop[ n ].nCount != ASIDE )
+        {
+            oTree.aoNodes.push_back( aoTop[ n ] );
+            if ( aoTop[ n ].nCount == 0 )
+                oTree.aoNodes.back().nNext = anPlace[ aoTop[ n ].nNext ];
+            continue;
+        }
+
+        std::vector<SNode> &aoBranch = aoBranches[ aoTop[ n ].nNext ];
+
+        for ( size_t nIn = 0; nIn < aoBranch.size(); nIn++ )
+        {
+            oTree.aoNodes.push_back( aoBranch[ nIn ] );
+            if ( aoBranch[ nIn ].nCount == 0 )
+                oTree.aoNodes.back().nNext += anPlace[ n ];
+        }
+        std::vector<SNode>().swap( aoBranch );
+    }
+
+        // Only a tree that is done is shared.
+    std::lock_guard<std::mutex>         oGuard( s_oLock );
+
+    s_apTrees.push_back( pTree );
+}
+
+    // Adds the branch over nCount parts from nFirst to the end of aoNodes; or,
+    // if it has no more than nAlone, a note of it, for pAside to be built
+    // from later.
+void CCurves::BuildNode( std::vector<SNode> &aoNodes, SBuild *pParts, size_t nAlone, size_t nFirst, size_t nCount,
+                         std::vector<size_t> *pAside )
+{
+    size_t  nNode = aoNodes.size();
+    SNode   oNode;
+
+    if ( pAside && nCount <= nAlone )
+    {
+        memset( &oNode, 0, sizeof( oNode ) );
+        oNode.nNext = (uint32_t)( pAside->size() / 2 );
+        oNode.nCount = ASIDE;
+        aoNodes.push_back( oNode );
+        pAside->push_back( nFirst );
+        pAside->push_back( nCount );
+        return;
+    }
+        // A big branch is measured by all the cores, a block of parts each.
+    const size_t    BLOCK = 65536;
+    const size_t    nBlocks = pAside ? ( nCount + BLOCK - 1 ) / BLOCK : 1;
+    auto Blocks = [ & ]( const std::function<void( size_t, size_t, size_t )> &fnBlock )
+    {
+        if ( nBlocks == 1 )
+            fnBlock( 0, nFirst, nFirst + nCount );
+        else
+            RayParallel::For( (int)nBlocks, [ & ]( int n )
+            {
+                fnBlock( (size_t)n, nFirst + ( (size_t)n * BLOCK ), nFirst + (std::min)( nCount, (size_t)( n + 1 ) * BLOCK ) );
+            } );
+    };
+    SReach              oWhole, oMiddles;
+    std::vector<SReach> aoReach( ( nBlocks > 1 ) ? nBlocks * 2 : 0 );
+
+    Blocks( [ & ]( size_t nBlock, size_t nFrom, size_t nTo )
+    {
+        SReach oBoxes, oCenters;
+
+        for ( size_t n = nFrom; n < nTo; n++ )
+        {
+            oBoxes.Add( pParts[ n ].anLow, pParts[ n ].anHigh );
+            oCenters.Add( pParts[ n ].anMiddle, pParts[ n ].anMiddle );
+        }
+        ( ( nBlocks > 1 ) ? aoReach[ nBlock * 2 ] : oWhole ) = oBoxes;
+        ( ( nBlocks > 1 ) ? aoReach[ ( nBlock * 2 ) + 1 ] : oMiddles ) = oCenters;
+    } );
+    for ( size_t n = 0; n < aoReach.size(); n++ )
+        ( ( n & 1 ) ? oMiddles : oWhole ).Add( aoReach[ n ].anLow, aoReach[ n ].anHigh );
+
+    const float *anLeast = oMiddles.anLow, *anMost = oMiddles.anHigh;       // of the parts' middles
+
+    for ( int c = 0; c < 3; c++ )
+    {
+        oNode.anLow[ c ] = oWhole.anLow[ c ];
+        oNode.anHigh[ c ] = oWhole.anHigh[ c ];
+    }
+    oNode.nNext = (uint32_t)nFirst;
+    oNode.nCount = (uint32_t)nCount;
+    aoNodes.push_back( oNode );
+    if ( nCount <= 1 )
+        return;
+
+        // Split where a ray is expected to test the least: each side's area
+        // by its parts. A part costs a ray about as much as two boxes.
+    float               nBest = HUGE_VALF;
+    int                 nAxis = -1, nSplit = 0;
+    float               anScale[ 3 ];
+    SBins               oBins;
+    std::vector<SBins>  aoBins( ( nBlocks > 1 ) ? nBlocks : 0 );
+
+    for ( int c = 0; c < 3; c++ )
+    {
+        anScale[ c ] = ( anMost[ c ] > anLeast[ c ] ) ? (float)BINS / ( anMost[ c ] - anLeast[ c ] ) : 0.0f;
+        if ( ! ( anScale[ c ] < HUGE_VALF ) )
+            anScale[ c ] = 0.0f;
+    }
+    Blocks( [ & ]( size_t nBlock, size_t nFrom, size_t nTo )
+    {
+        SBins &oInto = ( nBlocks > 1 ) ? aoBins[ nBlock ] : oBins;
+
+        for ( size_t n = nFrom; n < nTo; n++ )
+        {
+            for ( int c = 0; c < 3; c++ )
+            {
+                int nBin = BinOf( pParts[ n ].anMiddle[ c ], anLeast[ c ], anScale[ c ] );
+
+                oInto.anIn[ c ][ nBin ]++;
+                oInto.aoReach[ c ][ nBin ].Add( pParts[ n ].anLow, pParts[ n ].anHigh );
+            }
+        }
+    } );
+    for ( size_t n = 0; n < aoBins.size(); n++ )
+    {
+        for ( int c = 0; c < 3; c++ )
+        {
+            for ( int nBin = 0; nBin < BINS; nBin++ )
+            {
+                oBins.anIn[ c ][ nBin ] += aoBins[ n ].anIn[ c ][ nBin ];
+                oBins.aoReach[ c ][ nBin ].Add( aoBins[ n ].aoReach[ c ][ nBin ].anLow, aoBins[ n ].aoReach[ c ][ nBin ].anHigh );
             }
         }
     }
-    oNode.nLeft = oNode.nRight = -1;
-    oNode.nFirst = nFirst;
-    oNode.nCount = nCount;
-    m_aoNodes.push_back( oNode );
-    if ( nCount <= 2 )
-        return nIndex;
-
-        // Split at the median of the parts' middles along the widest axis.
-    int nAxis = 0;
-
-    for ( int c = 1; c < 3; c++ )
+    for ( int c = 0; c < 3; c++ )
     {
-        if ( ( oNode.anHigh[ c ] - oNode.anLow[ c ] ) > ( oNode.anHigh[ nAxis ] - oNode.anLow[ nAxis ] ) )
-            nAxis = c;
+        float   anRight[ BINS ];
+        SReach  oRight, oLeft;
+        size_t  nSide = 0;
+
+        if ( anScale[ c ] == 0.0f )
+            continue;
+        for ( int n = BINS - 1; n > 0; n-- )
+        {
+            nSide += oBins.anIn[ c ][ n ];
+            oRight.Add( oBins.aoReach[ c ][ n ].anLow, oBins.aoReach[ c ][ n ].anHigh );
+            anRight[ n ] = nSide ? BoxArea( oRight.anLow, oRight.anHigh ) * (float)nSide : HUGE_VALF;
+        }
+        nSide = 0;
+        for ( int n = 1; n < BINS; n++ )
+        {
+            nSide += oBins.anIn[ c ][ n - 1 ];
+            oLeft.Add( oBins.aoReach[ c ][ n - 1 ].anLow, oBins.aoReach[ c ][ n - 1 ].anHigh );
+            if ( nSide == 0 || nSide == nCount )
+                continue;
+
+            float nCost = ( BoxArea( oLeft.anLow, oLeft.anHigh ) * (float)nSide ) + anRight[ n ];
+
+            if ( nCost < nBest )
+            {
+                nBest = nCost;
+                nAxis = c;
+                nSplit = n;
+            }
+        }
     }
-    std::vector<int>::iterator itFirst = m_anOrder.begin() + nFirst;
 
-    std::nth_element( itFirst, itFirst + ( nCount / 2 ), itFirst + nCount, [this, nAxis]( int a, int b )
+    float nWhole = BoxArea( oNode.anLow, oNode.anHigh );
+
+    if ( nCount <= (size_t)MOST_IN_LEAF && ! ( nBest + nWhole < nWhole * (float)nCount ) )
+        return;
+
+    size_t nHalf = nCount / 2;
+
+    if ( nAxis >= 0 )
     {
-        const SPart &oA = m_aoParts[ (size_t)a ];
-        const SPart &oB = m_aoParts[ (size_t)b ];
-        double       nA = oA.anPoints[ 0 ][ nAxis ] + oA.anPoints[ 3 ][ nAxis ];
-        double       nB = oB.anPoints[ 0 ][ nAxis ] + oB.anPoints[ 3 ][ nAxis ];
+        float   nLeast = anLeast[ nAxis ], nScale = anScale[ nAxis ];
+        SBuild *pMiddle = std::partition( pParts + nFirst, pParts + nFirst + nCount,
+                                          [ = ]( const SBuild &oPart ) { return BinOf( oPart.anMiddle[ nAxis ], nLeast, nScale ) < nSplit; } );
 
-        return ( nA < nB ) || ( nA == nB && a < b );
-    } );
+        nHalf = (size_t)( pMiddle - ( pParts + nFirst ) );
+    }
 
-    int nLeft = BuildNode( nFirst, nCount / 2 );
-    int nRight = BuildNode( nFirst + ( nCount / 2 ), nCount - ( nCount / 2 ) );
-
-    m_aoNodes[ (size_t)nIndex ].nLeft = nLeft;
-    m_aoNodes[ (size_t)nIndex ].nRight = nRight;
-    return nIndex;
+    BuildNode( aoNodes, pParts, nAlone, nFirst, nHalf, pAside );
+    aoNodes[ nNode ].nNext = (uint32_t)aoNodes.size();
+    aoNodes[ nNode ].nCount = 0;
+    BuildNode( aoNodes, pParts, nAlone, nFirst + nHalf, nCount - nHalf, pAside );
 }
 
     // Where a ray enters a box, if it does before nFar: FALSE if it misses.
-static inline BOOL EntersBox( const double anLow[ 3 ], const double anHigh[ 3 ], const double anOrigin[ 3 ],
+static inline BOOL EntersBox( const float anLow[ 3 ], const float anHigh[ 3 ], const double anOrigin[ 3 ],
                               const double anInverse[ 3 ], const double anDirection[ 3 ], double nNear, double nFar, double &nEnter )
 {
     for ( int c = 0; c < 3; c++ )
@@ -723,7 +1163,7 @@ static inline BOOL EntersBox( const double anLow[ 3 ], const double anHigh[ 3 ],
 
 BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ], FLT nLow, FLT nHigh, FLT &nT, CRay *pRay )
 {
-    if ( m_aoNodes.empty() )
+    if ( m_pTree->aoNodes.empty() )
         return FALSE;
 
     SSearch oSearch;
@@ -749,45 +1189,71 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
     oSearch.nAlong = oSearch.nAcross = 0.0;
     oSearch.nSegment = -1;
 
-    int     anStack[ 96 ];
+    double   anPiece[ 4 ][ 4 ];
+    uint32_t nStrandNow = 0xFFFFFFFFu;
+    uint32_t nPieceNow = 0;
+
+    uint32_t anStack[ 96 ];
     int     nTop = 0;
     double  nEnter;
 
-    if ( ! EntersBox( m_aoNodes[ 0 ].anLow, m_aoNodes[ 0 ].anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow,
+    if ( ! EntersBox( m_pTree->aoNodes[ 0 ].anLow, m_pTree->aoNodes[ 0 ].anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow,
                       oSearch.nBest, nEnter ) )
         return FALSE;
     anStack[ nTop++ ] = 0;
     while ( nTop > 0 )
     {
-        const SNode &oNode = m_aoNodes[ (size_t)anStack[ --nTop ] ];
+        const uint32_t nHere = anStack[ --nTop ];
+        const SNode   &oNode = m_pTree->aoNodes[ (size_t)nHere ];
 
-        if ( oNode.nLeft < 0 )
+        if ( oNode.nCount > 0 )
         {
-            for ( int n = oNode.nFirst; n < oNode.nFirst + oNode.nCount; n++ )
+            for ( uint32_t n = oNode.nNext; n < oNode.nNext + oNode.nCount; n++ )
             {
-                const SPart &oPart = m_aoParts[ (size_t)m_anOrder[ (size_t)n ] ];
+                const SPart &oPart = m_pTree->aoParts[ (size_t)n ];
                 double       anInFrame[ 4 ][ 4 ];
+                double       anPoints[ 4 ][ 4 ];
+                double       anStartIn[ 3 ], anEndIn[ 3 ];
+                double       nFrom, nTo;
+
+                    // Two parts of a piece are often side by side.
+                if ( oPart.nStrand != nStrandNow || oPart.nPiece != nPieceNow )
+                {
+                    nStrandNow = oPart.nStrand;
+                    nPieceNow = oPart.nPiece;
+                    PieceOf( nStrandNow, (int)nPieceNow, anPiece );
+                }
+                Part( anPiece, (int)oPart.nPath, anPoints );
 
                 for ( int i = 0; i < 4; i++ )
                 {
-                    double anFrom[ 3 ] = { oPart.anPoints[ i ][ 0 ] - oSearch.anOrigin[ 0 ], oPart.anPoints[ i ][ 1 ] - oSearch.anOrigin[ 1 ],
-                                           oPart.anPoints[ i ][ 2 ] - oSearch.anOrigin[ 2 ] };
+                    double anFrom[ 3 ] = { anPoints[ i ][ 0 ] - oSearch.anOrigin[ 0 ], anPoints[ i ][ 1 ] - oSearch.anOrigin[ 1 ],
+                                           anPoints[ i ][ 2 ] - oSearch.anOrigin[ 2 ] };
 
                     anInFrame[ i ][ 0 ] = ( anFrom[ 0 ] * oSearch.anX[ 0 ] ) + ( anFrom[ 1 ] * oSearch.anX[ 1 ] ) + ( anFrom[ 2 ] * oSearch.anX[ 2 ] );
                     anInFrame[ i ][ 1 ] = ( anFrom[ 0 ] * oSearch.anY[ 0 ] ) + ( anFrom[ 1 ] * oSearch.anY[ 1 ] ) + ( anFrom[ 2 ] * oSearch.anY[ 2 ] );
                     anInFrame[ i ][ 2 ] = ( anFrom[ 0 ] * oSearch.anZ[ 0 ] ) + ( anFrom[ 1 ] * oSearch.anZ[ 1 ] ) + ( anFrom[ 2 ] * oSearch.anZ[ 2 ] );
-                    anInFrame[ i ][ 3 ] = oPart.anPoints[ i ][ 3 ];
+                    anInFrame[ i ][ 3 ] = anPoints[ i ][ 3 ];
                 }
 
-                double anStart[ 3 ], anEnd[ 3 ];
+                    // Most parts tried are missed: only the others' ends are
+                    // worked out.
+                if ( Misses( anInFrame, oSearch ) )
+                    continue;
+                PartEnds( nStrandNow, (int)nPieceNow, anPiece, (int)oPart.nPath, anStartIn, anEndIn );
 
-                anStart[ 0 ] = ( oPart.anStart[ 0 ] * oSearch.anX[ 0 ] ) + ( oPart.anStart[ 1 ] * oSearch.anX[ 1 ] ) + ( oPart.anStart[ 2 ] * oSearch.anX[ 2 ] );
-                anStart[ 1 ] = ( oPart.anStart[ 0 ] * oSearch.anY[ 0 ] ) + ( oPart.anStart[ 1 ] * oSearch.anY[ 1 ] ) + ( oPart.anStart[ 2 ] * oSearch.anY[ 2 ] );
-                anStart[ 2 ] = ( oPart.anStart[ 0 ] * oSearch.anZ[ 0 ] ) + ( oPart.anStart[ 1 ] * oSearch.anZ[ 1 ] ) + ( oPart.anStart[ 2 ] * oSearch.anZ[ 2 ] );
-                anEnd[ 0 ] = ( oPart.anEnd[ 0 ] * oSearch.anX[ 0 ] ) + ( oPart.anEnd[ 1 ] * oSearch.anX[ 1 ] ) + ( oPart.anEnd[ 2 ] * oSearch.anX[ 2 ] );
-                anEnd[ 1 ] = ( oPart.anEnd[ 0 ] * oSearch.anY[ 0 ] ) + ( oPart.anEnd[ 1 ] * oSearch.anY[ 1 ] ) + ( oPart.anEnd[ 2 ] * oSearch.anY[ 2 ] );
-                anEnd[ 2 ] = ( oPart.anEnd[ 0 ] * oSearch.anZ[ 0 ] ) + ( oPart.anEnd[ 1 ] * oSearch.anZ[ 1 ] ) + ( oPart.anEnd[ 2 ] * oSearch.anZ[ 2 ] );
-                CurvedPiece( anInFrame, anStart, anEnd, oPart.nFrom, oPart.nTo, oPart.nDepth, oPart.nEnds, oPart.nSegment, oSearch );
+                double anStart[ 3 ], anEnd[ 3 ];
+                int    nSegment = (int)( FirstPiece( nStrandNow ) + nPieceNow );
+
+                anStart[ 0 ] = ( anStartIn[ 0 ] * oSearch.anX[ 0 ] ) + ( anStartIn[ 1 ] * oSearch.anX[ 1 ] ) + ( anStartIn[ 2 ] * oSearch.anX[ 2 ] );
+                anStart[ 1 ] = ( anStartIn[ 0 ] * oSearch.anY[ 0 ] ) + ( anStartIn[ 1 ] * oSearch.anY[ 1 ] ) + ( anStartIn[ 2 ] * oSearch.anY[ 2 ] );
+                anStart[ 2 ] = ( anStartIn[ 0 ] * oSearch.anZ[ 0 ] ) + ( anStartIn[ 1 ] * oSearch.anZ[ 1 ] ) + ( anStartIn[ 2 ] * oSearch.anZ[ 2 ] );
+                anEnd[ 0 ] = ( anEndIn[ 0 ] * oSearch.anX[ 0 ] ) + ( anEndIn[ 1 ] * oSearch.anX[ 1 ] ) + ( anEndIn[ 2 ] * oSearch.anX[ 2 ] );
+                anEnd[ 1 ] = ( anEndIn[ 0 ] * oSearch.anY[ 0 ] ) + ( anEndIn[ 1 ] * oSearch.anY[ 1 ] ) + ( anEndIn[ 2 ] * oSearch.anY[ 2 ] );
+                anEnd[ 2 ] = ( anEndIn[ 0 ] * oSearch.anZ[ 0 ] ) + ( anEndIn[ 1 ] * oSearch.anZ[ 1 ] ) + ( anEndIn[ 2 ] * oSearch.anZ[ 2 ] );
+                Stretch( (int)oPart.nPath, nFrom, nTo );
+                CurvedPiece( anInFrame, anStart, anEnd, nFrom, nTo, (int)oPart.nDepth,
+                             EndBits( (int)oPart.nPath, (int)nPieceNow, PiecesOf( nStrandNow ) ), nSegment, oSearch );
                 if ( bAny && oSearch.bHit )
                     break;
             }
@@ -797,8 +1263,8 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
         }
 
             // The nearer child first, so the farther one is often skipped.
-        const SNode &oLeft = m_aoNodes[ (size_t)oNode.nLeft ];
-        const SNode &oRight = m_aoNodes[ (size_t)oNode.nRight ];
+        const SNode &oLeft = m_pTree->aoNodes[ (size_t)nHere + 1 ];
+        const SNode &oRight = m_pTree->aoNodes[ (size_t)oNode.nNext ];
         double       nEnterLeft = 0.0, nEnterRight = 0.0;
         BOOL         bLeft = EntersBox( oLeft.anLow, oLeft.anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow, oSearch.nBest, nEnterLeft );
         BOOL         bRight = EntersBox( oRight.anLow, oRight.anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow, oSearch.nBest, nEnterRight );
@@ -809,19 +1275,19 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
         {
             if ( nEnterLeft <= nEnterRight )
             {
-                anStack[ nTop++ ] = oNode.nRight;
-                anStack[ nTop++ ] = oNode.nLeft;
+                anStack[ nTop++ ] = oNode.nNext;
+                anStack[ nTop++ ] = nHere + 1;
             }
             else
             {
-                anStack[ nTop++ ] = oNode.nLeft;
-                anStack[ nTop++ ] = oNode.nRight;
+                anStack[ nTop++ ] = nHere + 1;
+                anStack[ nTop++ ] = oNode.nNext;
             }
         }
         else if ( bLeft )
-            anStack[ nTop++ ] = oNode.nLeft;
+            anStack[ nTop++ ] = nHere + 1;
         else if ( bRight )
-            anStack[ nTop++ ] = oNode.nRight;
+            anStack[ nTop++ ] = oNode.nNext;
     }
     if ( ! oSearch.bHit )
         return FALSE;
@@ -854,11 +1320,11 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
 {
         // The point the ray being shaded hit, met again through the scene's
         // frame.
-    double          nNear = 1e-7 * ( m_nSize + 1e-3 );
+    double          nNear = 1e-7 * ( m_pTree->nSize + 1e-3 );
     const CRay     *pRay = CRay::Shading();
     const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
 
-    if ( pHit && pHit->nIndex >= 0 && pHit->nIndex < (int)m_aoSegments.size() &&
+    if ( pHit && pHit->nIndex >= 0 && (size_t)pHit->nIndex < SegmentCount() &&
          ABS( pHit->anValue[ 2 ] - anPoint[ 0 ] ) <= nNear && ABS( pHit->anValue[ 3 ] - anPoint[ 1 ] ) <= nNear &&
          ABS( pHit->anValue[ 4 ] - anPoint[ 2 ] ) <= nNear )
     {
@@ -873,25 +1339,29 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
         // hold the point: a slow search, for a question asked without a ray.
     double nBest = 1e300;
 
-    for ( size_t n = 0; n < m_aoNodes.size(); n++ )
+    for ( size_t n = 0; n < m_pTree->aoNodes.size(); n++ )
     {
-        const SNode &oNode = m_aoNodes[ n ];
-        double       nPad = 1e-6 * ( m_nSize + 1e-3 );
+        const SNode &oNode = m_pTree->aoNodes[ n ];
+        double       nPad = 1e-6 * ( m_pTree->nSize + 1e-3 );
 
-        if ( oNode.nLeft >= 0 )
+        if ( oNode.nCount == 0 )
             continue;
         if ( anPoint[ 0 ] < oNode.anLow[ 0 ] - nPad || anPoint[ 0 ] > oNode.anHigh[ 0 ] + nPad ||
              anPoint[ 1 ] < oNode.anLow[ 1 ] - nPad || anPoint[ 1 ] > oNode.anHigh[ 1 ] + nPad ||
              anPoint[ 2 ] < oNode.anLow[ 2 ] - nPad || anPoint[ 2 ] > oNode.anHigh[ 2 ] + nPad )
             continue;
-        for ( int nWhich = oNode.nFirst; nWhich < oNode.nFirst + oNode.nCount; nWhich++ )
+        for ( uint32_t nWhich = oNode.nNext; nWhich < oNode.nNext + oNode.nCount; nWhich++ )
         {
-            const SPart    &oPart = m_aoParts[ (size_t)m_anOrder[ (size_t)nWhich ] ];
-            const SSegment &oSegment = m_aoSegments[ (size_t)oPart.nSegment ];
+            const SPart    &oPart = m_pTree->aoParts[ (size_t)nWhich ];
+            size_t          nSegment = FirstPiece( oPart.nStrand ) + oPart.nPiece;
+            const SSegment  oSegment = GetSegment( nSegment );
+            double          nFrom, nTo;
+
+            Stretch( (int)oPart.nPath, nFrom, nTo );
 
             for ( int nStep = 0; nStep <= 16; nStep++ )
             {
-                double nAt = oPart.nFrom + ( ( oPart.nTo - oPart.nFrom ) * nStep / 16.0 );
+                double nAt = nFrom + ( ( nTo - nFrom ) * nStep / 16.0 );
                 double anOn[ 4 ], anSlope[ 4 ];
 
                 Evaluate( oSegment, nAt, anOn, anSlope );
@@ -904,7 +1374,7 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
                 if ( nOff < nBest )
                 {
                     nBest = nOff;
-                    oFound.nSegment = oPart.nSegment;
+                    oFound.nSegment = (int)nSegment;
                     oFound.nAlong = nAt;
                     oFound.nAcross = 0.0;
                     oFound.nT = 0.0;
@@ -941,7 +1411,12 @@ BOOL CCurves::FrameAt( const FLT anPointIn[ 3 ], double anTangent[ 3 ], double a
         for ( int c = 0; c < 3; c++ )
             anToward[ c ] = (double)anLocal[ c ];
     }
-    RayShared::CurveFrame<double>( &m_aoSegments[ (size_t)oFound.nSegment ].anPoints[ 0 ][ 0 ], oFound.nAlong, anPoint,
+    
+    size_t nStrand = StrandOf( (size_t)oFound.nSegment );
+    double anPiece[ 4 ][ 4 ];
+
+    PieceOf( nStrand, (int)( (size_t)oFound.nSegment - FirstPiece( nStrand ) ), anPiece );
+    RayShared::CurveFrame<double>( &anPiece[ 0 ][ 0 ], oFound.nAlong, anPoint,
                                    pRay ? anToward : NULL, m_bFlat ? true : false, anTangent, anNormal );
     return TRUE;
 }
@@ -981,7 +1456,7 @@ BOOL CCurves::AxisAt( CVector &oPoint, CVector &oTangent, CVector &oCenter, FLT 
     ToLocal( oPoint, anPoint );
     if ( ! FrameAt( anPoint, anTangent, anOut, oFound ) )
         return FALSE;
-    Evaluate( m_aoSegments[ (size_t)oFound.nSegment ], oFound.nAlong, anAxis, anSlope );
+    Evaluate( GetSegment( (size_t)oFound.nSegment ), oFound.nAlong, anAxis, anSlope );
 
     FLT anLocal[ 3 ] = { (FLT)anTangent[ 0 ], (FLT)anTangent[ 1 ], (FLT)anTangent[ 2 ] };
     FLT anCenter[ 3 ] = { (FLT)anAxis[ 0 ], (FLT)anAxis[ 1 ], (FLT)anAxis[ 2 ] };
@@ -1013,9 +1488,9 @@ void CCurves::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
     if ( ! FrameAt( anPoint, anTangent, anOut, oFound ) )
         return;
 
-    const SSegment &oSegment = m_aoSegments[ (size_t)oFound.nSegment ];
+    size_t nStrand = StrandOf( (size_t)oFound.nSegment );
 
-    nV = (FLT)( ( oSegment.nInStrand + oFound.nAlong ) / oSegment.nOfStrand );
+    nV = (FLT)( ( (int)( (size_t)oFound.nSegment - FirstPiece( nStrand ) ) + oFound.nAlong ) / PiecesOf( nStrand ) );
     if ( m_bFlat )
     {
         nU = (FLT)( 0.5 * ( oFound.nAcross + 1.0 ) );
@@ -1029,8 +1504,8 @@ void CCurves::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )
 {
     for ( int c = 0; c < 3; c++ )
     {
-        anLow[ c ] = (FLT)m_anLow[ c ];
-        anHigh[ c ] = (FLT)m_anHigh[ c ];
+        anLow[ c ] = (FLT)m_pTree->anLow[ c ];
+        anHigh[ c ] = (FLT)m_pTree->anHigh[ c ];
     }
 }
 
@@ -1038,12 +1513,12 @@ void CCurves::LocalTriangles( int nSegments, std::vector<FLT> &anPositions, std:
 {
         // Thin tubes for the editor's preview: fewer sides and steps the
         // more strands there are.
-    int nSides = ( m_aoSegments.size() > 2000 ) ? 3 : 6;
-    int nSteps = ( m_aoSegments.size() > 2000 ) ? 1 : ( ( nSegments > 16 ) ? 4 : 2 );
+    int nSides = ( SegmentCount() > 2000 ) ? 3 : 6;
+    int nSteps = ( SegmentCount() > 2000 ) ? 1 : ( ( nSegments > 16 ) ? 4 : 2 );
 
-    for ( size_t n = 0; n < m_aoSegments.size(); n++ )
+    for ( size_t n = 0; n < SegmentCount(); n++ )
     {
-        const SSegment &oSegment = m_aoSegments[ n ];
+        const SSegment   oSegment = GetSegment( n );
         std::vector<FLT> anRing( (size_t)( nSteps + 1 ) * (size_t)nSides * 6 );
 
         for ( int nStep = 0; nStep <= nSteps; nStep++ )

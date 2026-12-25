@@ -7551,11 +7551,11 @@ static CFur *FurOn( CScene &oScene, const char *strGroom )
 static void FurChecks( void )
 {
     CScene  oPlain, oSame, oOther, oThin, oFlat, oClump, oGuided, oPattern, oDroop;
-    CFur   *pFur = FurOn( oPlain, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3" );
-    CFur   *pSame = FurOn( oSame, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3" );
+    CFur   *pFur = FurOn( oPlain, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"coords\": \"skin\"" );
+    CFur   *pSame = FurOn( oSame, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"coords\": \"skin\"" );
     CFur   *pOther = FurOn( oOther, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 4" );
 
-    Check( pFur != NULL && pFur->GetStrands().size() == 9000 && pFur->GetRoots().size() == 9000, "fur grows the hairs it is asked for" );
+    Check( pFur != NULL && pFur->StrandCount() == 9000 && pFur->GetRoots().size() == 9000, "fur grows the hairs it is asked for" );
     if ( pFur == NULL || pSame == NULL || pOther == NULL )
         return;
 
@@ -7563,15 +7563,15 @@ static void FurChecks( void )
     int     anQuarter[ 4 ] = { 0, 0, 0, 0 };
     double  nShortest = 1.0, nLongest = 0.0;
 
-    for ( size_t n = 0; n < pFur->GetStrands().size(); n++ )
+    for ( size_t n = 0; n < pFur->StrandCount(); n++ )
     {
-        const std::vector<double>  &anHair = pFur->GetStrands()[ n ].anPoints;
+        const std::vector<double> anHair = pFur->StrandPoints( n );
         size_t                      nTip = anHair.size() - 3;
         double                      nTall = anHair[ nTip + 1 ];
 
-        if ( anHair != pSame->GetStrands()[ n ].anPoints )
+        if ( anHair != pSame->StrandPoints( n ) )
             bSame = FALSE;
-        if ( anHair != pOther->GetStrands()[ n ].anPoints )
+        if ( anHair != pOther->StrandPoints( n ) )
             bOther = TRUE;
         if ( ABS( anHair[ nTip ] - anHair[ 0 ] ) > 1e-9 || ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) > 1e-9 )
             bUp = FALSE;
@@ -7591,8 +7591,31 @@ static void FurChecks( void )
     for ( int n = 0; n < 4; n++ )
         Check( anQuarter[ n ] > 2100 && anQuarter[ n ] < 2400, "roots are spread evenly over the skin's area" );
 
+        // Less detail: some of the same hairs, wider, over the same area; and
+        // two objects with the same hairs keep them once.
+    CScene  oFar, oTwin;
+    CFur   *pFar = FurOn( oFar, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"width\": 0.01, \"detail\": 0.25" );
+    CFur   *pTwin = FurOn( oTwin, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"width\": 0.01, \"detail\": 0.25" );
+
+    if ( pFar && pTwin )
+    {
+        size_t  nAll = 0;
+        BOOL    bAmong = TRUE;
+
+        for ( size_t n = 0; n < pFar->StrandCount(); n++ )
+        {
+            while ( nAll < pFur->StrandCount() && pFur->StrandPoints( nAll ) != pFar->StrandPoints( n ) )
+                nAll++;
+            bAmong = ( bAmong && nAll < pFur->StrandCount() ) ? TRUE : FALSE;
+        }
+        Check( bAmong && pFar->StrandCount() > 2100 && pFar->StrandCount() < 2400, "less detail grows a share of the same hairs" );
+        Check( ABS( pFar->GetSegment( 0 ).anPoints[ 0 ][ 3 ] - 0.02 ) < 1e-12, "and widens them by as much" );
+        Check( pFar->SharesStrandsWith( *pTwin ) && ! pFar->SharesStrandsWith( *pFur ), "objects with the same hairs keep them once" );
+        Check( pFur->GetBytes() < 9000 * 1200, "a hair takes about a kilobyte" );
+    }
+
         // Thinned by a map: none where it is 0, all where it is 1.
-    CFur   *pThin = FurOn( oThin, "\"count\": 4000, \"density\": { \"texture\": { \"type\": \"checker\", \"colors\": [ [1, 1, 1], [0, 0, 0] ], \"size\": 0.5 } }" );
+    CFur   *pThin = FurOn( oThin, "\"count\": 4000, \"coords\": \"skin\", \"density\": { \"texture\": { \"type\": \"checker\", \"colors\": [ [1, 1, 1], [0, 0, 0] ], \"size\": 0.5 } }" );
 
     if ( pThin )
     {
@@ -7613,7 +7636,7 @@ static void FurChecks( void )
 
     if ( pFlat )
     {
-        const std::vector<double> &anHair = pFlat->GetStrands()[ 0 ].anPoints;
+        const std::vector<double> anHair = pFlat->StrandPoints( 0 );
         size_t                     nTip = anHair.size() - 3;
 
         Check( anHair[ nTip ] - anHair[ 0 ] > 0.35 && ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) < 1e-9 && anHair[ nTip + 1 ] > 0.0 && anHair[ nTip + 1 ] < 0.25,
@@ -7626,12 +7649,12 @@ static void FurChecks( void )
 
     if ( pClump )
     {
-        const std::vector<double> &anFirst = pClump->GetStrands()[ 0 ].anPoints;
+        const std::vector<double> anFirst = pClump->StrandPoints( 0 );
         int                        nTogether = 0;
 
-        for ( size_t n = 0; n < pClump->GetStrands().size(); n++ )
+        for ( size_t n = 0; n < pClump->StrandCount(); n++ )
         {
-            const std::vector<double> &anHair = pClump->GetStrands()[ n ].anPoints;
+            const std::vector<double> anHair = pClump->StrandPoints( n );
             size_t                     nTip = anHair.size() - 3;
 
             if ( ABS( anHair[ nTip ] - anFirst[ nTip ] ) < 1e-9 && ABS( anHair[ nTip + 1 ] - anFirst[ nTip + 1 ] ) < 1e-9 &&
@@ -7646,7 +7669,7 @@ static void FurChecks( void )
 
     if ( pGuided )
     {
-        const std::vector<double> &anHair = pGuided->GetStrands()[ 7 ].anPoints;
+        const std::vector<double> anHair = pGuided->StrandPoints( 7 );
 
         Check( ABS( anHair[ 4 ] - 0.3 ) < 1e-9 && ABS( anHair[ 3 ] - anHair[ 0 ] ) < 1e-9 && ABS( anHair[ 6 ] - anHair[ 0 ] - 0.3 ) < 1e-9 &&
                ABS( anHair[ 7 ] - 0.3 ) < 1e-9, "hairs follow the guides, at the guides' length" );
@@ -7657,7 +7680,7 @@ static void FurChecks( void )
 
     if ( pDroop )
     {
-        const std::vector<double> &anHair = pDroop->GetStrands()[ 0 ].anPoints;
+        const std::vector<double> anHair = pDroop->StrandPoints( 0 );
         double                     nLong = 0.0;
 
         for ( size_t n = 3; n < anHair.size(); n += 3 )
@@ -7670,7 +7693,7 @@ static void FurChecks( void )
 
     if ( pPattern )
     {
-        const CCurves::SSegment    &oLast = pPattern->GetSegments().back();
+        const CCurves::SSegment     oLast = pPattern->GetSegment( pPattern->SegmentCount() - 1 );
         const CFur::SRoot          &oRoot = pPattern->GetRoots()[ (size_t)oLast.nStrand ];
         double                      anAt[ 4 ], anSlope[ 4 ];
         STexturePoint               oAt;
@@ -7706,7 +7729,7 @@ static void FurChecks( void )
     // FurOn's would have it, by the hair's length.
 static void TipOf( CFur &oFur, size_t nHair, double nLength, double anOff[ 3 ] )
 {
-    const std::vector<double> &anHair = oFur.GetStrands()[ nHair ].anPoints;
+    const std::vector<double> anHair = oFur.StrandPoints( nHair );
 
     for ( size_t c = 0; c < 3; c++ )
         anOff[ c ] = ( anHair[ anHair.size() - 3 + c ] - anHair[ c ] - ( ( c == 1 ) ? nLength : 0.0 ) ) / nLength;
@@ -7755,11 +7778,11 @@ static void FurMotionChecks( void )
     {
         BOOL bBlown = TRUE, bLong = TRUE;
 
-        for ( size_t n = 0; n < pWind->GetStrands().size(); n++ )
+        for ( size_t n = 0; n < pWind->StrandCount(); n++ )
         {
             TipOf( *pWind, n, 0.5, anOff );
             bBlown = ( bBlown && anOff[ 2 ] > 0.15 ) ? TRUE : FALSE;
-            bLong = ( bLong && ABS( LongOf( pWind->GetStrands()[ n ].anPoints ) - 0.5 ) < 1e-9 && pWind->GetStrands()[ n ].anPoints[ 1 ] == 0.0 ) ? TRUE : FALSE;
+            bLong = ( bLong && ABS( LongOf( pWind->StrandPoints( n ) ) - 0.5 ) < 1e-9 && pWind->StrandPoints( n )[ 1 ] == 0.0 ) ? TRUE : FALSE;
         }
         Check( bBlown, "fur bends the way the wind blows" );
         Check( bLong, "moved hairs keep their length and their roots" );
@@ -7772,9 +7795,9 @@ static void FurMotionChecks( void )
     {
         double nLowest = 1.0, nHighest = 0.0;
 
-        for ( size_t n = 0; n < pFall->GetStrands().size(); n++ )
+        for ( size_t n = 0; n < pFall->StrandCount(); n++ )
         {
-            const std::vector<double> &anHair = pFall->GetStrands()[ n ].anPoints;
+            const std::vector<double> anHair = pFall->StrandPoints( n );
 
                 // Those over the square's edge hang down past it.
             if ( ABS( anHair[ 0 ] ) > 0.4 || ABS( anHair[ 2 ] ) > 0.4 )
@@ -7804,8 +7827,12 @@ static void FurMotionChecks( void )
             std::vector<double> anAll;
             CFur               *pFur = oScene.SetFrame( nFrame ) ? dynamic_cast<CFur *>( oCarrier.GetStep( 0 )[ 0 ] ) : NULL;
 
-            for ( size_t n = 0; pFur && n < pFur->GetStrands().size(); n++ )
-                anAll.insert( anAll.end(), pFur->GetStrands()[ n ].anPoints.begin(), pFur->GetStrands()[ n ].anPoints.end() );
+            for ( size_t n = 0; pFur && n < pFur->StrandCount(); n++ )
+                {
+                std::vector<double> anHair = pFur->StrandPoints( n );
+
+                anAll.insert( anAll.end(), anHair.begin(), anHair.end() );
+            }
             return anAll;
         };
         std::vector<double> anStill = PointsAt( oStepped, *pStepped, 0.0 );
@@ -7928,10 +7955,10 @@ static void CurveChecks( void )
 
     if ( pCurves )
     {
-        const std::vector<CCurves::SSegment> &aoSegments = pCurves->GetSegments();
+        const CCurves::SSegment oFirst = pCurves->GetSegment( 0 ), oLast = pCurves->GetSegment( 2 );
 
-        Check( aoSegments.size() == 3 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 0 ] + 1.0 ) < 1e-12 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 1 ] ) < 1e-12 &&
-               ABS( aoSegments[ 2 ].anPoints[ 3 ][ 0 ] - 2.0 ) < 1e-12 && ABS( aoSegments[ 2 ].anPoints[ 3 ][ 1 ] - 1.0 ) < 1e-12,
+        Check( pCurves->SegmentCount() == 3 && ABS( oFirst.anPoints[ 0 ][ 0 ] + 1.0 ) < 1e-12 && ABS( oFirst.anPoints[ 0 ][ 1 ] ) < 1e-12 &&
+               ABS( oLast.anPoints[ 3 ][ 0 ] - 2.0 ) < 1e-12 && ABS( oLast.anPoints[ 3 ][ 1 ] - 1.0 ) < 1e-12,
                "a B-spline strand starts on its first point and ends on its last" );
         Check( Misses( *pCurves, RayFrom( 0, 1, -5, 0, 0, 1 ) ), "and passes near its other points, not through them" );
     }

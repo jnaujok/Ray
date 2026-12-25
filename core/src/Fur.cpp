@@ -26,7 +26,7 @@ namespace
     const int MOST_POINTS = 64;
 
         // What a random number is for: each has a stream of its own.
-    enum ESalt { SALT_ROOT = 1, SALT_CLUMP = 2, SALT_KEEP = 3, SALT_LENGTH = 4, SALT_STRAY = 5, SALT_CURL = 6, SALT_FRIZZ = 7, SALT_MOVER = 8 };
+    enum ESalt { SALT_ROOT = 1, SALT_CLUMP = 2, SALT_KEEP = 3, SALT_LENGTH = 4, SALT_STRAY = 5, SALT_CURL = 6, SALT_FRIZZ = 7, SALT_MOVER = 8, SALT_DETAIL = 9 };
 
     double Random( uint64_t nKey, uint64_t nSalt )
     {
@@ -125,6 +125,7 @@ CFur::CFur( void ) :
     m_nCurls( 2.0 ),
     m_nFrizz( 0.0 ),
     m_nSeed( 0 ),
+    m_nDetail( 1.0 ),
     m_bSkinCoords( FALSE ),
     m_bMotion( FALSE ),
     m_nMovedFrame( 0.0 ),
@@ -586,10 +587,11 @@ namespace
     };
 }
 
-BOOL CFur::Grow( void )
+BOOL CFur::Grow( SStore &oStore )
 {
-    m_aoStrands.clear();
-    m_aoRoots.clear();
+    oStore = SStore();
+    oStore.nPoints = m_nPoints;
+    std::vector<SRoot>().swap( m_aoRoots );
     if ( ! m_pSkin || ! m_pSkin->GetGeometry() || m_pSkin->GetGeometry()->FaceCount() == 0 )
         return TRUE;
     if ( Waits() )
@@ -646,17 +648,34 @@ BOOL CFur::Grow( void )
     }
 
         // Every hair, or none where the density leaves it out.
-    std::vector<SRoot>      aoRoots( (size_t)m_nCount );
-    std::vector<SStrand>    aoStrands( (size_t)m_nCount );
+    auto KeyOf = [ this ]( int nHair )
+    {
+        return RaySampling::Mix( ( (uint64_t)(uint32_t)m_nSeed << 32 ) ^ (uint64_t)(uint32_t)nHair ^ 0x4841495200000000ULL );
+    };
+    std::vector<int>        anHairs;        // with less detail, the hairs that are grown
 
-    InBlocks( m_nCount, [ & ]( int nFirst, int nLast )
+    for ( int nHair = 0; m_nDetail < 1.0 && nHair < m_nCount; nHair++ )
+    {
+        if ( Random( KeyOf( nHair ), SALT_DETAIL ) < m_nDetail )
+            anHairs.push_back( nHair );
+    }
+
+    int                     nHairs = ( m_nDetail < 1.0 ) ? (int)anHairs.size() : m_nCount;
+    std::vector<char>       anGrown( (size_t)nHairs, 0 );
+
+    oStore.anGrown.resize( (size_t)nHairs * nEach );
+    if ( m_bSkinCoords )
+        m_aoRoots.resize( (size_t)nHairs );
+
+    InBlocks( nHairs, [ & ]( int nFirst, int nLast )
     {
         std::vector<double> anShape( nEach );
 
-        for ( int nHair = nFirst; nHair < nLast; nHair++ )
+        for ( int nIn = nFirst; nIn < nLast; nIn++ )
         {
-            SRoot          &oRoot = aoRoots[ (size_t)nHair ];
-            uint64_t        nKey = RaySampling::Mix( ( (uint64_t)(uint32_t)m_nSeed << 32 ) ^ (uint64_t)(uint32_t)nHair ^ 0x4841495200000000ULL );
+            int             nHair = anHairs.empty() ? nIn : anHairs[ (size_t)nIn ];
+            SRoot           oRoot;
+            uint64_t        nKey = KeyOf( nHair );
             STexturePoint   oAt;
 
             Place( anAreas, SALT_ROOT, nHair, m_nCount, oRoot );
@@ -739,36 +758,53 @@ BOOL CFur::Grow( void )
                 }
             }
 
-            SStrand &oStrand = aoStrands[ (size_t)nHair ];
+            double *anPoints = &oStore.anGrown[ (size_t)nIn * nEach ];
 
-            oStrand.anPoints.resize( nEach );
-            oStrand.anWidths.assign( (size_t)m_nPoints, -1.0 );
             for ( size_t n = 0; n < nEach; n++ )
-                oStrand.anPoints[ n ] = oRoot.anAt[ n % 3 ] + anShape[ n ];
+            {
+                anPoints[ n ] = oRoot.anAt[ n % 3 ] + anShape[ n ];
+                    // One of no length isn't there.
+                if ( anPoints[ n ] != anPoints[ n % 3 ] )
+                    anGrown[ (size_t)nIn ] = 1;
+            }
+            if ( m_bSkinCoords )
+                m_aoRoots[ (size_t)nIn ] = oRoot;
         }
     } );
 
-    m_aoStrands.reserve( aoStrands.size() );
-    m_aoRoots.reserve( aoStrands.size() );
-    for ( size_t n = 0; n < aoStrands.size(); n++ )
-    {
-        const std::vector<double> &anPoints = aoStrands[ n ].anPoints;
-        BOOL                       bLong = FALSE;
+        // The hairs that grew, side by side.
+    size_t nKept = 0;
 
-            // One the density left out, or of no length, isn't there.
-        for ( size_t nAt = 3; nAt < anPoints.size() && ! bLong; nAt++ )
-            bLong = ( anPoints[ nAt ] != anPoints[ nAt % 3 ] ) ? TRUE : FALSE;
-        if ( ! bLong )
+    for ( size_t n = 0; n < anGrown.size(); n++ )
+    {
+        if ( ! anGrown[ n ] )
             continue;
-        m_aoStrands.push_back( std::move( aoStrands[ n ] ) );
-        m_aoRoots.push_back( aoRoots[ n ] );
+        if ( nKept != n )
+        {
+            std::copy( &oStore.anGrown[ n * nEach ], &oStore.anGrown[ n * nEach ] + nEach, &oStore.anGrown[ nKept * nEach ] );
+            if ( m_bSkinCoords )
+                m_aoRoots[ nKept ] = m_aoRoots[ n ];
+        }
+        nKept++;
+    }
+    oStore.anGrown.resize( nKept * nEach );
+    oStore.anGrown.shrink_to_fit();
+    if ( m_bSkinCoords )
+    {
+        m_aoRoots.resize( nKept );
+        m_aoRoots.shrink_to_fit();
     }
     return TRUE;
 }
 
 BOOL CFur::PrepareShape( void )
 {
-    return ( Grow() && CCurves::PrepareShape() ) ? TRUE : FALSE;
+    SStore oStore;
+
+    if ( ! CheckWidth() || ! Grow( oStore ) )
+        return FALSE;
+    BuildTree( oStore, 1.0 / m_nDetail );
+    return TRUE;
 }
 
 BOOL CFur::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
@@ -799,7 +835,7 @@ void CFur::TextureAt( CVector &oPoint, STexturePoint &oAt )
 
         // The strand is one place of the skin, so there is no footprint to
         // filter over.
-    const SRoot &oRoot = m_aoRoots[ (size_t)m_aoSegments[ (size_t)oFound.nSegment ].nStrand ];
+    const SRoot &oRoot = m_aoRoots[ StrandOf( (size_t)oFound.nSegment ) ];
     FLT          anRoot[ 3 ] = { oRoot.anAt[ 0 ], oRoot.anAt[ 1 ], oRoot.anAt[ 2 ] };
 
     oAt.oPoint = TextureSpace( FromLocalPoint( anRoot ) );
@@ -811,7 +847,7 @@ void CFur::TextureAt( CVector &oPoint, STexturePoint &oAt )
 
 const char *const *CFur::ShapeFields( void )
 {
-    static const char *const astrFields[] = { "mesh", "count", "density", "length", "lengthVariation", "width", "flat", "points",
+    static const char *const astrFields[] = { "mesh", "count", "detail", "density", "length", "lengthVariation", "width", "flat", "points",
                                               "comb", "lay", "droop", "stray", "clump", "clumps", "clumpShape", "curl", "curls",
                                               "frizz", "guides", "coords", "seed", "motion", NULL };
 
@@ -828,6 +864,8 @@ void CFur::ShapeToJson( IASLib::CObjectNode &oNode )
         m_pSkin->ToJson( *pMesh );
     }
     oNode.put( "count", m_nCount );
+    if ( m_nDetail != 1.0 )
+        RayJson::PutNumber( oNode, "detail", m_nDetail );
     m_nDensity.Write( oNode, "density" );
     if ( m_bLengthGiven || m_aoGuides.empty() )
         m_nLength.Write( oNode, "length" );
@@ -931,7 +969,8 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
 
     m_bLengthGiven = ( oNode.get( "length" ) != NULL ) ? TRUE : FALSE;
     m_aoGuides.clear();
-    if ( ! RayJson::GetInt( oNode, "count", m_nCount, 1, MOST_HAIRS, FALSE ) || ! m_nDensity.Read( oNode, "density", FALSE ) ||
+    if ( ! RayJson::GetInt( oNode, "count", m_nCount, 1, MOST_HAIRS, FALSE ) || ! RayJson::GetNumber( oNode, "detail", m_nDetail, FALSE ) ||
+         ! m_nDensity.Read( oNode, "density", FALSE ) ||
          ! m_nLength.Read( oNode, "length", FALSE ) || ! RayJson::GetNumber( oNode, "lengthVariation", m_nLengthVariation, FALSE ) ||
          ! RayJson::GetBool( oNode, "flat", m_bFlat, FALSE ) || ! RayJson::GetInt( oNode, "points", m_nPoints, 2, MOST_POINTS, FALSE ) ||
          ! RayJson::GetVector( oNode, "comb", m_oComb, FALSE ) || ! m_nLay.Read( oNode, "lay", FALSE ) ||
@@ -961,6 +1000,8 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( "density, lay and clump must be from 0 to 1" );
     if ( ! m_nLength.IsMapped() && ! ( m_nLength.Get() > 0.0 && std::isfinite( (double)m_nLength.Get() ) ) )
         return RayJson::Fail( "length must be more than 0" );
+    if ( ! ( m_nDetail > 0.0 && m_nDetail <= 1.0 ) )
+        return RayJson::Fail( "detail must be more than 0, and at most 1" );
     if ( ! ( m_nLengthVariation >= 0.0 && m_nLengthVariation <= 1.0 ) )
         return RayJson::Fail( "lengthVariation must be from 0 to 1" );
     if ( ! ( m_nDroop >= 0.0 ) || ! ( m_nStray >= 0.0 ) || ! ( m_nCurl >= 0.0 ) || ! ( m_nFrizz >= 0.0 ) )

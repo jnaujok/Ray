@@ -123,10 +123,12 @@ class CFur : public CCurves
         FLT                     m_nCurls;           // turns from root to tip
         FLT                     m_nFrizz;           // a point's random step, as a share of the hair's length
         int                     m_nSeed;
+        double                  m_nDetail;          // the share of the hairs grown, the wider for it
         BOOL                    m_bSkinCoords;      // textures are read where the hair grows ("coords": "skin")
         std::vector<SGuide>     m_aoGuides;
 
             // Worked out by Grow: each hair's root, by strand.
+            // Where each hair grows, for textures read there (m_bSkinCoords).
         std::vector<SRoot>      m_aoRoots;
 
             // Its motion: the movers' places at the frame they were worked
@@ -151,7 +153,7 @@ class CFur : public CCurves
 
             // The skin's faces' areas, each added to those before it.
         BOOL                    SkinAreas( std::vector<double> &anAreas ) const;
-        BOOL                    Grow( void );
+        BOOL                    Grow( SStore &oStore );
             // The nIndex-th of nCount roots spread over the skin, for one
             // use of them (nSalt).
         void                    Place( const std::vector<double> &anAreas, uint64_t nSalt, int nIndex, int nCount, SRoot &oRoot ) const;

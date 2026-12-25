@@ -1081,10 +1081,11 @@ adds a new kind of object or material, so existing scenes keep their images byte
   `animated` object. Worked out once a frame, saved with `raythrower --bake`, and the grown hairs
   bend as those round them do. Not yet: a skin whose own shape changes, hairs that push each other
   apart, and other moving objects' collisions. A GPU gets the grown hairs as it does still fur's. *M to L.*
-- **1.8.5: millions of hairs in memory.** Each strand's points packed in float, its boxes made
-  from its own segments, and level of detail for far-off fur (after Pixar's stochastic
-  simplification, Cook and others 2007: fewer, wider hairs with the same look). The goal is a
-  furry creature of a few million hairs within pico-dev's memory, on the CPU and the GPU. *M.*
+- **1.8.5: millions of hairs in memory.** *Done, on the CPU.* Only each strand's points are kept (in
+  double, so images don't change); its pieces and parts are worked out again when a ray needs them,
+  and a fur's `detail` grows fewer, wider hairs for fur far away (after Cook and others 2007). About
+  850 bytes a hair: 1.6 million in 2.2 GB at the peak, 8 million in 13.7 GB. Not yet: `detail`
+  chosen from the camera, and the same on the GPU, whose snapshot still takes every piece's points. *M.*
 - **1.8.6: a furry test scene and the gallery.** A furry monster of our own design (not Sulley),
   with long and short fur, a groom from a texture, and wind through it, added to the torture test
   and the gallery. *S to M.*

@@ -39,6 +39,7 @@
 #include "LocalShape.h"
 #include "SharedLocalShapes.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -75,28 +76,56 @@ class CCurves : public CLocalShape
         };
 
     protected:
-            // A nearly straight part of a segment, with a box in the tree:
-            // the Bezier points of the part, and the stretch of its
-            // segment's parameter it covers.
+            // The strands as they are traced: only their points, in one block,
+            // since fur has millions. A strand's cubic pieces, the planes
+            // they end at and their parts are worked out again whenever a ray
+            // needs one (SegmentOf, PartOf), always the same way.
+        struct SStore
+        {
+            std::vector<double>     anWide;     // x, y, z and radius each, for strands a scene gives
+            std::vector<double>     anGrown;    // x, y, z each, for grown ones, whose width is the object's
+            int                     nPoints;    // every grown strand's
+            std::vector<uint32_t>   anFirst;    // each given strand's first piece, and the number of pieces
+
+            size_t                  Strands( void ) const
+                                    { return nPoints ? anGrown.size() / ( (size_t)nPoints * 3 ) : ( anFirst.empty() ? 0 : anFirst.size() - 1 ); }
+        };
+
+            // A nearly straight part of a piece, with a box in the tree: which
+            // of the piece's halves (or quarters) it is, and the halvings left
+            // to do when a ray tests it.
         struct SPart
         {
-            double  anPoints[ 4 ][ 4 ];
-            double  anStart[ 3 ];       // square to the planes a round part ends at
-            double  anEnd[ 3 ];
-            double  nFrom;
-            double  nTo;
-            int     nSegment;
-            int     nDepth;             // halvings left to do when a ray tests it
-            int     nEnds;              // bit 0: starts its strand; bit 1: ends it
+            uint32_t    nStrand;
+            uint32_t    nPiece : 20;            // in its strand
+            uint32_t    nPath : 8;              // 1, then a bit a halving: 0 the first half
+            uint32_t    nDepth : 4;
         };
         struct SNode
         {
-            double  anLow[ 3 ];
-            double  anHigh[ 3 ];
-            int     nLeft;              // a child, or -1 for a leaf
-            int     nRight;
-            int     nFirst;             // a leaf's parts, in the order list
-            int     nCount;
+            float       anLow[ 3 ];
+            uint32_t    nNext;          // a leaf's first part, or the right child (the left one follows its parent)
+            float       anHigh[ 3 ];
+            uint32_t    nCount;         // a leaf's parts, or 0
+        };
+        struct SBuild;                  // a part while the tree is built (Curves.cpp)
+
+            // The strands and the tree over their parts, in the shape's own
+            // frame. Never changed once made, so copies of a scene (the
+            // editor's or the command line's, and the one threads trace)
+            // share one.
+        struct STree
+        {
+            SStore                  oStore;
+            int                     nBasis;
+            double                  nRootWidth;
+            double                  nTipWidth;
+            uint64_t                nHash;          // of all that
+            std::vector<SPart>      aoParts;        // in the tree's order
+            std::vector<SNode>      aoNodes;
+            double                  anLow[ 3 ];
+            double                  anHigh[ 3 ];
+            double                  nSize;
         };
         struct SFound
         {
@@ -122,14 +151,8 @@ class CCurves : public CLocalShape
         double                  m_nRootWidth;
         double                  m_nTipWidth;
 
-            // Worked out by PrepareShape, in the shape's own frame.
-        std::vector<SSegment>   m_aoSegments;
-        std::vector<SPart>      m_aoParts;
-        std::vector<SNode>      m_aoNodes;
-        std::vector<int>        m_anOrder;
-        double                  m_anLow[ 3 ];
-        double                  m_anHigh[ 3 ];
-        double                  m_nSize;
+            // Worked out by PrepareShape; never NULL.
+        std::shared_ptr<const STree> m_pTree;
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
@@ -149,10 +172,32 @@ class CCurves : public CLocalShape
             // Reads and writes a width: a number, or [root, tip].
         static BOOL         ReadWidth( const IASLib::CJsonNode &oNode, double &nRoot, double &nTip );
         static void         WriteWidth( IASLib::CObjectNode &oNode, double nRoot, double nTip );
-        void                AddSegment( const double anBezier[ 4 ][ 4 ], int nStrand, int nInStrand, int nOfStrand );
-        void                MakeParts( int nSegment );
-        void                BuildTree( void );
-        int                 BuildNode( int nFirst, int nCount );
+            // FALSE, with RayJson::Fail, if the object's widths won't do.
+        BOOL                CheckWidth( void ) const;
+            // The given strands' points into oStore.
+        BOOL                StoreStrands( SStore &oStore ) const;
+            // Makes m_pTree over the strands in oStore, which it takes; or
+            // shares the tree of an object with the same strands. Grown
+            // strands are nWiden times the object's width.
+        void                BuildTree( SStore &oStore, double nWiden = 1.0 );
+        static bool         SameStrands( const STree &oA, const STree &oB );
+        static void         BuildNode( std::vector<SNode> &aoNodes, SBuild *pParts, size_t nAlone, size_t nFirst, size_t nCount,
+                                       std::vector<size_t> *pAside );
+
+        int                 PiecesOf( size_t nStrand ) const
+                            { return m_pTree->oStore.nPoints ? m_pTree->oStore.nPoints - 1 : (int)( m_pTree->oStore.anFirst[ nStrand + 1 ] - m_pTree->oStore.anFirst[ nStrand ] ); }
+        size_t              FirstPiece( size_t nStrand ) const
+                            { return m_pTree->oStore.nPoints ? nStrand * (size_t)( m_pTree->oStore.nPoints - 1 ) : (size_t)m_pTree->oStore.anFirst[ nStrand ]; }
+        size_t              StrandOf( size_t nSegment ) const;
+            // The planes a part of a piece ends at.
+        void                PartEnds( size_t nStrand, int nPiece, const double anPiece[ 4 ][ 4 ], int nPath, double anStart[ 3 ],
+                                      double anEnd[ 3 ] ) const;
+        void                StrandPoint( size_t nStrand, int nPoint, double anPoint[ 4 ] ) const;
+            // The Bezier points of a strand's piece.
+        void                PieceOf( size_t nStrand, int nPiece, double anBezier[ 4 ][ 4 ] ) const;
+            // The planes it ends at: where two pieces of a strand meet, both
+            // end at the one that halves the angle between them.
+        void                EndsOf( size_t nStrand, int nPiece, const double anBezier[ 4 ][ 4 ], double anStart[ 3 ], double anEnd[ 3 ] ) const;
             // Where a point of the surface is: its segment, the parameter
             // along it and how far across a flat strand, from the hit on the
             // ray being shaded if it is that point, else by searching.
@@ -180,8 +225,16 @@ class CCurves : public CLocalShape
             /// or not. FALSE, with what is wrong in strError, if it has none.
         static BOOL         ReadStrandFile( const std::string &strData, std::vector<SStrand> &aoStrands, int &nBasis, BOOL &bFlat,
                                             std::string &strError );
-        const std::vector<SSegment> &GetSegments( void ) const { return m_aoSegments; }
-        int                 PartCount( void ) const { return (int)m_aoParts.size(); }
+            /// How many strands are traced, and one's points (x, y, z each).
+        size_t              StrandCount( void ) const { return m_pTree->oStore.Strands(); }
+        std::vector<double> StrandPoints( size_t nStrand ) const;
+        size_t              SegmentCount( void ) const { return StrandCount() ? FirstPiece( StrandCount() - 1 ) + (size_t)PiecesOf( StrandCount() - 1 ) : 0; }
+        SSegment            GetSegment( size_t nSegment ) const;
+            /// Whether both keep the same strands, once.
+        bool                SharesStrandsWith( const CCurves &oOther ) const { return m_pTree == oOther.m_pTree; }
+            /// The memory the strands and their tree take.
+        size_t              GetBytes( void ) const;
+        int                 PartCount( void ) const { return (int)m_pTree->aoParts.size(); }
         BOOL                IsFlat( void ) const { return m_bFlat; }
             // For a render backend (SceneSnapshot.h): its pieces, which the
             // backend tests with curves of its own. Ribbons are not carried.

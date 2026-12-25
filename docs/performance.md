@@ -4,6 +4,27 @@ Where Ray spends its time, as measured for 2026-alpha-0.21, and what was done ab
 change below leaves every image byte for byte the same (the reference renders and the network tests
 check it), except the one marked as a render change.
 
+## Millions of hairs (1.8.5)
+
+The Stanford bunny in 1.6 million hairs of 7 points (Ray's own `fur`), 240×180 with 4 rays a pixel,
+path traced, 12 threads, Windows, MSVC Release. Peak memory is the process's peak working set, read
+after it ends. Every row's image is byte for byte the first's.
+
+| Version | Peak memory | Whole run |
+|---|---|---|
+| 1.8.4: pieces, parts and end planes stored, median splits, on one thread | 18.8 GB | 211 s |
+| Points only, the rest worked out again a ray; surface-area cost tree | 4.0 GB | 74 s |
+| Each branch of the tree built in a list of its own | 3.5 GB | 78 s |
+| One tree shared by the scene's copies; its top split on every core | 2.2 GB | 22 s |
+
+- With median splits, working the pieces out again cost a quarter of the speed (`hair_test`: 2,104
+  pixels a second to 1,520). The better tree gave that back.
+- What is held after loading is 1.29 GB, about 850 bytes a hair: 170 of points, 110 of parts (14 a
+  hair) and 560 of tree nodes.
+- Points in float instead of double would save 84 bytes a hair more, but change every fur image's
+  noise, so they stay double.
+- Another program was rendering at low priority during these runs, in every row alike.
+
 ## How it was measured
 
 - **Profiles:** `perf` isn't allowed on the machine used (`perf_event_paranoid` is 4), so the

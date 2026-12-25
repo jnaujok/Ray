@@ -643,10 +643,10 @@ BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     RayShared::SCurveRecord oRecord;
 
     oRecord.nFirstSegment = (int)( oSnapshot.anCurvePoints.size() / 16 );
-    oRecord.nSegments = (int)m_aoSegments.size();
-    for ( size_t n = 0; n < m_aoSegments.size(); n++ )
+    oRecord.nSegments = (int)SegmentCount();
+    for ( size_t n = 0; n < SegmentCount(); n++ )
     {
-        const SSegment &oSegment = m_aoSegments[ n ];
+        const SSegment oSegment = GetSegment( n );
 
         for ( int nPoint = 0; nPoint < 4; nPoint++ )
         {

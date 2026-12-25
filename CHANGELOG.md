@@ -10,6 +10,34 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.5] - 2026-12-25
+
+Millions of hairs in memory.
+
+### Added
+
+- **A fur's `detail`:** for fur far away, the share of its hairs that are grown, each as much wider
+  (after Cook, Halstead, Planck and Ryu's stochastic simplification, 2007). The hairs grown are the
+  same ones as with full detail. A bunny 240 pixels wide with a quarter of its 1.6 million hairs came
+  out within 1% as bright as with all of them, in 0.37 GB instead of 2.23 GB; with 6%, within 5%.
+
+### Changed
+
+- **Strands take about an eighth of the memory, and trace faster.** Only a strand's points are kept; its
+  curved pieces, the planes they end at and the parts the tree holds are worked out again when a ray
+  needs them, by the same arithmetic, so images are byte for byte the same. The tree is built by the
+  surface-area cost rather than by halving, on every core, and a scene's copies share one. Measured on
+  Windows (12 threads, 240×180, 4 rays a pixel) on the Stanford bunny with 1.6 million hairs of Ray's
+  own fur: see `docs/performance.md`.
+
+  | | 1.8.4 | 1.8.5 |
+  |---|---|---|
+  | Peak memory | 18.8 GB | 2.2 GB |
+  | Whole run | 211 s | 22 s |
+
+  The same bunny with 8 million hairs peaks at 13.7 GB.
+- A `curves` object's strand can have at most a million points.
+
 ## [1.8.4] - 2026-12-25
 
 Hair that moves.

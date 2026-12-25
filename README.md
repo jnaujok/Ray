@@ -124,7 +124,8 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   they clump, curl, frizz and droop. Textures can thin it, lengthen it, lay it flat and color it. Every
   engine of a farm grows the same hairs from the same seed, so only the settings are sent. With a
   `motion` (1.8.4) it hangs, blows in a gusty wind, lies on what it falls on, and swings on an animated
-  body. Fur renders on the CPU for now.
+  body. A hair takes under a kilobyte (1.8.5), so millions fit, and `detail` grows fewer, wider hairs
+  for fur far away. Fur renders on the CPU for now.
 
   <img src="docs/images/tests/fur_test.png" alt="Six furry balls: combed and patchy brown fur, clumped brown fur, blond curls, red fur swept round, fur in light and dark patches, and short frizzy teal fur" width="320">
 - **Hair:** the `hair` material (1.8.2) scatters light as a real hair does, by the model of Chiang and
