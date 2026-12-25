@@ -52,8 +52,8 @@ Every object has a `type`, its own placing fields and a list of `materials`. Som
 
 Ray has many more: cones, discs, paraboloids, hyperboloids, superquadrics, rounded boxes, text in
 any TrueType font, lathes (a profile spun round an axis), extrusions and sweeps, neon tubes, cloth
-draped under gravity, Bezier patches and B-spline surfaces, blobs, implicit surfaces written as a
-formula, and fractals. Give an object a `name` to find it again in the editor or with
+draped under gravity, Bezier patches and B-spline surfaces, curves (strands for hair, grass and
+wire), blobs, implicit surfaces written as a formula, and fractals. Give an object a `name` to find it again in the editor or with
 `raythrower --save-object`.
 
 **Solids from solids.** A `csg` combines closed shapes: a `union`, an `intersection`, or a

@@ -60,6 +60,7 @@
 #include "Lathe.h"
 #include "Blob.h"
 #include "Bezier.h"
+#include "Curves.h"
 #include "Implicit.h"
 #include "Moving.h"
 #include "Spectrum.h"
@@ -615,6 +616,49 @@ BOOL CBox::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         oShape.anHalf[ nAxis ] = (double)m_anHalf[ nAxis ];
     }
     return SnapshotMaterials( oSnapshot, oShape );
+}
+
+    // Strands (1.8.1): their pieces as they stand, for the backend's own
+    // curves. A ribbon faces each ray, which no backend's curve does yet.
+BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
+{
+    if ( m_bFlat )
+    {
+        oSnapshot.Unsupported( "flat curves (ribbons)" );
+        return FALSE;
+    }
+    if ( oSnapshot.nCsgDepth > 0 )
+    {
+        oSnapshot.Unsupported( "curves in a csg" );
+        return FALSE;
+    }
+    if ( GlowSamples() > 0 )
+    {
+        oSnapshot.Unsupported( "glowing curves" );
+        return FALSE;
+    }
+    if ( ! CLocalShape::Snapshot( oSnapshot, oShape ) )
+        return FALSE;
+
+    RayShared::SCurveRecord oRecord;
+
+    oRecord.nFirstSegment = (int)( oSnapshot.anCurvePoints.size() / 16 );
+    oRecord.nSegments = (int)m_aoSegments.size();
+    for ( size_t n = 0; n < m_aoSegments.size(); n++ )
+    {
+        const SSegment &oSegment = m_aoSegments[ n ];
+
+        for ( int nPoint = 0; nPoint < 4; nPoint++ )
+        {
+            for ( int c = 0; c < 4; c++ )
+                oSnapshot.anCurvePoints.push_back( oSegment.anPoints[ nPoint ][ c ] );
+        }
+        oSnapshot.anCurveStrand.push_back( oSegment.nInStrand );
+        oSnapshot.anCurveStrand.push_back( oSegment.nOfStrand );
+    }
+    oShape.anLocal[ 0 ] = (double)oSnapshot.aoCurves.size();
+    oSnapshot.aoCurves.push_back( oRecord );
+    return TRUE;
 }
 
 BOOL CCone::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )

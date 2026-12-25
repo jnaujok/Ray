@@ -84,6 +84,8 @@ photons they read are too far off to count.
 | Rounded boxes, superquadrics | ✓ | ✓ | 0.38.4.14 |
 | Lathes, fractals, blobs, implicit surfaces | ✓ | ✓ | 0.38.4.15–17 |
 | Bezier patches and B-spline surfaces | ✓ | ✓ | 0.38.4.18 |
+| Curves (round strands), as OptiX's own curves | ✓ | ✓ | 1.8.1 |
+| … flat curves (ribbons), curves in a csg, glowing curves | ✓ | CPU only | |
 | Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
 | Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
 | … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |

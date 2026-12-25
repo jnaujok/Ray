@@ -18,6 +18,7 @@
 #include "SharedLathe.h"
 #include "SharedFields.h"
 #include "SharedBezier.h"
+#include "SharedCurves.h"
 #include "SharedLens.h"
 
 namespace RayGpu
@@ -114,6 +115,8 @@ namespace RayGpu
         int         nFirstPart;         // a csg: its parts from here in pCsgParts
         int         nParts;
         float       nCsgStep;           // a csg: how far past a crossing the next is looked for
+        int         nCurveSegment;      // curves (1.8.1): set only on the copy of the hit shape a ray is shaded with, the piece
+        float       nCurveAt;           // it met (in pCurvePoints) and where along it, 0 to 1; -1 on the scene's own
 
             // Texture filtering (2026-alpha-0.38.4.22): set only on the copy
             // of the hit shape a ray is shaded with, the footprint's widths
@@ -332,6 +335,10 @@ namespace RayGpu
         const RayShared::SBezierPieceF *pBezierPieces;
         const RayShared::SBezierNodeF *pBezierNodes;
         const int                    *pBezierOrder;
+        const RayShared::SCurveRecord *pCurves;     // curves (1.8.1): their pieces' points in float, sixteen a piece, in
+        const float        *pCurvePoints;           // the shape's frame; each piece's place in its strand and the
+        const int          *pCurveStrand;           // strand's pieces, two a piece; and each piece's shape
+        const int          *pCurveShape;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle

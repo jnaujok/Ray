@@ -494,6 +494,27 @@ namespace
                 for ( int nAxis = 0; nAxis < 3; nAxis++ )
                     anNormal[ nAxis ] = (float)anWay[ nAxis ];
             }
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_CURVES ) )
+            {
+                    // The piece the ray met and where along it, kept on the
+                    // copy of the shape it is shaded with (CCurves::
+                    // LocalNormal's record on its ray); without them, facing
+                    // the ray.
+                float anToward[ 3 ];
+                float anTangent[ 3 ];
+
+                DirectionToLocal<float>( oDirection, oShape.anAxes, anToward );
+                if ( oShape.nCurveSegment >= 0 )
+                    CurveFrame<float>( params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 ), oShape.nCurveAt, anAt, anToward, false, anTangent,
+                                       anNormal );
+                else
+                {
+                    float nLength = sqrtf( ( anToward[ 0 ] * anToward[ 0 ] ) + ( anToward[ 1 ] * anToward[ 1 ] ) + ( anToward[ 2 ] * anToward[ 2 ] ) );
+
+                    for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                        anNormal[ nAxis ] = ( nLength > 0.0f ) ? -anToward[ nAxis ] / nLength : ( ( nAxis == 1 ) ? 1.0f : 0.0f );
+                }
+            }
             else if ( IsLocal( oShape.nLocalKind, LOCAL_IMPLICIT ) )
             {
                 float            nScale;
@@ -654,6 +675,23 @@ namespace
 
                     nU = (float)( anUV[ 0 ] + ( u * ( anUV[ 2 ] - anUV[ 0 ] ) ) );
                     nV = (float)( anUV[ 1 ] + ( v * ( anUV[ 3 ] - anUV[ 1 ] ) ) );
+                }
+            }
+            else if ( IsLocal( oShape.nLocalKind, LOCAL_CURVES ) )
+            {
+                    // Around the strand, and root to tip along it
+                    // (CCurves::LocalCoords).
+                nU = nV = 0.0f;
+                if ( oShape.nCurveSegment >= 0 )
+                {
+                    const int *pnStrand = params.pCurveStrand + ( (size_t)oShape.nCurveSegment * 2 );
+                    float      anTangent[ 3 ];
+                    float      anNormal[ 3 ];
+
+                    CurveFrame<float>( params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 ), oShape.nCurveAt, anAt, (const float *)NULL, false,
+                                       anTangent, anNormal );
+                    nU = CurveAround<float>( anTangent, anNormal );
+                    nV = ( (float)pnStrand[ 0 ] + oShape.nCurveAt ) / (float)pnStrand[ 1 ];
                 }
             }
             else if ( IsLocal( oShape.nLocalKind, LOCAL_LATHE ) )
@@ -3952,15 +3990,27 @@ namespace
         int           nTriangle = oHit.nTriangle;
         const GShape *pShape = &params.pShapes[ nShape ];
         V3            oPoint = Add( Scale( oRay.oDirection, oHit.nT ), oRay.oOrigin );
-        V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection, oHit.nPatch, oHit.nU, oHit.nV );
         GShape        oFiltered;
+
+            // A curve's piece and where along it the ray met it, kept on a
+            // copy of the shape for its normal and coordinates (1.8.1).
+        if ( IsShape( pShape->nKind, SHAPE_LOCAL ) && IsLocal( pShape->nLocalKind, LOCAL_CURVES ) )
+        {
+            oFiltered = *pShape;
+            oFiltered.nCurveSegment = oHit.nPatch;
+            oFiltered.nCurveAt = oHit.nU;
+            pShape = &oFiltered;
+        }
+
+        V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection, oHit.nPatch, oHit.nU, oHit.nV );
 
             // The ray's footprint here, for the textures to average over
             // (CObjects::Shade), if the scene filters them: kept on a copy of
             // the shape.
         if ( params.bTextureFiltering && ! bProbe )
         {
-            oFiltered = *pShape;
+            if ( pShape != &oFiltered )
+                oFiltered = *pShape;
             SetFootprint( oRay, oFiltered, nTriangle, oPoint, oNormal );
             pShape = &oFiltered;
         }
@@ -5140,6 +5190,60 @@ extern "C" __global__ void __anyhit__analytic( void )
         pHit->nT = optixGetRayTmax();
         pHit->nShape = (int)optixGetAttribute_0();
         pHit->nTriangle = optixGetAttribute_1() ? CSG_FLIPPED : -1;
+        optixTerminateRay();
+    }
+}
+
+    // Curves (1.8.1), met by OptiX's own curve test: the piece and where
+    // along it are kept for shading. A ray leaving a strand passes over
+    // what it meets within a twentieth of the strand's radius there, as
+    // the CPU's does (Curves.cpp), or a few of float's steps.
+extern "C" __global__ void __closesthit__curve( void )
+{
+    SHit *pHit = HitOf();
+    int   nSegment = (int)optixGetPrimitiveIndex();
+
+    pHit->nT = optixGetRayTmax();
+    pHit->nShape = params.pCurveShape[ nSegment ];
+    pHit->nTriangle = -1;
+    pHit->nPatch = nSegment;
+    pHit->nU = optixGetCurveParameter();
+    pHit->nV = 0.0f;
+}
+
+extern "C" __global__ void __anyhit__curve( void )
+{
+    SHit         *pHit = HitOf();
+    int           nSegment = (int)optixGetPrimitiveIndex();
+    int           nShape = params.pCurveShape[ nSegment ];
+    const GShape &oShape = params.pShapes[ nShape ];
+
+    if ( ! ThereAt( oShape, pHit->dTime ) || ( pHit->nOnlyShape >= 0 && nShape != pHit->nOnlyShape ) )
+    {
+        optixIgnoreIntersection();
+        return;
+    }
+    if ( nShape == pHit->nDenyShape )
+    {
+        float  anOn[ 4 ];
+        float  anSlope[ 4 ];
+        float3 oStart = optixGetWorldRayOrigin();
+        float3 oWay = optixGetWorldRayDirection();
+        float  nLength = sqrtf( ( oWay.x * oWay.x ) + ( oWay.y * oWay.y ) + ( oWay.z * oWay.z ) );
+        float  nFloat = NUDGE * ( 1.0f + fabsf( oStart.x ) + fabsf( oStart.y ) + fabsf( oStart.z ) );
+
+        CurvePoint<float>( params.pCurvePoints + ( (size_t)nSegment * 16 ), optixGetCurveParameter(), anOn, anSlope );
+        if ( optixGetRayTmax() * nLength < fmaxf( 0.05f * anOn[ 3 ], nFloat ) )
+        {
+            optixIgnoreIntersection();
+            return;
+        }
+    }
+    if ( pHit->bAny )
+    {
+        pHit->nT = optixGetRayTmax();
+        pHit->nShape = nShape;
+        pHit->nTriangle = -1;
         optixTerminateRay();
     }
 }
