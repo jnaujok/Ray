@@ -53,7 +53,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAY_OIDN=${{ matrix.oidn || 'OFF' }}
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        run: cmake --build build --config Release --parallel 4
 
       - name: Test
         # The tests that render nothing, and a handful of renders that between them use most of
@@ -89,7 +89,7 @@ jobs:
           -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
 
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 4
 
       - name: Test
         env:
@@ -121,7 +121,7 @@ jobs:
           -DCUDAToolkit_ROOT=/usr/local/cuda-12.6
 
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel 4
 
       - name: Test
         # The tests that render nothing (shared_code among them) and the fast renders, on the CPU.
