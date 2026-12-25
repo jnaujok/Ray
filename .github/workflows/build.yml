@@ -1,8 +1,15 @@
 name: Build and test
 
+# The only checks that run by themselves: one Linux build and the tests labelled smoke
+# (RAY_CI_SMOKE in tests/CMakeLists.txt), once for each push to a pull request. Pushes outside a
+# pull request, merges to main and changes to documentation alone run nothing. Everything else is
+# in full.yml, run by hand, and in the full suite run locally before a merge.
+
 on:
-  push:
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -13,169 +20,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux (GCC)
-            os: ubuntu-latest
-            cc: gcc
-            cxx: g++
-            oidn: ON
-          - name: Linux (Clang)
-            os: ubuntu-latest
-            cc: clang
-            cxx: clang++
-          - name: Windows (MSVC)
-            os: windows-latest
-            oidn: ON
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # The Linux archive's ray-editor launcher (tests/launcher_test.sh runs it in ctest too).
-      - name: Shellcheck the launcher
-        if: runner.os == 'Linux' && matrix.cc == 'gcc'
-        run: |
-          sudo apt-get install -y shellcheck
-          shellcheck packaging/linux/ray-editor.sh tests/launcher_test.sh
-
-      - name: Configure
-        shell: bash
-        run: |
-          if [ -n "${{ matrix.cxx }}" ]; then
-            export CC=${{ matrix.cc }} CXX=${{ matrix.cxx }}
-          fi
-          # Open Image Denoise (its release binaries) on one Linux and the Windows build.
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAY_OIDN=${{ matrix.oidn || 'OFF' }}
-
-      - name: Build
-        run: cmake --build build --config Release --parallel 4
-
-      - name: Test
-        # The tests that render nothing, and a handful of renders that between them use most of
-        # Ray (RAY_CI_RENDERS in tests/CMakeLists.txt: the torture test at 160x120 among them).
-        # Every other render is labelled extended and runs locally (ctest --preset extended).
-        run: ctest --test-dir build -C Release --output-on-failure --parallel 4 -LE extended
-
-      - name: Package
-        if: always()
-        shell: bash
-        run: |
-          mkdir -p dist
-          find build -maxdepth 3 -type f \( -name 'raythrower' -o -name 'rayengine' -o -name 'raythrower.exe' -o -name 'rayengine.exe' \) -exec cp {} dist/ \;
-          ls -la dist
-
-      - name: Upload programs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ray-${{ runner.os }}-${{ matrix.cc || 'default' }}
-          path: dist/
-          if-no-files-found: warn
-
-  sanitizers:
-    name: Linux (ASan + UBSan)
+  quick:
+    name: Linux (GCC, smoke tests)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - name: Configure
-        run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build --parallel 4
 
       - name: Test
-        env:
-          ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
-          UBSAN_OPTIONS: print_stacktrace=1
-        # As above, less the torture test, which takes too long under the sanitizers.
-        run: ctest --test-dir build --output-on-failure --parallel 4 -LE "extended|torture"
-
-  cuda:
-    # The GPU backend (2026-alpha-0.38.2): GitHub's runners have no GPU, so this builds it
-    # (nvcc makes the OptiX path tracer's PTX; the host code links CUDA) and runs the tests that
-    # need no device. The GPU's images are checked against the CPU's on pico-dev
-    # (tools/gpu_check.py) before each GPU release.
-    name: Linux (CUDA backend, build only)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install nvcc and the CUDA runtime (NVIDIA's packages, only those two)
-        run: |
-          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb
-          sudo dpkg -i cuda-keyring_1.1-1_all.deb
-          sudo apt-get update
-          sudo apt-get install -y cuda-nvcc-12-6 cuda-cudart-dev-12-6
-
-      - name: Configure
-        run: >
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAY_CUDA=ON
-          -DCUDAToolkit_ROOT=/usr/local/cuda-12.6
-
-      - name: Build
-        run: cmake --build build --parallel 4
-
-      - name: Test
-        # The tests that render nothing (shared_code among them) and the fast renders, on the CPU.
-        run: ctest --test-dir build --output-on-failure --parallel 4 -LE "extended|torture|slow"
-
-  editor:
-    name: Scene editor (wxWidgets, ${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux
-            os: ubuntu-latest
-          - name: Windows
-            os: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install GTK and OpenGL
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libgl1-mesa-dev libglu1-mesa-dev
-
-      # The fetched wxWidgets build is the slow part; keep it between runs.
-      - name: Cache wxWidgets
-        uses: actions/cache@v4
-        with:
-          path: |
-            build/_deps/wxwidgets-src
-            build/_deps/wxwidgets-build
-            build/_deps/wxwidgets-subbuild
-          key: wxwidgets-3.2.9-${{ runner.os }}-${{ hashFiles('cmake/RayEditor.cmake') }}
-
-      - name: Configure
-        shell: bash
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DRAY_BUILD_EDITOR=ON -DRAY_BUILD_TESTS=OFF -DRAY_USE_SYSTEM_WXWIDGETS=OFF
-
-      - name: Build
-        run: cmake --build build --config Release --target ray-editor --parallel 4
-
-      - name: Package
-        shell: bash
-        run: |
-          mkdir -p dist
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            cp -R "$(find build -name 'ray-editor.app' -type d | head -1)" dist/
-          else
-            find build -type f \( -name 'ray-editor' -o -name 'ray-editor.exe' \) -exec cp {} dist/ \;
-          fi
-          ls -la dist
-
-      - name: Upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: ray-editor-${{ runner.os }}
-          path: dist/
-          if-no-files-found: error
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 -L smoke

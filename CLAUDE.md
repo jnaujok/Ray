@@ -35,7 +35,7 @@ is the same objects as a shared library for programs that drive Ray themselves (
 Render Queue pass); it exports only the C interface in `core/include/RayCoreApi.h` (bump
 `RAYCORE_API_VERSION` for any change to it), built on `CFrameRenderer`. With it on, `ray_core` and
 IASLib compile position-independent with hidden symbols. Update `RAY_RELEASE` in `CMakeLists.txt`
-each release (what `ray_version` returns). `RAY_OIDN` (off by default; on in CI's Linux GCC and
+each release (what `ray_version` returns). `RAY_OIDN` (off by default; on in `full.yml`'s Linux GCC and
 Windows jobs and when staging RayCore for Unreal) downloads Open Image Denoise's release binaries,
 pinned by SHA-256 in `CMakeLists.txt`; code using it is inside `RAY_HAVE_OIDN` and must fall back
 to Ray's own denoiser without it. The core includes no toolkit
@@ -79,20 +79,25 @@ ctest --preset full             # every test
   - Before merging, run every test once (`ctest --preset full`) and the fast tier under the
     sanitizers (`ctest --preset asan-fast`) when the change touches `core/`. Don't rerun a suite
     that passed unless the code changed since.
-  - CI renders only the handful of scenes in `RAY_CI_RENDERS` (`tests/CMakeLists.txt`: the
+  - **GitHub Actions is kept cheap** (Jeffrey, 2026-12-25): `build.yml` runs one Linux build and
+    the `smoke` tests (`RAY_CI_SMOKE` in `tests/CMakeLists.txt`), on pull requests only. Never add
+    a job, a platform or a `push` trigger to it. Everything else is in `full.yml`, which runs only
+    by hand (`gh workflow run full.yml --ref <branch>`), when Jeffrey asks. Push once, when the work
+    is ready. The full suite run locally is the real check before a merge.
+  - The full run renders only the handful of scenes in `RAY_CI_RENDERS` (`tests/CMakeLists.txt`: the
     torture test at 160×120, the Tranquility showcase, animation, threaded engines, a networked
-    checkpoint, ray counts); every other render test is labelled `extended` and CI leaves it out
+    checkpoint, ray counts); every other render test is labelled `extended` and it leaves those out
     (`ctest -LE extended`; the sanitizer job also leaves out `torture`). Run the extended renders
     on pico-dev before every merge (`ctest --preset extended`, or `full`). Tests that render
-    nothing all stay in CI. Don't grow the list: a new feature goes into the torture test, and its
-    own render test is extended. A change merges only when all CI jobs pass and the extended
-    renders pass locally.
-  - **No macOS on GitHub but in a release** (Jeffrey, 2026-12-14): `build.yml` (pull requests and
-    pushes) builds Linux and Windows only. During development, cross-compile for macOS on pico-dev
+    nothing are all in the full run. Don't grow the list: a new feature goes into the torture test, and its
+    own render test is extended. A change merges only when GitHub's quick check and the full
+    suite, run locally, pass.
+  - **No macOS on GitHub but in a release** (Jeffrey, 2026-12-14): `build.yml` builds Linux
+    only, and `full.yml` Linux and Windows. During development, cross-compile for macOS on pico-dev
     to catch errors before merging: `tools/cross_macos.sh` (osxcross in Docker, Apple silicon and
     Intel, with Open Image Denoise, into `build-macos-arm64/` and `build-macos-x86_64/`). Run `tools/cross_windows.sh` too (MinGW-w64, with Open
     Image Denoise, into `build-windows/`; under wine it checks a render against Linux's byte for
-    byte), so a Windows error is caught before GitHub's slower MSVC job. GitHub builds macOS only in a full release (`release.yml`, all
+    byte), so a Windows error is caught locally: GitHub's quick check doesn't build Windows. GitHub builds macOS only in a full release (`release.yml`, all
     three platforms), which runs only by hand when Jeffrey asks for one.
   - **Tags and releases** (Jeffrey, 2026-12-14): tag each minor release (`2026-alpha-0.36`, on the
     merge of the last step of its chain), not each patch step (0.36.x). A tag no longer starts the
@@ -111,10 +116,10 @@ ctest --preset full             # every test
   sampler, always the same way: `raythrower scenes/torture_test.ray --aa
   adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png docs/images/torture_test.png` (the `render_torture`
   test keeps the scene's own 5×5 stratified sampler at 160×120). Report its time in the changelog.
-  The `render_torture` test (160×120) runs in CI's Release jobs, labelled `torture` so the
+  The `render_torture` test (160×120) runs in `full.yml`'s Release jobs, labelled `torture` so the
   sanitizer job can leave it out. Never add a larger torture render to CI.
 - **Ray cost:** `render_torture` writes its ray counts, and the `ray_cost_torture` test (also
-  labelled `torture`, so in CI's Release jobs) runs `tools/ray_cost.py` on them, failing when they grow more than 1% over
+  labelled `torture`, so in `full.yml`'s Release jobs) runs `tools/ray_cost.py` on them, failing when they grow more than 1% over
   the last release's (`tests/reference/torture_ray_counts.json`). A change that is meant to cost
   more says so in its changelog entry. Each release, after reporting the change against the last
   one, records its own counts: `tools/ray_cost.py --stats build/tests/renders/torture_test_stats.json
@@ -291,7 +296,7 @@ ctest --preset full             # every test
   carries a scene to a backend: a class it can carry fills its own record (`Snapshot`,
   `SnapshotLight`), and anything else must be named in its unsupported list, never silently
   dropped. The GPU code (`core/cuda/`, `-DRAY_CUDA=ON`; `-DRAY_CUDA_HOST_COMPILER=g++-12` on
-  pico-dev) is built in CI but run only on pico-dev: before merging a change to it or to
+  pico-dev) is built by `full.yml` but run only on pico-dev: before merging a change to it or to
   `core/shared/`, build a CUDA tree and run `tools/gpu_check.py` (and ctest's `gpu` label), and
   add a case with its tolerances to `tests/reference/gpu_tolerances.json` for each new thing the
   GPU renders. NVIDIA's OptiX headers are fetched, never committed. Use pico-dev's RTX 3050, not
