@@ -3376,6 +3376,45 @@ static void EnvironmentChecks( void )
            SameColor( oBright.ColorIn( CVector( 0.3, 0.2, 1.0 ) ), oImage.ColorIn( CVector( 0.3, 0.2, 1.0 ) ) * 2.0, 1e-12 ),
            "an environment's intensity scales it" );
 
+        // Aimed light samples: each drawn direction has the chance AimChance
+        // gives it, the chances add up to 1 over the sphere, and the light
+        // over them adds up to all the image's.
+    {
+        double  nSphere = 0.0;
+        double  nEven = 0.0;
+        double  nDrawn = 0.0;
+        double  nWorst = 0.0;
+
+        for ( int nX = 0; nX < 400; nX++ )
+        {
+            for ( int nY = 0; nY < 200; nY++ )
+            {
+                double  nHeight1 = 1.0 - ( 2.0 * ( nY + 0.5 ) / 200 );
+                double  nAround = 2.0 * PI * ( nX + 0.5 ) / 400;
+                double  nFlat = sqrt( 1.0 - ( nHeight1 * nHeight1 ) );
+                CVector oEven( sin( nAround ) * nFlat, nHeight1, cos( nAround ) * nFlat );
+                CVector oAimed;
+                FLT     nChance = 0.0;
+
+                nSphere += oTurned.AimChance( oEven ) * 4.0 * PI / 80000.0;
+                nEven += oTurned.ColorIn( oEven ).GetR() * 4.0 * PI / 80000.0;
+                if ( oTurned.AimLight( ( nX + 0.5 ) / 400, ( nY + 0.5 ) / 200, oAimed, nChance ) )
+                {
+                    nDrawn += oTurned.ColorIn( oAimed ).GetR() / nChance / 80000.0;
+                    nWorst = (std::max)( nWorst, (double)ABS( ( oTurned.AimChance( oAimed ) / nChance ) - 1.0 ) );
+                }
+            }
+        }
+        Check( ABS( nSphere - 1.0 ) < 0.01, "the chances of an environment's aimed directions add up to 1" );
+        Check( nWorst < 1e-6, "a direction aimed at an environment's light has the chance it says" );
+        Check( ABS( nDrawn - nEven ) < 0.01 * nEven, "aiming at an environment's light finds all of it" );
+
+        CVector oNone;
+        FLT     nNone = 0.0;
+
+        Check( ! CEnvironment().AimLight( 0.5, 0.5, oNone, nNone ), "a sky gradient has no light to aim at" );
+    }
+
         // A sky: the zenith overhead, the horizon level, the ground below,
         // blended by height to the exponent.
     CScene oSky;
@@ -7327,62 +7366,88 @@ static void HairChecks( void )
     };
     const double    anWhite[ 3 ] = { 0.0, 0.0, 0.0 };
     const double    anBrown[ 3 ] = { 0.3, 0.6, 1.2 };
+        // Every direction light can arrive from, in even steps along and
+        // around the hair. Steps, not random directions: the narrowest
+        // lobes are so bright that 100,000 random ones miss by 10%.
+    const int       nAlongs = 160;
+    const int       nArounds = 200;
+    const int       nWidths = 4;
+    const double    nPi = 3.14159265358979;
     bool            bFurnace = true;
     bool            bWeights = true;
     bool            bChance = true;
     bool            bSampled = true;
 
-    for ( double nBetaM = 0.1; nBetaM < 1.0; nBetaM += 0.2 )
+    for ( int nM = 0; nM < 5; nM++ )
     {
-        for ( double nBetaN = 0.1; nBetaN < 1.0; nBetaN += 0.2 )
+        for ( int nN = 0; nN < 5; nN++ )
         {
-            const int   nCount = 100000;
+            double      nBetaM = 0.1 + ( 0.2 * nM );
+            double      nBetaN = 0.1 + ( 0.2 * nN );
+            const int   nCount = 20000;
             double      nSum = 0.0;
-            double      nWeights = 0.0;
             double      nChances = 0.0;
-            double      nUniform = 0.0;
+            double      nEven = 0.0;
             double      nDrawn = 0.0;
             double      anOut[ 3 ];
 
             Direction( anOut );
-            for ( int n = 0; n < nCount; n++ )
+            for ( int nWidth = 0; nWidth < nWidths; nWidth++ )
             {
-                RayShared::THair<double>    oHair;
-                double                      nH = -1.0 + ( 2.0 * oUnit( oRandom ) );
+                RayShared::THair<double>    oWhite;
+                RayShared::THair<double>    oBrown;
+                double                      nH = -1.0 + ( 2.0 * ( nWidth + 0.5 ) / nWidths );
                 double                      anIn[ 3 ];
                 double                      anF[ 3 ];
-                double                      anU[ 4 ] = { oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ) };
 
-                    // No pigment: all the light arriving, from everywhere, leaves.
-                RayShared::HairSetup<double>( oHair, nH, 1.55, anWhite, nBetaM, nBetaN, 2.0 );
-                Direction( anIn );
-                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
-                nSum += anF[ 1 ] * 4.0 * 3.14159265358979 / nCount;
-                nChances += RayShared::HairChance<double>( oHair, anOut, anIn ) * 4.0 * 3.14159265358979 / nCount;
-                    // A drawn direction then weighs exactly 1.
-                RayShared::HairSample<double>( oHair, anOut, anU, anIn );
-                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
+                RayShared::HairSetup<double>( oWhite, nH, 1.55, anWhite, nBetaM, nBetaN, 2.0 );
+                RayShared::HairSetup<double>( oBrown, nH, 1.55, anBrown, nBetaM, nBetaN, 2.0 );
+                for ( int nAlong = 0; nAlong < nAlongs; nAlong++ )
+                {
+                    double  nTheta = nPi * ( ( ( nAlong + 0.5 ) / nAlongs ) - 0.5 );
+                    double  nPart = cos( nTheta ) * ( nPi / nAlongs ) * ( 2.0 * nPi / nArounds ) / nWidths;
 
-                double nChance = RayShared::HairChance<double>( oHair, anOut, anIn );
+                    for ( int nAround = 0; nAround < nArounds; nAround++ )
+                    {
+                        double  nPhi = 2.0 * nPi * ( nAround + 0.5 ) / nArounds;
 
-                if ( nChance > 0.0 )
-                    nWeights += ( anF[ 1 ] / nChance ) / nCount;
-                    // With pigment, drawing directions gives the same total
-                    // as trying them all evenly.
-                RayShared::HairSetup<double>( oHair, nH, 1.55, anBrown, nBetaM, nBetaN, 2.0 );
-                Direction( anIn );
-                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
-                nUniform += anF[ 0 ] * 4.0 * 3.14159265358979 / nCount;
-                RayShared::HairSample<double>( oHair, anOut, anU, anIn );
-                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
-                nChance = RayShared::HairChance<double>( oHair, anOut, anIn );
-                if ( nChance > 0.0 )
-                    nDrawn += ( anF[ 0 ] / nChance ) / nCount;
+                        anIn[ 0 ] = sin( nTheta );
+                        anIn[ 1 ] = cos( nTheta ) * cos( nPhi );
+                        anIn[ 2 ] = cos( nTheta ) * sin( nPhi );
+                            // No pigment: all the light arriving, from everywhere, leaves.
+                        RayShared::HairScatter<double>( oWhite, anOut, anIn, anF );
+                        nSum += anF[ 1 ] * nPart;
+                        RayShared::HairScatter<double>( oBrown, anOut, anIn, anF );
+                        nEven += anF[ 0 ] * nPart;
+                        nChances += RayShared::HairChance<double>( oBrown, anOut, anIn ) * nPart;
+                    }
+                }
+                for ( int n = 0; n < nCount; n++ )
+                {
+                    double  anU[ 4 ] = { oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ) };
+                    double  nChance;
+
+                        // A direction drawn for hair without pigment weighs exactly 1.
+                    RayShared::HairSample<double>( oWhite, anOut, anU, anIn );
+                    RayShared::HairScatter<double>( oWhite, anOut, anIn, anF );
+                    nChance = RayShared::HairChance<double>( oWhite, anOut, anIn );
+                    bWeights = bWeights && nChance > 0.0 && ABS( ( anF[ 1 ] / nChance ) - 1.0 ) < 0.000001;
+                        // With pigment, drawing directions gives the same
+                        // total as trying them all.
+                    RayShared::HairSample<double>( oBrown, anOut, anU, anIn );
+                    RayShared::HairScatter<double>( oBrown, anOut, anIn, anF );
+                    nChance = RayShared::HairChance<double>( oBrown, anOut, anIn );
+                    if ( nChance > 0.0 )
+                        nDrawn += ( anF[ 0 ] / nChance ) / ( nCount * nWidths );
+                }
             }
-            bFurnace = bFurnace && nSum > 0.95 && nSum < 1.05;
-            bChance = bChance && nChances > 0.95 && nChances < 1.05;
-            bWeights = bWeights && nWeights > 0.999 && nWeights < 1.001;
-            bSampled = bSampled && nUniform > 0.0 && ABS( nDrawn - nUniform ) < 0.05 * nUniform + 0.005;
+                // The model's own series for I0 stops at 10 terms, which
+                // loses up to 1% at some roughnesses.
+            bFurnace = bFurnace && nSum > 0.985 && nSum < 1.005;
+            bChance = bChance && nChances > 0.985 && nChances < 1.005;
+            bSampled = bSampled && nEven > 0.0 && ABS( nDrawn - nEven ) < 0.02 * nEven;
+            if ( nSum <= 0.985 || nSum >= 1.005 || nChances <= 0.985 || nChances >= 1.005 || ABS( nDrawn - nEven ) >= 0.02 * nEven )
+                printf( "hair %.1f %.1f: sends out %.4f, chances %.4f, all %.4f, drawn %.4f\n", nBetaM, nBetaN, nSum, nChances, nEven, nDrawn );
         }
     }
     Check( bFurnace, "hair without pigment sends out all the light it is given (a white furnace)" );
@@ -7403,6 +7468,73 @@ static void HairChecks( void )
     ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
                           "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"hair\", \"color\": [0.5, 0.3, 0.1], \"melanin\": 1 } ]" ),
                  BAD_FILE, "a hair material takes a \"color\" or its melanin, not both" );
+
+        // A white furnace of real strands, crossing in layers: with no
+        // pigment and light from everywhere, every path carries it out whole
+        // and the hair can't be seen. A lost, doubled or repeated bounce shows.
+    std::string strStrands;
+
+    for ( int n = 0; n < 60; n++ )
+    {
+        double  nAt = -0.6 + ( 0.02 * n );
+        char    achStrand[ 200 ];
+
+        snprintf( achStrand, sizeof( achStrand ), "%s[[%g, -2, %g], [%g, 0, %g], [%g, 2, %g]]", n ? ", " : "", nAt, 0.05 * ( n % 3 ),
+                  nAt + ( ( n % 2 ) ? 0.1 : -0.1 ), 0.05 * ( n % 3 ), nAt, 0.05 * ( n % 3 ) );
+        strStrands += achStrand;
+    }
+
+    auto Furnace = [ & ]( const char *strSky )
+    {
+        CScene  oFurnace;
+        double  nWorst = 0.0;
+        int     nMet = 0;
+
+        if ( oFurnace.FromJson( std::string( "{ \"format\": \"Ray scene\", \"version\": 3, " ) +
+                                "\"settings\": { \"maximumDepth\": 1000, \"depthThreshold\": 0, \"integrator\": { \"method\": \"path\", "
+                                "\"bounces\": 64, \"roulette\": 64 } }, " + strSky +
+                                "\"camera\": { \"position\": [0, 0, -5], \"lookAt\": [0, 0, 0] }, \"lights\": [], "
+                                "\"objects\": [ { \"type\": \"curves\", \"width\": 0.03, \"strands\": [" + strStrands + "], "
+                                "\"materials\": [ { \"type\": \"hair\", \"melanin\": 0 } ] } ] }" ) != 0 )
+        {
+            fprintf( stderr, "FAILED: %s\n", oFurnace.GetLoadError() );
+            return 1e9;
+        }
+        oFurnace.PrepareToTrace();
+        for ( int n = 0; n < 400; n++ )
+        {
+            CRay    oRay;
+            CVector oAhead( 0.0, 0.0, 1.0 );
+            CVector oFrom( -0.5 + ( n / 400.0 ), 0.3, -5.0 );
+            CColor  oSeen;
+
+            oRay.CreateRay( oAhead, oFrom, 1.0, n, 0 );
+            oRay.SetT( 1e100 );
+            if ( oFurnace.TraceRay( oRay, oSeen, NULL ) )
+                nMet++;
+            nWorst = (std::max)( nWorst, (double)ABS( oSeen.GetR() - 1.0 ) );
+        }
+        return ( nMet > 200 ) ? nWorst : 1e9;
+    };
+
+    Check( Furnace( "\"background\": [1, 1, 1], " ) < 1e-6, "strands without pigment vanish in a white furnace" );
+
+        // Pbrt's curve lists.
+    std::vector<CCurves::SStrand>   aoRead;
+    std::string                     strError;
+    int                             nBasis = -1;
+    BOOL                            bFlat = TRUE;
+
+    Check( CCurves::ReadStrandFile( "# hair\nShape \"curve\" \"string type\" [ \"cylinder\" ] \"point3 P\" [ 0 0 0 0 1 0 0 2 0 1 3 0 ] "
+                                    "\"float width0\" [ 0.2 ] \"float width1\" [ 0.1 ]\nMaterial \"hair\"\n"
+                                    "Shape \"curve\" \"float width\" 0.3 \"string type\" \"cylinder\" \"point3 P\" [\n1 0 0\n1 1 0\n1 2 0\n1 3 0\n]\n",
+                                    aoRead, nBasis, bFlat, strError ) &&
+           aoRead.size() == 2 && ! bFlat && aoRead[ 0 ].nRootWidth == 0.2 && aoRead[ 0 ].nTipWidth == 0.1 && aoRead[ 0 ].anPoints[ 9 ] == 1.0 &&
+           aoRead[ 1 ].nRootWidth == 0.3 && aoRead[ 1 ].nTipWidth == 0.3, "pbrt's curves read from a strand file" );
+    Check( ! CCurves::ReadStrandFile( "Shape \"sphere\"", aoRead, nBasis, bFlat, strError ) && strError.find( "no curves" ) != std::string::npos,
+           "a strand file without curves is refused" );
+    Check( ! CCurves::ReadStrandFile( "Shape \"curve\" \"point3 P\" [ 0 0 0 1 1 1 ]", aoRead, nBasis, bFlat, strError ) &&
+           strError.find( "2 points" ) != std::string::npos, "a strand file's curve with too few points is refused" );
 }
 
     // Strands (1.8.1): tubes and ribbons along curves.

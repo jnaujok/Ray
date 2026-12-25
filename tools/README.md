@@ -302,6 +302,23 @@ each lens's focal length, back focus, distortion and spot. It shares its tracer 
 tools/historic_lenses.py --write core/src/Lens.cpp
 ```
 
+## `make_hair_scene.py` and `make_pbrt_hair.py`
+
+`make_hair_scene.py` writes `scenes/hair_test.ray`, the `hair` material's test scene: seven hanging
+locks, by pigment and by color.
+
+`make_pbrt_hair.py` sets up the hair scene of [pbrt-v4-scenes](https://github.com/mmp/pbrt-v4-scenes)
+for Ray, with pbrt's camera, light, exposure and hair settings, to lay Ray's picture beside the one
+pbrt's authors publish. It reads a checkout of their repository and writes outside this one: nothing
+of pbrt's belongs in it. pbrt's camera mirrors the picture, so flip Ray's left to right to compare.
+Loading 3.3 million curves takes about 9 GB. The hair is by Cem Yuksel; a public page with a picture of
+it must link to [his page](http://www.cemyuksel.com/research/hairmodels/). Needs NumPy and OpenEXR.
+
+```sh
+tools/make_hair_scene.py
+tools/make_pbrt_hair.py PBRT_V4_SCENES OUTPUT --scene hair-actual-bsdf --size 512 --grid 8
+```
+
 ## `make_historic_scenes.py`
 
 Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),

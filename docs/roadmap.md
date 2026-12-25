@@ -1058,11 +1058,16 @@ adds a new kind of object or material, so existing scenes keep their images byte
   intersector exactly (the halving replaces their iteration, which can fail on a tight bend). On
   the GPU, OptiX's own round cubic Bezier curves, for round strands. Surface coordinates: u around
   the strand, v from root to tip.
-- **1.8.2: a hair material.** `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
+- **1.8.2: a hair material.** *Done, on the CPU.* `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
   lobes, energy conserving), its color from melanin and pheomelanin or a plain color, with
   roughness along and around the strand and the tilt of the cuticle's scales; and a cheap
   Kajiya-Kay mode for a drawn look. Hair is thin and many-layered, so light through it adds up:
-  test it against a white furnace. *L.*
+  test it against a white furnace. *L.* Its strands can come from pbrt's curve files
+  (`tools/make_pbrt_hair.py` sets up pbrt's hair scene to compare with). Still to do for the GPU: the
+  material itself (its formulas are already in `core/shared/SharedHair.h`), the light aimed at an
+  image's sun, and their cases in `tests/reference/gpu_tolerances.json`. Until then a scene with hair
+  renders on the CPU, and hair stays out of the torture test, which the GPU checks need: it joins with
+  the furry monster (1.8.6).
 - **1.8.3: a groom, Ray's own gofur.** `"type": "fur"` on a mesh: guide hairs given or grown from
   the mesh's normals, and hairs grown between them when the scene loads, by density (a number, or
   a texture), length, width, clumping, curl, frizz and a random seed, each hair's root kept to the

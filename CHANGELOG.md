@@ -10,6 +10,48 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-25
+
+A hair material: the second step of roadmap 1.8. It renders on the CPU for now.
+
+### Added
+
+- **Hair.** The `hair` material scatters light as a hair does, by the model of Chiang, Bitterli, Tappan
+  and Burley (2016): a white glint off the hair's scales, light that passes through its colored
+  inside, and light that bounces within it, with only the pigment taking any. Its pigment is
+  `melanin` and `pheomelanin`, or a `color`; `roughness` and `roughnessAround` spread its highlights
+  along and around the hair, and `tilt` is the angle of its scales. `"model": "kajiya-kay"` is Kajiya
+  and Kay's 1989 model, for a cheap, drawn look. Settings that vary can be maps. Documented in
+  `scenes/README.md`.
+
+  ![Seven hanging locks of hair: blond, red, brown, black, a smoother brown, a dyed blue and the same blue in the Kajiya-Kay model](docs/images/tests/hair_test.png)
+
+  Seven locks of 300 strands: blond, red, brown and black by their melanin, a smoother brown, a
+  dyed blue, and that blue in the Kajiya-Kay model.
+- **Light aimed at an image's sun.** An HDR picture of a real place holds a sun thousands of times
+  brighter than the sky, which a hair's own ray hardly ever finds. A hair now sends a second ray
+  toward the bright parts of the picture, the brighter the likelier, and the two are weighed
+  (multiple importance sampling), so no light is counted twice. Only `hair` uses it: other materials,
+  and their images, are as they were. In haze or smoke only the hair's own ray looks.
+- **Strands from a file.** A `curves` object's `file` reads its strands from pbrt's curve lists,
+  gzipped or not. The file goes into saved scenes and to networked engines.
+- **Checked against another renderer.** `tools/make_pbrt_hair.py` sets up pbrt's own hair scene (3.3
+  million curves, by Cem Yuksel) with the same camera, light and hair settings, to lay Ray's picture
+  beside [the one pbrt's authors publish](https://github.com/mmp/pbrt-v4-scenes/blob/master/images/hair/hair-actual-bsdf.png).
+  @COMPARE@ None of pbrt's files are in this repository.
+- `scenes/hair_test.ray` (made by `tools/make_hair_scene.py`), its `render_hair`,
+  `roundtrip_hair_test`, `network_hair` and `network_threaded_hair` tests, and `format_test`'s hair
+  checks: white hair neither gains nor loses light, alone or in a crossing of 60 strands; the
+  sampled directions match the model; pbrt's curve files are read and bad ones refused; and
+  the aimed light's chances add up to 1.
+- `ray-editor` shows hair in the color of its pigment.
+
+### Not yet
+
+- The GPU doesn't have the hair material: it names it, and the scene renders on the CPU. For that reason
+  hair is not in the torture test yet, which the GPU's checks render. It joins with 1.8.6's furry
+  monster.
+
 ## [1.8.1] - 2026-12-25
 
 A curve primitive: the first step of roadmap 1.8, hair and fur.

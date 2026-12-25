@@ -128,17 +128,14 @@ CColor CHairMaterial::AlbedoAt( CVector &oPoint, CObjects *pObject )
     if ( m_bColor || m_pTexture )
         return ColorAt( m_oColor, oPoint, pObject );
 
-        // The color a thick head of hair with this pigment has: the fit
-        // HairAbsorptionForColor makes, read the other way.
+        // The color a thick head of hair with this pigment has.
     CMapPoint   oAt( oPoint, pObject );
-    FLT         nBetaN = m_nRoughnessAround.At( oAt );
-    FLT         nN2 = nBetaN * nBetaN;
-    FLT         nBy = 5.969 - ( 0.215 * nBetaN ) + ( 2.532 * nN2 ) - ( 10.73 * nN2 * nBetaN ) + ( 5.574 * nN2 * nN2 ) +
-                      ( 0.245 * nN2 * nN2 * nBetaN );
     FLT         anSigmaA[ 3 ];
+    FLT         anColor[ 3 ];
 
     RayShared::HairAbsorptionForMelanin<FLT>( m_nMelanin.At( oAt ), m_nPheomelanin.At( oAt ), anSigmaA );
-    return CColor( exp( -SQRT( anSigmaA[ 0 ] ) * nBy ), exp( -SQRT( anSigmaA[ 1 ] ) * nBy ), exp( -SQRT( anSigmaA[ 2 ] ) * nBy ) );
+    RayShared::HairColorForAbsorption<FLT>( anSigmaA, m_nRoughnessAround.At( oAt ), anColor );
+    return CColor( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] );
 }
 
 void CHairMaterial::Lit( const SFrame &oFrame, const FLT anIn[ 3 ], CVector &oIntersect, CObjects *pIntersect, FLT anLit[ 3 ] )
@@ -219,8 +216,77 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
     FLT         anU[ 4 ];
     FLT         anIn[ 3 ];
     FLT         anWeight[ 3 ];
+    FLT         nChance;
+    CColor      oLit( 0, 0, 0 );
 
     Frame( oViewIncident, oIntersect, oNormal, pIntersect, oFrame );
+
+    CVector     oAlong( oFrame.anAlong[ 0 ], oFrame.anAlong[ 1 ], oFrame.anAlong[ 2 ] );
+    CVector     oAcross( oFrame.anAcross[ 0 ], oFrame.anAcross[ 1 ], oFrame.anAcross[ 2 ] );
+    CVector     oToward( oFrame.anToward[ 0 ], oFrame.anToward[ 1 ], oFrame.anToward[ 2 ] );
+
+    RayShared::THair<FLT>   oHair;
+
+    if ( m_nModel == MODEL_CHIANG )
+    {
+        CMapPoint   oAt( oIntersect, pIntersect );
+        FLT         nBetaN = m_nRoughnessAround.At( oAt );
+        FLT         anSigmaA[ 3 ];
+
+        Absorption( oAt, oIntersect, pIntersect, nBetaN, anSigmaA );
+        RayShared::HairSetup<FLT>( oHair, oFrame.nH, m_nIOR, anSigmaA, m_nRoughness.At( oAt ), nBetaN, m_nTilt );
+    }
+
+        // An image of the surroundings is often lit by a small, very bright
+        // sun, which the hair's own ray hardly ever finds. So a second ray
+        // is aimed at the image's light, the brighter the likelier. Where
+        // both could find the same light each counts for its share (the
+        // power heuristic, Veach 1995), so none is counted twice. In haze
+        // or smoke only the hair's own ray looks.
+    const CEnvironment *pSky = oScene.HasAtmosphere() ? NULL : oScene.GetEnvironment();
+    CVector             oToSky;
+    FLT                 nAimed = 0.0;
+    FLT                 nSkyU;
+    FLT                 nSkyV;
+
+    if ( pSky )
+    {
+        oViewIncident.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAIR + 3, nSkyU, nSkyV );
+        if ( pSky->AimLight( nSkyU, nSkyV, oToSky, nAimed ) )
+        {
+            FLT anToSky[ 3 ] = { oToSky.Dot( oAlong ), oToSky.Dot( oAcross ), oToSky.Dot( oToward ) };
+            FLT anLit[ 3 ];
+            FLT nOwn = 1.0 / ( 4.0 * PI );
+
+            if ( m_nModel == MODEL_CHIANG )
+            {
+                RayShared::HairScatter<FLT>( oHair, oFrame.anOut, anToSky, anLit );
+                nOwn = RayShared::HairChance<FLT>( oHair, oFrame.anOut, anToSky );
+            }
+            else
+            {
+                Lit( oFrame, anToSky, oIntersect, pIntersect, anLit );
+                for ( int c = 0; c < 3; c++ )
+                    anLit[ c ] /= PI;
+            }
+            if ( anLit[ 0 ] > 0.0 || anLit[ 1 ] > 0.0 || anLit[ 2 ] > 0.0 )
+            {
+                CVector oFar( oToSky * RAY_FAR_AWAY );
+                CRay    oSkyRay;
+
+                oSkyRay.CreateRay( oFar, oIntersect, 1.0, -1, -1 );
+                oScene.CountRay( CRayCounts::SHADOW_SKY );
+                if ( ! oScene.Intersect( oSkyRay, pIntersect ) )
+                {
+                    CColor  oSky( pSky->ColorIn( oToSky ) );
+                    FLT     nShare = nAimed / ( ( nAimed * nAimed ) + ( nOwn * nOwn ) );    // the heuristic over nAimed
+
+                    oLit = CColor( oSky.GetR() * anLit[ 0 ] * nShare, oSky.GetG() * anLit[ 1 ] * nShare, oSky.GetB() * anLit[ 2 ] * nShare );
+                }
+            }
+        }
+    }
+
     oViewIncident.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAIR, anU[ 0 ], anU[ 1 ] );
     oViewIncident.SamplePoint( (uint64_t)RaySampling::PURPOSE_HAIR + 1, anU[ 2 ], anU[ 3 ] );
 
@@ -236,21 +302,14 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
         Lit( oFrame, anIn, oIntersect, pIntersect, anWeight );
         for ( int c = 0; c < 3; c++ )
             anWeight[ c ] *= 4.0;
+        nChance = 1.0 / ( 4.0 * PI );
     }
     else
     {
-        CMapPoint               oAt( oIntersect, pIntersect );
-        FLT                     nBetaN = m_nRoughnessAround.At( oAt );
-        FLT                     anSigmaA[ 3 ];
-        RayShared::THair<FLT>   oHair;
-        FLT                     nChance;
-
-        Absorption( oAt, oIntersect, pIntersect, nBetaN, anSigmaA );
-        RayShared::HairSetup<FLT>( oHair, oFrame.nH, m_nIOR, anSigmaA, m_nRoughness.At( oAt ), nBetaN, m_nTilt );
         RayShared::HairSample<FLT>( oHair, oFrame.anOut, anU, anIn );
         nChance = RayShared::HairChance<FLT>( oHair, oFrame.anOut, anIn );
         if ( ! ( nChance > 0.0 ) )
-            return oBlack;
+            return oLit;
         RayShared::HairScatter<FLT>( oHair, oFrame.anOut, anIn, anWeight );
         for ( int c = 0; c < 3; c++ )
             anWeight[ c ] /= nChance;
@@ -259,7 +318,7 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
     FLT nMost = (std::max)( anWeight[ 0 ], (std::max)( anWeight[ 1 ], anWeight[ 2 ] ) );
 
     if ( ! ( nMost > 0.0 ) )
-        return oBlack;
+        return oLit;
 
         // Russian roulette, as the path integrator plays it at a matte
         // surface: past its first bounces a path goes on with the chance
@@ -273,14 +332,16 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
         oViewIncident.SamplePoint( (uint64_t)RaySampling::PURPOSE_ROULETTE, nU, nV );
         (void)nV;
         if ( nU >= nGoOn )
-            return oBlack;
+            return oLit;
         for ( int c = 0; c < 3; c++ )
             anWeight[ c ] /= nGoOn;
     }
 
-    CVector oDirection( ( oFrame.anAlong[ 0 ] * anIn[ 0 ] ) + ( oFrame.anAcross[ 0 ] * anIn[ 1 ] ) + ( oFrame.anToward[ 0 ] * anIn[ 2 ] ),
-                        ( oFrame.anAlong[ 1 ] * anIn[ 0 ] ) + ( oFrame.anAcross[ 1 ] * anIn[ 1 ] ) + ( oFrame.anToward[ 1 ] * anIn[ 2 ] ),
-                        ( oFrame.anAlong[ 2 ] * anIn[ 0 ] ) + ( oFrame.anAcross[ 2 ] * anIn[ 1 ] ) + ( oFrame.anToward[ 2 ] * anIn[ 2 ] ) );
+    CVector oPartAlong( oAlong * anIn[ 0 ] );
+    CVector oPartAcross( oAcross * anIn[ 1 ] );
+    CVector oPartToward( oToward * anIn[ 2 ] );
+    CVector oSquare( oPartAcross + oPartToward );
+    CVector oDirection( oPartAlong + oSquare );
     CRay    oOn;
     CColor  oIncoming( 0, 0, 0 );
 
@@ -293,8 +354,17 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
         // it: no light or glow has lit this hair from there.
     oOn.SetPathDiffuse( nBounce + 1 );
     oOn.EndPathDiffuse();
-    oScene.TraceRay( oOn, oIncoming, NULL, CRayCounts::INDIRECT );
-    return CColor( oIncoming.GetR() * anWeight[ 0 ], oIncoming.GetG() * anWeight[ 1 ], oIncoming.GetB() * anWeight[ 2 ] );
+    if ( ! oScene.TraceRay( oOn, oIncoming, pIntersect, CRayCounts::INDIRECT ) && nAimed > 0.0 )
+    {
+            // It got out to the sky, which the aimed ray looks at too: its share.
+        FLT nAlso = pSky->AimChance( oDirection );
+        FLT nShare = ( nChance * nChance ) / ( ( nChance * nChance ) + ( nAlso * nAlso ) );
+
+        for ( int c = 0; c < 3; c++ )
+            anWeight[ c ] *= nShare;
+    }
+    return CColor( oLit.GetR() + ( oIncoming.GetR() * anWeight[ 0 ] ), oLit.GetG() + ( oIncoming.GetG() * anWeight[ 1 ] ),
+                   oLit.GetB() + ( oIncoming.GetB() * anWeight[ 2 ] ) );
 }
 
 void CHairMaterial::ToJson( IASLib::CObjectNode &oNode )

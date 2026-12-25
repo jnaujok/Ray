@@ -7,6 +7,7 @@
 #include "Objects.h"
 #include "Scene.h"
 #include "SceneJson.h"
+#include "SharedHair.h"
 
 #include <algorithm>
 #include <memory>
@@ -280,6 +281,16 @@ namespace RayEditor
             anColor[ 0 ] = (float)c.x;
             anColor[ 1 ] = (float)c.y;
             anColor[ 2 ] = (float)c.z;
+        }
+        else if ( pChosen && Text( *pChosen, "type" ) == "hair" && ! Get( *pChosen, "color" ) && ! Get( *pChosen, "texture" ) )
+        {
+                // Hair colored by its pigment.
+            double anSigmaA[ 3 ], anHair[ 3 ];
+
+            RayShared::HairAbsorptionForMelanin<double>( Number( *pChosen, "melanin", 1.3 ), Number( *pChosen, "pheomelanin", 0.0 ), anSigmaA );
+            RayShared::HairColorForAbsorption<double>( anSigmaA, Number( *pChosen, "roughnessAround", 0.3 ), anHair );
+            for ( int i = 0; i < 3; i++ )
+                anColor[ i ] = (float)anHair[ i ];
         }
         else if ( JsonVector( Get( oObject, "color" ), c ) )
         {

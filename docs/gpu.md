@@ -102,6 +102,7 @@ photons they read are too far off to count.
 | … layered within layered | ✓ | CPU only | |
 | Printed, subsurface and regolith materials | ✓ | ✓ | 0.38.4.24 |
 | `SpecularMaterial` (the 1997 highlight) | ✓ | CPU only | |
+| Hair (`hair`), and the light aimed at an image's sun that it is lit with | ✓ | CPU only for now | 1.8.2 |
 | Noise, marble, wood, cells, checker, image, face-color, combine and cavity textures | ✓ | ✓ | 0.38.3–4.22 |
 | … combine or cavity textures nested inside each other | ✓ | CPU only | |
 | Bump maps (height and normal) | ✓ | ✓ | 0.38.4.2 |

@@ -14,6 +14,7 @@
 #include "ImageTexture.h"
 #include "SceneJson.h"
 
+#include <algorithm>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -204,6 +205,136 @@ void CEnvironment::BuildIrradiance( void )
         }
     }
     m_pIrradiance = pMap;
+}
+
+void CEnvironment::BuildAim( void )
+{
+    m_pAim.reset();
+    if ( m_eType != TYPE_IMAGE || ! m_pImage || m_pImage->nWidth < 1 || m_pImage->nHeight < 1 )
+        return;
+
+    std::shared_ptr<SAim>   pAim( new SAim );
+    int                     nWidth = ( m_pImage->nWidth < AIM_WIDTH ) ? m_pImage->nWidth : (int)AIM_WIDTH;
+    int                     nHeight = ( m_pImage->nHeight < AIM_HEIGHT ) ? m_pImage->nHeight : (int)AIM_HEIGHT;
+    double                  nAll = 0.0;
+
+    pAim->nWidth = nWidth;
+    pAim->nHeight = nHeight;
+    pAim->anRows.assign( (size_t)nHeight + 1, 0.0 );
+    pAim->anCells.assign( (size_t)nHeight * ( nWidth + 1 ), 0.0 );
+    for ( int nRow = 0; nRow < nHeight; nRow++ )
+    {
+        double *pRow = &pAim->anCells[ (size_t)nRow * ( nWidth + 1 ) ];
+        double  nTall = cos( PI * nRow / nHeight ) - cos( PI * ( nRow + 1 ) / nHeight );
+        int     nY0 = (int)( ( (int64_t)nRow * m_pImage->nHeight ) / nHeight );
+        int     nY1 = (int)( ( (int64_t)( nRow + 1 ) * m_pImage->nHeight ) / nHeight );
+
+        for ( int nColumn = 0; nColumn < nWidth; nColumn++ )
+        {
+            int     nX0 = (int)( ( (int64_t)nColumn * m_pImage->nWidth ) / nWidth );
+            int     nX1 = (int)( ( (int64_t)( nColumn + 1 ) * m_pImage->nWidth ) / nWidth );
+            double  nSum = 0.0;
+
+            for ( int nY = nY0; nY < nY1; nY++ )
+            {
+                const float *pPixel = &m_pImage->anPixels[ ( ( (size_t)nY * m_pImage->nWidth ) + nX0 ) * 3 ];
+
+                for ( int nIndex = 0; nIndex < ( nX1 - nX0 ) * 3; nIndex++ )
+                    nSum += pPixel[ nIndex ];
+            }
+            pRow[ nColumn + 1 ] = pRow[ nColumn ] + ( nSum / ( (double)( nX1 - nX0 ) * ( nY1 - nY0 ) ) );
+        }
+
+        double nRowLight = pRow[ nWidth ];
+
+        for ( int nColumn = 1; nColumn <= nWidth; nColumn++ )
+            pRow[ nColumn ] = ( nRowLight > 0.0 ) ? pRow[ nColumn ] / nRowLight : (double)nColumn / nWidth;
+        pRow[ nWidth ] = 1.0;
+        nAll += nRowLight * nTall;
+        pAim->anRows[ (size_t)nRow + 1 ] = nAll;
+    }
+    if ( ! ( nAll > 0.0 ) )
+        return;
+    for ( int nRow = 1; nRow <= nHeight; nRow++ )
+        pAim->anRows[ (size_t)nRow ] /= nAll;
+    pAim->anRows[ (size_t)nHeight ] = 1.0;
+    m_pAim = pAim;
+}
+
+namespace
+{
+        // Which of nCount steps of a rising table (nCount + 1 long, from 0 to
+        // 1) holds nAt, and how far into that step it is.
+    int StepOf( const double *pTable, int nCount, double nAt, double &nInto )
+    {
+        int nLow = 0;
+        int nHigh = nCount;
+
+        while ( nHigh - nLow > 1 )
+        {
+            int nMiddle = ( nLow + nHigh ) / 2;
+
+            if ( pTable[ nMiddle ] <= nAt )
+                nLow = nMiddle;
+            else
+                nHigh = nMiddle;
+        }
+
+        double nStep = pTable[ nLow + 1 ] - pTable[ nLow ];
+
+        nInto = ( nStep > 0.0 ) ? ( nAt - pTable[ nLow ] ) / nStep : 0.5;
+        nInto = ( nInto < 0.0 ) ? 0.0 : ( nInto > 1.0 ) ? 1.0 : nInto;
+        return nLow;
+    }
+}
+
+BOOL CEnvironment::AimLight( FLT nU, FLT nV, CVector &oDirection, FLT &nChance ) const
+{
+    if ( ! m_pAim )
+        return FALSE;
+
+        // A row, a cell of it, and a place in the cell, even over its part
+        // of the sphere.
+    double          nDown;
+    double          nOver;
+    int             nRow = StepOf( &m_pAim->anRows[ 0 ], m_pAim->nHeight, (double)nV, nDown );
+    const double   *pRow = &m_pAim->anCells[ (size_t)nRow * ( m_pAim->nWidth + 1 ) ];
+    int             nColumn = StepOf( pRow, m_pAim->nWidth, (double)nU, nOver );
+    double          nTop = cos( PI * nRow / m_pAim->nHeight );
+    double          nBottom = cos( PI * ( nRow + 1 ) / m_pAim->nHeight );
+    double          nY = nTop + ( ( nBottom - nTop ) * nDown );
+    double          nAcross = sqrt( (std::max)( 0.0, 1.0 - ( nY * nY ) ) );
+        // The way the image is turned (ImageCoords turns it back).
+    double          nLongitude = ( ( ( ( nColumn + nOver ) / m_pAim->nWidth ) - 0.5 ) * 2.0 * PI ) + ( m_nRotation * PI / 180.0 );
+
+    nChance = (FLT)( ( m_pAim->anRows[ (size_t)nRow + 1 ] - m_pAim->anRows[ (size_t)nRow ] ) * ( pRow[ nColumn + 1 ] - pRow[ nColumn ] ) *
+                     m_pAim->nWidth / ( 2.0 * PI * ( nTop - nBottom ) ) );
+    oDirection.Set( (FLT)( sin( nLongitude ) * nAcross ), (FLT)nY, (FLT)( cos( nLongitude ) * nAcross ) );
+    return ( nChance > 0.0 ) ? TRUE : FALSE;
+}
+
+FLT CEnvironment::AimChance( const CVector &oDirection ) const
+{
+    if ( ! m_pAim )
+        return 0.0;
+
+    CVector oLook( oDirection );
+    FLT     nU;
+    FLT     nV;
+
+    ImageCoords( oLook.GetX(), oLook.GetY(), oLook.GetZ(), nU, nV );
+
+    int             nColumn = (int)( nU * m_pAim->nWidth );
+    int             nRow = (int)( nV * m_pAim->nHeight );
+
+    nColumn = ( nColumn < 0 ) ? 0 : ( nColumn >= m_pAim->nWidth ) ? m_pAim->nWidth - 1 : nColumn;
+    nRow = ( nRow < 0 ) ? 0 : ( nRow >= m_pAim->nHeight ) ? m_pAim->nHeight - 1 : nRow;
+
+    const double   *pRow = &m_pAim->anCells[ (size_t)nRow * ( m_pAim->nWidth + 1 ) ];
+    double          nTall = cos( PI * nRow / m_pAim->nHeight ) - cos( PI * ( nRow + 1 ) / m_pAim->nHeight );
+
+    return (FLT)( ( m_pAim->anRows[ (size_t)nRow + 1 ] - m_pAim->anRows[ (size_t)nRow ] ) * ( pRow[ nColumn + 1 ] - pRow[ nColumn ] ) *
+                  m_pAim->nWidth / ( 2.0 * PI * nTall ) );
 }
 
 CColor CEnvironment::IrradianceIn( const CVector &oNormal ) const
@@ -497,6 +628,7 @@ BOOL CEnvironment::FromJson( const IASLib::CJsonNode &oNode )
         if ( ! ( m_nExponent > 0.0 ) )
             return RayJson::Fail( "exponent must be more than 0" );
         m_pImage.reset();
+        m_pAim.reset();
         m_pIrradiance.reset();
         if ( m_nSamples > 0 )
             BuildIrradiance();
@@ -531,6 +663,7 @@ BOOL CEnvironment::FromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( strError );
     m_pFileData.reset( new std::string( strData ) );
     m_pImage = pImage;
+    BuildAim();
     m_pIrradiance.reset();
     if ( m_nSamples > 0 )
         BuildIrradiance();

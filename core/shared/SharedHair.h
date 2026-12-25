@@ -419,6 +419,19 @@ namespace RayShared
         }
     }
 
+        /// The other way: the color a thick head of hair with this
+        /// absorption has.
+    template <class T>
+    RAY_HD_INLINE void HairColorForAbsorption( const T anSigmaA[ 3 ], T nBetaN, T anColor[ 3 ] )
+    {
+        T   nN2 = nBetaN * nBetaN;
+        T   nBy = (T)5.969 - ( (T)0.215 * nBetaN ) + ( (T)2.532 * nN2 ) - ( (T)10.73 * nN2 * nBetaN ) + ( (T)5.574 * nN2 * nN2 ) +
+                  ( (T)0.245 * nN2 * nN2 * nBetaN );
+
+        for ( int c = 0; c < 3; c++ )
+            anColor[ c ] = Exp( -Sqrt( anSigmaA[ c ] ) * nBy );
+    }
+
         /// The absorption of hair with this much eumelanin (brown to
         /// black) and pheomelanin (red).
     template <class T>
