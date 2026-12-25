@@ -101,7 +101,7 @@ render2.example.com
 ```
 
 The render starts with the engines that answer within a second. One that is switched on later, or
-is busy with another render, joins when it can.
+has no room for another render, joins when it can.
 
 On one network you need no list (1.6.1):
 
@@ -127,6 +127,10 @@ sudo systemctl enable --now rayengine           # Linux, from the .deb or .rpm
 [`rayengine/README.md`](https://github.com/jnaujok/Ray/blob/main/rayengine/README.md#as-a-service) has the commands for Windows and
 macOS, and how to give it options.
 
+- **Several people can use it at once** (1.7.1). An engine shares its threads among up to four
+  renders. Give yours a `--priority` from 1 to 10 (5 if you don't): a preview at `--priority 10`
+  gets most of the farm beside a long render at `--priority 2`, which takes it all back when the
+  preview is done.
 - **It stays out of the way.** A standing engine runs at the lowest priority. On a machine someone
   is using, `--max-load 30` has it take no more tiles while other work uses over 30% of the
   processors.

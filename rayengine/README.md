@@ -27,7 +27,7 @@ machines need no one to start an engine for each render:
 
 ```sh
 rayengine --serve [port] [-N<threads>] [--nice <0-19>] [--max-load <percent>]
-          [--bind <address>] [--scratch <directory>] [--lock-memory]
+          [--max-renders <count>] [--bind <address>] [--scratch <directory>] [--lock-memory]
           [--farm <name>] [--farm-key <file>] [--no-announce] [--log <file>]
 rayengine --make-key [file]
 ```
@@ -40,6 +40,7 @@ rayengine --make-key [file]
 | `--farm <name>` | The farm it belongs to (default `default`; up to 32 letters, digits, `-` and `_`). `raythrower --farm` finds only its own farm's engines |
 | `--farm-key <file>` | The farm's key (1.7.0). [Below](#the-farm-key) is where it is looked for without this |
 | `--no-announce` | Don't make it known on the network; masters then need its address |
+| `--max-renders <count>` | Trace for at most this many masters at once (1.7.1; default 4, at most 64). With 1, each render has the whole engine and the others wait |
 | `--max-load <percent>` | Finish the tiles it has and take no more while the machine's other work uses more than this much of all its CPUs together; go on when that has fallen 5 points below. Measured every second. By default it takes tiles whatever the load |
 | `--bind <address>` | Listen on this address only (default: every one). `127.0.0.1` takes masters on this machine alone |
 | `--scratch <directory>` | Where renders' temporary files go (default: the system's temporary directory) |
@@ -51,14 +52,20 @@ masters on its own machine only.
 
 - **It makes itself known** on the local network, so `raythrower --farm` needs no list of hosts
   (1.6.1). Every 5 seconds, and at once when a master asks, it sends its name, port, protocol
-  version, threads, farm, memory and whether it is busy, in a UDP message on port 7998: to the
+  version, threads, farm, memory and how many renders it has, in a UDP message on port 7998: to the
   multicast group 239.255.97.121, and by broadcast for networks that drop multicast. It is a
   DNS-SD service too, `_rayengine._tcp`. None of this passes a router. A firewall must let in UDP
   7998 as well as the TCP port. With `--bind`, it announces itself on that address's network only.
 - **Masters prove they hold the farm key** before the engine does anything for them, and the log
   names any it turns away. The process that reads the scene has no key.
-- **One master at a time.** `raythrower --farm` or `--engines <file>` connects and greets it. Another master is
-  told it is busy, and asks again every few seconds until it is free. A master of another version
+- **A few masters at once** (1.7.1). `raythrower --farm` or `--engines <file>` connects and greets
+  it. Each render has a part of the engine's threads in proportion to its `--priority`, and one at
+  least: beside a render of priority 5, one of 10 gets two threads in three. When renders come or
+  end, or one has had nothing to trace for a second (its master is reading the next frame, say),
+  the threads move over as their tiles finish.
+- **Another render is taken only if its scene fits in memory** beside those there are, reckoned
+  from what its master holds: half as much again, and 256 MB to spare. A master the engine has no
+  room for is told so, and asks again every few seconds until it has. A master of another version
   is told so and stops asking. Anything that isn't a master is disconnected without an answer, after
   at most 256 bytes and 5 seconds.
 - **Each render is a process of its own** (a worker), given the master's connection. It ends with
@@ -75,7 +82,7 @@ masters on its own machine only.
   memory. It says nothing of the scene.
 - When the master stops the render, or is lost, threads have 2 seconds to finish tiles nobody waits
   for before the worker ends. `SIGTERM`, `SIGINT` or `SIGHUP` (on Windows, Ctrl+C or Ctrl+Break)
-  stops the engine and the render it has; the master gives its tiles to others.
+  stops the engine and the renders it has; their masters give the tiles to others.
 
 ### The farm key
 

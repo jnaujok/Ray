@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.7.1",
+    "date": "2026-12-24",
+    "summary": "Several renders share the farm at once. A standing engine now traces for up to four senders at a time and divides its threads among them by the --priority from 1 to 10 each one gives: a preview at 10 gets most of an engine beside a long render at 2, which takes it all back when the preview is done. A render that is waiting for its next frame leaves its threads to the others. Each render keeps a process, memory and scratch folder of its own, and an engine takes another only if the scene fits in memory beside those it has.",
+    "shots": [],
+    "none": "The images are unchanged: a render that shares an engine is byte for byte the one a single machine makes."
+  },
+  {
     "v": "1.7.0",
     "date": "2026-12-24",
     "summary": "The render farm gets a key. A standing engine now takes work from other machines only if they prove they hold its farm key, a small file that rayengine --make-key makes and every machine of the farm has a copy of. The sender wants the same proof from the engine before it hands over a scene, and the key itself never crosses the network. An engine without a key serves its own machine alone. The installers make a key for the engine's service, which is still switched off until you enable it.",

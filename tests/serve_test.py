@@ -4,8 +4,9 @@
     serve_test.py --rayengine <file> --raythrower <file> --scenes <dir> --work <dir> [--renders <n>]
 
 Checks that renders by one standing engine match threads byte for byte, one after another and for
-every frame of an animation; that it is found on the network, and can log to a file; that a second
-master is turned away while the engine is busy and served once it is free; that a render survives
+every frame of an animation; that it is found on the network, and can log to a file; that it traces
+for several masters at once, sharing its threads by their priorities; that one master too many is
+turned away while the engine is busy and served once it is free; that a render survives
 its worker being killed; that a master of another version, and a stranger, are turned away; that the
 engine and the master each want proof that the other holds the farm's key; and
 that no file of a render is left, whether it ended, was killed or lost its master. Under a
@@ -33,7 +34,7 @@ import threading
 import time
 
 WINDOWS = os.name == "nt"
-HELLO, GREETING, REFUSED, CHALLENGE, ANSWER, PROOF = 0x04, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E
+HELLO, GREETING, REFUSED, CHALLENGE, ANSWER, PROOF, SHARE = 0x04, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F
 MAGIC = 0x52415931
 FARM = f"test-{os.getpid()}"        # one no engine but this test's belongs to
 SOAK = 100                          # this many renders or more is a soak test: more scenes, and the service's memory watched
@@ -205,9 +206,10 @@ def prove(key, side, number, engine, master, more=b""):
     return hmac.new(key, said, hashlib.sha256).digest()
 
 
-def join(options, port, name, key=None, source=None, answer=None):
+def join(options, port, name, key=None, source=None, answer=None, priority=5, memory=0):
     """Connects as a master of this version; the connection, what the engine last said, and the answer
-    sent. With a key it proves it holds it; answer is one overheard, sent again."""
+    sent. With a key it proves it holds it; answer is one overheard, sent again; and memory is what
+    its scene is said to take."""
     line = socket.create_connection(("127.0.0.1", port) if source is None else (source[1], port), 10,
                                     source_address=None if source is None else (source[0], 0))
     line.settimeout(30)
@@ -220,7 +222,8 @@ def join(options, port, name, key=None, source=None, answer=None):
         fail(f"the engine's challenge was {said!r}")
     master = os.urandom(32)
     number = struct.unpack(">I", version(options))[0]
-    answer = answer or master + (prove(key, "master", number, engine, master) if key else bytes(32))
+    terms = struct.pack(">IQ", priority, memory)
+    answer = answer or master + (prove(key, "master", number, engine, master, terms) if key else bytes(32)) + terms
     line.sendall(frame(ANSWER, answer))
     tag, said = receive(line)
     if key and tag == PROOF:
@@ -228,6 +231,21 @@ def join(options, port, name, key=None, source=None, answer=None):
             fail("the engine's proof is wrong")
         tag, said = receive(line)
     return line, tag, said, answer
+
+
+def wait_share(line, wanted):
+    """Reads what the engine says until it gives this master wanted threads."""
+    end = time.monotonic() + 60
+    shares = []
+    while time.monotonic() < end:
+        tag, said = receive(line)
+        if tag is None:
+            break
+        if tag == SHARE:
+            shares.append(struct.unpack(">I", said)[0])
+            if shares[-1] == wanted:
+                return
+    fail(f"a master waited for {wanted} threads, and was given {shares}")
 
 
 def false_engine():
@@ -290,7 +308,7 @@ def main():
             fail(f"raythrower {scene} ended with code {done.returncode}:\n{done.stdout}{done.stderr}")
         return done.stdout
 
-    engine = Engine(options)
+    engine = Engine(options, "--max-renders", "1")
     with open(hosts, "w") as listed:
         listed.write(f"# the farm\n\n127.0.0.1:{engine.port}   # this one\n")
     farm = ("--engines", hosts, "--timeout", "60")
@@ -468,7 +486,48 @@ def main():
         wide.wait("Lost near")
         wide.stop()
 
-    say("A second master, turned away while the first has the engine")
+    say("Several masters at once, sharing the engine by their priorities")
+    shared = Engine(options, "--threads", "8", "--max-renders", "3")
+    with open(path("shared.txt"), "w") as listed_file:
+        listed_file.write(f"127.0.0.1:{shared.port}\n")
+    long = subprocess.Popen(command("glow_test", "long.raw", "--engines", path("shared.txt"), "--priority", "2", "--size", "240x180"),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    shared.wait("Tracing for")
+    run("animation_test", "beside.raw", "--engines", path("shared.txt"), "--priority", "6", "--frames", "0-3", "--size", "80x60")
+    shared.wait(r"Tracing for .*, priority 6, beside 1 other\(s\): 6 of 8 thread")
+    for name in frames:
+        same(path(name), path(name.replace("film", "beside", 1)), "a frame rendered beside another render")
+    one, tag, said, _ = join(options, shared.port, b"one", priority=6)
+    if tag != HELLO:
+        fail(f"an engine with room answered a second master with {tag}: {said!r}")
+    wait_share(one, 6)
+    wait_share(one, 1)          # it has sent no scene, so the other render has the engine
+    if long.poll() is not None:
+        fail("the long render ended too soon to test sharing: use a larger one")
+    said = long.communicate(timeout=PATIENCE)[0]
+    if long.returncode != 0:
+        fail(f"the render beside others failed:\n{said}")
+    same(path("long.raw"), path("large.raw"), "the render beside others")
+    one.close()                 # which the engine may have given up on, by now
+    many = [join(options, shared.port, b"first")[0]]
+    line, tag, said, _ = join(options, shared.port, b"huge", memory=1 << 50)
+    if tag != REFUSED or struct.unpack(">I", said[8:12])[0] != 5:
+        fail(f"a master whose scene can't fit got {tag}: {said!r}")
+    line.close()
+    many += [join(options, shared.port, name)[0] for name in (b"second", b"third")]
+    line, tag, said, _ = join(options, shared.port, b"fourth")
+    if tag != REFUSED or struct.unpack(">I", said[8:12])[0] != 1:
+        fail(f"the fourth master of an engine that takes three got {tag}: {said!r}")
+    line.close()
+    state = [line for line in listed(FARM)[1] if f":{shared.port} " in line]
+    if len(state) != 1 or " busy " not in state[0]:
+        fail(f"--farm-list showed an engine with all the masters it takes as {state}")
+    for line in many:
+        line.close()
+    shared.check_clean("after several renders at once")
+    shared.stop()
+
+    say("A master too many, turned away while the first has the engine")
     since = engine.mark()
     first, tag, said, _ = join(options, engine.port, b"first")
     if tag != HELLO:

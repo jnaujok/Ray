@@ -273,21 +273,62 @@ namespace RayWire
         return true;
     }
 
-    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof )
+    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof, const std::string &strTerms )
     {
         std::string strAnswer = strNonce + strProof;
 
         strAnswer.resize( 2 * RAY_FARM_NONCE_SIZE, '\0' );
-        return strAnswer;
+        return strAnswer + strTerms;
     }
 
-    bool DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof )
+    bool DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof, std::string &strTerms )
     {
-        if ( strPayload.size() != 2 * RAY_FARM_NONCE_SIZE )
+        if ( strPayload.size() < 2 * RAY_FARM_NONCE_SIZE )
             return false;
         strNonce = strPayload.substr( 0, RAY_FARM_NONCE_SIZE );
-        strProof = strPayload.substr( RAY_FARM_NONCE_SIZE );
+        strProof = strPayload.substr( RAY_FARM_NONCE_SIZE, RAY_FARM_NONCE_SIZE );
+        strTerms = strPayload.substr( 2 * RAY_FARM_NONCE_SIZE );
         return true;
+    }
+
+    std::string EncodeTerms( const STerms &oTerms )
+    {
+        std::string strTerms;
+
+        PutUInt32( strTerms, (uint32_t)oTerms.nPriority );
+        PutUInt32( strTerms, (uint32_t)( oTerms.nMemory >> 32 ) );
+        PutUInt32( strTerms, (uint32_t)( oTerms.nMemory & 0xFFFFFFFFu ) );
+        return strTerms;
+    }
+
+    bool DecodeTerms( const std::string &strTerms, STerms &oTerms )
+    {
+        uint32_t nPriority;
+
+        if ( strTerms.size() != 12 )
+            return false;
+        nPriority = GetUInt32( strTerms, 0 );
+        if ( nPriority < 1 || nPriority > RAY_FARM_MOST_PRIORITY )
+            return false;
+        oTerms.nPriority = (int)nPriority;
+        oTerms.nMemory = ( (uint64_t)GetUInt32( strTerms, 4 ) << 32 ) | GetUInt32( strTerms, 8 );
+        return true;
+    }
+
+    std::string EncodeShare( uint32_t nShare )
+    {
+        std::string strShare;
+
+        PutUInt32( strShare, nShare );
+        return strShare;
+    }
+
+    bool DecodeShare( const std::string &strPayload, uint32_t &nShare )
+    {
+        if ( strPayload.size() != 4 )
+            return false;
+        nShare = GetUInt32( strPayload, 0 );
+        return nShare <= RAY_WIRE_MAX_TASKS;
     }
 
     std::string MachineName( void )

@@ -33,7 +33,8 @@ raythrower <FileToTrace> [options]
 | `--engines <file>` | Trace with the standing engines (`rayengine --serve`) a file lists, one `host` or `host:port` a line (default port 7997; `[address]:port` for IPv6; `#` starts a comment) (1.6.0). It gives each a second to answer and starts with those that have, or waits up to `--timeout` for the first; the others join when they answer or come free, and one that is lost is connected to again. With `-N`, it waits for that many tasks before it starts. Add `--listen` to take engines that connect themselves too |
 | `--farm [name]` | Trace with every standing engine on the local network that belongs to this farm (default `default`), and with those the `RAY_ENGINES` environment variable names (addresses as in `--engines`, with spaces or commas between them), for machines beyond a router (1.6.1). It looks for a second, starts with the engines there are, and goes on looking to the end. An engine both found and named can show as busy, with this same render |
 | `--farm-key <file>` | With `--farm` or `--engines`, the key those engines ask for (1.7.0). By default the file `RAY_FARM_KEY` names, else this user's, else this machine's: [`rayengine/README.md`](../rayengine/README.md#the-farm-key) says where they are |
-| `--farm-list [name]` | List the standing engines on the local network, of this farm or of all: name, address, farm, threads, free or busy, memory and protocol version. Needs no scene. The exit code is 1 if there are none |
+| `--priority <1-10>` | With `--farm` or `--engines`, this render's share of each engine that has other renders too (1.7.1): one of 10 gets twice the threads of one of 5, the default |
+| `--farm-list [name]` | List the standing engines on the local network, of this farm or of all: name, address, farm, threads, state (`free`, `1 of 4` renders, or `busy` when it takes no more), memory and protocol version. Needs no scene. The exit code is 1 if there are none |
 | `--spawn` | With `--listen` (on any free port without it), start the engines on this machine: enough for `-N` tasks, `--engine-threads` each |
 | `--engine-threads <count>` | With `--spawn`, how many threads (tasks) each engine runs, sharing one copy of the scene (default 1) |
 | `--engine <path>` | The `rayengine` to start (default: next to `raythrower`) |
@@ -133,8 +134,8 @@ ffmpeg -framerate 12 -i anim_%04d.png -pix_fmt yuv420p anim.mp4
 ```
 
 At the end of a render `raythrower` prints a table of what each engine did (the threads count as
-one engine named `threads`; a networked engine is named by its machine and address): its tasks,
-tiles, pixels and rays, the seconds it was busy, and its tiles and rays a second. `--stats-json`
+one engine named `threads`; a networked engine is named by its machine and address): its tasks
+(`12/16` if it could use 12 of them, beside other renders), tiles, pixels and rays, the seconds it was busy, and its tiles and rays a second. `--stats-json`
 writes the same list as its `engines`.
 
 ## How it works

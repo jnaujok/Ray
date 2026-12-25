@@ -69,7 +69,8 @@ namespace
         printf( "Usage: rayengine <master-host> [port] [-N<threads>] [--retry <seconds>]\n" );
         printf( "                 [--nice <0-19>]\n" );
         printf( "       rayengine --serve [port] [-N<threads>] [--nice <0-19>]\n" );
-        printf( "                 [--max-load <percent>] [--bind <address>]\n" );
+        printf( "                 [--max-renders <count>] [--max-load <percent>]\n" );
+        printf( "                 [--bind <address>]\n" );
         printf( "                 [--scratch <directory>] [--lock-memory]\n" );
         printf( "                 [--farm <name>] [--farm-key <file>] [--no-announce]\n" );
         printf( "                 [--log <file>]\n" );
@@ -84,8 +85,9 @@ namespace
         printf( "comes first.\n\n" );
         printf( "With --serve it stays running, and a raythrower --farm finds it on the\n" );
         printf( "local network, or a raythrower --engines connects to it by its address\n" );
-        printf( "(default port %d; 0 for any free one). It traces for one master at a\n", RAY_WIRE_DEFAULT_PORT );
-        printf( "time, each render in a process of its own that ends with it, so nothing\n" );
+        printf( "(default port %d; 0 for any free one). It traces for a few masters at\n", RAY_WIRE_DEFAULT_PORT );
+        printf( "once, sharing its threads among them by their --priority, each render in\n" );
+        printf( "a process of its own that ends with it, so nothing\n" );
         printf( "of a render stays in memory or on disk. It takes work only from masters\n" );
         printf( "that hold its farm key, a file with the same secret on every machine of\n" );
         printf( "the farm, and without a key only from its own machine. --make-key makes a\n" );
@@ -96,6 +98,9 @@ namespace
         printf( "  --farm <name>           The farm it belongs to (default \"%s\"): a\n", RAY_FARM_DEFAULT );
         printf( "                          raythrower --farm finds only its own farm's\n" );
         printf( "  --no-announce           Stay unseen on the network: only for --engines\n" );
+        printf( "  --max-renders <count>   Trace for at most this many masters at once (default\n" );
+        printf( "                          %d); others wait, as they do while the machine\n", SServiceOptions().nMostRenders );
+        printf( "                          hasn't the memory for one more\n" );
         printf( "  --max-load <percent>    Take no more tiles while the machine's other work\n" );
         printf( "                          uses more than this much of its CPUs (default: take\n" );
         printf( "                          them whatever the load)\n" );
@@ -204,11 +209,14 @@ namespace
                 oOptions.oWorker.nSocket = atoi( strNext );
                 nCount++;
             }
-            else if ( strArg == "--retry" || strArg == "--nice" || strArg == "--threads" || strArg == "--max-load" )
+            else if ( strArg == "--retry" || strArg == "--nice" || strArg == "--threads" || strArg == "--max-load" ||
+                      strArg == "--max-renders" || strArg == "--share" )
             {
                 bool bGood = ( strArg == "--retry" ) ? ParseNumber( strNext, 0, 1000000000, oOptions.nRetry ) :
                              ( strArg == "--nice" ) ? RayPriority::ParseNice( strNext, oOptions.nNice ) :
                              ( strArg == "--threads" ) ? ParseNumber( strNext, 1, (long)RAY_WIRE_MAX_TASKS, oOptions.nThreads ) :
+                             ( strArg == "--share" ) ? ParseNumber( strNext, 0, (long)RAY_WIRE_MAX_TASKS, oOptions.oWorker.nShare ) :
+                             ( strArg == "--max-renders" ) ? ParseNumber( strNext, 1, RAY_FARM_MOST_RENDERS, oOptions.oService.nMostRenders ) :
                                                          ParseNumber( strNext, 0, 100, oOptions.oService.nMaxLoad );
 
                 if ( ! bGood )
@@ -218,6 +226,8 @@ namespace
                 }
                 if ( strArg == "--max-load" )
                     oOptions.strServeOnly = "--max-load";
+                if ( strArg == "--max-renders" )
+                    oOptions.strServeOnly = "--max-renders";
                 nCount++;
             }
             else if ( strArg == "--bind" || strArg == "--scratch" )
@@ -417,7 +427,6 @@ int main( int argc, char **argv )
     {
             // At the service's priority already.
         oOptions.oWorker.nThreads = oOptions.nThreads;
-        oOptions.oWorker.nMaxLoad = oOptions.oService.nMaxLoad;
         oOptions.oWorker.bLockMemory = oOptions.oService.bLockMemory;
         oOptions.oWorker.strScratch = oOptions.oService.strScratch;
         return RunWorker( oOptions.oWorker );

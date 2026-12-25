@@ -10,6 +10,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-24
+
+Several renders share the farm at once, each with a priority. The second step of roadmap 1.7.
+
+### Added
+
+- **A standing engine traces for several masters at once,** up to 4 unless `--max-renders <count>`
+  says otherwise (1 is as before). Each render still has a process, memory and scratch directory of
+  its own, which end with it. The engine's threads are shared among them: a render that starts
+  beside another picks up threads as the other's tiles finish, and one that ends, or has nothing to
+  trace for a second, leaves its threads to the rest.
+- **`raythrower --priority <1-10>`** (default 5), with `--farm` or `--engines`, sets a render's
+  share of each engine: one of 10 gets twice the threads of one of 5. Every render gets one thread
+  at least.
+- **Memory is checked first.** A master says how much memory its scene takes, and an engine that
+  has a render already takes another only if the machine has room for both. Otherwise the master is
+  told so and asks again every few seconds. An engine with no render takes any scene, as before.
+- The table `raythrower` prints at the end shows an engine's share, such as `12/16`, when other
+  renders had some of it, and `--stats-json` has each engine's `share`. `raythrower --farm-list`
+  shows how many renders an engine has, such as `1 of 4`; `busy` now means it takes no more.
+
+### Changed
+
+- `--max-load` pauses every render the engine has; the engine's own renders don't count as other
+  work.
+- `RAY_WIRE_VERSION` is 18, so engines and masters must both be of this release.
+
 ## [1.7.0] - 2026-12-24
 
 The render farm gets a key. The first step of roadmap 1.7.

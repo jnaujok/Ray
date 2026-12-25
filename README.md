@@ -1048,8 +1048,9 @@ raythrower --farm-list                                  # which engines there ar
 raythrower scenes/scan_test.ray --farm                  # trace with all of them
 ```
 
-A standing engine traces for one master at a time, each render in a process of its own that takes
-its memory and its files with it when it ends. It takes work from other machines only if they hold
+A standing engine traces for up to four masters at once (1.7.1), sharing its threads among them by
+the `--priority` (1 to 10) each gives, and each render has a process of its own that takes its
+memory and its files with it when it ends. It takes work from other machines only if they hold
 its farm key (1.7.0), a small file `rayengine --make-key` makes, which goes on every machine of the
 farm; without one it serves its own machine alone.
 [`rayengine/README.md`](rayengine/README.md#the-farm-key) says where the file goes, and has the

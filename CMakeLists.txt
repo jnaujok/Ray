@@ -93,6 +93,7 @@ set(RAY_CORE_SOURCES
     core/src/DnsSd.cpp
     core/src/Farm.cpp
     core/src/FarmKey.cpp
+    core/src/SystemMemory.cpp
     core/src/CavityTexture.cpp
     core/src/CellsTexture.cpp
     core/src/CheckerTexture.cpp
@@ -315,7 +316,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "1.7.0")
+set(RAY_RELEASE "1.7.1")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

@@ -161,6 +161,8 @@ static void FarmChecks( void )
     oEngine.nVersion = RAY_WIRE_VERSION;
     oEngine.nThreads = 16;
     oEngine.bBusy = true;
+    oEngine.nRenders = 3;
+    oEngine.nMostRenders = 3;
     oEngine.nMemory = 5000000000ULL;
     oEngine.nInstance = 0x123456789ABCDEF0ULL;
 
@@ -168,6 +170,7 @@ static void FarmChecks( void )
     {
         return oRead.strName == oEngine.strName && oRead.strFarm == oEngine.strFarm && oRead.nPort == oEngine.nPort &&
                oRead.nVersion == oEngine.nVersion && oRead.nThreads == oEngine.nThreads && oRead.bBusy && oRead.nMemory == oEngine.nMemory &&
+               oRead.nRenders == oEngine.nRenders && oRead.nMostRenders == oEngine.nMostRenders &&
                oRead.nInstance == oEngine.nInstance;
     };
 
@@ -193,8 +196,9 @@ static void FarmChecks( void )
     bool        bRefused = true;
     std::string strLoop( "\0\0\x84\0\0\0\0\x01\0\0\0\0\xC0\x0C\0\x10\0\x01\0\0\0\x78\0\0", 24 );
 
+        // (But for one cut just where an engine before 1.7.1 ends it.)
     for ( size_t nSize = 0; nSize < strMessage.size(); nSize++ )
-        bRefused = bRefused && ! RayFarm::DecodeEngine( strMessage.substr( 0, nSize ), oRead );
+        bRefused = bRefused && RayFarm::DecodeEngine( strMessage.substr( 0, nSize ), oRead ) == ( nSize == strMessage.size() - 8 );
     for ( size_t nSize = 0; nSize < strPacket.size(); nSize++ )
         (void)RayDnsSd::DecodeEngine( strPacket.substr( 0, nSize ), oRead );
     oEngine.nPort = 0;
@@ -300,9 +304,23 @@ static void WireChecks( void )
     Check( RayWire::DecodeChallenge( RayWire::EncodeChallenge( true, strEngineNonce ), bWantsKey, strRead ) && bWantsKey &&
            strRead == strEngineNonce && ! RayWire::DecodeChallenge( std::string( 35, '\0' ), bWantsKey, strRead ),
            "an engine's challenge reads back" );
-    Check( RayWire::DecodeAnswer( RayWire::EncodeAnswer( strMasterNonce, strProof ), strRead, strWrong ) && strRead == strMasterNonce &&
-           strWrong == strProof && RayWire::EncodeAnswer( strMasterNonce, "" ).size() == 64 &&
-           ! RayWire::DecodeAnswer( std::string( 63, '\0' ), strRead, strWrong ), "a master's answer reads back" );
+
+    RayWire::STerms oTerms, oReadTerms;
+    std::string     strTerms, strReadTerms;
+    uint32_t        nShare = 0;
+
+    oTerms.nPriority = 7;
+    oTerms.nMemory = 123456789012345ull;
+    strTerms = RayWire::EncodeTerms( oTerms );
+    Check( RayWire::DecodeAnswer( RayWire::EncodeAnswer( strMasterNonce, strProof, strTerms ), strRead, strWrong, strReadTerms ) &&
+           strRead == strMasterNonce && strWrong == strProof && strReadTerms == strTerms &&
+           RayWire::EncodeAnswer( strMasterNonce, "", "" ).size() == 64 &&
+           ! RayWire::DecodeAnswer( std::string( 63, '\0' ), strRead, strWrong, strReadTerms ), "a master's answer reads back" );
+    Check( RayWire::DecodeTerms( strTerms, oReadTerms ) && oReadTerms.nPriority == 7 && oReadTerms.nMemory == oTerms.nMemory &&
+           ! RayWire::DecodeTerms( strTerms + "x", oReadTerms ) && ! RayWire::DecodeTerms( std::string( 12, '\0' ), oReadTerms ),
+           "what a render asks of an engine reads back" );
+    Check( RayWire::DecodeShare( RayWire::EncodeShare( 12 ), nShare ) && nShare == 12 && ! RayWire::DecodeShare( "abc", nShare ),
+           "a share of an engine reads back" );
     if ( FILE *pShort = fopen( strOtherFile.c_str(), "w" ) )
     {
         fputs( "  swordfish  \n0123456789012345678901234567890123456789\n", pShort );

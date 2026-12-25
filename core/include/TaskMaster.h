@@ -78,6 +78,7 @@ class CTaskMaster
         {
             std::string         strName;
             int                 nTasks = 0;         // tasks it runs (or ran)
+            int                 nShare = 0;         // how many of them may trace now, beside its other masters'
             BOOL                bLive = FALSE;      // still there
             long long           nTiles = 0;
             long long           nPixels = 0;
@@ -129,6 +130,7 @@ class CTaskMaster
         virtual int             EngineOf( int nTask ) const { (void)nTask; return 0; }
         virtual std::string     EngineName( int nEngine ) const { (void)nEngine; return "threads"; }
         virtual int             EngineTasks( int nEngine ) const { (void)nEngine; return m_nTasks; }
+        virtual int             EngineShare( int nEngine ) const { return EngineTasks( nEngine ); }
         SEngineStats           &EngineFor( int nTask );
             /// Steps the scene a task has to frame nFrame, instead of sending
             /// the scene again (see SetFrameStep). FALSE if it can't; the

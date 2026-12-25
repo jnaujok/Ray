@@ -1013,7 +1013,8 @@ find each other and share. None of it touches tracing: every step keeps images b
 
 - **1.7.0: the farm key.** *Done.* `rayengine --make-key` and `--farm-key`; an engine and a master
   each prove to the other that they hold it. It doesn't encrypt what follows.
-- **1.7.1: several masters at once,** and `--priority`.
+- **1.7.1: several masters at once,** and `--priority`. *Done.* Up to four renders an engine
+  (`--max-renders`), each in its own process, with threads shared by priority and memory checked first.
 - **1.7.2: "Render on the farm"** in the editor and the Unreal plugin.
 
 1. **Several masters at once.** An engine takes work from more than one master: each connection

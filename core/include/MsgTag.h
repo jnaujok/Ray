@@ -18,5 +18,6 @@
 #define MESSAGE_CHALLENGE   0x0C    // serving engine -> master: prove you hold the farm's key
 #define MESSAGE_ANSWER      0x0D    // master -> serving engine: the proof
 #define MESSAGE_PROOF       0x0E    // serving engine -> master: the engine's own
+#define MESSAGE_SHARE       0x0F    // task -> master: how many of the engine's tasks may trace, beside its other renders
 
 #endif
