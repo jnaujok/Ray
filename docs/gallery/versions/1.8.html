@@ -23,6 +23,26 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.8.2",
+    "date": "2026-12-25",
+    "summary": "A hair material. Light glints off a hair's scales, passes through its colored inside and bounces within it, by the model of Chiang and others (2016), and only the pigment takes any: melanin and pheomelanin make hair black, brown, red or blond, or a color sets it. Kajiya and Kay's 1989 model is there for a cheap, drawn look. Rays are aimed at the bright parts of an HDR sky, so sunlit hair comes out clean, and strands can be read from pbrt's curve files. Ray's picture of pbrt's own hair scene agrees with the one its authors publish within 5% in each color. Hair renders on the CPU for now.",
+    "shots": [
+      {
+        "src": "images/a1.8.2-curly-hair.jpg",
+        "title": "pbrt's curly hair, rendered by Ray",
+        "cap": "3.3 million curves with pbrt's camera, light and hair settings, at 256 rays a pixel. Compare pbrt's own picture at github.com/mmp/pbrt-v4-scenes (images/hair/hair-actual-bsdf.png). Hair by Cem Yuksel; surroundings by Sergej Majboroda, Poly Haven (CC0).",
+        "link": {"url": "http://www.cemyuksel.com/research/hairmodels", "text": "Cem Yuksel's hair models"}
+      },
+      {
+        "src": "images/a1.8.2-hair.jpg",
+        "wide": true,
+        "title": "Hair by its pigment",
+        "cap": "Seven locks of 300 strands: blond, red, brown and black by their melanin; a smoother brown; a dyed blue; and that blue in the Kajiya-Kay model."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte. This release adds a material."
+  },
+  {
     "v": "1.8.1",
     "date": "2026-12-25",
     "summary": "Curves, the first step toward hair and fur. A curves object is made of strands, each a list of control points joined by a Catmull-Rom curve, a cubic B-spline, Bezier pieces or straight lines. Strands are round, with a width that can change along them so a hair tapers to its tip, or flat ribbons that turn to face every ray. A ray is tested against the curve itself, each piece in a box of its own, and textures run around a strand and from root to tip. On the GPU round strands are OptiX's own curves.",

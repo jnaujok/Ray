@@ -293,6 +293,11 @@ def main():
 
     shutil.rmtree(options.work, ignore_errors=True)
     os.makedirs(options.work)
+    if WINDOWS:
+            # There a variable set to nothing is removed, except for a program
+            # given a copy of these: some would find this machine's key and
+            # some not. So the places it is looked for in are empty ones.
+        os.environ["APPDATA"] = os.environ["PROGRAMDATA"] = os.path.join(options.work, "nokey")
 
     hosts = os.path.join(options.work, "engines.txt")
 

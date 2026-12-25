@@ -38,13 +38,27 @@ A hair material: the second step of roadmap 1.8. It renders on the CPU for now.
 - **Checked against another renderer.** `tools/make_pbrt_hair.py` sets up pbrt's own hair scene (3.3
   million curves, by Cem Yuksel) with the same camera, light and hair settings, to lay Ray's picture
   beside [the one pbrt's authors publish](https://github.com/mmp/pbrt-v4-scenes/blob/master/images/hair/hair-actual-bsdf.png).
-  @COMPARE@ None of pbrt's files are in this repository.
+  At 512×512 with 256 rays a pixel the curls, highlights and shadows fall in the same places, the
+  background agrees within 1%, and the whole picture's red, green and blue average within 5% of
+  pbrt's; the hair itself is a little brighter, by up to 8% in
+  places. None of pbrt's files are in this repository.
 - `scenes/hair_test.ray` (made by `tools/make_hair_scene.py`), its `render_hair`,
   `roundtrip_hair_test`, `network_hair` and `network_threaded_hair` tests, and `format_test`'s hair
   checks: white hair neither gains nor loses light, alone or in a crossing of 60 strands; the
   sampled directions match the model; pbrt's curve files are read and bad ones refused; and
   the aimed light's chances add up to 1.
 - `ray-editor` shows hair in the color of its pigment.
+
+  ![pbrt's hair scene rendered by Ray: a head of curly blond hair in a sunlit field](docs/gallery/images/a1.8.2-curly-hair.jpg)
+
+  pbrt's scene, rendered by Ray with 256 rays a pixel. Hair by Cem Yuksel
+  ([his hair models](http://www.cemyuksel.com/research/hairmodels)); surroundings
+  "[Sunflowers](https://polyhaven.com/a/sunflowers)" by Sergej Majboroda, Poly Haven (CC0).
+
+### Fixed
+
+- The `standing_engine` test failed on a Windows computer with a farm key of its own: its engine
+  found that key and one of its renders didn't. The farm itself was right to refuse it.
 
 ### Not yet
 
