@@ -246,6 +246,12 @@ class CTaskMaster
         void                    SetPassDone( std::function<void( CTaskMaster &, int )> fnPass ) { m_fnPass = fnPass; }
 
         virtual int             Status( void ) { return m_nStatus; }
+            /// From another thread: stops the trace going on, within a tile,
+            /// or a farm's gathering, leaving the tasks running (EndTrace
+            /// ends them). One not started yet isn't stopped.
+        void                    RequestStop( void );
+            /// Whether the last trace, or gathering, was stopped.
+        BOOL                    WasStopped( void ) const { return m_bStop ? TRUE : FALSE; }
         virtual BOOL            IsTracing( void ) { return m_bTracing ? TRUE : FALSE; }
         virtual BOOL            EndTrace( void );
 };

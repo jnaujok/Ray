@@ -14,10 +14,12 @@
 #include "Streams/SocketStream.h"
 #include "Threading/Thread.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if ! defined( _WIN32 )
@@ -55,6 +57,9 @@ namespace
     // With no count of tasks asked for, how long engines have to answer
     // before the trace starts with those that have.
 #define GATHER_MS           1000
+    // How long a program that can render without the farm looks for engines
+    // while there is none to wait for.
+#define FARM_FIND_MS        2000
     // How often a master asks which engines there are: a few times at first,
     // as a question or its answer may be lost, then now and again.
 #define SEEK_FIRST_MS       300
@@ -504,7 +509,7 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                 std::string     strTerms;
 
                 oTerms.nPriority = m_oMaster.m_nPriority;
-                oTerms.nMemory = (uint64_t)SystemMemory::ResidentBytes();
+                oTerms.nMemory = m_oMaster.m_bSharedProcess ? 0 : (uint64_t)SystemMemory::ResidentBytes();
                 strTerms = RayWire::EncodeTerms( oTerms );
                 if ( ! Say( pSocket, MESSAGE_ANSWER,
                             RayWire::EncodeAnswer( strMine, bWantsKey ? oKey.Prove( CFarmKey::MASTER, strTheirs, strMine, strTerms ) : std::string(),
@@ -797,6 +802,8 @@ CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
     m_pSeeker( NULL ),
     m_bSeek( false ),
     m_nPriority( RAY_FARM_PRIORITY ),
+    m_nFindMs( 0 ),
+    m_bSharedProcess( false ),
     m_nHeartbeatMs( RAY_WIRE_DEFAULT_HEARTBEAT_MS ),
     m_bClosing( false )
 {
@@ -1041,6 +1048,7 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
     long long nStart = NowMs();
 
     m_bClosing = false;
+    m_bStop = false;
     m_pHeartbeat = new CHeartbeat( *this );
     m_pHeartbeat->Start();
     if ( m_pServer )
@@ -1069,6 +1077,7 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
             // While it looks for engines, there may be more.
         bool      bAllAnswered = ! m_bSeek;
         bool      bAllGivenUp = ( m_pServer == NULL && ! m_bSeek );
+        bool      bNoneLeft = true;
         long long nWaited = NowMs() - nStart;
 
         {
@@ -1082,6 +1091,7 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
                 pDialer->State( bAnswered, bGivenUp, strProblem );
                 bAllAnswered = bAllAnswered && bAnswered;
                 bAllGivenUp = bAllGivenUp && bGivenUp;
+                bNoneLeft = bNoneLeft && bGivenUp;
             }
         }
             // An engine posts that it joined before it counts as answered.
@@ -1097,6 +1107,14 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
 
         if ( nTasksWanted > 0 ? nCount >= nTasksWanted : ( nCount > 0 && ( bAllAnswered || nWaited >= GATHER_MS ) ) )
             return TRUE;
+        if ( m_bStop )
+        {
+            m_strLastError = "The render was stopped";
+            return FALSE;
+        }
+            // Nothing found, or nothing that will have this master.
+        if ( m_nFindMs > 0 && nWaited >= m_nFindMs && bNoneLeft && m_pServer == NULL )
+            bAllGivenUp = true;
         if ( nWaited >= m_nAcceptTimeoutMs || bAllGivenUp )
         {
             if ( nTasksWanted > 0 && nCount > 0 )
@@ -1263,4 +1281,64 @@ int CSocketTaskMaster::EngineShare( int nEngine ) const
     CConnection *pConnection = const_cast<CSocketTaskMaster *>( this )->GetConnection( nEngine );
 
     return pConnection ? pConnection->GetShare() : (int)RAY_WIRE_MAX_TASKS;
+}
+
+bool CSocketTaskMaster::AddEngines( const std::string &strList, std::string &strError )
+{
+    std::string strLeft = strList;
+
+    for ( size_t nFirst; ( nFirst = strLeft.find_first_not_of( " ,\t\r\n" ) ) != std::string::npos; )
+    {
+        size_t      nEnd = strLeft.find_first_of( " ,\t\r\n", nFirst );
+        std::string strOne = strLeft.substr( nFirst, ( nEnd == std::string::npos ) ? nEnd : nEnd - nFirst );
+        std::string strHost;
+        int         nPort = RAY_WIRE_DEFAULT_PORT;
+
+        if ( ! ParseAddress( strOne, strHost, nPort ) )
+        {
+            strError = "\"" + strOne + "\" isn't a host, or a host:port";
+            return false;
+        }
+        AddEngine( strHost, nPort );
+        strLeft = ( nEnd == std::string::npos ) ? std::string() : strLeft.substr( nEnd );
+    }
+    return true;
+}
+
+BOOL CSocketTaskMaster::UseFarm( const SFarmRequest &oRequest )
+{
+    const char *strSetting = getenv( "RAY_ENGINES" );
+    std::string strFarm = oRequest.strFarm.empty() ? std::string( RAY_FARM_DEFAULT ) : oRequest.strFarm;
+    std::string strNote, strError;
+    CFarmKey    oKey;
+
+    if ( ! RayFarm::IsFarmName( strFarm ) )
+        strError = "\"" + strFarm + "\" isn't a farm's name";
+    else if ( AddEngines( oRequest.strEngines, strError ) && ! AddEngines( strSetting ? strSetting : "", strError ) )
+        strError = "RAY_ENGINES: " + strError;
+    if ( strError.empty() && ! ( oRequest.strKeyFile.empty() ? oKey.Find( strNote, strError ) : oKey.Read( oRequest.strKeyFile, strError ) ) &&
+         strError.empty() )
+        strError = "the farm key can't be read";
+    if ( ! strError.empty() )
+    {
+        m_strLastError = strError.c_str();
+        return FALSE;
+    }
+    SetFarmKey( oKey, strNote );
+    SetPriority( ( oRequest.nPriority > 0 ) ? (std::min)( oRequest.nPriority, RAY_FARM_MOST_PRIORITY ) : RAY_FARM_PRIORITY );
+    FindEngines( strFarm );
+    m_nFindMs = FARM_FIND_MS;
+    return TRUE;
+}
+
+void CSocketTaskMaster::CountEngines( int &nEngines, int &nThreads )
+{
+    nEngines = nThreads = 0;
+    for ( CConnection *pConnection : Connections() )
+    {
+        if ( pConnection->IsDone() )
+            continue;
+        nEngines++;
+        nThreads += (std::min)( pConnection->GetTasks(), pConnection->GetShare() );
+    }
 }

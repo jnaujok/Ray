@@ -298,7 +298,14 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 	Settings.denoise = bDenoise ? FMath::Clamp(DenoiseStrength, 0.0f, 1.0f) : 0.0;
 	Settings.denoiser = (Denoiser == ERayDenoiser::OpenImageDenoise) ? RAY_DENOISER_OIDN
 		: (Denoiser == ERayDenoiser::OptiX) ? RAY_DENOISER_OPTIX : RAY_DENOISER_RAY;
-	Settings.device = (Device == ERayDevice::GPU) ? RAY_DEVICE_GPU : (Device == ERayDevice::GPUAndCPU) ? RAY_DEVICE_HYBRID : RAY_DEVICE_CPU;
+	Settings.device = (Device == ERayDevice::GPU) ? RAY_DEVICE_GPU : (Device == ERayDevice::GPUAndCPU) ? RAY_DEVICE_HYBRID
+		: (Device == ERayDevice::Farm) ? RAY_DEVICE_FARM : RAY_DEVICE_CPU;
+
+	const FTCHARToUTF8 Farm(*FarmName.TrimStartAndEnd()), Engines(*FarmEngines);
+
+	Settings.farm = Farm.Get();
+	Settings.farm_engines = Engines.Get();
+	Settings.farm_priority = FarmPriority;
 	ray_renderer_set_seed(Renderer, (uint64_t)(uint32)InSampleState.OutputState.OutputFrameNumber, 0);
 
 	const RayFrame* Frame = ray_renderer_render_frame(Renderer, &Settings);
@@ -312,6 +319,9 @@ void UMoviePipelineRayRenderPass::RenderSample_GameThreadImpl(const FMoviePipeli
 	}
 	UE_LOG(LogRayRenderer, Log, TEXT("Ray rendered frame %d (%dx%d) on %s: %.2f s, %llu rays"), InSampleState.OutputState.OutputFrameNumber,
 		Frame->width, Frame->height, UTF8_TO_TCHAR(Frame->device), Frame->seconds, (unsigned long long)Frame->rays);
+	if (Frame->farm_engines > 0)
+		UE_LOG(LogRayRenderer, Log, TEXT("Frame %d had %d threads on %d machine(s) of the farm"), InSampleState.OutputState.OutputFrameNumber,
+			Frame->farm_threads, Frame->farm_engines);
 	if (Frame->device_why && *Frame->device_why)
 		UE_LOG(LogRayRenderer, Warning, TEXT("Ray rendered frame %d on the CPU: %s"), InSampleState.OutputState.OutputFrameNumber,
 			UTF8_TO_TCHAR(Frame->device_why));

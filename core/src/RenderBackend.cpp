@@ -38,7 +38,8 @@ BOOL RayDevice::Parse( const char *strName, int &nDevice )
 
 const char *RayDevice::Name( int nDevice )
 {
-    return ( nDevice == DEVICE_CUDA ) ? "cuda" : ( nDevice == DEVICE_AUTO ) ? "auto" : ( nDevice == DEVICE_HYBRID ) ? "hybrid" : "cpu";
+    return ( nDevice == DEVICE_CUDA ) ? "cuda" : ( nDevice == DEVICE_AUTO ) ? "auto" : ( nDevice == DEVICE_HYBRID ) ? "hybrid" :
+           ( nDevice == DEVICE_FARM ) ? "farm" : "cpu";
 }
 
 void RayDevice::RegisterCuda( FMakeBackend fnMake, FProbe fnProbe )

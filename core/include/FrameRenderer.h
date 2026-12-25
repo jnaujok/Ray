@@ -23,7 +23,9 @@
 
 #include "Globals.h"
 #include "RayCounts.h"
+#include "SocketTaskMaster.h"
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -32,7 +34,6 @@
 #include <vector>
 
 class CScene;
-class CTaskMaster;
 
 struct SFrameOutput
 {
@@ -46,10 +47,14 @@ struct SFrameOutput
     std::vector<float>  anDepth;        // distance along the camera ray; RayPasses::NO_DEPTH where nothing was met
     CRayCounts          oCounts;        // every ray the frame cast, by kind
     double              dSeconds = 0.0; // wall time
-        // What traced it: "cpu", "cuda" or "hybrid" (RayDevice::Name), and,
+        // What traced it: "cpu", "cuda", "hybrid" or "farm" (RayDevice::Name), and,
         // when that isn't what was asked for, why (2026-alpha-0.38.5.4).
     std::string         strDevice;
     std::string         strDeviceWhy;
+        // On a farm, the engines that had the frame at its end, and how many
+        // threads they gave it (1.7.2).
+    int                 nFarmEngines = 0;
+    int                 nFarmThreads = 0;
 };
 
 struct SFrameSettings
@@ -81,15 +86,25 @@ struct SFrameSettings
         // DEVICE_CPU (the threads), DEVICE_CUDA (the GPU), DEVICE_HYBRID
         // (the GPU beside the threads) or DEVICE_AUTO; a GPU the build, the
         // machine or the scene can't use leaves the frame on the threads,
-        // and the output says why.
+        // and the output says why. Or DEVICE_FARM (1.7.2): the standing
+        // engines of oFarm, which keep the scene from frame to frame. With
+        // no engine to be had, or if they are all lost, the threads trace
+        // the frame, and the output says why; the farm is tried again
+        // half a minute later.
     int                 nDevice = 0;
+    SFarmRequest        oFarm;
 };
 
 class CFrameRenderer
 {
     protected:
         std::unique_ptr<CTaskMaster>    m_pMaster;
+        std::unique_ptr<CSocketTaskMaster> m_pFarm;     // while frames go to a farm
+        SFarmRequest                    m_oFarm;        // which m_pFarm, or the last try, was for
+        std::string                     m_strFarmWhy;   // why there is no farm (empty: not tried)
+        std::chrono::steady_clock::time_point m_tFarmTried;
         std::mutex                      m_oMasterLock;
+        CTaskMaster                    *m_pTracing;     // what the frame being rendered runs on
         int                             m_nThreads;
         int                             m_nMasterDevice;    // what the tasks were spawned for
         int                             m_nCpuTileSize;     // the threads' tile size
@@ -100,6 +115,12 @@ class CFrameRenderer
         const CScene                   *m_pLastScene;   // the last frame's scene, and its settings as JSON
         std::string                     m_strLastSettings;
         std::string                     m_strLastError;
+
+            /// Has m_pFarm be a master with at least one engine of oFarm, or
+            /// FALSE with why.
+        BOOL                    JoinFarm( const SFarmRequest &oFarm, std::string &strWhy );
+        void                    LeaveFarm( const std::string &strWhy );
+        void                    SetTracing( CTaskMaster *pMaster );
 
     public:
             /// nThreads 0: one a processor.

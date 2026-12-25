@@ -10,6 +10,35 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-24
+
+"Render on the farm" in the editor and the Unreal plugin: the last step of roadmap 1.7.
+
+### Added
+
+- **The editor renders on the farm.** *Render > On the Render Farm* sends Render View to every
+  standing engine on the local network that has this farm's name and key; the image sharpens in the
+  view pass by pass as it does on the CPU, and is the same, byte for byte. The status bar says how
+  many engines and threads are drawing it. *Render > Render Farm Settings...* sets the farm's name,
+  this editor's priority from 1 to 10, and machines to ask by address, such as those beyond a
+  router; the editor remembers them.
+- **The Unreal plugin renders on the farm.** The pass's *Device* setting has *Render Farm*, with
+  *Farm Name*, *Farm Priority* and *Farm Engines* under it. The engines keep the scene between
+  frames, and the log says how many threads on how many machines each frame had.
+- **RayCore renders on the farm:** `RAY_DEVICE_FARM`, with `farm`, `farm_engines`, `farm_key` and
+  `farm_priority` in the frame's settings, and `farm_engines` and `farm_threads` in the frame.
+  `RAYCORE_API_VERSION` is 7.
+- With no engine to be found within two seconds, or if every engine is lost during a frame, all
+  three render on the CPU and say why. The Unreal plugin and RayCore then try the farm again half a
+  minute later.
+- The `farm_clients` test renders on a standing engine through the editor's logic and through
+  RayCore, and `integrations/unreal/test_mrq.sh` renders a level on one.
+
+### Changed
+
+- `CTaskMaster` has `RequestStop` and `WasStopped`, in place of a stoppable master of its own in
+  the editor and in `CFrameRenderer`. A master looking for engines stops at once too.
+
 ## [1.7.1] - 2026-12-24
 
 Several renders share the farm at once, each with a priority. The second step of roadmap 1.7.

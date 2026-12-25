@@ -39,21 +39,8 @@ namespace RayEditor
             // The coarsest pass's blocks: 16 pixels across.
         const int   PROGRESSIVE_BLOCK = 16;
 
-            // The thread task master, with a way to stop a trace from
-            // another thread that leaves its tasks running (EndTrace would
-            // end them under the trace's feet if it hadn't started yet).
-        class CStoppableMaster : public CThreadTaskMaster
-        {
-            public:
-                void            RequestStop( void )
-                {
-                    SEvent oWake;
-
-                    m_bStop = true;
-                    oWake.nKind = SEvent::EVENT_WAKE;
-                    PostEvent( std::move( oWake ) );
-                }
-        };
+            // How long an engine of the farm may take to answer.
+        const int   FARM_WAIT_SECONDS = 15;
 
         IASLib::CArrayNode *Vector( const SVec3 &v )
         {
@@ -99,6 +86,13 @@ namespace RayEditor
         std::lock_guard<std::mutex> oLock( m_oPixelsLock );
 
         return m_strDevice;
+    }
+
+    void CRenderJob::SetDevice( const std::string &strDevice )
+    {
+        std::lock_guard<std::mutex> oLock( m_oPixelsLock );
+
+        m_strDevice = strDevice;
     }
 
     void CRenderJob::CopyPixels( std::vector<unsigned char> &abOut ) const
@@ -162,7 +156,7 @@ namespace RayEditor
                 std::lock_guard<std::mutex> oLock( m_oMasterLock );
 
                 if ( m_pMaster )
-                    static_cast<CStoppableMaster *>( m_pMaster )->RequestStop();
+                    m_pMaster->RequestStop();
             }
             std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
         }
@@ -218,45 +212,83 @@ namespace RayEditor
         if ( nThreads <= 0 )
             nThreads = 1;
 
-            // The device: what was asked for, if the build and the scene
-            // allow it, else the CPU.
-        int         nDevice = RayDevice::DEVICE_CPU;
-        std::string strWhy;
+        std::unique_ptr<CTaskMaster>    pMaster;
+        CSocketTaskMaster              *pFarm = NULL;
+        std::string                     strWhy;
 
-        if ( bScene && m_oRequest.nDevice != RayDevice::DEVICE_CPU )
+        auto fnUse = [ & ]( CTaskMaster *pUse )
         {
-            nDevice = RayDevice::Choose( m_oRequest.nDevice, oScene, strWhy );
-            if ( nDevice < 0 )
-                nDevice = RayDevice::DEVICE_CPU;
+            {
+                std::lock_guard<std::mutex> oLock( m_oMasterLock );
+
+                m_pMaster = pUse;
+            }
+            pMaster.reset( pUse );      // (which ends one before it)
+        };
+
+            // Which engines there are, and what they give this render: more
+            // may join, and the others' renders come and go.
+        auto fnFarm = [ & ]( void )
+        {
+            int nEngines = 0, nTheirs = 0;
+
+            pFarm->CountEngines( nEngines, nTheirs );
+            SetDevice( "the farm (" + std::to_string( nEngines ) + ( ( nEngines == 1 ) ? " engine, " : " engines, " ) +
+                       std::to_string( nTheirs ) + ( ( nTheirs == 1 ) ? " thread)" : " threads)" ) );
+        };
+
+        if ( bScene && m_oRequest.nDevice == RayDevice::DEVICE_FARM )
+        {
+            SetDevice( "the farm (looking for engines)" );
+            pFarm = new CSocketTaskMaster( RAY_WIRE_DEFAULT_PORT, FARM_WAIT_SECONDS );
+            fnUse( pFarm );
+            if ( pFarm->UseFarm( m_oRequest.oFarm ) && pFarm->SpawnTasks( 0 ) )
+                fnFarm();
+            else
+            {
+                strWhy = pFarm->GetLastError();
+                for ( size_t nAt; ( nAt = strWhy.find( "\n  " ) ) != std::string::npos; )
+                    strWhy.replace( nAt, 3, "; " );
+                pFarm->EndTasks();
+                pFarm = NULL;
+            }
         }
+        if ( ! pFarm )
         {
-            std::lock_guard<std::mutex> oLock( m_oPixelsLock );
+                // The device: what was asked for, if the build and the scene
+                // allow it, else the CPU.
+            int nDevice = RayDevice::DEVICE_CPU;
 
-            m_strDevice = ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : ( nDevice == RayDevice::DEVICE_HYBRID ) ? "GPU and CPU" : "CPU";
+            if ( bScene && m_oRequest.nDevice != RayDevice::DEVICE_CPU && m_oRequest.nDevice != RayDevice::DEVICE_FARM )
+            {
+                nDevice = RayDevice::Choose( m_oRequest.nDevice, oScene, strWhy );
+                if ( nDevice < 0 )
+                    nDevice = RayDevice::DEVICE_CPU;
+            }
+
+            std::string strDevice = ( nDevice == RayDevice::DEVICE_CUDA ) ? "GPU" : ( nDevice == RayDevice::DEVICE_HYBRID ) ? "GPU and CPU" : "CPU";
+
             if ( nDevice == RayDevice::DEVICE_CPU && m_oRequest.nDevice != RayDevice::DEVICE_CPU && ! strWhy.empty() )
-                m_strDevice += " (" + strWhy + ")";
-        }
+                strDevice += " (" + strWhy + ")";
+            SetDevice( strDevice );
 
-        std::unique_ptr<CStoppableMaster> pMaster( new CStoppableMaster );
+            CThreadTaskMaster *pThreads = new CThreadTaskMaster;
 
-        if ( nDevice == RayDevice::DEVICE_CUDA )
-        {
-                // The GPU is one task, given large tiles.
-            pMaster->SetGpuTasks( 1 );
-            pMaster->SpawnTasks( 1 );
-            pMaster->SetTileSize( 512 );
-        }
-        else if ( nDevice == RayDevice::DEVICE_HYBRID )
-        {
-            pMaster->SetGpuTasks( 1 );
-            pMaster->SpawnTasks( ( nThreads > 1 ) ? nThreads : 2 );
-        }
-        else
-            pMaster->SpawnTasks( nThreads );
-        {
-            std::lock_guard<std::mutex> oLock( m_oMasterLock );
-
-            m_pMaster = pMaster.get();
+            fnUse( pThreads );
+            if ( nDevice == RayDevice::DEVICE_CUDA )
+            {
+                    // The GPU is one task, given large tiles.
+                pThreads->SetGpuTasks( 1 );
+                pThreads->SpawnTasks( 1 );
+                pThreads->SetTileSize( 512 );
+            }
+            else if ( nDevice == RayDevice::DEVICE_HYBRID )
+            {
+                pThreads->SetGpuTasks( 1 );
+                pThreads->SpawnTasks( ( nThreads > 1 ) ? nThreads : 2 );
+            }
+            else
+                pThreads->SpawnTasks( nThreads );
         }
 
         if ( m_oRequest.bProgressive )
@@ -273,6 +305,8 @@ namespace RayEditor
             } );
         }
         m_nPass = 1;
+        if ( pFarm )
+            pMaster->SetStatus( 500, [ & ]( CTaskMaster & ) { fnFarm(); } );
 
         if ( ! bScene )
             bOK = false;

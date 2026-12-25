@@ -4,6 +4,7 @@
 #include <wx/glcanvas.h>
 
 #include "Globals.h"
+#include "FarmDialog.h"
 #include "FilmDialog.h"
 #include "MainFrame.h"
 
@@ -48,6 +49,8 @@ namespace
         ID_DEVICE_CPU,
         ID_DEVICE_GPU,
         ID_DEVICE_HYBRID,
+        ID_DEVICE_FARM,
+        ID_FARM,
         ID_WARM_UP,
         ID_ADD_FIRST = wxID_HIGHEST + 100
     };
@@ -142,6 +145,9 @@ CMainFrame::CMainFrame( void )
     pRender->AppendRadioItem( ID_DEVICE_CPU, "On the &CPU", "Render on the processor's threads" );
     pRender->AppendRadioItem( ID_DEVICE_GPU, "On the &GPU", "Render on the NVIDIA GPU, where the build and the scene allow it; else on the CPU" );
     pRender->AppendRadioItem( ID_DEVICE_HYBRID, "On the GPU &and CPU", "Render on the GPU beside the processor's threads, where the build and the scene allow it; else on the CPU" );
+    pRender->AppendRadioItem( ID_DEVICE_FARM, "On the Render F&arm", "Render on the other machines running Ray's engine (rayengine --serve); else on the CPU" );
+    pRender->Append( ID_FARM, "Render Farm Se&ttings...", "Which farm to render on, and this editor's share of it" );
+    pRender->AppendSeparator();
     pRender->AppendCheckItem( ID_WARM_UP, "Compile for the GPU in the &Background",
                               "Rendering on the GPU: when an edit brings in a new kind of object, material or light, compile the GPU's program for it at once, so the next render needn't wait" );
     pRender->Check( ID_WARM_UP, true );
@@ -235,9 +241,12 @@ CMainFrame::CMainFrame( void )
         int nId = oEvent.GetId();
 
         m_pCanvas->SetRenderDevice( ( nId == ID_DEVICE_GPU ) ? RayDevice::DEVICE_CUDA :
-                                    ( nId == ID_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID : RayDevice::DEVICE_CPU );
+                                    ( nId == ID_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID :
+                                    ( nId == ID_DEVICE_FARM ) ? RayDevice::DEVICE_FARM : RayDevice::DEVICE_CPU );
         UpdateWarmUp();
-    }, ID_DEVICE_CPU, ID_DEVICE_HYBRID );
+    }, ID_DEVICE_CPU, ID_DEVICE_FARM );
+    Bind( wxEVT_MENU, &CMainFrame::OnFarm, this, ID_FARM );
+    m_pCanvas->SetFarm( CFarmDialog::Load() );
     Bind( wxEVT_MENU, [ this ]( wxCommandEvent & ) { UpdateWarmUp(); }, ID_WARM_UP );
     Bind( wxEVT_MENU, &CMainFrame::OnAbout, this, wxID_ABOUT );
     Bind( wxEVT_CLOSE_WINDOW, &CMainFrame::OnClose, this );
@@ -262,7 +271,9 @@ void CMainFrame::UpdateWarmUp( void )
 {
     std::string strDevice;
 
-    m_oWarmUp.SetOn( GetMenuBar()->IsChecked( ID_WARM_UP ) && ! GetMenuBar()->IsChecked( ID_DEVICE_CPU ) && RayDevice::ProbeCuda( strDevice ) );
+    bool        bGpu = GetMenuBar()->IsChecked( ID_DEVICE_GPU ) || GetMenuBar()->IsChecked( ID_DEVICE_HYBRID );
+
+    m_oWarmUp.SetOn( GetMenuBar()->IsChecked( ID_WARM_UP ) && bGpu && RayDevice::ProbeCuda( strDevice ) );
 }
 
 void CMainFrame::OpenAtStart( const wxString &strPath )
@@ -734,6 +745,16 @@ void CMainFrame::OnSaveRender( wxCommandEvent & )
     memcpy( oImage.GetData(), abPixels.data(), abPixels.size() );
     if ( ! oImage.SaveFile( oDialog.GetPath(), wxBITMAP_TYPE_PNG ) )
         ReportError( "Can't save " + oDialog.GetPath(), "the image couldn't be written" );
+}
+
+void CMainFrame::OnFarm( wxCommandEvent & )
+{
+    CFarmDialog oDialog( this, m_pCanvas->GetFarm() );
+
+    if ( oDialog.ShowModal() != wxID_OK )
+        return;
+    m_pCanvas->SetFarm( oDialog.GetFarm() );
+    CFarmDialog::Save( oDialog.GetFarm() );
 }
 
 void CMainFrame::OnAbout( wxCommandEvent & )

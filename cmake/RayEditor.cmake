@@ -68,6 +68,7 @@ endif()
 
 set(RAY_EDITOR_SOURCES
     ${PROJECT_SOURCE_DIR}/editor/gui/EditorApp.cpp
+    ${PROJECT_SOURCE_DIR}/editor/gui/FarmDialog.cpp
     ${PROJECT_SOURCE_DIR}/editor/gui/FilmDialog.cpp
     ${PROJECT_SOURCE_DIR}/editor/gui/MainFrame.cpp
     ${PROJECT_SOURCE_DIR}/editor/gui/PropertyPanel.cpp

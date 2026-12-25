@@ -44,6 +44,7 @@ class CSceneCanvas : public wxGLCanvas
         bool                            m_bWireframe;
         bool                            m_bSceneCamera;     // looking through the scene's camera
         int                             m_nRenderDevice = 0;    // RayDevice::EDevice for renders
+        SFarmRequest                    m_oFarm;
         int                             m_nSelected;        // the selected object, or -1
         int                             m_nSelectedLight;   // the selected light, or -1
         float                           m_anBackground[ 3 ];
@@ -125,9 +126,12 @@ class CSceneCanvas : public wxGLCanvas
         bool            IsRendering( void ) const { return m_oJob.IsRunning(); }
             /// What renders: RayDevice's DEVICE_CPU, DEVICE_CUDA (the GPU) or
             /// DEVICE_HYBRID (the GPU beside the CPU's threads); a device the
-            /// build or the scene can't use falls back to the CPU.
+            /// build or the scene can't use falls back to the CPU. Or
+            /// DEVICE_FARM (1.7.2), with the farm SetFarm names.
         void            SetRenderDevice( int nDevice ) { m_nRenderDevice = nDevice; }
         int             GetRenderDevice( void ) const { return m_nRenderDevice; }
+        void            SetFarm( const SFarmRequest &oFarm ) { m_oFarm = oFarm; }
+        const SFarmRequest &GetFarm( void ) const { return m_oFarm; }
         bool            HasRender( void ) const { return m_bShowRender; }
             /// The render as an image (empty if there is none).
         bool            GetRender( std::vector<unsigned char> &abPixels, int &nWidth, int &nHeight );

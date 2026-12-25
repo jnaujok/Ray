@@ -18,7 +18,7 @@
 *                                                                        *
 *   Or the master connects to standing engines (rayengine --serve) at    *
 *   addresses it is given (AddEngine), a thread for each: one that is    *
-*   with no room for this render is asked again until it has, and one   *
+*   full of other renders is asked again until it has room, and one      *
 *   that is lost is connected to again. The trace starts with those that *
 *   answer first, and the others join it as they come. FindEngines has   *
 *   it look for them on the local network too (Farm.h), all through the  *
@@ -57,6 +57,22 @@ namespace IASLib
     class CSocket;
 }
 
+    // What to render with on a farm, for a program that has it as a setting
+    // (the editor, RayCore).
+struct SFarmRequest
+{
+    std::string     strFarm;            // the farm's name; empty: RAY_FARM_DEFAULT
+    std::string     strEngines;         // engines to ask besides those found on the network, as in RAY_ENGINES
+    std::string     strKeyFile;         // the farm key's file; empty: this user's, or the machine's
+    int             nPriority = 0;      // 1 to RAY_FARM_MOST_PRIORITY; 0: RAY_FARM_PRIORITY
+
+    bool operator ==( const SFarmRequest &oOther ) const
+    {
+        return strFarm == oOther.strFarm && strEngines == oOther.strEngines && strKeyFile == oOther.strKeyFile &&
+               nPriority == oOther.nPriority;
+    }
+};
+
 class CSocketTaskMaster : public CTaskMaster
 {
     public:
@@ -82,6 +98,8 @@ class CSocketTaskMaster : public CTaskMaster
         CFarmKey                    m_oKey;             // the standing engines' farm key
         std::string                 m_strKeyNote;       // why there is none, if there is more to say
         int                         m_nPriority;        // the render's, on standing engines
+        int                         m_nFindMs;          // how long to look with nothing to wait for (0: the whole timeout)
+        bool                        m_bSharedProcess;   // this process holds much besides the scene
         int                         m_nHeartbeatMs;     // silence before an engine is dropped
         std::atomic<bool>           m_bClosing;
             // The scene as an SJSON packet, encoded once a trace from a
@@ -157,6 +175,23 @@ class CSocketTaskMaster : public CTaskMaster
             /// engine with several renders shares its threads among them in
             /// these proportions. Call before SpawnTasks.
         void            SetPriority( int nPriority ) { m_nPriority = nPriority; }
+            /// The memory an engine with other renders keeps free for this
+            /// one is what this process holds, which is mostly the scene. In
+            /// a process that holds much else (Unreal's editor), call this
+            /// before SpawnTasks: the engine then asks only that some is free.
+        void            SetSharedProcess( void ) { m_bSharedProcess = true; }
+            /// Adds the standing engines a list names: "host" or "host:port",
+            /// with spaces or commas between. False, with why, if one isn't.
+        bool            AddEngines( const std::string &strList, std::string &strError );
+            /// Everything SpawnTasks( 0 ) needs to trace on a farm: its
+            /// engines on the network, those oRequest and RAY_ENGINES name,
+            /// the key and the priority. SpawnTasks then gives up within
+            /// two seconds if there is no engine to wait for. FALSE if
+            /// a setting is no good (GetLastError says which).
+        BOOL            UseFarm( const SFarmRequest &oRequest );
+            /// How many engines are tracing for this master, and how many
+            /// threads they give it.
+        void            CountEngines( int &nEngines, int &nThreads );
             /// How each standing engine that isn't tracing for this master
             /// stands: "host:port: why".
         std::vector<std::string> EngineProblems( void );

@@ -609,6 +609,7 @@ bool CSceneCanvas::StartRender( wxString &strError )
 
     oRequest.bSceneCamera = m_bSceneCamera;
     oRequest.nDevice = m_nRenderDevice;
+    oRequest.oFarm = m_oFarm;
     m_abRender.assign( (size_t)oSize.x * (size_t)oSize.y * 3, 0 );
     m_nShownVersion = 0;
     if ( ! m_oJob.Start( *m_pScene, oRequest, strWhy ) )
