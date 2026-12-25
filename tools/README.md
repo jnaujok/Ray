@@ -319,6 +319,19 @@ tools/make_hair_scene.py
 tools/make_pbrt_hair.py PBRT_V4_SCENES OUTPUT --scene hair-actual-bsdf --size 512 --grid 8
 ```
 
+## `make_monster.py` and `add_monster_to_torture.py`
+
+`make_monster.py` writes `scenes/monster_test.ray`, the furry monster Mosswick, and the pictures its
+groom is painted in (`scenes/textures/mosswick_*.png`). Given a file name, it writes the gallery's
+larger scene instead, with four times the hairs. `add_monster_to_torture.py` puts a small Mosswick on
+the torture test's mirror frame, in place of the one there. Neither needs anything but Python.
+
+```sh
+tools/make_monster.py
+tools/make_monster.py hero.ray
+tools/add_monster_to_torture.py
+```
+
 ## `make_fur_scene.py` and `make_pbrt_fur.py`
 
 `make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of

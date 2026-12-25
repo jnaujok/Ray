@@ -79,7 +79,7 @@ const el = Gallery.el;
 // Each version's releases are on a page of their own, versions/<v>.html, newest version first.
 // A release adds itself to its version's page; a new version adds its page and a line here.
 const VERSIONS = [
-  { v: "1.8", releases: 5, from: "2026-12-25", to: "2026-12-25" },
+  { v: "1.8", releases: 6, from: "2026-12-25", to: "2026-12-25" },
   { v: "1.7", releases: 3, from: "2026-12-24", to: "2026-12-24" },
   { v: "1.6", releases: 3, from: "2026-12-24", to: "2026-12-24" },
   { v: "1.5", releases: 3, from: "2026-12-23", to: "2026-12-23" },
@@ -168,10 +168,11 @@ const TORTURE = [
   { v: "0.34.1", src: "images/a0.34.1-torture.jpg", note: "A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver." },
   { v: "0.37.0", src: "images/a0.37.0-torture.jpg", note: "The orange Benchy by the mirror wears the new printed material: 0.2 mm layers of plastic, their rounded beads catching the light." },
   { v: "0.39.5", src: "images/a0.39.5-torture.jpg", note: "The first torture test rendered on the GPU with Ray's own integrator: the laptop RTX 3050 in 32 minutes, matching the CPU's image at 56.6 dB." },
+  { v: "1.8.6", src: "images/a1.8.6-torture.jpg", note: "Mosswick, a small furry monster, sits on the mirror frame: a painted groom, wind and both hair models." },
 ];
 
 const PLANNED = [
-  { v: "1.8", what: "The rest of hair and fur: a furry monster", state: "In progress" },
+  { v: "1.8.x", what: "Hair and fur on the GPU", state: "Planned" },
 ];
 
 // Releases: the menu loads a version's page into #releases, opening on the newest version

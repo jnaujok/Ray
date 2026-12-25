@@ -10,6 +10,39 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.6] - 2026-12-25
+
+A furry monster, and hair and fur in the torture test: the last step of 1.8.
+
+### Added
+
+- **Mosswick**, a monster of Ray's own design: a round bog creature with a long mossy coat, rust stripes,
+  a cream face and front, eyes on furry stalks and a tufted tail. `tools/make_monster.py` builds it and
+  paints the two small pictures its groom comes from: one holds the hairs' length, how thickly they grow
+  and how they clump, the other their color. A gusty wind blows its long fur (`motion`).
+
+  ![A round, shaggy green monster with rust stripes, a cream face and front, amber eyes on two furry stalks and a wide smile](docs/gallery/images/a1.8.6-monster.jpg)
+- `scenes/monster_test.ray`, `render_monster`, and its round trip and network tests.
+- **The torture test has fur:** a small Mosswick sits on its mirror frame, put there by
+  `tools/add_monster_to_torture.py`: fur grown by a painted groom, wind, `detail`, both hair models and
+  a `curves` smile.
+
+### Changed
+
+- The torture test's picture, for its new monster (before on the left, after on the right; look at the
+  top of the mirror frame):
+
+  ![The left of the mirror frame before and after: empty, and with a small furry monster sitting on it](docs/images/changelog/1.8.6-torture-monster.png)
+
+  It casts 0.67% more rays than 2026-alpha-0.37.0's at 160×120. The full-size picture took 21 minutes (1,257 s of tracing) on the 12-thread Windows laptop it was rendered on.
+
+### Not yet
+
+- Hair, and fur colored through its skin (`"coords": "skin"`), render on the CPU for now, so **the torture
+  test no longer renders on a GPU** until they do: `--device auto` picks the CPU for it, `--device cuda`
+  says what it can't carry, and `tools/gpu_check.py`'s three torture cases wait. `shared_code` checks that
+  hair is all that is missing.
+
 ## [1.8.5] - 2026-12-25
 
 Millions of hairs in memory.

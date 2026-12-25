@@ -153,8 +153,12 @@ namespace
         oTorture.PrepareToTrace();
             // Everything in the torture test goes to the GPU since
             // 2026-alpha-0.39.4 (Ray's own integrator with a clamp on its
-            // bounce light); a panorama camera still doesn't.
-        Check( oTortured.Build( oTorture ), "the torture test's snapshot carries everything" );
+            // bounce light) but the fur of 1.8.6's monster, which renders on
+            // the CPU for now; a panorama camera still doesn't.
+        Check( ! oTortured.Build( oTorture ), "the torture test's hair waits for the GPU" );
+        for ( const std::string &strWhat : oTortured.astrUnsupported )
+            Check( strWhat == "HairMaterial materials" || strWhat == "fur with \"coords\": \"skin\"",
+                   ( "the torture test's snapshot carries " + strWhat ).c_str() );
 
         CScene          oPanorama;
         SSceneSnapshot  oPanoramic;

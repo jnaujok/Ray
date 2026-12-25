@@ -49,12 +49,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.34.1 | <img src="images/a0.34.1-torture.jpg" width="320" alt="Torture test at 0.34.1"> | A blue-checked napkin hangs across the bumpy yellow tube at the front left, worked out as cloth by the new XPBD solver. |
 | alpha 0.37.0 | <img src="images/a0.37.0-torture.jpg" width="320" alt="Torture test at 0.37.0"> | The orange Benchy by the mirror wears the new printed material: 0.2 mm layers of plastic, their rounded beads catching the light. |
 | alpha 0.39.5 | <img src="images/a0.39.5-torture.jpg" width="320" alt="Torture test at 0.39.5"> | The first torture test rendered on the GPU with Ray's own integrator: the laptop RTX 3050 in 32 minutes, matching the CPU's image at 56.6 dB. |
+| 1.8.6 | <img src="images/a1.8.6-torture.jpg" width="320" alt="Torture test at 1.8.6"> | Mosswick, a small furry monster, sits on the mirror frame: a painted groom, wind and both hair models. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.8](versions/1.8.md) | 5 | 2026-12-25 |
+| [1.8](versions/1.8.md) | 6 | 2026-12-25 |
 | [1.7](versions/1.7.md) | 3 | 2026-12-24 |
 | [1.6](versions/1.6.md) | 3 | 2026-12-24 |
 | [1.5](versions/1.5.md) | 3 | 2026-12-23 |
@@ -105,4 +106,4 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.8 | The rest of hair and fur: a furry monster | In progress |
+| 1.8.x | Hair and fur on the GPU | Planned |

@@ -125,7 +125,10 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   engine of a farm grows the same hairs from the same seed, so only the settings are sent. With a
   `motion` (1.8.4) it hangs, blows in a gusty wind, lies on what it falls on, and swings on an animated
   body. A hair takes under a kilobyte (1.8.5), so millions fit, and `detail` grows fewer, wider hairs
-  for fur far away. Fur renders on the CPU for now.
+  for fur far away. Fur renders on the CPU for now. Mosswick (1.8.6, `tools/make_monster.py`) wears
+  long and short fur, groomed by two small painted pictures:
+
+  <img src="docs/images/tests/monster_test.png" alt="A round, shaggy green monster with rust stripes, a cream face and front, and amber eyes on two furry stalks" width="240">
 
   <img src="docs/images/tests/fur_test.png" alt="Six furry balls: combed and patchy brown fur, clumped brown fur, blond curls, red fur swept round, fur in light and dark patches, and short frizzy teal fur" width="320">
 - **Hair:** the `hair` material (1.8.2) scatters light as a real hair does, by the model of Chiang and
@@ -982,7 +985,7 @@ pips (constructive solid geometry), textures and presets (a pine mirror frame, a
 gold tube, soft shadows from a sphere light, a rectangle light, a spot light with a Fresnel beam
 that projects dappled caustics onto the teapot, and a low sun under drifting cloud shadows (its intensity a noise texture), and an
 HDR sky in the mirrors and glass that lights the scene too, light bounced between surfaces, a
-light haze that thins with height, a cyan neon wave over the mirror frame and a glowing
+light haze that thins with height, a small furry monster sitting on the mirror frame (`fur`, 1.8.6), a cyan neon wave over the frame and a glowing
 lantern on the checkered pillar, smoke rising from it, that light the scene (the wave washes the frame behind it), filtered textures, so the floor's checks fade evenly toward the horizon, and bloom, through the double Gauss lens stopped down to f/8 so it is sharp from front to back, each ray traced at four wavelengths (spectral
 dispersion) and clamped at 1.5. With the scene's own 5×5 stratified sampler (25 rays a pixel), its
 full 1024×768 takes about eight and a half minutes on an idle 16-core machine with a Release build:
@@ -997,7 +1000,7 @@ cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
 2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
 turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds, and 2026-alpha-0.24's cheaper
-bounce light and lathes to 15,301, and 2026-alpha-0.25 to 15,023 with filtered textures). The image is 2026-alpha-0.25's: a pine mirror frame washed by
+bounce light and lathes to 15,301, and 2026-alpha-0.25 to 15,023 with filtered textures). The image is 1.8.6's: a furry monster on a pine mirror frame washed by
 the cyan neon wave, a haze that fades the distance without halos, and filtered textures:
 
 ```sh
@@ -1268,7 +1271,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/volume_test.png" alt="render_volume" width="260"><br><code>render_volume</code></td><td align="center"><img src="docs/images/tests/shapes_test.png" alt="render_shapes" width="260"><br><code>render_shapes</code></td><td align="center"><img src="docs/images/tests/text_test.png" alt="render_text" width="260"><br><code>render_text</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/patches_test.png" alt="render_patches" width="260"><br><code>render_patches</code></td><td align="center"><img src="docs/images/tests/nurbs_test.png" alt="render_nurbs" width="260"><br><code>render_nurbs</code></td><td align="center"><img src="docs/images/tests/lathe_test.png" alt="render_lathe" width="260"><br><code>render_lathe</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/curves_test.png" alt="render_curves" width="260"><br><code>render_curves</code></td><td align="center"><img src="docs/images/tests/hair_test.png" alt="render_hair" width="260"><br><code>render_hair</code></td><td align="center"><img src="docs/images/tests/fur_test.png" alt="render_fur" width="260"><br><code>render_fur</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/fur_motion_test.png" alt="render_fur_motion" width="240"><br><code>render_fur_motion (frame 12)</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/fur_motion_test.png" alt="render_fur_motion" width="240"><br><code>render_fur_motion (frame 12)</code></td><td align="center"><img src="docs/images/tests/monster_test.png" alt="render_monster" width="240"><br><code>render_monster</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/extrusion_test.png" alt="render_extrusion" width="260"><br><code>render_extrusion</code></td><td align="center"><img src="docs/images/tests/implicit_test.png" alt="render_implicit" width="260"><br><code>render_implicit</code></td><td align="center"><img src="docs/images/tests/blob_test.png" alt="render_blob" width="260"><br><code>render_blob</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fractal_test.png" alt="render_fractal" width="260"><br><code>render_fractal</code></td><td align="center"><img src="docs/images/tests/apollo_lenses_test.png" alt="render_apollo_lenses" width="160"><br><code>render_apollo_lenses</code></td><td align="center"><img src="docs/images/tests/film_test.png" alt="render_film" width="240"><br><code>render_film</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td></tr>

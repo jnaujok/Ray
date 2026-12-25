@@ -512,8 +512,8 @@ add_test(NAME roundtrip_text_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scen
 # a texture and a bump map across it. Lathes: chess pieces, a glass goblet, an
 # open vase and a cut-away orange. Extrusions: a tapered star, a twisted
 # column, a beveled frame with a hole, and sweeps (a spring, a closed loop and
-# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each.
-foreach(scene IN ITEMS patches nurbs curves hair fur lathe extrusion implicit blob fractal)
+# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. The monster: long and short fur from painted maps, in a wind.
+foreach(scene IN ITEMS patches nurbs curves hair fur monster lathe extrusion implicit blob fractal)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -908,7 +908,7 @@ endforeach()
 # model files inside the scene, so they need no files.
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
-                       patches nurbs curves hair fur lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
+                       patches nurbs curves hair fur monster lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()

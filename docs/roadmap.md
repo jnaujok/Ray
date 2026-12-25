@@ -1086,9 +1086,14 @@ adds a new kind of object or material, so existing scenes keep their images byte
   and a fur's `detail` grows fewer, wider hairs for fur far away (after Cook and others 2007). About
   850 bytes a hair: 1.6 million in 2.2 GB at the peak, 8 million in 13.7 GB. Not yet: `detail`
   chosen from the camera, and the same on the GPU, whose snapshot still takes every piece's points. *M.*
-- **1.8.6: a furry test scene and the gallery.** A furry monster of our own design (not Sulley),
-  with long and short fur, a groom from a texture, and wind through it, added to the torture test
-  and the gallery. *S to M.*
+- **1.8.6: a furry test scene and the gallery.** *Done, on the CPU.* Mosswick, a furry monster of our own
+  design (not Sulley), with long and short fur, a groom painted in two small pictures, and wind through it
+  (`scenes/monster_test.ray`), and a small one in the torture test. *S to M.*
+
+Left for the GPU: the `hair` material, light aimed at a sky image from hair, fur textured by its skin
+(`"coords": "skin"`), the compact strands in the snapshot, runs of round and of moving fur, and their
+cases and tolerances in `tools/gpu_check.py`. Until then the torture test, which has fur, renders on the CPU
+only, and `gpu_check.py`'s three torture cases wait.
 
 Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
 07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,
