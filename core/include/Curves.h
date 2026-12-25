@@ -39,6 +39,7 @@
 #include "LocalShape.h"
 #include "SharedLocalShapes.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -106,8 +107,18 @@ class CCurves : public CLocalShape
         };
 
         std::vector<SStrand>    m_aoStrands;
+            // The strand file the strands came from ("file"), if any: its
+            // name as the scene gave it, where on the disk it was found
+            // and its bytes, to save and send on.
+        std::string             m_strFile;
+        std::string             m_strFilePath;
+        std::shared_ptr<const std::string> m_pFileData;
         int                     m_nBasis;
         BOOL                    m_bFlat;
+            // Light goes through its strands (a hair material): only where
+            // a ray enters a round strand counts, so one that starts on a
+            // strand leaves by its far side. Set by PrepareToTrace.
+        BOOL                    m_bThrough;
         double                  m_nRootWidth;
         double                  m_nTipWidth;
 
@@ -161,6 +172,11 @@ class CCurves : public CLocalShape
         BOOL                SetStrands( const std::vector<SStrand> &aoStrands, int nBasis, BOOL bFlat, double nRootWidth,
                                         double nTipWidth );
         const std::vector<SStrand> &GetStrands( void ) const { return m_aoStrands; }
+            /// The strands of a strand file's text: pbrt's curve shapes
+            /// (each `Shape "curve"`, with its points and widths), gzipped
+            /// or not. FALSE, with what is wrong in strError, if it has none.
+        static BOOL         ReadStrandFile( const std::string &strData, std::vector<SStrand> &aoStrands, int &nBasis, BOOL &bFlat,
+                                            std::string &strError );
         const std::vector<SSegment> &GetSegments( void ) const { return m_aoSegments; }
         int                 PartCount( void ) const { return (int)m_aoParts.size(); }
         BOOL                IsFlat( void ) const { return m_bFlat; }
@@ -172,6 +188,11 @@ class CCurves : public CLocalShape
             /// The strand's unit direction, root to tip, at a point on its
             /// surface, in the scene's frame. FALSE if the point isn't on it.
         BOOL                TangentAt( CVector &oPoint, CVector &oTangent );
+            /// The same, with the point of the strand's axis the surface
+            /// point belongs to and the strand's radius there.
+        BOOL                AxisAt( CVector &oPoint, CVector &oTangent, CVector &oCenter, FLT &nRadius );
+            /// Finds whether a material lets light through its strands.
+        virtual void        PrepareToTrace( void );
 
             /// A segment's point (x, y, z and radius) and its slope at a
             /// parameter from 0 to 1.

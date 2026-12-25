@@ -114,6 +114,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "SharedTextures.h"
+#include "SharedHair.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -7309,6 +7310,101 @@ static void PatchChecks( void )
     Check( ! CBezier::ReadBpt( "1\n1 1\n0 0 0\n1 0 0\n0 1 0\n1 1 0\nextra\n", aoRead, strError ), "a .bpt file with more after its last patch is refused" );
 }
 
+    // Hair (1.8.2): the Chiang model keeps the light it is given.
+static void HairChecks( void )
+{
+    std::mt19937                            oRandom( 20261225 );
+    std::uniform_real_distribution<double>  oUnit( 0.0, 1.0 );
+    auto Direction = [ & ]( double anOut[ 3 ] )
+    {
+        double nZ = 1.0 - ( 2.0 * oUnit( oRandom ) );
+        double nR = sqrt( (std::max)( 0.0, 1.0 - ( nZ * nZ ) ) );
+        double nPhi = 2.0 * 3.14159265358979 * oUnit( oRandom );
+
+        anOut[ 0 ] = nZ;
+        anOut[ 1 ] = nR * cos( nPhi );
+        anOut[ 2 ] = nR * sin( nPhi );
+    };
+    const double    anWhite[ 3 ] = { 0.0, 0.0, 0.0 };
+    const double    anBrown[ 3 ] = { 0.3, 0.6, 1.2 };
+    bool            bFurnace = true;
+    bool            bWeights = true;
+    bool            bChance = true;
+    bool            bSampled = true;
+
+    for ( double nBetaM = 0.1; nBetaM < 1.0; nBetaM += 0.2 )
+    {
+        for ( double nBetaN = 0.1; nBetaN < 1.0; nBetaN += 0.2 )
+        {
+            const int   nCount = 100000;
+            double      nSum = 0.0;
+            double      nWeights = 0.0;
+            double      nChances = 0.0;
+            double      nUniform = 0.0;
+            double      nDrawn = 0.0;
+            double      anOut[ 3 ];
+
+            Direction( anOut );
+            for ( int n = 0; n < nCount; n++ )
+            {
+                RayShared::THair<double>    oHair;
+                double                      nH = -1.0 + ( 2.0 * oUnit( oRandom ) );
+                double                      anIn[ 3 ];
+                double                      anF[ 3 ];
+                double                      anU[ 4 ] = { oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ) };
+
+                    // No pigment: all the light arriving, from everywhere, leaves.
+                RayShared::HairSetup<double>( oHair, nH, 1.55, anWhite, nBetaM, nBetaN, 2.0 );
+                Direction( anIn );
+                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
+                nSum += anF[ 1 ] * 4.0 * 3.14159265358979 / nCount;
+                nChances += RayShared::HairChance<double>( oHair, anOut, anIn ) * 4.0 * 3.14159265358979 / nCount;
+                    // A drawn direction then weighs exactly 1.
+                RayShared::HairSample<double>( oHair, anOut, anU, anIn );
+                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
+
+                double nChance = RayShared::HairChance<double>( oHair, anOut, anIn );
+
+                if ( nChance > 0.0 )
+                    nWeights += ( anF[ 1 ] / nChance ) / nCount;
+                    // With pigment, drawing directions gives the same total
+                    // as trying them all evenly.
+                RayShared::HairSetup<double>( oHair, nH, 1.55, anBrown, nBetaM, nBetaN, 2.0 );
+                Direction( anIn );
+                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
+                nUniform += anF[ 0 ] * 4.0 * 3.14159265358979 / nCount;
+                RayShared::HairSample<double>( oHair, anOut, anU, anIn );
+                RayShared::HairScatter<double>( oHair, anOut, anIn, anF );
+                nChance = RayShared::HairChance<double>( oHair, anOut, anIn );
+                if ( nChance > 0.0 )
+                    nDrawn += ( anF[ 0 ] / nChance ) / nCount;
+            }
+            bFurnace = bFurnace && nSum > 0.95 && nSum < 1.05;
+            bChance = bChance && nChances > 0.95 && nChances < 1.05;
+            bWeights = bWeights && nWeights > 0.999 && nWeights < 1.001;
+            bSampled = bSampled && nUniform > 0.0 && ABS( nDrawn - nUniform ) < 0.05 * nUniform + 0.005;
+        }
+    }
+    Check( bFurnace, "hair without pigment sends out all the light it is given (a white furnace)" );
+    Check( bChance, "the chances of a hair's drawn directions add up to 1" );
+    Check( bWeights, "a direction drawn for hair without pigment weighs exactly 1" );
+    Check( bSampled, "drawing a hair's directions finds the light that trying every direction does" );
+
+    double anColor[ 3 ] = { 0.8, 0.5, 0.2 };
+    double anSigma[ 3 ];
+
+    RayShared::HairAbsorptionForColor<double>( anColor, 0.3, anSigma );
+    Check( anSigma[ 0 ] < anSigma[ 1 ] && anSigma[ 1 ] < anSigma[ 2 ] && anSigma[ 0 ] > 0.0, "a hair's color sets its pigment: the darker the channel, the more it absorbs" );
+
+    CScene      oScene;
+    CObjects   *pObject = FirstObject( oScene, "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"hair\", \"melanin\": 0.3, \"roughness\": 0.25 } ] }" );
+
+    Check( pObject != NULL, "a hair material reads from a scene" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"hair\", \"color\": [0.5, 0.3, 0.1], \"melanin\": 1 } ]" ),
+                 BAD_FILE, "a hair material takes a \"color\" or its melanin, not both" );
+}
+
     // Strands (1.8.1): tubes and ribbons along curves.
 static void CurveChecks( void )
 {
@@ -12367,6 +12463,7 @@ int main( int argc, char **argv )
         ShapeChecks();
         PatchChecks();
         CurveChecks();
+        HairChecks();
         LatheChecks();
         ExtrusionChecks();
         MathShapeChecks();

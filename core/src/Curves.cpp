@@ -11,9 +11,12 @@
 #include "Curves.h"
 #include "SceneJson.h"
 #include "SharedCurves.h"
+#include "Decompress.h"
 
 #include <algorithm>
 #include <math.h>
+#include <stdlib.h>
+#include <string.h>
 
 
 DYNAMIC_IMPLEMENTS( CCurves, "curves" );
@@ -89,6 +92,7 @@ namespace
         double  nBest;
         bool    bFlat;
         bool    bLeaving;           // the ray starts on a strand of this object
+        bool    bThrough;           // only where the ray enters a round strand counts
         bool    bHit;
         double  nAlong;
         double  nAcross;
@@ -217,6 +221,10 @@ namespace
                 // pieces meet only to within a hair: it skips that hair.
             if ( oSearch.bLeaving && nAt < oSearch.nLow + ( 0.05 * nRadius ) )
                 continue;
+                // Leaving the strand: its distance from the axis, less the
+                // radius there, is growing.
+            if ( oSearch.bThrough && ! ( ( ( nA * nAt ) + nHalfB ) < 0.0 ) )
+                continue;
             if ( ( ( -anFrom[ 0 ] * anFirstPlane[ 0 ] ) + ( -anFrom[ 1 ] * anFirstPlane[ 1 ] ) + ( ( nAt - anFrom[ 2 ] ) * anFirstPlane[ 2 ] ) ) < 0.0 )
                 continue;
             if ( ( ( -anTo[ 0 ] * anLastPlane[ 0 ] ) + ( -anTo[ 1 ] * anLastPlane[ 1 ] ) + ( ( nAt - anTo[ 2 ] ) * anLastPlane[ 2 ] ) ) > 0.0 )
@@ -315,6 +323,7 @@ namespace
 CCurves::CCurves( void ) :
     m_nBasis( BASIS_CATMULL_ROM ),
     m_bFlat( FALSE ),
+    m_bThrough( FALSE ),
     m_nRootWidth( 0.01 ),
     m_nTipWidth( 0.01 ),
     m_nSize( 0.0 )
@@ -736,6 +745,7 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
     oSearch.nBest = (double)nHigh;
     oSearch.bFlat = m_bFlat ? true : false;
     oSearch.bLeaving = ( nLow > 0.0 ) ? true : false;
+    oSearch.bThrough = m_bThrough ? true : false;
     oSearch.bHit = false;
     oSearch.nAlong = oSearch.nAcross = 0.0;
     oSearch.nSegment = -1;
@@ -963,6 +973,38 @@ BOOL CCurves::TangentAt( CVector &oPoint, CVector &oTangent )
     return TRUE;
 }
 
+BOOL CCurves::AxisAt( CVector &oPoint, CVector &oTangent, CVector &oCenter, FLT &nRadius )
+{
+    FLT    anPoint[ 3 ];
+    double anTangent[ 3 ], anOut[ 3 ], anAxis[ 4 ], anSlope[ 4 ];
+    SFound oFound;
+
+    ToLocal( oPoint, anPoint );
+    if ( ! FrameAt( anPoint, anTangent, anOut, oFound ) )
+        return FALSE;
+    Evaluate( m_aoSegments[ (size_t)oFound.nSegment ], oFound.nAlong, anAxis, anSlope );
+
+    FLT anLocal[ 3 ] = { (FLT)anTangent[ 0 ], (FLT)anTangent[ 1 ], (FLT)anTangent[ 2 ] };
+    FLT anCenter[ 3 ] = { (FLT)anAxis[ 0 ], (FLT)anAxis[ 1 ], (FLT)anAxis[ 2 ] };
+
+    oTangent = FromLocalDirection( anLocal );
+    oCenter = FromLocalPoint( anCenter );
+    nRadius = (FLT)anAxis[ 3 ];
+    return TRUE;
+}
+
+void CCurves::PrepareToTrace( void )
+{
+    m_bThrough = FALSE;
+    for ( int nMaterial = 0; nMaterial < m_oMaterials.GetSize(); nMaterial++ )
+    {
+        CMaterial *pMaterial = m_oMaterials.GetAt( nMaterial );
+
+        if ( pMaterial && pMaterial->LetsLightThrough() )
+            m_bThrough = TRUE;
+    }
+}
+
 void CCurves::LocalCoords( const FLT anPoint[ 3 ], FLT &nU, FLT &nV )
 {
     double anTangent[ 3 ], anOut[ 3 ];
@@ -1052,18 +1094,26 @@ void CCurves::LocalTriangles( int nSegments, std::vector<FLT> &anPositions, std:
 
 const char *const *CCurves::ShapeFields( void )
 {
-    static const char *const astrFields[] = { "strands", "basis", "flat", "width", NULL };
+    static const char *const astrFields[] = { "strands", "file", "data", "basis", "flat", "width", NULL };
 
     return astrFields;
 }
 
 void CCurves::ShapeToJson( IASLib::CObjectNode &oNode )
 {
-    if ( m_nBasis != BASIS_CATMULL_ROM )
+    if ( m_nBasis != BASIS_CATMULL_ROM && m_strFile.empty() )
         oNode.put( "basis", s_astrBasis[ m_nBasis ] );
     if ( m_bFlat )
         RayJson::PutBool( oNode, "flat", m_bFlat );
     WriteWidth( oNode, m_nRootWidth, m_nTipWidth );
+    if ( ! m_strFile.empty() )
+    {
+            // The strands stay in their file, which goes with the scene.
+        oNode.put( "file", RayJson::SceneFileName( m_strFile, m_strFilePath, m_pFileData ) );
+        if ( m_pFileData && RayJson::EmbeddingData() )
+            RayJson::PutBinary( oNode, "data", m_pFileData );
+        return;
+    }
 
     IASLib::CArrayNode *pStrands = oNode.putArray( "strands" );
 
@@ -1127,8 +1177,45 @@ BOOL CCurves::ShapeFromJson( const IASLib::CJsonNode &oNode )
         if ( ! ReadWidth( *pWidth, m_nRootWidth, m_nTipWidth ) )
             return FALSE;
     }
+    m_strFile.clear();
+    m_strFilePath.clear();
+    m_pFileData.reset();
+    if ( ! RayJson::GetString( oNode, "file", m_strFile, FALSE ) )
+        return FALSE;
+    if ( ! m_strFile.empty() )
+    {
+            // The strands of a strand file; a copy of the scene sent to a
+            // task carries the file's bytes in "data".
+        const IASLib::CJsonNode *pData = oNode.get( "data" );
+        std::string              strData;
+        std::string              strError;
+        BOOL                     bFileFlat = FALSE;
+
+        if ( pStrands )
+            return RayJson::Fail( "takes strands or a file of them, not both" );
+        if ( pData )
+        {
+            std::vector<unsigned char> anData;
+
+            if ( ! RayJson::BinaryValue( *pData, anData ) )
+                return RayJson::Fail( "data must be the strand file's bytes, in base64" );
+            strData.assign( anData.begin(), anData.end() );
+        }
+        else if ( ! RayJson::ReadSceneFile( m_strFile, strData, m_strFilePath, strError ) )
+            return RayJson::Fail( "can't open the strand file \"" + m_strFile + "\"" );
+        if ( ! ReadStrandFile( strData, m_aoStrands, m_nBasis, bFileFlat, strError ) )
+        {
+            m_nBasis = BASIS_CATMULL_ROM;
+            return RayJson::Fail( "the strand file \"" + m_strFile + "\" " + strError );
+        }
+        m_bFlat = ( m_bFlat || bFileFlat ) ? TRUE : FALSE;
+        m_pFileData = std::make_shared<const std::string>( std::move( strData ) );
+        return TRUE;
+    }
+    if ( oNode.get( "data" ) )
+        return RayJson::Fail( "data goes with a file" );
     if ( ! pStrands )
-        return RayJson::Fail( "needs strands" );
+        return RayJson::Fail( "needs strands, or a file of them" );
 
     RayJson::CWhere oWhere( "strands" );
 
@@ -1186,6 +1273,244 @@ BOOL CCurves::ShapeFromJson( const IASLib::CJsonNode &oNode )
             }
         }
     }
+    return TRUE;
+}
+
+namespace
+{
+        // A reader over a strand file's text.
+    struct SScan
+    {
+        const char *pAt;
+        const char *pEnd;
+
+        void Space( void )
+        {
+            while ( pAt < pEnd )
+            {
+                if ( *pAt == '#' )
+                {
+                    while ( pAt < pEnd && *pAt != '\n' )
+                        pAt++;
+                }
+                else if ( *pAt == ' ' || *pAt == '\t' || *pAt == '\r' || *pAt == '\n' )
+                    pAt++;
+                else
+                    break;
+            }
+        }
+            // A quoted string, if one is next.
+        bool Quoted( std::string &strText )
+        {
+            Space();
+            if ( pAt >= pEnd || *pAt != '"' )
+                return false;
+
+            const char *pStart = ++pAt;
+
+            while ( pAt < pEnd && *pAt != '"' )
+                pAt++;
+            if ( pAt >= pEnd )
+                return false;
+            strText.assign( pStart, (size_t)( pAt - pStart ) );
+            pAt++;
+            return true;
+        }
+            // The numbers of a value, in brackets or one alone.
+        bool Numbers( std::vector<double> &anValues )
+        {
+            bool bBracket = false;
+
+            anValues.clear();
+            Space();
+            if ( pAt < pEnd && *pAt == '[' )
+            {
+                bBracket = true;
+                pAt++;
+            }
+            for ( ;; )
+            {
+                Space();
+                if ( pAt >= pEnd )
+                    return ! bBracket && ! anValues.empty();
+                if ( *pAt == ']' )
+                {
+                    pAt++;
+                    return bBracket;
+                }
+
+                char    *pAfter = NULL;
+                double   nValue = strtod( pAt, &pAfter );
+
+                if ( pAfter == pAt )
+                    return ! bBracket && ! anValues.empty();
+                anValues.push_back( nValue );
+                pAt = pAfter;
+                if ( ! bBracket )
+                    return true;
+            }
+        }
+            // The strings of a value, in brackets or one alone.
+        bool Strings( std::vector<std::string> &astrValues )
+        {
+            std::string strText;
+
+            astrValues.clear();
+            Space();
+            if ( pAt < pEnd && *pAt == '[' )
+            {
+                pAt++;
+                while ( Quoted( strText ) )
+                    astrValues.push_back( strText );
+                Space();
+                if ( pAt >= pEnd || *pAt != ']' )
+                    return false;
+                pAt++;
+                return true;
+            }
+            if ( ! Quoted( strText ) )
+                return false;
+            astrValues.push_back( strText );
+            return true;
+        }
+    };
+}
+
+BOOL CCurves::ReadStrandFile( const std::string &strData, std::vector<SStrand> &aoStrands, int &nBasis, BOOL &bFlat, std::string &strError )
+{
+    std::string         strUnpacked;
+    const std::string  *pText = &strData;
+
+    if ( Decompress::IsGzip( strData ) )
+    {
+        if ( ! Decompress::Gunzip( strData, strUnpacked, strError, (size_t)1 << 34 ) )
+        {
+            strError = "can't be unpacked: " + strError;
+            return FALSE;
+        }
+        pText = &strUnpacked;
+    }
+
+    SScan                       oScan = { pText->data(), pText->data() + pText->size() };
+    std::string                 strWord;
+    std::vector<double>         anValues;
+    std::vector<std::string>    astrValues;
+    int                         nFound = -1;
+
+    aoStrands.clear();
+    bFlat = FALSE;
+    for ( ;; )
+    {
+            // The next `Shape "curve"`; everything else in the file (other
+            // shapes, materials, transforms) is passed over.
+        const char *pShape = NULL;
+
+        for ( const char *pLook = oScan.pAt; pLook + 5 <= oScan.pEnd; pLook++ )
+        {
+            pLook = (const char *)memchr( pLook, 'S', (size_t)( oScan.pEnd - pLook ) );
+            if ( ! pLook || pLook + 5 > oScan.pEnd )
+                break;
+            if ( memcmp( pLook, "Shape", 5 ) == 0 )
+            {
+                pShape = pLook;
+                break;
+            }
+        }
+        if ( ! pShape )
+            break;
+        oScan.pAt = pShape + 5;
+        if ( ! oScan.Quoted( strWord ) || strWord != "curve" )
+            continue;
+
+        SStrand     oStrand;
+        double      nWidth = -1.0;
+        double      nWidth0 = -1.0;
+        double      nWidth1 = -1.0;
+        int         nOwnBasis = BASIS_BEZIER;
+        int         nDegree = 3;
+
+        while ( oScan.Quoted( strWord ) )
+        {
+            size_t      nSpace = strWord.rfind( ' ' );
+            std::string strName = ( nSpace == std::string::npos ) ? strWord : strWord.substr( nSpace + 1 );
+            std::string strType = ( nSpace == std::string::npos ) ? std::string() : strWord.substr( 0, nSpace );
+
+            if ( strType == "string" || strType == "spectrum" || strType == "texture" )
+            {
+                if ( ! oScan.Strings( astrValues ) || astrValues.empty() )
+                {
+                    strError = "has a curve whose \"" + strName + "\" can't be read";
+                    return FALSE;
+                }
+                if ( strName == "type" )
+                {
+                    if ( astrValues[ 0 ] == "flat" || astrValues[ 0 ] == "ribbon" )
+                        bFlat = TRUE;
+                    else if ( astrValues[ 0 ] != "cylinder" )
+                    {
+                        strError = "has a curve of the unknown type \"" + astrValues[ 0 ] + "\"";
+                        return FALSE;
+                    }
+                }
+                else if ( strName == "basis" )
+                {
+                    if ( astrValues[ 0 ] == "bezier" )
+                        nOwnBasis = BASIS_BEZIER;
+                    else if ( astrValues[ 0 ] == "bspline" )
+                        nOwnBasis = BASIS_BSPLINE;
+                    else
+                    {
+                        strError = "has a curve of the unknown basis \"" + astrValues[ 0 ] + "\"";
+                        return FALSE;
+                    }
+                }
+                continue;
+            }
+            if ( ! oScan.Numbers( anValues ) )
+            {
+                strError = "has a curve whose \"" + strName + "\" can't be read";
+                return FALSE;
+            }
+            if ( strName == "P" )
+                oStrand.anPoints = anValues;
+            else if ( strName == "width" && ! anValues.empty() )
+                nWidth = anValues[ 0 ];
+            else if ( strName == "width0" && ! anValues.empty() )
+                nWidth0 = anValues[ 0 ];
+            else if ( strName == "width1" && ! anValues.empty() )
+                nWidth1 = anValues[ 0 ];
+            else if ( strName == "degree" && ! anValues.empty() )
+                nDegree = (int)anValues[ 0 ];
+        }
+        if ( nDegree != 3 )
+        {
+            strError = "has a curve of degree " + std::to_string( nDegree ) + "; Ray reads cubic curves";
+            return FALSE;
+        }
+        if ( oStrand.anPoints.size() < 12 || ( oStrand.anPoints.size() % 3 ) != 0 ||
+             ( nOwnBasis == BASIS_BEZIER && ( ( oStrand.anPoints.size() / 3 ) - 1 ) % 3 != 0 ) )
+        {
+            strError = "has a curve with " + std::to_string( oStrand.anPoints.size() / 3 ) + " points; a cubic curve has 4, and 3 more a piece";
+            return FALSE;
+        }
+        if ( nFound >= 0 && nFound != nOwnBasis )
+        {
+            strError = "mixes Bezier and B-spline curves";
+            return FALSE;
+        }
+        nFound = nOwnBasis;
+        oStrand.anWidths.assign( oStrand.anPoints.size() / 3, -1.0 );
+        oStrand.nRootWidth = ( nWidth0 >= 0.0 ) ? nWidth0 : ( ( nWidth >= 0.0 ) ? nWidth : 1.0 );
+        oStrand.nTipWidth = ( nWidth1 >= 0.0 ) ? nWidth1 : ( ( nWidth >= 0.0 ) ? nWidth : 1.0 );
+        oStrand.bObject = TRUE;
+        aoStrands.push_back( std::move( oStrand ) );
+    }
+    if ( aoStrands.empty() )
+    {
+        strError = "has no curves (Ray reads pbrt's `Shape \"curve\"` lists)";
+        return FALSE;
+    }
+    nBasis = nFound;
     return TRUE;
 }
 

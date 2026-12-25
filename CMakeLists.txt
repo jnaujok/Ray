@@ -84,6 +84,7 @@ set(RAY_CORE_SOURCES
     core/src/ProcessPriority.cpp
     core/src/AmbientMaterial.cpp
     core/src/GlowMaterial.cpp
+    core/src/HairMaterial.cpp
     core/src/Box.cpp
     core/src/BumpMap.cpp
     core/src/BoxSampler.cpp
