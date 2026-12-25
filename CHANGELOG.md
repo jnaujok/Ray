@@ -15,7 +15,7 @@ Every change that alters rendered output shows its before and after images here.
 - **Release notes for 1.7** (`docs/releases/1.7.md`): what came since 1.0.0, how to set up a render
   farm, and what is not tried yet. A minor release's tag covers several changelog sections, so
   `tools/changelog_section.py`, and with it `release.yml`, uses `docs/releases/<tag>.md` when there is
-  one.
+  one. Ray 1.7 was released on GitHub on 2026-12-25, and the gallery says so.
 
 ### Fixed
 
