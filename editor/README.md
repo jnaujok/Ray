@@ -89,6 +89,13 @@ properties on the right.
   (the GPU can't render camera filters yet)"; [docs/gpu.md](../docs/gpu.md) lists what renders
   where). The
   status bar always says where it ran.
+- **Render > On the Render Farm** (1.7.2) sends Render View to every standing engine
+  (`rayengine --serve`) on the local network that has the farm's name and [key](../rayengine/README.md#the-farm-key):
+  the same five passes, drawn by all of them, and the same image. The status bar says how many
+  engines and threads there are, and, with none to be found within two seconds, why the CPU renders
+  instead. **Render Farm Settings...** has the farm's name, this editor's priority on engines that
+  have other renders, and engines to ask by address (`host` or `host:port`); it is kept in the
+  user's settings.
 - **Render > Compile for the GPU in the Background** (1.1.4, on at the start): the GPU's program is
   compiled for the kinds of things a scene has, which takes from 20 seconds to several minutes the
   first time. While the GPU, or the GPU and CPU, is picked, the editor starts that compile a moment

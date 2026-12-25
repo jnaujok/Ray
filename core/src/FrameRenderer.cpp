@@ -16,20 +16,11 @@
 
 namespace
 {
-        // The thread task master, with a way to stop a trace from another
-        // thread that leaves its tasks running.
-    class CStoppableMaster : public CThreadTaskMaster
-    {
-        public:
-            void            RequestStop( void )
-            {
-                SEvent oWake;
-
-                m_bStop = true;
-                oWake.nKind = SEvent::EVENT_WAKE;
-                PostEvent( std::move( oWake ) );
-            }
-    };
+        // How long an engine may take to answer, or all of them be lost,
+        // before a frame goes to the threads; and how long until the farm
+        // is tried again after that.
+    const int FARM_WAIT_SECONDS = 15;
+    const int FARM_RETRY_SECONDS = 30;
 
         // Copies an image in memory into a frame: its bytes, and its linear
         // colors as RGBA (alpha 1).
@@ -58,21 +49,74 @@ namespace
 }
 
 CFrameRenderer::CFrameRenderer( int nThreads )
-    : m_nThreads( nThreads ), m_nMasterDevice( RayDevice::DEVICE_CPU ), m_nSeedFrame( 0 ), m_nSeedSample( 0 ), m_bSetFrame( FALSE ), m_nFrame( 0.0 ), m_pLastScene( NULL )
+    : m_pTracing( NULL ), m_nThreads( nThreads ), m_nMasterDevice( RayDevice::DEVICE_CPU ), m_nSeedFrame( 0 ), m_nSeedSample( 0 ), m_bSetFrame( FALSE ), m_nFrame( 0.0 ), m_pLastScene( NULL )
 {
     if ( m_nThreads <= 0 )
         m_nThreads = (int)std::thread::hardware_concurrency();
     if ( m_nThreads <= 0 )
         m_nThreads = 1;
-    m_pMaster.reset( new CStoppableMaster );
+    m_pMaster.reset( new CThreadTaskMaster );
     m_nCpuTileSize = m_pMaster->GetTileSize();
     m_pMaster->SpawnTasks( m_nThreads );
 }
 
 CFrameRenderer::~CFrameRenderer( void )
 {
+    LeaveFarm( std::string() );
     if ( m_pMaster )
         m_pMaster->EndTasks();
+}
+
+void CFrameRenderer::SetTracing( CTaskMaster *pMaster )
+{
+    std::lock_guard<std::mutex> oLock( m_oMasterLock );
+
+    m_pTracing = pMaster;
+}
+
+void CFrameRenderer::LeaveFarm( const std::string &strWhy )
+{
+    SetTracing( NULL );
+    if ( m_pFarm )
+    {
+        m_pFarm->EndTasks();
+        m_pFarm.reset();
+        m_pLastScene = NULL;
+    }
+    m_strFarmWhy = strWhy;
+        // Its lines, one for each engine, as one.
+    for ( size_t nAt; ( nAt = m_strFarmWhy.find( "\n  " ) ) != std::string::npos; )
+        m_strFarmWhy.replace( nAt, 3, "; " );
+    m_tFarmTried = std::chrono::steady_clock::now();
+}
+
+BOOL CFrameRenderer::JoinFarm( const SFarmRequest &oFarm, std::string &strWhy )
+{
+    if ( m_pFarm && m_oFarm == oFarm )
+        return TRUE;
+    if ( ! m_pFarm && ! m_strFarmWhy.empty() && m_oFarm == oFarm &&
+         std::chrono::steady_clock::now() - m_tFarmTried < std::chrono::seconds( FARM_RETRY_SECONDS ) )
+    {
+        strWhy = m_strFarmWhy;
+        return FALSE;
+    }
+    LeaveFarm( std::string() );
+    m_oFarm = oFarm;
+    m_pFarm.reset( new CSocketTaskMaster( RAY_WIRE_DEFAULT_PORT, FARM_WAIT_SECONDS ) );
+    m_pFarm->SetSharedProcess();
+    m_pLastScene = NULL;
+    SetTracing( m_pFarm.get() );
+    if ( m_pFarm->UseFarm( oFarm ) && m_pFarm->SpawnTasks( 0 ) )
+        return TRUE;
+
+    BOOL bStopped = m_pFarm->WasStopped();
+
+    LeaveFarm( m_pFarm->GetLastError() );
+    strWhy = m_strFarmWhy;
+    if ( bStopped )
+        m_strFarmWhy.clear();       // it wasn't the farm's fault
+    m_strLastError = bStopped ? "the frame was stopped" : "";
+    return FALSE;
 }
 
 void CFrameRenderer::SetSeed( uint64_t nFrame, uint32_t nSample )
@@ -152,7 +196,21 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
     int         nDevice = RayDevice::DEVICE_CPU;
     std::string strWhy;
 
-    if ( oSettings.nDevice != RayDevice::DEVICE_CPU )
+    CTaskMaster *pMaster = m_pMaster.get();
+
+    if ( oSettings.nDevice == RayDevice::DEVICE_FARM )
+    {
+        if ( JoinFarm( oSettings.oFarm, strWhy ) )
+        {
+            nDevice = RayDevice::DEVICE_FARM;
+            pMaster = m_pFarm.get();
+        }
+        else if ( ! m_strLastError.empty() )
+            return FALSE;       // stopped
+    }
+    else if ( m_pFarm )
+        LeaveFarm( std::string() );
+    if ( oSettings.nDevice != RayDevice::DEVICE_CPU && oSettings.nDevice != RayDevice::DEVICE_FARM )
     {
         nDevice = RayDevice::Choose( oSettings.nDevice, oScene, strWhy );
         if ( nDevice < 0 || nDevice == RayDevice::DEVICE_AUTO )
@@ -165,7 +223,7 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         // Threads lost to an earlier frame (a scene they couldn't read)
         // are started again, and the tasks are started again for another
         // device.
-    if ( m_pMaster->GetTaskCount() <= 0 || nDevice != m_nMasterDevice )
+    if ( nDevice != RayDevice::DEVICE_FARM && ( m_pMaster->GetTaskCount() <= 0 || nDevice != m_nMasterDevice ) )
     {
         CThreadTaskMaster *pThreads = static_cast<CThreadTaskMaster *>( m_pMaster.get() );
 
@@ -192,7 +250,7 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         m_pLastScene = NULL;
     }
     if ( m_bSetFrame && m_pLastScene == &oScene && strSettings == m_strLastSettings )
-        m_pMaster->SetFrameStep( m_nFrame );
+        pMaster->SetFrameStep( m_nFrame );
     m_bSetFrame = FALSE;
 
     CImageFile oImage( nWidth, nHeight );
@@ -201,10 +259,10 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
     if ( oSettings.bAovs )
         oImage.KeepPasses();
 
-    m_pMaster->SetProgressive( oSettings.nProgressive );
+    pMaster->SetProgressive( oSettings.nProgressive );
     if ( oSettings.nProgressive > 0 && oSettings.fnPass )
     {
-        m_pMaster->SetPassDone( [ & ]( CTaskMaster &, int nStep )
+        pMaster->SetPassDone( [ & ]( CTaskMaster &, int nStep )
         {
             SFrameOutput oSoFar;
 
@@ -215,17 +273,29 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         } );
     }
     else
-        m_pMaster->SetPassDone( std::function<void( CTaskMaster &, int )>() );
+        pMaster->SetPassDone( std::function<void( CTaskMaster &, int )>() );
 
-    BOOL bTraced = m_pMaster->TraceScene( oScene, oImage );
+    SetTracing( pMaster );
 
-    m_pMaster->SetPassDone( std::function<void( CTaskMaster &, int )>() );
+    BOOL bTraced = pMaster->TraceScene( oScene, oImage );
+
+    SetTracing( NULL );
+
+    pMaster->SetPassDone( std::function<void( CTaskMaster &, int )>() );
     m_pLastScene = &oScene;
     m_strLastSettings = strSettings;
-    oOutput.oCounts = m_pMaster->GetRayCounts();
+    oOutput.oCounts = pMaster->GetRayCounts();
+    if ( nDevice == RayDevice::DEVICE_FARM )
+        m_pFarm->CountEngines( oOutput.nFarmEngines, oOutput.nFarmThreads );
+    if ( ! bTraced && nDevice == RayDevice::DEVICE_FARM && ! pMaster->WasStopped() )
+    {
+            // The farm is gone, or can't trace this: the threads can.
+        LeaveFarm( *pMaster->GetLastError() ? pMaster->GetLastError() : "it lost the frame" );
+        return RenderFrame( oScene, oSettings, oOutput );
+    }
     if ( ! bTraced )
     {
-        m_strLastError = m_pMaster->GetLastError();
+        m_strLastError = pMaster->GetLastError();
         if ( m_strLastError.empty() )
             m_strLastError = "the frame was stopped";
             // The threads' copy of the scene may be part way anywhere.
@@ -262,6 +332,6 @@ void CFrameRenderer::Stop( void )
 {
     std::lock_guard<std::mutex> oLock( m_oMasterLock );
 
-    if ( m_pMaster )
-        static_cast<CStoppableMaster *>( m_pMaster.get() )->RequestStop();
+    if ( m_pTracing )
+        m_pTracing->RequestStop();
 }

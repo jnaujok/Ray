@@ -24,7 +24,9 @@
 # CPU, the GPU and both (0.38.5.4: with RAY_CUDA=ON in the environment,
 # RAY_CUDA_HOST_COMPILER=g++-12 on pico-dev, RayCore is staged with the GPU
 # backend and the GPU's frames are checked; without it they fall back to the
-# CPU). Needs Python 3 with Pillow, and a GPU for Unreal's pass.
+# CPU); and the level on a render farm of one engine, started here (1.7.2),
+# whose frames must be the CPU's byte for byte, and with no engine left, where
+# the CPU renders them. Needs Python 3 with Pillow, and a GPU for Unreal's pass.
 set -eu
 ENGINE=${1:-$HOME/UnrealEngine}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -34,7 +36,7 @@ OUT=$HOST/Saved/RayTest
 SCENE=$ROOT/scenes/scan_test.ray
 
 "$HERE/stage_raycore.sh" "$ROOT/build-raycore"
-cmake --build "$ROOT/build-raycore" --target raythrower --parallel | tail -1
+cmake --build "$ROOT/build-raycore" --target raythrower rayengine --parallel | tail -1
 
 mkdir -p "$HOST/Plugins" "$HOST/Saved"
 ln -sfn ../../RayRenderer "$HOST/Plugins/RayRenderer"
@@ -376,3 +378,53 @@ print(f"MRQ GPU test, {kind}, " + ("FAILED" if failures else "passed"))
 sys.exit(1 if failures else 0)
 CHECK
 done
+
+# The render farm (1.7.2): three frames of the level on the CPU, on a standing
+# engine found on the network by its farm's name, and with that engine gone.
+FARM=mrq-test-$$
+ENGINE_LOG=$HOST/Saved/rayengine.log
+"$ROOT/build-raycore/rayengine" --serve 0 --farm "$FARM" --scratch "$HOST/Saved/RayEngine" > "$ENGINE_LOG" 2>&1 &
+ENGINE_PID=$!
+trap 'kill "$ENGINE_PID" 2>/dev/null || true' EXIT
+for RUN in cpu farm gone; do
+    FARMOUT=$HOST/Saved/RayFarmTest-$RUN
+    rm -rf "$FARMOUT"
+    fresh_assets
+    if [ "$RUN" = gone ]; then
+        kill "$ENGINE_PID"
+        wait "$ENGINE_PID" || true
+    fi
+    RAY_TEST_OUTPUT=$FARMOUT RAY_TEST_WIDTH=320 RAY_TEST_HEIGHT=240 RAY_TEST_FRAMES=3 RAY_TEST_SAMPLES=4 RAY_TEST_UNREAL=0 \
+    RAY_TEST_DEVICE=$([ "$RUN" = cpu ] && echo cpu || echo farm) RAY_TEST_FARM=$FARM \
+        "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" -run=pythonscript \
+        -script="$HERE/tests/make_mrq_level_test.py" -unattended -nosplash -nullrhi -stdout > "$HOST/Saved/make_mrq_farm_test.log" 2>&1
+    "$ENGINE/Engine/Binaries/Linux/UnrealEditor-Cmd" "$HOST/RayHost.uproject" /Game/RayTest/LevelMap -game \
+        -LevelSequence=/Game/RayTest/LevelSeq -MoviePipelineConfig=/Game/RayTest/LevelConfig -RenderOffscreen -Unattended \
+        -nosplash -windowed -resx=320 -resy=240 -stdout > "$HOST/Saved/render_mrq_farm_test.log" 2>&1
+    cp "$HOST/Saved/Logs/RayHost.log" "$FARMOUT/RayHost.log"
+done
+python3 - "$HOST/Saved/RayFarmTest" "$HOST/Saved/RayEngine" <<'CHECK'
+import glob, os, re, sys
+from PIL import Image, ImageChops
+failures = 0
+def check(ok, what):
+    global failures
+    print(("ok: " if ok else "FAILED: ") + what)
+    failures += 0 if ok else 1
+frames, logs = {}, {}
+for run in ("cpu", "farm", "gone"):
+    out = f"{sys.argv[1]}-{run}"
+    frames[run] = [Image.open(name).convert("RGB") for name in sorted(glob.glob(f"{out}/Ray.*.png"))]
+    logs[run] = open(f"{out}/RayHost.log", errors="replace").read()
+    ran = re.findall(r"Ray rendered frame \d+ \(\d+x\d+\) on (\w+)", logs[run])
+    want = "farm" if run == "farm" else "cpu"
+    check(len(frames[run]) == 3 and ran == [want] * 3, f"{run}: three frames, traced on {ran}")
+for run in ("farm", "gone"):
+    check(len(frames[run]) == 3 and all(ImageChops.difference(a, b).getbbox() is None for a, b in zip(frames["cpu"], frames[run])),
+          f"{run}: its frames are the CPU's, byte for byte")
+check(len(re.findall(r"had \d+ threads on 1 machine", logs["farm"])) == 3, "the log says what the farm gave each frame")
+check("No engine joined" in logs["gone"], "and, with no engine, why the CPU traced them")
+check(not [name for _, folders, files in os.walk(sys.argv[2]) for name in folders + files], "the engine left no files")
+print("MRQ farm test " + ("FAILED" if failures else "passed"))
+sys.exit(1 if failures else 0)
+CHECK

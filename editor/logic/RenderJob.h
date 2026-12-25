@@ -12,7 +12,9 @@
 *   trace within a tile.                                                 *
 *   It renders on the CPU's threads, the GPU, or the GPU beside the      *
 *   threads (2026-alpha-0.38.5.3), where the build has the GPU backend   *
-*   and the GPU can render the scene; else on the CPU, saying why.       *
+*   and the GPU can render the scene; else on the CPU, saying why. Or on *
+*   the render farm (1.7.2), its engines drawing the same passes; with   *
+*   no engine to be had, on the CPU, saying why.                         *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -21,6 +23,7 @@
 #define __RENDERJOB_H__
 
 #include "EditorMath.h"
+#include "SocketTaskMaster.h"
 
 #include <atomic>
 #include <memory>
@@ -30,7 +33,6 @@
 #include <vector>
 
 class CScene;
-class CTaskMaster;
 
 namespace RayEditor
 {
@@ -48,7 +50,8 @@ namespace RayEditor
                 int         nHeight = 240;
                 bool        bProgressive = true;    // coarse to fine; false: top-down tiles
                 int         nThreads = 0;           // 0: one a processor
-                int         nDevice = 0;            // RayDevice::EDevice: cpu, cuda, hybrid or auto
+                int         nDevice = 0;            // RayDevice::EDevice: cpu, cuda, hybrid, auto or farm
+                SFarmRequest oFarm;                 // with farm: which, and how
             };
 
                 /// Fills a request for a view of a size.
@@ -74,6 +77,7 @@ namespace RayEditor
             CTaskMaster                *m_pMaster;          // while a trace runs
 
             void                        Run( void );
+            void                        SetDevice( const std::string &strDevice );
                 // Builds the scene to trace: the editor's view put in and the
                 // image size set.
             bool                        TraceScene( CScene &oScene, std::string &strError );
@@ -101,7 +105,8 @@ namespace RayEditor
             int                         GetWidth( void ) const { return m_oRequest.nWidth; }
             int                         GetHeight( void ) const { return m_oRequest.nHeight; }
             std::string                 GetError( void ) const;
-                /// What the render runs on: "CPU", "GPU" or "GPU and CPU",
+                /// What the render runs on: "CPU", "GPU", "GPU and CPU" or
+                /// "the farm (2 engines, 24 threads)",
                 /// and, if it isn't what was asked for, why ("CPU (...)").
             std::string                 GetDevice( void ) const;
                 /// A copy of the image so far, three bytes a pixel, rows from

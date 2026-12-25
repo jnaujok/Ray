@@ -820,8 +820,67 @@ static void TestProgramMix( void )
     CHECK( fnMix() != strFirst );
 }
 
+    // The view's render on a farm (1.7.2), whose engine farm_clients_test.py
+    // starts: the threads' image, byte for byte; on the threads, saying why,
+    // with no engine; and a stop while it looks for one.
+static int TestFarm( char *argv[] )
+{
+    CEditorDocument             oDoc;
+    CRenderJob                  oJob;
+    CRenderJob::SRequest        oRequest;
+    std::vector<unsigned char>  abCpu, abFarm;
+    std::string                 strError, strDevice;
+    auto                        fnRender = [ & ]( std::vector<unsigned char> &abPixels )
+    {
+        CHECK( oJob.Start( oDoc.Scene(), oRequest, strError ) );
+        while ( oJob.IsRunning() )
+            std::this_thread::sleep_for( std::chrono::milliseconds( 10 ) );
+        CHECK( oJob.IsDone() && oJob.GetError().empty() && oJob.GetPass() == 5 );
+        oJob.CopyPixels( abPixels );
+        strDevice = oJob.GetDevice();
+        printf( "  editor render on %s\n", strDevice.c_str() );
+    };
+
+    CHECK( oDoc.Load( argv[ 2 ], strError ) );
+    oRequest.bSceneCamera = true;
+    oRequest.nWidth = 64;
+    oRequest.nHeight = 48;
+    oRequest.nThreads = 2;
+    fnRender( abCpu );
+    CHECK( strDevice == "CPU" );
+
+    oRequest.nDevice = RayDevice::DEVICE_FARM;
+    oRequest.oFarm.strEngines = argv[ 3 ];
+    oRequest.oFarm.strFarm = argv[ 4 ];
+    oRequest.oFarm.strKeyFile = argv[ 5 ];
+    fnRender( abFarm );
+    CHECK( strDevice.compare( 0, 20, "the farm (1 engine, " ) == 0 );
+    CHECK( ! abCpu.empty() && abFarm == abCpu );
+
+    oRequest.oFarm.strEngines.clear();
+    oRequest.oFarm.strFarm = "nobody-is-in-this-farm";
+    fnRender( abFarm );
+    CHECK( strDevice.compare( 0, 5, "CPU (" ) == 0 && strDevice.find( '\n' ) == std::string::npos );
+    CHECK( abFarm == abCpu );
+
+    auto tStart = std::chrono::steady_clock::now();
+
+    CHECK( oJob.Start( oDoc.Scene(), oRequest, strError ) );
+    std::this_thread::sleep_for( std::chrono::milliseconds( 300 ) );
+    CHECK( oJob.GetDevice() == "the farm (looking for engines)" );
+    oJob.Stop();
+    CHECK( ! oJob.IsRunning() && ! oJob.IsDone() );
+    CHECK( std::chrono::steady_clock::now() - tStart < std::chrono::milliseconds( 1900 ) );
+
+    printf( "%d checks, %d failed\n", g_nChecks, g_nFailures );
+    return ( g_nFailures == 0 ) ? 0 : 1;
+}
+
 int main( int argc, char *argv[] )
 {
+    if ( argc == 6 && ! strcmp( argv[ 1 ], "--farm" ) )
+        return TestFarm( argv );
+
     std::string strScenes = ( argc > 1 ) ? argv[ 1 ] : "scenes";
     std::string strScratch = ( argc > 2 ) ? argv[ 2 ] : ".";
 

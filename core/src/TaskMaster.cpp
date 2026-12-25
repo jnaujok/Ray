@@ -131,15 +131,20 @@ int CTaskMaster::GetTaskCount( void ) const
     return (int)std::count( m_abLive.begin(), m_abLive.end(), (char)1 );
 }
 
-BOOL CTaskMaster::EndTrace( void )
+void CTaskMaster::RequestStop( void )
 {
-    int     nCount = 0;
     SEvent  oWake;
 
     m_bStop = true;
     oWake.nKind = SEvent::EVENT_WAKE;
-    oWake.nTask = -1;
     PostEvent( std::move( oWake ) );
+}
+
+BOOL CTaskMaster::EndTrace( void )
+{
+    int     nCount = 0;
+
+    RequestStop();
 
     while ( ( m_bTracing ) && ( nCount < 100 ) )
     {

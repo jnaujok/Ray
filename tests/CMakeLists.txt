@@ -1029,6 +1029,20 @@ if(Python3_Interpreter_FOUND)
                      --scenes ${PROJECT_SOURCE_DIR}/scenes
                      --work ${RENDER_DIR}/standing_engine)
     set_tests_properties(standing_engine PROPERTIES PROCESSORS 4 TIMEOUT 3000)
+
+    # The other programs that render on a farm (1.7.2): RayCore, and the editor's logic.
+    set(raycore_test_option "")
+    if(RAY_BUILD_LIBRARY)
+        set(raycore_test_option --raycore-test $<TARGET_FILE:raycore_test>)
+    endif()
+    add_test(NAME farm_clients
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/farm_clients_test.py
+                     --rayengine $<TARGET_FILE:rayengine>
+                     --editor-test $<TARGET_FILE:editor_test>
+                     ${raycore_test_option}
+                     --scenes ${PROJECT_SOURCE_DIR}/scenes
+                     --work ${RENDER_DIR}/farm_clients)
+    set_tests_properties(farm_clients PROPERTIES PROCESSORS 4 TIMEOUT 3000)
 endif()
 
 # PNG and Radiance HDR output, checked with Python's own zlib.

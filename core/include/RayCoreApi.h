@@ -43,7 +43,7 @@
 #endif
 
     /* The interface's version: a program built against another refuses to run. */
-#define RAYCORE_API_VERSION 6
+#define RAYCORE_API_VERSION 7
 
 #ifdef __cplusplus
 extern "C" {
@@ -64,11 +64,15 @@ typedef struct RayRenderer RayRenderer;
        NVIDIA GPU, the GPU if it can trace the scene (else the threads), or
        the GPU beside the threads. A GPU the build (ray_has_gpu), the
        machine or the scene can't use leaves the frame on the threads;
-       RayFrame's device and device_why say so. */
+       RayFrame's device and device_why say so. RAY_DEVICE_FARM (1.7.2)
+       sends the frames to the render farm (rayengine --serve on other
+       machines), and keeps to it from frame to frame; where there is no
+       engine to be had, the threads trace the frame. */
 #define RAY_DEVICE_CPU      0
 #define RAY_DEVICE_GPU      1
 #define RAY_DEVICE_AUTO     2
 #define RAY_DEVICE_HYBRID   3
+#define RAY_DEVICE_FARM     4
 
     /* A rendered frame. Rows from the top, left to right. */
 typedef struct RayFrame
@@ -83,8 +87,10 @@ typedef struct RayFrame
     uint64_t        rays;       /* every ray cast */
     uint64_t        camera_rays;
     double          seconds;    /* wall time */
-    const char     *device;     /* what traced it: "cpu", "cuda" or "hybrid" (2026-alpha-0.38.5.4) */
+    const char     *device;     /* what traced it: "cpu", "cuda", "hybrid" or "farm" (2026-alpha-0.38.5.4) */
     const char     *device_why; /* why that isn't what was asked for; "" when it is */
+    int             farm_engines;   /* on the farm: how many engines, */
+    int             farm_threads;   /* and how many of their threads, it had at the end (1.7.2) */
 } RayFrame;
 
     /* Called after each pass of a progressive frame, with the picture so far
@@ -104,7 +110,12 @@ typedef struct RayFrameSettings
     int             progressive;    /* coarsest block (16 is usual); 0: top-down tiles */
     RayPassCallback on_pass;
     void           *user;
-    int             device;         /* RAY_DEVICE_CPU (the default), _GPU, _AUTO or _HYBRID */
+    int             device;         /* RAY_DEVICE_CPU (the default), _GPU, _AUTO, _HYBRID or _FARM */
+        /* With RAY_DEVICE_FARM (1.7.2); NULL and 0 are the defaults. */
+    const char     *farm;           /* the farm's name; NULL or "": "default" */
+    const char     *farm_engines;   /* engines to ask besides those found on the local network: "host" or "host:port", spaces or commas between */
+    const char     *farm_key;       /* the farm key's file; NULL or "": this user's, or this machine's */
+    int             farm_priority;  /* this render's share of engines that have others, 1 to 10; 0: 5 */
 } RayFrameSettings;
 
     /* RAYCORE_API_VERSION, as the library was built. */

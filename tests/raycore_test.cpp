@@ -3,6 +3,12 @@
 //
 //   raycore_test <scene> <raythrower's PPM of it> <width> <height> <noisy scene> <animated scene>
 //                <raythrower's PPM of it with a 2x2 stratified grid>
+//   raycore_test --farm <scene> <animated scene> <engine's host:port> <farm> <key file>
+//
+// The second form renders on a standing engine (farm_clients_test.py starts
+// it): the farm's frames must be the threads', byte for byte, stay on the
+// farm from frame to frame, and go to the threads, saying why, when there is
+// no engine or it goes away.
 //
 // The frame's bytes must be raythrower's, byte for byte; AOVs must leave
 // them alone and come back sensible; the same frame twice, and a progressive
@@ -18,7 +24,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <chrono>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
@@ -87,10 +95,110 @@ namespace
             pPasses->nCalls++;
         pPasses->nLastStep = nStep;
     }
+
+    double Seconds( std::chrono::steady_clock::time_point tStart )
+    {
+        return std::chrono::duration<double>( std::chrono::steady_clock::now() - tStart ).count();
+    }
+
+    int TestFarm( char **argv )
+    {
+        const int           nW = 80, nH = 60;
+        RayRenderer        *pRenderer = ray_renderer_create( 2 );
+        RayFrameSettings    oFarm;
+
+        ray_frame_settings_init( &oFarm );
+        Check( oFarm.farm == NULL && oFarm.farm_engines == NULL && oFarm.farm_key == NULL && oFarm.farm_priority == 0, "a frame's farm is the default one" );
+        oFarm.width = nW;
+        oFarm.height = nH;
+        oFarm.device = RAY_DEVICE_FARM;
+        oFarm.farm = argv[ 5 ];
+        oFarm.farm_engines = argv[ 4 ];
+        oFarm.farm_key = argv[ 6 ];
+        oFarm.farm_priority = 7;
+
+        auto fnFarm = [ & ]( const char *strWhat, const std::vector<unsigned char> &abExpected, bool bOnFarm )
+        {
+            const RayFrame *pFrame = ray_renderer_render_frame( pRenderer, &oFarm );
+
+            Check( ! abExpected.empty() && Bytes( pFrame ) == abExpected, strWhat );
+            if ( ! pFrame )
+            {
+                printf( "  %s\n", ray_renderer_last_error( pRenderer ) );
+                return;
+            }
+            printf( "  on %s, %d engines, %d threads%s%s\n", pFrame->device, pFrame->farm_engines, pFrame->farm_threads,
+                    *pFrame->device_why ? ": " : "", pFrame->device_why );
+            if ( bOnFarm )
+                Check( ! strcmp( pFrame->device, "farm" ) && ! *pFrame->device_why && pFrame->farm_engines == 1 && pFrame->farm_threads > 0, "by the farm" );
+            else
+                Check( ! strcmp( pFrame->device, "cpu" ) && *pFrame->device_why && ! strchr( pFrame->device_why, '\n' ) &&
+                       pFrame->farm_engines == 0 && pFrame->farm_threads == 0, "by the threads, saying why" );
+        };
+
+        Check( pRenderer && ray_renderer_load_scene_file( pRenderer, argv[ 2 ] ), "the scene loads" );
+
+        std::vector<unsigned char> abScene = Render( pRenderer, nW, nH );
+
+        fnFarm( "the farm's frame is the threads', byte for byte", abScene, true );
+        fnFarm( "and again", abScene, true );
+        Check( Render( pRenderer, nW, nH ) == abScene, "a frame on the threads after the farm's is the same" );
+
+            // An animation: the farm keeps the scene, and steps it.
+        Check( ray_renderer_load_scene_file( pRenderer, argv[ 3 ] ) != 0, "the animated scene loads" );
+
+        std::vector<unsigned char> aabFrames[ 3 ];
+
+        for ( int nFrame = 0; nFrame < 3; nFrame++ )
+        {
+            ray_renderer_set_frame( pRenderer, nFrame * 3.0 );
+            aabFrames[ nFrame ] = Render( pRenderer, nW, nH );
+        }
+        for ( int nFrame = 0; nFrame < 3; nFrame++ )
+        {
+            ray_renderer_set_frame( pRenderer, nFrame * 3.0 );
+            fnFarm( "a frame of the animation is the threads'", aabFrames[ nFrame ], true );
+        }
+
+            // The engine goes away between frames.
+        printf( "stop the engine\n" );
+        fflush( stdout );
+        fgetc( stdin );
+        fnFarm( "with the engine gone, the frame is the same", aabFrames[ 2 ], false );
+
+            // No engine anywhere: found out within seconds, and not looked
+            // for again at every frame.
+        oFarm.farm = "nobody-is-in-this-farm";
+        oFarm.farm_engines = NULL;
+
+        auto tStart = std::chrono::steady_clock::now();
+
+        fnFarm( "with no engine, the frame is the same", aabFrames[ 2 ], false );
+        printf( "  %.1f seconds\n", Seconds( tStart ) );
+        Check( Seconds( tStart ) >= 1.5, "after looking for one" );
+
+        RayFrameSettings oOther = oFarm;
+
+        oFarm.farm_engines = "not:a:host:port";
+        fnFarm( "with a bad engine, the frame is the same", aabFrames[ 2 ], false );
+        oFarm = oOther;
+
+            // A stop while looking.
+        std::thread oStop( [ & ]() { std::this_thread::sleep_for( std::chrono::milliseconds( 500 ) ); ray_renderer_stop( pRenderer ); } );
+
+        tStart = std::chrono::steady_clock::now();
+        Check( ray_renderer_render_frame( pRenderer, &oFarm ) == NULL && Seconds( tStart ) < 1.9, "a stop ends the looking" );
+        oStop.join();
+        ray_renderer_destroy( pRenderer );
+        printf( "%s\n", g_nFailures ? "RayCore farm test FAILED" : "RayCore farm test passed" );
+        return g_nFailures ? 1 : 0;
+    }
 }
 
 int main( int argc, char **argv )
 {
+    if ( argc == 7 && ! strcmp( argv[ 1 ], "--farm" ) )
+        return TestFarm( argv );
     if ( argc != 8 )
     {
         fprintf( stderr, "usage: raycore_test <scene> <ppm> <width> <height> <noisy scene> <animated scene> <aa ppm>\n" );

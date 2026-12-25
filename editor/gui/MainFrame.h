@@ -69,6 +69,7 @@ class CMainFrame : public wxFrame
         void            OnRender( wxCommandEvent &oEvent );
         void            OnStopRender( wxCommandEvent &oEvent );
         void            OnSaveRender( wxCommandEvent &oEvent );
+        void            OnFarm( wxCommandEvent &oEvent );
         void            OnAbout( wxCommandEvent &oEvent );
         void            OnTreeSelection( wxTreeEvent &oEvent );
         void            OnUpdateUI( wxUpdateUIEvent &oEvent );

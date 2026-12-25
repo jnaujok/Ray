@@ -54,7 +54,7 @@ if not, so restage RayCore after updating Ray.
    pass, so you can remove Unreal's Deferred Rendering.
 3. Add an output (PNG, EXR or video) as usual. The pass is named `Ray`, so `{render_pass}` in the
    file name format gives `Ray.0001.png`.
-4. Render, locally or on the farm.
+4. Render, locally or on Unreal's render farm.
 
 For motion blur, set the **Anti-aliasing** setting's **Temporal Sample Count** above 1: Ray reads
 where everything is as the shutter opens and closes, and blurs between them. Ray traces its own
@@ -70,13 +70,24 @@ rays a pixel, so the Movie Render Queue's spatial samples and high-resolution ti
 | Emissive Light Samples | Lets emissive meshes light the level as lamps of their own shape (0: they glow but light nothing) |
 | Indirect Bounces | Light bounced between surfaces, so colors bleed and shadows get fill light (0: off) |
 | Path Tracer | Trace with Ray's path tracer instead: light bounces everywhere, Max Bounces times |
-| Device | **CPU**, an NVIDIA **GPU**, or **both**. The GPU needs RayCore staged with `RAY_CUDA=ON` |
+| Device | **CPU**, an NVIDIA **GPU**, **both**, or a **Render Farm** (1.7.2). The GPU needs RayCore staged with `RAY_CUDA=ON` |
+| Farm Name, Farm Priority, Farm Engines | With Render Farm: which farm, this render's share of machines that have other renders too (1 to 10), and machines to ask by address |
 | Denoise, Denoiser | Smooth the grain: Open Image Denoise, Ray's own, or NVIDIA's OptiX on the GPU |
 | Auto Exposure, Exposure EV100 | Ray's brightness: automatic, or Unreal's manual exposure |
 | Apply Ray Color Model | Write the picture through Ray's color model (film, tone mapping). Off writes linear light, best for EXR |
 | Export AOVs | Also write albedo, world normal and depth. With a multilayer EXR output they become layers of one file |
 
 The plugin's [README](../../integrations/unreal/README.md#settings) lists every setting.
+
+## Rendering on Ray's farm
+
+With Device set to **Render Farm**, Ray's part of the shot is traced by the machines on your network
+that run `rayengine --serve` ([Rendering on a farm](rendering.md) says how to set them up); Unreal,
+and its own passes, still run on your machine. Put the farm's key in your own key file, as for
+`raythrower`. Each frame is the same image as the CPU's, and the log says how many threads on how
+many machines it had. With no engine to be found, the frame is traced on your CPU, the log says why,
+and the farm is tried again half a minute later. This isn't Unreal's own render farm support, which
+shares out whole shots.
 
 ## What comes over from the level
 

@@ -23,6 +23,20 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.7.2",
+    "date": "2026-12-24",
+    "summary": "Render on the farm from the editor and from Unreal. The editor's Render menu has On the Render Farm: the view is drawn by every engine on the network that shares your farm's name and key, and the status bar says how many engines and threads are at it. The Unreal plugin's Device setting has Render Farm, for whole shots through the Movie Render Queue, and RayCore offers the same to other programs. With no engine to be found, all of them render on the CPU and say why.",
+    "shots": [
+      {
+        "src": "images/a1.7.2-editor-farm.jpg",
+        "wide": true,
+        "title": "The editor's view, rendered on the farm",
+        "cap": "The material library in ray-editor, with On the Render Farm picked in the Render menu. The status bar says what drew it."
+      }
+    ],
+    "none": "The images are unchanged: a view or a frame rendered on the farm is byte for byte the one the CPU makes."
+  },
+  {
     "v": "1.7.1",
     "date": "2026-12-24",
     "summary": "Several renders share the farm at once. A standing engine now traces for up to four senders at a time and divides its threads among them by the --priority from 1 to 10 each one gives: a preview at 10 gets most of an engine beside a long render at 2, which takes it all back when the preview is done. A render that is waiting for its next frame leaves its threads to the others. Each render keeps a process, memory and scratch folder of its own, and an engine takes another only if the scene fits in memory beside those it has.",

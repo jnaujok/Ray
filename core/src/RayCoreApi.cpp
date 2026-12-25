@@ -46,6 +46,8 @@ namespace
         oFrame.seconds = oOutput.dSeconds;
         oFrame.device = oOutput.strDevice.c_str();
         oFrame.device_why = oOutput.strDeviceWhy.c_str();
+        oFrame.farm_engines = oOutput.nFarmEngines;
+        oFrame.farm_threads = oOutput.nFarmThreads;
     }
 
         // A catalog's entry: its name and description, or FALSE past the end.
@@ -280,7 +282,12 @@ RAYCORE_API const RayFrame *ray_renderer_render_frame( RayRenderer *pRenderer, c
     oSettings.nProgressive = oIn.progressive;
     oSettings.nDevice = ( oIn.device == RAY_DEVICE_GPU ) ? RayDevice::DEVICE_CUDA
                       : ( oIn.device == RAY_DEVICE_AUTO ) ? RayDevice::DEVICE_AUTO
-                      : ( oIn.device == RAY_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID : RayDevice::DEVICE_CPU;
+                      : ( oIn.device == RAY_DEVICE_HYBRID ) ? RayDevice::DEVICE_HYBRID
+                      : ( oIn.device == RAY_DEVICE_FARM ) ? RayDevice::DEVICE_FARM : RayDevice::DEVICE_CPU;
+    oSettings.oFarm.strFarm = oIn.farm ? oIn.farm : "";
+    oSettings.oFarm.strEngines = oIn.farm_engines ? oIn.farm_engines : "";
+    oSettings.oFarm.strKeyFile = oIn.farm_key ? oIn.farm_key : "";
+    oSettings.oFarm.nPriority = oIn.farm_priority;
     oSettings.nSamples = oIn.samples;
     oSettings.nMaxBounces = oIn.max_bounces;
     oSettings.nDenoise = oIn.denoise;

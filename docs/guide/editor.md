@@ -75,6 +75,16 @@ changing the scene stops it (so does Esc). **Render > Save Render as PNG** saves
 needs an editor built with CUDA and a scene the GPU can render; otherwise the render runs on the
 CPU and the status bar says why.
 
+**Render > On the Render Farm** (1.7.2) sends Render View to every machine on your network that runs
+Ray's engine for your farm ([Rendering on a farm](rendering.md) says how to set one up), and the
+status bar says how many engines and threads are drawing it. The image is the same as the CPU's.
+**Render > Render Farm Settings...** has the farm's name, this editor's priority from 1 to 10 on
+machines that have other renders too, and machines to ask by address, such as those beyond a router.
+The farm's key goes in your own key file, as for `raythrower`. If no engine turns up within two
+seconds, the render runs on the CPU and the status bar says why.
+
+<img src="../gallery/images/a1.7.2-editor-farm.jpg" alt="ray-editor's Render menu with On the Render Farm picked, over a finished render; the status bar says it was finished on the farm by one engine with 16 threads" width="720">
+
 **Render > Film and Lab...** sets the camera's film stock, the print's dye layers and the lab's
 processes (push and pull development, printer lights, bleach bypass, cross-processing). Render View
 then shows the view through that film.

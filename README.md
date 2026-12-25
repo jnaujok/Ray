@@ -613,7 +613,8 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   and each pixel is traced once with its full sampler, so the finished image is byte for byte a
   top-down render's. Headless renders stay top-down; `raythrower --progressive <file>` opts in,
   rewriting a preview PNG after each pass. The editor's render can run on the GPU, or the GPU
-  beside the threads (2026-alpha-0.38.5.3: *Render > On the GPU*).
+  beside the threads (2026-alpha-0.38.5.3: *Render > On the GPU*), or on the render farm (1.7.2:
+  *Render > On the Render Farm*).
 
   <img src="docs/images/progressive/torture_passes.jpg" alt="The torture test after each of the five progressive passes: 16 by 16 blocks, then 8, 4, 2 and every pixel" width="640">
 - **Ray as a library:** `RayCore` (`libRayCore.so`, `libRayCore.dylib`, `RayCore.dll`) is the
@@ -871,7 +872,9 @@ ray_renderer_destroy( renderer );
 denoiser (and stay on it for the frames after). `device` (2026-alpha-0.38.5.4: `RAY_DEVICE_CPU`,
 `RAY_DEVICE_GPU`, `RAY_DEVICE_AUTO` or `RAY_DEVICE_HYBRID`; `ray_has_gpu` says whether the build
 has the GPU backend and an NVIDIA GPU is there) traces the frame on the GPU, or the GPU beside the
-threads; the frame's `device` says what traced it and `device_why`, when that isn't what was
+threads. `RAY_DEVICE_FARM` (1.7.2) sends it to the [render farm](docs/guide/rendering.md), the one
+`farm`, `farm_engines`, `farm_key` and `farm_priority` describe (all optional), which keeps the scene
+from frame to frame. The frame's `device` says what traced it and `device_why`, when that isn't what was
 asked for, why. A frame's buffers stay until the next frame. The threads start once and serve every frame, and a
 frame stepped to with `ray_renderer_set_frame` sends them only the step. Seed 0, 0 is the scene's
 own noise; any other frame and sample give noise of their own (the scene's `noiseFrame` and
@@ -1111,7 +1114,7 @@ the middle shows the scene shaded with OpenGL. Drag to orbit, right-drag to pan,
 zoom and click an object to select it; drag the selected object to move it over the floor, or up and
 down with Ctrl. *View > Wireframe Overlay* draws the triangles' edges,
 *View > Look Through Scene Camera* shows what the camera sees, and *Render > Render View* (F5)
-ray-traces the view over it, a quick pass first, on the CPU, the GPU or both (*Render > On the GPU*), compiling the
+ray-traces the view over it, a quick pass first, on the CPU, the GPU, both (*Render > On the GPU*) or the render farm (*Render > On the Render Farm*), compiling the
 GPU's program in the background as you add new kinds of things. *Render > Film and Lab* sets the camera's film
 stock, print layers and lab processes. *Edit* adds objects (csgs, meshes and text among them), lights and a sky, and
 *File > Import Model* brings in an STL or OBJ file. See [`editor/README.md`](editor/README.md).

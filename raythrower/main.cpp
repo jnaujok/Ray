@@ -1032,24 +1032,12 @@ namespace
     bool ReadEngineSetting( CSocketTaskMaster &oMaster )
     {
         const char *strSetting = getenv( "RAY_ENGINES" );
-        std::string strLeft = strSetting ? strSetting : "";
+        std::string strError;
 
-        for ( size_t nFirst; ( nFirst = strLeft.find_first_not_of( " ,\t" ) ) != std::string::npos; )
-        {
-            size_t      nEnd = strLeft.find_first_of( " ,\t", nFirst );
-            std::string strOne = strLeft.substr( nFirst, ( nEnd == std::string::npos ) ? nEnd : nEnd - nFirst );
-            std::string strHost;
-            int         nPort = RAY_WIRE_DEFAULT_PORT;
-
-            if ( ! CSocketTaskMaster::ParseAddress( strOne, strHost, nPort ) )
-            {
-                fprintf( stderr, "RAY_ENGINES: \"%s\" isn't a host, or a host:port\n", strOne.c_str() );
-                return false;
-            }
-            oMaster.AddEngine( strHost, nPort );
-            strLeft = ( nEnd == std::string::npos ) ? std::string() : strLeft.substr( nEnd );
-        }
-        return true;
+        if ( oMaster.AddEngines( strSetting ? strSetting : "", strError ) )
+            return true;
+        fprintf( stderr, "RAY_ENGINES: %s\n", strError.c_str() );
+        return false;
     }
 
         // --farm-list: what engines say of themselves. Returns the exit code:

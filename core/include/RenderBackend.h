@@ -71,7 +71,9 @@ namespace RayDevice
         DEVICE_CPU = 0,
         DEVICE_CUDA = 1,
         DEVICE_AUTO = 2,
-        DEVICE_HYBRID = 3       // the GPU as one tile engine beside CPU threads (2026-alpha-0.38.5.1)
+        DEVICE_HYBRID = 3,      // the GPU as one tile engine beside CPU threads (2026-alpha-0.38.5.1)
+        DEVICE_FARM = 4         // other machines' standing engines (1.7.2): for CFrameRenderer and the editor, whose
+                                // task master it is; Parse and Choose don't take it
     };
 
         /// "cpu", "cuda", "auto" or "hybrid" into nDevice; FALSE for

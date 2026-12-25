@@ -45,6 +45,8 @@ enum class ERayDevice : uint8
 	GPU UMETA(DisplayName = "GPU (NVIDIA)"),
 	/** The GPU beside the processor's threads, each taking tiles from the frame; else the CPU, saying why in the log. */
 	GPUAndCPU UMETA(DisplayName = "GPU and CPU"),
+	/** Other machines running Ray's engine (rayengine --serve): every one on the local network with the same farm name and key; else the CPU, saying why in the log. */
+	Farm UMETA(DisplayName = "Render Farm"),
 };
 
 /** What the Ray pass renders. */
@@ -155,9 +157,21 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (ClampMin = "0", UIMin = "0", UIMax = "64"))
 	int32 MaxBounces = 0;
 
-	/** What traces the frames: the CPU, an NVIDIA GPU, or both. */
+	/** What traces the frames: the CPU, an NVIDIA GPU, both, or a render farm. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")
 	ERayDevice Device = ERayDevice::CPU;
+
+	/** The farm to render on: the name its engines were given (rayengine --farm); "default" if they weren't. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "Device == ERayDevice::Farm"))
+	FString FarmName = TEXT("default");
+
+	/** This render's share of a machine that has other renders too, 1 to 10: one of 10 gets twice the threads of one of 5. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "Device == ERayDevice::Farm", ClampMin = "1", ClampMax = "10"))
+	int32 FarmPriority = 5;
+
+	/** Machines of the farm that aren't found by its name, such as those beyond a router: host or host:port, with spaces between. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray", meta = (EditCondition = "Device == ERayDevice::Farm"))
+	FString FarmEngines;
 
 	/** Smooth the grain of few rays a pixel, once the frame is traced (before Ray's color model). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ray")
