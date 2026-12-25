@@ -110,6 +110,14 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   a saved scene's archive and to networked engines inside the scene.
 
   <img src="docs/images/tests/text_test.png" alt="Beveled gold letters reading Ray 0.16, two blue lines reading Typeset in Lato Bold, and the word CSG carved into a gray slab" width="320">
+- **Curves:** a `curves` object is made of strands, each a list of control points joined by a
+  Catmull-Rom curve, a cubic B-spline, Bezier pieces or straight lines, round with a width that
+  can change along it (a hair tapering to its tip), or flat ribbons that face every ray. Each
+  piece of a strand has its own box in a tree, and a ray is tested against the curve itself, not
+  triangles. Textures run around a strand and from root to tip. On the GPU they are OptiX's own
+  curves. This is the first step toward hair and fur (1.8).
+
+  <img src="docs/images/tests/curves_test.png" alt="Straight pieces, a Catmull-Rom curve and a B-spline through the same five points, a tapering spring, a tuft of grass and a tuft of striped ribbons" width="320">
 - **Bézier patches and B-spline surfaces:** a `bezier` object is made of Bézier patches of any
   degree, rational ones too, listed in the scene or read from a `.bpt` file; a `bspline` object is
   a B-spline or NURBS surface (so circles, spheres and tori come out exact), cut into Bézier
@@ -1241,6 +1249,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/underwater_test.png" alt="render_underwater" width="260"><br><code>render_underwater</code></td><td align="center"><img src="docs/images/tests/bounce_hemisphere_test.png" alt="render_bounce_hemisphere (160x120)" width="160"><br><code>render_bounce_hemisphere (160x120)</code></td><td align="center"><img src="docs/images/tests/maps_test.png" alt="render_maps" width="260"><br><code>render_maps</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/volume_test.png" alt="render_volume" width="260"><br><code>render_volume</code></td><td align="center"><img src="docs/images/tests/shapes_test.png" alt="render_shapes" width="260"><br><code>render_shapes</code></td><td align="center"><img src="docs/images/tests/text_test.png" alt="render_text" width="260"><br><code>render_text</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/patches_test.png" alt="render_patches" width="260"><br><code>render_patches</code></td><td align="center"><img src="docs/images/tests/nurbs_test.png" alt="render_nurbs" width="260"><br><code>render_nurbs</code></td><td align="center"><img src="docs/images/tests/lathe_test.png" alt="render_lathe" width="260"><br><code>render_lathe</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/curves_test.png" alt="render_curves" width="260"><br><code>render_curves</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/extrusion_test.png" alt="render_extrusion" width="260"><br><code>render_extrusion</code></td><td align="center"><img src="docs/images/tests/implicit_test.png" alt="render_implicit" width="260"><br><code>render_implicit</code></td><td align="center"><img src="docs/images/tests/blob_test.png" alt="render_blob" width="260"><br><code>render_blob</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fractal_test.png" alt="render_fractal" width="260"><br><code>render_fractal</code></td><td align="center"><img src="docs/images/tests/apollo_lenses_test.png" alt="render_apollo_lenses" width="160"><br><code>render_apollo_lenses</code></td><td align="center"><img src="docs/images/tests/film_test.png" alt="render_film" width="240"><br><code>render_film</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td></tr>

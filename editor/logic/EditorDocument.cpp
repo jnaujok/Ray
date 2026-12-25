@@ -126,7 +126,7 @@ namespace RayEditor
         {
             static const char *const astrCentered[] = { "sphere", "box", "torus", "disc", "annulus", "paraboloid", "hyperboloid",
                                                         "superquadric", "roundedBox", "lathe", "blob", "bezier", "bspline",
-                                                        "implicit", "fractal", NULL };
+                                                        "implicit", "fractal", "curves", NULL };
             static const char *const astrPositioned[] = { "plane", "instance", "include", "text", "extrusion", "cloth",
                                                           "lensElements", NULL };
             const IASLib::CJsonNode *pType = oNode.get( "type" );

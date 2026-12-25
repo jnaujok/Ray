@@ -513,7 +513,7 @@ add_test(NAME roundtrip_text_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scen
 # open vase and a cut-away orange. Extrusions: a tapered star, a twisted
 # column, a beveled frame with a hole, and sweeps (a spring, a closed loop and
 # a square rail).
-foreach(scene IN ITEMS patches nurbs lathe extrusion implicit blob fractal)
+foreach(scene IN ITEMS patches nurbs curves lathe extrusion implicit blob fractal)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -892,7 +892,7 @@ endforeach()
 # model files inside the scene, so they need no files.
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
-                       patches nurbs lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
+                       patches nurbs curves lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
@@ -902,7 +902,7 @@ endforeach()
 # objects keep what a ray hit for shading (meshes, csgs, lathes, patches,
 # moving objects, instances, a lens cutaway), glow, haze, motion and the adaptive
 # sampler, as engines of three, three and one threads.
-foreach(scene IN ITEMS csg models lathe patches nurbs text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
+foreach(scene IN ITEMS csg models lathe patches nurbs curves text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
 ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)

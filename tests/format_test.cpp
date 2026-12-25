@@ -85,6 +85,7 @@
 #include "Outline.h"
 #include "Text.h"
 #include "Bezier.h"
+#include "Curves.h"
 #include "BSpline.h"
 #include "Lathe.h"
 #include "Expression.h"
@@ -7308,6 +7309,178 @@ static void PatchChecks( void )
     Check( ! CBezier::ReadBpt( "1\n1 1\n0 0 0\n1 0 0\n0 1 0\n1 1 0\nextra\n", aoRead, strError ), "a .bpt file with more after its last patch is refused" );
 }
 
+    // Strands (1.8.1): tubes and ribbons along curves.
+static void CurveChecks( void )
+{
+    CScene      oScene;
+    CObjects   *pObject;
+
+        // A straight tube along x, a tenth in radius.
+    pObject = FirstObject( oScene, "{ \"type\": \"curves\", \"basis\": \"linear\", \"width\": 0.2, \"strands\": [ [[-1, 0, 0], [1, 0, 0]] ] }" );
+    if ( pObject )
+    {
+        Check( ShapeHitsAt( *pObject, RayFrom( 0, 0, -5, 0, 0, 1 ), 4.9, 0, 0, -1 ), "a straight strand is a tube: hit on its near side, the normal outward" );
+        Check( ShapeHitsAt( *pObject, RayFrom( 0.25, 0.06, -5, 0, 0, 1 ), 5.0 - 0.08, 0, 0.6, -0.8 ), "a ray off the strand's axis meets the tube's curve" );
+        Check( ! Misses( *pObject, RayFrom( 0.999, 0, -5, 0, 0, 1 ) ) && Misses( *pObject, RayFrom( 1.001, 0, -5, 0, 0, 1 ) ),
+               "a strand ends square at its last point" );
+        Check( Misses( *pObject, RayFrom( 0, 0.1001, -5, 0, 0, 1 ) ), "a ray just past the tube's side misses" );
+        Check( ShapeHitsAt( *pObject, RayFrom( 0, 0, 0, 0, 0, 1 ), 0.1, 0, 0, 1 ), "a ray from inside the tube meets its far wall" );
+
+        CVector oHit;
+        CRay    oShadow = RayFrom( 0, 0, -5, 0, 0, 1 );
+        FLT     nU, nV;
+
+        Check( pObject->Occludes( oShadow, NULL ), "a strand shadows" );
+        oHit.Set( 0.5, 0.0, -0.1 );
+        Check( pObject->SurfaceCoords( oHit, nU, nV ) && ABS( nV - 0.75 ) < 1e-9, "v runs from a strand's root to its tip" );
+    }
+
+        // The same, tapering to a point: the wall leans toward the tip.
+    pObject = FirstObject( oScene, "{ \"type\": \"curves\", \"basis\": \"linear\", \"width\": [0.2, 0], \"strands\": [ [[-1, 0, 0], [1, 0, 0]] ] }" );
+    if ( pObject )
+    {
+        double nLength = sqrt( 1.0 + ( 0.05 * 0.05 ) );
+
+        Check( ShapeHitsAt( *pObject, RayFrom( 0, 0, -5, 0, 0, 1 ), 4.95, 0.05 / nLength, 0, -1.0 / nLength ),
+               "a tapering strand is half as wide halfway, and its wall leans toward the tip" );
+        Check( Misses( *pObject, RayFrom( 0.9, 0.006, -5, 0, 0, 1 ) ) && ! Misses( *pObject, RayFrom( 0.9, 0.004, -5, 0, 0, 1 ) ),
+               "a tapering strand narrows to its tip" );
+    }
+
+        // A width at each point wins over the strand's, which wins over the object's.
+    pObject = FirstObject( oScene, "{ \"type\": \"curves\", \"basis\": \"linear\", \"width\": 0.2, \"strands\": [ { \"points\": [[-1, 0, 0], [1, 0, 0, 0.4]], \"width\": 0.1 } ] }" );
+    if ( pObject )
+    {
+        Check( ! Misses( *pObject, RayFrom( 0.999, 0.19, -5, 0, 0, 1 ) ) && Misses( *pObject, RayFrom( -0.999, 0.06, -5, 0, 0, 1 ) ) &&
+               ! Misses( *pObject, RayFrom( -0.999, 0.04, -5, 0, 0, 1 ) ), "a point's own width, then the strand's, then the object's" );
+
+        CScene oSecond;
+
+        Check( oSecond.FromJson( oScene.ToJson() ) == 0 && oSecond.ToJson() == oScene.ToJson(), "strands round-trip" );
+    }
+
+        // A ribbon: it faces the ray, wherever the ray comes from.
+    pObject = FirstObject( oScene, "{ \"type\": \"curves\", \"basis\": \"linear\", \"flat\": true, \"width\": 0.2, \"strands\": [ [[-1, 0, 0], [1, 0, 0]] ] }" );
+    if ( pObject )
+    {
+        CVector oHit;
+        CRay    oRay = RayFrom( 0, 0.05, -5, 0, 0, 1 );
+        CRay    oDown = RayFrom( 0, 5, 0.05, 0, -1, 0 );
+        FLT     nU, nV;
+
+        Check( pObject->Intersect( oRay, oHit ) && ABS( oRay.GetT() - 5.0 ) < 1e-9, "a flat strand is met at its axis' depth" );
+        {
+            CShadingRay oShading( oRay );
+            CVector     oNormal;
+
+            Check( pObject->SurfaceNormal( oHit, oNormal ) && ABS( oNormal.GetZ() + 1.0 ) < 1e-9, "a flat strand faces the ray" );
+            Check( pObject->SurfaceCoords( oHit, nU, nV ) && ( ABS( nU - 0.75 ) < 1e-9 || ABS( nU - 0.25 ) < 1e-9 ) && ABS( nV - 0.5 ) < 1e-9,
+                   "u runs across a flat strand" );
+        }
+        Check( pObject->Intersect( oDown, oHit ) && ABS( oDown.GetT() - 5.0 ) < 1e-9, "and faces a ray from above as well" );
+        Check( Misses( *pObject, RayFrom( 0, 0.1001, -5, 0, 0, 1 ) ) && Misses( *pObject, RayFrom( 1.001, 0, -5, 0, 0, 1 ) ),
+               "a flat strand has its width and its length, no more" );
+    }
+
+        // The splines: Catmull-Rom goes through its points, the B-spline
+        // starts on the first and ends on the last, and both bend smoothly.
+    pObject = FirstObject( oScene, "{ \"type\": \"curves\", \"width\": 0.1, \"strands\": [ [[-1, 0, 0], [0, 1, 0], [1, 0, 0], [2, 1, 0]] ] }" );
+    if ( pObject )
+    {
+        CVector oHit;
+        CRay    oRay = RayFrom( 0, 1, -5, 0, 0, 1 );
+
+        Check( pObject->Intersect( oRay, oHit ) && ABS( oRay.GetT() - 4.95 ) < 0.006, "a Catmull-Rom strand passes through its points" );
+        Check( Misses( *pObject, RayFrom( -0.5, 0.3, -5, 0, 0, 1 ) ), "and curves between them, away from the straight line" );
+    }
+
+    CCurves *pCurves = dynamic_cast<CCurves *>( FirstObject( oScene, "{ \"type\": \"curves\", \"basis\": \"bspline\", \"width\": 0.1, \"strands\": [ [[-1, 0, 0], [0, 1, 0], [1, 0, 0], [2, 1, 0]] ] }" ) );
+
+    if ( pCurves )
+    {
+        const std::vector<CCurves::SSegment> &aoSegments = pCurves->GetSegments();
+
+        Check( aoSegments.size() == 3 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 0 ] + 1.0 ) < 1e-12 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 1 ] ) < 1e-12 &&
+               ABS( aoSegments[ 2 ].anPoints[ 3 ][ 0 ] - 2.0 ) < 1e-12 && ABS( aoSegments[ 2 ].anPoints[ 3 ][ 1 ] - 1.0 ) < 1e-12,
+               "a B-spline strand starts on its first point and ends on its last" );
+        Check( Misses( *pCurves, RayFrom( 0, 1, -5, 0, 0, 1 ) ), "and passes near its other points, not through them" );
+    }
+
+        // The tree finds what testing each strand alone finds: a tuft of
+        // bent strands, round and flat, crossed by rays from all around.
+    for ( int nFlat = 0; nFlat < 2; nFlat++ )
+    {
+        unsigned int                    nState = 1801u + (unsigned int)nFlat;
+        std::vector<CCurves::SStrand>   aoStrands;
+        std::vector<std::unique_ptr<CCurves> > apAlone;
+        CCurves                         oTuft;
+        int                             nWrong = 0, nHits = 0;
+
+        for ( int nStrand = 0; nStrand < 150; nStrand++ )
+        {
+            CCurves::SStrand oStrand;
+            double           anAt[ 3 ] = { PatchRandom( nState ) - 0.5, 0.0, PatchRandom( nState ) - 0.5 };
+
+            for ( int nPoint = 0; nPoint < 5; nPoint++ )
+            {
+                for ( int c = 0; c < 3; c++ )
+                    oStrand.anPoints.push_back( anAt[ c ] );
+                oStrand.anWidths.push_back( -1.0 );
+                anAt[ 0 ] += 0.3 * ( PatchRandom( nState ) - 0.5 );
+                anAt[ 1 ] += 0.1 + ( 0.2 * PatchRandom( nState ) );
+                anAt[ 2 ] += 0.3 * ( PatchRandom( nState ) - 0.5 );
+            }
+            aoStrands.push_back( oStrand );
+            apAlone.push_back( std::unique_ptr<CCurves>( new CCurves ) );
+            apAlone.back()->SetStrands( std::vector<CCurves::SStrand>( 1, oStrand ), CCurves::BASIS_CATMULL_ROM, nFlat ? TRUE : FALSE, 0.03, 0.002 );
+        }
+        Check( oTuft.SetStrands( aoStrands, CCurves::BASIS_CATMULL_ROM, nFlat ? TRUE : FALSE, 0.03, 0.002 ) ? true : false, "a tuft of strands is built" );
+        for ( int nRay = 0; nRay < 4000; nRay++ )
+        {
+            double  anFrom[ 3 ], anTo[ 3 ];
+            CVector oHit;
+
+            for ( int c = 0; c < 3; c++ )
+            {
+                anFrom[ c ] = 6.0 * ( PatchRandom( nState ) - 0.5 );
+                anTo[ c ] = PatchRandom( nState ) - 0.5;
+            }
+            anTo[ 1 ] += 0.6;
+
+            CRay oRay = RayFrom( anFrom[ 0 ], anFrom[ 1 ], anFrom[ 2 ], anTo[ 0 ] - anFrom[ 0 ], anTo[ 1 ] - anFrom[ 1 ], anTo[ 2 ] - anFrom[ 2 ] );
+            CRay oEach = oRay;
+            bool bEach = false;
+            bool bTree = oTuft.Intersect( oRay, oHit ) ? true : false;
+
+            for ( size_t n = 0; n < apAlone.size(); n++ )
+                bEach = ( apAlone[ n ]->Intersect( oEach, oHit ) ? true : false ) || bEach;
+            if ( bTree != bEach || ( bTree && oRay.GetT() != oEach.GetT() ) )
+                nWrong++;
+            if ( bTree )
+                nHits++;
+
+            CRay oShadow = RayFrom( anFrom[ 0 ], anFrom[ 1 ], anFrom[ 2 ], anTo[ 0 ] - anFrom[ 0 ], anTo[ 1 ] - anFrom[ 1 ], anTo[ 2 ] - anFrom[ 2 ] );
+
+            if ( ( oTuft.Occludes( oShadow, NULL ) ? true : false ) != bTree )
+                nWrong++;
+        }
+        Check( nWrong == 0 && nHits > 400, nFlat ? "the tree of flat strands finds each ray's nearest strand, and any strand for a shadow"
+                                                  : "the tree of round strands finds each ray's nearest strand, and any strand for a shadow" );
+    }
+
+        // What's wrong is reported.
+    const char *strSphere = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\"" ), BAD_FILE, "needs strands" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"strands\": [ [[0, 0, 0]] ]" ), BAD_FILE, "a strand needs at least 2 points" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"basis\": \"bezier\", \"strands\": [ [[0, 0, 0], [0, 1, 0], [0, 2, 0], [0, 3, 0], [0, 4, 0]] ]" ),
+                 BAD_FILE, "a bezier strand needs 4 points" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"basis\": \"nurbs\", \"strands\": [ [[0, 0, 0], [0, 1, 0]] ]" ), BAD_FILE, "basis: must be" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"width\": 0, \"strands\": [ [[0, 0, 0], [0, 1, 0]] ]" ), BAD_FILE, "width: must be more than 0" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"strands\": [ [[0, 0, 0], [0, 1, 0, -1]] ]" ), BAD_FILE, "a width can't be less than 0" );
+    ExpectError( Minimal( strSphere, "\"type\": \"curves\", \"strands\": [ { \"points\": [[0, 0, 0], [0, 1, 0]], \"color\": 1 } ]" ), BAD_FILE, "color" );
+}
+
     // The Utah teapot's own patches, against a fine mesh of them.
     // How many edges of a mesh (matched by position) don't join exactly two
     // faces: 0 for a watertight mesh.
@@ -12193,6 +12366,7 @@ int main( int argc, char **argv )
         MapChecks();
         ShapeChecks();
         PatchChecks();
+        CurveChecks();
         LatheChecks();
         ExtrusionChecks();
         MathShapeChecks();

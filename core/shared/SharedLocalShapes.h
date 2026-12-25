@@ -32,7 +32,8 @@ namespace RayShared
         LOCAL_FRACTAL = 7,      // scale, kind, iterations, power, bailout, epsilon, maximum steps, step factor (2026-alpha-0.38.4.16, SharedFields.h)
         LOCAL_BLOB = 8,         // its record's place in the backend's blobs (2026-alpha-0.38.4.16); the backend traces it (SharedFields.h)
         LOCAL_IMPLICIT = 9,     // its record's place in the backend's implicit surfaces (2026-alpha-0.38.4.17); the backend traces it (SharedFields.h)
-        LOCAL_BEZIER = 10       // its record's place in the backend's patch surfaces (2026-alpha-0.38.4.18); the backend traces it (SharedBezier.h)
+        LOCAL_BEZIER = 10,      // its record's place in the backend's patch surfaces (2026-alpha-0.38.4.18); the backend traces it (SharedBezier.h)
+        LOCAL_CURVES = 11       // its record's place in the backend's curves (1.8.1); the backend's own curve test finds its hits (SharedCurves.h)
     };
 
     RAY_HD_INLINE double LocalTiny( double ) { return 1e-300; }

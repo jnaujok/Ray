@@ -212,7 +212,10 @@ class CCudaBackend : public IRenderBackend
     protected:
         OptixDeviceContext      m_pContext = NULL;
         OptixModule             m_pModule = NULL;
-        OptixProgramGroup       m_apGroups[ 4 ] = { NULL, NULL, NULL, NULL };   // raygen, miss, triangles, analytic
+        OptixModule             m_pCurveModule = NULL;      // OptiX's own curve test, in a scene with curves (1.8.1)
+        OptixProgramGroup       m_apGroups[ 5 ] = { NULL, NULL, NULL, NULL, NULL };   // raygen, miss, triangles, analytic, curves
+        BOOL                    m_bCurves = FALSE;          // the scene has curves: the pipeline takes them
+        BOOL                    m_bCurvePipeline = FALSE;   // and the pipeline made does
         OptixPipeline           m_pPipeline = NULL;
         std::string             m_strBound;                 // the settings compiled into it (BoundValues)
         CUstream                m_pStream = NULL;
@@ -244,6 +247,11 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oBezierPieces;
         SDeviceBuffer           m_oBezierNodes;
         SDeviceBuffer           m_oBezierOrder;
+        SDeviceBuffer           m_oCurves;
+        SDeviceBuffer           m_oCurvePoints;
+        SDeviceBuffer           m_oCurveStrand;
+        SDeviceBuffer           m_oCurveShape;
+        SDeviceBuffer           m_oCurveTree;
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
         SDeviceBuffer           m_oSkyPixels;
@@ -368,7 +376,7 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveShape, &m_oCurveTree,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
@@ -465,12 +473,15 @@ void CCudaBackend::DropPipeline( void )
     if ( m_pPipeline )
         optixPipelineDestroy( m_pPipeline );
     m_pPipeline = NULL;
-    for ( int nGroup = 0; nGroup < 4; nGroup++ )
+    for ( int nGroup = 0; nGroup < 5; nGroup++ )
     {
         if ( m_apGroups[ nGroup ] )
             optixProgramGroupDestroy( m_apGroups[ nGroup ] );
         m_apGroups[ nGroup ] = NULL;
     }
+    if ( m_pCurveModule )
+        optixModuleDestroy( m_pCurveModule );
+    m_pCurveModule = NULL;
     if ( m_pModule )
         optixModuleDestroy( m_pModule );
     m_pModule = NULL;
@@ -548,10 +559,13 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
         strBound += '=';
         strBound.append( (const char *)aoBound[ nBound ].boundValuePtr, aoBound[ nBound ].sizeInBytes );
     }
-    if ( m_pPipeline && strBound == m_strBound )
+    if ( m_pPipeline && strBound == m_strBound && m_bCurvePipeline == m_bCurves )
         return TRUE;
     DropPipeline();
     m_strBound = strBound;
+    m_bCurvePipeline = m_bCurves;
+
+    int nGroups = m_bCurves ? 5 : 4;
 
     OptixModuleCompileOptions   oModuleOptions;
     OptixPipelineCompileOptions oPipelineOptions;
@@ -574,6 +588,10 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     oPipelineOptions.exceptionFlags = OPTIX_EXCEPTION_FLAG_NONE;
     oPipelineOptions.pipelineLaunchParamsVariableName = "params";
     oPipelineOptions.usesPrimitiveTypeFlags = OPTIX_PRIMITIVE_TYPE_FLAGS_TRIANGLE | OPTIX_PRIMITIVE_TYPE_FLAGS_CUSTOM;
+        // Curves (1.8.1) only in a scene that has them, so every other
+        // scene's program is what it was.
+    if ( m_bCurves )
+        oPipelineOptions.usesPrimitiveTypeFlags |= OPTIX_PRIMITIVE_TYPE_FLAGS_ROUND_CUBIC_BEZIER;
 
     OptixResult nResult = CompileModule( oModuleOptions, oPipelineOptions, acLog, nLog );
 
@@ -583,7 +601,30 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
         return FALSE;
     }
 
-    OptixProgramGroupDesc   aoDesc[ 4 ];
+        // OptiX's own test for a round cubic Bezier curve, built as the
+        // curves' tree is (BuildTree's flags).
+    if ( m_bCurves )
+    {
+        OptixModuleCompileOptions oPlain;
+        OptixBuiltinISOptions     oBuiltin;
+
+        memset( &oPlain, 0, sizeof( oPlain ) );
+        oPlain.optLevel = OPTIX_COMPILE_OPTIMIZATION_DEFAULT;
+        oPlain.debugLevel = OPTIX_COMPILE_DEBUG_LEVEL_NONE;
+        memset( &oBuiltin, 0, sizeof( oBuiltin ) );
+        oBuiltin.builtinISModuleType = OPTIX_PRIMITIVE_TYPE_ROUND_CUBIC_BEZIER;
+        oBuiltin.usesMotionBlur = 0;
+        oBuiltin.buildFlags = OPTIX_BUILD_FLAG_PREFER_FAST_TRACE | OPTIX_BUILD_FLAG_ALLOW_COMPACTION;
+        oBuiltin.curveEndcapFlags = OPTIX_CURVE_ENDCAP_DEFAULT;
+        nResult = optixBuiltinISModuleGet( m_pContext, &oPlain, &oPipelineOptions, &oBuiltin, &m_pCurveModule );
+        if ( nResult != OPTIX_SUCCESS )
+        {
+            strError = OptixError( "optixBuiltinISModuleGet", nResult );
+            return FALSE;
+        }
+    }
+
+    OptixProgramGroupDesc   aoDesc[ 5 ];
     OptixProgramGroupOptions oGroupOptions;
 
     memset( aoDesc, 0, sizeof( aoDesc ) );
@@ -606,8 +647,15 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     aoDesc[ 3 ].hitgroup.entryFunctionNameAH = "__anyhit__analytic";
     aoDesc[ 3 ].hitgroup.moduleIS = m_pModule;
     aoDesc[ 3 ].hitgroup.entryFunctionNameIS = "__intersection__analytic";
+    aoDesc[ 4 ].kind = OPTIX_PROGRAM_GROUP_KIND_HITGROUP;
+    aoDesc[ 4 ].hitgroup.moduleCH = m_pModule;
+    aoDesc[ 4 ].hitgroup.entryFunctionNameCH = "__closesthit__curve";
+    aoDesc[ 4 ].hitgroup.moduleAH = m_pModule;
+    aoDesc[ 4 ].hitgroup.entryFunctionNameAH = "__anyhit__curve";
+    aoDesc[ 4 ].hitgroup.moduleIS = m_pCurveModule;
+    aoDesc[ 4 ].hitgroup.entryFunctionNameIS = NULL;
     nLog = sizeof( acLog );
-    nResult = optixProgramGroupCreate( m_pContext, aoDesc, 4, &oGroupOptions, acLog, &nLog, m_apGroups );
+    nResult = optixProgramGroupCreate( m_pContext, aoDesc, (unsigned int)nGroups, &oGroupOptions, acLog, &nLog, m_apGroups );
     if ( nResult != OPTIX_SUCCESS )
     {
         strError = OptixError( "optixProgramGroupCreate", nResult ) + "\n" + acLog;
@@ -619,7 +667,7 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     memset( &oLinkOptions, 0, sizeof( oLinkOptions ) );
     oLinkOptions.maxTraceDepth = 1;
     nLog = sizeof( acLog );
-    nResult = optixPipelineCreate( m_pContext, &oPipelineOptions, &oLinkOptions, m_apGroups, 4, acLog, &nLog, &m_pPipeline );
+    nResult = optixPipelineCreate( m_pContext, &oPipelineOptions, &oLinkOptions, m_apGroups, (unsigned int)nGroups, acLog, &nLog, &m_pPipeline );
     if ( nResult != OPTIX_SUCCESS )
     {
         strError = OptixError( "optixPipelineCreate", nResult ) + "\n" + acLog;
@@ -632,7 +680,7 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     unsigned int    nContinuation;
 
     memset( &oSizes, 0, sizeof( oSizes ) );
-    for ( int nGroup = 0; nGroup < 4; nGroup++ )
+    for ( int nGroup = 0; nGroup < nGroups; nGroup++ )
         RAY_OPTIX_TRY( optixUtilAccumulateStackSizes( m_apGroups[ nGroup ], &oSizes, m_pPipeline ), "optixUtilAccumulateStackSizes" );
     RAY_OPTIX_TRY( optixUtilComputeStackSizes( &oSizes, 1, 0, 0, &nFromTraversal, &nFromState, &nContinuation ),
                    "optixUtilComputeStackSizes" );
@@ -641,12 +689,15 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
         // The shader binding table: no data, only each program's header.
     SRecord oRaygen;
     SRecord oMiss;
-    SRecord aoHits[ 2 ];
+    SRecord aoHits[ 3 ];
 
     RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 0 ], &oRaygen ), "optixSbtRecordPackHeader" );
     RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 1 ], &oMiss ), "optixSbtRecordPackHeader" );
     RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 2 ], &aoHits[ 0 ] ), "optixSbtRecordPackHeader" );
     RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 3 ], &aoHits[ 1 ] ), "optixSbtRecordPackHeader" );
+    memset( &aoHits[ 2 ], 0, sizeof( aoHits[ 2 ] ) );
+    if ( m_bCurves )
+        RAY_OPTIX_TRY( optixSbtRecordPackHeader( m_apGroups[ 4 ], &aoHits[ 2 ] ), "optixSbtRecordPackHeader" );
     if ( ! m_oRaygen.Upload( &oRaygen, sizeof( oRaygen ), strError ) || ! m_oMiss.Upload( &oMiss, sizeof( oMiss ), strError ) ||
          ! m_oHits.Upload( aoHits, sizeof( aoHits ), strError ) ||
          ! m_oParams.Alloc( sizeof( RayGpu::GLaunch ), strError ) ||
@@ -658,7 +709,7 @@ BOOL CCudaBackend::MakePipeline( std::string &strError )
     m_oTable.missRecordCount = 1;
     m_oTable.hitgroupRecordBase = m_oHits.Pointer();
     m_oTable.hitgroupRecordStrideInBytes = sizeof( SRecord );
-    m_oTable.hitgroupRecordCount = 2;
+    m_oTable.hitgroupRecordCount = m_bCurves ? 3 : 2;
     return TRUE;
 }
 
@@ -774,7 +825,15 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<OptixAabb>          aoAabbs;
     std::vector<int>                anAnalytic;
     std::vector<int>                anAnalyticPiece;
+        // The curves' pieces for OptiX (1.8.1): four points and radii a
+        // piece, in the snapshot's order of pieces, and each piece's shape.
+    std::vector<float>              anCurveVertices;
+    std::vector<float>              anCurveRadii;
+    std::vector<unsigned int>       anCurveIndex;
+    std::vector<int>                anCurveShape( oSnapshot.anCurvePoints.size() / 16, -1 );
 
+    anCurveVertices.reserve( ( oSnapshot.anCurvePoints.size() / 16 ) * 12 );
+    anCurveRadii.reserve( oSnapshot.anCurvePoints.size() / 4 );
     for ( size_t nShape = 0; nShape < aoShapes.size(); nShape++ )
     {
         const RaySnapshot::SShape  &oFrom = oSnapshot.aoShapes[ nShape ];
@@ -825,6 +884,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nCsgOperation = oFrom.nCsgOperation;
         oTo.nFirstPart = oFrom.nFirstPart;
         oTo.nParts = oFrom.nParts;
+        oTo.nCurveSegment = -1;
             // A csg's crossings, past each other by its hair or, where that is
             // below float's resolution, a few of float's steps at its size.
         if ( oFrom.nKind == RaySnapshot::SHAPE_CSG )
@@ -885,6 +945,35 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
                 aoAabbs.push_back( oBox );
                 anAnalytic.push_back( (int)nShape );
                 anAnalyticPiece.push_back( (int)( nPiece - (size_t)oRecord.nFirstPiece ) );
+            }
+        }
+        else if ( oFrom.nKind == RaySnapshot::SHAPE_LOCAL && oFrom.nLocalKind == RayShared::LOCAL_CURVES )
+        {
+                // Curves (1.8.1): each piece a curve of OptiX's own, placed
+                // in the scene (the shape's frame only turns and moves it),
+                // in a tree of their own below.
+            int nCurve = (int)oFrom.anLocal[ 0 ];
+
+            if ( oFrom.nCsgRoot < 0 && nCurve >= 0 && nCurve < (int)oSnapshot.aoCurves.size() )
+            {
+                const RayShared::SCurveRecord &oRecord = oSnapshot.aoCurves[ (size_t)nCurve ];
+
+                for ( int nSegment = 0; nSegment < oRecord.nSegments; nSegment++ )
+                {
+                    const double *pnPoints = &oSnapshot.anCurvePoints[ (size_t)( oRecord.nFirstSegment + nSegment ) * 16 ];
+
+                    for ( int nPoint = 0; nPoint < 4; nPoint++ )
+                    {
+                        const double *pnLocal = pnPoints + ( nPoint * 4 );
+
+                        for ( int c = 0; c < 3; c++ )
+                            anCurveVertices.push_back( (float)( oFrom.anCenter[ c ] + ( pnLocal[ 0 ] * oFrom.anAxes[ c ] ) +
+                                                                ( pnLocal[ 1 ] * oFrom.anAxes[ 3 + c ] ) + ( pnLocal[ 2 ] * oFrom.anAxes[ 6 + c ] ) ) );
+                        anCurveRadii.push_back( (float)pnLocal[ 3 ] );
+                    }
+                    anCurveIndex.push_back( (unsigned int)( oRecord.nFirstSegment + nSegment ) * 4u );
+                    anCurveShape[ (size_t)( oRecord.nFirstSegment + nSegment ) ] = (int)nShape;
+                }
             }
         }
         else if ( oFrom.nKind != RaySnapshot::SHAPE_MESH && oFrom.nCsgRoot < 0 )
@@ -1243,6 +1332,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         for ( int n = 0; n < oRecord.nNodes; n++ )
             aoBezierNodesF[ (size_t)( oRecord.nFirstNode + n ) ] = RayShared::BezierNodeF( oSnapshot.aoBezierNodes[ (size_t)( oRecord.nFirstNode + n ) ], nPad );
     }
+    std::vector<float> anCurvePointsF( oSnapshot.anCurvePoints.begin(), oSnapshot.anCurvePoints.end() );
+
+    m_bCurves = anCurveIndex.empty() ? FALSE : TRUE;
     if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
          ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
          ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
@@ -1259,6 +1351,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oBezierPieces, aoBezierPiecesF, strError ) ||
          ! UploadVector( m_oBezierNodes, aoBezierNodesF, strError ) ||
          ! UploadVector( m_oBezierOrder, oSnapshot.anBezierOrder, strError ) ||
+         ! UploadVector( m_oCurves, oSnapshot.aoCurves, strError ) ||
+         ! UploadVector( m_oCurvePoints, anCurvePointsF, strError ) ||
+         ! UploadVector( m_oCurveStrand, oSnapshot.anCurveStrand, strError ) ||
+         ! UploadVector( m_oCurveShape, anCurveShape, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oAnalyticPiece, anAnalyticPiece, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oObjects, aoObjects, strError ) ||
@@ -1351,6 +1447,52 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         aoInstances.push_back( oInstance );
     }
 
+    if ( ! anCurveIndex.empty() )
+    {
+            // The vertices, radii and indices are needed only while the tree
+            // is built.
+        OptixBuildInput        oInput;
+        SDeviceBuffer          oVertices;
+        SDeviceBuffer          oRadii;
+        SDeviceBuffer          oIndex;
+        OptixTraversableHandle nHandle = 0;
+
+        if ( ! UploadVector( oVertices, anCurveVertices, strError ) || ! UploadVector( oRadii, anCurveRadii, strError ) ||
+             ! UploadVector( oIndex, anCurveIndex, strError ) )
+            return FALSE;
+
+        CUdeviceptr nVertices = oVertices.Pointer();
+        CUdeviceptr nRadii = oRadii.Pointer();
+
+        memset( &oInput, 0, sizeof( oInput ) );
+        oInput.type = OPTIX_BUILD_INPUT_TYPE_CURVES;
+        oInput.curveArray.curveType = OPTIX_PRIMITIVE_TYPE_ROUND_CUBIC_BEZIER;
+        oInput.curveArray.numPrimitives = (unsigned int)anCurveIndex.size();
+        oInput.curveArray.vertexBuffers = &nVertices;
+        oInput.curveArray.numVertices = (unsigned int)( anCurveVertices.size() / 3 );
+        oInput.curveArray.vertexStrideInBytes = sizeof( float ) * 3;
+        oInput.curveArray.widthBuffers = &nRadii;
+        oInput.curveArray.widthStrideInBytes = sizeof( float );
+        oInput.curveArray.indexBuffer = oIndex.Pointer();
+        oInput.curveArray.indexStrideInBytes = sizeof( unsigned int );
+        oInput.curveArray.flag = OPTIX_GEOMETRY_FLAG_NONE;
+        oInput.curveArray.primitiveIndexOffset = 0;
+        oInput.curveArray.endcapFlags = OPTIX_CURVE_ENDCAP_DEFAULT;
+        if ( ! BuildTree( oInput, m_oCurveTree, nHandle, strError ) )
+            return FALSE;
+
+        OptixInstance oInstance;
+
+        memset( &oInstance, 0, sizeof( oInstance ) );
+        oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
+        oInstance.instanceId = 2;
+        oInstance.sbtOffset = 2;
+        oInstance.visibilityMask = 255;
+        oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
+        oInstance.traversableHandle = nHandle;
+        aoInstances.push_back( oInstance );
+    }
+
     OptixTraversableHandle nTop = 0;
 
     if ( ! aoInstances.empty() )
@@ -1395,6 +1537,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pBezierPieces = (const RayShared::SBezierPieceF *)m_oBezierPieces.pData;
     oLaunch.pBezierNodes = (const RayShared::SBezierNodeF *)m_oBezierNodes.pData;
     oLaunch.pBezierOrder = (const int *)m_oBezierOrder.pData;
+    oLaunch.pCurves = (const RayShared::SCurveRecord *)m_oCurves.pData;
+    oLaunch.pCurvePoints = (const float *)m_oCurvePoints.pData;
+    oLaunch.pCurveStrand = (const int *)m_oCurveStrand.pData;
+    oLaunch.pCurveShape = (const int *)m_oCurveShape.pData;
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;

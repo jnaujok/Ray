@@ -100,6 +100,8 @@ when the binary format was dropped; they are in the repository's history.
 | `shapes_test.ray` | | The shapes of 0.16: a red torus tilted toward the camera, a gold disc standing up, a blue annulus on the floor, an open mirror-polished paraboloid (a dish), a capped green hyperboloid, a purple superquadric that is nearly a rounded cube (`e1` and `e2` 0.35), an orange pinched star (both 2.6) and a rounded box, with the `corners` sampler |
 | `text_test.ray` | | Text from a TrueType font (`fonts/Lato-Bold.ttf`): "Ray 0.16" in beveled gold letters, "Typeset in / Lato Bold" in two centered lines, turned, and "CSG" carved out of a rounded slab (a csg difference), with the `corners` sampler |
 | `patches_test.ray` | | Bezier patches: the Utah teapot as Martin Newell's 32 bicubic patches (`models/teapot.bpt`, traced exactly) on the right, beside the mesh teapot made from them on the left, in the same red glaze, with the `corners` sampler |
+| `curves_test.ray` | | Curves (1.8.1): the same five points as straight pieces (red), a Catmull-Rom curve (green) and a cubic B-spline (blue), with small spheres on the points; a spring that tapers to a point; a tuft of 260 round blades of grass, each tapering to its tip; and a tuft of 120 flat ribbons with a checker texture along them. Made by `tools/make_curves_scene.py` |
+| `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
 | `lathe_test.ray` | | Solids of revolution: a black pawn and a white rook (profiles of lines and curves), a black queen (a smooth profile through points), a glass goblet, an open terracotta vase (the `terracotta` preset; an open profile, a shell) and an orange with a quarter cut away (`sweep` 270), with the `corners` sampler |
 | `extrusion_test.ray` | | Extrusions and sweeps: a gold star tapered to a point, a blue square column twisted 120 degrees, a red frame with a round hole beveled front and back, a steel spring and a green closed loop of tube (sweeps along smooth paths) and a brown zigzag rail with a square cross-section, with the `corners` sampler |
@@ -738,6 +740,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `instance` | Another copy of a mesh, sharing its faces and tree rather than copying them: `of` (required): the `name` of a mesh in the scene's `prototypes` or `objects` (not another instance); `scale` (default `1`, above 0: a number, the same along every axis, or since 2026-alpha-0.29.9.1 `[x, y, z]` along the mesh's own axes, applied before the rotation, so a tree can be made wider or slimmer as well as taller; its normals follow by the inverse transpose), `rotation` (default `[0, 0, 0]`, degrees about x, then y, then z) and `position` (default `[0, 0, 0]`) place the mesh's geometry again, in that order, about the scene's origin (so keep a mesh meant for copying at the origin, in `prototypes`); `materials` (and a `bump` with them): what every face of the copy wears; without them each face wears what it wears on the mesh, its `materialMap` included. The mesh's textures stay where they were on it, so they move, turn and grow with the copy. An instance goes in the scene's `objects` (not inside a csg or a `moving` object); one whose mesh is removed in the editor draws nothing |
 | `bezier` | `patches` (required, unless `file`): each `{ "points": [...] }` (u varies fastest) or `{ "indices": [...] }` into the shape's own `points`, with `degree` (`[u, v]`, from 1 to 15; needed unless the points are a square number: 16 is bicubic) and `uv` (default `[0, 0, 1, 1]`); or `file`: a `.bpt` file of patches; `points`: the shared points for `indices`; a point is `[x, y, z]` or `[x, y, z, weight]`; `scale` (default `1`): a number or `[x, y, z]`; `closed` (default `false`); `center` (default `[0, 0, 0]`); `rotation` |
 | `bspline` | `points` (required): rows of points along v, each an array along u, `[x, y, z]` or `[x, y, z, weight]`; `degree` (default `[3, 3]`, or one number for both); `knotsU`, `knotsV` (default clamped and evenly spaced): points in a row (or rows) + degree + 1 numbers, never decreasing; `scale`; `closed`; `center` (default `[0, 0, 0]`); `rotation` |
+| `curves` | `strands` (required): each a list of points, `[x, y, z]` or `[x, y, z, width]`, or `{ "points": [...], "width": ... }` for a width of its own; `basis` (default `"catmull-rom"`): `"catmull-rom"`, `"bspline"`, `"bezier"` or `"linear"`; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons that face each ray; `center` (default `[0, 0, 0]`); `rotation` |
 | `implicit` | `formula` (required): see below; `parameters`: an object of names and numbers; `bounds` (required): half-sizes, a number or `[x, y, z]`; `steps` (default `256`, 4 to 1000000); `lipschitz` (default none); `scale` (default `1`); `center` (required); `rotation` |
 | `blob` | `balls` (required): `{ "center", "radius", "strength" }` each (`strength` default `1`); `threshold` (default `0.5`); `scale`; `center` (required); `rotation` |
 | `fractal` | `kind` (required): `"mandelbulb"`, `"menger"` or `"sierpinski"`; `iterations`; `power`, `bailout` (mandelbulb only); `epsilon` (default `0.0001`); `maxSteps` (default `256`); `stepFactor` (default `1`); `scale`; `center` (required); `rotation` |
@@ -915,6 +918,21 @@ its corner points, and evenly spaced). It is traced as Bezier patches: knots are
 algorithm, with weights carried along) until every knot in its range repeats as often as the
 degree, which cuts it into patches that are the same surface exactly. Its surface coordinates run
 from 0 to 1 across the whole surface. Bump maps, textures and maps work on both.
+
+**Curves.** A `curves` object is a set of strands: hairs, blades of grass, wires. Each strand is a
+list of control points. With `"basis": "catmull-rom"` (the default) the curve passes through every
+point; with `"bspline"` it is a cubic B-spline that runs near them and is smoother; both run from
+the first point to the last, and need at least two points. With `"bezier"` the points are cubic
+Bezier pieces end to end (4 points, then 3 more for each further piece), and with `"linear"`
+straight pieces join them. A strand's width comes from the first of these that is given: the width
+its points carry (`[x, y, z, width]`), the strand's own `width`, or the object's. A `width` is a
+number, or `[root, tip]`, which tapers evenly from the first point to the last; a tip of 0 comes
+to a point. Strands are round tubes, open at both ends. With `"flat": true` each is a ribbon as
+wide as the tube, which turns to face every ray that looks at it: cheaper, and right for hair too
+thin to show its roundness. Surface coordinates: u runs around a round strand (across a ribbon),
+and v from 0 at the root to 1 at the tip, so a texture can color a hair along its length. On the
+GPU round strands are OptiX's curves; ribbons, curves in a csg and glowing curves render on the
+CPU.
 
 **Implicit surfaces, blobs and fractals.** These three are defined by a number at every point:
 negative inside, zero on the surface. Each is worked out at size 1 in its own frame, scaled by

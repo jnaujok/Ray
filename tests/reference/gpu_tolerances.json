@@ -546,7 +546,7 @@
       "tolerance": {
         "mean_abs": 1.2,
         "psnr": 36.0,
-        "outliers": 0.02,
+        "outliers": 0.015,
         "brightness": 0.01
       },
       "note": "A sunlit field under a sunset sky at 160x120 and few samples: float rounding moves the noise more than elsewhere; the images match statistically (mean brightness within 0.03%)."
@@ -1740,6 +1740,38 @@
         "mean_abs": 0.5,
         "psnr": 45.0,
         "outliers": 0.01,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "curves_round_path",
+      "note": "Curves as OptiX's own round cubic Bezier curves, with the path tracer (1.8.1). OptiX rounds a strand's joints and ends a little differently from the CPU's mitred open tubes.",
+      "scene": "scenes/curves_round_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 1.0,
+        "psnr": 35.0,
+        "outliers": 0.015,
+        "brightness": 0.01
+      }
+    },
+    {
+      "name": "curves_round_own",
+      "note": "The same with Ray's own integrator (1.8.1).",
+      "scene": "scenes/curves_round_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 1.0,
+        "psnr": 35.0,
+        "outliers": 0.015,
         "brightness": 0.01
       }
     }

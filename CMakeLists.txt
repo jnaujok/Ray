@@ -102,6 +102,7 @@ set(RAY_CORE_SOURCES
     core/src/Color.cpp
     core/src/Cone.cpp
     core/src/Csg.cpp
+    core/src/Curves.cpp
     core/src/Moving.cpp
     core/src/Animated.cpp
     core/src/Keyframes.cpp
@@ -316,7 +317,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "1.7.2")
+set(RAY_RELEASE "1.8.1")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

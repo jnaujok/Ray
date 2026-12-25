@@ -10,8 +10,44 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-25
+
+A curve primitive: the first step of roadmap 1.8, hair and fur.
+
 ### Added
 
+- **Curves.** `"type": "curves"` is an object made of strands, each a list of control points:
+  a Catmull-Rom curve through them (the default), a cubic B-spline near them, cubic Bezier pieces,
+  or straight pieces (`basis`). A strand is round, with a width that can be set at each point, for
+  each strand from root to tip, or for the whole object, so a hair tapers to its tip. With
+  `"flat": true` each strand is a ribbon that turns to face every ray, as RenderMan's curves do.
+  Its surface coordinates run around the strand in u and from root to tip in v, so textures and
+  bump maps work on it. Documented in `scenes/README.md`.
+
+  ![Curves: straight pieces, a Catmull-Rom curve and a B-spline through the same five points, a tapering spring, a tuft of grass and a tuft of striped ribbons](docs/images/tests/curves_test.png)
+
+  The same five points as straight pieces (red), a Catmull-Rom curve (green) and a B-spline
+  (blue), then a spring that tapers to a point, 260 round blades of grass and 120 flat ribbons
+  with a checker texture along them.
+- **How a ray meets a strand.** Every piece of a strand is a cubic Bezier curve with its radius as
+  a fourth coordinate, and each piece (halved where it bends more than its width) has a box of its
+  own in the object's tree, so a ray tests only the few pieces it passes. A piece is moved into
+  the ray's frame and halved until each part is straight to within a twentieth of its width; each
+  straight part is then solved exactly as a tapering cone, which is the cone of Reshetov and
+  Luebke's phantom intersector. The roadmap named that paper's method. Ray keeps its cone but
+  reaches it by halving (as Nakamaru and Ohno, and pbrt, do) in place of the paper's iteration,
+  which can fail to settle on a strongly bent curve. Pieces join on mitre planes, so a strand has
+  no gaps or overlaps at its joints. Strands are open tubes: they have no end caps.
+- **Curves on the GPU.** The path tracer's GPU backend builds the strands as OptiX's own round
+  cubic Bezier curves, in a tree of their own beside the triangles and the analytic shapes, and
+  shades them with the CPU's code (`core/shared/SharedCurves.h`). A scene without curves gets
+  the program it had. Ribbons, curves inside a csg and glowing curves are not carried yet: the GPU
+  names them and the render stays on the CPU.
+- `scenes/curves_test.ray` (made by `tools/make_curves_scene.py`), its `render_curves`,
+  `roundtrip_curves_test`, `network_curves` and `network_threaded_curves` tests, and
+  `format_test`'s curve checks: a tube, a taper, a ribbon, the bases, width rules, and the tree
+  against every strand tested alone.
+- `ray-editor` draws curves in its view and moves them.
 - **Release notes for 1.7** (`docs/releases/1.7.md`): what came since 1.0.0, how to set up a render
   farm, and what is not tried yet. A minor release's tag covers several changelog sections, so
   `tools/changelog_section.py`, and with it `release.yml`, uses `docs/releases/<tag>.md` when there is
@@ -23,6 +59,14 @@ Every change that alters rendered output shows its before and after images here.
   no number has `make` start every file at once, and GitHub lost the machine of the sanitizer job
   partway through its build several times, probably for want of memory.
 - The README said that the Windows programs aren't signed; they are, from 1.0.0.
+
+### Notes
+
+- Existing scenes render byte for byte as before: this adds a kind of object and changes no other.
+- The torture test gains its fur in 1.8.6, with the monster the roadmap plans, in place of a bare
+  strand now.
+- A strand much thicker than the radius of its own bends shows seams where its pieces join; hair
+  and fur are far thinner than that.
 
 ## [1.7.2] - 2026-12-24
 

@@ -1050,12 +1050,14 @@ tree, lit by the integrator like everything else, with no shadow maps. Ray has n
 a sweep is a tube, but it is built into a mesh, far too heavy for millions of hairs. Every step
 adds a new kind of object or material, so existing scenes keep their images byte for byte.
 
-- **1.8.1: a curve primitive.** `"type": "curves"`: strands given as control points, a cubic
-  B-spline or Catmull-Rom through them (or straight pieces), round, with a width at each point so
-  a hair tapers to its tip, and a `"flat"` option that faces the ray (a ribbon, as RenderMan's
-  curves were). A ray-curve hit test for thin curves (after Reshetov and Luebke's phantom
-  intersector), each segment its own box in the scene's tree, and on the GPU OptiX's own curve
-  primitives. Surface coordinates: u around the strand, v from root to tip. *L.*
+- **1.8.1: a curve primitive.** *Done.* `"type": "curves"`: strands given as control points, a
+  cubic B-spline or Catmull-Rom through them (or Bezier or straight pieces), round, with a width at
+  each point so a hair tapers to its tip, and a `"flat"` option that faces the ray (a ribbon, as
+  RenderMan's curves were). Each piece has its own box in the object's tree; a ray halves a piece
+  in its own frame until it is straight, then solves the cone of Reshetov and Luebke's phantom
+  intersector exactly (the halving replaces their iteration, which can fail on a tight bend). On
+  the GPU, OptiX's own round cubic Bezier curves, for round strands. Surface coordinates: u around
+  the strand, v from root to tip.
 - **1.8.2: a hair material.** `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
   lobes, energy conserving), its color from melanin and pheomelanin or a plain color, with
   roughness along and around the strand and the tilt of the cuticle's scales; and a cheap
