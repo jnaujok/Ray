@@ -83,6 +83,7 @@ namespace
         int         nTasks = 0;
         bool        bTasksGiven = false;    // -N, rather than one a CPU
         std::string strEngines;             // --engines: a file of standing engines' addresses
+        std::string strFarmKey;             // --farm-key: its file; empty: this user's or machine's
         bool        bFarm = false;          // --farm: with the standing engines found on the network
         bool        bFarmList = false;      // --farm-list: only show them
         std::string strFarm;                // --farm's or --farm-list's name; empty: the default, or all of them
@@ -155,6 +156,11 @@ namespace
         printf( "                              and at the addresses in RAY_ENGINES (as in --engines,\n" );
         printf( "                              with spaces or commas between them). Looks for a second,\n" );
         printf( "                              starts with those there are, and goes on looking\n" );
+        printf( "  --farm-key <file>           With --farm or --engines, the key those engines ask for\n" );
+        printf( "                              (default: the file %s names, else\n", RAY_FARM_KEY_SETTING );
+        printf( "                              %s, else\n", CFarmKey::UserFile().c_str() );
+        printf( "                              %s;\n", CFarmKey::MachineFile().c_str() );
+        printf( "                              rayengine --make-key makes one)\n" );
         printf( "  --farm-list [name]          List the standing engines on the local network, of this\n" );
         printf( "                              farm or of all, and end\n" );
         printf( "  --engine-threads <count>    With --spawn, how many threads (tasks) each engine\n" );
@@ -860,7 +866,7 @@ namespace
             }
             else if ( strArg == "-o" || strArg == "--output" || strArg == "--ppm" || strArg == "--png" ||
                       strArg == "--hdr" || strArg == "--exr" || strArg == "--ray-count" || strArg == "--engine" ||
-                      strArg == "--engines" || strArg == "--save" ||
+                      strArg == "--engines" || strArg == "--farm-key" || strArg == "--save" ||
                       strArg == "--save-json" || strArg == "--stats-json" || strArg == "--checkpoint" ||
                       strArg == "--progressive" )
             {
@@ -880,6 +886,7 @@ namespace
                                          ( strArg == "--save" ) ? oOptions.strSave :
                                          ( strArg == "--save-json" ) ? oOptions.strSaveJson :
                                          ( strArg == "--engines" ) ? oOptions.strEngines :
+                                         ( strArg == "--farm-key" ) ? oOptions.strFarmKey :
                                          ( strArg == "--engine" ) ? oOptions.strEngine : oOptions.strOutput;
                 strTarget = strNext;
                 nCount++;
@@ -915,6 +922,11 @@ namespace
             oOptions.bListen = true;
             oOptions.nPort = 0;
         }
+        if ( ! oOptions.strFarmKey.empty() && ! oOptions.Standing() )
+        {
+            fprintf( stderr, "--farm-key goes with --farm or --engines\n" );
+            return false;
+        }
         if ( oOptions.Networked() && ! oOptions.strRayCount.empty() )
         {
             fprintf( stderr, "--ray-count works with threads only: networked engines don't send ray counts\n" );
@@ -939,6 +951,21 @@ namespace
 #else
         return strDir.empty() ? std::string( "rayengine" ) : strDir + "rayengine";
 #endif
+    }
+
+        // Gives the master the key its standing engines ask for.
+    bool ReadFarmKey( const std::string &strFile, CSocketTaskMaster &oMaster )
+    {
+        CFarmKey    oKey;
+        std::string strNote, strError;
+
+        if ( ! ( strFile.empty() ? oKey.Find( strNote, strError ) : oKey.Read( strFile, strError ) ) )
+        {
+            fprintf( stderr, "raythrower: %s\n", strError.c_str() );
+            return false;
+        }
+        oMaster.SetFarmKey( oKey, strNote );
+        return true;
     }
 
         // Adds the standing engines a --engines file lists.
@@ -1393,6 +1420,8 @@ int main( int argc, char **argv )
             pSockets->SetHeartbeat( (int)( oOptions.nHeartbeat * 1000.0 + 0.5 ) );
         if ( oOptions.nTileLimit >= 0.0 )
             pSockets->SetTileLimit( (int)( oOptions.nTileLimit * 1000.0 + 0.5 ) );
+        if ( oOptions.Standing() && ! ReadFarmKey( oOptions.strFarmKey, *pSockets ) )
+            return 1;
         if ( ! oOptions.strEngines.empty() && ! ReadEngines( oOptions.strEngines, *pSockets ) )
             return 1;
         if ( oOptions.bFarm )

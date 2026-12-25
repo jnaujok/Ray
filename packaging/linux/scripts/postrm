@@ -1,7 +1,12 @@
 #!/bin/sh
 # After removing Ray: nothing of its standing engine's service stays. (For the .deb, called with
-# "remove" and "purge", and the .rpm, with 0.)
+# "remove" and "purge", and the .rpm, with 0.) The farm key goes only with a purge, as it may be the
+# only copy.
 set -e
+if [ "$1" = purge ]; then
+    rm -f /etc/ray/farm.key
+    rmdir /etc/ray 2>/dev/null || true
+fi
 case "$1" in
     remove|purge|0)
         rm -rf /var/lib/private/rayengine

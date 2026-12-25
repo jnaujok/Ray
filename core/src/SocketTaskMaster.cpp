@@ -446,34 +446,122 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
 #endif
         }
 
-            /// Greets the engine and reads its answer.
-        bool Greet( IASLib::CSocket *pSocket, uint8_t &nTag, std::string &strAnswer )
+            /// How a connection to an engine began.
+        enum EGreeted
         {
-            bool bAnswered = false;
+            JOINED,         // strAnswer is its hello
+            BUSY,
+            FAILED,         // strWhy says why; it may do better later
+            NEVER           // strWhy says why it never will
+        };
 
+            /// Greets the engine, and settles that each holds the farm's key
+            /// or that neither needs one.
+        EGreeted Settle( IASLib::CSocket *pSocket, std::string &strAnswer, std::string &strWhy )
+        {
+            const CFarmKey &oKey = m_oMaster.m_oKey;
+            bool            bOwnMachine = CFarmKey::IsOwnMachine( *pSocket );
+            bool            bWantsKey = false;
+            std::string     strTheirs, strMine = CFarmKey::Nonce();
+            uint8_t         nTag = 0;
+            uint32_t        nVersion = 0, nWhy = 0;
+
+            strWhy = "it didn't answer as a rayengine --serve does";
+            if ( ! Say( pSocket, MESSAGE_GREETING, RayWire::EncodeGreeting( RayWire::MachineName() ) ) || ! Hear( pSocket, nTag, strAnswer ) )
+                return FAILED;
+            if ( nTag == MESSAGE_CHALLENGE )
             {
-                std::lock_guard<std::mutex> oLock( m_mutex );
-
-                if ( m_bStop )
-                    return false;
-                m_pGreeting = pSocket;
+                if ( ! RayWire::DecodeChallenge( strAnswer, bWantsKey, strTheirs ) )
+                    return FAILED;
+                if ( bWantsKey && ! oKey.IsSet() )
+                {
+                    strWhy = "it wants its farm's key, and there is none here" +
+                             ( m_oMaster.m_strKeyNote.empty() ? std::string() : " (" + m_oMaster.m_strKeyNote + ")" );
+                    return NEVER;
+                }
+                    // An engine that asks for no key can't show it is one of
+                    // the farm's, so none on another machine gets a scene.
+                if ( ! bWantsKey && ! bOwnMachine )
+                {
+                    strWhy = "it has no farm key, so it isn't trusted with a scene";
+                    return NEVER;
+                }
+                if ( ! Say( pSocket, MESSAGE_ANSWER,
+                            RayWire::EncodeAnswer( strMine, bWantsKey ? oKey.Prove( CFarmKey::MASTER, strTheirs, strMine ) : std::string() ) ) ||
+                     ! Hear( pSocket, nTag, strAnswer ) )
+                    return FAILED;
+                if ( bWantsKey && nTag != MESSAGE_REFUSED )
+                {
+                    if ( nTag != MESSAGE_PROOF || ! oKey.Check( strAnswer, CFarmKey::ENGINE, strTheirs, strMine ) )
+                    {
+                        strWhy = "it didn't prove it holds the farm's key, so it isn't trusted with a scene";
+                        return NEVER;
+                    }
+                    if ( ! Hear( pSocket, nTag, strAnswer ) )
+                        return FAILED;
+                }
+                if ( nTag == MESSAGE_HELLO )
+                    return JOINED;
             }
+            if ( nTag != MESSAGE_REFUSED || ! RayWire::DecodeRefusal( strAnswer, nVersion, nWhy ) )
+                return FAILED;
+            switch ( nWhy )
+            {
+                case RayWire::REFUSED_BUSY:
+                    strWhy = "it is busy with another render";
+                    return BUSY;
+                case RayWire::REFUSED_KEY:
+                    strWhy = "its farm key isn't the one here (" + oKey.GetFile() + ")";
+                    return NEVER;
+                case RayWire::REFUSED_NO_KEY:
+                    strWhy = "it has no farm key, so it takes renders from its own machine only";
+                    return NEVER;
+                default:
+                    strWhy = "it is of another version (its protocol is " + std::to_string( nVersion ) + ", this one's " +
+                             std::to_string( RAY_WIRE_VERSION ) + ")";
+                    return NEVER;
+            }
+        }
+
+        bool Say( IASLib::CSocket *pSocket, uint8_t nTag, const std::string &strPayload )
+        {
             try
             {
                 IASLib::CSocketStream oOut( pSocket );
 
                 oOut.SetNoDelete();
-                RayWire::SendFrame( oOut, MESSAGE_GREETING, RayWire::EncodeGreeting( RayWire::MachineName() ) );
-                bAnswered = RayWire::ReceiveSmallFrame( *pSocket, nTag, strAnswer, RAY_WIRE_MAX_GREETING, DIAL_ANSWER_MS );
+                RayWire::SendFrame( oOut, nTag, strPayload );
+                return true;
             }
             catch ( IASLib::CException & )
             {
+                return false;
             }
+        }
+
+        bool Hear( IASLib::CSocket *pSocket, uint8_t &nTag, std::string &strPayload )
+        {
+            return RayWire::ReceiveSmallFrame( *pSocket, nTag, strPayload, RAY_WIRE_MAX_GREETING, DIAL_ANSWER_MS );
+        }
+
+            /// Settle, which Stop can cut short.
+        EGreeted Greet( IASLib::CSocket *pSocket, std::string &strAnswer, std::string &strWhy )
+        {
+            EGreeted eGreeted;
+
+            {
+                std::lock_guard<std::mutex> oLock( m_mutex );
+
+                if ( m_bStop )
+                    return FAILED;
+                m_pGreeting = pSocket;
+            }
+            eGreeted = Settle( pSocket, strAnswer, strWhy );
 
             std::lock_guard<std::mutex> oLock( m_mutex );
 
             m_pGreeting = NULL;
-            return bAnswered;
+            return eGreeted;
         }
 
     public:
@@ -521,8 +609,6 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
             {
                 std::string      strWhy;
                 std::string      strAnswer;
-                uint8_t          nTag = 0;
-                uint32_t         nVersion = 0, nWhy = 0;
                 int              nTasks = 0;
                 int              nTask = -1;
                 int              nMost = DIAL_LOST_MOST_MS;
@@ -533,29 +619,23 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                 pSocket = Dial( strWhy );
                 if ( pSocket )
                 {
-                    if ( ! Greet( pSocket, nTag, strAnswer ) )
-                        strWhy = "it didn't answer as a rayengine --serve does";
-                    else if ( nTag == MESSAGE_REFUSED && RayWire::DecodeRefusal( strAnswer, nVersion, nWhy ) )
+                    EGreeted eGreeted = Greet( pSocket, strAnswer, strWhy );
+
+                    if ( eGreeted == NEVER )
                     {
-                        if ( nWhy != RayWire::REFUSED_BUSY )
-                        {
-                            delete pSocket;
-                            Problem( "it is of another version (its protocol is " + std::to_string( nVersion ) + ", this one's " +
-                                     std::to_string( RAY_WIRE_VERSION ) + ")", true );
-                            return NULL;
-                        }
-                        strWhy = "it is busy with another render";
-                        nMost = DIAL_BUSY_MOST_MS;
+                        delete pSocket;
+                        Problem( strWhy, true );
+                        return NULL;
                     }
-                    else if ( nTag == MESSAGE_HELLO )
+                    if ( eGreeted == BUSY )
+                        nMost = DIAL_BUSY_MOST_MS;
+                    else if ( eGreeted == JOINED )
                     {
                         nTask = m_oMaster.AddConnection( pSocket, nTasks, &strAnswer, true );
                         pSocket = NULL;     // the connection's, or gone
                         if ( nTask < 0 )
                             strWhy = "its hello could not be read";
                     }
-                    else
-                        strWhy = "it didn't answer as a rayengine --serve does";
                     delete pSocket;
                 }
 

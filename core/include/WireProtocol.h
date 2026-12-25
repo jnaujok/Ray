@@ -70,8 +70,18 @@
 *                       why (ERefusal), 32-bit each, and it closes the   *
 *                       connection. These two keep their form in every   *
 *                       later version, so versions can tell each other   *
-*                       apart. Otherwise the engine's hello follows, and *
-*                       all goes on as above.                            *
+*                       apart.                                           *
+*       MESSAGE_CHALLENGE engine: whether it wants the farm's key         *
+*                       (FarmKey.h), 32-bit, and a random number of 32   *
+*                       bytes, new for each connection.                  *
+*       MESSAGE_ANSWER  master: a random number of its own, then its      *
+*                       proof that it holds the key (zeros if the engine *
+*                       doesn't want it), 32 bytes each.                 *
+*       MESSAGE_PROOF   engine: its own proof, 32 bytes, if it has a key. *
+*                       A master with a key sends a scene to no engine   *
+*                       on another machine without one. The engine's     *
+*                       hello follows, and all goes on as above, or a    *
+*                       refusal if it is busy.                           *
 *                                                                        *
 *   All numbers are big-endian. Pixels are doubles, carried exactly, so  *
 *   networked engines give the same image as threads. When the master    *
@@ -98,7 +108,7 @@
 #include <string>
 
 #define RAY_WIRE_MAGIC          ((uint32_t)0x52415931)     // "RAY1"
-#define RAY_WIRE_VERSION        ((uint32_t)16)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes); 16: greetings and refusals (standing engines)
+#define RAY_WIRE_VERSION        ((uint32_t)17)    // 2: JSON scene; 3: SJSON scene, binary batches; 4: tiles; 5: a scene starts a fresh stream; 6: ray counts by kind; 7: glow and haze shadow rays; 8: passes after a tile's pixels; 9: heartbeats; 10: large files beside the scene; 11: several tasks an engine; 12: frames, and the engine's name; 13: subsurface ray counts; 14: messages up to 2 GiB; 15: a tile's step and skip (progressive passes); 16: greetings and refusals (standing engines); 17: the farm key
     // The longest name an engine's hello may carry.
 #define RAY_WIRE_MAX_NAME       ((size_t)64)
     // The most bytes a greeting or a refusal may be.
@@ -153,7 +163,9 @@ namespace RayWire
     enum ERefusal
     {
         REFUSED_BUSY = 1,       // tracing for another master; ask again later
-        REFUSED_VERSION = 2     // another version of the protocol
+        REFUSED_VERSION = 2,    // another version of the protocol
+        REFUSED_KEY = 3,        // the master didn't prove it holds the engine's farm key
+        REFUSED_NO_KEY = 4      // the engine has no farm key, so takes masters on its own machine only
     };
 
         /// A master's greeting to a serving engine. DecodeGreeting is false
@@ -162,6 +174,13 @@ namespace RayWire
     bool        DecodeGreeting( const std::string &strPayload, uint32_t &nVersion, std::string &strName );
     std::string EncodeRefusal( ERefusal eWhy );
     bool        DecodeRefusal( const std::string &strPayload, uint32_t &nVersion, uint32_t &nWhy );
+        /// A serving engine's challenge, and a master's answer. Each is false
+        /// for anything but a whole one; the random numbers and the proof
+        /// are RAY_FARM_NONCE_SIZE bytes (FarmKey.h).
+    std::string EncodeChallenge( bool bWantsKey, const std::string &strNonce );
+    bool        DecodeChallenge( const std::string &strPayload, bool &bWantsKey, std::string &strNonce );
+    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof );
+    bool        DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof );
         /// This machine's name, for a hello or a greeting; empty if unknown.
     std::string MachineName( void );
 

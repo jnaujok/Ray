@@ -55,6 +55,8 @@ namespace
         bool                bServe = false;
         bool                bWorker = false;    // a standing engine's own process for a render
         bool                bService = false;   // started by Windows, as a service
+        bool                bMakeKey = false;   // --make-key: only that
+        std::string         strKey;             // the farm key's file; empty: this machine's or user's
         std::string         strLog;             // where a standing engine's log goes; empty: standard output
         const char         *strServeOnly = NULL;    // an option given that only --serve has
         SServiceOptions     oService;
@@ -69,7 +71,9 @@ namespace
         printf( "       rayengine --serve [port] [-N<threads>] [--nice <0-19>]\n" );
         printf( "                 [--max-load <percent>] [--bind <address>]\n" );
         printf( "                 [--scratch <directory>] [--lock-memory]\n" );
-        printf( "                 [--farm <name>] [--no-announce] [--log <file>]\n\n" );
+        printf( "                 [--farm <name>] [--farm-key <file>] [--no-announce]\n" );
+        printf( "                 [--log <file>]\n" );
+        printf( "       rayengine --make-key [file]\n\n" );
         printf( "Connects to a raythrower started with --listen (default port %d)\n", RAY_WIRE_DEFAULT_PORT );
         printf( "and traces until the master says the image is done. -N (or\n" );
         printf( "--threads) traces on that many threads (default: one for each CPU),\n" );
@@ -82,8 +86,13 @@ namespace
         printf( "local network, or a raythrower --engines connects to it by its address\n" );
         printf( "(default port %d; 0 for any free one). It traces for one master at a\n", RAY_WIRE_DEFAULT_PORT );
         printf( "time, each render in a process of its own that ends with it, so nothing\n" );
-        printf( "of a render stays in memory or on disk. ANYONE who can reach the port can\n" );
-        printf( "send it work: serve only on a network you trust.\n\n" );
+        printf( "of a render stays in memory or on disk. It takes work only from masters\n" );
+        printf( "that hold its farm key, a file with the same secret on every machine of\n" );
+        printf( "the farm, and without a key only from its own machine. --make-key makes a\n" );
+        printf( "new one, by default where this user's is looked for.\n\n" );
+        printf( "  --farm-key <file>       The farm key (default: the file %s\n", RAY_FARM_KEY_SETTING );
+        printf( "                          names, else %s,\n", CFarmKey::UserFile().c_str() );
+        printf( "                          else %s)\n", CFarmKey::MachineFile().c_str() );
         printf( "  --farm <name>           The farm it belongs to (default \"%s\"): a\n", RAY_FARM_DEFAULT );
         printf( "                          raythrower --farm finds only its own farm's\n" );
         printf( "  --no-announce           Stay unseen on the network: only for --engines\n" );
@@ -142,6 +151,26 @@ namespace
                 oOptions.bService = true;
             }
 #endif
+            else if ( strArg == "--make-key" )
+            {
+                oOptions.bMakeKey = true;
+                if ( strNext && *strNext != '-' )
+                {
+                    oOptions.strKey = strNext;
+                    nCount++;
+                }
+            }
+            else if ( strArg == "--farm-key" )
+            {
+                if ( strNext == NULL || *strNext == '\0' )
+                {
+                    fprintf( stderr, "--farm-key needs a file\n" );
+                    return false;
+                }
+                oOptions.strServeOnly = "--farm-key";
+                oOptions.strKey = strNext;
+                nCount++;
+            }
             else if ( strArg == "--log" )
             {
                 if ( strNext == NULL || *strNext == '\0' )
@@ -219,7 +248,7 @@ namespace
             else
                 return false;
         }
-        if ( oOptions.bWorker )
+        if ( oOptions.bWorker || oOptions.bMakeKey )
             return true;
         if ( oOptions.bServe && oOptions.strHost )
         {
@@ -266,10 +295,25 @@ namespace
         return true;
     }
 
-        // Runs a standing engine until the system or the user ends it.
-    int Serve( const SServiceOptions &oOptions, int nNice, bool bService )
+        // --make-key. Returns the exit code.
+    int MakeKey( const std::string &strFile )
     {
-        std::string strError;
+        std::string strError = "this user has no home directory: give it a file";
+
+        if ( strFile.empty() || ! CFarmKey::Write( strFile, strError ) )
+        {
+            fprintf( stderr, "rayengine: %s\n", strError.c_str() );
+            return 1;
+        }
+        printf( "Made a farm key: %s\n", strFile.c_str() );
+        printf( "Copy it to every machine of the farm. Whoever has it can use the farm.\n" );
+        return 0;
+    }
+
+        // Runs a standing engine until the system or the user ends it.
+    int Serve( SServiceOptions oOptions, const std::string &strKey, int nNice, bool bService )
+    {
+        std::string strError, strNote;
 
 #if defined( _WIN32 )
             // A service's was made before it, for the manager to set.
@@ -294,6 +338,13 @@ namespace
         signal( SIGPIPE, SIG_IGN );
 #endif
 
+            // A key that is no good stops the engine, so nobody takes it for
+            // one that is safe on a network.
+        if ( ! ( strKey.empty() ? oOptions.oKey.Find( strNote, strError ) : oOptions.oKey.Read( strKey, strError ) ) )
+        {
+            fprintf( stderr, "rayengine: %s\n", strError.c_str() );
+            return 1;
+        }
         if ( oOptions.bLockMemory && ! Machine::LockMemory( strError ) )
         {
             fprintf( stderr, "rayengine: can't lock memory: %s\n", strError.c_str() );
@@ -315,6 +366,10 @@ namespace
             strLoad = ", pausing while other work uses over " + std::to_string( oOptions.nMaxLoad ) + "% of the CPUs";
         CService::Log( "Serving on port %d with %d thread(s), nice %d%s%s", oService.GetPort(), oOptions.nThreads, nNice, strFarm.c_str(),
                         strLoad.c_str() );
+        if ( oOptions.oKey.IsSet() )
+            CService::Log( "It takes masters that hold the farm key in %s", oOptions.oKey.GetFile().c_str() );
+        else
+            CService::Log( "It has no farm key, so it takes masters on this machine only%s", strNote.empty() ? "" : ( ": " + strNote ).c_str() );
 
 #if defined( _WIN32 )
         if ( bService )
@@ -347,6 +402,9 @@ int main( int argc, char **argv )
         ShowUsage();
         return 1;
     }
+
+    if ( oOptions.bMakeKey )
+        return MakeKey( oOptions.strKey.empty() ? CFarmKey::UserFile() : oOptions.strKey );
 
     if ( oOptions.nThreads <= 0 )
     {
@@ -390,7 +448,7 @@ int main( int argc, char **argv )
                     // It serves without a log sooner than not at all.
                 if ( ! oOptions.strLog.empty() )
                     OpenLog( oOptions.strLog );
-                return Serve( oOptions.oService, oOptions.nNice, true );
+                return Serve( oOptions.oService, oOptions.strKey, oOptions.nNice, true );
             };
 
             s_hEnd = CreateEventA( NULL, TRUE, FALSE, NULL );
@@ -407,7 +465,7 @@ int main( int argc, char **argv )
             fprintf( stderr, "rayengine: can't write to %s\n", oOptions.strLog.c_str() );
             return 1;
         }
-        return Serve( oOptions.oService, oOptions.nNice, false );
+        return Serve( oOptions.oService, oOptions.strKey, oOptions.nNice, false );
     }
 
     CSocketTaskSlave oEngine;

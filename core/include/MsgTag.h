@@ -15,5 +15,8 @@
 #define MESSAGE_FRAME       0x09    // master -> task: the scene steps to another frame
 #define MESSAGE_GREETING    0x0A    // master -> serving engine: first message on a connection the master made
 #define MESSAGE_REFUSED     0x0B    // serving engine -> master: not now (busy), or never (another version)
+#define MESSAGE_CHALLENGE   0x0C    // serving engine -> master: prove you hold the farm's key
+#define MESSAGE_ANSWER      0x0D    // master -> serving engine: the proof
+#define MESSAGE_PROOF       0x0E    // serving engine -> master: the engine's own
 
 #endif

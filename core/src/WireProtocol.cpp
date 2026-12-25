@@ -1,5 +1,6 @@
 
 #include "WireProtocol.h"
+#include "FarmKey.h"
 #include "Passes.h"
 #include "Scene.h"
 #include "SceneJson.h"
@@ -252,6 +253,40 @@ namespace RayWire
             return false;
         nVersion = GetUInt32( strPayload, 4 );
         nWhy = GetUInt32( strPayload, 8 );
+        return true;
+    }
+
+    std::string EncodeChallenge( bool bWantsKey, const std::string &strNonce )
+    {
+        std::string strChallenge;
+
+        PutUInt32( strChallenge, bWantsKey ? 1 : 0 );
+        return strChallenge + strNonce;
+    }
+
+    bool DecodeChallenge( const std::string &strPayload, bool &bWantsKey, std::string &strNonce )
+    {
+        if ( strPayload.size() != 4 + RAY_FARM_NONCE_SIZE || GetUInt32( strPayload, 0 ) > 1 )
+            return false;
+        bWantsKey = ( GetUInt32( strPayload, 0 ) == 1 );
+        strNonce = strPayload.substr( 4 );
+        return true;
+    }
+
+    std::string EncodeAnswer( const std::string &strNonce, const std::string &strProof )
+    {
+        std::string strAnswer = strNonce + strProof;
+
+        strAnswer.resize( 2 * RAY_FARM_NONCE_SIZE, '\0' );
+        return strAnswer;
+    }
+
+    bool DecodeAnswer( const std::string &strPayload, std::string &strNonce, std::string &strProof )
+    {
+        if ( strPayload.size() != 2 * RAY_FARM_NONCE_SIZE )
+            return false;
+        strNonce = strPayload.substr( 0, RAY_FARM_NONCE_SIZE );
+        strProof = strPayload.substr( RAY_FARM_NONCE_SIZE );
         return true;
     }
 

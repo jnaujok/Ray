@@ -3,8 +3,9 @@
 # The .deb and .rpm install it. From the Linux archive, copy rayengine to /usr/local/bin and this
 # to /etc/systemd/system, and run `sudo systemctl daemon-reload`.
 #
-# It is installed switched off: until engines have a farm key (roadmap 1.7), anyone who can reach
-# its port can send it work. On a network you trust:
+# It is installed switched off. It takes work only from machines that hold its farm key,
+# /etc/ray/farm.key, which the packages make (from the archive: sudo rayengine --make-key
+# /etc/ray/farm.key). Put the same key on every machine of the farm, then:
 #
 #     sudo systemctl enable --now rayengine
 #
@@ -28,7 +29,9 @@ Environment=RAYENGINE_OPTIONS=
 EnvironmentFile=-/etc/default/rayengine
 # What a power cut left of a render, whichever user it ran as.
 ExecStartPre=/usr/bin/find ${STATE_DIRECTORY} -mindepth 1 -delete
-ExecStart=/usr/bin/rayengine --serve $RAYENGINE_OPTIONS --scratch ${STATE_DIRECTORY}
+# The key is root's alone; systemd hands the engine a copy only it can read.
+LoadCredential=farm.key:/etc/ray/farm.key
+ExecStart=/usr/bin/rayengine --serve --farm-key ${CREDENTIALS_DIRECTORY}/farm.key $RAYENGINE_OPTIONS --scratch ${STATE_DIRECTORY}
 Restart=on-failure
 RestartSec=5
 # The engine ends a render that is going on by itself.
