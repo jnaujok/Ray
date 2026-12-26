@@ -7701,7 +7701,8 @@ static void FurChecks( void )
         CCurves::Evaluate( oLast, 0.5, anAt, anSlope );
 
         CVector                     oSlope( anSlope[ 0 ], anSlope[ 1 ], anSlope[ 2 ] );
-        CVector                     oAside( oSlope.Cross( CVector( 0.3, 0.5, 0.8 ) ) );
+        CVector                     oOther( 0.3, 0.5, 0.8 );
+        CVector                     oAside( oSlope.Cross( oOther ) );
 
         FLT                         nOut = anAt[ 3 ] / oAside.Magnitude();
 
