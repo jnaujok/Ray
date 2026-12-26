@@ -38,9 +38,10 @@ prompt with `raythrower` and `rayengine` on its PATH), the sample scenes and the
 The archives hold the sample scenes in `scenes/`, and these guides in `guide/`. The `.deb` and `.rpm` put them in
 `/usr/share/ray/scenes`, and the Flatpak in `/app/share/ray/scenes`.
 
-The programs aren't signed. On macOS the `xattr` command above clears the quarantine flag;
-otherwise right-click a program and choose Open. On Windows, SmartScreen may warn: choose
-"More info", then "Run anyway". `ray-editor.exe` also needs the
+The macOS programs aren't signed: the `xattr` command above clears the quarantine flag;
+otherwise right-click a program and choose Open. The Windows programs and installer are signed by
+HarvestWave, LLC (from 1.0.0); if SmartScreen still warns, choose "More info", then "Run anyway".
+`ray-editor.exe` also needs the
 [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
 (x64), which most Windows machines already have.
 
