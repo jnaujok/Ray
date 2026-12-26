@@ -1094,13 +1094,24 @@ if(RAY_BUILD_LIBRARY)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/RayCoreTest.cmake)
 endif()
 
-# CI renders only a handful of scenes that between them use most of Ray: RAY_CI_RENDERS. Every
-# other render (render_*, network_*, ray_counts_*, checkpoint_*) is labelled "extended" and runs
-# locally, on pico-dev, before a merge (the full and extended presets); CI leaves it out with
-# `ctest -LE extended`. The tests that render nothing (format, round trips, lint, the editor's
-# logic, image output) all stay in CI. Keep this list short: a new feature goes into the torture
-# test, which is in it, and its own render test is extended unless it adds something the list
-# lacks.
+# GitHub's check on a pull request (build.yml) runs only the tests labelled "smoke", on one Linux
+# build: every scene's round trip and RAY_CI_SMOKE, which render little or nothing. Keep them cheap;
+# GitHub's time costs money, and the full suite runs locally before every merge.
+set(RAY_CI_SMOKE
+    ray_stream_format
+    shared_code
+    lint_minmax
+    image_output
+    editor_logic
+    render_animation)
+
+# The full run on GitHub (full.yml, by hand) renders only a handful of scenes that between them use
+# most of Ray: RAY_CI_RENDERS. Every other render (render_*, network_*, ray_counts_*, checkpoint_*)
+# is labelled "extended" and runs locally, on pico-dev, before a merge (the full and extended
+# presets); the full run leaves it out with `ctest -LE extended`. The tests that render nothing
+# (format, round trips, lint, the editor's logic, image output) are all in it. Keep this list
+# short: a new feature goes into the torture test, which is in it, and its own render test is
+# extended unless it adds something the list lacks.
 #   render_torture             every kind of object, material, texture and light, through the
 #                              double Gauss with a 5x5 stratified sampler (160x120); its ray cost
 #                              too. Release jobs only: the sanitizer job leaves out "torture".
@@ -1128,6 +1139,13 @@ foreach(test IN LISTS ray_all_tests)
             set(labels "")
         endif()
         list(APPEND labels extended)
+        set_tests_properties(${test} PROPERTIES LABELS "${labels}")
+    elseif(test MATCHES "^roundtrip_" OR test IN_LIST RAY_CI_SMOKE)
+        get_test_property(${test} LABELS labels)
+        if(NOT labels)
+            set(labels "")
+        endif()
+        list(APPEND labels smoke)
         set_tests_properties(${test} PROPERTIES LABELS "${labels}")
     endif()
 endforeach()
