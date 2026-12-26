@@ -12,6 +12,13 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
+- **GitHub Actions does far less by itself.** The seven jobs that ran on every push, and again on
+  every pull request, used about 50 minutes of build time a run. A pull request now gets one Linux build
+  and the tests labelled `smoke` (`RAY_CI_SMOKE` in `tests/CMakeLists.txt`, `ctest --preset smoke`);
+  pushes, merges to `main` and changes to documentation alone run nothing. The other platforms, the
+  sanitizers, the CUDA build and the scene editor moved to `full.yml`, which runs only by hand. The
+  full suite runs locally before a merge, as before (`ctest --preset full`). `release.yml` is
+  unchanged.
 - **The engine's guide has the whole of a Windows service's setup,** from making the farm key to
   checking that the engine runs, and says which prompt each step needs. The 1.7 release was tried on
   a real Windows 11 PC for the first time: the service installed, started, stopped and started again,
