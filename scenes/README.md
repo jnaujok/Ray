@@ -1022,8 +1022,8 @@ when the scene loads or goes to another frame, and every hair bends as those aro
 ```
 
 Hairs take a lot of memory for now: 1.6 million of them, with 7 points each, a clump and some frizz,
-took 16 GB, about 10 KB a hair (1.8.5 is to pack them). Fur renders on the CPU for now, as the `hair`
-material does.
+took 16 GB, about 10 KB a hair (1.8.5 is to pack them). Fur and the `hair` material render on the GPU too (1.8.7); the GPU keeps every
+piece of every hair, about 64 bytes a piece, so millions of hairs need the CPU or a large card.
 
 **Implicit surfaces, blobs and fractals.** These three are defined by a number at every point:
 negative inside, zero on the surface. Each is worked out at size 1 in its own frame, scaled by

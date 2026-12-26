@@ -809,12 +809,38 @@ BOOL CFur::PrepareShape( void )
 
 BOOL CFur::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 {
-    if ( m_bSkinCoords )
-    {
-        oSnapshot.Unsupported( "fur with \"coords\": \"skin\"" );
+    size_t nFirst = oSnapshot.anCurveRoot.size();
+
+    if ( ! CCurves::Snapshot( oSnapshot, oShape ) )
         return FALSE;
+    if ( ! m_bSkinCoords )
+        return TRUE;
+
+        // Where each hair grows, for textures read there (TextureAt): each
+        // piece's strand's root, its place in the texture's space.
+    size_t nRoots = oSnapshot.anCurveRoots.size() / 6;
+
+    for ( size_t n = 0; n < m_aoRoots.size(); n++ )
+    {
+        const SRoot &oRoot = m_aoRoots[ n ];
+        FLT          anRoot[ 3 ] = { oRoot.anAt[ 0 ], oRoot.anAt[ 1 ], oRoot.anAt[ 2 ] };
+        CVector      oAt( TextureSpace( FromLocalPoint( anRoot ) ) );
+
+        oSnapshot.anCurveRoots.push_back( (double)oAt.GetX() );
+        oSnapshot.anCurveRoots.push_back( (double)oAt.GetY() );
+        oSnapshot.anCurveRoots.push_back( (double)oAt.GetZ() );
+        oSnapshot.anCurveRoots.push_back( (double)oRoot.nU );
+        oSnapshot.anCurveRoots.push_back( (double)oRoot.nV );
+        oSnapshot.anCurveRoots.push_back( oRoot.bHasUV ? 1.0 : 0.0 );
     }
-    return CCurves::Snapshot( oSnapshot, oShape );
+    for ( size_t n = 0; n < SegmentCount() && nFirst + n < oSnapshot.anCurveRoot.size(); n++ )
+    {
+        size_t nStrand = StrandOf( n );
+
+        if ( nStrand < m_aoRoots.size() )
+            oSnapshot.anCurveRoot[ nFirst + n ] = (int)( nRoots + nStrand );
+    }
+    return TRUE;
 }
 
 void CFur::TextureAt( CVector &oPoint, STexturePoint &oAt )

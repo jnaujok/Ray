@@ -117,6 +117,9 @@ namespace RayGpu
         float       nCsgStep;           // a csg: how far past a crossing the next is looked for
         int         nCurveSegment;      // curves (1.8.1): set only on the copy of the hit shape a ray is shaded with, the piece
         float       nCurveAt;           // it met (in pCurvePoints) and where along it, 0 to 1; -1 on the scene's own
+        int         nCurveRoot;         // and (fur with "coords": "skin", 1.8) one more than where its hair grows, in pCurveRoots; 0: nowhere
+        float       nHairAcross;        // a hair material on a shape that is no strand (1.8): where across a hair the ray fell,
+                                        // -1 to 1, set on the copy it is shaded with
 
             // Texture filtering (2026-alpha-0.38.4.22): set only on the copy
             // of the hit shape a ray is shaded with, the footprint's widths
@@ -239,7 +242,7 @@ namespace RayGpu
         int         nVolumeColor;       // its attenuationColor, in pColorSettings
         int         nVolumeDistanceScalar;  // its attenuationDistance, in pScalars
         float       nVolumeStep;        // the step it is added up in
-        float       anSettings[ 8 ];    // regolith's and printed's own (RaySnapshot::EMaterial) (2026-alpha-0.38.4.24)
+        float       anSettings[ 8 ];    // regolith's, printed's and hair's own (RaySnapshot::EMaterial) (2026-alpha-0.38.4.24)
     };
 
         // A solid texture (RaySnapshot::STexture).
@@ -339,6 +342,9 @@ namespace RayGpu
         const float        *pCurvePoints;           // the shape's frame; each piece's place in its strand and the
         const int          *pCurveStrand;           // strand's pieces, two a piece; and each piece's shape
         const int          *pCurveShape;
+        const int          *pCurveRoot;             // fur with "coords": "skin" (1.8): each piece's hair's root, or -1, and
+        const float        *pCurveRoots;            // six floats a root (its place in texture space, u, v, whether it has them)
+        int                 nCurveRoots;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
@@ -448,6 +454,10 @@ namespace RayGpu
         int                 nMapWidth;
         int                 nMapHeight;
         const float        *pSkyMap;
+        int                 nAimWidth;              // where a picture's light is, for hair to aim at (1.8; 0: nowhere)
+        int                 nAimHeight;
+        const float        *pAimRows;
+        const float        *pAimCells;
 
             // The settings.
         float               anBackground[ 3 ];

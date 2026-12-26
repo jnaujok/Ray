@@ -23,6 +23,26 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.8.7",
+    "date": "2026-12-26",
+    "summary": "Hair and fur on the GPU. The hair material, round and moving fur and fur colored through its skin now render on a graphics card and match the CPU: the same brightness to within 0.07 percent, with single pixels differing only as noise does, since a hair is thinner than a pixel. The torture test, furry monster and all, renders on the GPU again: 59 minutes on a laptop RTX 3050 in its quiet power profile, matching the CPU's picture at 53.0 dB.",
+    "shots": [
+      {
+        "src": "../images/changelog/1.8.7-torture-cpu-gpu.jpg",
+        "wide": true,
+        "title": "The torture test on the CPU and on the GPU",
+        "cap": "The CPU's picture (left) and the GPU's (right), with the monster on the mirror frame enlarged below."
+      },
+      {
+        "src": "../images/changelog/1.8.7-monster-cpu-gpu.png",
+        "wide": true,
+        "title": "Mosswick on the CPU and on the GPU",
+        "cap": "The same fur, color and shading from both."
+      }
+    ],
+    "none": "The CPU's pictures are unchanged."
+  },
+  {
     "v": "1.8.6",
     "date": "2026-12-25",
     "summary": "Meet Mosswick, a furry monster of Ray's own design: a round bog creature with a long mossy coat, rust stripes, short fur on its feet and eyes on stalks. Two small painted pictures groom it: one says how long, how thick and how clumped the hairs are, the other their color. A light wind blows through it. A small one now sits on the torture test's mirror frame, so hair and fur are tested with everything else.",
@@ -93,7 +113,10 @@
         "src": "images/a1.8.2-curly-hair.jpg",
         "title": "pbrt's curly hair, rendered by Ray",
         "cap": "3.3 million curves with pbrt's camera, light and hair settings, at 256 rays a pixel. Compare pbrt's own picture at github.com/mmp/pbrt-v4-scenes (images/hair/hair-actual-bsdf.png). Hair by Cem Yuksel; surroundings by Sergej Majboroda, Poly Haven (CC0).",
-        "link": {"url": "http://www.cemyuksel.com/research/hairmodels", "text": "Cem Yuksel's hair models"}
+        "link": {
+          "url": "http://www.cemyuksel.com/research/hairmodels",
+          "text": "Cem Yuksel's hair models"
+        }
       },
       {
         "src": "images/a1.8.2-hair.jpg",
