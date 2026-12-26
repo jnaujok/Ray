@@ -63,7 +63,8 @@ namespace RaySnapshot
         MATERIAL_REGOLITH = 9,      // anSettings: surge, width, orenNayar, orenNayarWeight (2026-alpha-0.38.4.24)
         MATERIAL_PRINTED = 10,      // its ambient, diffuse and specular parts from nFirstBase, under a tilted normal:
                                     // anSettings layerHeight, bead, axis x, y, z, model space (2026-alpha-0.38.4.24)
-        MATERIAL_SUBSURFACE = 11    // aoColors[ 0 ] its radius, nSamples its probes (2026-alpha-0.38.4.24)
+        MATERIAL_SUBSURFACE = 11,   // aoColors[ 0 ] its radius, nSamples its probes (2026-alpha-0.38.4.24)
+        MATERIAL_HAIR = 12          // hair (1.8): anSettings the HAIR_ numbers, aoScalars the SCALAR_HAIR_ ones, aoColors[ 0 ] its highlight
     };
 
     enum ETexture
@@ -162,6 +163,12 @@ namespace RaySnapshot
     };
 
     enum { COLOR_COAT_TINT = 0, COLOR_SHEEN = 1, COLORS = 2 };
+
+        // A hair material's numbers (1.8): in aoScalars, and in anSettings
+        // (HAIR_MODEL: 0 Chiang's, 1 Kajiya and Kay's; HAIR_COLORED: its
+        // pigment comes from its color, not its melanin).
+    enum { SCALAR_HAIR_MELANIN = 0, SCALAR_HAIR_PHEOMELANIN = 1, SCALAR_HAIR_ROUGHNESS = 2, SCALAR_HAIR_AROUND = 3, HAIR_SCALARS = 4 };
+    enum { HAIR_MODEL = 0, HAIR_COLORED = 1, HAIR_TILT = 2, HAIR_INDEX = 3, HAIR_SHININESS = 4 };
 
         // A layered material's parts (nLayers).
     enum { LAYER_COAT = 1, LAYER_FILM = 2, LAYER_SHEEN = 4, LAYER_HIGHLIGHT = 8, LAYER_TINTED = 16, LAYER_LIT_BY_SKY = 32 };
@@ -434,6 +441,10 @@ namespace RaySnapshot
         int         nMapWidth = 0;              // the irradiance map (CEnvironment::IrradianceIn)
         int         nMapHeight = 0;
         std::vector<float> anMap;
+        int         nAimWidth = 0;              // where a picture's light is, for hair to aim at (CEnvironment::AimLight):
+        int         nAimHeight = 0;             // its rows' shares added up (nAimHeight + 1), and each row's cells'
+        std::vector<double> anAimRows;          // (nAimWidth + 1 a row)
+        std::vector<double> anAimCells;
     };
 }
 
@@ -502,6 +513,9 @@ struct SSceneSnapshot
     std::vector<RayShared::SCurveRecord>    aoCurves;               // strands (SHAPE_LOCAL, LOCAL_CURVES; 1.8.1)
     std::vector<double>                     anCurvePoints;          // their pieces' points, sixteen numbers a piece, in the shape's frame,
     std::vector<int>                        anCurveStrand;          // and two a piece: its place in its strand, and the strand's pieces
+    std::vector<int>                        anCurveRoot;            // one a piece: where its hair grows from, in anCurveRoots, or -1 (fur
+    std::vector<double>                     anCurveRoots;           // with "coords": "skin"); six a root: the place in the scene, the skin's
+                                                                    // coordinates there, and whether it has any
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

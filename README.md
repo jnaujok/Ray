@@ -125,7 +125,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   engine of a farm grows the same hairs from the same seed, so only the settings are sent. With a
   `motion` (1.8.4) it hangs, blows in a gusty wind, lies on what it falls on, and swings on an animated
   body. A hair takes under a kilobyte (1.8.5), so millions fit, and `detail` grows fewer, wider hairs
-  for fur far away. Fur renders on the CPU for now. Mosswick (1.8.6, `tools/make_monster.py`) wears
+  for fur far away. Fur renders on the GPU too (1.8.7). Mosswick (1.8.6, `tools/make_monster.py`) wears
   long and short fur, groomed by two small painted pictures:
 
   <img src="docs/images/tests/monster_test.png" alt="A round, shaggy green monster with rust stripes, a cream face and front, and amber eyes on two furry stalks" width="240">
@@ -136,7 +136,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   bounces within it, losing only what the pigment takes. Hair is colored by its melanin and
   pheomelanin, or by a plain color, with its roughness along and around each strand; Kajiya and
   Kay's 1989 model is there for a cheaper, drawn look. Rays are aimed at the bright parts of an HDR sky, so
-  sunlit hair comes out clean. Hair renders on the CPU for now.
+  sunlit hair comes out clean. Hair renders on the GPU too (1.8.7), matching the CPU.
 
   <img src="docs/images/tests/hair_test.png" alt="Seven hanging locks of hair: blond, red, brown, black, a smoother brown, a dyed blue and the same blue in the Kajiya-Kay model" width="320">
 - **Bézier patches and B-spline surfaces:** a `bezier` object is made of Bézier patches of any

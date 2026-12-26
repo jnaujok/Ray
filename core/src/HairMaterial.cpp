@@ -8,6 +8,7 @@
 #include "Scene.h"
 #include "Sampling.h"
 #include "SceneJson.h"
+#include "SceneSnapshot.h"
 
 #include <string>
 
@@ -365,6 +366,49 @@ CColor CHairMaterial::GetColor( CScene &oScene, CRay &oViewIncident, CVector &oI
     }
     return CColor( oLit.GetR() + ( oIncoming.GetR() * anWeight[ 0 ] ), oLit.GetG() + ( oIncoming.GetG() * anWeight[ 1 ] ),
                    oLit.GetB() + ( oIncoming.GetB() * anWeight[ 2 ] ) );
+}
+
+    // Hair for a backend (1.8): its model, its pigment (a color or its
+    // melanin), its roughness, the scales' tilt and the highlight.
+BOOL CHairMaterial::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial )
+{
+    if ( ! SnapshotColor( oSnapshot, m_oColor, oMaterial ) ||
+         ! m_nMelanin.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_HAIR_MELANIN ] ) ||
+         ! m_nPheomelanin.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_HAIR_PHEOMELANIN ] ) ||
+         ! m_nRoughness.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_HAIR_ROUGHNESS ] ) ||
+         ! m_nRoughnessAround.Snapshot( oSnapshot, oMaterial.aoScalars[ RaySnapshot::SCALAR_HAIR_AROUND ] ) )
+        return FALSE;
+
+        // The highlight's color is its own map's (the material's texture
+        // stands in for the hair's color only).
+    RaySnapshot::SColorSetting &oHighlight = oMaterial.aoColors[ 0 ];
+    CColor                      oShine( m_oHighlight.Get() );
+
+    oHighlight.anColor[ 0 ] = (double)oShine.GetR();
+    oHighlight.anColor[ 1 ] = (double)oShine.GetG();
+    oHighlight.anColor[ 2 ] = (double)oShine.GetB();
+    oHighlight.nTexture = -1;
+    if ( m_oHighlight.GetTexture() )
+    {
+        oHighlight.nTexture = oSnapshot.AddTexture( m_oHighlight.GetTexture() );
+        oHighlight.nScale = (double)m_oHighlight.GetScale();
+        oHighlight.nOffset = (double)m_oHighlight.GetOffset();
+        if ( oHighlight.nTexture < 0 )
+            return FALSE;
+    }
+
+    CColor oColor( m_oColor.Get() );
+
+    oMaterial.nKind = RaySnapshot::MATERIAL_HAIR;
+    oMaterial.anColor[ 0 ] = (double)oColor.GetR();
+    oMaterial.anColor[ 1 ] = (double)oColor.GetG();
+    oMaterial.anColor[ 2 ] = (double)oColor.GetB();
+    oMaterial.anSettings[ RaySnapshot::HAIR_MODEL ] = ( m_nModel == MODEL_KAJIYA_KAY ) ? 1.0 : 0.0;
+    oMaterial.anSettings[ RaySnapshot::HAIR_COLORED ] = ( m_bColor || m_pTexture ) ? 1.0 : 0.0;
+    oMaterial.anSettings[ RaySnapshot::HAIR_TILT ] = (double)m_nTilt;
+    oMaterial.anSettings[ RaySnapshot::HAIR_INDEX ] = (double)m_nIOR;
+    oMaterial.anSettings[ RaySnapshot::HAIR_SHININESS ] = (double)m_nShininess;
+    return TRUE;
 }
 
 void CHairMaterial::ToJson( IASLib::CObjectNode &oNode )

@@ -1774,6 +1774,85 @@
         "outliers": 0.015,
         "brightness": 0.01
       }
+    },
+    {
+      "name": "hair_path",
+      "note": "Hair (1.8.7): Chiang's model and the drawn one on OptiX's curves, each hair's own scattered ray and the lights, with the path tracer. A hair is thinner than a pixel here and glints, and OptiX's curve test and the CPU's meet each hair a little apart, so pixels differ as noise does: each tress's mean color agrees within half a percent, and the images averaged over 8 by 8 pixels to 49 dB.",
+      "scene": "scenes/hair_test.ray",
+      "args": [
+        "--integrator",
+        "path",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 3.0,
+        "psnr": 29.0,
+        "outliers": 0.08,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "hair_own",
+      "note": "The same with Ray's own integrator (1.8.7). A hair is thinner than a pixel here and glints, and OptiX's curve test and the CPU's meet each hair a little apart, so pixels differ as noise does: each tress's mean color agrees within half a percent, and the images averaged over 8 by 8 pixels to 49 dB.",
+      "scene": "scenes/hair_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 3.0,
+        "psnr": 29.0,
+        "outliers": 0.08,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "fur_own",
+      "note": "Fur grown on a mesh (1.8.7): the GPU takes the grown hairs. Hairs are thinner than a pixel here, so pixels differ as noise does (OptiX's curve test and the CPU's meet each hair a little apart); the mean brightness agrees within 0.1%, and the images averaged over 8 by 8 pixels to 46 dB.",
+      "scene": "scenes/fur_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 5.0,
+        "psnr": 27.0,
+        "outliers": 0.11,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "monster_own",
+      "note": "The furry monster (1.8.7): fur textured by its skin, long and short. Hairs are thinner than a pixel here, so pixels differ as noise does (OptiX's curve test and the CPU's meet each hair a little apart); the mean brightness agrees within 0.1%, and the images averaged over 8 by 8 pixels to 43 dB.",
+      "scene": "scenes/monster_test.ray",
+      "args": [
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 6.5,
+        "psnr": 24.0,
+        "outliers": 0.18,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "fur_motion_own",
+      "note": "Fur that moves, one frame of it (1.8.7).",
+      "scene": "scenes/fur_motion_test.ray",
+      "args": [
+        "--frame",
+        "6",
+        "--size",
+        "160x120"
+      ],
+      "tolerance": {
+        "mean_abs": 5.0,
+        "psnr": 25.0,
+        "outliers": 0.16,
+        "brightness": 0.005
+      }
     }
   ]
 }

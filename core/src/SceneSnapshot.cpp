@@ -125,7 +125,9 @@ size_t SSceneSnapshot::Bytes( void ) const
     return sizeof( *this ) + aoShapes.size() * sizeof( RaySnapshot::SShape ) + aoMaterials.size() * sizeof( RaySnapshot::SMaterial ) +
            ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
            anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
-           ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size();
+           ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size() +
+           ( anCurveRoots.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double ) +
+           anCurveRoot.size() * sizeof( int );
 }
 
 bool SSceneSnapshot::Build( CScene &oScene )
@@ -480,6 +482,13 @@ void CEnvironment::Snapshot( SSceneSnapshot &oSnapshot ) const
     }
     else
         oTo.nSamples = 0;
+    if ( m_pAim )
+    {
+        oTo.nAimWidth = m_pAim->nWidth;
+        oTo.nAimHeight = m_pAim->nHeight;
+        oTo.anAimRows = m_pAim->anRows;
+        oTo.anAimCells = m_pAim->anCells;
+    }
 }
 
 BOOL CScalarMap::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SScalar &oScalar ) const
@@ -655,8 +664,12 @@ BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         }
         oSnapshot.anCurveStrand.push_back( oSegment.nInStrand );
         oSnapshot.anCurveStrand.push_back( oSegment.nOfStrand );
+        oSnapshot.anCurveRoot.push_back( -1 );
     }
     oShape.anLocal[ 0 ] = (double)oSnapshot.aoCurves.size();
+        // Light goes through a strand of hair (PrepareToTrace): a ray meets
+        // such a strand only on its way in.
+    oShape.anLocal[ 1 ] = m_bThrough ? 1.0 : 0.0;
     oSnapshot.aoCurves.push_back( oRecord );
     return TRUE;
 }

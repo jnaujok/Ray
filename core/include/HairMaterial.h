@@ -64,6 +64,7 @@ class CHairMaterial : public CMaterial
 
         virtual BOOL        LitByGlows( void ) { return FALSE; }
         virtual BOOL        LetsLightThrough( void ) { return TRUE; }
+        virtual BOOL        Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SMaterial &oMaterial );
         virtual CColor      AlbedoAt( CVector &oPoint, CObjects *pObject );
 
         virtual CColor      GetColor( CScene &oScene, CRay &oViewIncident, CColor &oLight, CVector &oToLight, CVector &oIntersect, CVector &oNormal, CObjects *pIntersect );

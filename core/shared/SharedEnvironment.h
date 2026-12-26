@@ -133,6 +133,85 @@ namespace RayShared
         }
         return Color<T>( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] );
     }
+
+        /// Which of nCount steps of a rising table (nCount + 1 long, from 0
+        /// to 1) holds nAt, and how far into that step it is (1.8).
+    template <class T, class TTable>
+    RAY_HD_INLINE int AimStep( const TTable *pTable, int nCount, T nAt, T &nInto )
+    {
+        int nLow = 0;
+        int nHigh = nCount;
+
+        while ( nHigh - nLow > 1 )
+        {
+            int nMiddle = ( nLow + nHigh ) / 2;
+
+            if ( (T)pTable[ nMiddle ] <= nAt )
+                nLow = nMiddle;
+            else
+                nHigh = nMiddle;
+        }
+
+        T nStep = (T)pTable[ nLow + 1 ] - (T)pTable[ nLow ];
+
+        nInto = ( nStep > (T)0.0 ) ? ( nAt - (T)pTable[ nLow ] ) / nStep : (T)0.5;
+        nInto = ( nInto < (T)0.0 ) ? (T)0.0 : ( nInto > (T)1.0 ) ? (T)1.0 : nInto;
+        return nLow;
+    }
+
+        /// A direction toward an image's light, the brighter the likelier
+        /// (CEnvironment::AimLight, 1.8): from the rows' and cells' shares
+        /// added up (anRows, nHeight + 1; anCells, nWidth + 1 a row), a row,
+        /// a cell of it, and a place in the cell, even over its part of the
+        /// sphere. anDirection is a unit vector; nChance its chance by solid
+        /// angle. False where there is no chance of it.
+    template <class T, class TTable>
+    RAY_HD_INLINE bool EnvironmentAim( const TTable *anRows, const TTable *anCells, int nWidth, int nHeight, T nRotation, T nU, T nV,
+                                       T anDirection[ 3 ], T &nChance )
+    {
+        T             nDown;
+        T             nOver;
+        int           nRow = AimStep<T, TTable>( anRows, nHeight, nV, nDown );
+        const TTable *pRow = anCells + ( (size_t)nRow * ( nWidth + 1 ) );
+        int           nColumn = AimStep<T, TTable>( pRow, nWidth, nU, nOver );
+        T             nTop = Cos( Pi<T>() * nRow / nHeight );
+        T             nBottom = Cos( Pi<T>() * ( nRow + 1 ) / nHeight );
+        T             nY = nTop + ( ( nBottom - nTop ) * nDown );
+        T             nRest = (T)1.0 - ( nY * nY );
+        T             nAcross = Sqrt( ( nRest > (T)0.0 ) ? nRest : (T)0.0 );
+            // The way the image is turned (EnvironmentCoords turns it back).
+        T             nLongitude = ( ( ( ( nColumn + nOver ) / nWidth ) - (T)0.5 ) * (T)2.0 * Pi<T>() ) + ( nRotation * Pi<T>() / (T)180.0 );
+
+        nChance = ( (T)anRows[ nRow + 1 ] - (T)anRows[ nRow ] ) * ( (T)pRow[ nColumn + 1 ] - (T)pRow[ nColumn ] ) *
+                  nWidth / ( (T)2.0 * Pi<T>() * ( nTop - nBottom ) );
+        anDirection[ 0 ] = Sin( nLongitude ) * nAcross;
+        anDirection[ 1 ] = nY;
+        anDirection[ 2 ] = Cos( nLongitude ) * nAcross;
+        return nChance > (T)0.0;
+    }
+
+        /// The chance EnvironmentAim has of drawing a direction (any length
+        /// but 0) (CEnvironment::AimChance).
+    template <class T, class TTable>
+    RAY_HD_INLINE T EnvironmentAimChance( const TTable *anRows, const TTable *anCells, int nWidth, int nHeight, T nRotation, T nX, T nY, T nZ )
+    {
+        T nU;
+        T nV;
+
+        EnvironmentCoords<T>( nX, nY, nZ, nRotation, nU, nV );
+
+        int nColumn = (int)( nU * nWidth );
+        int nRow = (int)( nV * nHeight );
+
+        nColumn = ( nColumn < 0 ) ? 0 : ( nColumn >= nWidth ) ? nWidth - 1 : nColumn;
+        nRow = ( nRow < 0 ) ? 0 : ( nRow >= nHeight ) ? nHeight - 1 : nRow;
+
+        const TTable *pRow = anCells + ( (size_t)nRow * ( nWidth + 1 ) );
+        T             nTall = Cos( Pi<T>() * nRow / nHeight ) - Cos( Pi<T>() * ( nRow + 1 ) / nHeight );
+
+        return ( (T)anRows[ nRow + 1 ] - (T)anRows[ nRow ] ) * ( (T)pRow[ nColumn + 1 ] - (T)pRow[ nColumn ] ) * nWidth /
+               ( (T)2.0 * Pi<T>() * nTall );
+    }
 }
 
 #endif // RAY_SHARED_ENVIRONMENT_H

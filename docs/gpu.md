@@ -23,6 +23,15 @@ images match the CPU's closely but not byte for byte. `tools/gpu_check.py` holds
 tolerances in `tests/reference/gpu_tolerances.json`: 45 dB or better for most scenes, and 35 dB
 for path traced ones, whose noise differs.
 
+Hair and fur (1.8.7) are held another way. A hair is thinner than a pixel, so a float's rounding
+moves which hairs a ray meets and single pixels differ as noise does (25 to 31 dB); what must
+match is the light, so their cases hold the picture's brightness within 0.5% (they measure within
+0.07%), and averaged over 8 by 8 pixels the pictures match at 43 to 50 dB. Light passes through
+hair, so a ray that starts on a strand ignores its own strand until it is out of it: OptiX's
+curve test reports false hits for a ray that starts inside a curve, which shadowed curled
+strands lit from behind. The snapshot still sends every piece's points, so fur of millions of
+hairs can outgrow the card; then use the CPU.
+
 As of 2026-alpha-0.39.4, 115 of the 136 sample scenes render on the GPU. Ten of the rest are
 McGuire's archive scenes, whose models aren't in the repository.
 
@@ -86,8 +95,8 @@ photons they read are too far off to count.
 | Bezier patches and B-spline surfaces | ✓ | ✓ | 0.38.4.18 |
 | Curves (round strands), as OptiX's own curves | ✓ | ✓ | 1.8.1 |
 | … flat curves (ribbons), curves in a csg, glowing curves | ✓ | CPU only | |
-| Fur, round (sent as curves; not yet run on a GPU) | ✓ | untested | |
-| … fur textured by its skin (`"coords": "skin"`) | ✓ | CPU only | |
+| Fur, round, still or moving (sent as curves) | ✓ | ✓ | 1.8.7 |
+| … fur textured by its skin (`"coords": "skin"`) | ✓ | ✓ | 1.8.7 |
 | Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
 | Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
 | … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |
@@ -104,7 +113,7 @@ photons they read are too far off to count.
 | … layered within layered | ✓ | CPU only | |
 | Printed, subsurface and regolith materials | ✓ | ✓ | 0.38.4.24 |
 | `SpecularMaterial` (the 1997 highlight) | ✓ | CPU only | |
-| Hair (`hair`), and the light aimed at an image's sun that it is lit with | ✓ | CPU only for now | 1.8.2 |
+| Hair (`hair`), and the light aimed at an image's sun that it is lit with | ✓ | ✓ | 1.8.7 |
 | Noise, marble, wood, cells, checker, image, face-color, combine and cavity textures | ✓ | ✓ | 0.38.3–4.22 |
 | … combine or cavity textures nested inside each other | ✓ | CPU only | |
 | Bump maps (height and normal) | ✓ | ✓ | 0.38.4.2 |

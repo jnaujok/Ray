@@ -257,6 +257,10 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oSkyPixels;
         SDeviceBuffer           m_oImages;
         SDeviceBuffer           m_oSkyMap;
+        SDeviceBuffer           m_oAimRows;
+        SDeviceBuffer           m_oAimCells;
+        SDeviceBuffer           m_oCurveRoot;
+        SDeviceBuffer           m_oCurveRoots;
         SDeviceBuffer           m_oAnalytic;
         SDeviceBuffer           m_oAnalyticPiece;
         SDeviceBuffer           m_oLights;
@@ -377,7 +381,7 @@ CCudaBackend::~CCudaBackend( void )
 void CCudaBackend::Forget( void )
 {
     SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveShape, &m_oCurveTree,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoot, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -458,6 +462,8 @@ void CCudaBackend::BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &
     RAY_BOUND( bEnvironment, false )
     RAY_BOUND( bEnvironmentImage, false )
     RAY_BOUND( nSkySamples, false )
+    RAY_BOUND( nAimWidth, false )
+    RAY_BOUND( nCurveRoots, false )
     RAY_BOUND( nIndirectBounces, false )
     RAY_BOUND_UNLESS( nPhotons, false, m_bMayFocus )
     RAY_BOUND( nLights, false )
@@ -885,6 +891,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nFirstPart = oFrom.nFirstPart;
         oTo.nParts = oFrom.nParts;
         oTo.nCurveSegment = -1;
+        oTo.nCurveRoot = 0;
+        oTo.nHairAcross = 0.0f;
             // A csg's crossings, past each other by its hair or, where that is
             // below float's resolution, a few of float's steps at its size.
         if ( oFrom.nKind == RaySnapshot::SHAPE_CSG )
@@ -1043,15 +1051,16 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             oTo.nInfluenceScalar = (int)aoScalars.size();
             aoScalars.push_back( Scalar( oFrom.oInfluence ) );
         }
-        if ( oFrom.nKind == RaySnapshot::MATERIAL_PBR || oFrom.nKind == RaySnapshot::MATERIAL_LAYERED )
+        if ( oFrom.nKind == RaySnapshot::MATERIAL_PBR || oFrom.nKind == RaySnapshot::MATERIAL_LAYERED || oFrom.nKind == RaySnapshot::MATERIAL_HAIR )
         {
-            int nScalars = ( oFrom.nKind == RaySnapshot::MATERIAL_PBR ) ? 3 : RaySnapshot::SCALARS;
+            int nScalars = ( oFrom.nKind == RaySnapshot::MATERIAL_PBR ) ? 3 :
+                           ( oFrom.nKind == RaySnapshot::MATERIAL_HAIR ) ? (int)RaySnapshot::HAIR_SCALARS : (int)RaySnapshot::SCALARS;
 
             oTo.nFirstScalar = (int)aoScalars.size();
             for ( int nScalar = 0; nScalar < nScalars; nScalar++ )
                 aoScalars.push_back( Scalar( oFrom.aoScalars[ nScalar ] ) );
         }
-        if ( oFrom.nKind == RaySnapshot::MATERIAL_LAYERED || oFrom.nKind == RaySnapshot::MATERIAL_SUBSURFACE )
+        if ( oFrom.nKind == RaySnapshot::MATERIAL_LAYERED || oFrom.nKind == RaySnapshot::MATERIAL_SUBSURFACE || oFrom.nKind == RaySnapshot::MATERIAL_HAIR )
         {
             oTo.nFirstColorSetting = (int)aoColorSettings.size();
             for ( int nColor = 0; nColor < RaySnapshot::COLORS; nColor++ )
@@ -1333,6 +1342,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             aoBezierNodesF[ (size_t)( oRecord.nFirstNode + n ) ] = RayShared::BezierNodeF( oSnapshot.aoBezierNodes[ (size_t)( oRecord.nFirstNode + n ) ], nPad );
     }
     std::vector<float> anCurvePointsF( oSnapshot.anCurvePoints.begin(), oSnapshot.anCurvePoints.end() );
+    std::vector<float> anCurveRootsF( oSnapshot.anCurveRoots.begin(), oSnapshot.anCurveRoots.end() );
+    std::vector<float> anAimRowsF( oSnapshot.oEnvironment.anAimRows.begin(), oSnapshot.oEnvironment.anAimRows.end() );
+    std::vector<float> anAimCellsF( oSnapshot.oEnvironment.anAimCells.begin(), oSnapshot.oEnvironment.anAimCells.end() );
 
     m_bCurves = anCurveIndex.empty() ? FALSE : TRUE;
     if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
@@ -1355,6 +1367,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oCurvePoints, anCurvePointsF, strError ) ||
          ! UploadVector( m_oCurveStrand, oSnapshot.anCurveStrand, strError ) ||
          ! UploadVector( m_oCurveShape, anCurveShape, strError ) ||
+         ! UploadVector( m_oCurveRoot, oSnapshot.anCurveRoot, strError ) ||
+         ! UploadVector( m_oCurveRoots, anCurveRootsF, strError ) ||
+         ! UploadVector( m_oAimRows, anAimRowsF, strError ) ||
+         ! UploadVector( m_oAimCells, anAimCellsF, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
          ! UploadVector( m_oAnalytic, anAnalytic, strError ) || ! UploadVector( m_oAnalyticPiece, anAnalyticPiece, strError ) || ! UploadVector( m_oGlowing, oSnapshot.anGlowing, strError ) ||
          ! UploadVector( m_oObjects, aoObjects, strError ) ||
@@ -1541,6 +1557,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pCurvePoints = (const float *)m_oCurvePoints.pData;
     oLaunch.pCurveStrand = (const int *)m_oCurveStrand.pData;
     oLaunch.pCurveShape = (const int *)m_oCurveShape.pData;
+    oLaunch.pCurveRoot = (const int *)m_oCurveRoot.pData;
+    oLaunch.pCurveRoots = (const float *)m_oCurveRoots.pData;
+    oLaunch.nCurveRoots = (int)( oSnapshot.anCurveRoots.size() / 6 );
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
     oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
@@ -1659,6 +1678,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nMapWidth = oSky.nMapWidth;
     oLaunch.nMapHeight = oSky.nMapHeight;
     oLaunch.pSkyMap = (const float *)m_oSkyMap.pData;
+    oLaunch.nAimWidth = oSky.bImage ? oSky.nAimWidth : 0;
+    oLaunch.nAimHeight = oSky.bImage ? oSky.nAimHeight : 0;
+    oLaunch.pAimRows = (const float *)m_oAimRows.pData;
+    oLaunch.pAimCells = (const float *)m_oAimCells.pData;
     oLaunch.bPath = oSnapshot.bPath;
     oLaunch.nIndirectBounces = oSnapshot.nIndirectBounces;
     oLaunch.nIndirectSamples = oSnapshot.nIndirectSamples;

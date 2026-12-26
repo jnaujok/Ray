@@ -1090,10 +1090,14 @@ adds a new kind of object or material, so existing scenes keep their images byte
   design (not Sulley), with long and short fur, a groom painted in two small pictures, and wind through it
   (`scenes/monster_test.ray`), and a small one in the torture test. *S to M.*
 
-Left for the GPU: the `hair` material, light aimed at a sky image from hair, fur textured by its skin
-(`"coords": "skin"`), the compact strands in the snapshot, runs of round and of moving fur, and their
-cases and tolerances in `tools/gpu_check.py`. Until then the torture test, which has fur, renders on the CPU
-only, and `gpu_check.py`'s three torture cases wait.
+- **1.8.7: hair and fur on the GPU.** *Done.* The `hair` material (both models, each hair's own scattered
+  ray, light from behind, the light aimed at a sky image), fur textured by its skin (`"coords": "skin"`)
+  and round and moving fur render on the GPU and match the CPU, so the torture test, monster and all,
+  goes to the GPU again; `tools/gpu_check.py` has their cases. A ray that starts on a strand meets
+  nothing of its own strand until it is out of it, since OptiX's curve test finds false hits for a ray
+  that starts inside one. Not done: the compact strands in the snapshot, which still takes every
+  piece's points (about 64 bytes a piece on the card), so fur of millions of hairs won't fit a 4 GB
+  card. *M.*
 
 Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
 07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,

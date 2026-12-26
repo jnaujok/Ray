@@ -36,6 +36,7 @@
 #include "SharedLayers.h"
 #include "SharedAdaptive.h"
 #include "SharedSpectrum.h"
+#include "SharedHair.h"
 
 using namespace RayShared;
 using namespace RayGpu;
@@ -61,7 +62,10 @@ namespace
     enum { CSG_FLIPPED = -2 };
     enum { MATERIAL_DIFFUSE = 0, MATERIAL_REFLECTIVE = 1, MATERIAL_TRANSPARENT = 2, MATERIAL_GLOW = 3, MATERIAL_AMBIENT = 4,
            MATERIAL_SPECULAR = 5, MATERIAL_METAL = 6, MATERIAL_PBR = 7, MATERIAL_LAYERED = 8, MATERIAL_REGOLITH = 9,
-           MATERIAL_PRINTED = 10, MATERIAL_SUBSURFACE = 11 };
+           MATERIAL_PRINTED = 10, MATERIAL_SUBSURFACE = 11, MATERIAL_HAIR = 12 };
+        // A hair material's numbers (SceneSnapshot.h).
+    enum { SCALAR_HAIR_MELANIN = 0, SCALAR_HAIR_PHEOMELANIN = 1, SCALAR_HAIR_ROUGHNESS = 2, SCALAR_HAIR_AROUND = 3 };
+    enum { HAIR_MODEL = 0, HAIR_COLORED = 1, HAIR_TILT = 2, HAIR_INDEX = 3, HAIR_SHININESS = 4 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
            TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10 };
@@ -158,6 +162,7 @@ namespace
     const uint64_t PURPOSE_PICK = 0x5049434BULL;
     const uint64_t PURPOSE_SHUTTER = 0x53485554ULL;
     const uint64_t PURPOSE_WAVELENGTH = 0x57415645ULL;
+    const uint64_t PURPOSE_HAIR = 0x48414952ULL;       // plus 0 to 3 (CHairMaterial)
         // CTransparentMaterial's step past the surface.
     constexpr float TRANSMIT_STEP = 0.01f;
         // How far a path leaving a closed object starts off it, in its
@@ -260,7 +265,16 @@ namespace
             // (nGatherTarget) and ray to make next.
         int             nAimAt = -1;
         float           nReach = 0.0f;
-        int             nGatherStep = 0;
+            // In the gathering's place, which a hair's ray never needs (1.8):
+            // a ray a hair scattered (KIND_INDIRECT, not bGather) whose
+            // light a ray aimed at the sky's picture looked for too carries
+            // the chance the hair had of sending it this way (0: no such
+            // ray), for its share if it gets out to the sky.
+        union
+        {
+            int         nGatherStep = 0;
+            float       nHairChance;
+        };
             // The wavelengths it carries (CLens::EChannel: all, a color, or
             // one, which takes more than 16 bits: CHANNEL_SPECTRAL and up).
         int             nChannel;
@@ -682,6 +696,16 @@ namespace
                     // Around the strand, and root to tip along it
                     // (CCurves::LocalCoords).
                 nU = nV = 0.0f;
+                if ( params.nCurveRoots > 0 && oShape.nCurveRoot > 0 )
+                {
+                        // Fur textured by its skin (CFur::TextureAt): the
+                        // skin's coordinates where the hair grows.
+                    const float *pnRoot = params.pCurveRoots + ( (size_t)( oShape.nCurveRoot - 1 ) * 6 );
+
+                    nU = pnRoot[ 3 ];
+                    nV = pnRoot[ 4 ];
+                    return pnRoot[ 5 ] != 0.0f;
+                }
                 if ( oShape.nCurveSegment >= 0 )
                 {
                     const int *pnStrand = params.pCurveStrand + ( (size_t)oShape.nCurveSegment * 2 );
@@ -746,6 +770,9 @@ namespace
         // A point in a shape's texture space (CObjects::TextureSpace).
     __device__ V3 TextureSpace( const GShape &oShape, const V3 &oPoint )
     {
+            // Fur textured by its skin (1.8): where the hair grows.
+        if ( params.nCurveRoots > 0 && oShape.nCurveRoot > 0 )
+            return Load3( params.pCurveRoots + ( (size_t)( oShape.nCurveRoot - 1 ) * 6 ) );
         if ( ! oShape.bTextureFrame )
             return oPoint;
 
@@ -1269,6 +1296,8 @@ namespace
         // (bGather: for a ray gathering bounced light, which wants no
         // highlight: CRay::IsGather.)
     __device__ bool LitBySky( const GMaterial &oMaterial );
+    __device__ C3 HairLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
+                             const V3 &oPoint, const V3 &oNormal );
     __device__ C3 PbrLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight,
                             const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
@@ -1342,6 +1371,8 @@ namespace
             return PbrLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal, bGather );
         if ( IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) )
             return RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_HAIR ) )
+            return HairLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oMaterialNormal );
         return Color<float>( 0.0f, 0.0f, 0.0f );
     }
 
@@ -1429,6 +1460,187 @@ namespace
             return oColor;
         return Color<float>( oSetting.nOffset + ( oSetting.nScale * oColor.r ), oSetting.nOffset + ( oSetting.nScale * oColor.g ),
                              oSetting.nOffset + ( oSetting.nScale * oColor.b ) );
+    }
+
+        // What a ray from a point on a shape leaves out besides the shape's
+        // near surface: for a strand that light goes through (hair), the
+        // piece it starts on, so the any-hit program knows the ray's own
+        // strand (see __anyhit__curve); else the mesh's triangle.
+    __device__ __forceinline__ int DenyFrom( const GShape &oShape, int nTriangle )
+    {
+        if ( IsShape( oShape.nKind, SHAPE_LOCAL ) && IsLocal( oShape.nLocalKind, LOCAL_CURVES ) && oShape.nCurveSegment >= 0 &&
+             oShape.anLocal[ 1 ] != 0.0f )
+            return oShape.nCurveSegment;
+        return nTriangle;
+    }
+
+        // Hair (1.8; CHairMaterial). The frame a hair is shaded in
+        // (CHairMaterial::Frame): along the strand, across it, and toward
+        // the viewer square to it; the viewer's direction in it; and where
+        // across the strand the ray fell, -1 to 1.
+    struct SHairFrame
+    {
+        V3      oAlong;
+        V3      oAcross;
+        V3      oToward;
+        float   anOut[ 3 ];
+        float   nH;
+    };
+
+    __device__ __noinline__ void HairFrameAt( const GShape &oShape, const V3 &oEye, const V3 &oPoint, const V3 &oNormal, SHairFrame &oFrame )
+    {
+        V3    oOut = Normalized( Sub( oEye, oPoint ) );
+        V3    oAlong;
+        V3    oCenter = oPoint;
+        float nRadius = 0.0f;
+        bool  bStrand = IsShape( oShape.nKind, SHAPE_LOCAL ) && IsLocal( oShape.nLocalKind, LOCAL_CURVES ) && oShape.nCurveSegment >= 0;
+
+        if ( bStrand )
+        {
+                // The strand's axis where the ray met it (CCurves::AxisAt).
+            const float *pnPoints = params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 );
+            float        anAt[ 3 ];
+            float        anOn[ 4 ];
+            float        anSlope[ 4 ];
+            float        anTangent[ 3 ];
+            float        anOutward[ 3 ];
+
+            ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
+            CurveFrame<float>( pnPoints, oShape.nCurveAt, anAt, (const float *)NULL, false, anTangent, anOutward );
+            CurvePoint<float>( pnPoints, oShape.nCurveAt, anOn, anSlope );
+            oAlong = FromLocalDirection<float>( oShape.anAxes, anTangent );
+            oCenter = Add( Load3( oShape.anCenter ), FromLocalDirection<float>( oShape.anAxes, anOn ) );
+            nRadius = anOn[ 3 ];
+        }
+        else
+        {
+                // Not a strand: the surface is taken to be combed hair lying
+                // along it, turned toward the scene's up where it can be.
+            V3 oUp = Normalized( oNormal );
+            V3 oAxis = ( fabsf( oUp.y ) > 0.9f ) ? Vec3<float>( 1.0f, 0.0f, 0.0f ) : Vec3<float>( 0.0f, 1.0f, 0.0f );
+
+            oAlong = Sub( oAxis, Scale( oUp, Dot( oAxis, oUp ) ) );
+        }
+        oAlong = Normalized( oAlong );
+
+            // Toward the viewer, square to the hair.
+        V3 oToward = Sub( oOut, Scale( oAlong, Dot( oOut, oAlong ) ) );
+
+        if ( ! ( Magnitude( oToward ) > 1e-9f ) )
+        {
+                // Seen end on: any direction square to the hair.
+            V3 oAny = ( fabsf( oAlong.x ) < 0.9f ) ? Vec3<float>( 1.0f, 0.0f, 0.0f ) : Vec3<float>( 0.0f, 1.0f, 0.0f );
+
+            oToward = Sub( oAny, Scale( oAlong, Dot( oAny, oAlong ) ) );
+        }
+        oToward = Normalized( oToward );
+
+        V3 oAcross = Normalized( Cross( oToward, oAlong ) );
+
+            // Where across it: off the strand's axis, or (a combed surface)
+            // the place the ray's sample chose, kept on the shape's copy.
+        float nH = oShape.nHairAcross;
+
+        if ( bStrand && nRadius > 0.0f )
+            nH = Dot( Sub( oPoint, oCenter ), oAcross ) / nRadius;
+        else if ( bStrand )
+            nH = 0.0f;
+        oFrame.nH = fminf( 1.0f, fmaxf( -1.0f, nH ) );
+        oFrame.oAlong = oAlong;
+        oFrame.oAcross = oAcross;
+        oFrame.oToward = oToward;
+        oFrame.anOut[ 0 ] = Dot( oOut, oAlong );
+        oFrame.anOut[ 1 ] = Dot( oOut, oAcross );
+        oFrame.anOut[ 2 ] = Dot( oOut, oToward );
+    }
+
+        // The pigment's absorption at a point (CHairMaterial::Absorption),
+        // from the hair's color or its melanin.
+    __device__ void HairAbsorption( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint, float nBetaN, float anSigmaA[ 3 ] )
+    {
+        if ( oMaterial.anSettings[ HAIR_COLORED ] != 0.0f )
+        {
+            C3    oColor = ColorOf( oMaterial, oShape, nTriangle, oPoint );
+            float anColor[ 3 ] = { oColor.r, oColor.g, oColor.b };
+
+            HairAbsorptionForColor<float>( anColor, nBetaN, anSigmaA );
+            return;
+        }
+        HairAbsorptionForMelanin<float>( ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_MELANIN ], oShape, nTriangle, oPoint ),
+                                         ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_PHEOMELANIN ], oShape, nTriangle, oPoint ),
+                                         anSigmaA );
+    }
+
+        // The color a thick head of the hair has (CHairMaterial::AlbedoAt).
+    __device__ __noinline__ C3 HairAlbedo( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint )
+    {
+        if ( oMaterial.anSettings[ HAIR_COLORED ] != 0.0f )
+            return ColorOf( oMaterial, oShape, nTriangle, oPoint );
+
+        float anSigmaA[ 3 ];
+        float anColor[ 3 ];
+
+        HairAbsorptionForMelanin<float>( ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_MELANIN ], oShape, nTriangle, oPoint ),
+                                         ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_PHEOMELANIN ], oShape, nTriangle, oPoint ),
+                                         anSigmaA );
+        HairColorForAbsorption<float>( anSigmaA, ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_AROUND ], oShape, nTriangle, oPoint ),
+                                       anColor );
+        return Color<float>( anColor[ 0 ], anColor[ 1 ], anColor[ 2 ] );
+    }
+
+        // Chiang's hair at a point, ready to scatter (the CPU's HairSetup).
+    __device__ __noinline__ void HairAt( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint, float nH, THair<float> &oHair )
+    {
+        float nBetaN = ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_AROUND ], oShape, nTriangle, oPoint );
+        float anSigmaA[ 3 ];
+
+        HairAbsorption( oMaterial, oShape, nTriangle, oPoint, nBetaN, anSigmaA );
+        HairSetup<float>( oHair, nH, oMaterial.anSettings[ HAIR_INDEX ], anSigmaA,
+                          ScalarAt( params.pScalars[ oMaterial.nFirstScalar + SCALAR_HAIR_ROUGHNESS ], oShape, nTriangle, oPoint ), nBetaN,
+                          oMaterial.anSettings[ HAIR_TILT ] );
+    }
+
+        // The cheap model (Kajiya and Kay): what a light of color 1 along
+        // anIn adds (CHairMaterial::Lit's first half).
+    __device__ __noinline__ C3 HairDrawn( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint, const SHairFrame &oFrame,
+                                          const float anIn[ 3 ] )
+    {
+        C3    oColor = HairAlbedo( oMaterial, oShape, nTriangle, oPoint );
+        C3    oHighlight = SettingColor( params.pColorSettings[ oMaterial.nFirstColorSetting ], oShape, nTriangle, oPoint );
+        float nSinIn = sqrtf( fmaxf( 0.0f, 1.0f - ( anIn[ 0 ] * anIn[ 0 ] ) ) );
+        float nSinOut = sqrtf( fmaxf( 0.0f, 1.0f - ( oFrame.anOut[ 0 ] * oFrame.anOut[ 0 ] ) ) );
+        float nMirror = ( nSinIn * nSinOut ) - ( anIn[ 0 ] * oFrame.anOut[ 0 ] );
+        float nGlint = ( nMirror > 0.0f ) ? powf( nMirror, oMaterial.anSettings[ HAIR_SHININESS ] ) * nSinIn : 0.0f;
+
+        return Color<float>( ( oColor.r * nSinIn / Pi<float>() ) + ( oHighlight.r * nGlint ), ( oColor.g * nSinIn / Pi<float>() ) + ( oHighlight.g * nGlint ),
+                             ( oColor.b * nSinIn / Pi<float>() ) + ( oHighlight.b * nGlint ) );
+    }
+
+        // Hair lit along oToLight (CHairMaterial::GetColor with a light): a
+        // light's color is what it adds to a matte white surface facing it,
+        // so pi times the scattering function and the cosine.
+    __device__ __noinline__ C3 HairLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight,
+                                          const V3 &oToLight, const V3 &oPoint, const V3 &oNormal )
+    {
+        if ( IsBlack( oLight ) )
+            return Color<float>( 0.0f, 0.0f, 0.0f );
+
+        SHairFrame oFrame;
+        V3         oIn = Normalized( oToLight );
+
+        HairFrameAt( oShape, oEye, oPoint, oNormal, oFrame );
+
+        float anIn[ 3 ] = { Dot( oIn, oFrame.oAlong ), Dot( oIn, oFrame.oAcross ), Dot( oIn, oFrame.oToward ) };
+
+        if ( oMaterial.anSettings[ HAIR_MODEL ] != 0.0f )
+            return Mul( oLight, HairDrawn( oMaterial, oShape, nTriangle, oPoint, oFrame, anIn ) );
+
+        THair<float> oHair;
+        float        anLit[ 3 ];
+
+        HairAt( oMaterial, oShape, nTriangle, oPoint, oFrame.nH, oHair );
+        HairScatter<float>( oHair, oFrame.anOut, anIn, anLit );
+        return Color<float>( oLight.r * anLit[ 0 ] * Pi<float>(), oLight.g * anLit[ 1 ] * Pi<float>(), oLight.b * anLit[ 2 ] * Pi<float>() );
     }
 
         // A mirror's or glass's roughness at a point: its constant, or the
@@ -1528,8 +1740,10 @@ namespace
         // oPoint, seen from oEye.
         // (bGather: for a ray gathering bounced light, only its matte
         // materials: CObjects::PointLightShade.)
+        // (bGlow: the light is a glowing object's, which hair finds along
+        // rays of its own: CMaterial::LitByGlows.)
     __device__ C3 Lit( const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint, const V3 &oNormal,
-                       bool bGather = false )
+                       bool bGather = false, bool bGlow = false )
     {
         C3           oSum = Color<float>( 0.0f, 0.0f, 0.0f );
         GMaterialSet oSet = SetOf( oShape, nTriangle );
@@ -1568,6 +1782,8 @@ namespace
                 oSum = Add( oSum, Scale( RegolithLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
             else if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
                 oSum = Add( oSum, Scale( PrintedLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
+            else if ( IsMaterial( oMaterial.nKind, MATERIAL_HAIR ) && ! bGlow )
+                oSum = Add( oSum, Scale( HairLight( oMaterial, oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal ), Influence( oMaterial, oShape, nTriangle, oPoint ) ) );
         }
         return oSum;
     }
@@ -1575,10 +1791,10 @@ namespace
         // The shape's materials lit, or (a subsurface probe's point) white
         // matte (RaySubsurface::White).
     __device__ C3 LitOrWhite( bool bWhite, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight, const V3 &oToLight, const V3 &oPoint,
-                              const V3 &oNormal, bool bGather = false )
+                              const V3 &oNormal, bool bGather = false, bool bGlow = false )
     {
         if ( ! bWhite )
-            return Lit( oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather );
+            return Lit( oShape, nTriangle, oEye, oLight, oToLight, oPoint, oNormal, bGather, bGlow );
 
         V3 oWhiteNormal = oNormal;
 
@@ -1606,7 +1822,7 @@ namespace
     __device__ bool IsLit( const GMaterial &oMaterial )
     {
         if ( IsMaterial( oMaterial.nKind, MATERIAL_DIFFUSE ) || IsMaterial( oMaterial.nKind, MATERIAL_SPECULAR ) || IsMaterial( oMaterial.nKind, MATERIAL_PBR ) ||
-             IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) || IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
+             IsMaterial( oMaterial.nKind, MATERIAL_REGOLITH ) || IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) || IsMaterial( oMaterial.nKind, MATERIAL_HAIR ) )
             return true;
         return ( IsMaterial( oMaterial.nKind, MATERIAL_LAYERED ) ) && LayeredIsLit( oMaterial );
     }
@@ -2381,6 +2597,10 @@ namespace
         {
             if ( IsMaterial( params.pMaterials[ oLitSet.nFirst + nMaterial ].nKind, MATERIAL_PRINTED ) && ! bWhite )
                 bTilted = true;
+                // And a hair is lit from all round (CHairMaterial keeps
+                // CMaterial::LitFrom's TRUE).
+            if ( IsMaterial( params.pMaterials[ oLitSet.nFirst + nMaterial ].nKind, MATERIAL_HAIR ) && ! bWhite )
+                bTilted = true;
         }
 
             // Weighted light sampling: each light's and glowing object's
@@ -2465,7 +2685,7 @@ namespace
                 if ( IsBlack( oShade ) )
                     continue;
                 Count( pnCounts, nKind );
-                Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, nTriangle, true, oRay.dTime, oHit );
+                Trace( oPoint, Scale( oToLight, 1.0f / nLength ), nLength, nShape, DenyFrom( oShape, nTriangle ), true, oRay.dTime, oHit );
                 if ( oHit.nShape >= 0 )
                     continue;
                 oShade = Scale( oShade, LightThrough( oPoint, oToLight ) );
@@ -2536,7 +2756,7 @@ namespace
                 V3 oToLight = Sub( oHitPoint, oPoint );
                 C3 oLight = Scale( Scale( oGlow, nPick * nWeight / ( Pi<float>() * (float)nSamples ) ), LightThrough( oPoint, oToLight ) );
 
-                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal, oRay.bGather != 0 ) );
+                oSum = Add( oSum, LitOrWhite( bWhite, oShape, nTriangle, oRay.oOrigin, oLight, oToLight, oPoint, oNormal, oRay.bGather != 0, true ) );
             }
         }
 
@@ -3069,6 +3289,8 @@ namespace
             return ColorOf( oMaterial, oShape, nTriangle, oPoint );
         if ( IsMaterial( oMaterial.nKind, MATERIAL_PRINTED ) )
             return PrintedAlbedo( oMaterial, oShape, nTriangle, oPoint );
+        if ( IsMaterial( oMaterial.nKind, MATERIAL_HAIR ) )
+            return HairAlbedo( oMaterial, oShape, nTriangle, oPoint );
         return Color<float>( 0.0f, 0.0f, 0.0f );
     }
 
@@ -3090,6 +3312,179 @@ namespace
         oPass.oAlbedo = Color<float>( fminf( fmaxf( oSum.r, 0.0f ), 1.0f ), fminf( fmaxf( oSum.g, 0.0f ), 1.0f ), fminf( fmaxf( oSum.b, 0.0f ), 1.0f ) );
         oPass.oNormal = ( nLength > 0.0f ) ? Scale( oNormal, 1.0f / nLength ) : oNormal;
         oPass.nDepth = Magnitude( Sub( oPoint, oRay.oOrigin ) );
+    }
+
+        // What a ray sees of the environment along a direction, or the
+        // background (CScene::Escaped).
+    __device__ __noinline__ C3 SkySeen( const V3 &oDirection )
+    {
+        C3 oSeen = LoadC( params.anBackground );
+
+        if ( params.bEnvironment )
+        {
+            if ( params.bEnvironmentImage )
+            {
+                float nU;
+                float nV;
+
+                EnvironmentCoords<float>( oDirection.x, oDirection.y, oDirection.z, params.nSkyRotation, nU, nV );
+                oSeen = PanoramaColor<float>( params.pSkyPixels, params.nSkyWidth, params.nSkyHeight, nU, nV );
+            }
+            else
+                oSeen = SkyColor<float>( oDirection.x, oDirection.y, oDirection.z, LoadC( params.anZenith ),
+                                         LoadC( params.anHorizon ), LoadC( params.anGround ), params.nSkyExponent );
+            oSeen = Scale( oSeen, params.nSkyIntensity );
+        }
+        return oSeen;
+    }
+
+        // Hair without a light (CHairMaterial::GetColor, 1.8): everything
+        // but the lights comes along one ray, sent where this hair would
+        // scatter light from, weighed by how much of it the hair sends on to
+        // the viewer over the chance of the direction; and a second ray is
+        // aimed at the light of an image of the surroundings, each counting
+        // for its share where both could find the same light (the power
+        // heuristic).
+    __device__ __noinline__ void HairView( const SPending &oRay, int nDepth, int nShape, int nTriangle, const GShape &oShape, const V3 &oPoint,
+                                           const V3 &oNormal, const GMaterial &oMaterial, C3 &oPixel, SStack &oStack, int &nTop,
+                                           unsigned long long *pnCounts )
+    {
+        if ( params.bPath && oRay.nBounce >= params.nPathBounces )
+            return;
+
+        float        nInfluence = Influence( oMaterial, oShape, nTriangle, oPoint );
+        bool         bDrawn = ( oMaterial.anSettings[ HAIR_MODEL ] != 0.0f );
+        SHairFrame   oFrame;
+        THair<float> oHair;
+        float        anU[ 4 ];
+        float        anIn[ 3 ];
+        float        anWeight[ 3 ];
+        float        nChance;
+        float        nAimed = 0.0f;
+
+        HairFrameAt( oShape, oRay.oOrigin, oPoint, oNormal, oFrame );
+        if ( ! bDrawn )
+            HairAt( oMaterial, oShape, nTriangle, oPoint, oFrame.nH, oHair );
+
+            // Aimed at the image's light; in haze or smoke only the hair's
+            // own ray looks.
+        if ( params.bEnvironment && params.nAimWidth > 0 && params.nHazes == 0 )
+        {
+            float nSkyU;
+            float nSkyV;
+            float anToSky[ 3 ];
+
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_HAIR + 3, nSkyU, nSkyV );
+            if ( EnvironmentAim<float, float>( params.pAimRows, params.pAimCells, params.nAimWidth, params.nAimHeight, params.nSkyRotation, nSkyU, nSkyV,
+                                               anToSky, nAimed ) )
+            {
+                V3    oToSky = Load3( anToSky );
+                float anSky[ 3 ] = { Dot( oToSky, oFrame.oAlong ), Dot( oToSky, oFrame.oAcross ), Dot( oToSky, oFrame.oToward ) };
+                float anLit[ 3 ];
+                float nOwn = 1.0f / ( 4.0f * Pi<float>() );
+
+                if ( ! bDrawn )
+                {
+                    HairScatter<float>( oHair, oFrame.anOut, anSky, anLit );
+                    nOwn = HairChance<float>( oHair, oFrame.anOut, anSky );
+                }
+                else
+                {
+                    C3 oDrawn = HairDrawn( oMaterial, oShape, nTriangle, oPoint, oFrame, anSky );
+
+                    anLit[ 0 ] = oDrawn.r / Pi<float>();
+                    anLit[ 1 ] = oDrawn.g / Pi<float>();
+                    anLit[ 2 ] = oDrawn.b / Pi<float>();
+                }
+                if ( anLit[ 0 ] > 0.0f || anLit[ 1 ] > 0.0f || anLit[ 2 ] > 0.0f )
+                {
+                    SHit oHit;
+
+                    Count( pnCounts, KIND_SHADOW_SKY );
+                    Trace( oPoint, oToSky, SUN_DISTANCE, nShape, DenyFrom( oShape, nTriangle ), true, oRay.dTime, oHit );
+                    if ( oHit.nShape < 0 )
+                    {
+                        C3    oSky = SkySeen( oToSky );
+                        float nShare = nAimed / ( ( nAimed * nAimed ) + ( nOwn * nOwn ) );
+
+                        oPixel = Add( oPixel, Mul( oRay.oWeight, Scale( Color<float>( oSky.r * anLit[ 0 ] * nShare, oSky.g * anLit[ 1 ] * nShare,
+                                                                                        oSky.b * anLit[ 2 ] * nShare ), nInfluence ) ) );
+                    }
+                }
+            }
+            else
+                nAimed = 0.0f;
+        }
+
+        SamplePointF( oRay.oSample, nDepth, PURPOSE_HAIR, anU[ 0 ], anU[ 1 ] );
+        SamplePointF( oRay.oSample, nDepth, PURPOSE_HAIR + 1, anU[ 2 ], anU[ 3 ] );
+        if ( bDrawn )
+        {
+                // Any direction, each as likely as the next.
+            float nZ = 1.0f - ( 2.0f * anU[ 0 ] );
+            float nR = sqrtf( fmaxf( 0.0f, 1.0f - ( nZ * nZ ) ) );
+
+            anIn[ 0 ] = nZ;
+            anIn[ 1 ] = nR * cosf( 2.0f * Pi<float>() * anU[ 1 ] );
+            anIn[ 2 ] = nR * sinf( 2.0f * Pi<float>() * anU[ 1 ] );
+
+            C3 oDrawn = HairDrawn( oMaterial, oShape, nTriangle, oPoint, oFrame, anIn );
+
+            anWeight[ 0 ] = oDrawn.r * 4.0f;
+            anWeight[ 1 ] = oDrawn.g * 4.0f;
+            anWeight[ 2 ] = oDrawn.b * 4.0f;
+            nChance = 1.0f / ( 4.0f * Pi<float>() );
+        }
+        else
+        {
+            HairSample<float>( oHair, oFrame.anOut, anU, anIn );
+            nChance = HairChance<float>( oHair, oFrame.anOut, anIn );
+            if ( ! ( nChance > 0.0f ) )
+                return;
+            HairScatter<float>( oHair, oFrame.anOut, anIn, anWeight );
+            for ( int c = 0; c < 3; c++ )
+                anWeight[ c ] /= nChance;
+        }
+
+        float nMost = fmaxf( anWeight[ 0 ], fmaxf( anWeight[ 1 ], anWeight[ 2 ] ) );
+
+        if ( ! ( nMost > 0.0f ) )
+            return;
+
+            // Russian roulette, as the path integrator plays it at a matte
+            // surface.
+        if ( params.bPath && oRay.nBounce >= params.nPathRoulette )
+        {
+            float nGoOn = RouletteChance<float>( nMost );
+            float nU;
+            float nV;
+
+            SamplePointF( oRay.oSample, nDepth, PURPOSE_ROULETTE, nU, nV );
+            if ( nU >= nGoOn )
+                return;
+            for ( int c = 0; c < 3; c++ )
+                anWeight[ c ] /= nGoOn;
+        }
+
+        SPending oOn;
+
+        oOn.oOrigin = oPoint;
+        oOn.oDirection = Normalized( Add( Scale( oFrame.oAlong, anIn[ 0 ] ), Add( Scale( oFrame.oAcross, anIn[ 1 ] ), Scale( oFrame.oToward, anIn[ 2 ] ) ) ) );
+        oOn.oWeight = Mul( Scale( oRay.oWeight, nInfluence ), Color<float>( anWeight[ 0 ], anWeight[ 1 ], anWeight[ 2 ] ) );
+        oOn.nInfluence = oRay.nInfluence * fabsf( nInfluence ) * fminf( nMost, 1.0f );
+        oOn.oSample = Inherit( oRay.oSample, nDepth, PURPOSE_HAIR );
+        oOn.nDepth = nDepth;
+            // It counts as a bounce of its path, but what it meets is new to
+            // it: no light or glow has lit this hair from there.
+        oOn.nBounce = oRay.nBounce + 1;
+        oOn.bPathDiffuse = 0;
+        oOn.nDenyShape = nShape;
+        oOn.nDenyTriangle = DenyFrom( oShape, nTriangle );
+        oOn.nInsideShape = -1;
+        oOn.nInsideTriangle = -1;
+        oOn.nKind = KIND_INDIRECT;
+        oOn.nHairChance = ( nAimed > 0.0f ) ? nChance : 0.0f;
+        Push( oStack, nTop, oOn, oRay );
     }
 
         // A subsurface material's probes (CSubsurfaceMaterial::GetColor
@@ -3963,24 +4358,21 @@ namespace
                 // What it sees of the environment, or the background (CScene::
                 // Escaped); a path off a matte surface had the sky's light
                 // already when the environment lights surfaces itself.
-            C3 oSeen = LoadC( params.anBackground );
+            if ( params.bEnvironment && oRay.bPathDiffuse && params.nSkySamples > 0 )
+                return;
 
-            if ( params.bEnvironment )
+            C3 oSeen = SkySeen( oRay.oDirection );
+
+                // A hair's ray that got out to the sky, which the ray it
+                // aimed at the sky's picture looks at too: its share
+                // (CHairMaterial::GetColor).
+            if ( params.nAimWidth > 0 && oRay.nKind == KIND_INDIRECT && ! oRay.bGather && oRay.nHairChance > 0.0f )
             {
-                if ( oRay.bPathDiffuse && params.nSkySamples > 0 )
-                    return;
-                if ( params.bEnvironmentImage )
-                {
-                    float nU;
-                    float nV;
+                float nAlso = EnvironmentAimChance<float, float>( params.pAimRows, params.pAimCells, params.nAimWidth, params.nAimHeight,
+                                                                  params.nSkyRotation, oRay.oDirection.x, oRay.oDirection.y, oRay.oDirection.z );
+                float nOwn = oRay.nHairChance;
 
-                    EnvironmentCoords<float>( oRay.oDirection.x, oRay.oDirection.y, oRay.oDirection.z, params.nSkyRotation, nU, nV );
-                    oSeen = PanoramaColor<float>( params.pSkyPixels, params.nSkyWidth, params.nSkyHeight, nU, nV );
-                }
-                else
-                    oSeen = SkyColor<float>( oRay.oDirection.x, oRay.oDirection.y, oRay.oDirection.z, LoadC( params.anZenith ),
-                                             LoadC( params.anHorizon ), LoadC( params.anGround ), params.nSkyExponent );
-                oSeen = Scale( oSeen, params.nSkyIntensity );
+                oSeen = Scale( oSeen, ( nOwn * nOwn ) / ( ( nOwn * nOwn ) + ( nAlso * nAlso ) ) );
             }
             oPixel = Add( oPixel, Mul( oRay.oWeight, oSeen ) );
             return;
@@ -3999,7 +4391,30 @@ namespace
             oFiltered = *pShape;
             oFiltered.nCurveSegment = oHit.nPatch;
             oFiltered.nCurveAt = oHit.nU;
+            if ( params.nCurveRoots > 0 && oHit.nPatch >= 0 )
+                oFiltered.nCurveRoot = params.pCurveRoot[ oHit.nPatch ] + 1;
             pShape = &oFiltered;
+        }
+        else if ( ( params.nMaterialKinds & ( 1 << MATERIAL_HAIR ) ) && ! bProbe )
+        {
+                // A hair material on a shape that is no strand: where across
+                // one of its combed hairs the ray fell, the same for all of
+                // the shading's questions (CHairMaterial::Frame).
+            GMaterialSet oHairSet = SetOf( *pShape, nTriangle );
+            bool         bHair = false;
+
+            for ( int nMaterial = 0; nMaterial < oHairSet.nCount; nMaterial++ )
+                bHair = bHair || IsMaterial( params.pMaterials[ oHairSet.nFirst + nMaterial ].nKind, MATERIAL_HAIR );
+            if ( bHair )
+            {
+                float nU;
+                float nV;
+
+                SamplePointF( oRay.oSample, nDepth, PURPOSE_HAIR + 2, nU, nV );
+                oFiltered = *pShape;
+                oFiltered.nHairAcross = ( 2.0f * nU ) - 1.0f;
+                pShape = &oFiltered;
+            }
         }
 
         V3            oNormal = NormalAt( *pShape, nTriangle, oPoint, oRay.oDirection, oHit.nPatch, oHit.nU, oHit.nV );
@@ -4007,7 +4422,7 @@ namespace
             // The ray's footprint here, for the textures to average over
             // (CObjects::Shade), if the scene filters them: kept on a copy of
             // the shape.
-        if ( params.bTextureFiltering && ! bProbe )
+        if ( params.bTextureFiltering && ! bProbe && ! ( params.nCurveRoots > 0 && pShape->nCurveRoot > 0 ) )
         {
             if ( pShape != &oFiltered )
                 oFiltered = *pShape;
@@ -4065,6 +4480,11 @@ namespace
             if ( IsMaterial( oMaterial.nKind, MATERIAL_SUBSURFACE ) )
             {
                 SubsurfaceView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, oStack, nTop, pnCounts );
+                continue;
+            }
+            if ( IsMaterial( oMaterial.nKind, MATERIAL_HAIR ) )
+            {
+                HairView( oRay, nDepth, nShape, nTriangle, oShape, oPoint, oNormal, oMaterial, oPixel, oStack, nTop, pnCounts );
                 continue;
             }
             if ( ! params.bPath && IsMaterial( oMaterial.nKind, MATERIAL_AMBIENT ) )
@@ -5223,6 +5643,31 @@ extern "C" __global__ void __anyhit__curve( void )
         optixIgnoreIntersection();
         return;
     }
+        // Light goes through a strand of hair (1.8; anLocal[ 1 ], CCurves'
+        // m_bThrough): a ray meets it only on its way in, so one starting on
+        // a strand leaves by its far side without meeting it.
+    if ( oShape.anLocal[ 1 ] != 0.0f )
+    {
+        float3 oStart = optixGetWorldRayOrigin();
+        float3 oWay = optixGetWorldRayDirection();
+        float  nT = optixGetRayTmax();
+        V3     oAt = Vec3<float>( oStart.x + ( oWay.x * nT ), oStart.y + ( oWay.y * nT ), oStart.z + ( oWay.z * nT ) );
+        float  anAt[ 3 ];
+        float  anTangent[ 3 ];
+        float  anOutward[ 3 ];
+
+        ToLocal<float>( oAt, Load3( oShape.anCenter ), oShape.anAxes, anAt );
+        CurveFrame<float>( params.pCurvePoints + ( (size_t)nSegment * 16 ), optixGetCurveParameter(), anAt, (const float *)NULL, false, anTangent,
+                           anOutward );
+
+        V3 oOutward = FromLocalDirection<float>( oShape.anAxes, anOutward );
+
+        if ( ( oOutward.x * oWay.x ) + ( oOutward.y * oWay.y ) + ( oOutward.z * oWay.z ) > 0.0f )
+        {
+            optixIgnoreIntersection();
+            return;
+        }
+    }
     if ( nShape == pHit->nDenyShape )
     {
         float  anOn[ 4 ];
@@ -5237,6 +5682,33 @@ extern "C" __global__ void __anyhit__curve( void )
         {
             optixIgnoreIntersection();
             return;
+        }
+            // A ray from a strand that light goes through crosses its own
+            // strand first (the CPU's meets only what it enters). OptiX's
+            // curve test is for rays that start outside a strand and finds
+            // false hits for one within, so the ray meets nothing of its own
+            // strand (nDenyTriangle is the piece it started on) until it is
+            // out of it: as far as the longest way across a straight tube of
+            // the strand's width in the ray's direction, 16 radii at most.
+        int nFrom = pHit->nDenyTriangle;
+
+        if ( oShape.anLocal[ 1 ] != 0.0f && nFrom >= 0 &&
+             nFrom - params.pCurveStrand[ nFrom * 2 ] == nSegment - params.pCurveStrand[ nSegment * 2 ] )
+        {
+            float anTangent[ 3 ] = { anSlope[ 0 ], anSlope[ 1 ], anSlope[ 2 ] };
+
+            CurveUnit( anTangent );
+
+            V3    oAlong = FromLocalDirection<float>( oShape.anAxes, anTangent );
+            float nDown = ( ( oAlong.x * oWay.x ) + ( oAlong.y * oWay.y ) + ( oAlong.z * oWay.z ) ) / nLength;
+            float nSquare = 1.0f - ( nDown * nDown );
+            float nAcross = ( nSquare > 1.0f / 64.0f ) ? ( 2.0f * anOn[ 3 ] ) / sqrtf( nSquare ) : 16.0f * anOn[ 3 ];
+
+            if ( optixGetRayTmax() * nLength < nAcross + ( 0.05f * anOn[ 3 ] ) )
+            {
+                optixIgnoreIntersection();
+                return;
+            }
         }
     }
     if ( pHit->bAny )

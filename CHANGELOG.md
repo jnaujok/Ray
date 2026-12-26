@@ -32,6 +32,52 @@ Every change that alters rendered output shows its before and after images here.
 
 - The getting started guide said that the Windows programs aren't signed; they are, from 1.0.0.
 
+## [1.8.7] - 2026-12-26
+
+Hair and fur on the GPU, so the torture test, its furry monster included, renders there again.
+
+### Added
+
+- **The `hair` material on the GPU:** both models (Chiang's and Kajiya and Kay's), each hair's own
+  scattered ray, light from behind a strand, and the rays aimed at the bright parts of a sky image.
+  The snapshot carries hair now, and the sky's aiming table with it.
+- **Fur on the GPU:** round fur, still or moving, and fur colored through its skin
+  (`"coords": "skin"`): the snapshot carries each hair's root, where its textures are read.
+- `tools/gpu_check.py` has five new cases (`hair_path`, `hair_own`, `fur_own`, `monster_own`,
+  `fur_motion_own`), and its three torture cases run again; all 121 cases pass. A hair is thinner
+  than a pixel, so single pixels differ as noise does (25 to 31 dB) while the light matches: the
+  GPU's brightness is within 0.07% of the CPU's in every hair and fur case, and the new cases hold
+  it within 0.5%. Averaged over 8 by 8 pixels the pictures match at 43 to 50 dB.
+- **The full-size torture test on the GPU** (1024×768, the adaptive sampler at 16 to 100 rays, Ray's
+  own integrator) took 3,530 s (59 minutes) of tracing on pico-dev's laptop RTX 3050 and matches the
+  CPU's picture at 53.0 dB. pico-dev was in its quiet power profile, which holds the card back, so
+  this is not a time to set beside 0.39.5's 1,899 s. The release gallery's torture list has the
+  GPU's picture.
+
+  ![The full-size torture test on the CPU and on the GPU, and the furry monster on its mirror frame enlarged from each](docs/images/changelog/1.8.7-torture-cpu-gpu.jpg)
+
+  The CPU's picture is on the left and the GPU's on the right; look at the monster's fur, enlarged
+  below, which has the same color, shading and shadow in both.
+
+  ![Mosswick rendered on the CPU and on the GPU](docs/images/changelog/1.8.7-monster-cpu-gpu.png)
+
+### Fixed
+
+- **Strands on the GPU no longer shadow themselves falsely.** OptiX's curve test reports hits that
+  aren't there for a ray that starts inside a curve, which left curled strands lit from behind at
+  less than half their brightness. A ray that leaves a strand light passes through now ignores its
+  own strand until it is out of it. Opaque curves are unchanged.
+- A shape on the GPU that grows no hair was read as growing it at the first root once any fur with
+  skin colors was in the scene, which put other shapes' textures in the wrong place.
+
+### Not yet
+
+- The GPU's snapshot still takes every piece of every hair (about 64 bytes a piece on the card),
+  not the compact strands of 1.8.5, so fur of millions of hairs can outgrow a 4 GB card. Use the
+  CPU for those.
+
+The CPU's code paths are untouched: its images are byte for byte those of 1.8.6.
+
 ## [1.8.6] - 2026-12-25
 
 A furry monster, and hair and fur in the torture test: the last step of 1.8.
