@@ -1113,6 +1113,10 @@ if(RAY_BUILD_LIBRARY)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/RayCoreTest.cmake)
 endif()
 
+# These take minutes under the sanitizers (the asan and tsan presets) on a busy computer.
+set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur render_monster
+                     render_progressive_torture PROPERTIES TIMEOUT 900)
+
 # GitHub's check on a pull request (build.yml) runs only the tests labelled "smoke", on one Linux
 # build: every scene's round trip (but RAY_CI_NOT_SMOKE's) and RAY_CI_SMOKE, which render little or nothing. Keep them cheap;
 # GitHub's time costs money, and the full suite runs locally before every merge.
