@@ -882,7 +882,7 @@ add_test(NAME render_fur_motion
                  -DLAST=12
                  -DREFERENCE=${REFERENCE_DIR}/fur_motion_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
-set_tests_properties(render_fur_motion PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+set_tests_properties(render_fur_motion PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4)
 add_test(NAME roundtrip_fur_motion_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
 
@@ -1113,9 +1113,10 @@ if(RAY_BUILD_LIBRARY)
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/RayCoreTest.cmake)
 endif()
 
-# These take minutes under the sanitizers (the asan and tsan presets) on a busy computer.
-set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur render_monster
-                     render_progressive_torture PROPERTIES TIMEOUT 900)
+# These take minutes under the sanitizers (the asan and tsan presets) on a busy computer:
+# render_fur_motion took 1063 s with ThreadSanitizer.
+set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur render_fur_motion
+                     render_monster render_progressive_torture PROPERTIES TIMEOUT 1800)
 
 # GitHub's check on a pull request (build.yml) runs only the tests labelled "smoke", on one Linux
 # build: every scene's round trip (but RAY_CI_NOT_SMOKE's) and RAY_CI_SMOKE, which render little or nothing. Keep them cheap;
