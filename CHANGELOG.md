@@ -16,6 +16,8 @@ Every change that alters rendered output shows its before and after images here.
   downloads for Linux, macOS and Unreal Engine. Its notes (`docs/releases/1.8.7.md`) cover hair and fur
   from 1.8.1 on. It was built by `release.yml`'s steps on Jeffrey's own computers rather than on GitHub,
   with the macOS programs cross-compiled on Linux.
+  The notes say that a farm mixing Windows and Linux can differ from one machine's picture in a few
+  pixels: 310 of the full-size torture test's 786,432, by at most 10 steps of 255, cause not yet known.
 
 ### Changed
 
