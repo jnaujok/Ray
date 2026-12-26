@@ -10,6 +10,13 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Added
+
+- **Ray 1.8.7 is a full release on GitHub**, the first since 1.7, with signed Windows installers and
+  downloads for Linux, macOS and Unreal Engine. Its notes (`docs/releases/1.8.7.md`) cover hair and fur
+  from 1.8.1 on. It was built by `release.yml`'s steps on Jeffrey's own computers rather than on GitHub,
+  with the macOS programs cross-compiled on Linux.
+
 ### Changed
 
 - **GitHub Actions does far less by itself.** The seven jobs that ran on every push, and again on
