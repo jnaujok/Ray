@@ -905,7 +905,8 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
 
         // Only materials that light shades need its rays.
     for ( int nMaterial = 0; nMaterial < oMaterials.GetSize() && ! bLit; nMaterial++ )
-        bLit = ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && ( ! oRay.IsGather() || oMaterials[ nMaterial ]->LitBySky() ) );
+        bLit = ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) != 0.0 && oMaterials[ nMaterial ]->LitByGlows() &&
+                 ( ! oRay.IsGather() || oMaterials[ nMaterial ]->LitBySky() ) );
     if ( ! bLit )
         return;
 
@@ -968,7 +969,7 @@ void CObjects::GlowShade( CScene &oScene, CRay &oRay, CVector &oIntersect, CVect
 
         for ( int nMaterial = 0; nMaterial < oMaterials.GetSize(); nMaterial++ )
         {
-            if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) == 0.0 )
+            if ( oMaterials.InfluenceAt( nMaterial, oInfluenceAt ) == 0.0 || ! oMaterials[ nMaterial ]->LitByGlows() )
                 continue;
             if ( oRay.IsGather() && ! oMaterials[ nMaterial ]->LitBySky() )
                 continue;

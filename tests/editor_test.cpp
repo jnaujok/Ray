@@ -255,6 +255,20 @@ static void TestTessellation( void )
     CHECK( aoMeshes.size() == 1 && aoMeshes[ 0 ].nObject == 7 );
     CHECK( std::fabs( aoMeshes[ 0 ].anColor[ 2 ] - 0.6f ) < 1e-6 );
 
+        // Hair shows in its pigment's color: black hair dark, blond hair
+        // light and yellow; a color of its own as given.
+    std::unique_ptr<IASLib::CJsonNode>  pBlack( RayJson::Parse( "{ \"materials\": [ { \"type\": \"hair\", \"melanin\": 8 } ], \"color\": [1, 1, 1] }" ) );
+    std::unique_ptr<IASLib::CJsonNode>  pBlond( RayJson::Parse( "{ \"materials\": [ { \"type\": \"hair\", \"melanin\": 0.25 } ] }" ) );
+    std::unique_ptr<IASLib::CJsonNode>  pDyed( RayJson::Parse( "{ \"materials\": [ { \"type\": \"hair\", \"color\": [0.1, 0.2, 0.7] } ] }" ) );
+    float                               anHair[ 4 ];
+
+    PreviewColor( *pBlack, anHair );
+    CHECK( anHair[ 0 ] < 0.05f && anHair[ 2 ] < anHair[ 0 ] );
+    PreviewColor( *pBlond, anHair );
+    CHECK( anHair[ 0 ] > 0.1f && anHair[ 0 ] > anHair[ 1 ] && anHair[ 1 ] > anHair[ 2 ] );
+    PreviewColor( *pDyed, anHair );
+    CHECK( std::fabs( anHair[ 2 ] - 0.7f ) < 1e-6 );
+
     bool bOnSphere = true, bUnit = true;
 
     for ( size_t i = 0; i + 2 < aoMeshes[ 0 ].anPositions.size(); i += 3 )

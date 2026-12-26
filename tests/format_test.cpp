@@ -86,6 +86,7 @@
 #include "Text.h"
 #include "Bezier.h"
 #include "Curves.h"
+#include "Fur.h"
 #include "BSpline.h"
 #include "Lathe.h"
 #include "Expression.h"
@@ -114,6 +115,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "SharedTextures.h"
+#include "SharedHair.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -3374,6 +3376,45 @@ static void EnvironmentChecks( void )
     Check( LoadEnvironment( oBright, MakeHdr( 8, 4, false ), "bright" ) &&
            SameColor( oBright.ColorIn( CVector( 0.3, 0.2, 1.0 ) ), oImage.ColorIn( CVector( 0.3, 0.2, 1.0 ) ) * 2.0, 1e-12 ),
            "an environment's intensity scales it" );
+
+        // Aimed light samples: each drawn direction has the chance AimChance
+        // gives it, the chances add up to 1 over the sphere, and the light
+        // over them adds up to all the image's.
+    {
+        double  nSphere = 0.0;
+        double  nEven = 0.0;
+        double  nDrawn = 0.0;
+        double  nWorst = 0.0;
+
+        for ( int nX = 0; nX < 400; nX++ )
+        {
+            for ( int nY = 0; nY < 200; nY++ )
+            {
+                double  nHeight1 = 1.0 - ( 2.0 * ( nY + 0.5 ) / 200 );
+                double  nAround = 2.0 * PI * ( nX + 0.5 ) / 400;
+                double  nFlat = sqrt( 1.0 - ( nHeight1 * nHeight1 ) );
+                CVector oEven( sin( nAround ) * nFlat, nHeight1, cos( nAround ) * nFlat );
+                CVector oAimed;
+                FLT     nChance = 0.0;
+
+                nSphere += oTurned.AimChance( oEven ) * 4.0 * PI / 80000.0;
+                nEven += oTurned.ColorIn( oEven ).GetR() * 4.0 * PI / 80000.0;
+                if ( oTurned.AimLight( ( nX + 0.5 ) / 400, ( nY + 0.5 ) / 200, oAimed, nChance ) )
+                {
+                    nDrawn += oTurned.ColorIn( oAimed ).GetR() / nChance / 80000.0;
+                    nWorst = (std::max)( nWorst, (double)ABS( ( oTurned.AimChance( oAimed ) / nChance ) - 1.0 ) );
+                }
+            }
+        }
+        Check( ABS( nSphere - 1.0 ) < 0.01, "the chances of an environment's aimed directions add up to 1" );
+        Check( nWorst < 1e-6, "a direction aimed at an environment's light has the chance it says" );
+        Check( ABS( nDrawn - nEven ) < 0.01 * nEven, "aiming at an environment's light finds all of it" );
+
+        CVector oNone;
+        FLT     nNone = 0.0;
+
+        Check( ! CEnvironment().AimLight( 0.5, 0.5, oNone, nNone ), "a sky gradient has no light to aim at" );
+    }
 
         // A sky: the zenith overhead, the horizon level, the ground below,
         // blended by height to the exponent.
@@ -7309,6 +7350,522 @@ static void PatchChecks( void )
     Check( ! CBezier::ReadBpt( "1\n1 1\n0 0 0\n1 0 0\n0 1 0\n1 1 0\nextra\n", aoRead, strError ), "a .bpt file with more after its last patch is refused" );
 }
 
+    // Hair (1.8.2): the Chiang model keeps the light it is given.
+static void HairChecks( void )
+{
+    std::mt19937                            oRandom( 20261225 );
+    std::uniform_real_distribution<double>  oUnit( 0.0, 1.0 );
+    auto Direction = [ & ]( double anOut[ 3 ] )
+    {
+        double nZ = 1.0 - ( 2.0 * oUnit( oRandom ) );
+        double nR = sqrt( (std::max)( 0.0, 1.0 - ( nZ * nZ ) ) );
+        double nPhi = 2.0 * 3.14159265358979 * oUnit( oRandom );
+
+        anOut[ 0 ] = nZ;
+        anOut[ 1 ] = nR * cos( nPhi );
+        anOut[ 2 ] = nR * sin( nPhi );
+    };
+    const double    anWhite[ 3 ] = { 0.0, 0.0, 0.0 };
+    const double    anBrown[ 3 ] = { 0.3, 0.6, 1.2 };
+        // Every direction light can arrive from, in even steps along and
+        // around the hair. Steps, not random directions: the narrowest
+        // lobes are so bright that 100,000 random ones miss by 10%.
+    const int       nAlongs = 160;
+    const int       nArounds = 200;
+    const int       nWidths = 4;
+    const double    nPi = 3.14159265358979;
+    bool            bFurnace = true;
+    bool            bWeights = true;
+    bool            bChance = true;
+    bool            bSampled = true;
+
+    for ( int nM = 0; nM < 5; nM++ )
+    {
+        for ( int nN = 0; nN < 5; nN++ )
+        {
+            double      nBetaM = 0.1 + ( 0.2 * nM );
+            double      nBetaN = 0.1 + ( 0.2 * nN );
+            const int   nCount = 20000;
+            double      nSum = 0.0;
+            double      nChances = 0.0;
+            double      nEven = 0.0;
+            double      nDrawn = 0.0;
+            double      anOut[ 3 ];
+
+            Direction( anOut );
+            for ( int nWidth = 0; nWidth < nWidths; nWidth++ )
+            {
+                RayShared::THair<double>    oWhite;
+                RayShared::THair<double>    oBrown;
+                double                      nH = -1.0 + ( 2.0 * ( nWidth + 0.5 ) / nWidths );
+                double                      anIn[ 3 ];
+                double                      anF[ 3 ];
+
+                RayShared::HairSetup<double>( oWhite, nH, 1.55, anWhite, nBetaM, nBetaN, 2.0 );
+                RayShared::HairSetup<double>( oBrown, nH, 1.55, anBrown, nBetaM, nBetaN, 2.0 );
+                for ( int nAlong = 0; nAlong < nAlongs; nAlong++ )
+                {
+                    double  nTheta = nPi * ( ( ( nAlong + 0.5 ) / nAlongs ) - 0.5 );
+                    double  nPart = cos( nTheta ) * ( nPi / nAlongs ) * ( 2.0 * nPi / nArounds ) / nWidths;
+
+                    for ( int nAround = 0; nAround < nArounds; nAround++ )
+                    {
+                        double  nPhi = 2.0 * nPi * ( nAround + 0.5 ) / nArounds;
+
+                        anIn[ 0 ] = sin( nTheta );
+                        anIn[ 1 ] = cos( nTheta ) * cos( nPhi );
+                        anIn[ 2 ] = cos( nTheta ) * sin( nPhi );
+                            // No pigment: all the light arriving, from everywhere, leaves.
+                        RayShared::HairScatter<double>( oWhite, anOut, anIn, anF );
+                        nSum += anF[ 1 ] * nPart;
+                        RayShared::HairScatter<double>( oBrown, anOut, anIn, anF );
+                        nEven += anF[ 0 ] * nPart;
+                        nChances += RayShared::HairChance<double>( oBrown, anOut, anIn ) * nPart;
+                    }
+                }
+                for ( int n = 0; n < nCount; n++ )
+                {
+                    double  anU[ 4 ] = { oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ), oUnit( oRandom ) };
+                    double  nChance;
+
+                        // A direction drawn for hair without pigment weighs exactly 1.
+                    RayShared::HairSample<double>( oWhite, anOut, anU, anIn );
+                    RayShared::HairScatter<double>( oWhite, anOut, anIn, anF );
+                    nChance = RayShared::HairChance<double>( oWhite, anOut, anIn );
+                    bWeights = bWeights && nChance > 0.0 && ABS( ( anF[ 1 ] / nChance ) - 1.0 ) < 0.000001;
+                        // With pigment, drawing directions gives the same
+                        // total as trying them all.
+                    RayShared::HairSample<double>( oBrown, anOut, anU, anIn );
+                    RayShared::HairScatter<double>( oBrown, anOut, anIn, anF );
+                    nChance = RayShared::HairChance<double>( oBrown, anOut, anIn );
+                    if ( nChance > 0.0 )
+                        nDrawn += ( anF[ 0 ] / nChance ) / ( nCount * nWidths );
+                }
+            }
+                // The model's own series for I0 stops at 10 terms, which
+                // loses up to 1% at some roughnesses.
+            bFurnace = bFurnace && nSum > 0.985 && nSum < 1.005;
+            bChance = bChance && nChances > 0.985 && nChances < 1.005;
+            bSampled = bSampled && nEven > 0.0 && ABS( nDrawn - nEven ) < 0.02 * nEven;
+            if ( nSum <= 0.985 || nSum >= 1.005 || nChances <= 0.985 || nChances >= 1.005 || ABS( nDrawn - nEven ) >= 0.02 * nEven )
+                printf( "hair %.1f %.1f: sends out %.4f, chances %.4f, all %.4f, drawn %.4f\n", nBetaM, nBetaN, nSum, nChances, nEven, nDrawn );
+        }
+    }
+    Check( bFurnace, "hair without pigment sends out all the light it is given (a white furnace)" );
+    Check( bChance, "the chances of a hair's drawn directions add up to 1" );
+    Check( bWeights, "a direction drawn for hair without pigment weighs exactly 1" );
+    Check( bSampled, "drawing a hair's directions finds the light that trying every direction does" );
+
+    double anColor[ 3 ] = { 0.8, 0.5, 0.2 };
+    double anSigma[ 3 ];
+
+    RayShared::HairAbsorptionForColor<double>( anColor, 0.3, anSigma );
+    Check( anSigma[ 0 ] < anSigma[ 1 ] && anSigma[ 1 ] < anSigma[ 2 ] && anSigma[ 0 ] > 0.0, "a hair's color sets its pigment: the darker the channel, the more it absorbs" );
+
+    CScene      oScene;
+    CObjects   *pObject = FirstObject( oScene, "{ \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"hair\", \"melanin\": 0.3, \"roughness\": 0.25 } ] }" );
+
+    Check( pObject != NULL, "a hair material reads from a scene" );
+    ExpectError( Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                          "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"hair\", \"color\": [0.5, 0.3, 0.1], \"melanin\": 1 } ]" ),
+                 BAD_FILE, "a hair material takes a \"color\" or its melanin, not both" );
+
+        // A white furnace of real strands, crossing in layers: with no
+        // pigment and light from everywhere, every path carries it out whole
+        // and the hair can't be seen. A lost, doubled or repeated bounce shows.
+    std::string strStrands;
+
+    for ( int n = 0; n < 60; n++ )
+    {
+        double  nAt = -0.6 + ( 0.02 * n );
+        char    achStrand[ 200 ];
+
+        snprintf( achStrand, sizeof( achStrand ), "%s[[%g, -2, %g], [%g, 0, %g], [%g, 2, %g]]", n ? ", " : "", nAt, 0.05 * ( n % 3 ),
+                  nAt + ( ( n % 2 ) ? 0.1 : -0.1 ), 0.05 * ( n % 3 ), nAt, 0.05 * ( n % 3 ) );
+        strStrands += achStrand;
+    }
+
+    auto Furnace = [ & ]( const char *strSky )
+    {
+        CScene  oFurnace;
+        double  nWorst = 0.0;
+        int     nMet = 0;
+
+        if ( oFurnace.FromJson( std::string( "{ \"format\": \"Ray scene\", \"version\": 3, " ) +
+                                "\"settings\": { \"maximumDepth\": 1000, \"depthThreshold\": 0, \"integrator\": { \"method\": \"path\", "
+                                "\"bounces\": 64, \"roulette\": 64 } }, " + strSky +
+                                "\"camera\": { \"position\": [0, 0, -5], \"lookAt\": [0, 0, 0] }, \"lights\": [], "
+                                "\"objects\": [ { \"type\": \"curves\", \"width\": 0.03, \"strands\": [" + strStrands + "], "
+                                "\"materials\": [ { \"type\": \"hair\", \"melanin\": 0 } ] } ] }" ) != 0 )
+        {
+            fprintf( stderr, "FAILED: %s\n", oFurnace.GetLoadError() );
+            return 1e9;
+        }
+        oFurnace.PrepareToTrace();
+        for ( int n = 0; n < 400; n++ )
+        {
+            CRay    oRay;
+            CVector oAhead( 0.0, 0.0, 1.0 );
+            CVector oFrom( -0.5 + ( n / 400.0 ), 0.3, -5.0 );
+            CColor  oSeen;
+
+            oRay.CreateRay( oAhead, oFrom, 1.0, n, 0 );
+            oRay.SetT( 1e100 );
+            if ( oFurnace.TraceRay( oRay, oSeen, NULL ) )
+                nMet++;
+            nWorst = (std::max)( nWorst, (double)ABS( oSeen.GetR() - 1.0 ) );
+        }
+        return ( nMet > 200 ) ? nWorst : 1e9;
+    };
+
+    Check( Furnace( "\"background\": [1, 1, 1], " ) < 1e-6, "strands without pigment vanish in a white furnace" );
+
+        // Pbrt's curve lists.
+    std::vector<CCurves::SStrand>   aoRead;
+    std::string                     strError;
+    int                             nBasis = -1;
+    BOOL                            bFlat = TRUE;
+
+    Check( CCurves::ReadStrandFile( "# hair\nShape \"curve\" \"string type\" [ \"cylinder\" ] \"point3 P\" [ 0 0 0 0 1 0 0 2 0 1 3 0 ] "
+                                    "\"float width0\" [ 0.2 ] \"float width1\" [ 0.1 ]\nMaterial \"hair\"\n"
+                                    "Shape \"curve\" \"float width\" 0.3 \"string type\" \"cylinder\" \"point3 P\" [\n1 0 0\n1 1 0\n1 2 0\n1 3 0\n]\n",
+                                    aoRead, nBasis, bFlat, strError ) &&
+           aoRead.size() == 2 && ! bFlat && aoRead[ 0 ].nRootWidth == 0.2 && aoRead[ 0 ].nTipWidth == 0.1 && aoRead[ 0 ].anPoints[ 9 ] == 1.0 &&
+           aoRead[ 1 ].nRootWidth == 0.3 && aoRead[ 1 ].nTipWidth == 0.3, "pbrt's curves read from a strand file" );
+    Check( ! CCurves::ReadStrandFile( "Shape \"sphere\"", aoRead, nBasis, bFlat, strError ) && strError.find( "no curves" ) != std::string::npos,
+           "a strand file without curves is refused" );
+    Check( ! CCurves::ReadStrandFile( "Shape \"curve\" \"point3 P\" [ 0 0 0 1 1 1 ]", aoRead, nBasis, bFlat, strError ) &&
+           strError.find( "2 points" ) != std::string::npos, "a strand file's curve with too few points is refused" );
+}
+
+    // Fur (1.8.3): hairs grown on a mesh.
+static CFur *FurOn( CScene &oScene, const char *strGroom )
+{
+        // A flat square, 2 by 2, facing up, its u along x and its v along z.
+    std::string strFur = "{ \"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], "
+                         "\"faces\": [ [0, 3, 2], [0, 2, 1] ], \"uvs\": [ [0, 0], [1, 0], [1, 1], [0, 1] ] }, ";
+
+    return dynamic_cast<CFur *>( FirstObject( oScene, ( strFur + strGroom + " }" ).c_str() ) );
+}
+
+static void FurChecks( void )
+{
+    CScene  oPlain, oSame, oOther, oThin, oFlat, oClump, oGuided, oPattern, oDroop;
+    CFur   *pFur = FurOn( oPlain, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"coords\": \"skin\"" );
+    CFur   *pSame = FurOn( oSame, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"coords\": \"skin\"" );
+    CFur   *pOther = FurOn( oOther, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 4" );
+
+    Check( pFur != NULL && pFur->StrandCount() == 9000 && pFur->GetRoots().size() == 9000, "fur grows the hairs it is asked for" );
+    if ( pFur == NULL || pSame == NULL || pOther == NULL )
+        return;
+
+    BOOL    bSame = TRUE, bOther = FALSE, bUp = TRUE, bOn = TRUE;
+    int     anQuarter[ 4 ] = { 0, 0, 0, 0 };
+    double  nShortest = 1.0, nLongest = 0.0;
+
+    for ( size_t n = 0; n < pFur->StrandCount(); n++ )
+    {
+        const std::vector<double> anHair = pFur->StrandPoints( n );
+        size_t                      nTip = anHair.size() - 3;
+        double                      nTall = anHair[ nTip + 1 ];
+
+        if ( anHair != pSame->StrandPoints( n ) )
+            bSame = FALSE;
+        if ( anHair != pOther->StrandPoints( n ) )
+            bOther = TRUE;
+        if ( ABS( anHair[ nTip ] - anHair[ 0 ] ) > 1e-9 || ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) > 1e-9 )
+            bUp = FALSE;
+        if ( ABS( anHair[ 1 ] ) > 1e-12 || ABS( anHair[ 0 ] ) > 1.0 || ABS( anHair[ 2 ] ) > 1.0 ||
+             ABS( pFur->GetRoots()[ n ].nU - ( ( anHair[ 0 ] + 1.0 ) / 2.0 ) ) > 1e-9 ||
+             ABS( pFur->GetRoots()[ n ].nV - ( ( anHair[ 2 ] + 1.0 ) / 2.0 ) ) > 1e-9 )
+            bOn = FALSE;
+        anQuarter[ ( anHair[ 0 ] > 0.0 ? 1 : 0 ) + ( anHair[ 2 ] > 0.0 ? 2 : 0 ) ]++;
+        nShortest = (std::min)( nShortest, nTall );
+        nLongest = (std::max)( nLongest, nTall );
+    }
+    Check( bSame, "the same seed grows the same hairs, whatever thread grows them" );
+    Check( bOther, "another seed grows others" );
+    Check( bUp, "uncombed hairs stand straight up from the skin" );
+    Check( bOn, "every hair's root is on the skin, with the skin's coordinates there" );
+    Check( nShortest >= 0.3 - 1e-9 && nShortest < 0.31 && nLongest <= 0.5 + 1e-9 && nLongest > 0.49, "hairs are up to lengthVariation shorter than length" );
+    for ( int n = 0; n < 4; n++ )
+        Check( anQuarter[ n ] > 2100 && anQuarter[ n ] < 2400, "roots are spread evenly over the skin's area" );
+
+        // Less detail: some of the same hairs, wider, over the same area; and
+        // two objects with the same hairs keep them once.
+    CScene  oFar, oTwin;
+    CFur   *pFar = FurOn( oFar, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"width\": 0.01, \"detail\": 0.25" );
+    CFur   *pTwin = FurOn( oTwin, "\"count\": 9000, \"length\": 0.5, \"stray\": 0, \"lengthVariation\": 0.4, \"seed\": 3, \"width\": 0.01, \"detail\": 0.25" );
+
+    if ( pFar && pTwin )
+    {
+        size_t  nAll = 0;
+        BOOL    bAmong = TRUE;
+
+        for ( size_t n = 0; n < pFar->StrandCount(); n++ )
+        {
+            while ( nAll < pFur->StrandCount() && pFur->StrandPoints( nAll ) != pFar->StrandPoints( n ) )
+                nAll++;
+            bAmong = ( bAmong && nAll < pFur->StrandCount() ) ? TRUE : FALSE;
+        }
+        Check( bAmong && pFar->StrandCount() > 2100 && pFar->StrandCount() < 2400, "less detail grows a share of the same hairs" );
+        Check( ABS( pFar->GetSegment( 0 ).anPoints[ 0 ][ 3 ] - 0.02 ) < 1e-12, "and widens them by as much" );
+        Check( pFar->SharesStrandsWith( *pTwin ) && ! pFar->SharesStrandsWith( *pFur ), "objects with the same hairs keep them once" );
+        Check( pFur->GetBytes() < 9000 * 1200, "a hair takes about a kilobyte" );
+    }
+
+        // Thinned by a map: none where it is 0, all where it is 1.
+    CFur   *pThin = FurOn( oThin, "\"count\": 4000, \"coords\": \"skin\", \"density\": { \"texture\": { \"type\": \"checker\", \"colors\": [ [1, 1, 1], [0, 0, 0] ], \"size\": 0.5 } }" );
+
+    if ( pThin )
+    {
+        BOOL    bThin = TRUE;
+
+        for ( size_t n = 0; n < pThin->GetRoots().size(); n++ )
+        {
+            const CFur::SRoot &oRoot = pThin->GetRoots()[ n ];
+
+            if ( ( oRoot.nU < 0.5 ) != ( oRoot.nV < 0.5 ) )
+                bThin = FALSE;
+        }
+        Check( bThin && pThin->GetRoots().size() > 1850 && pThin->GetRoots().size() < 2150, "a density map leaves hairs out where it is 0" );
+    }
+
+        // Combed flat, along x.
+    CFur   *pFlat = FurOn( oFlat, "\"count\": 200, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"comb\": [1, -5, 0], \"lay\": 1, \"points\": 12" );
+
+    if ( pFlat )
+    {
+        const std::vector<double> anHair = pFlat->StrandPoints( 0 );
+        size_t                     nTip = anHair.size() - 3;
+
+        Check( anHair[ nTip ] - anHair[ 0 ] > 0.35 && ABS( anHair[ nTip + 2 ] - anHair[ 2 ] ) < 1e-9 && anHair[ nTip + 1 ] > 0.0 && anHair[ nTip + 1 ] < 0.25,
+               "combed hairs bend over along the skin the way they are combed" );
+        Check( anHair[ nTip + 1 ] - anHair[ nTip - 2 ] < 0.003, "with lay 1 a hair's tip lies along the skin" );
+    }
+
+        // One clump, pulled all the way: every tip in one place.
+    CFur   *pClump = FurOn( oClump, "\"count\": 300, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"clump\": 1, \"clumps\": 1" );
+
+    if ( pClump )
+    {
+        const std::vector<double> anFirst = pClump->StrandPoints( 0 );
+        int                        nTogether = 0;
+
+        for ( size_t n = 0; n < pClump->StrandCount(); n++ )
+        {
+            const std::vector<double> anHair = pClump->StrandPoints( n );
+            size_t                     nTip = anHair.size() - 3;
+
+            if ( ABS( anHair[ nTip ] - anFirst[ nTip ] ) < 1e-9 && ABS( anHair[ nTip + 1 ] - anFirst[ nTip + 1 ] ) < 1e-9 &&
+                 ABS( anHair[ nTip + 2 ] - anFirst[ nTip + 2 ] ) < 1e-9 )
+                nTogether++;
+        }
+        Check( nTogether == 300, "a full clump draws its hairs' tips together" );
+    }
+
+        // One guide: every hair is a copy of it.
+    CFur   *pGuided = FurOn( oGuided, "\"count\": 100, \"lengthVariation\": 0, \"stray\": 0, \"points\": 3, \"guides\": [ [ [0, 0, 0], [0, 0.3, 0], [0.3, 0.3, 0] ] ]" );
+
+    if ( pGuided )
+    {
+        const std::vector<double> anHair = pGuided->StrandPoints( 7 );
+
+        Check( ABS( anHair[ 4 ] - 0.3 ) < 1e-9 && ABS( anHair[ 3 ] - anHair[ 0 ] ) < 1e-9 && ABS( anHair[ 6 ] - anHair[ 0 ] - 0.3 ) < 1e-9 &&
+               ABS( anHair[ 7 ] - 0.3 ) < 1e-9, "hairs follow the guides, at the guides' length" );
+    }
+
+        // Drooping hairs come down, and keep their length.
+    CFur   *pDroop = FurOn( oDroop, "\"count\": 10, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"comb\": [1, 0, 0], \"lay\": 1, \"droop\": 2, \"points\": 24" );
+
+    if ( pDroop )
+    {
+        const std::vector<double> anHair = pDroop->StrandPoints( 0 );
+        double                     nLong = 0.0;
+
+        for ( size_t n = 3; n < anHair.size(); n += 3 )
+            nLong += sqrt( pow( anHair[ n ] - anHair[ n - 3 ], 2 ) + pow( anHair[ n + 1 ] - anHair[ n - 2 ], 2 ) + pow( anHair[ n + 2 ] - anHair[ n - 1 ], 2 ) );
+        Check( anHair[ anHair.size() - 2 ] < anHair[ 1 ] + 0.05 && ABS( nLong - 0.5 ) < 1e-6, "drooping hairs bend down and stay as long" );
+    }
+
+        // Textures read where the hair grows.
+    CFur   *pPattern = FurOn( oPattern, "\"count\": 50, \"length\": 0.5, \"stray\": 0.4, \"width\": 0.02, \"coords\": \"skin\"" );
+
+    if ( pPattern )
+    {
+        const CCurves::SSegment     oLast = pPattern->GetSegment( pPattern->SegmentCount() - 1 );
+        const CFur::SRoot          &oRoot = pPattern->GetRoots()[ (size_t)oLast.nStrand ];
+        double                      anAt[ 4 ], anSlope[ 4 ];
+        STexturePoint               oAt;
+
+        CCurves::Evaluate( oLast, 0.5, anAt, anSlope );
+
+        CVector                     oSlope( anSlope[ 0 ], anSlope[ 1 ], anSlope[ 2 ] );
+        CVector                     oAside( oSlope.Cross( CVector( 0.3, 0.5, 0.8 ) ) );
+
+        FLT                         nOut = anAt[ 3 ] / oAside.Magnitude();
+
+        CVector                     oPoint( anAt[ 0 ] + ( oAside.GetX() * nOut ), anAt[ 1 ] + ( oAside.GetY() * nOut ),
+                                            anAt[ 2 ] + ( oAside.GetZ() * nOut ) );
+
+        pPattern->TextureAt( oPoint, oAt );
+        Check( oAt.bHasUV && ABS( oAt.nU - oRoot.nU ) < 1e-12 && ABS( oAt.nV - oRoot.nV ) < 1e-12 &&
+               ABS( oAt.oPoint.GetY() ) < 1e-12, "with \"coords\": \"skin\", a hair's textures are read at its root" );
+    }
+
+    const char *strBall = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+    const char *strMesh = "\"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [0, 0, 0], [0, 0, 1], [1, 0, 0] ], \"faces\": [ [0, 1, 2] ] }";
+
+    ExpectError( Minimal( strBall, "\"type\": \"fur\", \"count\": 5" ), BAD_FILE, "needs \"mesh\"" );
+    ExpectError( Minimal( strBall, "\"type\": \"fur\", \"mesh\": { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1 }" ), BAD_FILE,
+                 "fur grows on an object of type \"mesh\", not \"sphere\"" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"lay\": 2" ).c_str() ), BAD_FILE, "density, lay and clump must be from 0 to 1" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"comb\": [1, 0, 0], \"guides\": [ [ [0, 0, 0], [0, 1, 0] ] ]" ).c_str() ), BAD_FILE,
+                 "fur takes guides, or comb and lay, not both" );
+    ExpectError( Minimal( strBall, ( std::string( strMesh ) + ", \"guides\": [ [ [0, 0, 0] ] ]" ).c_str() ), BAD_FILE, "guides[0]: must be a list of at least two points" );
+}
+
+    // Moving fur (1.8.4): how far a tip is from where a straight hair of
+    // FurOn's would have it, by the hair's length.
+static void TipOf( CFur &oFur, size_t nHair, double nLength, double anOff[ 3 ] )
+{
+    const std::vector<double> anHair = oFur.StrandPoints( nHair );
+
+    for ( size_t c = 0; c < 3; c++ )
+        anOff[ c ] = ( anHair[ anHair.size() - 3 + c ] - anHair[ c ] - ( ( c == 1 ) ? nLength : 0.0 ) ) / nLength;
+}
+
+static double LongOf( const std::vector<double> &anHair )
+{
+    double nLong = 0.0;
+
+    for ( size_t n = 3; n < anHair.size(); n += 3 )
+        nLong += sqrt( pow( anHair[ n ] - anHair[ n - 3 ], 2 ) + pow( anHair[ n + 1 ] - anHair[ n - 2 ], 2 ) + pow( anHair[ n + 2 ] - anHair[ n - 1 ], 2 ) );
+    return nLong;
+}
+
+static void FurMotionChecks( void )
+{
+    const char *strPlain = "\"count\": 60, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, ";
+    CScene      oSag, oFine, oWind, oFall, oDirect, oStepped;
+    double      anOff[ 3 ];
+
+        // A rod held at one end sags by q L^4 / (8 E I) under its own weight:
+        // gravity / (8 stiffness) of its length, whatever its length and the
+        // step. Gravity is sideways, across hairs that stand up.
+    CFur *pSag = FurOn( oSag, ( std::string( strPlain ) + "\"points\": 17, \"motion\": { \"gravity\": [4, 0, 0], \"stiffness\": 40, \"movers\": 40, \"settle\": 6 }" ).c_str() );
+
+    if ( pSag )
+    {
+        TipOf( *pSag, 7, 0.5, anOff );
+        Check( ABS( ( anOff[ 0 ] * 8.0 * 40.0 / 4.0 ) - 1.0 ) < 0.03 && ABS( anOff[ 2 ] ) < 1e-5, "a hair sags as an elastic rod does, by gravity / (8 stiffness) of its length" );
+        if ( ABS( ( anOff[ 0 ] * 80.0 ) - 1.0 ) >= 0.03 )
+            printf( "  sagged %g times what it should\n", anOff[ 0 ] * 80.0 );
+    }
+
+    CFur *pFine = FurOn( oFine, ( std::string( strPlain ) + "\"points\": 17, \"motion\": { \"gravity\": [4, 0, 0], \"stiffness\": 40, \"movers\": 40, \"settle\": 6, \"step\": 0.001 }" ).c_str() );
+
+    if ( pSag && pFine )
+    {
+        TipOf( *pFine, 7, 0.5, anOff );
+        Check( ABS( ( anOff[ 0 ] * 80.0 ) - 1.0 ) < 0.005, "and finer steps come closer to it" );
+    }
+
+        // Blown along by the wind, as long as before, rooted where it was.
+    CFur *pWind = FurOn( oWind, ( std::string( strPlain ) + "\"motion\": { \"gravity\": [0, 0, 0], \"wind\": [0, 0, 6], \"gust\": 0.3, \"stiffness\": 3, \"movers\": 40 }" ).c_str() );
+
+    if ( pWind )
+    {
+        BOOL bBlown = TRUE, bLong = TRUE;
+
+        for ( size_t n = 0; n < pWind->StrandCount(); n++ )
+        {
+            TipOf( *pWind, n, 0.5, anOff );
+            bBlown = ( bBlown && anOff[ 2 ] > 0.15 ) ? TRUE : FALSE;
+            bLong = ( bLong && ABS( LongOf( pWind->StrandPoints( n ) ) - 0.5 ) < 1e-9 && pWind->StrandPoints( n )[ 1 ] == 0.0 ) ? TRUE : FALSE;
+        }
+        Check( bBlown, "fur bends the way the wind blows" );
+        Check( bLong, "moved hairs keep their length and their roots" );
+    }
+
+        // Limp hairs fall over and lie on their skin, not through it.
+    CFur *pFall = FurOn( oFall, ( std::string( strPlain ) + "\"points\": 8, \"comb\": [1, 0, 0], \"lay\": 0.5, \"motion\": { \"stiffness\": 0.2, \"movers\": 200, \"settle\": 3 }" ).c_str() );
+
+    if ( pFall )
+    {
+        double nLowest = 1.0, nHighest = 0.0;
+
+        for ( size_t n = 0; n < pFall->StrandCount(); n++ )
+        {
+            const std::vector<double> anHair = pFall->StrandPoints( n );
+
+                // Those over the square's edge hang down past it.
+            if ( ABS( anHair[ 0 ] ) > 0.4 || ABS( anHair[ 2 ] ) > 0.4 )
+                continue;
+            for ( size_t c = 4; c < anHair.size(); c += 3 )
+                nLowest = (std::min)( nLowest, anHair[ c ] );
+            nHighest = (std::max)( nHighest, anHair[ anHair.size() - 2 ] );
+        }
+        Check( nLowest > 0.0 && nHighest < 0.1, "limp hairs fall and lie on the skin" );
+        if ( ! ( nLowest > 0.0 && nHighest < 0.1 ) )
+            printf( "  they lie from %g to %g\n", nLowest, nHighest );
+    }
+
+        // Carried about: a frame is the same whichever came before it, and
+        // the fur trails behind.
+    std::string strCarried = "\"type\": \"animated\", \"pivot\": [0, 0, 0], \"interpolation\": \"linear\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] }, "
+                             "{ \"frame\": 24, \"move\": [6, 0, 0], \"turn\": [0, 40, 0] } ], \"objects\": [ { \"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", "
+                             "\"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], \"faces\": [ [0, 3, 2], [0, 2, 1] ] }, \"count\": 60, "
+                             "\"length\": 0.5, \"stray\": 0, \"motion\": { \"stiffness\": 10, \"damping\": 1, \"movers\": 40 } } ]";
+    CAnimated  *pDirect = dynamic_cast<CAnimated *>( FirstObject( oDirect, ( "{ " + strCarried + " }" ).c_str() ) );
+    CAnimated  *pStepped = dynamic_cast<CAnimated *>( FirstObject( oStepped, ( "{ " + strCarried + " }" ).c_str() ) );
+
+    if ( pDirect && pStepped )
+    {
+        auto PointsAt = []( CScene &oScene, CAnimated &oCarrier, FLT nFrame )
+        {
+            std::vector<double> anAll;
+            CFur               *pFur = oScene.SetFrame( nFrame ) ? dynamic_cast<CFur *>( oCarrier.GetStep( 0 )[ 0 ] ) : NULL;
+
+            for ( size_t n = 0; pFur && n < pFur->StrandCount(); n++ )
+                {
+                std::vector<double> anHair = pFur->StrandPoints( n );
+
+                anAll.insert( anAll.end(), anHair.begin(), anHair.end() );
+            }
+            return anAll;
+        };
+        std::vector<double> anStill = PointsAt( oStepped, *pStepped, 0.0 );
+        std::vector<double> anStepped, anDirect = PointsAt( oDirect, *pDirect, 12.0 );
+
+        PointsAt( oStepped, *pStepped, 5.0 );
+        PointsAt( oStepped, *pStepped, 20.0 );
+        PointsAt( oStepped, *pStepped, 7.0 );
+        anStepped = PointsAt( oStepped, *pStepped, 12.0 );
+        Check( ! anDirect.empty() && anDirect == anStepped, "a frame's fur is the same whichever frames came before" );
+        Check( oDirect.HasMovingFur() && ! anStill.empty() && anStill != anDirect, "carried fur moves" );
+        if ( ! anStill.empty() && anStill.size() == anDirect.size() )
+        {
+                // In the skin's frame, so against the way it goes.
+            size_t nTip = 15;
+
+            Check( ( anDirect[ nTip ] - anDirect[ 0 ] ) < ( anStill[ nTip ] - anStill[ 0 ] ) - 0.02, "and trails behind what carries it" );
+        }
+        Check( PointsAt( oStepped, *pStepped, 0.0 ) == anStill, "and goes back to where it started" );
+    }
+
+    const char *strBall = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+    const std::string strMesh = "\"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [0, 0, 0], [0, 0, 1], [1, 0, 0] ], \"faces\": [ [0, 1, 2] ] }, \"count\": 5, ";
+
+    ExpectError( Minimal( strBall, ( strMesh + "\"motion\": { \"step\": 0 }" ).c_str() ), BAD_FILE, "step must be from 0.0001 to 0.1 seconds" );
+    ExpectError( Minimal( strBall, ( strMesh + "\"motion\": { \"baked\": { \"frame\": 0, \"points\": [ [0, 0, 0] ] } }" ).c_str() ), BAD_FILE,
+                 "must be a list of movers times points places" );
+    ExpectError( Minimal( strBall, ( "\"type\": \"moving\", \"move\": [1, 0, 0], \"objects\": [ { " + strMesh + "\"motion\": {} } ]" ).c_str() ), BAD_FILE,
+                 "fur with a motion must be one of the scene's objects" );
+    ExpectError( Minimal( strBall, ( "\"type\": \"animated\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] } ], \"objects\": [ { " + strMesh + "\"motion\": {} } ]" ).c_str() ),
+                 BAD_FILE, "needs a pivot" );
+}
+
     // Strands (1.8.1): tubes and ribbons along curves.
 static void CurveChecks( void )
 {
@@ -7398,10 +7955,10 @@ static void CurveChecks( void )
 
     if ( pCurves )
     {
-        const std::vector<CCurves::SSegment> &aoSegments = pCurves->GetSegments();
+        const CCurves::SSegment oFirst = pCurves->GetSegment( 0 ), oLast = pCurves->GetSegment( 2 );
 
-        Check( aoSegments.size() == 3 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 0 ] + 1.0 ) < 1e-12 && ABS( aoSegments[ 0 ].anPoints[ 0 ][ 1 ] ) < 1e-12 &&
-               ABS( aoSegments[ 2 ].anPoints[ 3 ][ 0 ] - 2.0 ) < 1e-12 && ABS( aoSegments[ 2 ].anPoints[ 3 ][ 1 ] - 1.0 ) < 1e-12,
+        Check( pCurves->SegmentCount() == 3 && ABS( oFirst.anPoints[ 0 ][ 0 ] + 1.0 ) < 1e-12 && ABS( oFirst.anPoints[ 0 ][ 1 ] ) < 1e-12 &&
+               ABS( oLast.anPoints[ 3 ][ 0 ] - 2.0 ) < 1e-12 && ABS( oLast.anPoints[ 3 ][ 1 ] - 1.0 ) < 1e-12,
                "a B-spline strand starts on its first point and ends on its last" );
         Check( Misses( *pCurves, RayFrom( 0, 1, -5, 0, 0, 1 ) ), "and passes near its other points, not through them" );
     }
@@ -12331,6 +12888,14 @@ int main( int argc, char **argv )
     }
     else if ( argc >= 3 )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
+    else if ( argc == 2 && strcmp( argv[ 1 ], "--hair" ) == 0 )
+    {
+            // A test of their own (hair_checks), which GitHub's quick check
+            // leaves out.
+        HairChecks();
+        FurChecks();
+        FurMotionChecks();
+    }
     else
     {
         FarmChecks();

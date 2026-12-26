@@ -85,6 +85,7 @@ class CScene
         void                ForgetTree( void );
             // Puts the camera and animated objects at the settings' frame.
         BOOL                ApplyFrame( void );
+        BOOL                SettleFur( void );
             // Points each instance among apObjects at the mesh it names (in
             // apPrototypes or apObjects). With bStrict, FALSE (with RayJson::
             // Fail) if one names no mesh; else such an instance draws nothing.
@@ -163,6 +164,10 @@ class CScene
         BOOL                SetFrame( FLT nFrame );
             /// Whether anything in it follows keyframes.
         BOOL                IsAnimated( void );
+            /// Whether it has fur with a motion, which is worked out for each
+            /// frame: the frames of such a scene are sent to a farm whole, so
+            /// that is done once.
+        BOOL                HasMovingFur( void );
             /// What the surface of pObject glows at oHit, seen along oRay:
             /// its glowing materials alone, unlit (0 if it has none).
         CColor              GlowAt( CRay &oRay, CObjects *pObject, CVector &oHit );

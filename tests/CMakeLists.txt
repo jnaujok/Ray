@@ -63,6 +63,9 @@ set(RAY_COLOR_MODELS gamma srgb reinhard hdr)
 set(RAY_COLOR_SCENE scan_test)
 
 add_test(NAME ray_stream_format COMMAND format_test)
+# Hair and fur: the scattering model against a white furnace and its own sampling, grooms, and
+# moving fur against what an elastic rod does. Not in GitHub's smoke set.
+add_test(NAME hair_checks COMMAND format_test --hair)
 add_test(NAME shared_code COMMAND shared_test ${PROJECT_SOURCE_DIR}/scenes)
 
 # The GPU backend (RAY_CUDA): cornell_path on the GPU against the CPU, within
@@ -512,8 +515,8 @@ add_test(NAME roundtrip_text_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scen
 # a texture and a bump map across it. Lathes: chess pieces, a glass goblet, an
 # open vase and a cut-away orange. Extrusions: a tapered star, a twisted
 # column, a beveled frame with a hole, and sweeps (a spring, a closed loop and
-# a square rail).
-foreach(scene IN ITEMS patches nurbs curves lathe extrusion implicit blob fractal)
+# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. The monster: long and short fur from painted maps, in a wind.
+foreach(scene IN ITEMS patches nurbs curves hair fur monster lathe extrusion implicit blob fractal)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -865,6 +868,22 @@ add_test(NAME render_animation
                  -DREFERENCE=${REFERENCE_DIR}/animation_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_animation PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+
+# Moving fur (tools/make_fur_scene.py): blown by a gusty wind, limp on the
+# floor, and flung out on a spinning ball. Each frame is worked out afresh or
+# from the one before, and sent to engines as worked out; all must agree.
+add_test(NAME render_fur_motion
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray
+                 -DDIR=${RENDER_DIR}/fur_motion
+                 -DFIRST=11
+                 -DLAST=12
+                 -DREFERENCE=${REFERENCE_DIR}/fur_motion_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_fur_motion PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+add_test(NAME roundtrip_fur_motion_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
 
 # The model showcases (tools/make_model_showcases.py): public-domain glTF
@@ -892,7 +911,7 @@ endforeach()
 # model files inside the scene, so they need no files.
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
-                       patches nurbs curves lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
+                       patches nurbs curves hair fur monster lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
@@ -902,7 +921,7 @@ endforeach()
 # objects keep what a ray hit for shading (meshes, csgs, lathes, patches,
 # moving objects, instances, a lens cutaway), glow, haze, motion and the adaptive
 # sampler, as engines of three, three and one threads.
-foreach(scene IN ITEMS csg models lathe patches nurbs curves text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
+foreach(scene IN ITEMS csg models lathe patches nurbs curves hair fur text motion instances lens_cutaway glow haze cloth smoke caustics subsurface)
     ray_network_test(threaded_${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray ENGINE_THREADS 3)
 endforeach()
 ray_network_test(cornell_caustic ${PROJECT_SOURCE_DIR}/scenes/cornell_caustic.ray AA stratified:grid=1)
@@ -1095,7 +1114,7 @@ if(RAY_BUILD_LIBRARY)
 endif()
 
 # GitHub's check on a pull request (build.yml) runs only the tests labelled "smoke", on one Linux
-# build: every scene's round trip and RAY_CI_SMOKE, which render little or nothing. Keep them cheap;
+# build: every scene's round trip (but RAY_CI_NOT_SMOKE's) and RAY_CI_SMOKE, which render little or nothing. Keep them cheap;
 # GitHub's time costs money, and the full suite runs locally before every merge.
 set(RAY_CI_SMOKE
     ray_stream_format
@@ -1104,6 +1123,10 @@ set(RAY_CI_SMOKE
     image_output
     editor_logic
     render_animation)
+# Round trips too slow for it: the monster's fur is grown and settled in its wind at each load. The
+# torture test's round trip, with a smaller monster and everything else, stays in.
+set(RAY_CI_NOT_SMOKE
+    roundtrip_monster_test)
 
 # The full run on GitHub (full.yml, by hand) renders only a handful of scenes that between them use
 # most of Ray: RAY_CI_RENDERS. Every other render (render_*, network_*, ray_counts_*, checkpoint_*)
@@ -1140,7 +1163,7 @@ foreach(test IN LISTS ray_all_tests)
         endif()
         list(APPEND labels extended)
         set_tests_properties(${test} PROPERTIES LABELS "${labels}")
-    elseif(test MATCHES "^roundtrip_" OR test IN_LIST RAY_CI_SMOKE)
+    elseif((test MATCHES "^roundtrip_" AND NOT test IN_LIST RAY_CI_NOT_SMOKE) OR test IN_LIST RAY_CI_SMOKE)
         get_test_property(${test} LABELS labels)
         if(NOT labels)
             set(labels "")

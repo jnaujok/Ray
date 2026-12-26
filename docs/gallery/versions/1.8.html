@@ -23,6 +23,88 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.8.6",
+    "date": "2026-12-25",
+    "summary": "Meet Mosswick, a furry monster of Ray's own design: a round bog creature with a long mossy coat, rust stripes, short fur on its feet and eyes on stalks. Two small painted pictures groom it: one says how long, how thick and how clumped the hairs are, the other their color. A light wind blows through it. A small one now sits on the torture test's mirror frame, so hair and fur are tested with everything else.",
+    "shots": [
+      {
+        "src": "images/a1.8.6-monster.jpg",
+        "wide": true,
+        "title": "Mosswick",
+        "cap": "540,000 hairs, path traced with 12 bounces at 1200×960, 64 rays a pixel, denoised. Built by a script, tools/make_monster.py."
+      },
+      {
+        "src": "../images/changelog/1.8.6-torture-monster.png",
+        "wide": true,
+        "title": "The torture test gets a monster",
+        "cap": "The mirror frame before (left) and after (right)."
+      }
+    ],
+    "none": "Only the torture test's picture changed, for its new monster."
+  },
+  {
+    "v": "1.8.5",
+    "date": "2026-12-25",
+    "summary": "Millions of hairs in memory. A hair now takes under a kilobyte: Ray keeps only its points and works out the rest when a ray needs it. The bunny below went from 18.8 GB to 2.2 GB and from 211 seconds to 22 in the same small test, with every pixel the same. For fur far away, a new setting grows fewer, wider hairs.",
+    "shots": [
+      {
+        "src": "images/a1.8.5-bunny.jpg",
+        "wide": true,
+        "title": "The Stanford bunny in 1.6 million hairs",
+        "cap": "Ray's own fur, combed back and clumped, with the hair material. 960×720, 64 rays a pixel, denoised. Bunny model: the Stanford Computer Graphics Laboratory."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte."
+  },
+  {
+    "v": "1.8.4",
+    "date": "2026-12-25",
+    "summary": "Hair that moves. Fur can hang, blow in a gusty wind, lie on what it falls on, and swing on an animated body. A few hundred hairs are worked out as thin elastic rods, which sag by what theory says one should, and every other hair bends as those around it do. A frame comes out the same whichever frames were made before it, on any computer of a farm.",
+    "shots": [
+      {
+        "src": "images/a1.8.4-fur-motion.webp",
+        "wide": true,
+        "title": "Three ways to move",
+        "cap": "Two seconds, 9,000 hairs on each ball. Left: a gusty wind. Middle: long, limp hair that reaches the floor. Right: hair flung out by a ball spinning twice a second. Rendered at 600×400 with 25 rays a pixel and denoised."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte. This release adds to the fur object."
+  },
+  {
+    "v": "1.8.3",
+    "date": "2026-12-25",
+    "summary": "Fur. A fur object grows hairs on a mesh when the scene loads, from a groom: how many, how long, combed which way or following hand-drawn guide hairs, and how they clump, curl, frizz and droop. Textures can thin, lengthen and color it. The scene holds the settings, never the hairs, and every engine of a farm grows the same ones. Wearing the 1.5 million hairs of pbrt's furry bunny, Ray's picture agrees with theirs within 5% on the fur and 1% around it. Fur renders on the CPU for now.",
+    "shots": [
+      {
+        "src": "images/a1.8.3-fur.jpg",
+        "wide": true,
+        "title": "Six grooms",
+        "cap": "7,000 hairs each. Back: combed down and patchy; the same drawn into clumps; loose curls. Front: following five guide hairs; colored and lengthened by a pattern on the skin; short and frizzy."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte. This release adds an object."
+  },
+  {
+    "v": "1.8.2",
+    "date": "2026-12-25",
+    "summary": "A hair material. Light glints off a hair's scales, passes through its colored inside and bounces within it, by the model of Chiang and others (2016), and only the pigment takes any: melanin and pheomelanin make hair black, brown, red or blond, or a color sets it. Kajiya and Kay's 1989 model is there for a cheap, drawn look. Rays are aimed at the bright parts of an HDR sky, so sunlit hair comes out clean, and strands can be read from pbrt's curve files. Ray's picture of pbrt's own hair scene agrees with the one its authors publish within 5% in each color. Hair renders on the CPU for now.",
+    "shots": [
+      {
+        "src": "images/a1.8.2-curly-hair.jpg",
+        "title": "pbrt's curly hair, rendered by Ray",
+        "cap": "3.3 million curves with pbrt's camera, light and hair settings, at 256 rays a pixel. Compare pbrt's own picture at github.com/mmp/pbrt-v4-scenes (images/hair/hair-actual-bsdf.png). Hair by Cem Yuksel; surroundings by Sergej Majboroda, Poly Haven (CC0).",
+        "link": {"url": "http://www.cemyuksel.com/research/hairmodels", "text": "Cem Yuksel's hair models"}
+      },
+      {
+        "src": "images/a1.8.2-hair.jpg",
+        "wide": true,
+        "title": "Hair by its pigment",
+        "cap": "Seven locks of 300 strands: blond, red, brown and black by their melanin; a smoother brown; a dyed blue; and that blue in the Kajiya-Kay model."
+      }
+    ],
+    "none": "Existing scenes are unchanged, byte for byte. This release adds a material."
+  },
+  {
     "v": "1.8.1",
     "date": "2026-12-25",
     "summary": "Curves, the first step toward hair and fur. A curves object is made of strands, each a list of control points joined by a Catmull-Rom curve, a cubic B-spline, Bezier pieces or straight lines. Strands are round, with a width that can change along them so a hair tapers to its tip, or flat ribbons that turn to face every ray. A ray is tested against the curve itself, each piece in a box of its own, and textures run around a strand and from root to tip. On the GPU round strands are OptiX's own curves.",

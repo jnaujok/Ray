@@ -249,7 +249,7 @@ BOOL CFrameRenderer::RenderFrame( CScene &oScene, const SFrameSettings &oSetting
         m_nMasterDevice = nDevice;
         m_pLastScene = NULL;
     }
-    if ( m_bSetFrame && m_pLastScene == &oScene && strSettings == m_strLastSettings )
+    if ( m_bSetFrame && m_pLastScene == &oScene && strSettings == m_strLastSettings && ! oScene.HasMovingFur() )
         pMaster->SetFrameStep( m_nFrame );
     m_bSetFrame = FALSE;
 

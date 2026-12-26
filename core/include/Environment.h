@@ -80,6 +80,7 @@ class CEnvironment
         };
 
     protected:
+        enum { AIM_WIDTH = 512, AIM_HEIGHT = 256 };
         enum { IRRADIANCE_WIDTH = 32, IRRADIANCE_HEIGHT = 16, RADIANCE_WIDTH = 64, RADIANCE_HEIGHT = 32 };
 
         EType                   m_eType;
@@ -106,12 +107,26 @@ class CEnvironment
             // BuildIrradiance when there are samples.
         std::shared_ptr<const std::vector<float> > m_pIrradiance;
 
+            // Where an image's light is, to aim light samples at (AimLight):
+            // over a grid laid out as the image is, the share of all of its
+            // light that comes from the rows down to each one, and in each
+            // row from the cells up to each one. Built by BuildAim.
+        struct SAim
+        {
+            int                 nWidth;
+            int                 nHeight;
+            std::vector<double> anRows;         // nHeight + 1, from 0 to 1
+            std::vector<double> anCells;        // ( nWidth + 1 ) a row, from 0 to 1
+        };
+        std::shared_ptr<const SAim> m_pAim;
+
         CColor                  Pixel( int nX, int nY ) const;
         CColor                  ImageColor( FLT nX, FLT nY, FLT nZ ) const;
             /// The unrotated direction that the point (nU, nV) of the image
             /// looks along (see ImageCoords).
         static void             DirectionAt( FLT nU, FLT nV, FLT anDirection[ 3 ] );
         void                    BuildIrradiance( void );
+        void                    BuildAim( void );
 
     public:
                                 CEnvironment( void );
@@ -126,6 +141,13 @@ class CEnvironment
             /// need to light it as much from straight overhead. Black if the
             /// environment has no samples.
         CColor                  IrradianceIn( const CVector &oNormal ) const;
+            /// Draws a direction toward the environment's light, the brighter
+            /// the likelier, from two numbers from 0 to 1, with its chance a
+            /// unit of solid angle. FALSE for a sky gradient or a black image,
+            /// which have nothing to aim at.
+        BOOL                    AimLight( FLT nU, FLT nV, CVector &oDirection, FLT &nChance ) const;
+            /// The chance AimLight has of drawing a direction (any length but 0).
+        FLT                     AimChance( const CVector &oDirection ) const;
         EType                   GetType( void ) const { return m_eType; }
             /// The way to the sun, unit length, if the environment gives one.
         BOOL                    GetSun( CVector &oSun ) const { if ( m_bSun ) oSun = m_oSun; return m_bSun; }

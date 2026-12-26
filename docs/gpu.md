@@ -86,6 +86,8 @@ photons they read are too far off to count.
 | Bezier patches and B-spline surfaces | ✓ | ✓ | 0.38.4.18 |
 | Curves (round strands), as OptiX's own curves | ✓ | ✓ | 1.8.1 |
 | … flat curves (ribbons), curves in a csg, glowing curves | ✓ | CPU only | |
+| Fur, round (sent as curves; not yet run on a GPU) | ✓ | untested | |
+| … fur textured by its skin (`"coords": "skin"`) | ✓ | CPU only | |
 | Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
 | Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
 | … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |
@@ -102,6 +104,7 @@ photons they read are too far off to count.
 | … layered within layered | ✓ | CPU only | |
 | Printed, subsurface and regolith materials | ✓ | ✓ | 0.38.4.24 |
 | `SpecularMaterial` (the 1997 highlight) | ✓ | CPU only | |
+| Hair (`hair`), and the light aimed at an image's sun that it is lit with | ✓ | CPU only for now | 1.8.2 |
 | Noise, marble, wood, cells, checker, image, face-color, combine and cavity textures | ✓ | ✓ | 0.38.3–4.22 |
 | … combine or cavity textures nested inside each other | ✓ | CPU only | |
 | Bump maps (height and normal) | ✓ | ✓ | 0.38.4.2 |

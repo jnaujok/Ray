@@ -1058,27 +1058,42 @@ adds a new kind of object or material, so existing scenes keep their images byte
   intersector exactly (the halving replaces their iteration, which can fail on a tight bend). On
   the GPU, OptiX's own round cubic Bezier curves, for round strands. Surface coordinates: u around
   the strand, v from root to tip.
-- **1.8.2: a hair material.** `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
+- **1.8.2: a hair material.** *Done, on the CPU.* `"type": "hair"`: the Chiang 2016 model (Marschner's R, TT and TRT
   lobes, energy conserving), its color from melanin and pheomelanin or a plain color, with
   roughness along and around the strand and the tilt of the cuticle's scales; and a cheap
   Kajiya-Kay mode for a drawn look. Hair is thin and many-layered, so light through it adds up:
-  test it against a white furnace. *L.*
-- **1.8.3: a groom, Ray's own gofur.** `"type": "fur"` on a mesh: guide hairs given or grown from
+  test it against a white furnace. *L.* Its strands can come from pbrt's curve files
+  (`tools/make_pbrt_hair.py` sets up pbrt's hair scene to compare with). Still to do for the GPU: the
+  material itself (its formulas are already in `core/shared/SharedHair.h`), the light aimed at an
+  image's sun, and their cases in `tests/reference/gpu_tolerances.json`. Until then a scene with hair
+  renders on the CPU, and hair stays out of the torture test, which the GPU checks need: it joins with
+  the furry monster (1.8.6).
+- **1.8.3: a groom, Ray's own gofur.** *Done, on the CPU.* `"type": "fur"` on a mesh: guide hairs given or grown from
   the mesh's normals, and hairs grown between them when the scene loads, by density (a number, or
   a texture), length, width, clumping, curl, frizz and a random seed, each hair's root kept to the
   surface and the guides' shape carried across. Grown on every engine from the same seed, so a
-  farm sends the groom's settings, not its millions of hairs. *L.*
-- **1.8.4: hair that moves.** The guides simulated as strands on the cloth solver (XPBD, 0.34.1):
-  stretch and bend constraints along each strand, gravity, wind, collisions with the body and
-  the scene, and roots that follow the skin when the mesh is animated. Baked once as cloth is,
-  saved with `raythrower --bake`, and the grown hairs follow their guides. *M to L.*
-- **1.8.5: millions of hairs in memory.** Each strand's points packed in float, its boxes made
-  from its own segments, and level of detail for far-off fur (after Pixar's stochastic
-  simplification, Cook and others 2007: fewer, wider hairs with the same look). The goal is a
-  furry creature of a few million hairs within pico-dev's memory, on the CPU and the GPU. *M.*
-- **1.8.6: a furry test scene and the gallery.** A furry monster of our own design (not Sulley),
-  with long and short fur, a groom from a texture, and wind through it, added to the torture test
-  and the gallery. *S to M.*
+  farm sends the groom's settings, not its millions of hairs. *L.* Without guides, hairs are combed in a
+  direction. `tools/make_pbrt_fur.py` sets up pbrt's furry bunny to compare with. Still to do for the
+  GPU: textures read at a hair's root (`"coords": "skin"`), after the hair material.
+- **1.8.4: hair that moves.** *Done, on the CPU.* A fur's `motion`: a few hundred plain hairs worked out as thin
+  rods (bending solved exactly each step, then lengths put right as cloth's are), with gravity,
+  gusty wind, collisions with the skin and the scene's still objects, and roots that follow an
+  `animated` object. Worked out once a frame, saved with `raythrower --bake`, and the grown hairs
+  bend as those round them do. Not yet: a skin whose own shape changes, hairs that push each other
+  apart, and other moving objects' collisions. A GPU gets the grown hairs as it does still fur's. *M to L.*
+- **1.8.5: millions of hairs in memory.** *Done, on the CPU.* Only each strand's points are kept (in
+  double, so images don't change); its pieces and parts are worked out again when a ray needs them,
+  and a fur's `detail` grows fewer, wider hairs for fur far away (after Cook and others 2007). About
+  850 bytes a hair: 1.6 million in 2.2 GB at the peak, 8 million in 13.7 GB. Not yet: `detail`
+  chosen from the camera, and the same on the GPU, whose snapshot still takes every piece's points. *M.*
+- **1.8.6: a furry test scene and the gallery.** *Done, on the CPU.* Mosswick, a furry monster of our own
+  design (not Sulley), with long and short fur, a groom painted in two small pictures, and wind through it
+  (`scenes/monster_test.ray`), and a small one in the torture test. *S to M.*
+
+Left for the GPU: the `hair` material, light aimed at a sky image from hair, fur textured by its skin
+(`"coords": "skin"`), the compact strands in the snapshot, runs of round and of moving fur, and their
+cases and tolerances in `tools/gpu_check.py`. Until then the torture test, which has fur, renders on the CPU
+only, and `gpu_check.py`'s three torture cases wait.
 
 Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
 07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,

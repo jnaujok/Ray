@@ -53,7 +53,7 @@ Every object has a `type`, its own placing fields and a list of `materials`. Som
 Ray has many more: cones, discs, paraboloids, hyperboloids, superquadrics, rounded boxes, text in
 any TrueType font, lathes (a profile spun round an axis), extrusions and sweeps, neon tubes, cloth
 draped under gravity, Bezier patches and B-spline surfaces, curves (strands for hair, grass and
-wire), blobs, implicit surfaces written as a formula, and fractals. Give an object a `name` to find it again in the editor or with
+wire), fur grown on a mesh, blobs, implicit surfaces written as a formula, and fractals. Give an object a `name` to find it again in the editor or with
 `raythrower --save-object`.
 
 **Solids from solids.** A `csg` combines closed shapes: a `union`, an `intersection`, or a
@@ -80,6 +80,7 @@ common ones:
 | `transparent` | Glass and water, bending light by its `indexOfRefraction` | below |
 | `glow` | Something that gives off light: a lamp shade, a screen, neon | `{ "type": "glow", "color": [1, 0.8, 0.5], "intensity": 4, "samples": 8 }` |
 | `layered` | A base under a clear coat, a thin film or a sheen: car paint, varnished wood, soap bubbles | see the reference |
+| `hair` | Hair and fur, on the strands of a `curves` object, colored by melanin | `{ "type": "hair", "melanin": 0.3 }` |
 | `subsurface` | Light wandering under the surface: wax, skin, jade, milk | see the reference |
 | `printed` | A 3D-printed plastic part, layer lines and all | see the reference |
 

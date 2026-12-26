@@ -92,6 +92,15 @@ class CMaterial
             // shades it: diffuse materials. Light from the sky's other
             // directions reaches shiny ones as their reflections.
         virtual BOOL        LitBySky( void ) { return FALSE; }
+            // Whether glowing objects that light the scene (a glow's
+            // "samples") shade it directly. FALSE for a material that finds
+            // their light along rays of its own (hair), which would
+            // otherwise count it twice.
+        virtual BOOL        LitByGlows( void ) { return TRUE; }
+            // Whether light goes through a thin strand wearing it (hair):
+            // a ray starting on such a strand then leaves it by its far
+            // side without meeting it (Curves.h).
+        virtual BOOL        LetsLightThrough( void ) { return FALSE; }
             // Whether the color it gives without any light (GetColor without
             // a light: ambient) is light the surface sends out to others, so
             // it counts in the light bounced between surfaces (indirect).

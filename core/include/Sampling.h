@@ -42,7 +42,8 @@ namespace RaySampling
         PURPOSE_COAT = 0x434F4154ULL,           // a layered material's coat: its rough reflection's direction
         PURPOSE_SUBSURFACE = 0x53554253ULL,     // plus twice the probe: where a subsurface material probes, and what it finds there
         PURPOSE_PATH = 0x50415448ULL,           // the path integrator: the direction a path leaves a matte surface in
-        PURPOSE_ROULETTE = 0x524F554CULL        // the path integrator: whether a path ends at a surface (Russian roulette)
+        PURPOSE_ROULETTE = 0x524F554CULL,       // the path integrator: whether a path ends at a surface (Russian roulette)
+        PURPOSE_HAIR = 0x48414952ULL            // plus 0 to 3: the direction a hair scatters light from, where across it, and where in the sky it looks for light
     };
 
         /// SplitMix64's finalizer.

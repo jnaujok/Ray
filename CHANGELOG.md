@@ -19,6 +19,9 @@ Every change that alters rendered output shows its before and after images here.
   sanitizers, the CUDA build and the scene editor moved to `full.yml`, which runs only by hand. The
   full suite runs locally before a merge, as before (`ctest --preset full`). `release.yml` is
   unchanged.
+- The checks of hair and fur moved from `ray_stream_format` to a test of their own, `hair_checks`, and
+  the furry monster's round trip is left out of `smoke`, so GitHub's quick check spends little on hair.
+  The full suite runs both.
 - **The engine's guide has the whole of a Windows service's setup,** from making the farm key to
   checking that the engine runs, and says which prompt each step needs. The 1.7 release was tried on
   a real Windows 11 PC for the first time: the service installed, started, stopped and started again,
@@ -28,6 +31,184 @@ Every change that alters rendered output shows its before and after images here.
 ### Fixed
 
 - The getting started guide said that the Windows programs aren't signed; they are, from 1.0.0.
+
+## [1.8.6] - 2026-12-25
+
+A furry monster, and hair and fur in the torture test: the last step of 1.8.
+
+### Added
+
+- **Mosswick**, a monster of Ray's own design: a round bog creature with a long mossy coat, rust stripes,
+  a cream face and front, eyes on furry stalks and a tufted tail. `tools/make_monster.py` builds it and
+  paints the two small pictures its groom comes from: one holds the hairs' length, how thickly they grow
+  and how they clump, the other their color. A gusty wind blows its long fur (`motion`).
+
+  ![A round, shaggy green monster with rust stripes, a cream face and front, amber eyes on two furry stalks and a wide smile](docs/gallery/images/a1.8.6-monster.jpg)
+- `scenes/monster_test.ray`, `render_monster`, and its round trip and network tests.
+- **The torture test has fur:** a small Mosswick sits on its mirror frame, put there by
+  `tools/add_monster_to_torture.py`: fur grown by a painted groom, wind, `detail`, both hair models and
+  a `curves` smile.
+
+### Changed
+
+- The torture test's picture, for its new monster (before on the left, after on the right; look at the
+  top of the mirror frame):
+
+  ![The left of the mirror frame before and after: empty, and with a small furry monster sitting on it](docs/images/changelog/1.8.6-torture-monster.png)
+
+  It casts 0.67% more rays than 2026-alpha-0.37.0's at 160×120. The full-size picture took 21 minutes (1,257 s of tracing) on the 12-thread Windows laptop it was rendered on.
+
+### Not yet
+
+- Hair, and fur colored through its skin (`"coords": "skin"`), render on the CPU for now, so **the torture
+  test no longer renders on a GPU** until they do: `--device auto` picks the CPU for it, `--device cuda`
+  says what it can't carry, and `tools/gpu_check.py`'s three torture cases wait. `shared_code` checks that
+  hair is all that is missing.
+
+## [1.8.5] - 2026-12-25
+
+Millions of hairs in memory.
+
+### Added
+
+- **A fur's `detail`:** for fur far away, the share of its hairs that are grown, each as much wider
+  (after Cook, Halstead, Planck and Ryu's stochastic simplification, 2007). The hairs grown are the
+  same ones as with full detail. A bunny 240 pixels wide with a quarter of its 1.6 million hairs came
+  out within 1% as bright as with all of them, in 0.37 GB instead of 2.23 GB; with 6%, within 5%.
+
+### Changed
+
+- **Strands take about an eighth of the memory, and trace faster.** Only a strand's points are kept; its
+  curved pieces, the planes they end at and the parts the tree holds are worked out again when a ray
+  needs them, by the same arithmetic, so images are byte for byte the same. The tree is built by the
+  surface-area cost rather than by halving, on every core, and a scene's copies share one. Measured on
+  Windows (12 threads, 240×180, 4 rays a pixel) on the Stanford bunny with 1.6 million hairs of Ray's
+  own fur: see `docs/performance.md`.
+
+  | | 1.8.4 | 1.8.5 |
+  |---|---|---|
+  | Peak memory | 18.8 GB | 2.2 GB |
+  | Whole run | 211 s | 22 s |
+
+  The same bunny with 8 million hairs peaks at 13.7 GB.
+- A `curves` object's strand can have at most a million points.
+
+## [1.8.4] - 2026-12-25
+
+Hair that moves.
+
+### Added
+
+- **A fur's `motion`.** Fur hangs under gravity, blows in a wind with drifting eddies, falls on its own
+  skin and on the scene's still objects, and swings on an `animated` object that carries it. A few
+  hundred plain hairs of the groom are worked out as thin elastic rods, and every other hair bends as
+  those around it do, keeping its length, curl and clump. A rod's bending is solved exactly each step,
+  so stiff hair needs no tiny steps. `stiffness` is in the units of gravity: a level hair sags by
+  gravity / (8 × `stiffness`) of its length, as an elastic rod held at one end does. The tests hold it to
+  that: within 3% at the default step, and 0.5% at a fifth of it.
+
+  ![Three balls of moving fur: brown fur blown to the right by a gusty wind, long blond hair hanging down to the floor, and red fur flung out as its ball spins](docs/gallery/images/a1.8.4-fur-motion.webp)
+- A frame's fur is the same whichever frames were made before it. On a farm, or through RayCore, the
+  frames of a scene with moving fur are sent whole, so the motion is worked out once.
+- `raythrower --bake` also saves where moving fur is.
+- `scenes/fur_motion_test.ray`, `render_fur_motion` (threads stepping through frames, frames rendered
+  afresh and engines must agree byte for byte), `roundtrip_fur_motion_test`, and `format_test`'s checks.
+
+### Changed
+
+- Cloth's wind noise moved to `WindNoise.h`, which fur's wind shares. Cloth renders as it did.
+
+### Not yet
+
+- Hairs don't push each other apart, don't meet moving objects, and don't follow a skin that changes
+  its own shape. A hair's own swinging within a frame isn't blurred.
+
+## [1.8.3] - 2026-12-25
+
+Fur: hairs grown on a mesh when the scene loads.
+
+### Added
+
+- **A `fur` object.** It grows up to 20 million hairs on a mesh, their roots spread evenly over its
+  area. Hairs are combed in a direction (`comb`, `lay`), or follow guide hairs the scene draws, each
+  turned from its own place on the skin to theirs and blended by nearness. They droop, stray, gather in
+  clumps, curl and frizz. `density`, `length`, `lay` and `clump` can be textures, and with
+  `"coords": "skin"` the fur's color is read where each hair grows. The scene holds the settings, never
+  the hairs: every engine of a farm grows the same ones from the same `seed`, whatever its cores.
+
+  ![Six furry balls: combed and patchy, clumped, curly, following guide hairs, patterned by its skin, and frizzy](docs/gallery/images/a1.8.3-fur.jpg)
+- `scenes/fur_test.ray` (made by `tools/make_fur_scene.py`), its `render_fur`, `roundtrip_fur_test`,
+  `network_fur` and `network_threaded_fur` tests, and `format_test`'s fur checks.
+- `tools/make_pbrt_fur.py` sets up the furry bunny of pbrt's authors for Ray. With pbrt's own 1.5
+  million hairs, camera and light, Ray's picture (600×450, 64 rays a pixel) agrees with
+  [the one they publish](https://github.com/mmp/pbrt-v4-scenes/blob/master/images/bunny-fur/bunny-fur.png)
+  within 1% on the floor and wall and 5% on the fur, tuft for tuft. It can put a groom of Ray's on the
+  same bunny instead. None of pbrt's files are in this repository.
+
+### Changed
+
+- `CObjects::TextureAt` is virtual, so an object can say where its textures are read.
+
+### Not yet
+
+- Fur takes a lot of memory: about 10 KB a hair, 16 GB for 1.6 million. 1.8.5 is to pack it.
+- Fur renders on the CPU for now, and waits with hair to join the torture test in 1.8.6.
+
+## [1.8.2] - 2026-12-25
+
+A hair material: the second step of roadmap 1.8. It renders on the CPU for now.
+
+### Added
+
+- **Hair.** The `hair` material scatters light as a hair does, by the model of Chiang, Bitterli, Tappan
+  and Burley (2016): a white glint off the hair's scales, light that passes through its colored
+  inside, and light that bounces within it, with only the pigment taking any. Its pigment is
+  `melanin` and `pheomelanin`, or a `color`; `roughness` and `roughnessAround` spread its highlights
+  along and around the hair, and `tilt` is the angle of its scales. `"model": "kajiya-kay"` is Kajiya
+  and Kay's 1989 model, for a cheap, drawn look. Settings that vary can be maps. Documented in
+  `scenes/README.md`.
+
+  ![Seven hanging locks of hair: blond, red, brown, black, a smoother brown, a dyed blue and the same blue in the Kajiya-Kay model](docs/images/tests/hair_test.png)
+
+  Seven locks of 300 strands: blond, red, brown and black by their melanin, a smoother brown, a
+  dyed blue, and that blue in the Kajiya-Kay model.
+- **Light aimed at an image's sun.** An HDR picture of a real place holds a sun thousands of times
+  brighter than the sky, which a hair's own ray hardly ever finds. A hair now sends a second ray
+  toward the bright parts of the picture, the brighter the likelier, and the two are weighed
+  (multiple importance sampling), so no light is counted twice. Only `hair` uses it: other materials,
+  and their images, are as they were. In haze or smoke only the hair's own ray looks.
+- **Strands from a file.** A `curves` object's `file` reads its strands from pbrt's curve lists,
+  gzipped or not. The file goes into saved scenes and to networked engines.
+- **Checked against another renderer.** `tools/make_pbrt_hair.py` sets up pbrt's own hair scene (3.3
+  million curves, by Cem Yuksel) with the same camera, light and hair settings, to lay Ray's picture
+  beside [the one pbrt's authors publish](https://github.com/mmp/pbrt-v4-scenes/blob/master/images/hair/hair-actual-bsdf.png).
+  At 512×512 with 256 rays a pixel the curls, highlights and shadows fall in the same places, the
+  background agrees within 1%, and the whole picture's red, green and blue average within 5% of
+  pbrt's; the hair itself is a little brighter, by up to 8% in
+  places. None of pbrt's files are in this repository.
+- `scenes/hair_test.ray` (made by `tools/make_hair_scene.py`), its `render_hair`,
+  `roundtrip_hair_test`, `network_hair` and `network_threaded_hair` tests, and `format_test`'s hair
+  checks: white hair neither gains nor loses light, alone or in a crossing of 60 strands; the
+  sampled directions match the model; pbrt's curve files are read and bad ones refused; and
+  the aimed light's chances add up to 1.
+- `ray-editor` shows hair in the color of its pigment.
+
+  ![pbrt's hair scene rendered by Ray: a head of curly blond hair in a sunlit field](docs/gallery/images/a1.8.2-curly-hair.jpg)
+
+  pbrt's scene, rendered by Ray with 256 rays a pixel. Hair by Cem Yuksel
+  ([his hair models](http://www.cemyuksel.com/research/hairmodels)); surroundings
+  "[Sunflowers](https://polyhaven.com/a/sunflowers)" by Sergej Majboroda, Poly Haven (CC0).
+
+### Fixed
+
+- The `standing_engine` test failed on a Windows computer with a farm key of its own: its engine
+  found that key and one of its renders didn't. The farm itself was right to refuse it.
+
+### Not yet
+
+- The GPU doesn't have the hair material: it names it, and the scene renders on the CPU. For that reason
+  hair is not in the torture test yet, which the GPU's checks render. It joins with 1.8.6's furry
+  monster.
 
 ## [1.8.1] - 2026-12-25
 

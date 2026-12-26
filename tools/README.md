@@ -302,6 +302,53 @@ each lens's focal length, back focus, distortion and spot. It shares its tracer 
 tools/historic_lenses.py --write core/src/Lens.cpp
 ```
 
+## `make_hair_scene.py` and `make_pbrt_hair.py`
+
+`make_hair_scene.py` writes `scenes/hair_test.ray`, the `hair` material's test scene: seven hanging
+locks, by pigment and by color.
+
+`make_pbrt_hair.py` sets up the hair scene of [pbrt-v4-scenes](https://github.com/mmp/pbrt-v4-scenes)
+for Ray, with pbrt's camera, light, exposure and hair settings, to lay Ray's picture beside the one
+pbrt's authors publish. It reads a checkout of their repository and writes outside this one: nothing
+of pbrt's belongs in it. pbrt's camera mirrors the picture, so flip Ray's left to right to compare.
+Loading 3.3 million curves takes about 9 GB. The hair is by Cem Yuksel; a public page with a picture of
+it must link to [his page](http://www.cemyuksel.com/research/hairmodels/). Needs NumPy and OpenEXR.
+
+```sh
+tools/make_hair_scene.py
+tools/make_pbrt_hair.py PBRT_V4_SCENES OUTPUT --scene hair-actual-bsdf --size 512 --grid 8
+```
+
+## `make_monster.py` and `add_monster_to_torture.py`
+
+`make_monster.py` writes `scenes/monster_test.ray`, the furry monster Mosswick, and the pictures its
+groom is painted in (`scenes/textures/mosswick_*.png`). Given a file name, it writes the gallery's
+larger scene instead, with four times the hairs. `add_monster_to_torture.py` puts a small Mosswick on
+the torture test's mirror frame, in place of the one there. Neither needs anything but Python.
+
+```sh
+tools/make_monster.py
+tools/make_monster.py hero.ray
+tools/add_monster_to_torture.py
+```
+
+## `make_fur_scene.py` and `make_pbrt_fur.py`
+
+`make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of
+the groom each.
+
+`make_pbrt_fur.py` sets up the furry bunny of [pbrt-v4-scenes](https://github.com/mmp/pbrt-v4-scenes)
+for Ray, with pbrt's camera, stage and light, wearing pbrt's own 1.5 million hairs (`--fur pbrt`) or a
+groom of Ray's (`--fur ray`). The sun is taken out of the sky image and made a light of its own, so
+that the floor isn't grainy. It reads a checkout of their repository and writes outside this one:
+nothing of pbrt's belongs in it. The bunny is Stanford's (the Stanford 3D Scanning Repository), the
+sky "Abandoned Tank Farm 03" from Poly Haven (CC0). `--fur ray` takes about 16 GB. Needs NumPy and OpenEXR.
+
+```sh
+tools/make_fur_scene.py
+tools/make_pbrt_fur.py PBRT_V4_SCENES OUTPUT --fur ray --size 600 --grid 8
+```
+
 ## `make_historic_scenes.py`
 
 Writes `scenes/bokeh_test.ray` (the Helios 44-2 with a six-bladed iris),

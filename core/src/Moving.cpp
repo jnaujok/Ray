@@ -10,6 +10,7 @@
 #include "Globals.h"
 
 #include "Moving.h"
+#include "Fur.h"
 #include "Motion.h"
 #include "LocalShape.h"
 #include "SceneJson.h"
@@ -293,7 +294,9 @@ CObjects *CMoving::PlacedCopy( CObjects *pObject, const SPlacement &oPlace, int 
         return pCopy;
     }
 
-        // A copy, made by writing the object and reading it back.
+        // A copy, made by writing the object and reading it back (and moving
+        // fur stays where it was moved to).
+    CFur::CKeep         oKeep;
     IASLib::CObjectNode oNode;
 
     oNode.put( "type", strType ? strType : pObject->ClassType() );
