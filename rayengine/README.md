@@ -147,18 +147,31 @@ A firewall must let in TCP 7997 and UDP 7998. From the Linux archive, copy `raye
 `sudo systemctl daemon-reload` first; without `/etc/ray/farm.key` the service doesn't start.
 Removing the package leaves the key, and purging the `.deb` removes it.
 
-**Windows, from the installer**, at a command prompt run as administrator (`type` writes
-into the file the installer made, which keeps its rights):
+**Windows, from the installer.** On the farm's first machine, make the key in the *Ray Command
+Prompt* from the Start menu, as yourself and not as administrator, or you won't be able to read it:
 
 ```bat
-type farm.key > C:\ProgramData\Ray\farm.key
+rayengine --make-key
+```
+
+It goes in `%APPDATA%\Ray\farm.key`, where your own renders look for it. On the other machines, put
+a copy of that file in the same place. Then, at a Command Prompt run as administrator (`cmd`, not
+PowerShell, where `sc` and `>` can mean something else), hand it to the service. `type` writes into
+the file the installer made, which keeps its rights. If another account gives the administrator's
+approval, `%APPDATA%` is that account's: write out the path to your own.
+
+```bat
+type "%APPDATA%\Ray\farm.key" > C:\ProgramData\Ray\farm.key
 sc config rayengine start= auto
 netsh advfirewall firewall add rule name="Ray render engine" dir=in action=allow profile=private program="C:\Program Files\Ray\rayengine.exe"
 sc start rayengine
 ```
 
-The rule lets it be reached on networks Windows has as private. Its log is
-`C:\ProgramData\Ray\rayengine.log`. To give it options, put them after `--service`:
+`sc start` answers `START_PENDING`, as the engine is still starting; a moment later `sc query
+rayengine` says `RUNNING`, and `raythrower --farm-list` lists it. The rule lets it be reached on
+networks Windows has as private. Its log is `C:\ProgramData\Ray\rayengine.log`. To give it options,
+put them after `--service`; they take effect when it next starts (`sc stop rayengine`, then
+`sc start rayengine`):
 
 ```bat
 sc config rayengine binPath= "\"C:\Program Files\Ray\rayengine.exe\" --serve --service --threads 12 --max-load 30"
