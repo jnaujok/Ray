@@ -10,6 +10,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **GitHub Actions does far less by itself.** The seven jobs that ran on every push, and again on
+  every pull request, used about 50 minutes of build time a run. A pull request now gets one Linux build
+  and the tests labelled `smoke` (`RAY_CI_SMOKE` in `tests/CMakeLists.txt`, `ctest --preset smoke`);
+  pushes, merges to `main` and changes to documentation alone run nothing. The other platforms, the
+  sanitizers, the CUDA build and the scene editor moved to `full.yml`, which runs only by hand. The
+  full suite runs locally before a merge, as before (`ctest --preset full`). `release.yml` is
+  unchanged.
+- The checks of hair and fur moved from `ray_stream_format` to a test of their own, `hair_checks`, and
+  the furry monster's round trip is left out of `smoke`, so GitHub's quick check spends little on hair.
+  The full suite runs both.
+
 ## [1.8.6] - 2026-12-25
 
 A furry monster, and hair and fur in the torture test: the last step of 1.8.

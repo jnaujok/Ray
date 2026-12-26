@@ -4,7 +4,7 @@
 
 **A distributed ray tracer from 1997: a scene editor on the front end and a farm of tracing engines on the back end.**
 
-[![Build and test](https://github.com/jnaujok/Ray/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/jnaujok/Ray/actions/workflows/build.yml)
+[![Build and test](https://github.com/jnaujok/Ray/actions/workflows/build.yml/badge.svg?event=pull_request)](https://github.com/jnaujok/Ray/actions/workflows/build.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg?logo=cplusplus&logoColor=white)](#building)
 [![CMake](https://img.shields.io/badge/CMake-3.18%2B-064F8C.svg?logo=cmake&logoColor=white)](#building)
@@ -760,7 +760,8 @@ opens the connection with a hello carrying the protocol version (15).
 | `raythrower`, `rayengine`, core | ✅ GCC, Clang | ✅ Apple Clang | ✅ MSVC |
 | `ray-editor` scene editor (wxWidgets) | ✅ GTK 3 | ✅ Cocoa | ✅ MSVC |
 
-All of them are built by CI on every push.
+A pull request is built and smoke-tested on Linux by GitHub Actions; the other builds run there only
+by hand (`full.yml`, and `release.yml` for a release, the one that builds macOS).
 
 ## Downloads
 
@@ -1156,8 +1157,9 @@ stock, print layers and lab processes. *Edit* adds objects (csgs, meshes and tex
 ```sh
 cmake --preset release && cmake --build --preset release
 ctest --preset fast        # every test but the slow ones: about 35 to 55 s on 16 cores
-ctest --preset ci          # what CI runs: every test but the extended renders, about 2 minutes
-ctest --preset extended    # only the extended renders CI leaves out, 16 at a time
+ctest --preset smoke       # what GitHub checks on a pull request, a few seconds
+ctest --preset ci          # what GitHub's full run (by hand) tests: all but the extended renders
+ctest --preset extended    # only the extended renders, 16 at a time
 ctest --preset full        # every test: about 4 minutes on 16 cores (more on a busy machine)
 ```
 
@@ -1167,15 +1169,25 @@ and the prism are labelled `slow`. `cmake --preset asan` and `ctest --preset asa
 tests under AddressSanitizer and UndefinedBehaviorSanitizer (about 4 minutes). A Debug build runs
 the suite about three times slower; use it for the debugger.
 
-CI renders only six scenes, which between them use most of Ray (`RAY_CI_RENDERS` in
-`tests/CMakeLists.txt`, since 2026-alpha-0.35.1): the torture test at 160×120 (every kind of
+GitHub Actions runs little by itself, to keep its cost down: a pull request that changes more than
+documentation gets one Linux build and the tests labelled `smoke` (every scene's round trip, the
+format and wire checks, the lint, image output, the editor's logic and the animation render;
+`RAY_CI_SMOKE` in `tests/CMakeLists.txt`). Run the full suite locally before every merge (`ctest
+--preset full`, and `asan-fast` when `core/` changes).
+
+*Full build and test* (`.github/workflows/full.yml`) is the wider run on GitHub: Linux with GCC and
+Clang, Windows, the sanitizers, the CUDA build and the scene editor on Linux and Windows. It runs
+only by hand, from the Actions page or with `gh workflow run full.yml --ref <branch>`, and uses
+about 50 minutes of build time. It
+renders only six scenes, which between them use most of Ray (`RAY_CI_RENDERS` in
+`tests/CMakeLists.txt`): the torture test at 160×120 (every kind of
 object, material, texture and light through a real lens, and its ray cost), the Tranquility Base
 showcase, the animation test (engines stepped frame by frame), multithreaded engines against
 threads on the glow scene, a networked checkpoint and resume with EXR passes, and the ray counts
 of the environment scene on threads and engines. Every other render test is labelled `extended`
 and runs locally before every merge (the `extended` and `full` presets), as does the landscape
 tools' test. Every test that renders nothing (the format and wire checks, the scene round trips,
-the editor's logic, image output, the lint) still runs in CI: `ctest -LE extended` on every
+the editor's logic, image output, the lint) is in it too: `ctest -LE extended` on every
 system, and `ctest -LE "extended|torture"` under the sanitizers, where the torture test is too
 slow.
 
@@ -1188,7 +1200,7 @@ are measurements, not tests. `tools/gpu_bench.py` times the GPU backend over 14 
 against another (1.1.0). `tools/ray_cost.py` compares the small torture render's ray counts,
 by kind, with the last release's (`tests/reference/torture_ray_counts.json`) and fails when they
 grow by more than 1%; the `ray_cost_torture` test runs it after `render_torture` (2026-alpha-0.25),
-in CI too since 2026-alpha-0.35.1.
+and is in GitHub's full run too.
 
 The tests render every sample scene and compare it with a reference render (four of them again with
 corner anti-aliasing, one with each other sampler and color model, the teapot, two real lenses,
@@ -1236,9 +1248,8 @@ white over the visible range, that a wavelength bends as its line's index says a
 same way every time, that a camera without dispersive glass sees the same in spectral mode, that
 every thread's copy of a scene shares a mesh's geometry and lets it go with the last one, and that
 the sample clamp caps each channel. With Python 3 installed, they also decode the PNG and
-HDR output (with Python's own zlib) and check it against the raw image. CI runs the checks that
-render nothing, and the six renders above, on every platform, and again on Linux under
-AddressSanitizer and UndefinedBehaviorSanitizer; the rest of the renders run locally.
+HDR output (with Python's own zlib) and check it against the raw image. All of it
+runs locally; GitHub runs only the parts described above.
 
 ### Expected output
 

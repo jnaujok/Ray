@@ -12888,6 +12888,14 @@ int main( int argc, char **argv )
     }
     else if ( argc >= 3 )
         RoundTrip( argv[ 1 ], argv[ 2 ] );
+    else if ( argc == 2 && strcmp( argv[ 1 ], "--hair" ) == 0 )
+    {
+            // A test of their own (hair_checks), which GitHub's quick check
+            // leaves out.
+        HairChecks();
+        FurChecks();
+        FurMotionChecks();
+    }
     else
     {
         FarmChecks();
@@ -12924,9 +12932,6 @@ int main( int argc, char **argv )
         ShapeChecks();
         PatchChecks();
         CurveChecks();
-        HairChecks();
-        FurChecks();
-        FurMotionChecks();
         LatheChecks();
         ExtrusionChecks();
         MathShapeChecks();
