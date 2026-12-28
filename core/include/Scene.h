@@ -86,6 +86,8 @@ class CScene
             // Puts the camera and animated objects at the settings' frame.
         BOOL                ApplyFrame( void );
         BOOL                SettleFur( void );
+            /// Bends the meshes whose poses play as this frame has them.
+        BOOL                PoseMeshes( void );
             // Points each instance among apObjects at the mesh it names (in
             // apPrototypes or apObjects). With bStrict, FALSE (with RayJson::
             // Fail) if one names no mesh; else such an instance draws nothing.

@@ -12698,6 +12698,76 @@ static void PoseChecks( const char *strScenes )
     Refused( "{\"time\": 1}", "animation" );
     Refused( "\"Walk\"", "object" );
     Refused( "{}", "glTF", "models/rock.obj" );
+
+        // 2.1.0: poses that play with the scene's animation. Walk is 1 s
+        // long, Wave 2 s; 10 frames a second.
+    Refused( "{\"animation\": \"Walk\", \"play\": \"twice\"}", "\"loop\" or \"once\"" );
+    Refused( "{\"play\": \"loop\"}", "animation" );
+    Refused( "{\"animation\": \"Walk\", \"speed\": 2}", "\"play\"" );
+    Refused( "{\"animation\": \"Walk\", \"start\": 2}", "\"play\"" );
+
+    std::string strHead = "{\"format\": \"Ray scene\", \"version\": 3, \"settings\": {\"animation\": {\"start\": 0, \"end\": 40, \"fps\": 10}}, "
+                          "\"camera\": {\"position\": [0, 1, -6], \"lookAt\": [0, 1, 0], \"up\": [0, 1, 0], \"verticalAngle\": 30, \"aspectRatio\": 1}, "
+                          "\"objects\": [";
+    std::string strPlays = "{\"type\": \"mesh\", \"name\": \"a\", \"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"play\": \"loop\"}}";
+    std::string strBack = "{\"type\": \"mesh\", \"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"time\": 0.25, \"play\": \"loop\", \"speed\": -0.5, \"start\": 5}}";
+    std::string strOnce = "{\"type\": \"mesh\", \"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Wave\", \"play\": \"once\", \"speed\": 2, \"start\": 3}}";
+    std::string strTail = "], \"lights\": []}";
+    CScene      oPlay;
+    int         nLoaded = oPlay.FromJson( ( strHead + strPlays + ", " + strBack + ", " + strOnce +
+                                            ", {\"type\": \"instance\", \"of\": \"a\", \"position\": [2, 0, 0]}" + strTail ).c_str() );
+
+    Check( nLoaded == 0, "a scene with playing poses loads" );
+    if ( nLoaded != 0 )
+    {
+        fprintf( stderr, "%s\n", oPlay.GetLoadError() );
+        return;
+    }
+    Check( oPlay.IsAnimated() == TRUE, "a scene with a playing pose is animated" );
+
+    CMesh   *apPlay[ 3 ];
+    auto    Times = [ & ]( FLT nFrame, FLT nA, FLT nB, FLT nC )
+    {
+        FLT anWant[ 3 ] = { nA, nB, nC };
+
+        if ( ! oPlay.SetFrame( nFrame ) )
+            return FALSE;
+        for ( int i = 0; i < 3; i++ )
+        {
+            apPlay[ i ] = dynamic_cast<CMesh *>( oPlay.GetObjectAt( i ) );
+            if ( apPlay[ i ] == NULL || ABS( apPlay[ i ]->GetPosedTime() - anWant[ i ] ) > 1e-9 )
+                return FALSE;
+        }
+        return TRUE;
+    };
+
+    Check( Times( 0.0, 0.0, 0.25, 0.0 ), "poses play from their first frame" );
+    Check( Times( 3.0, 0.3, 0.25, 0.0 ), "and wait for it" );
+    Check( Times( 8.0, 0.8, 0.10, 1.0 ), "at their own speeds" );
+    Check( Times( 13.0, 0.3, 0.85, 2.0 ), "a loop starts again, backwards too" );
+    Check( Times( 25.0, 0.5, 0.25, 2.0 ), "and a pose that plays once stays at its end" );
+    Check( Times( 2.5, 0.25, 0.25, 0.0 ), "a frame can come before the last, and be a part frame" );
+
+        // The walk at 0.25 s, as a still pose has it, and its instance too.
+    std::unique_ptr<CMesh>  pStill = Mesh( "{\"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"time\": 0.25}}", bRead );
+    CVector                 oPlayLow, oPlayHigh, oCopyLow, oCopyHigh;
+
+    Check( bRead == TRUE && Furthest( const_cast<std::vector<CVector> &>( pStill->GetVertices() ), const_cast<std::vector<CVector> &>( apPlay[ 0 ]->GetVertices() ), 1.0 ) == 0.0,
+           "a playing pose is the still one at its time" );
+    Check( apPlay[ 0 ]->GetBounds( oPlayLow, oPlayHigh ) && oPlay.GetObjectAt( 3 )->GetBounds( oCopyLow, oCopyHigh ) &&
+           ABS( oCopyHigh.GetX() - oPlayHigh.GetX() - 2.0 ) < 1e-6 && ABS( oCopyLow.GetZ() - oPlayLow.GetZ() ) < 1e-6, "an instance follows its mesh" );
+
+    std::unique_ptr<IASLib::CObjectNode> pPlayed( new IASLib::CObjectNode );
+
+    apPlay[ 1 ]->ToJson( *pPlayed );
+    Check( pPlayed->get( "pose" )->get( "time" )->doubleValue() == 0.25 && pPlayed->get( "pose" )->get( "speed" )->doubleValue() == -0.5 &&
+           pPlayed->get( "pose" )->get( "start" )->doubleValue() == 5.0 && std::string( pPlayed->get( "pose" )->get( "play" )->textString() ) == "loop",
+           "a playing pose is saved as it was given, not as it stands" );
+
+    CScene oNested;
+
+    Check( oNested.FromJson( ( strHead + "{\"type\": \"animated\", \"keys\": [{\"frame\": 0, \"move\": [0, 0, 0]}], \"objects\": [" + strPlays + "]}" + strTail ).c_str() ) != 0 &&
+           strstr( oNested.GetLoadError(), "scene's objects" ) != NULL, "a playing pose inside an animated object is refused" );
 }
 
 static void GltfMaterialChecks( const char *strScenes )

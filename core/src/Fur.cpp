@@ -991,6 +991,8 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
         m_pSkin.reset( dynamic_cast<CMesh *>( CObjects::ReadJson( *pMesh, FALSE ) ) );
         if ( ! m_pSkin )
             return FALSE;
+        if ( m_pSkin->PosePlays() )
+            return RayJson::Fail( "fur can't grow yet on a mesh whose pose has a \"play\"" );
     }
 
     m_bLengthGiven = ( oNode.get( "length" ) != NULL ) ? TRUE : FALSE;

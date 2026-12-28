@@ -230,6 +230,14 @@ many scenes. In the editor, *File > Export Object* saves one for this.
   "objects": [ { "type": "box", "center": [0, 0.5, 3], "size": 1 } ] }
 ```
 
+- **Characters.** Add `play` to a glTF character's `pose`, and its animation goes on from frame to
+  frame: `"loop"` starts it again when it ends and `"once"` stops there. `speed` makes it faster or
+  slower, and `start` is the frame it starts at. `scenes/play_test.ray` has five:
+
+```json
+"pose": { "animation": "Walk", "play": "loop", "speed": 1.5, "start": 12 }
+```
+
 ## Learn from the sample scenes
 
 Ray's 136 sample scenes are a library of working examples. Open one in `ray-editor` or a text

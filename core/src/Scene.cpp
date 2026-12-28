@@ -922,6 +922,8 @@ BOOL CScene::ApplyFrame( void )
     BOOL                       bAnimated = m_oCamera.HasKeys();
 
     m_oCamera.SetFrame( oAnimation.nFrame, oAnimation.nShutter );
+    if ( ! PoseMeshes() )
+        return FALSE;
     if ( ! SettleFur() )
         return FALSE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
@@ -943,6 +945,37 @@ BOOL CScene::ApplyFrame( void )
     }
     if ( bAnimated )
         ForgetTree();
+    return TRUE;
+}
+
+BOOL CScene::PoseMeshes( void )
+{
+    const RayKeys::SAnimation  &oAnimation = m_oSettings.GetAnimation();
+    BOOL                        bAny = FALSE;
+
+    for ( int nList = 0; nList < 2; nList++ )
+    {
+        CObjectsArray &oList = ( nList == 0 ) ? m_oPrototypes : m_oObjects;
+
+        for ( int nIndex = 0; nIndex < oList.GetSize(); nIndex++ )
+        {
+            CMesh          *pMesh = dynamic_cast<CMesh *>( oList[ nIndex ] );
+            BOOL            bChanged = FALSE;
+            std::string     strError;
+
+            if ( pMesh == NULL )
+                continue;
+            if ( ! pMesh->PoseAt( oAnimation.nFrame, oAnimation.nFps, bChanged, strError ) )
+            {
+                m_strLoadError = ( nList == 0 ? "prototypes[" : "objects[" ) + std::to_string( nIndex ) + "]: the model " + strError;
+                return FALSE;
+            }
+            bAny = ( bAny || bChanged ) ? TRUE : FALSE;
+        }
+    }
+        // Its instances draw the mesh as it is now.
+    if ( bAny )
+        ResolveInstances();
     return TRUE;
 }
 
@@ -1004,7 +1037,16 @@ BOOL CScene::IsAnimated( void )
         return TRUE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
-        if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) )
+        CMesh *pMesh = dynamic_cast<CMesh *>( m_oObjects[ nIndex ] );
+
+        if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) || ( pMesh && pMesh->PosePlays() ) )
+            return TRUE;
+    }
+    for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
+    {
+        CMesh *pMesh = dynamic_cast<CMesh *>( m_oPrototypes[ nIndex ] );
+
+        if ( pMesh && pMesh->PosePlays() )
             return TRUE;
     }
     return FALSE;
@@ -2058,6 +2100,7 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     std::vector<CCloth *>               apOuterCloths = CCloth::TakeUnbaked();
     std::vector<CCloth *>               apCloths;
     CFur::CLoading                      oFurs;
+    CMesh::CPlaying                     oPlaying;
 
     RayJson::ClearError();
 
@@ -2170,6 +2213,20 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
             bTop = ( apObjects[ nIndex ] == apCloths[ nCloth ] ) ? TRUE : FALSE;
         if ( ! bTop )
             bRead = RayJson::Fail( "a cloth must be one of the scene's objects, not in a csg, an include, a moving object or the prototypes" );
+    }
+
+        // So is a mesh whose pose plays, or it is a prototype.
+    for ( size_t nMesh = 0; bRead && nMesh < oPlaying.GetMeshes().size(); nMesh++ )
+    {
+        BOOL bTop = FALSE;
+
+        for ( int nList = 0; nList < 2; nList++ )
+        {
+            for ( CObjects *pObject : ( nList == 0 ) ? apObjects : apPrototypes )
+                bTop = ( bTop || pObject == oPlaying.GetMeshes()[ nMesh ] ) ? TRUE : FALSE;
+        }
+        if ( ! bTop )
+            bRead = RayJson::Fail( "a mesh whose pose has a \"play\" must be one of the scene's objects or prototypes, not in a csg, a moving object or an animated one" );
     }
 
         // So is moving fur, which an animated object of the scene may carry.

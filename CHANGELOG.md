@@ -12,6 +12,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Characters that move (2.1.0).** A `pose` takes a `"play"`, so a glTF model's animation goes on from
+  frame to frame of the scene's: `"loop"` starts it again when it ends, and `"once"` stops there. A
+  `speed` makes it faster, slower or backwards, and `start` is the frame it starts at. Threads, engines
+  and the GPU all draw it, and engines are still sent only each frame's number: every one bends its own
+  copy, and a frame is byte for byte the same rendered alone or in a run.
+  - Instances of the mesh move with it. Fur can't grow on a playing mesh yet, and it doesn't blur or go
+    in an `animated` object yet.
+  - New: `scenes/play_test.ray` (`tools/make_mannequin.py`).
+
+  ![Wooden figures walking and waving, and a puppet talking](docs/gallery/images/a2.1.0-characters-poster.jpg)
+
+  [The play test as a film](docs/gallery/images/a2.1.0-characters.mp4) (960×600, on the GPU, its second played three times).
 - **Faces: morph targets (2.0.1).** A glTF model's morph targets (Blender's shape keys: a smile, an open
   mouth, a blink) move its points before its skeleton does. Their weights come from the pose's
   animation, from the file, or from the scene, by name or in the file's order:

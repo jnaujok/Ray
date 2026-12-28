@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 2.1 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#2.1">every version</a></span>
+    <h1>Version 2.1</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2.1.0",
+    "date": "2026-12-27",
+    "summary": "Characters move. A glTF model's own animation now goes on from frame to frame: it loops or plays once, at its own speed, from the frame the scene says, on threads, on render engines and on the GPU. Engines still get only a frame's number, and bend their own copy of the character.",
+    "shots": [
+      {
+        "src": "images/a2.1.0-characters.mp4",
+        "video": true,
+        "poster": "images/a2.1.0-characters-poster.jpg",
+        "wide": true,
+        "title": "Walking, waving and talking",
+        "cap": "One second at 24 frames a second, played three times. The left walk loops, and the small figure is an instance of it. The middle one walks backwards at half speed, the wave plays once at double speed, and the puppet talks. Rendered on the GPU."
+      }
+    ],
+    "none": "Scenes without a pose that plays render as they did."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
