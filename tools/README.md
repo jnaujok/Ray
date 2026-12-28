@@ -363,6 +363,19 @@ tools/make_monster.py hero.ray
 tools/add_monster_to_torture.py
 ```
 
+## `make_monster_walk.py`
+
+Gives Mosswick a skeleton and a walk: writes `scenes/models/mosswick.glb` (his skin's parts and hard
+parts from `make_monster.py`, held by 17 joints, with the clip `Walk`) and `scenes/monster_walk_test.ray`.
+With `bog` it writes his film instead, `scenes/mosswick_bog.ray`, and the ground and trees it needs in
+`scenes/models/bog/`, none of which are kept in git. Needs NumPy.
+
+```sh
+tools/make_monster_walk.py
+tools/make_monster_walk.py bog
+raythrower scenes/mosswick_bog.ray --frames 0-143 --device cuda --denoise optix:0.6 --png "bog_####.png"
+```
+
 ## `make_fur_scene.py` and `make_pbrt_fur.py`
 
 `make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of

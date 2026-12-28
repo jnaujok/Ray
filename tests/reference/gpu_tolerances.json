@@ -1917,6 +1917,21 @@
       }
     },
     {
+      "name": "monster_walk",
+      "note": "Mosswick walking in his fur, blurred (2.3.0). At 2 by 2 samples the thin hairs differ pixel by pixel as noise does: with 10 by 10 the images agree to 34 dB and their brightness within 0.01%, and averaged over 8 by 8 pixels to 52 dB.",
+      "scene": "scenes/monster_walk_test.ray",
+      "args": [
+        "--frame",
+        "14"
+      ],
+      "tolerance": {
+        "mean_abs": 5.0,
+        "psnr": 23.0,
+        "outliers": 0.16,
+        "brightness": 0.005
+      }
+    },
+    {
       "name": "fur_motion_own",
       "note": "Fur that moves, one frame of it (1.8.7).",
       "scene": "scenes/fur_motion_test.ray",

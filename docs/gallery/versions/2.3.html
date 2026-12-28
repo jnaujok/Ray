@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 2.3 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#2.3">every version</a></span>
+    <h1>Version 2.3</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2.3.0",
+    "date": "2026-12-28",
+    "summary": "Mosswick, the furry monster, can walk. A script gives him a skeleton of 17 joints and a waddle on feet and knuckles, and the coat he has worn since 1.8.6 goes with him and swings. He has a short film of his own: a walk through a misty bog at dusk, by a pool that mirrors him, among reeds, dead trees and fireflies.",
+    "shots": [
+      {
+        "src": "images/a2.3.0-mosswick.mp4",
+        "video": true,
+        "poster": "images/a2.3.0-mosswick.jpg",
+        "wide": true,
+        "title": "Mosswick walks through the bog",
+        "cap": "Six seconds at 24 frames a second, 1280×720, with motion blur, rendered on the GPU. He, the ground, the trees and the reeds are all made by scripts."
+      }
+    ],
+    "none": "Nothing in Ray itself changed in this step, and every other scene, the torture test among them, renders as it did."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
