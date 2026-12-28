@@ -124,6 +124,11 @@ beyond a router aren't found; name them in `RAY_ENGINES`, such as `RAY_ENGINES="
 and `--farm` uses them too. If engines on your network aren't listed, check that their firewalls let in UDP
 port 7998 and TCP port 7997.
 
+In a cluster or the cloud, run the engines as containers (1.8.8), which can be added and removed by
+themselves as renders come and go: the
+[container guide](https://github.com/jnaujok/Ray/blob/main/packaging/container/README.md) covers Docker,
+Kubernetes and AWS.
+
 To have an engine start with the machine (1.6.2), enable the service Ray installs, which is switched
 off until you do:
 

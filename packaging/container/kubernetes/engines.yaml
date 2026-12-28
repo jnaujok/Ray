@@ -1,0 +1,106 @@
+# Ray's standing engines, more of them while they are busy.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ray-engine
+  labels: {app: ray-engine}
+spec:
+  # No replicas here: the autoscaler has the say, and applying this again would undo it.
+  selector:
+    matchLabels: {app: ray-engine}
+  template:
+    metadata:
+      labels: {app: ray-engine}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 15
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001            # may read the key
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: engine
+          image: ray-engine
+          args: [rayengine, --serve, --no-announce]
+          env:
+            - {name: RAY_FARM_KEY, value: /etc/ray/farm.key}
+          ports:
+            - {name: ray, containerPort: 7997}
+          # The engine starts a thread for each CPU of its limit. Its memory must hold the scenes
+          # it traces: a scene that doesn't fit gets the engine killed.
+          resources:
+            requests: {cpu: "4", memory: 4Gi}
+            limits: {cpu: "4", memory: 4Gi}
+          readinessProbe:
+            tcpSocket: {port: ray}
+            periodSeconds: 10
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: key, mountPath: /etc/ray, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: key
+          secret: {secretName: ray-farm-key, defaultMode: 0440}
+        - name: tmp
+          emptyDir: {}
+---
+# No address of its own: its name has the address of every engine that is ready, which is what
+# raythrower's dns:ray-engines asks for.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ray-engines
+  labels: {app: ray-engine}
+spec:
+  clusterIP: None
+  selector: {app: ray-engine}
+  ports:
+    - {name: ray, port: 7997}
+---
+# Needs the cluster's metrics server. An idle engine uses no CPU and a busy one all it has, so
+# a render brings the farm to maxReplicas in a few steps, and its end brings it back.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: ray-engine
+  labels: {app: ray-engine}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: ray-engine}
+  minReplicas: 1
+  maxReplicas: 8
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 50}
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+      policies:
+        - {type: Percent, value: 300, periodSeconds: 15}
+        - {type: Pods, value: 4, periodSeconds: 15}
+    scaleDown:
+      stabilizationWindowSeconds: 300     # not between two renders
+---
+# Only renders in this namespace reach the engines, and engines call nobody. The key is asked for
+# all the same. Has no effect on a cluster whose network doesn't enforce policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ray-engine
+  labels: {app: ray-engine}
+spec:
+  podSelector:
+    matchLabels: {app: ray-engine}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {app: ray-render}
+      ports:
+        - {port: 7997}
