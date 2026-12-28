@@ -1107,3 +1107,120 @@ adds a new kind of object or material, so existing scenes keep their images byte
 Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
 07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,
 Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model" (2016).
+
+## 2.x to 5.x: what comes next
+
+Jeffrey, 2026-12-28: the next four major versions, in this order: animated characters, then real
+surface detail, then the sea, then fire and flowing fluids. Each minor version below is a release of
+its own, tagged when its last step is merged. Every one adds new fields, objects or materials, so
+existing scenes keep their images byte for byte. As for hair and fur, each step comes with a render,
+a test scene of its own, a place in the torture test when its version's last step is in, and its
+cases in `tools/gpu_check.py` where the GPU can draw it.
+
+## 2.0 to 2.3: animated characters
+
+Ray can move things but not bend them. An `animated` object follows keyframes as one rigid piece,
+the glTF reader drops skins, animations and morph targets, and fur's skin can't change shape
+(1.8.4's "not yet"). Only the Unreal plugin draws a posed character, because Unreal bends the mesh
+itself and hands Ray a new one for every frame. The goal at the end is a short film of Mosswick
+walking.
+
+- **2.0: skeletons and poses.** A glTF mesh takes a `"pose"`: one of the file's animations, by name
+  or number, and a time in it. *M.*
+  1. **2.0.0: skins.** Joints, weights (eight a vertex, or four) and inverse bind matrices, and the
+     animations' moves, turns and scales with step, linear and cubic spline keys. The mesh is bent
+     when the scene loads, its normals with it; textures that are read in space stay with the skin.
+  2. **2.0.1: morph targets,** for faces: their weights in the file, animated or set by the scene.
+- **2.1: characters that move.** The pose follows the scene's `animation`: a clip that loops, holds
+  or plays once, at its own speed, from a given frame. *M to L.*
+  1. **2.1.0: a new pose every frame,** on threads, engines and the farm, which still get only a
+     frame's number: each task bends its own copy, so nothing new crosses the network. Only the
+     points change, so the mesh's tree can be refitted rather than built again, if that is measured
+     to be faster and the images are the same.
+  2. **2.1.1: motion blur.** The mesh is bent at several times while the shutter is open, as a
+     moving object is copied in steps today, on the CPU and the GPU. A step's points are then its
+     own, not shared, so the memory of a 4 GB card sets how many steps a large character can have.
+  3. **2.1.2: walking somewhere.** A character inside an `animated` object, so it bends and travels
+     at once; blending from one clip to the next; and the pose in `ray-editor`'s view.
+- **2.2: fur on a moving skin.** *L.* Hairs are planted once, on the skin at rest, and each root
+  then stays on its own spot of its own face as the face moves and turns. The hairs that are worked
+  out as rods (1.8.4) are pulled along by their roots, so fur lags and swings with a stride, and are
+  kept out of the body as it bends. Motion blur for the hairs too, which moving fur doesn't have on
+  its own today.
+- **2.3: Mosswick walks.** *M.* A skeleton, weights and a walk for Mosswick, made by a script as his
+  body and groom are (`tools/make_monster.py`), then a short film: his walk through the bog, in fur,
+  with motion blur. It is also the first long job for the render containers.
+
+## 3.0 to 3.3: displacement and subdivision surfaces
+
+A bump map only tilts the normal: the outline stays smooth and nothing casts a shadow. A mesh is
+always triangles: the OBJ, PLY and Blender readers split larger faces as they read them, so a model
+meant to be smoothed comes in as its coarse cage.
+
+- **3.0: subdivision surfaces.** *M to L.* Meshes that keep their four-sided (and larger) faces,
+  smoothed by Catmull and Clark's rule, with sharp and partly sharp edges and open borders, and
+  exact normals at the limit. From OBJ and Blender files (with the creases a `.blend` holds) and
+  from faces given in the scene; glTF holds only triangles. A character's cage is bent first and
+  smoothed after, so 2.x's characters gain it.
+- **3.1: displacement.** *M.* Any texture, or an image, pushes the surface along its normal, in
+  scene units, when the scene loads: the mesh is cut into triangles as fine as it is told to and
+  each point is moved. Rays, shadows, bounce light and the GPU then see plain triangles. Cracks at
+  the seams of an image's coordinates are the thing to get right.
+- **3.2: detail where it shows.** *L.* Triangles sized by how large they are in the picture, fine up
+  close and coarse far off, held the same for a whole film so nothing shimmers; and a cheaper way to
+  keep millions of them in memory (offsets from the coarse face, not whole points). A brute-force
+  cut of a wall runs out of a 4 GB card long before a wall looks real.
+- **3.3: bark, rock and brick.** *S to M.* Textures made for height as well as color (brick courses,
+  cracked bark, layered rock), as presets whose color, roughness and displacement line up, and a
+  showcase scene.
+
+## 4.0 to 4.3: oceans and moving water
+
+Ray has the glass-like water of its transparent material, caustics by photons, and clouds of haze;
+it has no waves. Water needs surfaces from 3.x that are fine near the camera and coarse at the
+horizon.
+
+- **4.0: the open sea.** *L.* An `ocean` object after Tessendorf: waves made from a wind's speed,
+  direction and reach by a Fourier transform (Ray's own, so every machine gives the same sea), with
+  choppy crests, moving with the scene's `animation`. Any frame is worked out alone, so a farm can
+  take frames in any order. Several sizes of patch are laid over each other so no repeat shows out
+  to the horizon.
+- **4.1: water that looks like water.** *M.* Color by depth, from what sea water absorbs and
+  scatters; foam where crests fold over, which stays and fades as it drifts; whitecaps by wind
+  strength; light through the backs of waves; and caustics on a shallow floor.
+- **4.2: water that meets things.** *L.* Ripples, wakes behind boats, waves that slow and steepen
+  toward a beach and wash up it, and objects that float: a shallow-water solver on a height field,
+  laid into the open sea.
+- **4.3: spray, and a storm.** *M to L.* Droplets and mist thrown from breaking crests and bows,
+  drawn as small spheres near the camera and as haze farther off, with motion blur; and a film of a
+  ship in heavy seas.
+
+## 5.0 to 5.4: explosions, flame and fluid flow
+
+Ray's volumes are smoke and clouds from a noise texture, lit by lamps and marched in steps. They
+don't flow, give off no light of their own, and light scatters in them once.
+
+- **5.0: volumes on a grid, that glow.** *L.* A volume read from a grid of density, temperature and
+  fuel, most of it empty and skipped, on the CPU and the GPU; light given off by heat (a black
+  body's color); fire that lights the scene round it; and light that scatters many times, which
+  white smoke and clouds need. Reading OpenVDB files, what other programs save fluids in, belongs
+  here if a small reader proves enough.
+- **5.1: smoke that flows.** *L.* Ray's own gas solver on a grid: buoyancy, wind, swirls kept alive,
+  and solid objects in the way, moving ones too. A solver's frames follow one from another, so it is
+  worked out once, saved beside the scene (as `--bake` saves fur) and sent to a farm by the frame.
+- **5.2: flame.** *M to L.* Fuel that burns, heats the gas and turns to soot: candles, torches and
+  campfires, with a blue core where the burning is clean.
+- **5.3: explosions.** *L.* Gas that expands as it burns, a shock that throws dust and burning
+  pieces, and a fireball that cools into smoke. Finer swirls are added to a coarse run, so a big
+  blast needn't be worked out at full detail.
+- **5.4: liquids.** *L.* Pouring, splashing and filling: water carried by particles through a grid
+  (FLIP), its surface rebuilt as a mesh for each frame, with thick liquids such as honey and lava.
+  It takes over from 4.x's height field where water leaves the surface: falls, breakers and spilled
+  glasses. Then a film with all of it.
+
+Sources: glTF 2.0's specification (skins, animations, morph targets); Catmull and Clark (1978);
+DeRose, Kass and Truong, "Subdivision Surfaces in Character Animation" (1998); Tessendorf,
+"Simulating Ocean Water" (2001); Fedkiw, Stam and Jensen, "Visual Simulation of Smoke" (2001);
+Nguyen, Fedkiw and Jensen, "Physically Based Modeling and Animation of Fire" (2002); Feldman,
+O'Brien and Arikan, "Animating Suspended Particle Explosions" (2003); Zhu and Bridson, "Animating
+Sand as a Fluid" (2005).

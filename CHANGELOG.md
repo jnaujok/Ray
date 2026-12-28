@@ -23,6 +23,9 @@ Every change that alters rendered output shows its before and after images here.
 - **`dns:<name>`** in `raythrower --engines` and `RAY_ENGINES` (so in the editor and Unreal too) uses the
   engine at every address a name has, and looks it up again every 3 seconds, for engines that come and
   go. `serve_test.py` checks it.
+- **The roadmap goes on to 2.x, 3.x, 4.x and 5.x** (`docs/roadmap.md`): animated characters, then
+  displacement and subdivision surfaces, then oceans and moving water, then explosions, flame and
+  fluid flow, each broken into steps. The gallery's "Coming releases" lists them. No code changed.
 - **Ray 1.8.7 is a full release on GitHub**, the first since 1.7, with signed Windows installers and
   downloads for Linux, macOS and Unreal Engine. Its notes (`docs/releases/1.8.7.md`) cover hair and fur
   from 1.8.1 on. It was built by `release.yml`'s steps on Jeffrey's own computers rather than on GitHub,
