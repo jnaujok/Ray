@@ -12926,6 +12926,13 @@ static void PoseChecks( const char *strScenes )
            "it turns about its middle at rest" );
     Check( ( oStillHigh.GetZ() - oStillLow.GetZ() ) > 0.4, "it strides in a moving object" );
 
+        // A scene in which nothing but a pose moves is blurred too.
+    CScene oAlone;
+
+    Check( oAlone.FromJson( ( strHead + strPlays + strTail ).c_str() ) == 0 && oAlone.SetFrame( 3.0 ) && ! oAlone.HasMotion(), "nothing moves with the shutter shut" );
+    oAlone.GetSettings().GetAnimation().nShutter = 0.5;
+    Check( oAlone.SetFrame( 4.0 ) && oAlone.HasMotion(), "a playing pose moves while the shutter is open" );
+
     CScene oNested;
 
     Check( oNested.FromJson( ( strHead + "{\"type\": \"csg\", \"operation\": \"difference\", \"objects\": [{\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1}, " + strWalks + "]}" + strTail ).c_str() ) != 0 &&

@@ -906,6 +906,11 @@ BOOL CScene::HasMotion( void )
 
         if ( pAnimated && pAnimated->Blurs() )
             return TRUE;
+
+        CMesh *pMesh = dynamic_cast<CMesh *>( m_oObjects[ nIndex ] );
+
+        if ( pMesh && pMesh->GetBlurSteps() > 1 )
+            return TRUE;
     }
     return FALSE;
 }
