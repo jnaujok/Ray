@@ -1122,7 +1122,7 @@ walking.
 
 - **2.0: skeletons and poses.** A glTF mesh takes a `"pose"`: one of the file's animations, by name
   or number, and a time in it. *M.*
-  1. **2.0.0: skins.** Joints, weights (eight a vertex, or four) and inverse bind matrices, and the
+  1. **2.0.0: skins.** *Done.* Joints, weights (eight a vertex, or four) and inverse bind matrices, and the
      animations' moves, turns and scales with step, linear and cubic spline keys. The mesh is bent
      when the scene loads, its normals with it; textures that are read in space stay with the skin.
   2. **2.0.1: morph targets,** for faces: their weights in the file, animated or set by the scene.

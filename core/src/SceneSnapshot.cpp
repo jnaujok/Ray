@@ -126,7 +126,7 @@ size_t SSceneSnapshot::Bytes( void ) const
            ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
            anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
            ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size() +
-           ( anCurveRoots.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double ) +
+           ( anCurveRoots.size() + anRestFrames.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double ) +
            anCurveRoot.size() * sizeof( int );
 }
 
@@ -920,6 +920,21 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     oShape.bSmooth = ( oGeometry.bSmooth && ! oGeometry.aoVertexNormals.empty() ) ? 1 : 0;
     oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 9 );
     oShape.nTriangles = oGeometry.FaceCount();
+    if ( ! oGeometry.aoRest.empty() )
+    {
+            // Where each face's textures are read (CMeshFace::TextureSpace).
+        oShape.nFirstRest = (int)( oSnapshot.anRestFrames.size() / 12 ) + 1;
+        for ( int nFace = 0; nFace < oGeometry.FaceCount(); nFace++ )
+        {
+            CVector aoCorners[ 3 ];
+            FLT     anFrame[ 12 ];
+
+            for ( int nCorner = 0; nCorner < 3; nCorner++ )
+                aoCorners[ nCorner ] = PlacePoint( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + (size_t)nCorner ] ] );
+            oGeometry.RestFrame( nFace, aoCorners, anFrame );
+            oSnapshot.anRestFrames.insert( oSnapshot.anRestFrames.end(), anFrame, anFrame + 12 );
+        }
+    }
     SumAreas();
 
     FLT nScale = m_pPlace ? m_pPlace->AreaScale() : 1.0;
@@ -1686,6 +1701,7 @@ BOOL CCsg::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         if ( oShape.bTextureFrame )
         {
             oLeaf.bTextureFrame = 1;
+            oLeaf.nFirstRest = 0;
             for ( int nIndex = 0; nIndex < 12; nIndex++ )
                 oLeaf.anTextureFrame[ nIndex ] = oShape.anTextureFrame[ nIndex ];
         }

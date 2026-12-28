@@ -1,0 +1,357 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 320,
+    "imageHeight": 200,
+    "colorDepth": 8,
+    "maximumDepth": 6,
+    "depthThreshold": 0.01,
+    "imageFile": "pose_test.out",
+    "integrator": {
+      "method": "path",
+      "bounces": 2
+    }
+  },
+  "camera": {
+    "position": [
+      -0.15,
+      1.35,
+      -5.9
+    ],
+    "lookAt": [
+      -0.15,
+      0.92,
+      0.0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "verticalAngle": 28,
+    "aspectRatio": 1.6,
+    "sampler": {
+      "type": "stratified",
+      "grid": 3,
+      "seed": 0
+    },
+    "colorModel": {
+      "type": "reinhard",
+      "exposure": 1.7
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "objects": [
+    {
+      "type": "plane",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.42,
+            0.45,
+            0.47
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "at rest",
+      "file": "models/mannequin.glb",
+      "pose": {},
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        -1.72,
+        0,
+        0.1
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "walking, one foot down",
+      "file": "models/mannequin.glb",
+      "pose": {
+        "animation": "Walk",
+        "time": 0.0
+      },
+      "rotation": [
+        0,
+        -65,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        -0.55,
+        0,
+        0.0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "walking, half a step on",
+      "file": "models/mannequin.glb",
+      "pose": {
+        "animation": 0,
+        "time": 0.28
+      },
+      "rotation": [
+        0,
+        -65,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        0.5,
+        0,
+        0.0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "waving",
+      "file": "models/mannequin.glb",
+      "pose": {
+        "animation": "Wave",
+        "time": 0.85
+      },
+      "rotation": [
+        0,
+        15,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        1.45,
+        0,
+        0.0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "lights": [
+    {
+      "type": "sphereLight",
+      "position": [
+        -3.0,
+        4.6,
+        -3.6
+      ],
+      "color": [
+        1.0,
+        0.96,
+        0.9
+      ],
+      "radius": 0.6,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.3,
+      0.34,
+      0.42
+    ],
+    "horizon": [
+      0.2,
+      0.2,
+      0.21
+    ],
+    "ground": [
+      0.05,
+      0.05,
+      0.05
+    ],
+    "exponent": 1.0,
+    "samples": 4
+  }
+}

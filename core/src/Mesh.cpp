@@ -9,6 +9,7 @@
 #include "Simd.h"
 #include "Parallel.h"
 #include "ModelFile.h"
+#include "Rig.h"
 #include "SceneJson.h"
 
 #include <math.h>
@@ -72,7 +73,7 @@ namespace
     std::shared_ptr<const ModelFile::SModel> ReadModelOnce( const std::string &strData, const std::string &strName,
                                                             const ModelFile::SGltfFiles &oFiles, const std::string &strNode,
                                                             const std::string &strMaterial, std::string &strError, BOOL bWorld = FALSE,
-                                                            BOOL bMaterialImages = FALSE )
+                                                            BOOL bMaterialImages = FALSE, BOOL bRig = FALSE )
     {
         SModelKey oKey;
         uint64_t  nHash = 1469598103934665603ULL;
@@ -94,6 +95,7 @@ namespace
             nHash = ( nHash ^ (unsigned char)strMaterial[ nIndex ] ) * 1099511628211ULL;
         nHash = ( nHash ^ ( bWorld ? 0x57 : 0x4C ) ) * 1099511628211ULL;
         nHash = ( nHash ^ ( bMaterialImages ? 0x4D : 0x6D ) ) * 1099511628211ULL;
+        nHash = ( nHash ^ ( bRig ? 0x52 : 0x72 ) ) * 1099511628211ULL;
         for ( const auto &oFile : oFiles.aoFiles )
         {
             for ( char chNext : oFile.first )
@@ -123,7 +125,7 @@ namespace
         BOOL bRead;
 
         if ( ModelFile::IsGltf( strData, strName ) )
-            bRead = ModelFile::ReadGltf( strData, &oFiles, strNode, strMaterial, *pModel, strError, bWorld, bMaterialImages );
+            bRead = ModelFile::ReadGltf( strData, &oFiles, strNode, strMaterial, *pModel, strError, bWorld, bMaterialImages, bRig );
         else if ( ModelFile::IsBlend( strData, strName ) )
             bRead = ModelFile::ReadBlend( strData, strNode, *pModel, strError );
         else
@@ -171,21 +173,27 @@ namespace
 
 namespace
 {
+        // The corners of paoRest, when there is one, say which corners are at
+        // the same place and which faces blend: a posed model's as it was
+        // before it was bent, so a crease doesn't come and go as it moves.
+        //
         // Smooth normals worked out from the faces, not a file's: corners at
         // the same place share a normal summed (weighted by area) from the
         // faces there whose normals are within nAngle degrees of this face's,
         // either way round (double-sided models often flip faces). Every face
         // gets its own three corners, so a crease splits them.
     void CreaseNormals( std::vector<CVector> &aoVertices, std::vector<int> &anFaces, std::vector<FLT> &anUVs,
-                        std::vector<CVector> &aoNormals, FLT nAngle )
+                        std::vector<CVector> &aoNormals, FLT nAngle, std::vector<CVector> *paoRest = NULL )
     {
         FLT     nMinCos = cos( nAngle * PI / 180.0 );
         FLT     anMin[ 3 ] = { 1e300, 1e300, 1e300 };
         FLT     anMax[ 3 ] = { -1e300, -1e300, -1e300 };
 
-        for ( size_t nIndex = 0; nIndex < aoVertices.size(); nIndex++ )
+        std::vector<CVector> &aoPlaces = paoRest ? *paoRest : aoVertices;
+
+        for ( size_t nIndex = 0; nIndex < aoPlaces.size(); nIndex++ )
         {
-            CVector &oV = aoVertices[ nIndex ];
+            CVector &oV = aoPlaces[ nIndex ];
             FLT      anValue[ 3 ] = { oV.GetX(), oV.GetY(), oV.GetZ() };
 
             for ( int nAxis = 0; nAxis < 3; nAxis++ )
@@ -200,6 +208,7 @@ namespace
         size_t  nFaces = anFaces.size() / 3;
         std::vector<CVector> aoFaceNormals( nFaces, CVector( 0.0, 0.0, 0.0 ) );
         std::vector<FLT>     anAreas( nFaces, 0.0 );
+        std::vector<CVector> aoRestNormals( paoRest ? nFaces : 0 );
             // The corners at each place, in the order of the faces: which
             // place each corner is at, then the corners sorted by it.
         CPlaceIndex          oPlaces;
@@ -219,9 +228,12 @@ namespace
             anAreas[ nFace ] = nLength;
             if ( nLength > 0.0 )
                 aoFaceNormals[ nFace ].Set( anN[ 0 ] / nLength, anN[ 1 ] / nLength, anN[ 2 ] / nLength );
+            if ( paoRest )
+                aoRestNormals[ nFace ] = CTriangle::FaceNormal( aoPlaces[ (size_t)anFaces[ nFace * 3 ] ], aoPlaces[ (size_t)anFaces[ nFace * 3 + 1 ] ],
+                                                                aoPlaces[ (size_t)anFaces[ nFace * 3 + 2 ] ] );
             for ( int nCorner = 0; nCorner < 3; nCorner++ )
             {
-                CVector oV = aoVertices[ (size_t)anFaces[ nFace * 3 + (size_t)nCorner ] ];
+                CVector oV = aoPlaces[ (size_t)anFaces[ nFace * 3 + (size_t)nCorner ] ];
 
                 bool    bNew;
 
@@ -264,13 +276,15 @@ namespace
                 for ( size_t nI = 0; nI < nCorners; nI++ )
                 {
                     CVector oN = aoFaceNormals[ anCorners[ nI ] / 3 ];
+                    CVector oJoin = paoRest ? aoRestNormals[ anCorners[ nI ] / 3 ] : oN;
                     FLT     anSum[ 3 ] = { 0.0, 0.0, 0.0 };
 
                     for ( size_t nJ = 0; nJ < nCorners; nJ++ )
                     {
                         size_t  nOther = anCorners[ nJ ] / 3;
                         CVector oM = aoFaceNormals[ nOther ];
-                        FLT     nDot = oN.GetX() * oM.GetX() + oN.GetY() * oM.GetY() + oN.GetZ() * oM.GetZ();
+                        CVector oTo = paoRest ? aoRestNormals[ nOther ] : oM;
+                        FLT     nDot = oJoin.GetX() * oTo.GetX() + oJoin.GetY() * oTo.GetY() + oJoin.GetZ() * oTo.GetZ();
 
                         if ( fabs( nDot ) >= nMinCos )
                         {
@@ -307,6 +321,14 @@ namespace
                 anCornerUVs[ nCorner * 2 + 1 ] = anUVs[ nVertex * 2 + 1 ];
             }
         }
+        if ( paoRest )
+        {
+            std::vector<CVector> aoCornerRest( anFaces.size() );
+
+            for ( size_t nCorner = 0; nCorner < anFaces.size(); nCorner++ )
+                aoCornerRest[ nCorner ] = ( *paoRest )[ (size_t)anFaces[ nCorner ] ];
+            paoRest->swap( aoCornerRest );
+        }
         aoVertices.swap( aoCornerVertices );
         anFaces.swap( anCornerFaces );
         aoNormals.swap( aoCornerNormals );
@@ -317,13 +339,36 @@ namespace
 BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, std::string &strError )
 {
     std::shared_ptr<const ModelFile::SModel> pModel = ReadModelOnce( strData, strName, m_oGltfFiles, m_strNode, m_strGltfMaterial, strError, m_bNodeWorld,
-                                                                        m_bModelMaterials );
+                                                                        m_bModelMaterials, m_oPose.bGiven );
 
     if ( ! pModel )
         return FALSE;
     m_pModel = pModel;
 
     const ModelFile::SModel &oModel = *pModel;
+    std::vector<CVector>    aoPosed, aoPosedNormals;
+
+    if ( oModel.pRig )
+    {
+        int nClip = m_oPose.nClip;
+
+        if ( ! m_oPose.strClip.empty() || nClip >= (int)oModel.pRig->aoClips.size() )
+        {
+            std::string strAsked = ( nClip >= 0 ) ? std::to_string( nClip ) : "\"" + m_oPose.strClip + "\"";
+            std::string strNames = oModel.pRig->ClipNames();
+
+            nClip = ( nClip >= 0 ) ? -1 : oModel.pRig->FindClip( m_oPose.strClip );
+            if ( nClip < 0 )
+            {
+                strError = "has no animation " + strAsked + ( strNames.empty() ? "; it has none" : "; it has " + strNames );
+                return FALSE;
+            }
+        }
+        if ( ! oModel.pRig->Bend( nClip, (double)m_oPose.nTime, aoPosed, aoPosedNormals, strError ) )
+            return FALSE;
+    }
+
+    const std::vector<CVector> &aoGivenNormals = oModel.pRig && ! oModel.aoNormals.empty() ? aoPosedNormals : oModel.aoNormals;
     const FLT               nToRadians = PI / 180.0;
     FLT                     nRX = m_oRotation.GetX() * nToRadians;
     FLT                     nRY = m_oRotation.GetY() * nToRadians;
@@ -379,6 +424,17 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
         aoVertices[ nIndex ].Set( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
     }
 
+        // Its size and place come from the model at rest, so a character
+        // isn't resized, or lifted off the ground, by what it does.
+    for ( size_t nIndex = 0; nIndex < aoPosed.size(); nIndex++ )
+    {
+        CVector oVertex( aoPosed[ nIndex ] );
+        FLT     anValue[ 3 ] = { oVertex.GetX() * anScale[ 0 ], oVertex.GetY() * anScale[ 1 ], oVertex.GetZ() * anScale[ 2 ] };
+
+        RotateXYZ( anValue, nRX, nRY, nRZ );
+        aoVertices[ nIndex ].Set( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
+    }
+
     FLT anShift[ 3 ] = { m_oTranslation.GetX(), m_oTranslation.GetY(), m_oTranslation.GetZ() };
 
     if ( m_nAlign == ALIGN_CENTER || m_nAlign == ALIGN_BOTTOM )
@@ -414,11 +470,11 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
     }
 
         // Normals turn with the model and scale by the inverse of its scale.
-    std::vector<CVector> aoNormals( ( m_nCreaseAngle > 0.0 ) ? 0 : oModel.aoNormals.size() );
+    std::vector<CVector> aoNormals( ( m_nCreaseAngle > 0.0 ) ? 0 : aoGivenNormals.size() );
 
     for ( size_t nIndex = 0; nIndex < aoNormals.size(); nIndex++ )
     {
-        CVector oNormal( oModel.aoNormals[ nIndex ] );
+        CVector oNormal( aoGivenNormals[ nIndex ] );
         FLT     anValue[ 3 ] = { oNormal.GetX() / anScale[ 0 ], oNormal.GetY() / anScale[ 1 ], oNormal.GetZ() / anScale[ 2 ] };
 
         RotateXYZ( anValue, nRX, nRY, nRZ );
@@ -526,13 +582,16 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
         }
     }
 
-    std::vector<FLT> anUVs( oModel.anUVs );
+    std::vector<FLT>     anUVs( oModel.anUVs );
+    std::vector<CVector> aoRest;
 
+    if ( oModel.pRig )
+        aoRest = oModel.aoVertices;
     if ( m_nCreaseAngle > 0.0 )
-        CreaseNormals( aoVertices, anFaces, anUVs, aoNormals, m_nCreaseAngle );
+        CreaseNormals( aoVertices, anFaces, anUVs, aoNormals, m_nCreaseAngle, aoRest.empty() ? NULL : &aoRest );
 
     if ( ! SetGeometry( aoVertices, anFaces, m_bSmooth || ! aoNormals.empty(), m_bDoubleSided, aoNormals, anUVs,
-                        oModel.aoFaceColors, oModel.abHasColor, &oExtras ) )
+                        oModel.aoFaceColors, oModel.abHasColor, &oExtras, aoRest ) )
     {
         strError = "has a face with a corner out of range";
         return FALSE;
@@ -553,6 +612,7 @@ namespace
             int             m_nFace;
             const CMesh::SGeometry *m_pGeometry;
             CMaterialList  *m_pWorn;            // the mesh's own list, or NULL: a copy in m_oMaterials
+            FLT             m_anRest[ 12 ];     // SGeometry::RestFrame, on a posed mesh
 
                 // Corner nCorner of face nFace, where it is in the scene.
             static CVector  Corner( const CMesh::SGeometry &oGeometry, int nFace, int nCorner, const CMesh::SPlace *pPlace )
@@ -574,6 +634,12 @@ namespace
                             {
                                 size_t nAt = (size_t)nFace * 3;
 
+                                if ( ! oGeometry.aoRest.empty() )
+                                {
+                                    CVector aoCorners[ 3 ] = { m_oCorner1, m_oCorner2, m_oCorner3 };
+
+                                    oGeometry.RestFrame( nFace, aoCorners, m_anRest );
+                                }
                                 if ( ! oGeometry.aoFaceColors.empty() && oGeometry.abFaceHasColor[ (size_t)nFace ] )
                                     SetFaceColor( oGeometry.aoFaceColors[ (size_t)nFace ] );
                                 if ( ! oGeometry.anCornerUVs.empty() )
@@ -586,6 +652,23 @@ namespace
                                     SetCornerNormals( oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt ] ],
                                                       oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 1 ] ],
                                                       oGeometry.aoVertexNormals[ (size_t)oGeometry.anKept[ nAt + 2 ] ] );
+                            }
+
+                // On a posed mesh, where the spot was before it was bent.
+            virtual CVector TextureSpace( const CVector &oPoint ) const
+                            {
+                                if ( m_pGeometry->aoRest.empty() )
+                                    return CTriangle::TextureSpace( oPoint );
+
+                                CVector oFrom( m_oCorner1 );
+                                CVector oAt( oPoint );
+                                FLT     nX = oAt.GetX() - oFrom.GetX();
+                                FLT     nY = oAt.GetY() - oFrom.GetY();
+                                FLT     nZ = oAt.GetZ() - oFrom.GetZ();
+
+                                return CVector( ( m_anRest[ 0 ] * nX ) + ( m_anRest[ 1 ] * nY ) + ( m_anRest[ 2 ] * nZ ) + m_anRest[ 3 ],
+                                                ( m_anRest[ 4 ] * nX ) + ( m_anRest[ 5 ] * nY ) + ( m_anRest[ 6 ] * nZ ) + m_anRest[ 7 ],
+                                                ( m_anRest[ 8 ] * nX ) + ( m_anRest[ 9 ] * nY ) + ( m_anRest[ 10 ] * nZ ) + m_anRest[ 11 ] );
                             }
 
             virtual CMaterialList &ShadeMaterials( void ) { return m_pWorn ? *m_pWorn : m_oMaterials; }
@@ -803,6 +886,8 @@ namespace
                 Mix( nHash, (uint64_t)( oCut.pImage->GetRepeat() ? 1 : 0 ) );
             }
         }
+        for ( size_t nIndex = 0; nIndex < oGeometry.aoRest.size(); nIndex++ )
+            MixVector( nHash, oGeometry.aoRest[ nIndex ] );
         for ( size_t nIndex = 0; nIndex < oGeometry.aoPartMaterials.size(); nIndex++ )
         {
             const ModelFile::SMaterial &oMaterial = oGeometry.aoPartMaterials[ nIndex ];
@@ -848,6 +933,7 @@ namespace
              Bits( oA.oUVMap.anScale[ 0 ] ) != Bits( oB.oUVMap.anScale[ 0 ] ) ||
              Bits( oA.oUVMap.anScale[ 1 ] ) != Bits( oB.oUVMap.anScale[ 1 ] ) ||
              ! SameVectors( oA.aoVertices, oB.aoVertices ) || ! SameVectors( oA.aoGivenNormals, oB.aoGivenNormals ) ||
+             ! SameVectors( oA.aoRest, oB.aoRest ) ||
              oA.anGivenParts != oB.anGivenParts || oA.astrParts != oB.astrParts || oA.apImages != oB.apImages ||
              oA.anGivenFaceImage != oB.anGivenFaceImage || oA.anGivenImageUVs.size() != oB.anGivenImageUVs.size() ||
              oA.aoGivenFactor.size() != oB.aoGivenFactor.size() || oA.aoPartMaterials.size() != oB.aoPartMaterials.size() )
@@ -928,6 +1014,108 @@ namespace
     std::multimap<uint64_t, const CMesh::SGeometry *>                   g_oBuilding;
 
     const std::vector<CVector> g_aoNoVertices;
+}
+
+void CMesh::SGeometry::RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT anFrame[ 12 ] ) const
+{
+    const int *pnCorner = &anKept[ (size_t)nFace * 3 ];
+    CVector    aoAt[ 3 ] = { aoCorners[ 0 ], aoCorners[ 1 ], aoCorners[ 2 ] };
+    CVector    aoWas[ 3 ] = { aoRest[ (size_t)pnCorner[ 0 ] ], aoRest[ (size_t)pnCorner[ 1 ] ], aoRest[ (size_t)pnCorner[ 2 ] ] };
+
+        // Two edges and the normal, bent and at rest.
+    auto Axes = []( CVector aoFace[ 3 ], FLT aanAxis[ 3 ][ 3 ] ) -> FLT
+    {
+        for ( int nEdge = 0; nEdge < 2; nEdge++ )
+        {
+            aanAxis[ nEdge ][ 0 ] = aoFace[ nEdge + 1 ].GetX() - aoFace[ 0 ].GetX();
+            aanAxis[ nEdge ][ 1 ] = aoFace[ nEdge + 1 ].GetY() - aoFace[ 0 ].GetY();
+            aanAxis[ nEdge ][ 2 ] = aoFace[ nEdge + 1 ].GetZ() - aoFace[ 0 ].GetZ();
+        }
+
+        const FLT *a = aanAxis[ 0 ], *b = aanAxis[ 1 ];
+        FLT       *n = aanAxis[ 2 ];
+
+        n[ 0 ] = a[ 1 ] * b[ 2 ] - a[ 2 ] * b[ 1 ];
+        n[ 1 ] = a[ 2 ] * b[ 0 ] - a[ 0 ] * b[ 2 ];
+        n[ 2 ] = a[ 0 ] * b[ 1 ] - a[ 1 ] * b[ 0 ];
+
+        FLT nLength = sqrt( n[ 0 ] * n[ 0 ] + n[ 1 ] * n[ 1 ] + n[ 2 ] * n[ 2 ] );
+
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            n[ nAxis ] = ( nLength > 0.0 ) ? n[ nAxis ] / nLength : 0.0;
+        return nLength;
+    };
+    FLT aanBent[ 3 ][ 3 ], aanRest[ 3 ][ 3 ];
+    FLT nBent = Axes( aoAt, aanBent );
+    FLT nRest = Axes( aoWas, aanRest );
+        // Off the face, as much as the face itself has grown or shrunk.
+    FLT nLift = ( nBent > 0.0 ) ? sqrt( nRest / nBent ) : 0.0;
+        // The inverse of the bent axes: each row is the other two's cross
+        // over the volume they span, which is nBent.
+    const FLT *a = aanBent[ 0 ], *b = aanBent[ 1 ], *n = aanBent[ 2 ];
+    FLT        aanInverse[ 3 ][ 3 ] = { { b[ 1 ] * n[ 2 ] - b[ 2 ] * n[ 1 ], b[ 2 ] * n[ 0 ] - b[ 0 ] * n[ 2 ], b[ 0 ] * n[ 1 ] - b[ 1 ] * n[ 0 ] },
+                                        { n[ 1 ] * a[ 2 ] - n[ 2 ] * a[ 1 ], n[ 2 ] * a[ 0 ] - n[ 0 ] * a[ 2 ], n[ 0 ] * a[ 1 ] - n[ 1 ] * a[ 0 ] },
+                                        { n[ 0 ] * nLift, n[ 1 ] * nLift, n[ 2 ] * nLift } };
+
+    for ( int nEdge = 0; nEdge < 2; nEdge++ )
+        for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            aanInverse[ nEdge ][ nAxis ] = ( nBent > 0.0 ) ? aanInverse[ nEdge ][ nAxis ] / nBent : 0.0;
+
+    FLT anFirst[ 3 ] = { aoWas[ 0 ].GetX(), aoWas[ 0 ].GetY(), aoWas[ 0 ].GetZ() };
+
+    for ( int nRow = 0; nRow < 3; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < 3; nColumn++ )
+            anFrame[ nRow * 4 + nColumn ] = aanRest[ 0 ][ nRow ] * aanInverse[ 0 ][ nColumn ] + aanRest[ 1 ][ nRow ] * aanInverse[ 1 ][ nColumn ] +
+                                            aanRest[ 2 ][ nRow ] * aanInverse[ 2 ][ nColumn ];
+        anFrame[ nRow * 4 + 3 ] = anFirst[ nRow ];
+    }
+}
+
+BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
+{
+    static const char *const astrPoseFields[] = { "animation", "time", NULL };
+    const IASLib::CJsonNode *pPose = oNode.get( "pose" );
+
+    m_oPose = SPose();
+    if ( pPose == NULL )
+        return TRUE;
+
+    RayJson::CWhere          oWhere( "pose" );
+    const IASLib::CJsonNode *pClip = pPose->isObject() ? pPose->get( "animation" ) : NULL;
+
+    if ( ! pPose->isObject() )
+        return RayJson::Fail( "must be an object: an \"animation\" and a \"time\" in it" );
+    if ( ! RayJson::OnlyFields( *pPose, astrPoseFields ) || ! RayJson::GetNumber( *pPose, "time", m_oPose.nTime, FALSE ) )
+        return FALSE;
+    if ( pClip && pClip->isTextual() && ! std::string( pClip->textString() ).empty() )
+        m_oPose.strClip = pClip->textString();
+    else if ( pClip && pClip->isNumber() && pClip->doubleValue() >= 0.0 && pClip->doubleValue() < 1e6 &&
+              pClip->doubleValue() == floor( pClip->doubleValue() ) )
+        m_oPose.nClip = (int)pClip->doubleValue();
+    else if ( pClip )
+        return RayJson::Fail( "animation must be the name of one of the file's animations, or its number, counted from 0" );
+    if ( ! ( m_oPose.nTime >= 0.0 ) )
+        return RayJson::Fail( "time must be 0 or more, in seconds" );
+    if ( ! pClip && pPose->get( "time" ) )
+        return RayJson::Fail( "time is a time in an \"animation\"" );
+    m_oPose.bGiven = TRUE;
+    return TRUE;
+}
+
+void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
+{
+    if ( ! m_oPose.bGiven )
+        return;
+
+    IASLib::CObjectNode *pPose = oNode.putObject( "pose" );
+
+    if ( ! m_oPose.strClip.empty() )
+        pPose->put( "animation", m_oPose.strClip.c_str() );
+    else if ( m_oPose.nClip >= 0 )
+        pPose->put( "animation", m_oPose.nClip );
+    if ( ! m_oPose.strClip.empty() || m_oPose.nClip >= 0 )
+        RayJson::PutNumber( *pPose, "time", m_oPose.nTime );
 }
 
 CMesh::CMesh( void ) :
@@ -1039,8 +1227,10 @@ std::unique_ptr<CObjects> CMesh::MakePart( int nFace )
 BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vector<int> &anFaces, BOOL bSmooth, BOOL bDoubleSided,
                          const std::vector<CVector> &aoNormals, const std::vector<FLT> &anUVs,
                          const std::vector<CColor> &aoFaceColors, const std::vector<unsigned char> &abHasColor,
-                         const ModelFile::SModel *pModel )
+                         const ModelFile::SModel *pModel, const std::vector<CVector> &aoRest )
 {
+    if ( ! aoRest.empty() && aoRest.size() != aoVertices.size() )
+        return FALSE;
     if ( ! aoNormals.empty() && aoNormals.size() != aoVertices.size() )
         return FALSE;
     if ( ! anUVs.empty() && anUVs.size() != aoVertices.size() * 2 )
@@ -1066,6 +1256,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
     pGeometry->bDoubleSided = bDoubleSided;
     pGeometry->oUVMap = m_oUVMap;
     pGeometry->pCutout = m_pCutout;
+    pGeometry->aoRest = aoRest;
     if ( pModel )
     {
         size_t nFaces = anFaces.size() / 3;
@@ -2897,6 +3088,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
             oNode.put( "nodeFrame", "world" );
         if ( m_bModelMaterials )
             RayJson::PutBool( oNode, "modelMaterials", TRUE );
+        PoseToJson( oNode );
         if ( ! m_oGltfFiles.aoFiles.empty() )
         {
                 // A .gltf's buffers and images go into an archive beside it,
@@ -3098,7 +3290,7 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
     m_bModelMaterials = FALSE;
     if ( ! RayJson::GetBool( oNode, "modelMaterials", m_bModelMaterials, FALSE ) )
         return FALSE;
-    if ( ! MaterialMapFromJson( oNode ) )
+    if ( ! MaterialMapFromJson( oNode ) || ! PoseFromJson( oNode ) )
         return FALSE;
 
     if ( pData )
@@ -3157,11 +3349,11 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
     }
     else if ( ModelFile::IsBlend( strData, m_strFile ) )
     {
-        if ( ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials )
-            return RayJson::Fail( "\"gltfMaterial\", \"files\" and \"modelMaterials\" are for glTF models" );
+        if ( ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials || m_oPose.bGiven )
+            return RayJson::Fail( "\"gltfMaterial\", \"files\", \"modelMaterials\" and \"pose\" are for glTF models" );
     }
-    else if ( ! m_strNode.empty() || ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials )
-        return RayJson::Fail( "\"node\" is for glTF and Blender models, and \"gltfMaterial\", \"files\" and \"modelMaterials\" for glTF ones" );
+    else if ( ! m_strNode.empty() || ! m_strGltfMaterial.empty() || oNode.get( "files" ) || m_bModelMaterials || m_oPose.bGiven )
+        return RayJson::Fail( "\"node\" is for glTF and Blender models, and \"gltfMaterial\", \"files\", \"modelMaterials\" and \"pose\" for glTF ones" );
 
     m_bSmooth = bSmooth;
     m_bDoubleSided = bDoubleSided;
@@ -3225,9 +3417,9 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
                                               "file", "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "cutout", NULL };
+                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", "cutout", NULL };
     static const char *const astrModelOnly[] = { "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                                 "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", NULL };
+                                                 "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", NULL };
     static const char *const astrInlineOnly[] = { "vertices", "faces", "normals", "uvs", NULL };
     std::vector<CVector>    aoVertices;
     std::vector<int>        anFaces;

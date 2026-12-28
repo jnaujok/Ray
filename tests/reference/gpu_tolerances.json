@@ -689,6 +689,17 @@
       }
     },
     {
+      "name": "pose",
+      "scene": "scenes/pose_test.ray",
+      "args": [],
+      "tolerance": {
+        "mean_abs": 0.25,
+        "psnr": 45.0,
+        "outliers": 0.003,
+        "brightness": 0.003
+      }
+    },
+    {
       "name": "gpu_gltf_adaptive",
       "scene": "scenes/gpu_gltf_test.ray",
       "args": [

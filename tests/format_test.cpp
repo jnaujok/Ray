@@ -8,6 +8,7 @@
 #include "Decompress.h"
 #include "DracoDecoder.h"
 #include "ModelFile.h"
+#include "Rig.h"
 #include "DnsSd.h"
 #include "Farm.h"
 #include "FarmKey.h"
@@ -12429,6 +12430,210 @@ static void SideDataChecks( const char *strScenes )
            oEngine.ToJson( TRUE ) == strInline, "an engine reads the scene with the files sent beside it" );
 }
 
+    // 2.0.0: skeletons and poses ("pose"): a strip of skin over two joints,
+    // one at the origin and one a unit up it, and the mannequin.
+static void PoseChecks( const char *strScenes )
+{
+    RayJson::CBaseDirectory oBase( strScenes );
+    std::string             strError;
+
+    auto Bytes = []( const std::vector<int> &anValues ) { std::string strOut; for ( int nValue : anValues ) strOut += (char)nValue; return strOut; };
+    auto Floats = []( const std::vector<float> &afValues ) { std::string strOut; for ( float fValue : afValues ) PutFloat( strOut, fValue ); return strOut; };
+
+        // Three vertices: at the root, held by the first joint; halfway,
+        // held by both, through eight places of which the second four hold
+        // half; and at the top, held by the second. nBadJoint: what holds
+        // the top.
+    auto Strip = [ & ]( int nTopJoint ) -> std::string
+    {
+        const float fHalf = (float)sqrt( 0.5 );
+        std::vector<std::string> astrParts = {
+            Floats( { 0, 0, 0,  0, 1, 0,  1, 2, 0 } ),                                          // 0 POSITION
+            Floats( { 0, 0, 1,  0, 0, 1,  0, 1, 0 } ),                                          // 1 NORMAL
+            Bytes( { 0, 0, 0, 0,  0, 0, 0, 0,  nTopJoint, 0, 0, 0 } ),                          // 2 JOINTS_0
+            Floats( { 1, 0, 0, 0,  0.5f, 0, 0, 0,  2, 0, 0, 0 } ),                              // 3 WEIGHTS_0 (the last to be shared out to 1)
+            Bytes( { 0, 0, 0, 0,  0, 1, 0, 0,  0, 0, 0, 0 } ),                                  // 4 JOINTS_1
+            Floats( { 0, 0, 0, 0,  0, 0.5f, 0, 0,  0, 0, 0, 0 } ),                              // 5 WEIGHTS_1
+            Floats( { 1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, 0, 0, 1,
+                      1, 0, 0, 0,  0, 1, 0, 0,  0, 0, 1, 0,  0, -1, 0, 1 } ),                   // 6 inverse bind matrices
+            Floats( { 1, 3 } ),                                                                 // 7 times
+            Floats( { 0, 0, 0, 1,  0, 0, -fHalf, -fHalf } ),                                    // 8 turns: 0 to 90 degrees about z, the second given the long way round
+            Floats( { 0, 0, 0,  0, 1, 0,  0, 0, 0,   0, 0, 0,  0, 5, 0,  0, 0, 0 } ),           // 9 cubic moves, 1 to 5 up y
+            Floats( { 0, 1, 0,  0, 9, 0 } ),                                                    // 10 stepped moves
+        };
+        const char *const astrTypes[] = { "5126,VEC3,3", "5126,VEC3,3", "5121,VEC4,3", "5126,VEC4,3", "5121,VEC4,3", "5126,VEC4,3",
+                                          "5126,MAT4,2", "5126,SCALAR,2", "5126,VEC4,2", "5126,VEC3,6", "5126,VEC3,2" };
+        std::string strBinary, strViews, strAccessors;
+
+        for ( size_t nPart = 0; nPart < astrParts.size(); nPart++ )
+        {
+            std::string strType = astrTypes[ nPart ];
+
+            strViews += ( nPart ? "," : "" ) + std::string( "{\"buffer\":0,\"byteOffset\":" ) + std::to_string( strBinary.size() ) + ",\"byteLength\":" +
+                        std::to_string( astrParts[ nPart ].size() ) + "}";
+            strAccessors += ( nPart ? "," : "" ) + std::string( "{\"bufferView\":" ) + std::to_string( nPart ) + ",\"componentType\":" + strType.substr( 0, 4 ) +
+                            ",\"type\":\"" + strType.substr( 5, strType.size() - 7 ) + "\",\"count\":" + strType.substr( strType.size() - 1 ) + "}";
+            strBinary += astrParts[ nPart ];
+        }
+
+        std::string strTurn = "{\"input\":7,\"output\":8}";
+        std::string strChannels = "\"channels\":[{\"sampler\":0,\"target\":{\"node\":1,\"path\":";
+
+        return MakeGlb( "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[2,0]}],\"nodes\":["
+                        "{\"name\":\"root\",\"children\":[1]},{\"name\":\"upper\",\"translation\":[0,1,0],\"children\":[3]},"
+                        "{\"name\":\"skin\",\"mesh\":0,\"skin\":0,\"translation\":[100,0,0]},{\"name\":\"hat\",\"mesh\":1,\"translation\":[0,1,0]}],"
+                        "\"skins\":[{\"joints\":[0,1],\"inverseBindMatrices\":6}],"
+                        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"JOINTS_0\":2,\"WEIGHTS_0\":3,\"JOINTS_1\":4,\"WEIGHTS_1\":5}}]},"
+                        "{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"NORMAL\":1}}]}],"
+                        "\"animations\":[{\"name\":\"turn\",\"samplers\":[" + strTurn + "]," + strChannels + "\"rotation\"}},"
+                        "{\"sampler\":0,\"target\":{\"node\":1,\"path\":\"weights\"}}]},"
+                        "{\"samplers\":[{\"input\":7,\"output\":9,\"interpolation\":\"CUBICSPLINE\"}]," + strChannels + "\"translation\"}}]},"
+                        "{\"name\":\"jump\",\"samplers\":[{\"input\":7,\"output\":10,\"interpolation\":\"STEP\"}]," + strChannels + "\"translation\"}}]}],"
+                        "\"buffers\":[{\"byteLength\":" + std::to_string( strBinary.size() ) + "}],\"bufferViews\":[" + strViews + "],\"accessors\":[" + strAccessors + "]}",
+                        strBinary );
+    };
+    auto Near = []( const CVector &oIn, double dX, double dY, double dZ )
+    {
+        CVector oAt( oIn );
+
+        return fabs( oAt.GetX() - dX ) < 1e-6 && fabs( oAt.GetY() - dY ) < 1e-6 && fabs( oAt.GetZ() - dZ ) < 1e-6;
+    };
+    std::string             strData = Strip( 1 );
+    ModelFile::SModel       oModel;
+    std::vector<CVector>    aoAt, aoNormals;
+
+    Check( ModelFile::ReadGltf( strData, NULL, "", "", oModel, strError ) == TRUE && ! oModel.pRig && Near( oModel.aoVertices[ 2 ], 101, 2, 0 ),
+           "without a pose a skin is left out, and its mesh sits on its node" );
+    Check( ModelFile::ReadGltf( strData, NULL, "", "", oModel, strError, FALSE, FALSE, TRUE ) == TRUE && oModel.pRig, "a skinned glTF model reads with its rig" );
+    if ( ! oModel.pRig )
+        return;
+
+    const ModelFile::SRig &oRig = *oModel.pRig;
+
+    Check( oModel.aoVertices.size() == 6 && Near( oModel.aoVertices[ 2 ], 1, 2, 0 ) && Near( oModel.aoVertices[ 5 ], 1, 4, 0 ),
+           "at rest its joints place it, not the node that holds it, and a mesh without a skin rides on its joint" );
+    Check( oRig.FindClip( "jump" ) == 2 && oRig.FindClip( "" ) == 1 && oRig.FindClip( "fly" ) == -1, "animations are found by name" );
+    Check( oRig.Bend( 0, 2.0, aoAt, aoNormals, strError ) == TRUE, "a rig bends" );
+
+    double dHalf = sqrt( 0.5 );
+
+        // 45 degrees, the short way round: (1, 1) past the joint goes to (0, sqrt 2).
+    Check( Near( aoAt[ 0 ], 0, 0, 0 ) && Near( aoAt[ 1 ], 0, 1, 0 ) && Near( aoAt[ 2 ], 0, 1 + 2 * dHalf, 0 ),
+           "linear keys turn a joint along the short way, and each vertex goes with the joints that hold it" );
+    Check( Near( aoNormals[ 2 ], -dHalf, dHalf, 0 ) && Near( aoNormals[ 0 ], 0, 0, -1 ), "normals turn with their joints (z turned round from the file's)" );
+    Check( Near( aoAt[ 5 ], 1 * dHalf - 3 * dHalf, 1 + 1 * dHalf + 3 * dHalf, 0 ), "a mesh without a skin is carried round by its parents" );
+    oRig.Bend( 0, 99.0, aoAt, aoNormals, strError );
+    Check( Near( aoAt[ 2 ], -1, 2, 0 ), "the last key is held after it" );
+    oRig.Bend( 1, 1.5, aoAt, aoNormals, strError );
+        // A quarter of the way with flat tangents: 3/16 - 2/64 of 4.
+    Check( Near( aoAt[ 2 ], 1, 2.625, 0 ) && Near( aoAt[ 1 ], 0, 1.3125, 0 ), "cubic spline keys, and a vertex held half by each of two joints, one in its second set" );
+    oRig.Bend( 2, 2.9, aoAt, aoNormals, strError );
+    Check( Near( aoAt[ 2 ], 1, 2, 0 ), "a stepped key holds until the next" );
+    oRig.Bend( 2, 3.0, aoAt, aoNormals, strError );
+    Check( Near( aoAt[ 2 ], 1, 10, 0 ), "and changes at it" );
+    Check( ModelFile::ReadGltf( strData, NULL, "upper", "", oModel, strError, FALSE, FALSE, TRUE ) == TRUE && oModel.pRig->Bend( 0, 2.0, aoAt, aoNormals, strError ) &&
+           aoAt.size() == 3 && Near( aoAt[ 2 ], 1, 3, 0 ), "a picked node is posed in its own frame" );
+    Check( ModelFile::ReadGltf( Strip( 2 ), NULL, "", "", oModel, strError, FALSE, FALSE, TRUE ) == FALSE &&
+           strError.find( "joint" ) != std::string::npos, "a joint the skin doesn't have is refused" );
+    Check( ModelFile::ReadGltf( Strip( 2 ), NULL, "", "", oModel, strError ) == TRUE, "but only when a pose needs it" );
+
+        // Meshes.
+    auto Mesh = [ & ]( const std::string &strJson, BOOL &bRead ) -> std::unique_ptr<CMesh>
+    {
+        std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strJson ) );
+        std::unique_ptr<CMesh>             pMesh( new CMesh );
+
+        bRead = ( pNode && pMesh->FromJson( *pNode ) ) ? TRUE : FALSE;
+        if ( ! bRead )
+        {
+            strError = RayJson::GetError();
+            RayJson::ClearError();
+        }
+        return pMesh;
+    };
+    auto Refused = [ & ]( const std::string &strPose, const char *strWhy, const char *strFile = "models/mannequin.glb" )
+    {
+        BOOL bRead = TRUE;
+
+        Mesh( std::string( "{\"file\": \"" ) + strFile + "\", \"pose\": " + strPose + "}", bRead );
+        Check( bRead == FALSE && strError.find( strWhy ) != std::string::npos, ( "refused: \"pose\": " + strPose ).c_str() );
+    };
+    BOOL                    bRead = FALSE;
+    std::string             strPlace = "{\"file\": \"models/mannequin.glb\", \"smooth\": true, \"align\": \"bottom\", \"fitSize\": 3.6, \"rotation\": [0, 40, 0], "
+                                       "\"translation\": [2, 0, 1]";
+    std::unique_ptr<CMesh>  pRest = Mesh( strPlace + ", \"pose\": {}}", bRead );
+
+    Check( bRead == TRUE, "a mesh takes an empty pose" );
+
+    std::unique_ptr<CMesh>  pWalk = Mesh( strPlace + ", \"pose\": {\"animation\": \"Walk\", \"time\": 0.25}}", bRead );
+
+    Check( bRead == TRUE, "a mesh takes a pose from a named animation" );
+    if ( ! bRead )
+        return;
+
+    std::unique_ptr<CMesh>  pNumber = Mesh( strPlace + ", \"pose\": {\"animation\": 0, \"time\": 0.25}}", bRead );
+
+    Check( bRead == TRUE && pNumber->GetGeometry() == pWalk->GetGeometry(), "an animation by its number is the same pose, and shares its geometry" );
+
+    CVector oLow, oHigh, oWalkLow, oWalkHigh;
+
+    pRest->GetBounds( oLow, oHigh );
+    pWalk->GetBounds( oWalkLow, oWalkHigh );
+    Check( fabs( ( oHigh.GetY() - oLow.GetY() ) - 3.6 ) < 0.01 && fabs( oLow.GetY() ) < 0.01, "fitSize and align fit the model at rest" );
+    Check( oWalkHigh.GetY() < oHigh.GetY() - 0.02 && oWalkHigh.GetY() > oHigh.GetY() - 0.4, "and a pose doesn't change the size it was fitted to" );
+
+        // Textures stay with the skin: each face of the walking figure reads
+        // them where the resting one does.
+    const CMesh::SGeometry &oRest = *pRest->GetGeometry();
+    const CMesh::SGeometry &oWalk = *pWalk->GetGeometry();
+    double                  dWorst = 0.0;
+
+    Check( oRest.FaceCount() == oWalk.FaceCount(), "a pose keeps the faces" );
+    for ( int nFace = 0; nFace < oWalk.FaceCount() && nFace < oRest.FaceCount(); nFace += 7 )
+    {
+        std::unique_ptr<CObjects> pA = pRest->MakePart( nFace ), pB = pWalk->MakePart( nFace );
+        CVector                   oA( 0, 0, 0 ), oB( 0, 0, 0 );
+        const FLT                 anShare[ 3 ] = { 0.2, 0.3, 0.5 };
+
+        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        {
+            CVector oFirst( oRest.aoVertices[ (size_t)oRest.anKept[ (size_t)( nFace * 3 + nCorner ) ] ] );
+            CVector oSecond( oWalk.aoVertices[ (size_t)oWalk.anKept[ (size_t)( nFace * 3 + nCorner ) ] ] );
+
+            oA.Set( oA.GetX() + anShare[ nCorner ] * oFirst.GetX(), oA.GetY() + anShare[ nCorner ] * oFirst.GetY(), oA.GetZ() + anShare[ nCorner ] * oFirst.GetZ() );
+            oB.Set( oB.GetX() + anShare[ nCorner ] * oSecond.GetX(), oB.GetY() + anShare[ nCorner ] * oSecond.GetY(), oB.GetZ() + anShare[ nCorner ] * oSecond.GetZ() );
+        }
+
+        CVector oSpaceA = pA->TextureSpace( oA ), oSpaceB = pB->TextureSpace( oB );
+
+        dWorst = (std::max)( dWorst, (double)( oSpaceA - oSpaceB ).Magnitude() );
+            // And a resting one where a mesh of its shape without a pose would.
+        CVector oPlain( pRest->TextureSpace( oA ) );
+        dWorst = (std::max)( dWorst, (double)( oSpaceA - oPlain ).Magnitude() );
+    }
+    Check( dWorst < 1e-9, "a posed mesh's textures are read where the skin was before it was bent" );
+
+        // Creases are judged at rest, and stay as the model bends.
+    std::unique_ptr<CMesh>  pCrease = Mesh( strPlace + ", \"creaseAngle\": 30, \"pose\": {\"animation\": \"Wave\", \"time\": 1}}", bRead );
+
+    Check( bRead == TRUE && pCrease->GetGeometry()->aoRest.size() == pCrease->GetGeometry()->aoVertices.size() && pCrease->GetFaceCount() == pRest->GetFaceCount(),
+           "a posed mesh takes a creaseAngle" );
+
+    std::unique_ptr<IASLib::CObjectNode> pOut( new IASLib::CObjectNode );
+
+    pWalk->ToJson( *pOut );
+    Check( pOut->get( "pose" ) && std::string( pOut->get( "pose" )->get( "animation" )->textString() ) == "Walk" &&
+           pOut->get( "pose" )->get( "time" )->doubleValue() == 0.25, "a pose is saved" );
+
+    Refused( "{\"animation\": \"Fly\"}", "\"Walk\", \"Wave\"" );
+    Refused( "{\"animation\": 2}", "no animation 2" );
+    Refused( "{\"animation\": -1}", "counted from 0" );
+    Refused( "{\"animation\": \"Walk\", \"time\": -1}", "0 or more" );
+    Refused( "{\"time\": 1}", "animation" );
+    Refused( "\"Walk\"", "object" );
+    Refused( "{}", "glTF", "models/rock.obj" );
+}
+
 static void GltfMaterialChecks( const char *strScenes )
 {
     std::string             strModels = std::string( strScenes ) + "/models/";
@@ -12885,6 +13090,7 @@ int main( int argc, char **argv )
         PatchFileChecks( argv[ 2 ] );
         ImageFormatChecks( argv[ 2 ] );
         GltfMaterialChecks( argv[ 2 ] );
+        PoseChecks( argv[ 2 ] );
         SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )

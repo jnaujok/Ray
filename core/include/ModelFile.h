@@ -48,8 +48,9 @@
 *   nSkippedImages, and the factor alone is used. Each material's other  *
 *   settings go in aoPartMaterials (SMaterial), and with bMaterialImages *
 *   its metallicRoughness, normal and emissive images in apImages, for   *
-*   a mesh's "modelMaterials". Cameras, lights, skins and animations are *
-*   ignored. Draco- or meshopt-compressed models are refused. glTF is    *
+*   a mesh's "modelMaterials". With bRig its nodes, skins and animations *
+*   are kept too (Rig.h), for a mesh's "pose"; without it skins are      *
+*   ignored. Cameras and lights always are. Draco- or meshopt-compressed models are refused. glTF is    *
 *   right-handed and Ray's scenes are left-handed, so z is negated and   *
 *   each face turned back round: the model isn't mirrored.               *
 *                                                                        *
@@ -71,6 +72,8 @@
 
 namespace ModelFile
 {
+    struct SRig;
+
         // The images a glTF material can give, for a face's SurfaceImage.
     enum EMap { MAP_BASE_COLOR = 0, MAP_METALLIC_ROUGHNESS, MAP_NORMAL, MAP_EMISSIVE, MAP_COUNT };
 
@@ -130,6 +133,9 @@ namespace ModelFile
         std::vector<int>            anFaceImage;    // one a face, or empty if no face has an image
         std::vector<CColor>         aoFaceFactor;   // one a face, with anFaceImage
         std::vector<FLT>            anFaceImageUVs; // six a face, with anFaceImage
+            // What bends it, if it was asked for: its points above are then as
+            // the file's nodes leave them, before any animation.
+        std::shared_ptr<const SRig> pRig;
     };
 
         /// The other files a .gltf names (buffers and PNG images), by the
@@ -154,10 +160,11 @@ namespace ModelFile
         /// bWorld places a picked node by its own and its parents'
         /// transforms (as it sits in the scene) instead of in its own frame.
         /// bMaterialImages also decodes each material's metallicRoughness,
-        /// normal and emissive images (for a mesh's "modelMaterials").
+        /// normal and emissive images (for a mesh's "modelMaterials"). bRig
+        /// keeps its nodes, skins and animations (for a mesh's "pose").
     BOOL        ReadGltf( const std::string &strData, const SGltfFiles *pFiles, const std::string &strNode,
                           const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld = FALSE,
-                          BOOL bMaterialImages = FALSE );
+                          BOOL bMaterialImages = FALSE, BOOL bRig = FALSE );
         /// The files a glTF model names besides itself: its buffers' and its
         /// PNG images' URIs (data: URIs left out). FALSE for a URI that leaves
         /// its folder, or JSON that isn't glTF.

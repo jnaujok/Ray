@@ -12,6 +12,22 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Characters in poses (2.0.0, the first step of 2.x).** A glTF mesh with a skeleton takes a `"pose"`:
+  one of the file's animations, by name or number, and a time in it
+  (`"pose": {"animation": "Walk", "time": 0.25}`). The skin is bent as the scene loads, its normals
+  with it, by any number of joints a vertex and step, linear or cubic spline keys. It works on the CPU
+  and the GPU.
+  - Textures read in space (wood, marble, layer lines) stay with the skin, on both.
+  - `fitSize` and `align` measure the model at rest, so a pose doesn't resize or lift it.
+  - Without a `pose` a skeleton is left out as before, so existing scenes render the same.
+  - The bent shapes were checked against Blender's: Cesium Man's walk agrees to a millionth of his
+    size, and the Fox's three animations to a hundred-thousandth of its.
+  - New: `scenes/pose_test.ray` and its figure (`tools/make_mannequin.py`), and
+    `scenes/khronos_poses.ray`, with models from `tools/fetch_khronos_models.sh`.
+  - Morph targets, for faces, come next (2.0.1). The torture test gets a character when 2.0's last
+    step is in.
+
+  ![A wooden figure at rest, walking and waving](docs/gallery/images/a2.0.0-mannequin.jpg)
 - **The roadmap goes on to 2.x, 3.x, 4.x and 5.x** (`docs/roadmap.md`): animated characters, then
   displacement and subdivision surfaces, then oceans and moving water, then explosions, flame and
   fluid flow, each broken into steps. The gallery's "Coming releases" lists them. No code changed.

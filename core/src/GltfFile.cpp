@@ -15,6 +15,7 @@
 #include "ImageTexture.h"
 #include "JpegImage.h"
 #include "PngImage.h"
+#include "Rig.h"
 #include "WebpImage.h"
 #include "SceneJson.h"
 #include "JSON/JsonNode.h"
@@ -60,38 +61,7 @@ namespace
         return TRUE;
     }
 
-        // A column-major 4x4 matrix, as glTF writes them.
-    struct SMatrix
-    {
-        double ad[ 16 ];
-
-        static SMatrix Identity( void )
-        {
-            SMatrix oMatrix;
-
-            for ( int nIndex = 0; nIndex < 16; nIndex++ )
-                oMatrix.ad[ nIndex ] = ( nIndex % 5 == 0 ) ? 1.0 : 0.0;
-            return oMatrix;
-        }
-
-        SMatrix operator *( const SMatrix &oOther ) const
-        {
-            SMatrix oOut;
-
-            for ( int nColumn = 0; nColumn < 4; nColumn++ )
-            {
-                for ( int nRow = 0; nRow < 4; nRow++ )
-                {
-                    double dSum = 0.0;
-
-                    for ( int nK = 0; nK < 4; nK++ )
-                        dSum += ad[ nRow + 4 * nK ] * oOther.ad[ nK + 4 * nColumn ];
-                    oOut.ad[ nRow + 4 * nColumn ] = dSum;
-                }
-            }
-            return oOut;
-        }
-    };
+    using ModelFile::SMatrix;
 
     class CGltfReader
     {
@@ -105,6 +75,7 @@ namespace
             std::string                     m_strMaterial;   // only primitives with this material, if set
             BOOL                            m_bWorld = FALSE;   // a picked node placed by its parents' transforms too
             BOOL                            m_bMaterialImages = FALSE;  // decode the metallicRoughness, normal and emissive images too
+            std::shared_ptr<ModelFile::SRig> m_pRig;            // filled in with what bends the model, if there is one
 
         private:
             const ModelFile::SGltfFiles    *m_pFiles;
@@ -119,6 +90,11 @@ namespace
             BOOL                            m_bAnyColor;
             std::vector<CColor>             m_aoFaceColors;
             std::vector<double>             m_adDracoColorCoords;    // a Draco primitive's base color coordinates
+            int                             m_nNode = -1;            // the node whose mesh is being read
+            int                             m_nSkin = -1;            // and its skin, or -1 (with m_pRig)
+            int                             m_nHolds = 0;            // a skinned primitive's joints a vertex
+            std::vector<double>             m_adJoints;              // and what they are
+            std::vector<double>             m_adWeights;             // and how much each holds
                 // Decoded base color images, by image index (width 0: none).
             struct SImage { std::shared_ptr<const CImageTexture::SImage> pImage; BOOL bTried = FALSE; };
             std::vector<SImage>             m_aoImages;
@@ -133,6 +109,14 @@ namespace
                                  std::vector<double> &adNormals, std::vector<double> &adCoords, std::vector<size_t> &anOrder );
             BOOL Accessor( int nIndex, int nWidth, std::vector<double> &adOut );
             SMatrix NodeMatrix( const IASLib::CJsonNode &oNode ) const;
+            void NodeParts( const IASLib::CJsonNode &oNode, double adT[ 3 ], double adR[ 4 ], double adS[ 3 ] ) const;
+                // The nodes, skins and animations, for m_pRig, and one
+                // primitive's part in it.
+            BOOL RigNodes( void );
+            BOOL RigSkins( void );
+            BOOL RigClips( void );
+            BOOL RigPiece( const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
+                           const std::vector<double> &adNormals );
             BOOL Node( int nIndex, const SMatrix &oMatrix, int nDepth );
             BOOL Primitive( const IASLib::CJsonNode &oPrimitive, const SMatrix &oMatrix );
             BOOL BaseColor( int nMaterial, CColor &oFactor, int &nImage, int &nTexCoord );
@@ -251,8 +235,25 @@ namespace
         if ( pPositions == NULL )
             return Fail( "a Draco primitive has no POSITION" );
 
+            // A skinned one's joints and weights, a set of four at a time.
+        std::vector<const Draco::SAttribute *> apHolds;
+
+        m_adJoints.clear();
+        m_adWeights.clear();
+        for ( int nSet = 0; m_nSkin >= 0; nSet++ )
+        {
+            const Draco::SAttribute *pJoints = Attribute( "JOINTS_" + std::to_string( nSet ), 4 );
+            const Draco::SAttribute *pWeights = Attribute( "WEIGHTS_" + std::to_string( nSet ), 4 );
+
+            if ( pJoints == NULL || pWeights == NULL )
+                break;
+            apHolds.push_back( pJoints );
+            apHolds.push_back( pWeights );
+        }
+        m_nHolds = (int)apHolds.size() * 2;
+
         std::map<std::vector<int>, size_t> oJoined;
-        std::vector<int>                   anKey( 4 );
+        std::vector<int>                   anKey( 4 + apHolds.size() );
         size_t                             nCorners = (size_t)oMesh.nFaces * 3;
 
         m_adDracoColorCoords.clear();
@@ -262,6 +263,8 @@ namespace
             anKey[ 1 ] = pNormals ? pNormals->anCornerValue[ c ] : -1;
             anKey[ 2 ] = pCoords ? pCoords->anCornerValue[ c ] : -1;
             anKey[ 3 ] = pColorCoords ? pColorCoords->anCornerValue[ c ] : -1;
+            for ( size_t nHold = 0; nHold < apHolds.size(); nHold++ )
+                anKey[ 4 + nHold ] = apHolds[ nHold ]->anCornerValue[ c ];
 
             auto oFound = oJoined.find( anKey );
 
@@ -283,6 +286,12 @@ namespace
                 adCoords.push_back( pCoords->afValues[ (size_t)anKey[ 2 ] * (size_t)pCoords->nComponents + (size_t)k ] );
             for ( int k = 0; pColorCoords && k < 2; k++ )
                 m_adDracoColorCoords.push_back( pColorCoords->afValues[ (size_t)anKey[ 3 ] * (size_t)pColorCoords->nComponents + (size_t)k ] );
+            for ( size_t nHold = 0; nHold < apHolds.size(); nHold++ )
+            {
+                for ( int k = 0; k < 4; k++ )
+                    ( ( nHold % 2 ) ? m_adWeights : m_adJoints ).push_back(
+                        apHolds[ nHold ]->afValues[ (size_t)anKey[ 4 + nHold ] * (size_t)apHolds[ nHold ]->nComponents + (size_t)k ] );
+            }
         }
         return TRUE;
     }
@@ -450,6 +459,28 @@ namespace
         return TRUE;
     }
 
+    void CGltfReader::NodeParts( const IASLib::CJsonNode &oNode, double adT[ 3 ], double adR[ 4 ], double adS[ 3 ] ) const
+    {
+        for ( int nIndex = 0; nIndex < 4; nIndex++ )
+            adR[ nIndex ] = ( nIndex == 3 ) ? 1.0 : 0.0;
+        for ( int nIndex = 0; nIndex < 3; nIndex++ )
+        {
+            adT[ nIndex ] = 0.0;
+            adS[ nIndex ] = 1.0;
+        }
+
+        const IASLib::CJsonNode *pT = oNode.get( "translation" );
+        const IASLib::CJsonNode *pR = oNode.get( "rotation" );
+        const IASLib::CJsonNode *pS = oNode.get( "scale" );
+
+        for ( int nIndex = 0; pT && pT->isArray() && nIndex < 3 && nIndex < pT->size(); nIndex++ )
+            adT[ nIndex ] = pT->get( nIndex )->doubleValue();
+        for ( int nIndex = 0; pR && pR->isArray() && nIndex < 4 && nIndex < pR->size(); nIndex++ )
+            adR[ nIndex ] = pR->get( nIndex )->doubleValue();
+        for ( int nIndex = 0; pS && pS->isArray() && nIndex < 3 && nIndex < pS->size(); nIndex++ )
+            adS[ nIndex ] = pS->get( nIndex )->doubleValue();
+    }
+
     SMatrix CGltfReader::NodeMatrix( const IASLib::CJsonNode &oNode ) const
     {
         SMatrix                  oMatrix = SMatrix::Identity();
@@ -462,30 +493,220 @@ namespace
             return oMatrix;
         }
 
-        double adT[ 3 ] = { 0.0, 0.0, 0.0 }, adR[ 4 ] = { 0.0, 0.0, 0.0, 1.0 }, adS[ 3 ] = { 1.0, 1.0, 1.0 };
-        const IASLib::CJsonNode *pT = oNode.get( "translation" );
-        const IASLib::CJsonNode *pR = oNode.get( "rotation" );
-        const IASLib::CJsonNode *pS = oNode.get( "scale" );
+        double adT[ 3 ], adR[ 4 ], adS[ 3 ];
 
-        for ( int nIndex = 0; pT && pT->isArray() && nIndex < 3 && nIndex < pT->size(); nIndex++ )
-            adT[ nIndex ] = pT->get( nIndex )->doubleValue();
-        for ( int nIndex = 0; pR && pR->isArray() && nIndex < 4 && nIndex < pR->size(); nIndex++ )
-            adR[ nIndex ] = pR->get( nIndex )->doubleValue();
-        for ( int nIndex = 0; pS && pS->isArray() && nIndex < 3 && nIndex < pS->size(); nIndex++ )
-            adS[ nIndex ] = pS->get( nIndex )->doubleValue();
+        NodeParts( oNode, adT, adR, adS );
+        return SMatrix::FromParts( adT, adR, adS );
+    }
 
-        double x = adR[ 0 ], y = adR[ 1 ], z = adR[ 2 ], w = adR[ 3 ];
-        double adRot[ 9 ] = { 1 - 2 * ( y * y + z * z ), 2 * ( x * y + z * w ), 2 * ( x * z - y * w ),
-                              2 * ( x * y - z * w ), 1 - 2 * ( x * x + z * z ), 2 * ( y * z + x * w ),
-                              2 * ( x * z + y * w ), 2 * ( y * z - x * w ), 1 - 2 * ( x * x + y * y ) };
+    BOOL CGltfReader::RigNodes( void )
+    {
+        const IASLib::CJsonNode *pNodes = Array( "nodes" );
 
-        for ( int nColumn = 0; nColumn < 3; nColumn++ )
-            for ( int nRow = 0; nRow < 3; nRow++ )
-                oMatrix.ad[ nRow + 4 * nColumn ] = adRot[ nRow + 3 * nColumn ] * adS[ nColumn ];
-        oMatrix.ad[ 12 ] = adT[ 0 ];
-        oMatrix.ad[ 13 ] = adT[ 1 ];
-        oMatrix.ad[ 14 ] = adT[ 2 ];
-        return oMatrix;
+        m_pRig->aoNodes.resize( pNodes ? (size_t)pNodes->size() : 0 );
+        for ( size_t nNode = 0; nNode < m_pRig->aoNodes.size(); nNode++ )
+        {
+            const IASLib::CJsonNode *pNode = pNodes->get( (int)nNode );
+            ModelFile::SRig::SNode  &oNode = m_pRig->aoNodes[ nNode ];
+
+            if ( ! pNode->isObject() )
+                return Fail( "a node is missing" );
+
+            const IASLib::CJsonNode *pMatrix = pNode->get( "matrix" );
+            const IASLib::CJsonNode *pChildren = pNode->get( "children" );
+
+            if ( pMatrix && pMatrix->isArray() && pMatrix->size() == 16 )
+            {
+                oNode.bMatrix = TRUE;
+                oNode.oMatrix = NodeMatrix( *pNode );
+            }
+            NodeParts( *pNode, oNode.adT, oNode.adR, oNode.adS );
+            for ( int nChild = 0; pChildren && pChildren->isArray() && nChild < pChildren->size(); nChild++ )
+            {
+                int nKid = pChildren->get( nChild )->intValue();
+
+                if ( nKid < 0 || (size_t)nKid >= m_pRig->aoNodes.size() )
+                    return Fail( "a node's child is missing" );
+                m_pRig->aoNodes[ (size_t)nKid ].nParent = (int)nNode;
+            }
+        }
+        return TRUE;
+    }
+
+    BOOL CGltfReader::RigSkins( void )
+    {
+        const IASLib::CJsonNode *pSkins = Array( "skins" );
+
+        for ( int nSkin = 0; pSkins && nSkin < pSkins->size(); nSkin++ )
+        {
+            const IASLib::CJsonNode *pSkin = pSkins->get( nSkin );
+            const IASLib::CJsonNode *pJoints = pSkin->get( "joints" );
+            ModelFile::SRig::SSkin   oSkin;
+            double                   dBind = 0.0;
+            std::vector<double>      adBind;
+
+            if ( pJoints == NULL || ! pJoints->isArray() || pJoints->size() == 0 )
+                return Fail( "a skin has no joints" );
+            for ( int nJoint = 0; nJoint < pJoints->size(); nJoint++ )
+            {
+                int nNode = pJoints->get( nJoint )->intValue();
+
+                if ( nNode < 0 || (size_t)nNode >= m_pRig->aoNodes.size() )
+                    return Fail( "a skin's joint is a missing node" );
+                oSkin.anJoints.push_back( nNode );
+            }
+            oSkin.aoInverseBind.assign( oSkin.anJoints.size(), SMatrix::Identity() );
+            if ( Number( pSkin, "inverseBindMatrices", dBind ) )
+            {
+                if ( ! Accessor( (int)dBind, 16, adBind ) )
+                    return FALSE;
+                if ( adBind.size() < oSkin.anJoints.size() * 16 )
+                    return Fail( "a skin has fewer inverse bind matrices than joints" );
+                for ( size_t nAt = 0; nAt < oSkin.anJoints.size() * 16; nAt++ )
+                    oSkin.aoInverseBind[ nAt / 16 ].ad[ nAt % 16 ] = adBind[ nAt ];
+            }
+            m_pRig->aoSkins.push_back( oSkin );
+        }
+        return TRUE;
+    }
+
+    BOOL CGltfReader::RigClips( void )
+    {
+        const IASLib::CJsonNode *pClips = Array( "animations" );
+
+        for ( int nClip = 0; pClips && nClip < pClips->size(); nClip++ )
+        {
+            const IASLib::CJsonNode *pClip = pClips->get( nClip );
+            const IASLib::CJsonNode *pName = pClip->get( "name" );
+            const IASLib::CJsonNode *pChannels = pClip->get( "channels" );
+            const IASLib::CJsonNode *pSamplers = pClip->get( "samplers" );
+            ModelFile::SRig::SClip   oClip;
+
+            if ( pName && pName->isTextual() )
+                oClip.strName = pName->textString();
+            for ( int nChannel = 0; pChannels && pChannels->isArray() && nChannel < pChannels->size(); nChannel++ )
+            {
+                const IASLib::CJsonNode    *pChannel = pChannels->get( nChannel );
+                const IASLib::CJsonNode    *pTarget = pChannel->get( "target" );
+                const IASLib::CJsonNode    *pPath = pTarget ? pTarget->get( "path" ) : NULL;
+                std::string                 strPath = ( pPath && pPath->isTextual() ) ? pPath->textString() : "";
+                double                      dNode = -1.0, dSampler = -1.0, dInput = -1.0, dOutput = -1.0;
+                ModelFile::SRig::SChannel   oChannel;
+
+                    // One without a node, or that moves something else (a
+                    // face's morph weights), says nothing about the nodes.
+                if ( ! Number( pTarget, "node", dNode ) || ( strPath != "translation" && strPath != "rotation" && strPath != "scale" ) )
+                    continue;
+                oChannel.nNode = (int)dNode;
+                oChannel.nPath = ( strPath == "translation" ) ? ModelFile::SRig::PATH_TRANSLATION :
+                                 ( strPath == "rotation" ) ? ModelFile::SRig::PATH_ROTATION : ModelFile::SRig::PATH_SCALE;
+
+                const IASLib::CJsonNode    *pSampler = ( Number( pChannel, "sampler", dSampler ) && pSamplers && pSamplers->isArray() &&
+                                                         dSampler >= 0.0 && dSampler < pSamplers->size() ) ? pSamplers->get( (int)dSampler ) : NULL;
+                const IASLib::CJsonNode    *pKeys = pSampler ? pSampler->get( "interpolation" ) : NULL;
+                std::string                 strKeys = ( pKeys && pKeys->isTextual() ) ? pKeys->textString() : "LINEAR";
+
+                if ( dNode < 0.0 || (size_t)dNode >= m_pRig->aoNodes.size() || ! Number( pSampler, "input", dInput ) ||
+                     ! Number( pSampler, "output", dOutput ) )
+                    return Fail( "an animation's channel is incomplete" );
+                if ( strKeys != "LINEAR" && strKeys != "STEP" && strKeys != "CUBICSPLINE" )
+                    return Fail( "an animation has an unknown interpolation \"" + strKeys + "\"" );
+                oChannel.nKeys = ( strKeys == "STEP" ) ? ModelFile::SRig::KEYS_STEP :
+                                 ( strKeys == "LINEAR" ) ? ModelFile::SRig::KEYS_LINEAR : ModelFile::SRig::KEYS_CUBIC;
+                if ( ! Accessor( (int)dInput, 1, oChannel.adTimes ) || ! Accessor( (int)dOutput, oChannel.Width(), oChannel.adValues ) )
+                    return FALSE;
+                if ( oChannel.adTimes.empty() ||
+                     oChannel.adValues.size() < oChannel.adTimes.size() * (size_t)oChannel.Width() * ( strKeys == "CUBICSPLINE" ? 3 : 1 ) )
+                    return Fail( "an animation has fewer values than keys" );
+                for ( size_t nKey = 1; nKey < oChannel.adTimes.size(); nKey++ )
+                {
+                    if ( ! ( oChannel.adTimes[ nKey ] >= oChannel.adTimes[ nKey - 1 ] ) )
+                        return Fail( "an animation's keys are out of order" );
+                }
+                oClip.dLength = (std::max)( oClip.dLength, oChannel.adTimes.back() );
+                oClip.aoChannels.push_back( oChannel );
+            }
+            m_pRig->aoClips.push_back( oClip );
+        }
+        return TRUE;
+    }
+
+    BOOL CGltfReader::RigPiece( const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
+                                const std::vector<double> &adNormals )
+    {
+        ModelFile::SRig::SPiece oPiece;
+
+        oPiece.nNode = m_nNode;
+        oPiece.nFirst = m_oModel.aoVertices.size();
+        oPiece.nCount = adPoints.size() / 3;
+        oPiece.adPoints = adPoints;
+        oPiece.adNormals = adNormals;
+        oPiece.bNormals = adNormals.empty() ? FALSE : TRUE;
+        if ( m_nSkin >= 0 && ! bDraco )
+        {
+                // Four joints a vertex in each set, side by side.
+            std::vector< std::vector<double> > aadJoints, aadWeights;
+
+            for ( int nSet = 0; ; nSet++ )
+            {
+                std::string         strSet = std::to_string( nSet );
+                double              dJoints = 0.0, dWeights = 0.0;
+                std::vector<double> adJoints, adWeights;
+
+                if ( ! Number( pAttributes, ( "JOINTS_" + strSet ).c_str(), dJoints ) ||
+                     ! Number( pAttributes, ( "WEIGHTS_" + strSet ).c_str(), dWeights ) )
+                    break;
+                if ( ! Accessor( (int)dJoints, 4, adJoints ) || ! Accessor( (int)dWeights, 4, adWeights ) )
+                    return FALSE;
+                if ( adJoints.size() != oPiece.nCount * 4 || adWeights.size() != oPiece.nCount * 4 )
+                    return Fail( "a primitive has fewer joints or weights than points" );
+                aadJoints.push_back( adJoints );
+                aadWeights.push_back( adWeights );
+            }
+            m_nHolds = (int)aadJoints.size() * 4;
+            m_adJoints.clear();
+            m_adWeights.clear();
+            for ( size_t nPoint = 0; nPoint < oPiece.nCount; nPoint++ )
+            {
+                for ( size_t nSet = 0; nSet < aadJoints.size(); nSet++ )
+                {
+                    m_adJoints.insert( m_adJoints.end(), &aadJoints[ nSet ][ nPoint * 4 ], &aadJoints[ nSet ][ nPoint * 4 ] + 4 );
+                    m_adWeights.insert( m_adWeights.end(), &aadWeights[ nSet ][ nPoint * 4 ], &aadWeights[ nSet ][ nPoint * 4 ] + 4 );
+                }
+            }
+        }
+            // A primitive that no joint holds moves with its node.
+        if ( m_nSkin >= 0 && m_nHolds > 0 )
+        {
+            size_t nJoints = m_pRig->aoSkins[ (size_t)m_nSkin ].anJoints.size();
+
+            oPiece.nSkin = m_nSkin;
+            oPiece.nJoints = m_nHolds;
+            oPiece.anJoints.resize( m_adJoints.size() );
+            oPiece.adWeights = m_adWeights;
+            for ( size_t nPoint = 0; nPoint < oPiece.nCount; nPoint++ )
+            {
+                size_t nFirst = nPoint * (size_t)m_nHolds;
+                double dSum = 0.0;
+
+                for ( size_t nHold = nFirst; nHold < nFirst + (size_t)m_nHolds; nHold++ )
+                {
+                    double &dWeight = oPiece.adWeights[ nHold ];
+
+                    if ( ! ( dWeight > 0.0 ) )
+                        dWeight = 0.0;      // an unused place's joint doesn't matter
+                    else if ( m_adJoints[ nHold ] < 0.0 || m_adJoints[ nHold ] >= (double)nJoints )
+                        return Fail( "a vertex is held by a joint its skin doesn't have" );
+                    else
+                        oPiece.anJoints[ nHold ] = (int)m_adJoints[ nHold ];
+                    dSum += dWeight;
+                }
+                for ( size_t nHold = nFirst; nHold < nFirst + (size_t)m_nHolds; nHold++ )
+                    oPiece.adWeights[ nHold ] = ( dSum > 0.0 ) ? oPiece.adWeights[ nHold ] / dSum : ( nHold == nFirst ) ? 1.0 : 0.0;
+            }
+        }
+        m_pRig->aoPieces.push_back( oPiece );
+        return TRUE;
     }
 
     BOOL CGltfReader::Node( int nIndex, const SMatrix &oMatrix, int nDepth )
@@ -508,6 +729,16 @@ namespace
 
             if ( pPrimitives == NULL || ! pPrimitives->isArray() )
                 return Fail( "a mesh is missing" );
+            if ( m_pRig )
+            {
+                double dSkin = -1.0;
+
+                Number( pNode, "skin", dSkin );
+                m_nNode = nIndex;
+                m_nSkin = (int)dSkin;
+                if ( m_nSkin >= (int)m_pRig->aoSkins.size() )
+                    return Fail( "a node's skin is missing" );
+            }
             for ( int nPrimitive = 0; nPrimitive < pPrimitives->size(); nPrimitive++ )
             {
                 if ( ! Primitive( *pPrimitives->get( nPrimitive ), oMatrix ) )
@@ -868,21 +1099,14 @@ namespace
             // negated, and each face turned back round, so the model isn't
             // mirrored. Normals go through the inverse transpose.
         const double *m = oMatrix.ad;
-        double adInverse[ 9 ];
-        {
-            double a = m[ 0 ], b = m[ 4 ], c = m[ 8 ], d = m[ 1 ], e = m[ 5 ], f = m[ 9 ], g = m[ 2 ], h = m[ 6 ], i = m[ 10 ];
-            double dDet = a * ( e * i - f * h ) - b * ( d * i - f * g ) + c * ( d * h - e * g );
+        double        adInverse[ 9 ];
 
-            if ( dDet == 0.0 )
-                dDet = 1.0;
-                // The inverse's transpose, row by row.
-            adInverse[ 0 ] = ( e * i - f * h ) / dDet; adInverse[ 1 ] = ( f * g - d * i ) / dDet; adInverse[ 2 ] = ( d * h - e * g ) / dDet;
-            adInverse[ 3 ] = ( c * h - b * i ) / dDet; adInverse[ 4 ] = ( a * i - c * g ) / dDet; adInverse[ 5 ] = ( b * g - a * h ) / dDet;
-            adInverse[ 6 ] = ( b * f - c * e ) / dDet; adInverse[ 7 ] = ( c * d - a * f ) / dDet; adInverse[ 8 ] = ( a * e - b * d ) / dDet;
-        }
+        oMatrix.Normals( adInverse );
 
         size_t nFirst = m_oModel.aoVertices.size();
 
+        if ( m_pRig && ! RigPiece( pAttributes, pDraco ? TRUE : FALSE, adPoints, bHasNormals ? adNormals : std::vector<double>() ) )
+            return FALSE;
         for ( size_t nPoint = 0; nPoint < nPoints; nPoint++ )
         {
             double x = adPoints[ nPoint * 3 ], y = adPoints[ nPoint * 3 + 1 ], z = adPoints[ nPoint * 3 + 2 ];
@@ -1103,6 +1327,8 @@ namespace
 
         const IASLib::CJsonNode *pNodes = Array( "nodes" );
 
+        if ( m_pRig && ( ! RigNodes() || ! RigSkins() || ! RigClips() ) )
+            return FALSE;
         if ( ! strNode.empty() )
         {
                 // The named node and its children, in its own frame.
@@ -1120,6 +1346,8 @@ namespace
             }
             if ( nFound < 0 )
                 return Fail( "has no node named \"" + strNode + "\"" );
+            if ( m_pRig && ! m_bWorld )
+                m_pRig->nFrame = nFound;
 
             SMatrix oFrame = SMatrix::Identity();
 
@@ -1206,6 +1434,15 @@ namespace
 
         if ( m_oModel.anFaces.empty() )
             return Fail( m_strMaterial.empty() ? "has no triangles" : "has no triangles with the material \"" + m_strMaterial + "\"" );
+        if ( m_pRig )
+        {
+                // At rest its skins hold it, not its nodes: the shape a pose
+                // bends, which sets its size and where its textures lie.
+            m_pRig->nVertices = m_oModel.aoVertices.size();
+            if ( ! m_pRig->Bend( -1, 0.0, m_oModel.aoVertices, m_aoNormals, m_strError ) )
+                return FALSE;
+            m_oModel.pRig = m_pRig;
+        }
         if ( m_bNormals )
             m_oModel.aoNormals = m_aoNormals;
         if ( m_bCoords )
@@ -1242,13 +1479,15 @@ BOOL IsGltf( const std::string &strData, const std::string &strName )
 }
 
 BOOL ReadGltf( const std::string &strData, const SGltfFiles *pFiles, const std::string &strNode,
-               const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld, BOOL bMaterialImages )
+               const std::string &strMaterial, SModel &oModel, std::string &strError, BOOL bWorld, BOOL bMaterialImages, BOOL bRig )
 {
     CGltfReader oReader( pFiles, oModel, strError );
 
     oReader.m_strMaterial = strMaterial;
     oReader.m_bWorld = bWorld;
     oReader.m_bMaterialImages = bMaterialImages;
+    if ( bRig )
+        oReader.m_pRig = std::make_shared<SRig>();
     oModel = SModel();
     return oReader.Read( strData, strNode );
 }
