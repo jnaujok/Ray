@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 2.2 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#2.2">every version</a></span>
+    <h1>Version 2.2</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2.2.0",
+    "date": "2026-12-27",
+    "summary": "Fur goes with a character that moves. Its hairs are planted once, and each stays on its own spot of the skin and turns as the skin does, so the fur neither slides nor flickers. Long fur lags behind a stride and swings on after it, kept out of the body as it bends, and it blurs with the skin while the shutter is open. On the processor and the graphics card.",
+    "shots": [
+      {
+        "src": "images/a2.2.0-furred.mp4",
+        "video": true,
+        "poster": "images/a2.2.0-furred.jpg",
+        "wide": true,
+        "title": "Three figures in fur",
+        "cap": "Left: walking in, in long limp fur that swings. Middle: walking on the spot, in short fur that only goes with the skin. Right: waving, the fur hanging from the arm. 24,000 hairs each, rendered on the GPU, one second at 24 frames a second, played three times."
+      },
+      {
+        "src": "images/a2.2.0-torture.jpg",
+        "wide": true,
+        "title": "The torture test",
+        "cap": "The figure on the mirror's frame has grown a head of ginger hair, which goes with it as it turns and waves."
+      }
+    ],
+    "none": "Fur on skins that stand still renders as it did."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>
