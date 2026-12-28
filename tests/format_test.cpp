@@ -2930,6 +2930,26 @@ static void BrickTextureChecks( const char *strScenes )
             Check( bUnit, "the interlaced normal map reads as unit normals facing out" );
         }
     }
+        // Objects carried by an animated one are copied again for each frame,
+        // when the scene's folder is no longer the one files are read from.
+    {
+        const char *strText = "{ \"format\": \"Ray scene\", \"version\": 3, \"settings\": { \"animation\": { \"start\": 0, \"end\": 10, \"fps\": 24 } },\n"
+            "  \"camera\": { \"position\": [0, 0, -10], \"lookAt\": [0, 0, 0] },\n"
+            "  \"objects\": [ { \"type\": \"animated\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] }, { \"frame\": 10, \"move\": [1, 0, 0] } ],\n"
+            "    \"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"diffuse\",\n"
+            "      \"color\": { \"texture\": { \"type\": \"image\", \"file\": \"textures/bricks.png\" } } } ] } ] } ],\n"
+            "  \"lights\": [] }";
+        CScene oScene;
+        BOOL   bLoaded;
+
+        {
+            RayJson::CBaseDirectory oBase( strScenes );
+
+            bLoaded = ( oScene.FromJson( strText ) == 0 );
+        }
+        Check( bLoaded, "an animated object with an image texture loads" );
+        Check( bLoaded && oScene.SetFrame( 5.0 ), "and goes to a later frame with its picture" );
+    }
 }
 
 // --------------------------------------------------------------------------

@@ -24,6 +24,9 @@ Every change that alters rendered output shows its before and after images here.
   - On the GPU, more than 2.5 million pieces of hair are built into several of OptiX's trees. Building
     one tree of the three figures' first test took more memory than a 4 GB card has.
   - New: `scenes/furred_test.ray` (`tools/make_mannequin.py`).
+  - Fixed: a scene with an `animated` object whose parts have a picture on them (a texture, or one that
+    grooms fur) couldn't go to a later frame unless Ray was started in the scene's own folder. The parts
+    now carry their pictures from frame to frame.
 
   ![Three figures in fur: one walks in, one walks on the spot, one waves](docs/gallery/images/a2.2.0-furred.jpg)
 
