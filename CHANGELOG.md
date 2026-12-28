@@ -53,6 +53,7 @@ Every change that alters rendered output shows its before and after images here.
   12 min 13 s on pico-dev's 16 threads while other work ran there. `tests/reference/renders.tar.gz`
   (`torture_test.raw` only), its preview and `docs/images/torture_test.png` are regenerated; its rays
   are 0.2% fewer than 1.8.6's.
+- The release gallery shows the lifted glass box as an update after 1.8.7, whose own picture stays.
 - The guides promised that a farm's image is byte for byte the threads' own. They now say that this
   needs the same build on every machine, and that Windows and Linux together can differ in a few
   pixels.
