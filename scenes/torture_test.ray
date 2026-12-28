@@ -3480,18 +3480,18 @@
                         "smooth": true
                     },
                     "count": 150000,
-                    "density": {"texture": {"type": "checker", "solid": true, "size": 7.24, "colors": [[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]}},
-                    "length": 0.3,
+                    "density": {"texture": {"type": "checker", "solid": true, "size": 7.3, "colors": [[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]}},
+                    "length": 0.1,
                     "lengthVariation": 0.3,
-                    "width": [0.004, 0.001],
+                    "width": [0.005, 0.0015],
                     "points": 8,
-                    "comb": [0.0, -1.0, 0.0],
+                    "comb": [0.0, -0.35, 1.0],
                     "lay": 0.75,
                     "clump": 0.6,
                     "clumps": 2500,
                     "seed": 5,
                     "motion": {"stiffness": 3.0, "movers": 400, "settle": 0.5},
-                    "materials": [{"type": "hair", "influence": 1.0, "roughness": 0.35, "roughnessAround": 0.4, "color": [0.62, 0.29, 0.1]}]
+                    "materials": [{"type": "hair", "influence": 1.0, "model": "kajiya-kay", "color": [0.62, 0.3, 0.1], "highlight": [0.25, 0.18, 0.1], "shininess": 30}]
                 }
             ]
         },

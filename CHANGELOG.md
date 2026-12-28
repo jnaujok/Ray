@@ -32,7 +32,7 @@ Every change that alters rendered output shows its before and after images here.
 
   [The same as a film](docs/gallery/images/a2.2.0-furred.mp4) (960×600, on the GPU).
   - In the torture test the waving figure has a head of ginger hair, which swings as it is carried along,
-    turns and waves. Rays cast: +0.09% against 2.1.2. The full-size image took 1,248 seconds on
+    turns and waves. Rays cast: +0.01% against 2.1.2. The full-size image took 1,248 seconds on
     pico-dev's 16 cores, shared with other work, so that isn't a speed to compare.
 
   ![The torture test's figure before and after](docs/images/changelog/2.2.0-torture.png)

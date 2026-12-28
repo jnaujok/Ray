@@ -4,18 +4,18 @@
   "size": "160x120",
   "rays": {
     "camera": 1920000,
-    "shadowPoint": 1486861,
-    "shadowSpot": 227759,
-    "shadowArea": 3182970,
-    "shadowSun": 611042,
-    "shadowSky": 3425548,
-    "shadowGlow": 509813,
+    "shadowPoint": 1483571,
+    "shadowSpot": 227763,
+    "shadowArea": 3176801,
+    "shadowSun": 610058,
+    "shadowSky": 3425825,
+    "shadowGlow": 509873,
     "shadowHaze": 310244,
-    "indirect": 4802268,
-    "reflection": 2099476,
-    "refraction": 769908,
-    "subsurface": 720343,
+    "indirect": 4795927,
+    "reflection": 2099506,
+    "refraction": 769923,
+    "subsurface": 720375,
     "other": 0,
-    "total": 20066232
+    "total": 20049866
   }
 }
