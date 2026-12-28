@@ -1141,7 +1141,7 @@ walking.
   2. **2.1.1: motion blur.** *Done.* The mesh is bent at several times while the shutter is open, as a
      moving object is copied in steps today, on the CPU and the GPU. A step's points are then its
      own, not shared, so the memory of a 4 GB card sets how many steps a large character can have.
-  3. **2.1.2: walking somewhere.** A character inside an `animated` object, so it bends and travels
+  3. **2.1.2: walking somewhere.** *Done.* A character inside an `animated` object, so it bends and travels
      at once; blending from one clip to the next; and the pose in `ray-editor`'s view.
 - **2.2: fur on a moving skin.** *L.* Hairs are planted once, on the skin at rest, and each root
   then stays on its own spot of its own face as the face moves and turns. The hairs that are worked

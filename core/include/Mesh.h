@@ -42,6 +42,7 @@
 #include <vector>
 
 #include "ModelFile.h"
+#include "Rig.h"
 
 class CMesh : public CObjects
 {
@@ -107,6 +108,19 @@ class CMesh : public CObjects
             FLT                 nStart = 0.0;
                 // How many times it is bent while the shutter is open ("steps").
             int                 nSteps = 16;
+                // The animations it goes on to ("next"), in order: each from
+                // its own frame, taking over within nBlend frames.
+            struct SNext
+            {
+                std::string     strClip;
+                int             nClip = -1;
+                FLT             nFrame = 0.0;
+                FLT             nBlend = 8.0;
+                FLT             nTime = 0.0;
+                int             nPlay = PLAY_LOOP;
+                FLT             nSpeed = 1.0;
+            };
+            std::vector<SNext>  aoNext;
                 // Morph targets' weights, by name ("morphs": {"smile": 1})
                 // or in the file's order ("morphs": [0, 1]), instead of the
                 // file's or the clip's.
@@ -114,19 +128,22 @@ class CMesh : public CObjects
             BOOL                bMorphsInOrder = FALSE;
         };
         SPose                   m_oPose;
-        FLT                     m_nPosedAt;         // the time in the clip it is bent to now
+        std::vector<ModelFile::SRig::SMix> m_aoPosedAt; // the clips, and the times in them, it is bent to now
             // While the shutter is open and its pose plays, the mesh as it
             // is in each step of that time, else empty. A ray meets the one
             // of its own time (Now); m_pGeometry is the mesh at the frame.
         std::vector< std::shared_ptr<const SGeometry> > m_apBlur;
-        std::vector<FLT>        m_anBlurAt;         // each step's time in the clip
+        std::vector< std::vector<ModelFile::SRig::SMix> > m_aaoBlurAt; // the same for each step
         std::vector< std::vector<FLT> > m_aanBlurAreas; // each step's m_anAreaSum, for a mesh that glows
+        CVector                 m_oRestMinimum;     // the box around the model at rest, placed
+        CVector                 m_oRestMaximum;
         int                     BlurStep( void ) const;
         const SGeometry        *Now( void ) const { return m_apBlur.empty() ? m_pGeometry.get() : m_apBlur[ (size_t)BlurStep() ].get(); }
         const std::vector<FLT> &AreasNow( void ) const { return m_apBlur.empty() ? m_anAreaSum : m_aanBlurAreas[ (size_t)BlurStep() ]; }
         static void             SumAreasOf( const SGeometry &oGeometry, std::vector<FLT> &anSum );
         void                    PrepareShape( SGeometry &oGeometry );
-        FLT                     PoseTime( FLT nFrame, FLT nFps ) const;
+            // Where its animations are at frame nFrame.
+        std::vector<ModelFile::SRig::SMix> PoseMix( FLT nFrame, FLT nFps ) const;
             // Bends and places m_pModel: the rest of LoadModel.
         BOOL                    PlaceModel( std::string &strError, BOOL bParts = TRUE );
         BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );
@@ -447,7 +464,11 @@ class CMesh : public CObjects
         int                     GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }
         const SGeometry        *GetBlurStep( int nStep ) const { return m_apBlur.empty() ? m_pGeometry.get() : m_apBlur[ (size_t)nStep ].get(); }
             /// The time in its clip it is bent to (for tests).
-        FLT                     GetPosedTime( void ) const { return m_nPosedAt; }
+        FLT                     GetPosedTime( void ) const { return m_aoPosedAt.empty() ? 0.0 : (FLT)m_aoPosedAt.back().dTime; }
+            /// The box a moving or animated object turns it about the middle
+            /// of: its own, or at rest when its pose plays, so the pivot
+            /// doesn't wander as it bends.
+        BOOL                    GetPivotBounds( CVector &oMinimum, CVector &oMaximum );
 
             // While one exists, it lists the meshes read whose poses play,
             // so a scene can refuse one it won't bend.

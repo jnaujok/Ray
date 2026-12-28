@@ -126,6 +126,7 @@ when the binary format was dropped; they are in the repository's history.
 | `reseau_test.ray` | | The Hasselblad Data Camera's Réseau crosses (drawn wider than the plate's own, and with more spread, so they show at this size): a bright white ball blooms over the cross on it, while the cross on a gray ball stays sharp |
 | `tranquility_test.ray` | | Tranquility Base: a lunar module built from boxes, a rounded box and cylinders (gold foil on four legs) beside a flag, on `regolith` in low sunlight (a 0.53° sun) under a black sky, shot with the Data Camera, its 60 mm Biogon, Réseau plate and Ektachrome MS; an imitation of the Apollo 11 views of the LM, not a recovered camera station |
 | `chess_dof_test.ray` | | Depth of field: a full chessboard in the Najdorf Sicilian, English Attack, after 1.e4 c5 2.Nf3 d6 3.d4 cxd4 4.Nxd4 Nf6 5.Nc3 a6 6.Be3 e5 7.Nb3 Be6 8.f3 Be7 9.Qd2 O-O 10.O-O-O Nbd7 11.g4 b5 (FEN `r2q1rk1/3nbppp/p2pbn2/1p2p3/4P1P1/1NN1BP2/PPPQ3P/2KR1B1R w - - 0 12`), played out by python-chess, the pieces and board Poly Haven's Chess Set (CC0) read from its glTF (`node` picks each piece, and the board), lacquered and polished in the set's own JPEG textures (`image` textures through the models' UVs) on its marble board, through the double Gauss wide open (f/2.02) focused on Black's pawn on e5, with twelve small lights behind the board that blur into bokeh discs; 160×120, a 3×3 stratified sampler. Written by `tools/make_showcase_scenes.py` |
+| `arrive_test.ray` | | Characters that go places (2.1.2, written by `tools/make_mannequin.py`): 60 frames at 24 a second with the shutter half open. The wooden figure walks in, carried by an `animated` object, and its `pose` goes on to a wave (`next`) as it stops and turns to the camera; a smaller one crosses behind it; and one in a `moving` object goes from a fast walk on the spot to a slow wave |
 | `as11_40_5903_test.ray` | | A recreation of NASA photograph AS11-40-5903: Buzz Aldrin (NASA's public-domain astronaut model, its arms lowered by `tools/pose_astronaut.py`) in a white suit with a gold `metal` visor that reflects Neil Armstrong (a second copy, behind the camera) and the lunar module (NASA's model, its glTF base colors through `faceColors`), the Solar Wind Composition foil and the flag (from ALSJ dimensions), on regolith under a 15° sun and a black sky, with Earth small and high; shot on the Data Camera with its 60 mm Biogon, Réseau plate and Ektachrome MS, one bounce of indirect light; 128×128. Written by `tools/make_showcase_scenes.py`. The camera was placed by eye against the photograph, not from a recovered camera station |
 | `as11_40_5927_test.ray` | | A recreation of NASA photograph AS11-40-5927 (Apollo 11, GET 110:53:38): the LM-5 Eagle (`models/apollo/lm5_eagle.ray`, brought in by an `include` and turned), its aft equipment bay to the right and its footpads 4 cm into the ground, a low rock half sunk in the foreground, a white bag and a pole, on `regolith` under the sun as it stood then (14.96° up at azimuth 90.2°, a 0.53° disc); shot on the Data Camera with its 60 mm Biogon, Réseau plate and Ektachrome MS at f/11 and 1/250 s; on the LROC terrain (`terrain/apollo11_inner.glb`), colored by its LROC albedo texture (`terrain/apollo11_inner_albedo.png`) mottled by noise at 2 m, 20 cm and 1.5 cm in a `combine`, with pebbles and grain in its bump and an Oren-Nayar blend in its regolith, with the baked surroundings `terrain/apollo11_surroundings.hdr` as its `environment`; two bounces of `"hemisphere"` indirect light at 16 rays a point; 128×128. Written by `tools/make_eagle_scenes.py`, the view solved by `tools/solve_5927_view.py` from the footpads and the LM's shadow. Buzz Aldrin, who stands at the bay in the photograph, the PSEP and the flag are left out |
 | `lens_cutaway_test.ray` | | The double Gauss built as glass (`lensElements`), cut away to show its six elements and stop, with its ray fans: on axis in red, green and blue (the C, d and F lines), and 0.7 of the field in orange, coming to the film; 320×180, a 2×2 stratified sampler. `cutaways/` holds one such scene for every built-in prescription, at 960×540 (the historic lenses' with their film), and the Speed Panchro behind the 2× anamorphic (its x-z section) and the Planar f/0.7 behind the Kollmorgen adapter, and the 4 × 5 view camera's Protar 200 mm focused at 1.9 m with fans from a table below, square to the film and tilted 18.5° forward. Written by `tools/make_lens_cutaways.py` |
@@ -1251,6 +1252,7 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 | `speed` | `1` | With `play`: the animation's seconds for each second of the scene's (`settings.animation`'s `fps` frames). 2 is twice as fast, and less than 0 plays it backwards |
 | `start` | `0` | With `play`: the frame at which it is at `time`, and starts. Before it, the model stands there |
 | `steps` | `16` | With `play`, and the animation's `shutter` above 0: how many times the model is bent while the shutter is open (1 to 1024), so it streaks as it moves (2.1.1). Each is a whole copy of its points in memory; a pose that isn't changing is kept once |
+| `next` | | With `play`: the animations it goes on to, each from a frame of its own, blended from the one before (2.1.2, below) |
 | `morphs` | | Weights for the model's morph targets (2.0.1), used instead of the file's and the animation's: by name, `{ "smile": 0.7, "blink": 1 }`, or a list in the file's order, `[0, 0.7]`. 0 is off and 1 all the way on; less than 0 and more than 1 go further. A target the file doesn't have is refused, and the error lists the ones it has |
 
 ```json
@@ -1274,8 +1276,37 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 - Fur on a posed mesh grows on the bent skin, so its hairs aren't planted where they were in another pose,
   and it can't grow yet on one whose pose has a `play`.
 - A scene with a pose that has a `play` is an animation (`settings.animation`). The mesh must be one of
-  the scene's `objects` or `prototypes`; its instances move as it does, in an
-  `animated` object too.
+  the scene's `objects` or `prototypes`, or since 2.1.2 one of the `objects` of an `animated` or `moving`
+  one of them, but not part of a `csg`. Its instances move as it does.
+
+**Going from one animation to another** (a pose's `next`, added in 2.1.2) is a list, in the order of their
+frames:
+
+| Field | Default | |
+|-------|---------|---|
+| `animation` | required | The animation to go on to, by its name or its number |
+| `frame` | required | The frame at which it starts to take over. No earlier than the one before it in the list |
+| `blend` | `8` | How many frames it takes to: it starts and ends gently, and each joint turns the short way from where one animation has it to where the other does. 0 changes at once |
+| `time` | `0` | Seconds into the animation at `frame` |
+| `play` | `"loop"` | `"loop"` or `"once"`, as in the pose |
+| `speed` | `1` | As in the pose |
+
+Both animations go on while they are blended. To walk somewhere, put the mesh in an `animated` object whose
+keys carry it along, `"interpolation": "linear"` for an even pace. The walk itself stays on the spot, so match
+the two: a figure whose stride covers 1.35 in a second of its walk is moved 1.35 a second, or its feet slide.
+
+```json
+{ "type": "animated", "keys": [
+    { "frame": 0, "move": [0, 0, 0], "turn": [0, 0, 0] },
+    { "frame": 28, "move": [1.575, 0, 0], "turn": [0, 0, 0] },
+    { "frame": 38, "move": [1.856, 0, 0], "turn": [0, 80, 0], "ease": true } ],
+  "objects": [ { "type": "mesh", "file": "models/mannequin.glb", "align": "bottom", "rotation": [0, -90, 0],
+    "pose": { "animation": "Walk", "play": "loop", "next": [
+      { "animation": "Wave", "frame": 31, "blend": 10, "play": "once" } ] } } ] }
+```
+
+Without a `pivot`, such an object turns about the middle of the model at rest, so its turning point doesn't
+wander as the model moves.
 
 **Alpha cut-outs** (a mesh's `cutout`, added in 2026-alpha-0.33.5). Leaves, fronds, grilles and
 lace are often modelled as flat cards with a picture of the leaf on them and a mask saying where the

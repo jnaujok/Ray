@@ -337,6 +337,32 @@ namespace
     }
 }
 
+namespace
+{
+        // The box around a box whose corners have been moved.
+    template <class MOVE> void BoxOf( CVector &oMinimum, CVector &oMaximum, const MOVE &Move )
+    {
+        CVector oLow( oMinimum ), oHigh( oMaximum );
+        FLT     anMin[ 3 ] = { 1e300, 1e300, 1e300 };
+        FLT     anMax[ 3 ] = { -1e300, -1e300, -1e300 };
+
+        for ( int nCorner = 0; nCorner < 8; nCorner++ )
+        {
+            CVector oAt( Move( CVector( ( nCorner & 1 ) ? oHigh.GetX() : oLow.GetX(), ( nCorner & 2 ) ? oHigh.GetY() : oLow.GetY(),
+                                        ( nCorner & 4 ) ? oHigh.GetZ() : oLow.GetZ() ) ) );
+            FLT     anAt[ 3 ] = { oAt.GetX(), oAt.GetY(), oAt.GetZ() };
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                anMin[ nAxis ] = (std::min)( anMin[ nAxis ], anAt[ nAxis ] );
+                anMax[ nAxis ] = (std::max)( anMax[ nAxis ], anAt[ nAxis ] );
+            }
+        }
+        oMinimum.Set( anMin[ 0 ], anMin[ 1 ], anMin[ 2 ] );
+        oMaximum.Set( anMax[ 0 ], anMax[ 1 ], anMax[ 2 ] );
+    }
+}
+
 BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, std::string &strError )
 {
     std::shared_ptr<const ModelFile::SModel> pModel = ReadModelOnce( strData, strName, m_oGltfFiles, m_strNode, m_strGltfMaterial, strError, m_bNodeWorld,
@@ -345,7 +371,37 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
     if ( ! pModel )
         return FALSE;
     m_pModel = pModel;
-    m_nPosedAt = m_oPose.nTime;
+    m_aoPosedAt.clear();
+    m_aaoBlurAt.clear();
+    m_apBlur.clear();
+    if ( pModel->pRig )
+    {
+        const ModelFile::SRig  &oRig = *pModel->pRig;
+        auto                    Find = [ & ]( const std::string &strClip, int nClip, int &nFound )
+        {
+            nFound = strClip.empty() ? nClip : oRig.FindClip( strClip );
+            if ( nFound < (int)oRig.aoClips.size() && ( nFound >= 0 || ( strClip.empty() && nClip < 0 ) ) )
+                return TRUE;
+
+            std::string strNames = oRig.ClipNames();
+
+            strError = "has no animation " + ( strClip.empty() ? std::to_string( nClip ) : "\"" + strClip + "\"" ) +
+                       ( strNames.empty() ? "; it has none" : "; it has " + strNames );
+            return FALSE;
+        };
+        int nFound = -1;
+
+        m_aoPosedAt.resize( 1 );
+        if ( ! Find( m_oPose.strClip, m_oPose.nClip, nFound ) )
+            return FALSE;
+        m_aoPosedAt[ 0 ].nClip = nFound;
+        m_aoPosedAt[ 0 ].dTime = (double)m_oPose.nTime;
+        for ( SPose::SNext &oNext : m_oPose.aoNext )
+        {
+            if ( ! Find( oNext.strClip, oNext.nClip, nFound ) )
+                return FALSE;
+        }
+    }
     return PlaceModel( strError );
 }
 
@@ -356,21 +412,6 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
 
     if ( oModel.pRig )
     {
-        int nClip = m_oPose.nClip;
-
-        if ( ! m_oPose.strClip.empty() || nClip >= (int)oModel.pRig->aoClips.size() )
-        {
-            std::string strAsked = ( nClip >= 0 ) ? std::to_string( nClip ) : "\"" + m_oPose.strClip + "\"";
-            std::string strNames = oModel.pRig->ClipNames();
-
-            nClip = ( nClip >= 0 ) ? -1 : oModel.pRig->FindClip( m_oPose.strClip );
-            if ( nClip < 0 )
-            {
-                strError = "has no animation " + strAsked + ( strNames.empty() ? "; it has none" : "; it has " + strNames );
-                return FALSE;
-            }
-        }
-
         std::vector<ModelFile::SRig::SWeight> aoWeights( m_oPose.aoMorphs.size() );
 
         for ( size_t nWeight = 0; nWeight < aoWeights.size(); nWeight++ )
@@ -380,7 +421,7 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
             aoWeights[ nWeight ].dWeight = (double)m_oPose.aoMorphs[ nWeight ].second;
         }
         if ( ! oModel.pRig->CheckWeights( aoWeights, strError ) ||
-             ! oModel.pRig->Bend( nClip, (double)m_nPosedAt, aoPosed, aoPosedNormals, strError, &aoWeights ) )
+             ! oModel.pRig->Bend( m_aoPosedAt, aoPosed, aoPosedNormals, strError, &aoWeights ) )
             return FALSE;
     }
 
@@ -467,6 +508,9 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
         oVertex.Set( oVertex.GetX() + anShift[ 0 ], oVertex.GetY() + anShift[ 1 ], oVertex.GetZ() + anShift[ 2 ] );
     }
 
+    m_oRestMinimum.Set( anMin[ 0 ] + anShift[ 0 ], anMin[ 1 ] + anShift[ 1 ], anMin[ 2 ] + anShift[ 2 ] );
+    m_oRestMaximum.Set( anMax[ 0 ] + anShift[ 0 ], anMax[ 1 ] + anShift[ 1 ], anMax[ 2 ] + anShift[ 2 ] );
+
         // An include's placement, on top of the mesh's own.
     FLT nORX = m_oOuterRotation.GetX() * nToRadians;
     FLT nORY = m_oOuterRotation.GetY() * nToRadians;
@@ -484,6 +528,17 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
                          anValue[ 2 ] + m_oOuterTranslation.GetZ() );
         }
     }
+
+    if ( m_bOuter )
+        BoxOf( m_oRestMinimum, m_oRestMaximum, [ & ]( const CVector &oPoint )
+        {
+            CVector oVertex( oPoint );
+            FLT     anValue[ 3 ] = { oVertex.GetX() * m_nOuterScale, oVertex.GetY() * m_nOuterScale, oVertex.GetZ() * m_nOuterScale };
+
+            RotateXYZ( anValue, nORX, nORY, nORZ );
+            return CVector( anValue[ 0 ] + m_oOuterTranslation.GetX(), anValue[ 1 ] + m_oOuterTranslation.GetY(),
+                            anValue[ 2 ] + m_oOuterTranslation.GetZ() );
+        } );
 
         // Normals turn with the model and scale by the inverse of its scale.
     std::vector<CVector> aoNormals( ( m_nCreaseAngle > 0.0 ) ? 0 : aoGivenNormals.size() );
@@ -1090,7 +1145,7 @@ void CMesh::SGeometry::RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT a
 
 BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrPoseFields[] = { "animation", "time", "play", "speed", "start", "steps", "morphs", NULL };
+    static const char *const astrPoseFields[] = { "animation", "time", "play", "speed", "start", "steps", "next", "morphs", NULL };
     const IASLib::CJsonNode *pPose = oNode.get( "pose" );
 
     m_oPose = SPose();
@@ -1099,18 +1154,23 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
 
     RayJson::CWhere          oWhere( "pose" );
     const IASLib::CJsonNode *pClip = pPose->isObject() ? pPose->get( "animation" ) : NULL;
+    auto                     Clip = []( const IASLib::CJsonNode &oClip, std::string &strClip, int &nClip )
+    {
+        if ( oClip.isTextual() && ! std::string( oClip.textString() ).empty() )
+            strClip = oClip.textString();
+        else if ( oClip.isNumber() && oClip.doubleValue() >= 0.0 && oClip.doubleValue() < 1e6 && oClip.doubleValue() == floor( oClip.doubleValue() ) )
+            nClip = (int)oClip.doubleValue();
+        else
+            return RayJson::Fail( "animation must be the name of one of the file's animations, or its number, counted from 0" );
+        return (BOOL)TRUE;
+    };
 
     if ( ! pPose->isObject() )
         return RayJson::Fail( "must be an object: an \"animation\" and a \"time\" in it, and \"morphs\"" );
     if ( ! RayJson::OnlyFields( *pPose, astrPoseFields ) || ! RayJson::GetNumber( *pPose, "time", m_oPose.nTime, FALSE ) )
         return FALSE;
-    if ( pClip && pClip->isTextual() && ! std::string( pClip->textString() ).empty() )
-        m_oPose.strClip = pClip->textString();
-    else if ( pClip && pClip->isNumber() && pClip->doubleValue() >= 0.0 && pClip->doubleValue() < 1e6 &&
-              pClip->doubleValue() == floor( pClip->doubleValue() ) )
-        m_oPose.nClip = (int)pClip->doubleValue();
-    else if ( pClip )
-        return RayJson::Fail( "animation must be the name of one of the file's animations, or its number, counted from 0" );
+    if ( pClip && ! Clip( *pClip, m_oPose.strClip, m_oPose.nClip ) )
+        return FALSE;
     if ( ! ( m_oPose.nTime >= 0.0 ) )
         return RayJson::Fail( "time must be 0 or more, in seconds" );
     if ( ! pClip && pPose->get( "time" ) )
@@ -1125,11 +1185,48 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( "play must be \"loop\" or \"once\"" );
     if ( ! pClip && ! strPlay.empty() )
         return RayJson::Fail( "play plays an \"animation\"" );
-    if ( strPlay.empty() && ( pPose->get( "speed" ) || pPose->get( "start" ) || pPose->get( "steps" ) ) )
-        return RayJson::Fail( "speed, start and steps go with \"play\"" );
+    if ( strPlay.empty() && ( pPose->get( "speed" ) || pPose->get( "start" ) || pPose->get( "steps" ) || pPose->get( "next" ) ) )
+        return RayJson::Fail( "speed, start, steps and next go with \"play\"" );
     if ( ! std::isfinite( (double)m_oPose.nSpeed ) || ! std::isfinite( (double)m_oPose.nStart ) )
         return RayJson::Fail( "speed and start must be numbers" );
     m_oPose.nPlay = ( strPlay == "loop" ) ? SPose::PLAY_LOOP : ( strPlay == "once" ) ? SPose::PLAY_ONCE : SPose::PLAY_NOT;
+
+    if ( const IASLib::CJsonNode *pNext = pPose->get( "next" ) )
+    {
+        static const char *const astrNextFields[] = { "animation", "frame", "blend", "time", "play", "speed", NULL };
+        RayJson::CWhere          oNextWhere( "next" );
+
+        if ( ! pNext->isArray() )
+            return RayJson::Fail( "must be an array: the animations it goes on to, each with its \"frame\"" );
+        for ( int nIndex = 0; nIndex < pNext->size(); nIndex++ )
+        {
+            RayJson::CWhere          oElement( "", nIndex );
+            const IASLib::CJsonNode &oNode = *pNext->get( nIndex );
+            SPose::SNext             oNext;
+            std::string              strNextPlay = "loop";
+
+            if ( ! oNode.isObject() )
+                return RayJson::Fail( "must be an object: an \"animation\" and its \"frame\"" );
+            if ( ! RayJson::OnlyFields( oNode, astrNextFields ) || ! RayJson::Field( oNode, "animation", TRUE ) ||
+                 ! Clip( *oNode.get( "animation" ), oNext.strClip, oNext.nClip ) ||
+                 ! RayJson::GetNumber( oNode, "frame", oNext.nFrame, TRUE ) || ! RayJson::GetNumber( oNode, "blend", oNext.nBlend, FALSE ) ||
+                 ! RayJson::GetNumber( oNode, "time", oNext.nTime, FALSE ) || ! RayJson::GetNumber( oNode, "speed", oNext.nSpeed, FALSE ) ||
+                 ! RayJson::GetString( oNode, "play", strNextPlay, FALSE ) )
+                return FALSE;
+            if ( strNextPlay != "loop" && strNextPlay != "once" )
+                return RayJson::Fail( "play must be \"loop\" or \"once\"" );
+            oNext.nPlay = ( strNextPlay == "loop" ) ? SPose::PLAY_LOOP : SPose::PLAY_ONCE;
+            if ( ! ( oNext.nBlend >= 0.0 ) || ! std::isfinite( (double)oNext.nBlend ) )
+                return RayJson::Fail( "blend must be 0 or more frames" );
+            if ( ! ( oNext.nTime >= 0.0 ) )
+                return RayJson::Fail( "time must be 0 or more, in seconds" );
+            if ( ! std::isfinite( (double)oNext.nSpeed ) || ! std::isfinite( (double)oNext.nFrame ) )
+                return RayJson::Fail( "speed and frame must be numbers" );
+            if ( ! m_oPose.aoNext.empty() && ! ( oNext.nFrame > m_oPose.aoNext.back().nFrame ) )
+                return RayJson::Fail( "the animations go in order of their frames, each after the last" );
+            m_oPose.aoNext.push_back( oNext );
+        }
+    }
 
     const IASLib::CJsonNode *pMorphs = pPose->get( "morphs" );
 
@@ -1154,25 +1251,50 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     return TRUE;
 }
 
-FLT CMesh::PoseTime( FLT nFrame, FLT nFps ) const
+std::vector<ModelFile::SRig::SMix> CMesh::PoseMix( FLT nFrame, FLT nFps ) const
 {
-        // The clip was found when the model was read.
-    const ModelFile::SRig  &oRig = *m_pModel->pRig;
-    int                     nClip = m_oPose.strClip.empty() ? m_oPose.nClip : oRig.FindClip( m_oPose.strClip );
-    double                  dLength = ( nClip >= 0 && nClip < (int)oRig.aoClips.size() ) ? oRig.aoClips[ (size_t)nClip ].dLength : 0.0;
-    double                  dTime = (double)m_oPose.nTime;
-
-        // Until its first frame it stands at its first pose.
-    if ( nFrame > m_oPose.nStart && nFps > 0.0 )
-        dTime += (double)( nFrame - m_oPose.nStart ) / (double)nFps * (double)m_oPose.nSpeed;
-    if ( ! ( dLength > 0.0 ) )
-        return 0.0;
-    if ( m_oPose.nPlay == SPose::PLAY_LOOP )
+        // The clips were found when the model was read.
+    const ModelFile::SRig              &oRig = *m_pModel->pRig;
+    std::vector<ModelFile::SRig::SMix>  aoMix;
+    auto                                Add = [ & ]( const std::string &strClip, int nClip, int nPlay, double dTime, FLT nSpeed, FLT nStart, double dWeight )
     {
-        dTime = fmod( dTime, dLength );
-        return (FLT)( ( dTime < 0.0 ) ? dTime + dLength : dTime );
+        ModelFile::SRig::SMix   oMix;
+        double                  dLength;
+
+        oMix.nClip = strClip.empty() ? nClip : oRig.FindClip( strClip );
+        oMix.dWeight = dWeight;
+        dLength = ( oMix.nClip >= 0 && oMix.nClip < (int)oRig.aoClips.size() ) ? oRig.aoClips[ (size_t)oMix.nClip ].dLength : 0.0;
+            // Until its first frame it stands at its first pose.
+        if ( nFrame > nStart && nFps > 0.0 )
+            dTime += (double)( nFrame - nStart ) / (double)nFps * (double)nSpeed;
+        if ( ! ( dLength > 0.0 ) )
+            dTime = 0.0;
+        else if ( nPlay == SPose::PLAY_LOOP )
+        {
+            dTime = fmod( dTime, dLength );
+            dTime = ( dTime < 0.0 ) ? dTime + dLength : dTime;
+        }
+        else
+            dTime = (std::min)( (std::max)( dTime, 0.0 ), dLength );
+        oMix.dTime = dTime;
+            // One that has taken over leaves nothing of those before it.
+        if ( dWeight >= 1.0 )
+            aoMix.clear();
+        aoMix.push_back( oMix );
+    };
+
+    Add( m_oPose.strClip, m_oPose.nClip, m_oPose.nPlay, (double)m_oPose.nTime, m_oPose.nSpeed, m_oPose.nStart, 1.0 );
+    for ( const SPose::SNext &oNext : m_oPose.aoNext )
+    {
+        double t = ( oNext.nBlend > 0.0 ) ? (double)( ( nFrame - oNext.nFrame ) / oNext.nBlend ) : ( nFrame >= oNext.nFrame ) ? 1.0 : 0.0;
+
+        if ( ! ( t > 0.0 ) )
+            continue;
+        t = (std::min)( t, 1.0 );
+            // Slowly at first and at the end.
+        Add( oNext.strClip, oNext.nClip, oNext.nPlay, (double)oNext.nTime, oNext.nSpeed, oNext.nFrame, t * t * ( 3.0 - ( 2.0 * t ) ) );
     }
-    return (FLT)(std::min)( (std::max)( dTime, 0.0 ), dLength );
+    return aoMix;
 }
 
 BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError )
@@ -1181,39 +1303,53 @@ BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::str
     if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
         return TRUE;
 
-    FLT                 nTime = PoseTime( nFrame, nFps );
-    std::vector<FLT>    anBlurAt;
+    typedef std::vector<ModelFile::SRig::SMix> CMix;
+
+    CMix                aoAt = PoseMix( nFrame, nFps );
+    std::vector<CMix>   aaoBlurAt;
     BOOL                bStill = TRUE;
 
         // Each step stands for the middle of its share of the shutter's
         // time, as a moving object's copies do.
     for ( int nStep = 0; nShutter > 0.0 && nStep < m_oPose.nSteps; nStep++ )
     {
-        anBlurAt.push_back( PoseTime( nFrame + ( nShutter * ( ( (FLT)nStep + 0.5 ) / (FLT)m_oPose.nSteps ) ), nFps ) );
-        bStill = ( bStill && anBlurAt.back() == nTime ) ? TRUE : FALSE;
+        aaoBlurAt.push_back( PoseMix( nFrame + ( nShutter * ( ( (FLT)nStep + 0.5 ) / (FLT)m_oPose.nSteps ) ), nFps ) );
+        bStill = ( bStill && aaoBlurAt.back() == aoAt ) ? TRUE : FALSE;
     }
     if ( bStill )
-        anBlurAt.clear();
-    if ( nTime == m_nPosedAt && anBlurAt == m_anBlurAt )
+        aaoBlurAt.clear();
+    if ( aoAt == m_aoPosedAt && aaoBlurAt == m_aaoBlurAt )
         return TRUE;
     bChanged = TRUE;
     m_apBlur.clear();
     m_aanBlurAreas.clear();
-    m_anBlurAt = anBlurAt;
+    m_aaoBlurAt = aaoBlurAt;
 
     std::vector< std::shared_ptr<const SGeometry> > apBlur;
 
-    for ( FLT nAt : anBlurAt )
+    for ( const CMix &aoStep : aaoBlurAt )
     {
-        m_nPosedAt = nAt;
+        m_aoPosedAt = aoStep;
         if ( ! PlaceModel( strError, FALSE ) )
             return FALSE;
         apBlur.push_back( m_pGeometry );
     }
-    m_nPosedAt = nTime;
+    m_aoPosedAt = aoAt;
     if ( ! PlaceModel( strError ) )
         return FALSE;
     m_apBlur = apBlur;
+    return TRUE;
+}
+
+BOOL CMesh::GetPivotBounds( CVector &oMinimum, CVector &oMaximum )
+{
+    const CMesh *pSource = m_pFaceSource ? m_pFaceSource : this;
+
+    if ( ! pSource->PosePlays() || ! m_pGeometry )
+        return GetBounds( oMinimum, oMaximum );
+    oMinimum = pSource->m_oRestMinimum;
+    oMaximum = pSource->m_oRestMaximum;
+    BoxOf( oMinimum, oMaximum, [ this ]( const CVector &oPoint ) { return PlacePoint( oPoint ); } );
     return TRUE;
 }
 
@@ -1274,6 +1410,29 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
             RayJson::PutNumber( *pPose, "start", m_oPose.nStart );
         if ( m_oPose.nSteps != 16 )
             pPose->put( "steps", m_oPose.nSteps );
+        if ( ! m_oPose.aoNext.empty() )
+        {
+            IASLib::CArrayNode *pNext = pPose->putArray( "next" );
+
+            for ( const SPose::SNext &oNext : m_oPose.aoNext )
+            {
+                IASLib::CObjectNode *pOne = pNext->addObject();
+
+                if ( ! oNext.strClip.empty() )
+                    pOne->put( "animation", oNext.strClip.c_str() );
+                else
+                    pOne->put( "animation", oNext.nClip );
+                RayJson::PutNumber( *pOne, "frame", oNext.nFrame );
+                if ( oNext.nBlend != 8.0 )
+                    RayJson::PutNumber( *pOne, "blend", oNext.nBlend );
+                if ( oNext.nTime != 0.0 )
+                    RayJson::PutNumber( *pOne, "time", oNext.nTime );
+                if ( oNext.nPlay != SPose::PLAY_LOOP )
+                    pOne->put( "play", "once" );
+                if ( oNext.nSpeed != 1.0 )
+                    RayJson::PutNumber( *pOne, "speed", oNext.nSpeed );
+            }
+        }
     }
     if ( m_oPose.aoMorphs.empty() )
         return;
@@ -1294,7 +1453,6 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
 }
 
 CMesh::CMesh( void ) :
-    m_nPosedAt( 0.0 ),
     m_oScale( 1.0, 1.0, 1.0 ),
     m_nFitSize( 0.0 ),
     m_nCreaseAngle( 0.0 ),

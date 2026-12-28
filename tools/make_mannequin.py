@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Write scenes/models/mannequin.glb, a small jointed figure for a mesh's
 "pose" (2.0.0), scenes/pose_test.ray, which shows it in four poses,
-scenes/play_test.ray (2.1.0), in which it moves, and scenes/stride_test.ray
-(2.1.1), in which it blurs.
+scenes/play_test.ray (2.1.0), in which it moves, scenes/stride_test.ray
+(2.1.1), in which it blurs, and scenes/arrive_test.ray (2.1.2), in which it
+walks up and waves.
 
     make_mannequin.py
 
@@ -464,6 +465,39 @@ def striding():
     return scene_
 
 
+STRIDE = 1.35       # how far a walk of the figure as it is (1.8 m) goes in its one second
+
+
+def arriving():
+    """Two and a half seconds: the figure walks in, carried by an animated object, and goes on to a wave
+    as it stops and turns to the camera. A smaller one crosses behind it, and one in a moving object
+    (which moves it only within each frame) goes from a fast walk on the spot to a slow wave."""
+    scene_ = playing()
+    floor, walker, _, _, _, _ = scene_["objects"]
+
+    def play(name, x, z, turned, pose):
+        return dict(walker, name=name, pose=pose, rotation=[0, turned, 0], translation=[x, 0, z])
+
+    walk_ = {"animation": "Walk", "play": "loop"}
+    scene_["settings"].update(imageFile="arrive_test.out", animation={"start": 0, "end": 59, "fps": 24, "shutter": 0.5})
+    scene_["camera"].update(position=[0.0, 1.35, -6.4], lookAt=[0.0, 0.92, 0.0])
+    scene_["camera"]["sampler"]["grid"] = 3
+    scene_["objects"] = [
+        floor,
+        {"type": "animated", "name": "arriving",
+         "objects": [play("walks, then waves", -2.5, 0.0, -90, dict(walk_, next=[{"animation": "Wave", "frame": 31, "blend": 10, "play": "once"}]))],
+         "keys": [{"frame": 0, "move": [0, 0, 0], "turn": [0, 0, 0]}, {"frame": 28, "move": [round(28 / 24 * STRIDE, 3), 0, 0], "turn": [0, 0, 0]},
+                  {"frame": 38, "move": [round(33 / 24 * STRIDE, 3), 0, 0], "turn": [0, 80, 0], "ease": True}]},
+        {"type": "animated", "name": "crossing", "interpolation": "linear",
+         "objects": [dict(play("crosses", 2.9, 1.5, 90, walk_), fitSize=1.2)],
+         "keys": [{"frame": 0, "move": [0, 0, 0]}, {"frame": 60, "move": [round(-2.5 * STRIDE * 1.2 / 1.8, 3), 0, 0]}]},
+        {"type": "moving", "name": "swaying", "move": [0.02, 0, 0], "steps": 8,
+         "objects": [play("sways", 1.55, -0.2, 20, {"animation": "Walk", "play": "loop", "speed": 1.5, "start": 6,
+                                                   "next": [{"animation": "Wave", "frame": 24, "time": 0.5, "speed": 0.5}]})]},
+    ]
+    return scene_
+
+
 if __name__ == "__main__":
     data = model()
     with open(os.path.join(SCENES, "models", "mannequin.glb"), "wb") as out:
@@ -477,4 +511,7 @@ if __name__ == "__main__":
         out.write("\n")
     with open(os.path.join(SCENES, "stride_test.ray"), "w") as out:
         json.dump(striding(), out, indent=2)
+        out.write("\n")
+    with open(os.path.join(SCENES, "arrive_test.ray"), "w") as out:
+        json.dump(arriving(), out, indent=2)
         out.write("\n")

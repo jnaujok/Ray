@@ -12,6 +12,29 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Characters that go places, and from one animation to the next (2.1.2).** A mesh whose pose plays can be
+  one of the parts of an `animated` object, so it walks while the object's keys carry it, or of a
+  `moving` one. A pose's `next` lists the animations it goes on to: each takes over from a frame of its
+  own, blended over a few frames (`"blend"`, 8 unless given) joint by joint, so a walk settles into a
+  wave without a jump. On the CPU and the GPU, with motion blur.
+  - Without a `pivot`, an `animated` object turns about the middle of such a character at rest, so its
+    turning point doesn't wander with its arms and legs.
+  - `ray-editor`'s view draws the parts of an `animated` object, where they are at the scene's frame, and
+    a character in its pose. It drew only a box round them.
+  - Still refused: a playing pose inside a `csg`.
+  - New: `scenes/arrive_test.ray` (`tools/make_mannequin.py`).
+
+  ![A wooden figure walks in, turns and waves, while a smaller one crosses behind it](docs/gallery/images/a2.1.2-steps.jpg)
+
+  [The same as a film](docs/gallery/images/a2.1.2-arrive.mp4) (960×600, on the GPU).
+  - In the torture test the waving figure is now carried along and turned by an `animated` object while
+    its walk blends into the wave, with motion blur. Rays cast: +0.00% against 2.0.1. The full-size
+    image took 1,557 seconds on pico-dev's 16 cores, shared with the other checks, so that isn't a
+    speed to compare.
+
+  ![The torture test's figure before and after](docs/images/changelog/2.1.2-torture.png)
+
+  Look for the arms and hands, which streak where they swing fastest.
 - **Motion blur for moving characters (2.1.1).** With the animation's `shutter` open, a pose that plays is
   bent several times over the time it is open (`"steps"`, 16 unless given), and each ray meets the
   shape of its own time, so a swinging arm streaks and a planted foot stays sharp. Instances blur with

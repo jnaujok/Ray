@@ -906,6 +906,11 @@ BOOL CScene::HasMotion( void )
 
         if ( pAnimated && pAnimated->Blurs() )
             return TRUE;
+
+        CMesh *pMesh = dynamic_cast<CMesh *>( m_oObjects[ nIndex ] );
+
+        if ( pMesh && pMesh->GetBlurSteps() > 1 )
+            return TRUE;
     }
     return FALSE;
 }
@@ -959,18 +964,34 @@ BOOL CScene::PoseMeshes( void )
 
         for ( int nIndex = 0; nIndex < oList.GetSize(); nIndex++ )
         {
-            CMesh          *pMesh = dynamic_cast<CMesh *>( oList[ nIndex ] );
-            BOOL            bChanged = FALSE;
-            std::string     strError;
+                // A mesh, or those a moving or animated object carries.
+            CMoving        *pMoving = dynamic_cast<CMoving *>( oList[ nIndex ] );
+            BOOL            bCarried = FALSE;
 
-            if ( pMesh == NULL )
-                continue;
-            if ( ! pMesh->PoseAt( oAnimation.nFrame, oAnimation.nFps, oAnimation.nShutter, bChanged, strError ) )
+            for ( int n = 0; n < ( pMoving ? pMoving->GetObjectCount() : 1 ); n++ )
             {
-                m_strLoadError = ( nList == 0 ? "prototypes[" : "objects[" ) + std::to_string( nIndex ) + "]: the model " + strError;
+                CMesh          *pMesh = dynamic_cast<CMesh *>( pMoving ? pMoving->GetObject( n ) : oList[ nIndex ] );
+                BOOL            bChanged = FALSE;
+                std::string     strError;
+
+                if ( pMesh == NULL )
+                    continue;
+                if ( ! pMesh->PoseAt( oAnimation.nFrame, oAnimation.nFps, oAnimation.nShutter, bChanged, strError ) )
+                {
+                    m_strLoadError = ( nList == 0 ? "prototypes[" : "objects[" ) + std::to_string( nIndex ) + "]: the model " + strError;
+                    return FALSE;
+                }
+                bAny = ( bAny || bChanged ) ? TRUE : FALSE;
+                bCarried = ( bCarried || bChanged ) ? TRUE : FALSE;
+            }
+                // An animated object is put at its frame after this, which
+                // copies what it carries.
+            if ( pMoving && bCarried && dynamic_cast<CAnimated *>( pMoving ) == NULL && ! pMoving->Rebuild() )
+            {
+                m_strLoadError = RayJson::GetError();
+                RayJson::ClearError();
                 return FALSE;
             }
-            bAny = ( bAny || bChanged ) ? TRUE : FALSE;
         }
     }
         // Its instances draw the mesh as it is now.
@@ -1041,6 +1062,15 @@ BOOL CScene::IsAnimated( void )
 
         if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) || ( pMesh && pMesh->PosePlays() ) )
             return TRUE;
+        if ( CMoving *pMoving = dynamic_cast<CMoving *>( m_oObjects[ nIndex ] ) )
+        {
+            for ( int n = 0; n < pMoving->GetObjectCount(); n++ )
+            {
+                pMesh = dynamic_cast<CMesh *>( pMoving->GetObject( n ) );
+                if ( pMesh && pMesh->PosePlays() )
+                    return TRUE;
+            }
+        }
     }
     for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
     {
@@ -2223,10 +2253,16 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
         for ( int nList = 0; nList < 2; nList++ )
         {
             for ( CObjects *pObject : ( nList == 0 ) ? apObjects : apPrototypes )
+            {
+                CMoving *pMoving = ( nList == 0 ) ? dynamic_cast<CMoving *>( pObject ) : NULL;
+
                 bTop = ( bTop || pObject == oPlaying.GetMeshes()[ nMesh ] ) ? TRUE : FALSE;
+                for ( int n = 0; pMoving && n < pMoving->GetObjectCount(); n++ )
+                    bTop = ( bTop || pMoving->GetObject( n ) == oPlaying.GetMeshes()[ nMesh ] ) ? TRUE : FALSE;
+            }
         }
         if ( ! bTop )
-            bRead = RayJson::Fail( "a mesh whose pose has a \"play\" must be one of the scene's objects or prototypes, not in a csg, a moving object or an animated one" );
+            bRead = RayJson::Fail( "a mesh whose pose has a \"play\" must be one of the scene's objects or prototypes, or in a moving or animated one of them, not in a csg" );
     }
 
         // So is moving fur, which an animated object of the scene may carry.
