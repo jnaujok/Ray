@@ -344,8 +344,13 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
     if ( ! pModel )
         return FALSE;
     m_pModel = pModel;
+    m_nPosedAt = m_oPose.nTime;
+    return PlaceModel( strError );
+}
 
-    const ModelFile::SModel &oModel = *pModel;
+BOOL CMesh::PlaceModel( std::string &strError )
+{
+    const ModelFile::SModel &oModel = *m_pModel;
     std::vector<CVector>    aoPosed, aoPosedNormals;
 
     if ( oModel.pRig )
@@ -374,7 +379,7 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
             aoWeights[ nWeight ].dWeight = (double)m_oPose.aoMorphs[ nWeight ].second;
         }
         if ( ! oModel.pRig->CheckWeights( aoWeights, strError ) ||
-             ! oModel.pRig->Bend( nClip, (double)m_oPose.nTime, aoPosed, aoPosedNormals, strError, &aoWeights ) )
+             ! oModel.pRig->Bend( nClip, (double)m_nPosedAt, aoPosed, aoPosedNormals, strError, &aoWeights ) )
             return FALSE;
     }
 
@@ -1084,7 +1089,7 @@ void CMesh::SGeometry::RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT a
 
 BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrPoseFields[] = { "animation", "time", "morphs", NULL };
+    static const char *const astrPoseFields[] = { "animation", "time", "play", "speed", "start", "morphs", NULL };
     const IASLib::CJsonNode *pPose = oNode.get( "pose" );
 
     m_oPose = SPose();
@@ -1110,6 +1115,21 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     if ( ! pClip && pPose->get( "time" ) )
         return RayJson::Fail( "time is a time in an \"animation\"" );
 
+    std::string strPlay;
+
+    if ( ! RayJson::GetString( *pPose, "play", strPlay, FALSE ) || ! RayJson::GetNumber( *pPose, "speed", m_oPose.nSpeed, FALSE ) ||
+         ! RayJson::GetNumber( *pPose, "start", m_oPose.nStart, FALSE ) )
+        return FALSE;
+    if ( pPose->get( "play" ) && strPlay != "loop" && strPlay != "once" )
+        return RayJson::Fail( "play must be \"loop\" or \"once\"" );
+    if ( ! pClip && ! strPlay.empty() )
+        return RayJson::Fail( "play plays an \"animation\"" );
+    if ( strPlay.empty() && ( pPose->get( "speed" ) || pPose->get( "start" ) ) )
+        return RayJson::Fail( "speed and start go with \"play\"" );
+    if ( ! std::isfinite( (double)m_oPose.nSpeed ) || ! std::isfinite( (double)m_oPose.nStart ) )
+        return RayJson::Fail( "speed and start must be numbers" );
+    m_oPose.nPlay = ( strPlay == "loop" ) ? SPose::PLAY_LOOP : ( strPlay == "once" ) ? SPose::PLAY_ONCE : SPose::PLAY_NOT;
+
     const IASLib::CJsonNode *pMorphs = pPose->get( "morphs" );
 
     if ( pMorphs && ! pMorphs->isObject() && ! pMorphs->isArray() )
@@ -1133,6 +1153,65 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     return TRUE;
 }
 
+BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, BOOL &bChanged, std::string &strError )
+{
+    bChanged = FALSE;
+    if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
+        return TRUE;
+
+        // The clip was found when the model was read.
+    const ModelFile::SRig  &oRig = *m_pModel->pRig;
+    int                     nClip = m_oPose.strClip.empty() ? m_oPose.nClip : oRig.FindClip( m_oPose.strClip );
+    double                  dLength = ( nClip >= 0 && nClip < (int)oRig.aoClips.size() ) ? oRig.aoClips[ (size_t)nClip ].dLength : 0.0;
+    double                  dTime = (double)m_oPose.nTime;
+
+        // Until its first frame it stands at its first pose.
+    if ( nFrame > m_oPose.nStart && nFps > 0.0 )
+        dTime += (double)( nFrame - m_oPose.nStart ) / (double)nFps * (double)m_oPose.nSpeed;
+    if ( ! ( dLength > 0.0 ) )
+        dTime = 0.0;
+    else if ( m_oPose.nPlay == SPose::PLAY_LOOP )
+    {
+        dTime = fmod( dTime, dLength );
+        if ( dTime < 0.0 )
+            dTime += dLength;
+    }
+    else
+        dTime = (std::min)( (std::max)( dTime, 0.0 ), dLength );
+    if ( (FLT)dTime == m_nPosedAt )
+        return TRUE;
+    m_nPosedAt = (FLT)dTime;
+    bChanged = TRUE;
+    return PlaceModel( strError );
+}
+
+namespace
+{
+    thread_local CMesh::CPlaying *t_pPlaying = NULL;
+}
+
+CMesh::CPlaying::CPlaying( void ) : m_pOuter( t_pPlaying )
+{
+    t_pPlaying = this;
+}
+
+CMesh::CPlaying::~CPlaying( void )
+{
+    t_pPlaying = m_pOuter;
+}
+
+void CMesh::CPlaying::Read( const CMesh *pMesh )
+{
+    if ( t_pPlaying )
+        t_pPlaying->m_apMeshes.push_back( pMesh );
+}
+
+void CMesh::CPlaying::Gone( const CMesh *pMesh )
+{
+    for ( CPlaying *pPlaying = t_pPlaying; pPlaying; pPlaying = pPlaying->m_pOuter )
+        pPlaying->m_apMeshes.erase( std::remove( pPlaying->m_apMeshes.begin(), pPlaying->m_apMeshes.end(), pMesh ), pPlaying->m_apMeshes.end() );
+}
+
 void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
 {
     if ( ! m_oPose.bGiven )
@@ -1146,6 +1225,14 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
         pPose->put( "animation", m_oPose.nClip );
     if ( ! m_oPose.strClip.empty() || m_oPose.nClip >= 0 )
         RayJson::PutNumber( *pPose, "time", m_oPose.nTime );
+    if ( m_oPose.nPlay != SPose::PLAY_NOT )
+    {
+        pPose->put( "play", ( m_oPose.nPlay == SPose::PLAY_LOOP ) ? "loop" : "once" );
+        if ( m_oPose.nSpeed != 1.0 )
+            RayJson::PutNumber( *pPose, "speed", m_oPose.nSpeed );
+        if ( m_oPose.nStart != 0.0 )
+            RayJson::PutNumber( *pPose, "start", m_oPose.nStart );
+    }
     if ( m_oPose.aoMorphs.empty() )
         return;
     if ( m_oPose.bMorphsInOrder )
@@ -1165,6 +1252,7 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
 }
 
 CMesh::CMesh( void ) :
+    m_nPosedAt( 0.0 ),
     m_oScale( 1.0, 1.0, 1.0 ),
     m_nFitSize( 0.0 ),
     m_nCreaseAngle( 0.0 ),
@@ -1193,6 +1281,8 @@ CMesh::CMesh( void ) :
 
 CMesh::~CMesh( void )
 {
+    if ( PosePlays() )
+        CPlaying::Gone( this );
 }
 
 int CMesh::SharedGeometries( void )
@@ -3406,6 +3496,8 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
     if ( ! LoadModel( strData, m_strFile, strError ) )
         return RayJson::Fail( "the model \"" + m_strFile + "\" " + strError );
     m_pFileData = ShareFileData( strData );
+    if ( PosePlays() )
+        CPlaying::Read( this );
     return TRUE;
 }
 

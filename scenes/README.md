@@ -27,6 +27,7 @@ when the binary format was dropped; they are in the repository's history.
 | `animation_test.ray` | | Animation (2026-alpha-0.30, written by `tools/make_animation_scene.py`): 24 frames at 12 a second with a half-frame shutter, the camera swinging round on its `keys`: a red ball bouncing (eased at the top of each bounce), a blue box turning a whole turn at a steady rate and a pyramid, an instance of a mesh in the scene's `prototypes`, circling and spinning; each streaks as it moves. Render it with `raythrower --frames 0-23` |
 | `layers_test.ray` | | Layered materials (`layered`): red paint under a clear coat, dark blue paint with rough aluminum flakes under a slightly rough coat, a deep red velvet with a pink sheen, a soap bubble (a free film over clear glass, its thickness from noise) and a black ball under an interference coating of index 2.2 whose thickness swirls, on a checkered floor; 240×80 |
 | `gltf_materials_test.ray` | | glTF materials (a mesh's `modelMaterials`): `models/gltf_materials.glb`'s seven spheres dressed in their own materials, red plastic, gold, a textured sphere (base color, metallicRoughness and normal images: checks, bands of polished metal and rough paint, dimples), orange glowing bands (an emissive image), a clear-coated blue, a velvet with sheen and an iridescent black; 280×64 |
+| `play_test.ray` | | Poses that `play` (2.1.0, written by `tools/make_mannequin.py`): a second at 24 frames a second of the wooden figure walking (a loop), a small instance of it, one walking backwards at half speed from frame 6, one waving once at twice its speed, and the puppet's head talking. Render it with `raythrower --frames 0-23` |
 | `pose_test.ray` | | A mesh's `pose` (2.0.0): `models/mannequin.glb`, a small jointed figure written by `tools/make_mannequin.py` (as this scene is), four times over: at rest, at two moments of its walk, and waving. Its wood is a texture read in space, and stays with the skin as it bends |
 | `face_test.ray` | | A pose's `morphs` (2.0.1): `models/puppet.glb`, a wooden puppet's head written by `tools/make_puppet.py` (as this scene is), with six faces: as its file has it, mouth open, smiling, asleep, cross, and part way through its `Talk` animation |
 | `instances_test.ray` | | Instancing (`instance` and `prototypes`, written by `tools/make_instances_scene.py`): thirty boulders scattered over sandy ground, every one an instance of the one rock mesh (`models/rock.obj`, kept in `prototypes`) with its own position, turn and scale, most in the rock's noise-textured granite (the texture moves with each copy), a few in moss or sandstone of their own; three gold rings, instances of `models/ring.obj`, lie in front; 240×120 with a 2×2 stratified sampler |
@@ -191,7 +192,7 @@ places.
 | `reserved1997` | | Settings the 1997 code defined but never implemented (anti-aliasing, caustics, focal blur, haze, and so on), kept so nothing is lost. Only the ones that differ from their defaults are written. The tracer ignores them. |
 
 **`settings.animation`** (2026-alpha-0.30): a scene whose camera has `keys`, or that holds
-`animated` objects, is an animation. These settings say which frames it has and which one the
+`animated` objects or a character whose `pose` has a `play` (2.1.0), is an animation. These settings say which frames it has and which one the
 scene shows:
 
 | Field | Default | Meaning |
@@ -1245,6 +1246,9 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 |-------|---------|---|
 | `animation` | | One of the file's animations, by its name (`"Walk"`) or its number, counted from 0. Left out, the model stands as the file's own joints do. A name the file doesn't have is refused, and the error lists the ones it has |
 | `time` | `0` | Seconds into the animation, 0 or more. Past its last key, it stays there |
+| `play` | | Plays the animation as the scene's own goes on (2.1.0): `"loop"` starts it again each time it ends, and `"once"` stops at its end. Left out, the model stays as it is at `time` |
+| `speed` | `1` | With `play`: the animation's seconds for each second of the scene's (`settings.animation`'s `fps` frames). 2 is twice as fast, and less than 0 plays it backwards |
+| `start` | `0` | With `play`: the frame at which it is at `time`, and starts. Before it, the model stands there |
 | `morphs` | | Weights for the model's morph targets (2.0.1), used instead of the file's and the animation's: by name, `{ "smile": 0.7, "blink": 1 }`, or a list in the file's order, `[0, 0.7]`. 0 is off and 1 all the way on; less than 0 and more than 1 go further. A target the file doesn't have is refused, and the error lists the ones it has |
 
 ```json
@@ -1265,7 +1269,11 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
   animation gives them, or else the file's own. Their names are the ones Blender and most other programs
   write (the mesh's `extras.targetNames`). They can't be used on a mesh with Draco compression, which
   puts its points in another order; a pose that needs one there is refused.
-- Fur on a posed mesh grows on the bent skin, so its hairs aren't planted where they were in another pose.
+- Fur on a posed mesh grows on the bent skin, so its hairs aren't planted where they were in another pose,
+  and it can't grow yet on one whose pose has a `play`.
+- A scene with a pose that has a `play` is an animation (`settings.animation`). The mesh must be one of
+  the scene's `objects` or `prototypes`; its instances move as it does. With the shutter open it
+  doesn't blur yet.
 
 **Alpha cut-outs** (a mesh's `cutout`, added in 2026-alpha-0.33.5). Leaves, fronds, grilles and
 lace are often modelled as flat cards with a picture of the leaf on them and a mask saying where the

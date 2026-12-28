@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Write scenes/models/mannequin.glb, a small jointed figure for a mesh's
-"pose" (2.0.0), and scenes/pose_test.ray, which shows it in four poses.
+"pose" (2.0.0), scenes/pose_test.ray, which shows it in four poses, and
+scenes/play_test.ray (2.1.0), in which it moves.
 
     make_mannequin.py
 
@@ -416,6 +417,30 @@ def scene():
     }
 
 
+def playing():
+    """A second of the animations playing: a walk that loops, an instance of it, the same walk
+    backwards and slower from frame 6, a wave that plays once, and the puppet's head talking."""
+    scene_ = scene()
+    floor, rest, walker, _, waver = scene_["objects"]
+
+    def play(figure, name, x, turned, pose):
+        return dict(figure, name=name, pose=pose, rotation=[0, turned, 0], translation=[x, 0, 0.0])
+
+    puppet = dict(play(rest, "talking", 1.75, 20, {"animation": "Talk", "play": "loop", "start": -8}), file="models/puppet.glb", fitSize=1.0)
+    scene_["settings"].update(imageWidth=192, imageHeight=120, imageFile="play_test.out",
+                              animation={"start": 0, "end": 23, "fps": 24})
+    scene_["camera"]["sampler"]["grid"] = 2
+    scene_["objects"] = [
+        floor,
+        play(walker, "walking", -1.7, -65, {"animation": "Walk", "play": "loop"}),
+        {"type": "instance", "of": "walking", "scale": 0.6, "position": [0.35, 0, -1.0]},
+        play(walker, "walking backwards", -0.35, -65, {"animation": "Walk", "time": 0.5, "play": "loop", "speed": -0.5, "start": 6}),
+        play(waver, "waving", 0.75, 15, {"animation": "Wave", "play": "once", "speed": 2, "start": 2}),
+        puppet,
+    ]
+    return scene_
+
+
 if __name__ == "__main__":
     data = model()
     with open(os.path.join(SCENES, "models", "mannequin.glb"), "wb") as out:
@@ -423,4 +448,7 @@ if __name__ == "__main__":
     print("mannequin.glb: %d bytes" % len(data))
     with open(os.path.join(SCENES, "pose_test.ray"), "w") as out:
         json.dump(scene(), out, indent=2)
+        out.write("\n")
+    with open(os.path.join(SCENES, "play_test.ray"), "w") as out:
+        json.dump(playing(), out, indent=2)
         out.write("\n")

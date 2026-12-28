@@ -1133,10 +1133,11 @@ walking.
   2. **2.0.1: morph targets,** *done,* for faces: their weights in the file, animated or set by the scene.
 - **2.1: characters that move.** The pose follows the scene's `animation`: a clip that loops, holds
   or plays once, at its own speed, from a given frame. *M to L.*
-  1. **2.1.0: a new pose every frame,** on threads, engines and the farm, which still get only a
-     frame's number: each task bends its own copy, so nothing new crosses the network. Only the
-     points change, so the mesh's tree can be refitted rather than built again, if that is measured
-     to be faster and the images are the same.
+  1. **2.1.0: a new pose every frame,** *done,* on threads, engines and the farm, which still get only a
+     frame's number: each task bends its own copy, so nothing new crosses the network. The
+     mesh's tree is built again, not refitted: bending and building four models of about 7,000 to
+     20,000 triangles takes about 0.06 s of processor time a frame, too little to be worth another
+     way of building it.
   2. **2.1.1: motion blur.** The mesh is bent at several times while the shutter is open, as a
      moving object is copied in steps today, on the CPU and the GPU. A step's points are then its
      own, not shared, so the memory of a 4 GB card sets how many steps a large character can have.

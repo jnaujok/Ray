@@ -291,8 +291,8 @@ tools/make_gltf_materials.py
 ## `make_mannequin.py`
 
 Writes `scenes/models/mannequin.glb`, a small wooden figure with a skeleton of 17 joints and two
-animations (`Walk`, 1 second, and `Wave`, 2 seconds), and `scenes/pose_test.ray`, which shows it in
-four poses. Its skin is found on a grid from rounded cones along its bones, and each point is held by
+animations (`Walk`, 1 second, and `Wave`, 2 seconds); `scenes/pose_test.ray`, which shows it in
+four poses; and `scenes/play_test.ray`, in which it moves. Its skin is found on a grid from rounded cones along its bones, and each point is held by
 up to four joints. It needs Python 3 and NumPy:
 
 ```sh

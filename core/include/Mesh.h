@@ -97,6 +97,13 @@ class CMesh : public CObjects
             std::string         strClip;
             int                 nClip = -1;         // the number given, or -1: by name
             FLT                 nTime = 0.0;
+                // Whether the clip plays as the scene's animation goes on
+                // ("play"), its seconds a second ("speed", backwards when
+                // less than 0) and the frame it is at nTime ("start").
+            enum EPlay { PLAY_NOT = 0, PLAY_LOOP, PLAY_ONCE };
+            int                 nPlay = PLAY_NOT;
+            FLT                 nSpeed = 1.0;
+            FLT                 nStart = 0.0;
                 // Morph targets' weights, by name ("morphs": {"smile": 1})
                 // or in the file's order ("morphs": [0, 1]), instead of the
                 // file's or the clip's.
@@ -104,6 +111,9 @@ class CMesh : public CObjects
             BOOL                bMorphsInOrder = FALSE;
         };
         SPose                   m_oPose;
+        FLT                     m_nPosedAt;         // the time in the clip it is bent to now
+            // Bends and places m_pModel: the rest of LoadModel.
+        BOOL                    PlaceModel( std::string &strError );
         BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );
         void                    PoseToJson( IASLib::CObjectNode &oNode ) const;
         CVector                 m_oScale;
@@ -410,6 +420,30 @@ class CMesh : public CObjects
             /// settings below. FALSE, with a reason in strError, if the file
             /// can't be read.
         BOOL                    LoadModel( const std::string &strData, const std::string &strName, std::string &strError );
+            /// Whether its pose's clip plays through the scene's animation.
+        BOOL                    PosePlays( void ) const { return m_oPose.nPlay != SPose::PLAY_NOT; }
+            /// Bends it as its clip has it at frame nFrame, at nFps frames a
+            /// second; bChanged says if that was not where it was. FALSE,
+            /// with a reason, if it can't be.
+        BOOL                    PoseAt( FLT nFrame, FLT nFps, BOOL &bChanged, std::string &strError );
+            /// The time in its clip it is bent to (for tests).
+        FLT                     GetPosedTime( void ) const { return m_nPosedAt; }
+
+            // While one exists, it lists the meshes read whose poses play,
+            // so a scene can refuse one it won't bend.
+        class CPlaying
+        {
+            protected:
+                std::vector<const CMesh *>  m_apMeshes;
+                CPlaying                   *m_pOuter;
+
+            public:
+                                        CPlaying( void );
+                                       ~CPlaying( void );
+                const std::vector<const CMesh *> &GetMeshes( void ) const { return m_apMeshes; }
+                static void             Read( const CMesh *pMesh );
+                static void             Gone( const CMesh *pMesh );
+        };
             /// Re-places a mesh that holds its geometry inline (vertices and
             /// faces), for an include's placement.
         void                    ApplyOuterToInline( void );
