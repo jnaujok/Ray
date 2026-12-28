@@ -239,10 +239,17 @@ many scenes. In the editor, *File > Export Object* saves one for this.
 ```
 
   With `settings.animation`'s `shutter` open, a character streaks as it moves, like anything else.
+  `next` takes it on to another animation, blended over a few frames, and an `animated` object round the
+  mesh carries it from place to place (`scenes/arrive_test.ray`):
+
+```json
+"pose": { "animation": "Walk", "play": "loop",
+          "next": [ { "animation": "Wave", "frame": 31, "blend": 10, "play": "once" } ] }
+```
 
 ## Learn from the sample scenes
 
-Ray's 136 sample scenes are a library of working examples. Open one in `ray-editor` or a text
+Ray's 148 sample scenes are a library of working examples. Open one in `ray-editor` or a text
 editor and copy what you need. A few good ones:
 
 | Scene | Shows |

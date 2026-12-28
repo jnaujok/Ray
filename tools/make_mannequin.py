@@ -491,7 +491,7 @@ def arriving():
         {"type": "animated", "name": "crossing", "interpolation": "linear",
          "objects": [dict(play("crosses", 2.9, 1.5, 90, walk_), fitSize=1.2)],
          "keys": [{"frame": 0, "move": [0, 0, 0]}, {"frame": 60, "move": [round(-2.5 * STRIDE * 1.2 / 1.8, 3), 0, 0]}]},
-        {"type": "moving", "name": "swaying", "move": [0.05, 0, 0], "steps": 8,
+        {"type": "moving", "name": "swaying", "move": [0.02, 0, 0], "steps": 8,
          "objects": [play("sways", 1.55, -0.2, 20, {"animation": "Walk", "play": "loop", "speed": 1.5, "start": 6,
                                                    "next": [{"animation": "Wave", "frame": 24, "time": 0.5, "speed": 0.5}]})]},
     ]

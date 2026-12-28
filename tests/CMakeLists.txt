@@ -897,6 +897,20 @@ add_test(NAME render_stride
                  -DREFERENCE=${REFERENCE_DIR}/stride_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_stride PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+# Characters that walk somewhere: poses in animated and moving objects, part way from one animation to
+# the next.
+add_test(NAME render_arrive
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/arrive_test.ray
+                 -DDIR=${RENDER_DIR}/arrive
+                 -DFIRST=33
+                 -DLAST=34
+                 -DREFERENCE=${REFERENCE_DIR}/arrive_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_arrive PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+add_test(NAME roundtrip_arrive_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/arrive_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_stride_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/stride_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_play_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/play_test.ray ${RENDER_DIR})
 
