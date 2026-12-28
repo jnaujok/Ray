@@ -12,6 +12,17 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **The render engine in a container** (1.8.8), for a farm that is up in minutes on a cluster or AWS and
+  scales by itself. `packaging/container/` has a Dockerfile (an 88 MB image of `rayengine` and
+  `raythrower`, which is given its farm key when it starts and never holds one), a Compose file,
+  Kubernetes files with an autoscaler and network rules, a script that renders a scene on a cluster from
+  any machine with `kubectl`, and a CloudFormation template for Amazon ECS on Fargate, with a guide.
+  Tried on Docker, with an engine added and one removed in the middle of a render, and on a one-machine
+  Kubernetes, where a render took the farm from 1 engine to 4 and its end back to 1: both pictures were
+  byte for byte the threads' own. The AWS template passes `cfn-lint` but hasn't been run on AWS.
+- **`dns:<name>`** in `raythrower --engines` and `RAY_ENGINES` (so in the editor and Unreal too) uses the
+  engine at every address a name has, and looks it up again every 3 seconds, for engines that come and
+  go. `serve_test.py` checks it.
 - **Ray 1.8.7 is a full release on GitHub**, the first since 1.7, with signed Windows installers and
   downloads for Linux, macOS and Unreal Engine. Its notes (`docs/releases/1.8.7.md`) cover hair and fur
   from 1.8.1 on. It was built by `release.yml`'s steps on Jeffrey's own computers rather than on GitHub,
@@ -39,6 +50,10 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Fixed
 
+- **An engine in a container starts a thread for each CPU it may use,** not for each the machine has,
+  and judges whether another render fits by the memory it may use. Held to 4 CPUs of a 64-CPU machine
+  it ran 64 threads before. `raythrower`, the editor and scene loading count CPUs the same way. Limits
+  are read from Linux control groups (version 2), a systemd unit's among them.
 - **The torture test's green glass box no longer rests exactly on the floor.** Its base and the floor
   were at the same height, so for a ray inside the glass near its base, rounding decided which of the
   two it hit. That left pale patches in the glass, and since Windows and Linux sometimes round a

@@ -1,0 +1,11 @@
+# kubectl apply -k packaging/container/kubernetes, once the namespace and key are there (../README.md).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: ray-farm
+resources:
+  - engines.yaml
+# Where your cluster gets the image from.
+images:
+  - name: ray-engine
+    newName: ray-engine
+    newTag: latest
