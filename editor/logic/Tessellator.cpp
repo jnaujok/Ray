@@ -1,6 +1,7 @@
 #include "Globals.h"
 #include "Tessellator.h"
 
+#include "Animated.h"
 #include "Mesh.h"
 #include "LensElements.h"
 #include "LocalShape.h"
@@ -571,26 +572,46 @@ namespace RayEditor
             }
             return bAny;
         }
-        else if ( strType == "moving" )
+        else if ( strType == "moving" || strType == "animated" )
         {
-                // Objects that move over the shutter: drawn where they are
-                // when it opens.
+                // Objects that move over the shutter, drawn where they are
+                // when it opens; animated ones, where their keys have them
+                // at the scene's frame.
             const IASLib::CJsonNode *pParts = Get( oObject, "objects" );
+            CMoving                 *pMoving = dynamic_cast<CMoving *>( pObject );
+            CAnimated               *pAnimated = dynamic_cast<CAnimated *>( pObject );
             bool                     bAny = false;
 
             if ( ! pParts || ! pParts->isArray() )
                 return false;
+
+            SPlacement  oPlace;
+
+            if ( pAnimated )
+                oPlace = pAnimated->PlacementAtFrame( pAnimated->GetFrame() );
             for ( int i = 0; i < pParts->size(); i++ )
             {
-                std::vector<SDrawMesh> aoParts;
+                std::vector<SDrawMesh>  aoParts;
+                CObjects               *pPart = ( pMoving && i < pMoving->GetObjectCount() ) ? pMoving->GetObject( i ) : NULL;
 
-                if ( pParts->get( i ) && TessellateObject( *pParts->get( i ), NULL, nObject, nPlane, aoParts, nSegments ) )
+                if ( ! pParts->get( i ) || ! TessellateObject( *pParts->get( i ), pPart, nObject, nPlane, aoParts, nSegments ) )
+                    continue;
+                for ( SDrawMesh &oPart : aoParts )
                 {
-                    for ( SDrawMesh &oPart : aoParts )
+                    for ( size_t n = 0; pAnimated && n + 2 < oPart.anPositions.size() && n + 2 < oPart.anNormals.size(); n += 3 )
                     {
-                        aoOut.push_back( std::move( oPart ) );
-                        bAny = true;
+                        CVector oAt( oPlace.Point( CVector( oPart.anPositions[ n ], oPart.anPositions[ n + 1 ], oPart.anPositions[ n + 2 ] ) ) );
+                        CVector oUp( oPlace.Direction( CVector( oPart.anNormals[ n ], oPart.anNormals[ n + 1 ], oPart.anNormals[ n + 2 ] ) ) );
+
+                        oPart.anPositions[ n ] = (float)oAt.GetX();
+                        oPart.anPositions[ n + 1 ] = (float)oAt.GetY();
+                        oPart.anPositions[ n + 2 ] = (float)oAt.GetZ();
+                        oPart.anNormals[ n ] = (float)oUp.GetX();
+                        oPart.anNormals[ n + 1 ] = (float)oUp.GetY();
+                        oPart.anNormals[ n + 2 ] = (float)oUp.GetZ();
                     }
+                    aoOut.push_back( std::move( oPart ) );
+                    bAny = true;
                 }
             }
             return bAny;

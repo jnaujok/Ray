@@ -216,6 +216,30 @@ static void TestFiles( const std::string &strScenes, const std::string &strScrat
         CHECK( oDoc.Delete( strPart, strError ) && oDoc.Scene().GetObjectCount() == nBefore );
     }
 
+        // A character is drawn in its pose, carried to where an animated
+        // object has it at the scene's frame.
+    CEditorDocument oWalker;
+    SSceneDrawing   oWalk;
+
+    CHECK( oWalker.Load( strScenes + "/arrive_test.ray", strError ) );
+    CHECK( oWalker.Scene().SetFrame( 28.0 ) );
+    TessellateScene( oWalker.Scene(), oWalk );
+
+    float   nLow = 1e9f, nHigh = -1e9f;
+    CVector oWalkLow, oWalkHigh;
+
+    for ( const SDrawMesh &oMesh : oWalk.aoMeshes )
+    {
+        for ( size_t n = 0; oMesh.nObject == 1 && n < oMesh.anPositions.size(); n += 3 )
+        {
+            nLow = (std::min)( nLow, oMesh.anPositions[ n ] );
+            nHigh = (std::max)( nHigh, oMesh.anPositions[ n ] );
+        }
+    }
+    CHECK( oWalker.Scene().GetObjectAt( 1 )->GetBounds( oWalkLow, oWalkHigh ) );
+    CHECK( nLow > -1.6f && nLow < -1.0f && nHigh > nLow + 0.4f );
+    CHECK( nLow >= (float)oWalkLow.GetX() - 1e-3f && nHigh <= (float)oWalkHigh.GetX() + 0.1f );
+
     CEditorDocument oMissing;
 
     CHECK( ! oMissing.Load( strScratch + "/no_such_scene.ray", strError ) && ! strError.empty() );

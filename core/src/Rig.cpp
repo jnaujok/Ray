@@ -103,6 +103,32 @@ namespace
         for ( int nPart = 0; nPart < 4; nPart++ )
             pdTurn[ nPart ] = ( dLength > 0.0 ) ? pdTurn[ nPart ] / dLength : ( nPart == 3 ) ? 1.0 : 0.0;
     }
+
+        // The turn a share t of the way from one to the other, the short way
+        // round. pdOut may be pdA.
+    void Slerp( const double *pdA, const double *pdB, double t, double *pdOut )
+    {
+        double adA[ 4 ] = { pdA[ 0 ], pdA[ 1 ], pdA[ 2 ], pdA[ 3 ] };
+        double adB[ 4 ] = { pdB[ 0 ], pdB[ 1 ], pdB[ 2 ], pdB[ 3 ] };
+
+        NormalizeTurn( adA );
+        NormalizeTurn( adB );
+
+        double dDot = adA[ 0 ] * adB[ 0 ] + adA[ 1 ] * adB[ 1 ] + adA[ 2 ] * adB[ 2 ] + adA[ 3 ] * adB[ 3 ];
+        double dSign = ( dDot < 0.0 ) ? -1.0 : 1.0;
+        double dA = 1.0 - t, dB = t;
+
+        dDot = fabs( dDot );
+        if ( dDot < 0.9999995 )
+        {
+            double dAngle = acos( dDot ), dSine = sin( dAngle );
+
+            dA = sin( ( 1.0 - t ) * dAngle ) / dSine;
+            dB = sin( t * dAngle ) / dSine;
+        }
+        for ( int nPart = 0; nPart < 4; nPart++ )
+            pdOut[ nPart ] = dA * adA[ nPart ] + dSign * dB * adB[ nPart ];
+    }
 }
 
 void SRig::SChannel::At( double dTime, double *pdOut ) const
@@ -140,26 +166,7 @@ void SRig::SChannel::At( double dTime, double *pdOut ) const
         }
         else if ( nPath == PATH_ROTATION )
         {
-            double adA[ 4 ] = { pdA[ 0 ], pdA[ 1 ], pdA[ 2 ], pdA[ 3 ] };
-            double adB[ 4 ] = { pdB[ 0 ], pdB[ 1 ], pdB[ 2 ], pdB[ 3 ] };
-
-            NormalizeTurn( adA );
-            NormalizeTurn( adB );
-
-            double dDot = adA[ 0 ] * adB[ 0 ] + adA[ 1 ] * adB[ 1 ] + adA[ 2 ] * adB[ 2 ] + adA[ 3 ] * adB[ 3 ];
-            double dSign = ( dDot < 0.0 ) ? -1.0 : 1.0;
-            double dA = 1.0 - t, dB = t;
-
-            dDot = fabs( dDot );
-            if ( dDot < 0.9999995 )
-            {
-                double dAngle = acos( dDot ), dSine = sin( dAngle );
-
-                dA = sin( ( 1.0 - t ) * dAngle ) / dSine;
-                dB = sin( t * dAngle ) / dSine;
-            }
-            for ( int nPart = 0; nPart < 4; nPart++ )
-                pdOut[ nPart ] = dA * adA[ nPart ] + dSign * dB * adB[ nPart ];
+            Slerp( pdA, pdB, t, pdOut );
         }
         else
         {
@@ -234,11 +241,9 @@ BOOL SRig::CheckWeights( const std::vector<SWeight> &aoWeights, std::string &str
     return TRUE;
 }
 
-BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals, std::string &strError,
-                 const std::vector<SWeight> *paoWeights ) const
+BOOL SRig::PoseNodes( int nClip, double dTime, std::vector<SNode> &aoPosed, std::string &strError ) const
 {
-    std::vector<SNode> aoPosed( aoNodes );
-
+    aoPosed = aoNodes;
     if ( nClip >= (int)aoClips.size() )
     {
         strError = "has no animation " + std::to_string( nClip );
@@ -254,6 +259,58 @@ BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std:
                 oChannel.At( dTime, oNode.adMorphs.data() );
             else
                 oChannel.At( dTime, ( oChannel.nPath == PATH_TRANSLATION ) ? oNode.adT : ( oChannel.nPath == PATH_ROTATION ) ? oNode.adR : oNode.adS );
+        }
+    }
+    return TRUE;
+}
+
+BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals, std::string &strError,
+                 const std::vector<SWeight> *paoWeights ) const
+{
+    std::vector<SMix> aoMix( 1 );
+
+    aoMix[ 0 ].nClip = nClip;
+    aoMix[ 0 ].dTime = dTime;
+    return Bend( aoMix, aoVertices, aoNormals, strError, paoWeights );
+}
+
+BOOL SRig::Bend( const std::vector<SMix> &aoMix, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals, std::string &strError,
+                 const std::vector<SWeight> *paoWeights ) const
+{
+    std::vector<SNode> aoPosed( aoNodes );
+    std::vector<SNode> aoNext;
+
+    for ( size_t nMix = 0; nMix < aoMix.size(); nMix++ )
+    {
+        double t = aoMix[ nMix ].dWeight;
+
+        if ( ! PoseNodes( aoMix[ nMix ].nClip, aoMix[ nMix ].dTime, ( nMix == 0 ) ? aoPosed : aoNext, strError ) )
+            return FALSE;
+        if ( nMix == 0 )
+            continue;
+        if ( t >= 1.0 )
+        {
+            aoPosed.swap( aoNext );
+            continue;
+        }
+        for ( size_t nNode = 0; nNode < aoPosed.size(); nNode++ )
+        {
+            SNode       &oNode = aoPosed[ nNode ];
+            const SNode &oTo = aoNext[ nNode ];
+
+            for ( int nAxis = 0; nAxis < 3; nAxis++ )
+            {
+                oNode.adT[ nAxis ] += t * ( oTo.adT[ nAxis ] - oNode.adT[ nAxis ] );
+                oNode.adS[ nAxis ] += t * ( oTo.adS[ nAxis ] - oNode.adS[ nAxis ] );
+            }
+                // One that neither clip turns stays exactly as it is.
+            if ( ! std::equal( oNode.adR, oNode.adR + 4, oTo.adR ) )
+            {
+                Slerp( oNode.adR, oTo.adR, t, oNode.adR );
+                NormalizeTurn( oNode.adR );
+            }
+            for ( size_t nMorph = 0; nMorph < oNode.adMorphs.size(); nMorph++ )
+                oNode.adMorphs[ nMorph ] += t * ( oTo.adMorphs[ nMorph ] - oNode.adMorphs[ nMorph ] );
         }
     }
 

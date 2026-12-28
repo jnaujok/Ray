@@ -188,7 +188,9 @@ BOOL CMoving::Build( void )
         {
             CVector oMinimum, oMaximum;
 
-            if ( ! pObject->GetBounds( oMinimum, oMaximum ) )
+            CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
+
+            if ( ! ( pMesh ? pMesh->GetPivotBounds( oMinimum, oMaximum ) : pObject->GetBounds( oMinimum, oMaximum ) ) )
                 continue;
             if ( ! bAny )
             {

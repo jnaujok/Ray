@@ -12822,10 +12822,80 @@ static void PoseChecks( const char *strScenes )
     Check( bInside == TRUE && bTold == TRUE, "a ray meets the shape of its own time" );
     Check( pBlur->PoseAt( 50.0, 10.0, 0.8, bChanged, strError ) && bChanged && pBlur->GetBlurSteps() == 1, "a pose that has stopped doesn't blur" );
 
+        // 2.1.2: going on to another animation. Walk until frame 10, then
+        // Wave (10 frames of it, 1 s), wholly there at frame 14.
+    Refused( "{\"animation\": \"Walk\", \"next\": [{\"animation\": \"Wave\", \"frame\": 3}]}", "\"play\"" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": {}}", "array" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": [{\"frame\": 3}]}", "animation" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": [{\"animation\": \"Wave\"}]}", "frame" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": [{\"animation\": \"Fly\", \"frame\": 3}]}", "\"Wave\"" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": [{\"animation\": \"Wave\", \"frame\": 3, \"blend\": -1}]}", "blend" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"next\": [{\"animation\": \"Wave\", \"frame\": 3}, {\"animation\": 0, \"frame\": 3}]}", "order" );
+
+    std::unique_ptr<CMesh>  pTurns = Mesh( "{\"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"play\": \"loop\", "
+                                           "\"next\": [{\"animation\": \"Wave\", \"frame\": 10, \"blend\": 4, \"play\": \"once\"}, "
+                                           "{\"animation\": \"Walk\", \"frame\": 40, \"blend\": 0, \"time\": 0.5, \"speed\": 0}]}}", bRead );
+    auto                    Same = [ & ]( FLT nFrame, const char *strStill )
+    {
+        BOOL                    bGood = FALSE;
+        std::unique_ptr<CMesh>  pLike = Mesh( ( std::string( "{\"file\": \"models/mannequin.glb\", \"pose\": " ) + strStill + "}" ).c_str(), bGood );
+
+        return bGood && pTurns->PoseAt( nFrame, 10.0, 0.0, bChanged, strError ) &&
+               Furthest( const_cast<std::vector<CVector> &>( pLike->GetVertices() ), const_cast<std::vector<CVector> &>( pTurns->GetVertices() ), 1.0 ) < 1e-9;
+    };
+
+    Check( bRead == TRUE && Same( 7.0, "{\"animation\": \"Walk\", \"time\": 0.7}" ) && Same( 10.0, "{\"animation\": \"Walk\", \"time\": 0}" ),
+           "a pose keeps to its animation until the next one's frame" );
+    Check( Same( 14.0, "{\"animation\": \"Wave\", \"time\": 0.4}" ) && Same( 39.0, "{\"animation\": \"Wave\", \"time\": 2}" ), "and is all the next one's when it has taken over" );
+    Check( Same( 40.0, "{\"animation\": \"Walk\", \"time\": 0.5}" ) && Same( 55.0, "{\"animation\": \"Walk\", \"time\": 0.5}" ), "at once when its blend is 0" );
+
+        // Between the two it goes from one to the other without a jump.
+    std::vector<CVector>    aoLast;
+    FLT                     nFurthest = 0.0;
+
+    for ( int nPart = 0; nPart <= 60; nPart++ )
+    {
+        Check( pTurns->PoseAt( 9.0 + ( nPart * 0.1 ), 10.0, 0.0, bChanged, strError ), "a pose blends" );
+
+        std::vector<CVector> aoNow( pTurns->GetVertices() );
+
+        if ( nPart > 0 )
+            nFurthest = (std::max)( nFurthest, (FLT)Furthest( aoLast, aoNow, 1.0 ) );
+        aoLast = aoNow;
+    }
+    Check( nFurthest > 0.001 && nFurthest < 0.1, "a blend has no jumps" );
+
+    std::unique_ptr<IASLib::CObjectNode> pTurned( new IASLib::CObjectNode );
+
+    pTurns->ToJson( *pTurned );
+
+    const IASLib::CJsonNode *pNexts = pTurned->get( "pose" )->get( "next" );
+
+    Check( pNexts && pNexts->size() == 2 && pNexts->get( 0 )->get( "blend" )->doubleValue() == 4.0 && pNexts->get( 1 )->get( "speed" )->doubleValue() == 0.0 &&
+           pNexts->get( 1 )->get( "time" )->doubleValue() == 0.5 && std::string( pNexts->get( 0 )->get( "play" )->textString() ) == "once", "the animations it goes on to are saved" );
+
+        // A character that walks somewhere: in an animated object, turned
+        // about the middle of the model at rest; and in a moving one.
+    std::string strWalks = "{\"type\": \"mesh\", \"file\": \"models/mannequin.glb\", \"align\": \"bottom\", \"translation\": [3, 0, 1], "
+                           "\"pose\": {\"animation\": \"Walk\", \"play\": \"loop\"}}";
+    CScene      oCarried;
+    CVector     oCarryLow, oCarryHigh, oStillLow, oStillHigh;
+
+    Check( oCarried.FromJson( ( strHead + "{\"type\": \"animated\", \"interpolation\": \"linear\", \"keys\": [{\"frame\": 0, \"move\": [0, 0, 0], \"turn\": [0, 0, 0]}, "
+                                "{\"frame\": 10, \"move\": [0, 0, 2], \"turn\": [0, 180, 0]}], \"objects\": [" + strWalks + "]}, "
+                                "{\"type\": \"moving\", \"move\": [0, 0, 0], \"steps\": 1, \"objects\": [" + strWalks + "]}" + strTail ).c_str() ) == 0,
+           "a playing pose goes in an animated object, and a moving one" );
+    Check( oCarried.IsAnimated() && oCarried.SetFrame( 12.5 ) && oCarried.GetObjectAt( 0 )->GetBounds( oCarryLow, oCarryHigh ) &&
+           oCarried.GetObjectAt( 1 )->GetBounds( oStillLow, oStillHigh ), "and moves with its frames" );
+        // Turned half round about (3, y, 1), then moved by 2.
+    Check( ABS( ( oCarryLow.GetX() + oStillHigh.GetX() ) - 6.0 ) < 1e-5 && ABS( ( oCarryLow.GetZ() + oStillHigh.GetZ() ) - 4.0 ) < 1e-5,
+           "it turns about its middle at rest" );
+    Check( ( oStillHigh.GetZ() - oStillLow.GetZ() ) > 0.4, "it strides in a moving object" );
+
     CScene oNested;
 
-    Check( oNested.FromJson( ( strHead + "{\"type\": \"animated\", \"keys\": [{\"frame\": 0, \"move\": [0, 0, 0]}], \"objects\": [" + strPlays + "]}" + strTail ).c_str() ) != 0 &&
-           strstr( oNested.GetLoadError(), "scene's objects" ) != NULL, "a playing pose inside an animated object is refused" );
+    Check( oNested.FromJson( ( strHead + "{\"type\": \"csg\", \"operation\": \"difference\", \"objects\": [{\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1}, " + strWalks + "]}" + strTail ).c_str() ) != 0 &&
+           strstr( oNested.GetLoadError(), "scene's objects" ) != NULL, "a playing pose inside a csg is refused" );
 }
 
 static void GltfMaterialChecks( const char *strScenes )

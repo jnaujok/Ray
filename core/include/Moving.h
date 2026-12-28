@@ -97,6 +97,8 @@ class CMoving : public CObjects
             /// Points the instances among its objects at the meshes they
             /// name (from the scene, by name), and copies them again.
         BOOL                                    ResolveInstances( const std::map<std::string, CMesh *> &oMeshes, BOOL bStrict );
+            /// Copies the objects again, one of them having changed.
+        BOOL                                    Rebuild( void ) { return Build(); }
             /// The placed copies of step nStep (for tests).
         const std::vector<CObjects *>          &GetStep( int nStep ) const { return m_aapSteps[ (size_t)nStep ]; }
             /// Which step a shutter time (0 up to 1) falls in.

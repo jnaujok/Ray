@@ -141,12 +141,31 @@ namespace ModelFile
             // weights are for targets there are.
         std::string     MorphNames( void ) const;
         BOOL            CheckWeights( const std::vector<SWeight> &aoWeights, std::string &strError ) const;
+            // A clip at a time in it, and how far it has taken over from the
+            // ones before it in a list (1: altogether).
+        struct SMix
+        {
+            int                     nClip = -1;
+            double                  dTime = 0.0;
+            double                  dWeight = 1.0;
+
+            bool                    operator ==( const SMix &oOther ) const
+                                    { return nClip == oOther.nClip && dTime == oOther.dTime && dWeight == oOther.dWeight; }
+        };
+
             // Every vertex, and its normal, at a time in a clip (-1: the
             // nodes as the file leaves them), in the model's coordinates
             // (z turned round from the file's). aoNormals is as long as
             // aoVertices, with up for vertices without one.
         BOOL            Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals,
                               std::string &strError, const std::vector<SWeight> *paoWeights = NULL ) const;
+            // Likewise, with clips mixed: each node's move, turn and scale
+            // go from what the clips before make them toward the next one's.
+        BOOL            Bend( const std::vector<SMix> &aoMix, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals,
+                              std::string &strError, const std::vector<SWeight> *paoWeights = NULL ) const;
+
+    protected:
+        BOOL            PoseNodes( int nClip, double dTime, std::vector<SNode> &aoPosed, std::string &strError ) const;
     };
 }
 
