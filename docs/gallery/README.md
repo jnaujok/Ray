@@ -109,3 +109,10 @@ in a browser, or through GitHub Pages).
 | Version | Plan | State |
 |---|---|---|
 | 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
+| 2.0 | Skeletons and poses from glTF files, and morph targets for faces | Next |
+| 2.1 | Characters that move: a new pose every frame, with motion blur | Planned |
+| 2.2 | Fur that follows a moving skin | Planned |
+| 2.3 | A short film of Mosswick, the furry monster, walking | Planned |
+| 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Planned |
+| 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |
+| 5.x | Explosions, flame and fluid flow: fire that lights the scene, smoke, blasts and pouring liquids | Planned |
