@@ -1,0 +1,717 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 288,
+    "imageHeight": 216,
+    "colorDepth": 8,
+    "maximumDepth": 6,
+    "depthThreshold": 0.01,
+    "imageFile": "face_test.out",
+    "integrator": {
+      "method": "path",
+      "bounces": 2
+    }
+  },
+  "camera": {
+    "position": [
+      0.0,
+      0.75,
+      -13.0
+    ],
+    "lookAt": [
+      0.0,
+      0.55,
+      0.0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "verticalAngle": 27,
+    "aspectRatio": 1.333333,
+    "sampler": {
+      "type": "stratified",
+      "grid": 3,
+      "seed": 0
+    },
+    "colorModel": {
+      "type": "reinhard",
+      "exposure": 1.8
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "objects": [
+    {
+      "type": "plane",
+      "position": [
+        0,
+        0,
+        2.2
+      ],
+      "normal": [
+        0,
+        0,
+        -1
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.2,
+            0.3,
+            0.33
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "as the file has it",
+      "file": "models/puppet.glb",
+      "pose": {},
+      "rotation": [
+        0,
+        9,
+        0
+      ],
+      "translation": [
+        -2.35,
+        2.05,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "open",
+      "file": "models/puppet.glb",
+      "pose": {
+        "morphs": {
+          "jawOpen": 1.0,
+          "browsUp": 1.0
+        }
+      },
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        2.05,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "smiling",
+      "file": "models/puppet.glb",
+      "pose": {
+        "morphs": {
+          "smile": 1.0,
+          "browsUp": 0.4
+        }
+      },
+      "rotation": [
+        0,
+        -9,
+        0
+      ],
+      "translation": [
+        2.35,
+        2.05,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "asleep",
+      "file": "models/puppet.glb",
+      "pose": {
+        "morphs": {
+          "blink": 1.0,
+          "jawOpen": 0.25
+        }
+      },
+      "rotation": [
+        0,
+        9,
+        0
+      ],
+      "translation": [
+        -2.35,
+        -0.65,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "cross",
+      "file": "models/puppet.glb",
+      "pose": {
+        "morphs": [
+          0.0,
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ]
+      },
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "translation": [
+        0.0,
+        -0.65,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "mesh",
+      "name": "talking",
+      "file": "models/puppet.glb",
+      "pose": {
+        "animation": "Talk",
+        "time": 1.55,
+        "morphs": {
+          "jawOpen": 0.8
+        }
+      },
+      "rotation": [
+        0,
+        -9,
+        0
+      ],
+      "translation": [
+        2.35,
+        -0.65,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.66,
+                    0.43,
+                    0.23
+                  ],
+                  [
+                    0.4,
+                    0.21,
+                    0.09
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        "lids": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.4,
+              "texture": {
+                "type": "wood",
+                "scale": 0.17,
+                "axis": [
+                  0.25,
+                  1.0,
+                  0.15
+                ],
+                "turbulence": 0.15,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.42,
+                    0.22,
+                    0.1
+                  ],
+                  [
+                    0.28,
+                    0.13,
+                    0.05
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "lights": [
+    {
+      "type": "sphereLight",
+      "position": [
+        -5.0,
+        6.5,
+        -8.0
+      ],
+      "color": [
+        1.0,
+        0.95,
+        0.88
+      ],
+      "radius": 1.0,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.3,
+      0.34,
+      0.42
+    ],
+    "horizon": [
+      0.22,
+      0.22,
+      0.23
+    ],
+    "ground": [
+      0.1,
+      0.09,
+      0.08
+    ],
+    "exponent": 1.0,
+    "samples": 4
+  }
+}

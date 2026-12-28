@@ -205,6 +205,13 @@ A glTF character can stand in any moment of its own animations:
 `animation` is the animation's name or number, and `time` is seconds into it. A name the file doesn't
 have gets an error that lists the ones it has. `"pose": {}` stands the character at rest.
 
+A face made with morph targets (Blender's shape keys) takes its weights in the same place, by name:
+
+```json
+{ "type": "mesh", "file": "models/puppet.glb", "smooth": true, "modelMaterials": true,
+  "pose": { "morphs": { "smile": 1, "browsUp": 0.4 } } }
+```
+
 An `include` object brings in another scene's objects, so a prop can be built once and used in
 many scenes. In the editor, *File > Export Object* saves one for this.
 

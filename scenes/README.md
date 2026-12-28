@@ -28,6 +28,7 @@ when the binary format was dropped; they are in the repository's history.
 | `layers_test.ray` | | Layered materials (`layered`): red paint under a clear coat, dark blue paint with rough aluminum flakes under a slightly rough coat, a deep red velvet with a pink sheen, a soap bubble (a free film over clear glass, its thickness from noise) and a black ball under an interference coating of index 2.2 whose thickness swirls, on a checkered floor; 240×80 |
 | `gltf_materials_test.ray` | | glTF materials (a mesh's `modelMaterials`): `models/gltf_materials.glb`'s seven spheres dressed in their own materials, red plastic, gold, a textured sphere (base color, metallicRoughness and normal images: checks, bands of polished metal and rough paint, dimples), orange glowing bands (an emissive image), a clear-coated blue, a velvet with sheen and an iridescent black; 280×64 |
 | `pose_test.ray` | | A mesh's `pose` (2.0.0): `models/mannequin.glb`, a small jointed figure written by `tools/make_mannequin.py` (as this scene is), four times over: at rest, at two moments of its walk, and waving. Its wood is a texture read in space, and stays with the skin as it bends |
+| `face_test.ray` | | A pose's `morphs` (2.0.1): `models/puppet.glb`, a wooden puppet's head written by `tools/make_puppet.py` (as this scene is), with six faces: as its file has it, mouth open, smiling, asleep, cross, and part way through its `Talk` animation |
 | `instances_test.ray` | | Instancing (`instance` and `prototypes`, written by `tools/make_instances_scene.py`): thirty boulders scattered over sandy ground, every one an instance of the one rock mesh (`models/rock.obj`, kept in `prototypes`) with its own position, turn and scale, most in the rock's noise-textured granite (the texture moves with each copy), a few in moss or sandstone of their own; three gold rings, instances of `models/ring.obj`, lie in front; 240×120 with a 2×2 stratified sampler |
 | `bokeh_test.ray` | | A six-bladed iris (`blades`): a red-and-white ball in focus at 0.6 m before a wall of small lamps 10 m behind it, through the Helios 44-2 at f/2.8, so each lamp blurs into a hexagon; 240×160, a 5×5 stratified sampler. Written by `tools/make_historic_scenes.py`, like the next |
 | `swirl_test.ray` | | The Petzval portrait lens wide open at f/3.6 on a quarter plate (108 mm wide): the lamps behind the ball blur into ellipses that turn round the middle, the Petzval's swirl, as the barrel cuts off the light toward the corners; 240×160 |
@@ -1230,7 +1231,7 @@ by these fields, in this order:
 | `translation` | `[0, 0, 0]` | Moves it, last |
 | `node` | | glTF: read just the node with this `name` and its children, in that node's own frame (its own and its parents' placement left out, unless `nodeFrame` says otherwise), as for one piece of a chess set. Blender: read just the mesh object with this name, at its world placement |
 | `nodeFrame` | `"local"` | glTF, with `node`: `"world"` places the node by its own and its parents' transforms, where it stands in the file's scene, before the placement above |
-| `pose` | | glTF only (2.0.0): bends a model with a skeleton into a pose from its own animations, `{ "animation": "Walk", "time": 0.5 }` (see below) |
+| `pose` | | glTF only (2.0.0): bends a model with a skeleton into a pose from its own animations, and sets its morph targets, such as a face's smile (2.0.1): `{ "animation": "Walk", "time": 0.5, "morphs": { "smile": 1 } }` (see below) |
 | `creaseAngle` | `0` | From 0 to 180 degrees: more than 0 leaves out the file's normals and works them out from the faces, a corner taking the area-weighted normals of the faces around it that are within this angle of its own face, so edges sharper than it stay sharp. Needs `smooth` to show |
 | `materialMap` | | Materials for the model's parts, by name: `{ "part": { "materials": [...], "bump": {...} } }`, each with its own `materials` (required) and optional `bump`; faces of parts not named wear the mesh's own. A glTF file's parts are its materials (by `name`, or `"material N"`), a Blender file's its material slots. A name the model doesn't have is refused, and the error lists the model's parts |
 | `gltfMaterial` | | glTF only: read just the primitives whose material has this `name`, so one part of a model (a visor) can wear different materials from the rest |
@@ -1244,6 +1245,7 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 |-------|---------|---|
 | `animation` | | One of the file's animations, by its name (`"Walk"`) or its number, counted from 0. Left out, the model stands as the file's own joints do. A name the file doesn't have is refused, and the error lists the ones it has |
 | `time` | `0` | Seconds into the animation, 0 or more. Past its last key, it stays there |
+| `morphs` | | Weights for the model's morph targets (2.0.1), used instead of the file's and the animation's: by name, `{ "smile": 0.7, "blink": 1 }`, or a list in the file's order, `[0, 0.7]`. 0 is off and 1 all the way on; less than 0 and more than 1 go further. A target the file doesn't have is refused, and the error lists the ones it has |
 
 ```json
 { "type": "mesh", "file": "models/mannequin.glb", "smooth": true, "modelMaterials": true, "align": "bottom",
@@ -1258,7 +1260,11 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
   before it was bent. Images and face colors go by the model's own coordinates, and always did.
 - Parts of the model that hang from a joint without being skin, such as a sword from a hand, go with it.
 - Joints move, turn and scale, with step, linear and cubic spline keys, and any number of them hold a
-  vertex. Animated morph targets (faces) aren't read yet.
+  vertex.
+- Morph targets move the points before the skeleton does, places and normals, with the weights the
+  animation gives them, or else the file's own. Their names are the ones Blender and most other programs
+  write (the mesh's `extras.targetNames`). They can't be used on a mesh with Draco compression, which
+  puts its points in another order; a pose that needs one there is refused.
 - Fur on a posed mesh grows on the bent skin, so its hairs aren't planted where they were in another pose.
 
 **Alpha cut-outs** (a mesh's `cutout`, added in 2026-alpha-0.33.5). Leaves, fronds, grilles and
@@ -1701,7 +1707,7 @@ same image, and networked engines give exactly the same as threads.
   `boundsMin`, `boundsMax`, `shape`, `fade` and `step` (2026-alpha-0.32), and the settings'
   `caustics` and the `subsurface` material (2026-alpha-0.33), and the settings' `noiseFrame` and
   `noiseSample` (2026-alpha-0.36.1), and the camera's `denoise` `method` (2026-alpha-0.36.5),
-  and a model mesh's `pose` (2.0.0).
+  and a model mesh's `pose` (2.0.0; its `morphs`, 2.0.1).
 
 `renders/` holds output files from 1997. `scan_test.raw` there is a partial trace from that time
 (a few scan lines over black), not a reference image.

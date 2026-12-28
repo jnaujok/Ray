@@ -190,7 +190,52 @@ std::string SRig::ClipNames( void ) const
     return strNames;
 }
 
-BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals, std::string &strError ) const
+std::string SRig::MorphNames( void ) const
+{
+    std::string              strNames;
+    std::vector<std::string> astrSeen;
+
+    for ( const SNode &oNode : aoNodes )
+    {
+        for ( size_t nMorph = 0; nMorph < oNode.astrMorphs.size(); nMorph++ )
+        {
+            std::string strName = oNode.astrMorphs[ nMorph ].empty() ? std::to_string( nMorph ) : "\"" + oNode.astrMorphs[ nMorph ] + "\"";
+
+            if ( std::find( astrSeen.begin(), astrSeen.end(), strName ) != astrSeen.end() )
+                continue;
+            astrSeen.push_back( strName );
+            strNames += ( astrSeen.size() > 1 ? ", " : "" ) + strName;
+        }
+    }
+    return strNames;
+}
+
+BOOL SRig::CheckWeights( const std::vector<SWeight> &aoWeights, std::string &strError ) const
+{
+    for ( const SWeight &oWeight : aoWeights )
+    {
+        BOOL bFound = FALSE;
+
+        for ( const SNode &oNode : aoNodes )
+        {
+            if ( oWeight.nTarget >= 0 ? oWeight.nTarget < (int)oNode.astrMorphs.size() :
+                 std::find( oNode.astrMorphs.begin(), oNode.astrMorphs.end(), oWeight.strName ) != oNode.astrMorphs.end() )
+                bFound = TRUE;
+        }
+        if ( bFound )
+            continue;
+
+        std::string strNames = MorphNames();
+
+        strError = "has no morph target " + ( oWeight.nTarget >= 0 ? std::to_string( oWeight.nTarget ) : "\"" + oWeight.strName + "\"" ) +
+                   ( strNames.empty() ? "; it has none" : "; it has " + strNames );
+        return FALSE;
+    }
+    return TRUE;
+}
+
+BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals, std::string &strError,
+                 const std::vector<SWeight> *paoWeights ) const
 {
     std::vector<SNode> aoPosed( aoNodes );
 
@@ -205,7 +250,25 @@ BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std:
         {
             SNode &oNode = aoPosed[ (size_t)oChannel.nNode ];
 
-            oChannel.At( dTime, ( oChannel.nPath == PATH_TRANSLATION ) ? oNode.adT : ( oChannel.nPath == PATH_ROTATION ) ? oNode.adR : oNode.adS );
+            if ( oChannel.nPath == PATH_MORPHS )
+                oChannel.At( dTime, oNode.adMorphs.data() );
+            else
+                oChannel.At( dTime, ( oChannel.nPath == PATH_TRANSLATION ) ? oNode.adT : ( oChannel.nPath == PATH_ROTATION ) ? oNode.adR : oNode.adS );
+        }
+    }
+
+    if ( paoWeights )
+    {
+        for ( const SWeight &oWeight : *paoWeights )
+        {
+            for ( SNode &oNode : aoPosed )
+            {
+                for ( size_t nMorph = 0; nMorph < oNode.adMorphs.size(); nMorph++ )
+                {
+                    if ( oWeight.nTarget >= 0 ? (size_t)oWeight.nTarget == nMorph : oWeight.strName == oNode.astrMorphs[ nMorph ] )
+                        oNode.adMorphs[ nMorph ] = oWeight.dWeight;
+                }
+            }
         }
     }
 
@@ -250,6 +313,48 @@ BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std:
     aoNormals.assign( nVertices, CVector( 0.0, 1.0, 0.0 ) );
     for ( const SPiece &oPiece : aoPieces )
     {
+            // The points and normals its morph targets make, before its
+            // joints move them.
+        const std::vector<double> &adMorphs = aoPosed[ (size_t)oPiece.nNode ].adMorphs;
+        std::vector<double>        adMorphed, adMorphedNormals;
+
+        for ( size_t nMorph = 0; nMorph < adMorphs.size(); nMorph++ )
+        {
+            double dWeight = adMorphs[ nMorph ];
+
+            if ( dWeight == 0.0 )
+                continue;
+            if ( oPiece.bLostMorphs )
+            {
+                strError = "has morph targets on a Draco-compressed mesh, which a pose can't use";
+                return FALSE;
+            }
+            if ( nMorph >= oPiece.aoMorphs.size() )
+                continue;
+            if ( adMorphed.empty() )
+            {
+                adMorphed = oPiece.adPoints;
+                adMorphedNormals = oPiece.adNormals;
+            }
+
+            const SMorph &oMorph = oPiece.aoMorphs[ nMorph ];
+
+            for ( size_t nMoved = 0; nMoved < oMorph.anPoints.size(); nMoved++ )
+            {
+                size_t nPoint = (size_t)oMorph.anPoints[ nMoved ] * 3;
+
+                for ( size_t nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                    adMorphed[ nPoint + nAxis ] += dWeight * oMorph.adMoves[ nMoved * 6 + nAxis ];
+                    if ( oPiece.bNormals )
+                        adMorphedNormals[ nPoint + nAxis ] += dWeight * oMorph.adMoves[ nMoved * 6 + 3 + nAxis ];
+                }
+            }
+        }
+
+        const std::vector<double> &adPoints = adMorphed.empty() ? oPiece.adPoints : adMorphed;
+        const std::vector<double> &adNormals = adMorphed.empty() ? oPiece.adNormals : adMorphedNormals;
+
             // What each joint does to a vertex (or the one node does).
         std::vector<SMatrix> aoJoints;
 
@@ -290,7 +395,7 @@ BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std:
                 }
 
                 const double *m = oBlend.ad;
-                double        x = oPiece.adPoints[ nPoint * 3 ], y = oPiece.adPoints[ nPoint * 3 + 1 ], z = oPiece.adPoints[ nPoint * 3 + 2 ];
+                double        x = adPoints[ nPoint * 3 ], y = adPoints[ nPoint * 3 + 1 ], z = adPoints[ nPoint * 3 + 2 ];
 
                 aoVertices[ oPiece.nFirst + nPoint ].Set( m[ 0 ] * x + m[ 4 ] * y + m[ 8 ] * z + m[ 12 ],
                                                           m[ 1 ] * x + m[ 5 ] * y + m[ 9 ] * z + m[ 13 ],
@@ -299,7 +404,7 @@ BOOL SRig::Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std:
                     continue;
 
                 double adTurn[ 9 ];
-                double nx = oPiece.adNormals[ nPoint * 3 ], ny = oPiece.adNormals[ nPoint * 3 + 1 ], nz = oPiece.adNormals[ nPoint * 3 + 2 ];
+                double nx = adNormals[ nPoint * 3 ], ny = adNormals[ nPoint * 3 + 1 ], nz = adNormals[ nPoint * 3 + 2 ];
 
                 oBlend.Normals( adTurn );
 

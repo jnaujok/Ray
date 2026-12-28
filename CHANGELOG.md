@@ -12,6 +12,21 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Faces: morph targets (2.0.1).** A glTF model's morph targets (Blender's shape keys: a smile, an open
+  mouth, a blink) move its points before its skeleton does. Their weights come from the pose's
+  animation, from the file, or from the scene, by name or in the file's order:
+  `"pose": {"morphs": {"smile": 1, "blink": 0.5}}`. On the CPU and the GPU.
+  - The bent shapes agree with Blender's to a millionth of the model's size.
+  - New: `scenes/face_test.ray` and its puppet's head (`tools/make_puppet.py`).
+  - Not read: targets on a Draco-compressed mesh, which a pose that needs them refuses.
+
+  ![Six faces of one wooden puppet](docs/gallery/images/a2.0.1-faces.jpg)
+- **The torture test has two characters:** a wooden figure waving from the right end of the mirror's
+  frame, and a puppet's head on the floor at the right, part way through its `Talk` animation. Its
+  reference render, preview and full-size image are regenerated. It casts 2.0% more rays than 1.8.6's at 160×120, for the extra polished wood. The full-size picture
+  took 31 minutes (1,861 s of tracing) on pico-dev's 16 threads, shared with other work.
+
+  ![The torture test at 1024x768, with the two characters](docs/images/torture_test.png)
 - **Characters in poses (2.0.0, the first step of 2.x).** A glTF mesh with a skeleton takes a `"pose"`:
   one of the file's animations, by name or number, and a time in it
   (`"pose": {"animation": "Walk", "time": 0.25}`). The skin is bent as the scene loads, its normals
@@ -24,8 +39,6 @@ Every change that alters rendered output shows its before and after images here.
     size, and the Fox's three animations to a hundred-thousandth of its.
   - New: `scenes/pose_test.ray` and its figure (`tools/make_mannequin.py`), and
     `scenes/khronos_poses.ray`, with models from `tools/fetch_khronos_models.sh`.
-  - Morph targets, for faces, come next (2.0.1). The torture test gets a character when 2.0's last
-    step is in.
 
   ![A wooden figure at rest, walking and waving](docs/gallery/images/a2.0.0-mannequin.jpg)
 - **The roadmap goes on to 2.x, 3.x, 4.x and 5.x** (`docs/roadmap.md`): animated characters, then

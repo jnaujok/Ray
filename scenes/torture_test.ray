@@ -3417,6 +3417,79 @@
         },
         {
             "type": "mesh",
+            "name": "waving figure",
+            "file": "models/mannequin.glb",
+            "pose": {
+                "animation": "Wave",
+                "time": 0.85
+            },
+            "fitSize": 1.9,
+            "rotation": [0.0, 10.0, 0.0],
+            "align": "bottom",
+            "translation": [6.75, 5.5, 9.75],
+            "smooth": true,
+            "modelMaterials": true,
+            "materialMap": {
+                "wood": {
+                    "materials": [
+                        {
+                            "type": "pbr",
+                            "influence": 1.0,
+                            "metallic": 0.0,
+                            "roughness": 0.4,
+                            "texture": {
+                                "type": "wood",
+                                "scale": 0.09,
+                                "axis": [0.12, 1.0, 0.08],
+                                "turbulence": 0.15,
+                                "octaves": 2,
+                                "colors": [[0.66, 0.43, 0.23], [0.66, 0.43, 0.23], [0.4, 0.21, 0.09]]
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "mesh",
+            "name": "puppet",
+            "file": "models/puppet.glb",
+            "pose": {
+                "animation": "Talk",
+                "time": 1.6,
+                "morphs": {
+                    "browsUp": 1.0
+                }
+            },
+            "fitSize": 2.6,
+            "rotation": [0.0, 25.0, 0.0],
+            "align": "bottom",
+            "translation": [8.25, 0.002, 2.2],
+            "smooth": true,
+            "modelMaterials": true,
+            "materialMap": {
+                "wood": {
+                    "materials": [
+                        {
+                            "type": "pbr",
+                            "influence": 1.0,
+                            "metallic": 0.0,
+                            "roughness": 0.4,
+                            "texture": {
+                                "type": "wood",
+                                "scale": 0.17,
+                                "axis": [0.25, 1.0, 0.15],
+                                "turbulence": 0.15,
+                                "octaves": 2,
+                                "colors": [[0.66, 0.43, 0.23], [0.66, 0.43, 0.23], [0.4, 0.21, 0.09]]
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "type": "mesh",
             "file": "models/gltf_materials.glb",
             "fitSize": 4.0,
             "align": "bottom",

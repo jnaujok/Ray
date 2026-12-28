@@ -97,6 +97,11 @@ class CMesh : public CObjects
             std::string         strClip;
             int                 nClip = -1;         // the number given, or -1: by name
             FLT                 nTime = 0.0;
+                // Morph targets' weights, by name ("morphs": {"smile": 1})
+                // or in the file's order ("morphs": [0, 1]), instead of the
+                // file's or the clip's.
+            std::vector< std::pair<std::string, FLT> > aoMorphs;
+            BOOL                bMorphsInOrder = FALSE;
         };
         SPose                   m_oPose;
         BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );

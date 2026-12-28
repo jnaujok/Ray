@@ -299,6 +299,16 @@ up to four joints. It needs Python 3 and NumPy:
 python3 tools/make_mannequin.py
 ```
 
+## `make_puppet.py`
+
+Writes `scenes/models/puppet.glb`, a wooden puppet's head with five morph targets (`jawOpen`, `smile`,
+`frown`, `browsUp`, `blink`) and an animation of them (`Talk`, 2 seconds), and `scenes/face_test.ray`,
+which shows six of its faces. The torture test has one too. It needs Python 3 and NumPy:
+
+```sh
+python3 tools/make_puppet.py
+```
+
 ## `fetch_khronos_models.sh`
 
 Downloads the Fox and Cesium Man from Khronos' glTF sample models into `models/khronos/` (not in
