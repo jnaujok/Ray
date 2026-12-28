@@ -60,6 +60,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [2.3](versions/2.3.md) | 1 | 2026-12-28 |
 | [2.2](versions/2.2.md) | 1 | 2026-12-28 |
 | [2.1](versions/2.1.md) | 3 | 2026-12-27 |
 | [2.0](versions/2.0.md) | 2 | 2026-12-27 |
@@ -115,7 +116,6 @@ in a browser, or through GitHub Pages).
 | Version | Plan | State |
 |---|---|---|
 | 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
-| 2.3 | A short film of Mosswick, the furry monster, walking | Next |
-| 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Planned |
+| 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Next |
 | 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |
 | 5.x | Explosions, flame and fluid flow: fire that lights the scene, smoke, blasts and pouring liquids | Planned |
