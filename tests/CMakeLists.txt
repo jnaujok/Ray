@@ -884,6 +884,20 @@ add_test(NAME render_play
                  -DREFERENCE=${REFERENCE_DIR}/play_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_play PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+# The same with the shutter open: a pose bent in steps, and an instance of it carried by an animated
+# object of other steps.
+add_test(NAME render_stride
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/stride_test.ray
+                 -DDIR=${RENDER_DIR}/stride
+                 -DFIRST=5
+                 -DLAST=6
+                 -DREFERENCE=${REFERENCE_DIR}/stride_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_stride PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+add_test(NAME roundtrip_stride_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/stride_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_play_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/play_test.ray ${RENDER_DIR})
 
 # Moving fur (tools/make_fur_scene.py): blown by a gusty wind, limp on the

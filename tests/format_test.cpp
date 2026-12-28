@@ -12798,6 +12798,64 @@ static void PoseChecks( const char *strScenes )
            pPlayed->get( "pose" )->get( "start" )->doubleValue() == 5.0 && std::string( pPlayed->get( "pose" )->get( "play" )->textString() ) == "loop",
            "a playing pose is saved as it was given, not as it stands" );
 
+        // 2.1.1: bent in steps while the shutter is open, each at the middle
+        // of its share of it.
+    Refused( "{\"animation\": \"Walk\", \"steps\": 2}", "\"play\"" );
+    Refused( "{\"animation\": \"Walk\", \"play\": \"loop\", \"steps\": 0}", "steps" );
+
+    BOOL                    bChanged = FALSE;
+    std::unique_ptr<CMesh>  pBlur = Mesh( "{\"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"play\": \"once\", \"steps\": 4}}", bRead );
+
+    Check( bRead == TRUE && pBlur->PoseAt( 2.0, 10.0, 0.0, bChanged, strError ) && bChanged && pBlur->GetBlurSteps() == 1, "a shut shutter bends a pose once" );
+    Check( pBlur->PoseAt( 2.0, 10.0, 0.8, bChanged, strError ) && bChanged && pBlur->GetBlurSteps() == 4 && ABS( pBlur->GetPosedTime() - 0.2 ) < 1e-9,
+           "an open one bends it once a step, and leaves it at the frame" );
+    Check( pBlur->PoseAt( 2.0, 10.0, 0.8, bChanged, strError ) && ! bChanged, "the same frame again changes nothing" );
+
+        // The third step: 2 + 0.8 * 2.5 / 4 = frame 2.5.
+    pStill = Mesh( "{\"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Walk\", \"time\": 0.25}}", bRead );
+    Check( Furthest( const_cast<std::vector<CVector> &>( pStill->GetVertices() ), const_cast<std::vector<CVector> &>( pBlur->GetBlurStep( 2 )->aoVertices ), 1.0 ) < 1e-9,
+           "a step is the pose at its middle" );
+
+        // Its box holds every step, and a ray meets the one of its own time.
+    CVector oAllLow, oAllHigh;
+    BOOL    bInside = pBlur->GetBounds( oAllLow, oAllHigh ), bTold = FALSE;
+
+    for ( int nStep = 0; nStep < 4; nStep++ )
+    {
+        CVector oStepLow( pBlur->GetBlurStep( nStep )->oMinimum ), oStepHigh( pBlur->GetBlurStep( nStep )->oMaximum );
+
+        bInside = ( bInside && oStepLow.GetX() >= oAllLow.GetX() && oStepLow.GetY() >= oAllLow.GetY() && oStepLow.GetZ() >= oAllLow.GetZ() &&
+                    oStepHigh.GetX() <= oAllHigh.GetX() && oStepHigh.GetY() <= oAllHigh.GetY() && oStepHigh.GetZ() <= oAllHigh.GetZ() ) ? TRUE : FALSE;
+    }
+    Check( bInside == TRUE, "a blurred pose's box holds all its steps" );
+    for ( int nLine = 0; nLine < 400; nLine++ )
+    {
+        FLT anAt[ 2 ];
+        FLT nX = oAllLow.GetX() + ( ( oAllHigh.GetX() - oAllLow.GetX() ) * ( ( nLine % 20 ) + 0.5 ) / 20.0 );
+        FLT nY = oAllLow.GetY() + ( ( oAllHigh.GetY() - oAllLow.GetY() ) * ( ( nLine / 20 ) + 0.5 ) / 20.0 );
+
+        for ( int nWhich = 0; nWhich < 2; nWhich++ )
+        {
+            RayMotion::CAt  oAt( ( nWhich == 0 ) ? 0.1 : 0.6 );
+            CRay            oRay( RayFrom( nX, nY, oAllLow.GetZ() - 1.0, 0.0, 0.0, 1.0 ) );
+            CVector         oHit;
+
+            anAt[ nWhich ] = pBlur->Intersect( oRay, oHit ) ? oRay.GetT() : -1.0;
+            if ( nWhich == 1 )
+            {
+                CRay oSame( RayFrom( nX, nY, oAllLow.GetZ() - 1.0, 0.0, 0.0, 1.0 ) );
+
+                FLT nStillAt = pStill->Intersect( oSame, oHit ) ? oSame.GetT() : -1.0;
+
+                if ( ABS( nStillAt - anAt[ 1 ] ) > 1e-6 )
+                    bInside = FALSE;
+            }
+        }
+        bTold = ( bTold || ABS( anAt[ 0 ] - anAt[ 1 ] ) > 1e-3 ) ? TRUE : FALSE;
+    }
+    Check( bInside == TRUE && bTold == TRUE, "a ray meets the shape of its own time" );
+    Check( pBlur->PoseAt( 50.0, 10.0, 0.8, bChanged, strError ) && bChanged && pBlur->GetBlurSteps() == 1, "a pose that has stopped doesn't blur" );
+
     CScene oNested;
 
     Check( oNested.FromJson( ( strHead + "{\"type\": \"animated\", \"keys\": [{\"frame\": 0, \"move\": [0, 0, 0]}], \"objects\": [" + strPlays + "]}" + strTail ).c_str() ) != 0 &&

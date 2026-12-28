@@ -348,6 +348,20 @@ bool SSceneSnapshot::Build( CScene &oScene )
         // The objects, and which of them glow to light the scene.
     const std::vector<int> &anGlowingObjects = oScene.GetGlowing();
 
+        // The fewest steps that two counts of them both divide.
+    auto Together = []( int nA, int nB ) {
+        int nOne = nA, nTwo = nB;
+
+        while ( nTwo != 0 )
+        {
+            int nRest = nOne % nTwo;
+
+            nOne = nTwo;
+            nTwo = nRest;
+        }
+        return ( nA / nOne ) * nB;
+    };
+
         // One shape an object (or a moving object's copy, at its step of
         // the shutter).
     auto AddShape = [ & ]( CObjects *pObject, int nObject, int nStep, int nSteps ) {
@@ -405,16 +419,60 @@ bool SSceneSnapshot::Build( CScene &oScene )
                 Unsupported( "glowing moving objects" );
                 continue;
             }
+
+                // A copy that changes shape as well (an instance of a mesh
+                // whose pose plays) is one of each step of the two together.
+            std::vector<int> anBlur( pMoving->GetStep( 0 ).size(), 1 );
+            BOOL             bCarried = TRUE;
+
+            for ( size_t nCopy = 0; nCopy < anBlur.size(); nCopy++ )
+            {
+                CMesh *pMesh = dynamic_cast<CMesh *>( pMoving->GetStep( 0 )[ nCopy ] );
+
+                anBlur[ nCopy ] = Together( nSteps, pMesh ? pMesh->GetBlurSteps() : 1 );
+                bCarried = ( bCarried && anBlur[ nCopy ] <= 1024 ) ? TRUE : FALSE;
+            }
+            if ( ! bCarried )
+            {
+                Unsupported( "a moving object and a pose in it with such different steps" );
+                continue;
+            }
             for ( int nStep = 0; nStep < nSteps; nStep++ )
             {
                 const std::vector<CObjects *> &apCopies = pMoving->GetStep( nStep );
 
                 for ( size_t nCopy = 0; nCopy < apCopies.size(); nCopy++ )
-                    AddShape( apCopies[ nCopy ], nObject, nStep, nSteps );
+                {
+                    int nWithin = anBlur[ nCopy ] / nSteps;
+
+                    for ( int nPart = 0; nPart < nWithin; nPart++ )
+                    {
+                        int             nAt = ( nStep * nWithin ) + nPart;
+                        RayMotion::CAt  oAt( ( (FLT)nAt + 0.5 ) / (FLT)anBlur[ nCopy ] );
+
+                        AddShape( apCopies[ nCopy ], nObject, nAt, anBlur[ nCopy ] );
+                    }
+                }
             }
             continue;
         }
-        AddShape( pObject, nObject, 0, 1 );
+
+            // A mesh whose pose plays while the shutter is open: likewise,
+            // as it is in each step.
+        CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
+        int     nBlur = pMesh ? pMesh->GetBlurSteps() : 1;
+
+        if ( nBlur > 1 && pMesh->GlowSamples() > 0 )
+        {
+            Unsupported( "glowing moving objects" );
+            continue;
+        }
+        for ( int nStep = 0; nStep < nBlur; nStep++ )
+        {
+            RayMotion::CAt oAt( ( (FLT)nStep + 0.5 ) / (FLT)nBlur );
+
+            AddShape( pObject, nObject, nStep, nBlur );
+        }
     }
     for ( size_t nGlowing = 0; nGlowing < anGlowingObjects.size(); nGlowing++ )
     {
@@ -745,7 +803,7 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     if ( ! m_pGeometry )
         return FALSE;
 
-    const SGeometry &oGeometry = *m_pGeometry;
+    const SGeometry &oGeometry = *Now();
 
     BOOL bCarried = TRUE;
 

@@ -238,6 +238,8 @@ many scenes. In the editor, *File > Export Object* saves one for this.
 "pose": { "animation": "Walk", "play": "loop", "speed": 1.5, "start": 12 }
 ```
 
+  With `settings.animation`'s `shutter` open, a character streaks as it moves, like anything else.
+
 ## Learn from the sample scenes
 
 Ray's 136 sample scenes are a library of working examples. Open one in `ray-editor` or a text

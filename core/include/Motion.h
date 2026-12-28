@@ -26,6 +26,17 @@ namespace RayMotion
         /// The shutter time this thread is tracing at (0 up to 1).
     FLT     Time( void );
     void    SetTime( FLT nTime );
+
+        /// While one exists, this thread is at that time.
+    class CAt
+    {
+        protected:
+            FLT     m_nWas;
+
+        public:
+                    CAt( FLT nTime ) : m_nWas( Time() ) { SetTime( nTime ); }
+                   ~CAt( void ) { SetTime( m_nWas ); }
+    };
 }
 
     // A rigid motion: points turn by anTurn (a rotation matrix, row by row)

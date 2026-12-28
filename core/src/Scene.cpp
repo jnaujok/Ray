@@ -965,7 +965,7 @@ BOOL CScene::PoseMeshes( void )
 
             if ( pMesh == NULL )
                 continue;
-            if ( ! pMesh->PoseAt( oAnimation.nFrame, oAnimation.nFps, bChanged, strError ) )
+            if ( ! pMesh->PoseAt( oAnimation.nFrame, oAnimation.nFps, oAnimation.nShutter, bChanged, strError ) )
             {
                 m_strLoadError = ( nList == 0 ? "prototypes[" : "objects[" ) + std::to_string( nIndex ) + "]: the model " + strError;
                 return FALSE;

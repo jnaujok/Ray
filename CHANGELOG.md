@@ -12,13 +12,23 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Motion blur for moving characters (2.1.1).** With the animation's `shutter` open, a pose that plays is
+  bent several times over the time it is open (`"steps"`, 16 unless given), and each ray meets the
+  shape of its own time, so a swinging arm streaks and a planted foot stays sharp. Instances blur with
+  their mesh, also while an `animated` object carries them. On the CPU and the GPU, which agree to 5
+  levels in 255 at the worst pixel of the new test scene.
+  - A pose that isn't changing is kept once, so it costs nothing more.
+  - Not on the GPU yet: a character that glows while it blurs, as for other moving lamps.
+  - New: `scenes/stride_test.ray` (`tools/make_mannequin.py`).
+
+  ![A wooden figure striding, its legs streaked, and one waving](docs/gallery/images/a2.1.1-stride.jpg)
 - **Characters that move (2.1.0).** A `pose` takes a `"play"`, so a glTF model's animation goes on from
   frame to frame of the scene's: `"loop"` starts it again when it ends, and `"once"` stops there. A
   `speed` makes it faster, slower or backwards, and `start` is the frame it starts at. Threads, engines
   and the GPU all draw it, and engines are still sent only each frame's number: every one bends its own
   copy, and a frame is byte for byte the same rendered alone or in a run.
-  - Instances of the mesh move with it. Fur can't grow on a playing mesh yet, and it doesn't blur or go
-    in an `animated` object yet.
+  - Instances of the mesh move with it. Fur can't grow on a playing mesh yet, and it can't go in an
+    `animated` object yet.
   - New: `scenes/play_test.ray` (`tools/make_mannequin.py`).
 
   ![Wooden figures walking and waving, and a puppet talking](docs/gallery/images/a2.1.0-characters-poster.jpg)

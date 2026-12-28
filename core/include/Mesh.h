@@ -46,6 +46,7 @@
 class CMesh : public CObjects
 {
     public:
+        struct SGeometry;
             // How a mesh without uvs works out surface coordinates.
         enum EUVMap { UVMAP_NONE, UVMAP_PLANAR, UVMAP_CYLINDRICAL, UVMAP_SPHERICAL, UVMAP_BOX };
         struct SUVMap
@@ -104,6 +105,8 @@ class CMesh : public CObjects
             int                 nPlay = PLAY_NOT;
             FLT                 nSpeed = 1.0;
             FLT                 nStart = 0.0;
+                // How many times it is bent while the shutter is open ("steps").
+            int                 nSteps = 16;
                 // Morph targets' weights, by name ("morphs": {"smile": 1})
                 // or in the file's order ("morphs": [0, 1]), instead of the
                 // file's or the clip's.
@@ -112,8 +115,20 @@ class CMesh : public CObjects
         };
         SPose                   m_oPose;
         FLT                     m_nPosedAt;         // the time in the clip it is bent to now
+            // While the shutter is open and its pose plays, the mesh as it
+            // is in each step of that time, else empty. A ray meets the one
+            // of its own time (Now); m_pGeometry is the mesh at the frame.
+        std::vector< std::shared_ptr<const SGeometry> > m_apBlur;
+        std::vector<FLT>        m_anBlurAt;         // each step's time in the clip
+        std::vector< std::vector<FLT> > m_aanBlurAreas; // each step's m_anAreaSum, for a mesh that glows
+        int                     BlurStep( void ) const;
+        const SGeometry        *Now( void ) const { return m_apBlur.empty() ? m_pGeometry.get() : m_apBlur[ (size_t)BlurStep() ].get(); }
+        const std::vector<FLT> &AreasNow( void ) const { return m_apBlur.empty() ? m_anAreaSum : m_aanBlurAreas[ (size_t)BlurStep() ]; }
+        static void             SumAreasOf( const SGeometry &oGeometry, std::vector<FLT> &anSum );
+        void                    PrepareShape( SGeometry &oGeometry );
+        FLT                     PoseTime( FLT nFrame, FLT nFps ) const;
             // Bends and places m_pModel: the rest of LoadModel.
-        BOOL                    PlaceModel( std::string &strError );
+        BOOL                    PlaceModel( std::string &strError, BOOL bParts = TRUE );
         BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );
         void                    PoseToJson( IASLib::CObjectNode &oNode ) const;
         CVector                 m_oScale;
@@ -423,9 +438,14 @@ class CMesh : public CObjects
             /// Whether its pose's clip plays through the scene's animation.
         BOOL                    PosePlays( void ) const { return m_oPose.nPlay != SPose::PLAY_NOT; }
             /// Bends it as its clip has it at frame nFrame, at nFps frames a
-            /// second; bChanged says if that was not where it was. FALSE,
-            /// with a reason, if it can't be.
-        BOOL                    PoseAt( FLT nFrame, FLT nFps, BOOL &bChanged, std::string &strError );
+            /// second, and in steps over nShutter of a frame from there (0:
+            /// just once); bChanged says if that was not where it was.
+            /// FALSE, with a reason, if it can't be.
+        BOOL                    PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError );
+            /// How many shapes it has while the shutter is open (1: it
+            /// doesn't change), and each of them.
+        int                     GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }
+        const SGeometry        *GetBlurStep( int nStep ) const { return m_apBlur.empty() ? m_pGeometry.get() : m_apBlur[ (size_t)nStep ].get(); }
             /// The time in its clip it is bent to (for tests).
         FLT                     GetPosedTime( void ) const { return m_nPosedAt; }
 
