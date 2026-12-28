@@ -51,12 +51,13 @@ in a browser, or through GitHub Pages).
 | alpha 0.39.5 | <img src="images/a0.39.5-torture.jpg" width="320" alt="Torture test at 0.39.5"> | The first torture test rendered on the GPU with Ray's own integrator: the laptop RTX 3050 in 32 minutes, matching the CPU's image at 56.6 dB. |
 | 1.8.6 | <img src="images/a1.8.6-torture.jpg" width="320" alt="Torture test at 1.8.6"> | Mosswick, a small furry monster, sits on the mirror frame: a painted groom, wind and both hair models. |
 | 1.8.7 | <img src="images/a1.8.7-torture.jpg" width="320" alt="Torture test at 1.8.7"> | The furry monster rendered on the GPU: hair and fur on the laptop RTX 3050, matching the CPU's image at 53.0 dB. |
+| after 1.8.7 | <img src="images/a1.8.7-glass-box-torture.jpg" width="320" alt="Torture test at after 1.8.7"> | The green glass box under Spot sits 0.01 above the floor, not exactly on it, so the pale patches in its glass are gone. On the CPU. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.8](versions/1.8.md) | 7 | 2026-12-25 to 2026-12-26 |
+| [1.8](versions/1.8.md) | 7 | 2026-12-25 to 2026-12-27 |
 | [1.7](versions/1.7.md) | 3 | 2026-12-24 |
 | [1.6](versions/1.6.md) | 3 | 2026-12-24 |
 | [1.5](versions/1.5.md) | 3 | 2026-12-23 |

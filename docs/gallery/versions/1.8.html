@@ -23,6 +23,26 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "after 1.8.7",
+    "date": "2026-12-27",
+    "summary": "An update to the torture test, not a release. Its green glass box stood exactly on the floor, so rounding decided whether a ray inside the glass hit the box's base or the floor, and pale patches showed in the glass. The box now sits 0.01 higher and is green all through. Windows and Linux sometimes round a sine or cosine differently in its last digit, so this was also most of why the two drew a few pixels differently: at 1024x768 with four rays a pixel, 40 pixels now differ instead of 262.",
+    "shots": [
+      {
+        "src": "../images/changelog/torture-glass-box.png",
+        "wide": true,
+        "title": "The glass box, before and after",
+        "cap": "On the floor (left) and 0.01 above it (right). Look at the base and the top of the glass."
+      },
+      {
+        "src": "images/a1.8.7-glass-box-torture.jpg",
+        "wide": true,
+        "title": "The whole torture test",
+        "cap": "Rendered on the CPU at 1024x768 with the adaptive sampler, 16 to 100 rays a pixel."
+      }
+    ],
+    "none": "Only the torture test's scene changed, not the tracer."
+  },
+  {
     "v": "1.8.7",
     "date": "2026-12-26",
     "summary": "Hair and fur on the GPU. The hair material, round and moving fur and fur colored through its skin now render on a graphics card and match the CPU: the same brightness to within 0.07 percent, with single pixels differing only as noise does, since a hair is thinner than a pixel. The torture test, furry monster and all, renders on the GPU again: 59 minutes on a laptop RTX 3050 in its quiet power profile, matching the CPU's picture at 53.0 dB. Ray 1.8.7 is also a full release, with signed Windows installers and downloads for Linux, macOS and Unreal Engine on GitHub's Releases page.",
