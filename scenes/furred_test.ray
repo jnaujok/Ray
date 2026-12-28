@@ -1,0 +1,489 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 192,
+    "imageHeight": 120,
+    "colorDepth": 8,
+    "maximumDepth": 6,
+    "depthThreshold": 0.01,
+    "imageFile": "furred_test.out",
+    "integrator": {
+      "method": "path",
+      "bounces": 6
+    },
+    "animation": {
+      "start": 0,
+      "end": 23,
+      "fps": 24,
+      "shutter": 0.5
+    }
+  },
+  "camera": {
+    "position": [
+      0.0,
+      1.35,
+      -5.6
+    ],
+    "lookAt": [
+      0.0,
+      0.92,
+      0.0
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "verticalAngle": 28,
+    "aspectRatio": 1.6,
+    "sampler": {
+      "type": "stratified",
+      "grid": 3,
+      "seed": 0
+    },
+    "colorModel": {
+      "type": "reinhard",
+      "exposure": 1.7
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "objects": [
+    {
+      "type": "plane",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.42,
+            0.45,
+            0.47
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "short",
+      "file": "models/mannequin.glb",
+      "pose": {
+        "animation": "Walk",
+        "play": "loop",
+        "steps": 4
+      },
+      "rotation": [
+        0,
+        -65,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        0.45,
+        0,
+        0.35
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "fur",
+      "name": "short's fur",
+      "mesh": {
+        "type": "mesh",
+        "file": "models/mannequin.glb",
+        "pose": {
+          "animation": "Walk",
+          "play": "loop",
+          "steps": 4
+        },
+        "rotation": [
+          0,
+          -65,
+          0
+        ],
+        "align": "bottom",
+        "translation": [
+          0.45,
+          0,
+          0.35
+        ],
+        "smooth": true
+      },
+      "count": 24000,
+      "length": 0.09,
+      "width": [
+        0.003,
+        0.0006
+      ],
+      "points": 7,
+      "comb": [
+        0,
+        -1,
+        0
+      ],
+      "lay": 0.6,
+      "clump": 0.4,
+      "clumps": 900,
+      "materials": [
+        {
+          "type": "hair",
+          "influence": 1.0,
+          "melanin": 0.35,
+          "pheomelanin": 0.6
+        }
+      ]
+    },
+    {
+      "type": "animated",
+      "name": "walking in",
+      "interpolation": "linear",
+      "steps": 4,
+      "objects": [
+        {
+          "type": "mesh",
+          "name": "long",
+          "file": "models/mannequin.glb",
+          "pose": {
+            "animation": "Walk",
+            "play": "loop",
+            "steps": 4
+          },
+          "rotation": [
+            0,
+            -90,
+            0
+          ],
+          "align": "bottom",
+          "translation": [
+            -1.9,
+            0,
+            0.0
+          ],
+          "smooth": true,
+          "modelMaterials": true,
+          "materialMap": {
+            "wood": {
+              "materials": [
+                {
+                  "type": "pbr",
+                  "influence": 1.0,
+                  "metallic": 0.0,
+                  "roughness": 0.45,
+                  "texture": {
+                    "type": "wood",
+                    "scale": 0.09,
+                    "axis": [
+                      0.12,
+                      1.0,
+                      0.08
+                    ],
+                    "turbulence": 0.2,
+                    "octaves": 2,
+                    "colors": [
+                      [
+                        0.62,
+                        0.38,
+                        0.19
+                      ],
+                      [
+                        0.5,
+                        0.27,
+                        0.12
+                      ],
+                      [
+                        0.3,
+                        0.14,
+                        0.06
+                      ]
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "fur",
+          "name": "long's fur",
+          "mesh": {
+            "type": "mesh",
+            "file": "models/mannequin.glb",
+            "pose": {
+              "animation": "Walk",
+              "play": "loop",
+              "steps": 4
+            },
+            "rotation": [
+              0,
+              -90,
+              0
+            ],
+            "align": "bottom",
+            "translation": [
+              -1.9,
+              0,
+              0.0
+            ],
+            "smooth": true
+          },
+          "count": 24000,
+          "length": 0.17,
+          "width": [
+            0.003,
+            0.0006
+          ],
+          "points": 7,
+          "comb": [
+            0,
+            -1,
+            0
+          ],
+          "lay": 0.6,
+          "clump": 0.4,
+          "clumps": 900,
+          "materials": [
+            {
+              "type": "hair",
+              "influence": 1.0,
+              "melanin": 0.55,
+              "pheomelanin": 0.3
+            }
+          ],
+          "motion": {
+            "stiffness": 14,
+            "movers": 500,
+            "settle": 0.5
+          }
+        }
+      ],
+      "keys": [
+        {
+          "frame": 0,
+          "move": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "frame": 24,
+          "move": [
+            1.35,
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "name": "waving",
+      "file": "models/mannequin.glb",
+      "pose": {
+        "animation": "Wave",
+        "time": 0.4,
+        "play": "loop",
+        "steps": 4
+      },
+      "rotation": [
+        0,
+        15,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        1.45,
+        0,
+        0.0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "materialMap": {
+        "wood": {
+          "materials": [
+            {
+              "type": "pbr",
+              "influence": 1.0,
+              "metallic": 0.0,
+              "roughness": 0.45,
+              "texture": {
+                "type": "wood",
+                "scale": 0.09,
+                "axis": [
+                  0.12,
+                  1.0,
+                  0.08
+                ],
+                "turbulence": 0.2,
+                "octaves": 2,
+                "colors": [
+                  [
+                    0.62,
+                    0.38,
+                    0.19
+                  ],
+                  [
+                    0.5,
+                    0.27,
+                    0.12
+                  ],
+                  [
+                    0.3,
+                    0.14,
+                    0.06
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "type": "fur",
+      "name": "waving's fur",
+      "mesh": {
+        "type": "mesh",
+        "file": "models/mannequin.glb",
+        "pose": {
+          "animation": "Wave",
+          "time": 0.4,
+          "play": "loop",
+          "steps": 4
+        },
+        "rotation": [
+          0,
+          15,
+          0
+        ],
+        "align": "bottom",
+        "translation": [
+          1.45,
+          0,
+          0.0
+        ],
+        "smooth": true
+      },
+      "count": 24000,
+      "length": 0.14,
+      "width": [
+        0.003,
+        0.0006
+      ],
+      "points": 7,
+      "comb": [
+        0,
+        -1,
+        0
+      ],
+      "lay": 0.6,
+      "clump": 0.4,
+      "clumps": 900,
+      "materials": [
+        {
+          "type": "hair",
+          "influence": 1.0,
+          "melanin": 0.15,
+          "pheomelanin": 0.4
+        }
+      ],
+      "motion": {
+        "stiffness": 14,
+        "movers": 500,
+        "settle": 0.5
+      }
+    }
+  ],
+  "lights": [
+    {
+      "type": "sphereLight",
+      "position": [
+        -3.0,
+        4.6,
+        -3.6
+      ],
+      "color": [
+        1.0,
+        0.96,
+        0.9
+      ],
+      "radius": 0.6,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.3,
+      0.34,
+      0.42
+    ],
+    "horizon": [
+      0.2,
+      0.2,
+      0.21
+    ],
+    "ground": [
+      0.05,
+      0.05,
+      0.05
+    ],
+    "exponent": 1.0,
+    "samples": 4
+  }
+}

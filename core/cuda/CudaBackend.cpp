@@ -251,7 +251,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oCurvePoints;
         SDeviceBuffer           m_oCurveStrand;
         SDeviceBuffer           m_oCurveShape;
-        SDeviceBuffer           m_oCurveTree;
+        std::vector< std::unique_ptr<SDeviceBuffer> > m_apCurveTrees;  // one, or for very many, several
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
         SDeviceBuffer           m_oSkyPixels;
@@ -381,13 +381,14 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveShape, &m_oCurveTree,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveShape,
                                    &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoot, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oRestFrames, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
     for ( size_t nBuffer = 0; nBuffer < sizeof( apBuffers ) / sizeof( apBuffers[ 0 ] ); nBuffer++ )
         apBuffers[ nBuffer ]->Free();
+    m_apCurveTrees.clear();
     if ( m_bTimes && m_nTiles > 0 )
         fprintf( stderr, "GPU times: %lld tiles, %.3f s (%lld launches, %.3f s on the GPU; the host's lens rays, %.3f s)\n", m_nTiles,
                  m_dTileSeconds, m_nLaunches, m_dLaunchSeconds, m_dLensSeconds );
@@ -1467,18 +1468,31 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         aoInstances.push_back( oInstance );
     }
 
-    if ( ! anCurveIndex.empty() )
+        // The curves in one tree; or very many (fur blurred by its skin's
+        // motion has every hair once a step) in several, as building a tree
+        // takes far more room than it does once it is built (2.2).
+    const size_t CURVES_A_TREE = 2500000;
+
+    m_apCurveTrees.clear();
+
+    for ( size_t nFirst = 0; nFirst < anCurveIndex.size(); nFirst += CURVES_A_TREE )
     {
             // The vertices, radii and indices are needed only while the tree
             // is built.
-        OptixBuildInput        oInput;
-        SDeviceBuffer          oVertices;
-        SDeviceBuffer          oRadii;
-        SDeviceBuffer          oIndex;
-        OptixTraversableHandle nHandle = 0;
+        const size_t              nCount = (std::min)( CURVES_A_TREE, anCurveIndex.size() - nFirst );
+        const size_t              nFirstPoint = anCurveIndex[ nFirst ];
+        std::vector<unsigned int> anIndex( anCurveIndex.begin() + (std::ptrdiff_t)nFirst, anCurveIndex.begin() + (std::ptrdiff_t)( nFirst + nCount ) );
+        const size_t              nPoints = (size_t)anIndex.back() + 4 - nFirstPoint;
+        OptixBuildInput           oInput;
+        SDeviceBuffer             oVertices;
+        SDeviceBuffer             oRadii;
+        SDeviceBuffer             oIndex;
+        OptixTraversableHandle    nHandle = 0;
 
-        if ( ! UploadVector( oVertices, anCurveVertices, strError ) || ! UploadVector( oRadii, anCurveRadii, strError ) ||
-             ! UploadVector( oIndex, anCurveIndex, strError ) )
+        for ( unsigned int &nPoint : anIndex )
+            nPoint -= (unsigned int)nFirstPoint;
+        if ( ! oVertices.Upload( &anCurveVertices[ nFirstPoint * 3 ], nPoints * 3 * sizeof( float ), strError ) ||
+             ! oRadii.Upload( &anCurveRadii[ nFirstPoint ], nPoints * sizeof( float ), strError ) || ! UploadVector( oIndex, anIndex, strError ) )
             return FALSE;
 
         CUdeviceptr nVertices = oVertices.Pointer();
@@ -1487,18 +1501,19 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         memset( &oInput, 0, sizeof( oInput ) );
         oInput.type = OPTIX_BUILD_INPUT_TYPE_CURVES;
         oInput.curveArray.curveType = OPTIX_PRIMITIVE_TYPE_ROUND_CUBIC_BEZIER;
-        oInput.curveArray.numPrimitives = (unsigned int)anCurveIndex.size();
+        oInput.curveArray.numPrimitives = (unsigned int)nCount;
         oInput.curveArray.vertexBuffers = &nVertices;
-        oInput.curveArray.numVertices = (unsigned int)( anCurveVertices.size() / 3 );
+        oInput.curveArray.numVertices = (unsigned int)nPoints;
         oInput.curveArray.vertexStrideInBytes = sizeof( float ) * 3;
         oInput.curveArray.widthBuffers = &nRadii;
         oInput.curveArray.widthStrideInBytes = sizeof( float );
         oInput.curveArray.indexBuffer = oIndex.Pointer();
         oInput.curveArray.indexStrideInBytes = sizeof( unsigned int );
         oInput.curveArray.flag = OPTIX_GEOMETRY_FLAG_NONE;
-        oInput.curveArray.primitiveIndexOffset = 0;
+        oInput.curveArray.primitiveIndexOffset = (unsigned int)nFirst;
         oInput.curveArray.endcapFlags = OPTIX_CURVE_ENDCAP_DEFAULT;
-        if ( ! BuildTree( oInput, m_oCurveTree, nHandle, strError ) )
+        m_apCurveTrees.emplace_back( new SDeviceBuffer );
+        if ( ! BuildTree( oInput, *m_apCurveTrees.back(), nHandle, strError ) )
             return FALSE;
 
         OptixInstance oInstance;

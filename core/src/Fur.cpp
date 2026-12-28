@@ -806,6 +806,8 @@ BOOL CFur::Grow( SStore &oStore, std::vector<SPlant> &aoPlants )
         m_aoRoots.resize( nKept );
         m_aoRoots.shrink_to_fit();
     }
+    if ( bPlays )
+        aoPlants.resize( nKept );
     return TRUE;
 }
 
