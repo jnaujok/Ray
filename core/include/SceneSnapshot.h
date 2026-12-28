@@ -293,6 +293,7 @@ namespace RaySnapshot
         int         bHasUV = 1;                 // CObjects::SurfaceCoords answers (a mesh: with its corners' coordinates)
         int         bTextureFrame = 0;          // textures read the point through anTextureFrame (CObjects::TextureSpace)
         double      anTextureFrame[ 12 ] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
+        int         nFirstRest = 0;             // a posed mesh: one more than where its faces' frames begin in anRestFrames; 0: none
         int         nFirstSpine = -1;           // a round tube (CSweep): its middle line's points begin here in anSpines, or -1
         int         nSpinePoints = 0;
         double      nSweepRadius = 0.0;
@@ -522,6 +523,7 @@ struct SSceneSnapshot
     std::vector<double>                     anFaceImageUVs;         // six a face
     std::vector<double>                     anFaceFactors;          // three a face: the base color image's factor
     std::vector<double>                     anFaceAlpha;            // two a face: its part's base alpha, and its cutoff (-1: not cut)
+    std::vector<double>                     anRestFrames;           // twelve a posed mesh's face (CMesh::SGeometry::RestFrame)
     std::vector<double>                     anFilmWavelengths;      // layered materials: the film's wavelengths, their weights
     std::vector<double>                     anFilmWeights;          // (three a wavelength) and the sheen's albedo table (SharedLayers.h)
     std::vector<double>                     anSheenTable;

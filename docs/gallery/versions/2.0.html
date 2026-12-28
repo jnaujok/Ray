@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 2.0 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#2.0">every version</a></span>
+    <h1>Version 2.0</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "2.0.0",
+    "date": "2026-12-27",
+    "summary": "Ray can bend a character. A glTF model with a skeleton takes a pose: one of its own animations, by name, and a moment in it. The skin follows the joints, and so does whatever hangs from them. Wood grain and marble stay on the skin as it bends. A character keeps its size and its place on the floor whatever it is doing. It renders on the CPU and on the GPU, and the shapes were checked against Blender's. Faces come next, in 2.0.1, then characters that move.",
+    "shots": [
+      {
+        "src": "images/a2.0.0-characters.jpg",
+        "wide": true,
+        "title": "Moments from the characters' own animations",
+        "cap": "Front: the Fox looking round, running and walking. Back: Cesium Man, first without a pose, as Ray drew him until now, then at rest and at two moments of his walk. Khronos' glTF sample models: Fox by PixelMannen, tomkranis, AsoboStudio and scurest (CC0, CC BY 4.0); Cesium Man by Cesium (CC BY 4.0)."
+      },
+      {
+        "src": "images/a2.0.0-mannequin.jpg",
+        "wide": true,
+        "title": "The grain stays with the wood",
+        "cap": "One figure at rest, at two moments of its walk, and waving. Its grain is a texture read in space, and each patch of it stays on its own patch of skin."
+      }
+    ],
+    "none": "Scenes without a pose render as they did."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

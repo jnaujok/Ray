@@ -195,6 +195,16 @@ working out its size first:
 `name`, and place copies with `instance` objects. They share its triangles, so a forest of trees
 costs little more memory than one tree.
 
+A glTF character can stand in any moment of its own animations:
+
+```json
+{ "type": "mesh", "file": "models/mannequin.glb", "smooth": true, "modelMaterials": true,
+  "align": "bottom", "pose": { "animation": "Walk", "time": 0.25 } }
+```
+
+`animation` is the animation's name or number, and `time` is seconds into it. A name the file doesn't
+have gets an error that lists the ones it has. `"pose": {}` stands the character at rest.
+
 An `include` object brings in another scene's objects, so a prop can be built once and used in
 many scenes. In the editor, *File > Export Object* saves one for this.
 

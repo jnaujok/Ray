@@ -88,6 +88,19 @@ class CMesh : public CObjects
             // The file as read, shared by every copy of the scene that names
             // it, so it is read once while any of them lives.
         std::shared_ptr<const ModelFile::SModel> m_pModel;
+            // The "pose" a glTF model with a skeleton is bent into (Rig.h): a
+            // clip, by name or by number (neither: as the file's nodes leave
+            // it), and a time in it, in seconds.
+        struct SPose
+        {
+            BOOL                bGiven = FALSE;
+            std::string         strClip;
+            int                 nClip = -1;         // the number given, or -1: by name
+            FLT                 nTime = 0.0;
+        };
+        SPose                   m_oPose;
+        BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );
+        void                    PoseToJson( IASLib::CObjectNode &oNode ) const;
         CVector                 m_oScale;
         FLT                     m_nFitSize;         // 0: use m_oScale
         FLT                     m_nCreaseAngle;     // >0: the file's normals are ignored, and worked out up to this angle (degrees)
@@ -203,6 +216,10 @@ class CMesh : public CObjects
             std::vector<CColor>         aoGivenFactor;
             std::vector<FLT>            anGivenImageUVs;
             std::vector<ModelFile::SMaterial> aoPartMaterials;  // each part's glTF material, or empty
+                // A posed model's vertices before it was bent, in its file's
+                // coordinates, so textures read in space stay with its skin;
+                // or empty.
+            std::vector<CVector>        aoRest;
             BOOL                        bSmooth;
             BOOL                        bDoubleSided;
             SUVMap                      oUVMap;
@@ -249,6 +266,11 @@ class CMesh : public CObjects
             FLT                         nReach = 0.0;       // from there to the root box's farthest side
 
             int                         FaceCount( void ) const { return (int)aoFaceNormals.size(); }
+                // From a point near kept face nFace, whose corners are at
+                // aoCorners in the scene, to where that spot of the skin was
+                // before it was bent: a 3x4 matrix, row by row, for the
+                // point less the first corner. Only with aoRest.
+            void                        RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT anFrame[ 12 ] ) const;
         };
 
             /// Where an instance (Instance.h) draws a mesh's geometry:
@@ -360,15 +382,17 @@ class CMesh : public CObjects
             /// Faces whose corners are in a line are left out. aoNormals, if
             /// not empty, gives each vertex's normal (unit vectors) instead
             /// of the sum of its faces' normals; anUVs, if not empty, gives
-            /// each vertex's surface coordinates, u then v. Returns FALSE if
-            /// an index is out of range or a list is the wrong length.
+            /// each vertex's surface coordinates, u then v; aoRest, if not
+            /// empty, where each vertex was before the mesh was bent
+            /// (SGeometry::aoRest). Returns FALSE if an index is out of range or a list is the wrong length.
         BOOL                    SetGeometry( const std::vector<CVector> &aoVertices, const std::vector<int> &anFaces,
                                              BOOL bSmooth, BOOL bDoubleSided,
                                              const std::vector<CVector> &aoNormals = std::vector<CVector>(),
                                              const std::vector<FLT> &anUVs = std::vector<FLT>(),
                                              const std::vector<CColor> &aoFaceColors = std::vector<CColor>(),
                                              const std::vector<unsigned char> &abHasColor = std::vector<unsigned char>(),
-                                             const ModelFile::SModel *pModel = NULL );
+                                             const ModelFile::SModel *pModel = NULL,
+                                             const std::vector<CVector> &aoRest = std::vector<CVector>() );
             /// Places the mesh again on top of its own placement: scaled by
             /// nScale, turned (degrees about x, then y, then z) and moved, as
             /// an include places what it brings in. Applies at the next load.

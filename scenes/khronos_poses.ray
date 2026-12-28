@@ -1,0 +1,259 @@
+{
+  "format": "Ray scene",
+  "version": 3,
+  "settings": {
+    "imageWidth": 1280,
+    "imageHeight": 720,
+    "colorDepth": 8,
+    "maximumDepth": 8,
+    "depthThreshold": 0.01,
+    "imageFile": "khronos_poses.out",
+    "integrator": {
+      "method": "path",
+      "bounces": 2
+    }
+  },
+  "camera": {
+    "position": [
+      -0.2,
+      3.2,
+      -11.5
+    ],
+    "lookAt": [
+      -0.2,
+      1.25,
+      0.8
+    ],
+    "up": [
+      0,
+      1,
+      0
+    ],
+    "verticalAngle": 27,
+    "aspectRatio": 1.777778,
+    "sampler": {
+      "type": "stratified",
+      "grid": 3,
+      "seed": 0
+    },
+    "colorModel": {
+      "type": "reinhard",
+      "exposure": 2.0
+    }
+  },
+  "background": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "objects": [
+    {
+      "type": "plane",
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "materials": [
+        {
+          "type": "diffuse",
+          "influence": 1.0,
+          "color": [
+            0.35,
+            0.33,
+            0.3
+          ]
+        }
+      ]
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/Fox.glb",
+      "fitSize": 3,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        -3.2,
+        0,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {
+        "animation": "Survey",
+        "time": 1.0
+      }
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/Fox.glb",
+      "fitSize": 3,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        0,
+        0,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {
+        "animation": "Run",
+        "time": 0.3
+      }
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/Fox.glb",
+      "fitSize": 3,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        3.2,
+        0,
+        0
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {
+        "animation": "Walk",
+        "time": 0.2
+      }
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/CesiumMan.glb",
+      "fitSize": 2.2,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        -3,
+        0,
+        3
+      ],
+      "smooth": true,
+      "modelMaterials": true
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/CesiumMan.glb",
+      "fitSize": 2.2,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        -1,
+        0,
+        3
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {}
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/CesiumMan.glb",
+      "fitSize": 2.2,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        1,
+        0,
+        3
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {
+        "animation": 0,
+        "time": 0.5
+      }
+    },
+    {
+      "type": "mesh",
+      "file": "../models/khronos/CesiumMan.glb",
+      "fitSize": 2.2,
+      "rotation": [
+        0,
+        60,
+        0
+      ],
+      "align": "bottom",
+      "translation": [
+        3,
+        0,
+        3
+      ],
+      "smooth": true,
+      "modelMaterials": true,
+      "pose": {
+        "animation": 0,
+        "time": 1.2
+      }
+    }
+  ],
+  "lights": [
+    {
+      "type": "sphereLight",
+      "position": [
+        -4,
+        7,
+        -5
+      ],
+      "color": [
+        1.0,
+        0.97,
+        0.92
+      ],
+      "radius": 1.0,
+      "samples": 4
+    }
+  ],
+  "environment": {
+    "type": "sky",
+    "zenith": [
+      0.25,
+      0.27,
+      0.32
+    ],
+    "horizon": [
+      0.12,
+      0.12,
+      0.13
+    ],
+    "ground": [
+      0.02,
+      0.02,
+      0.02
+    ],
+    "exponent": 1.0,
+    "samples": 4
+  }
+}

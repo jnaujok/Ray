@@ -106,6 +106,7 @@ namespace RayGpu
         int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
         int         nCutout;            // mesh: its cut-out, or -1
         int         nFirstFace;         // mesh: its faces' model images, coordinates, factors and alpha, or -1
+        int         nFirstRest;         // a posed mesh: one more than where its faces' frames begin in pRestFrames; 0: none
         int         nFirstSpine;        // a round tube: its middle line's points from here in pSpines, or -1
         int         nSpinePoints;
         float       nSweepRadius;
@@ -381,6 +382,7 @@ namespace RayGpu
         const float        *pFaceImageUVs;          // six a face
         const float        *pFaceFactors;           // three a face
         const float        *pFaceAlpha;             // two a face
+        const float        *pRestFrames;            // twelve a posed mesh's face
         const float        *pFilmWavelengths;
         const float        *pFilmWeights;
         const float        *pSheenTable;

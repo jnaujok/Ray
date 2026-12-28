@@ -288,6 +288,26 @@ Python 3, and writes the same file every time:
 tools/make_gltf_materials.py
 ```
 
+## `make_mannequin.py`
+
+Writes `scenes/models/mannequin.glb`, a small wooden figure with a skeleton of 17 joints and two
+animations (`Walk`, 1 second, and `Wave`, 2 seconds), and `scenes/pose_test.ray`, which shows it in
+four poses. Its skin is found on a grid from rounded cones along its bones, and each point is held by
+up to four joints. It needs Python 3 and NumPy:
+
+```sh
+python3 tools/make_mannequin.py
+```
+
+## `fetch_khronos_models.sh`
+
+Downloads the Fox and Cesium Man from Khronos' glTF sample models into `models/khronos/` (not in
+git), for `scenes/khronos_poses.ray`:
+
+```sh
+sh tools/fetch_khronos_models.sh
+```
+
 ## `historic_lenses.py`
 
 Works out the historic lens prescriptions (2026-alpha-0.29.1, aspheric ones from 0.29.2) and writes them into

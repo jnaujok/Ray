@@ -768,11 +768,21 @@ namespace
     }
 
         // A point in a shape's texture space (CObjects::TextureSpace).
-    __device__ V3 TextureSpace( const GShape &oShape, const V3 &oPoint )
+    __device__ V3 TextureSpace( const GShape &oShape, int nTriangle, const V3 &oPoint )
     {
             // Fur textured by its skin (1.8): where the hair grows.
         if ( params.nCurveRoots > 0 && oShape.nCurveRoot > 0 )
             return Load3( params.pCurveRoots + ( (size_t)( oShape.nCurveRoot - 1 ) * 6 ) );
+            // A posed mesh (2.0.0): where the spot was before it was bent.
+        if ( oShape.nFirstRest > 0 && nTriangle >= 0 )
+        {
+            const float *r = params.pRestFrames + (size_t)( oShape.nFirstRest - 1 + nTriangle - oShape.nFirstTriangle ) * 12;
+            V3           oFrom = Sub( oPoint, Load3( params.pTriangles + (size_t)nTriangle * 9 ) );
+
+            return Vec3<float>( ( r[ 0 ] * oFrom.x ) + ( r[ 1 ] * oFrom.y ) + ( r[ 2 ] * oFrom.z ) + r[ 3 ],
+                                ( r[ 4 ] * oFrom.x ) + ( r[ 5 ] * oFrom.y ) + ( r[ 6 ] * oFrom.z ) + r[ 7 ],
+                                ( r[ 8 ] * oFrom.x ) + ( r[ 9 ] * oFrom.y ) + ( r[ 10 ] * oFrom.z ) + r[ 11 ] );
+        }
         if ( ! oShape.bTextureFrame )
             return oPoint;
 
@@ -822,7 +832,7 @@ namespace
         V3    oAcross = Cross( oNormal, oAlong );
         float nStretch = ( fabsf( nCos ) * MAXIMUM_STRETCH > 1.0f ) ? 1.0f / fabsf( nCos ) : MAXIMUM_STRETCH;
         V3    aoStep[ 2 ] = { Scale( oAlong, nCone * nStretch * 0.5f ), Scale( oAcross, nCone * 0.5f ) };
-        V3    oSpace = TextureSpace( oShape, oPoint );
+        V3    oSpace = TextureSpace( oShape, nTriangle, oPoint );
         float nWidth = 0.0f;
 
         for ( int nAxis = 0; nAxis < 2; nAxis++ )
@@ -830,8 +840,8 @@ namespace
             V3 oPlus = Add( oPoint, aoStep[ nAxis ] );
             V3 oMinus = Sub( oPoint, aoStep[ nAxis ] );
 
-            nWidth = fmaxf( nWidth, 2.0f * fminf( Magnitude( Sub( TextureSpace( oShape, oPlus ), oSpace ) ),
-                                                  Magnitude( Sub( oSpace, TextureSpace( oShape, oMinus ) ) ) ) );
+            nWidth = fmaxf( nWidth, 2.0f * fminf( Magnitude( Sub( TextureSpace( oShape, nTriangle, oPlus ), oSpace ) ),
+                                                  Magnitude( Sub( oSpace, TextureSpace( oShape, nTriangle, oMinus ) ) ) ) );
             oShape.anFootStep[ ( nAxis * 3 ) + 0 ] = aoStep[ nAxis ].x;
             oShape.anFootStep[ ( nAxis * 3 ) + 1 ] = aoStep[ nAxis ].y;
             oShape.anFootStep[ ( nAxis * 3 ) + 2 ] = aoStep[ nAxis ].z;
@@ -1130,7 +1140,7 @@ namespace
                          [ & ]( const V3 &oNear, bool &bHasUV, float &nU, float &nV )
                          {
                              bHasUV = SurfaceUV( oShape, nTriangle, oNear, nU, nV );
-                             return TextureColor( oTexture, oShape, nTriangle, TextureSpace( oShape, oNear ), oNear );
+                             return TextureColor( oTexture, oShape, nTriangle, TextureSpace( oShape, nTriangle, oNear ), oNear );
                          } );
     }
 
@@ -1265,7 +1275,7 @@ namespace
         if ( oScalar.nTexture < 0 )
             return oScalar.nValue;
 
-        C3    oColor = TextureColor( params.pTextures[ oScalar.nTexture ], oShape, nTriangle, TextureSpace( oShape, oPoint ), oPoint );
+        C3    oColor = TextureColor( params.pTextures[ oScalar.nTexture ], oShape, nTriangle, TextureSpace( oShape, nTriangle, oPoint ), oPoint );
         float nRead;
 
         if ( oScalar.nChannel == 1 )
@@ -1322,7 +1332,7 @@ namespace
         if ( oMaterial.nTexture < 0 )
             return LoadC( oMaterial.anColor );
 
-        C3 oColor = TextureColor( params.pTextures[ oMaterial.nTexture ], oShape, nTriangle, TextureSpace( oShape, oPoint ), oPoint );
+        C3 oColor = TextureColor( params.pTextures[ oMaterial.nTexture ], oShape, nTriangle, TextureSpace( oShape, nTriangle, oPoint ), oPoint );
 
         if ( oMaterial.nTextureScale == 1.0f && oMaterial.nTextureOffset == 0.0f )
             return oColor;
@@ -1380,7 +1390,7 @@ namespace
         // Tilted, 2026-alpha-0.38.4.24): its layers measured in the scene, or
         // in the shape's texture space, whose columns give the axis back in
         // the scene.
-    __device__ __noinline__ V3 PrintedNormal( const GMaterial &oMaterial, const GShape &oShape, const V3 &oPoint, const V3 &oNormal )
+    __device__ __noinline__ V3 PrintedNormal( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oNormal )
     {
         float nBead = oMaterial.anSettings[ 1 ];
 
@@ -1393,7 +1403,7 @@ namespace
 
         if ( oMaterial.anSettings[ 5 ] != 0.0f )
         {
-            V3    oTexture = TextureSpace( oShape, oPoint );
+            V3    oTexture = TextureSpace( oShape, nTriangle, oPoint );
             float anAxis[ 3 ];
 
             for ( int nAxis = 0; nAxis < 3; nAxis++ )
@@ -1401,7 +1411,7 @@ namespace
                 V3 oStep = Vec3<float>( oPoint.x + ( nAxis == 0 ? 1.0f : 0.0f ), oPoint.y + ( nAxis == 1 ? 1.0f : 0.0f ),
                                         oPoint.z + ( nAxis == 2 ? 1.0f : 0.0f ) );
 
-                anAxis[ nAxis ] = Dot( Sub( TextureSpace( oShape, oStep ), oTexture ), oAxis );
+                anAxis[ nAxis ] = Dot( Sub( TextureSpace( oShape, nTriangle, oStep ), oTexture ), oAxis );
             }
             oSceneAxis = Vec3<float>( anAxis[ 0 ], anAxis[ 1 ], anAxis[ 2 ] );
             oAt = oTexture;
@@ -1417,7 +1427,7 @@ namespace
     __device__ __noinline__ C3 PrintedLight( const GMaterial &oMaterial, const GShape &oShape, int nTriangle, const V3 &oEye, const C3 &oLight,
                                              const V3 &oToLight, const V3 &oPoint, const V3 &oNormal, bool bGather = false )
     {
-        V3 oTilted = PrintedNormal( oMaterial, oShape, oPoint, oNormal );
+        V3 oTilted = PrintedNormal( oMaterial, oShape, nTriangle, oPoint, oNormal );
         C3 oSum = Color<float>( 0.0f, 0.0f, 0.0f );
 
         for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
@@ -1454,7 +1464,7 @@ namespace
         if ( oSetting.nTexture < 0 )
             return LoadC( oSetting.anColor );
 
-        C3 oColor = TextureColor( params.pTextures[ oSetting.nTexture ], oShape, nTriangle, TextureSpace( oShape, oPoint ), oPoint );
+        C3 oColor = TextureColor( params.pTextures[ oSetting.nTexture ], oShape, nTriangle, TextureSpace( oShape, nTriangle, oPoint ), oPoint );
 
         if ( oSetting.nScale == 1.0f && oSetting.nOffset == 0.0f )
             return oColor;
@@ -4501,7 +4511,7 @@ namespace
                     // Its parts' own views about the bead's tilted normal
                     // (CPrintedMaterial::GetColor): an ambient part's color,
                     // a mirror's or glass's ray on.
-                V3    oTilted = PrintedNormal( oMaterial, oShape, oPoint, oNormal );
+                V3    oTilted = PrintedNormal( oMaterial, oShape, nTriangle, oPoint, oNormal );
                 float nPrinted = Influence( oMaterial, oShape, nTriangle, oPoint );
 
                 for ( int nPart = 0; nPart < oMaterial.nBases; nPart++ )
