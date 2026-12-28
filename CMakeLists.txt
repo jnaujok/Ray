@@ -95,6 +95,7 @@ set(RAY_CORE_SOURCES
     core/src/Farm.cpp
     core/src/FarmKey.cpp
     core/src/SystemMemory.cpp
+    core/src/ControlGroup.cpp
     core/src/CavityTexture.cpp
     core/src/CellsTexture.cpp
     core/src/CheckerTexture.cpp

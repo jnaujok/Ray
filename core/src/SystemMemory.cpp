@@ -1,4 +1,5 @@
 #include "SystemMemory.h"
+#include "ControlGroup.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -62,7 +63,13 @@ long long SystemMemory::AvailableBytes( void )
     while ( nAvailable < 0 && fgets( achLine, sizeof( achLine ), pFile ) )
         (void)( sscanf( achLine, "MemAvailable: %lld kB", &nAvailable ) + 0 );
     fclose( pFile );
-    return ( nAvailable < 0 ) ? -1 : nAvailable * 1024;
+    if ( nAvailable < 0 )
+        return -1;
+
+        // A container may have less than the machine.
+    long long nLeft = ControlGroup::Own().nMemoryLeft;
+
+    return ( nLeft >= 0 && nLeft < nAvailable * 1024 ) ? nLeft : nAvailable * 1024;
 #elif defined( __APPLE__ )
     vm_statistics64_data_t  stMemory;
     mach_msg_type_number_t  nCount = HOST_VM_INFO64_COUNT;
