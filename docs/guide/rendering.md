@@ -70,7 +70,15 @@ rayengine master.example.com 7997 -N16                  # on each of three 16-co
 
 Each engine traces on one thread per processor unless `-N` says otherwise, and the master counts
 every engine thread as a task. The scene and every file it uses travel over the connection, so the
-engines need no copy of the scene. The image is the same, byte for byte, as a render with threads.
+engines need no copy of the scene. The image is the same, byte for byte, as a render with threads,
+as long as every machine runs the same build of Ray.
+
+A farm that mixes Windows and Linux can differ in a few pixels, usually by a step or two of color,
+because the two systems' math libraries sometimes round the last digit of a sine or cosine
+differently. That shows most where two surfaces lie exactly on each other, such as a glass box whose
+base is at the same height as the floor: rounding then decides which one a ray hits. Leaving a small
+gap between them (0.01 in the torture test) avoids it. For an exact match, use one system for the
+whole farm.
 
 - **More engines can join at any time.** The master waits for `-N` tasks before it starts.
 - **Engines that drop out** are noticed by their missing heartbeats (`--heartbeat`, 30 seconds),

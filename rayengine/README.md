@@ -218,7 +218,9 @@ ask the system [`Machine.cpp`](Machine.cpp). Discovery is
    camera has one, and sampling them as the camera says), sends each tile's pixels back, and asks
    for the next. The tasks all trace the one copy of the scene, so an engine's memory doesn't grow
    with its thread count: one engine a machine uses every core, even for a scene of gigabytes.
-   Images are byte for byte what threads or single-task engines make.
+   Images are byte for byte what threads or single-task engines make, when every machine runs the
+   same build. A farm that mixes Windows and Linux can differ in a few pixels, since their math
+   libraries sometimes round a sine or cosine differently in its last digit.
 4. Sends the master a heartbeat whenever it has sent nothing for the master's heartbeat interval
    (which the master's own heartbeats carry), from a thread of its own, so the master knows a busy
    engine from a hung one. While it waits for work it gives up on a master it hears nothing from
