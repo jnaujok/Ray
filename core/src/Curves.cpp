@@ -9,6 +9,7 @@
     #include "Globals.h"
 
 #include "Curves.h"
+#include "Motion.h"
 #include "Parallel.h"
 #include "SceneJson.h"
 #include "SharedCurves.h"
@@ -446,27 +447,27 @@ void CCurves::PartEnds( size_t nStrand, int nPiece, const double anPiece[ 4 ][ 4
 
 size_t CCurves::StrandOf( size_t nSegment ) const
 {
-    if ( m_pTree->oStore.nPoints )
-        return nSegment / (size_t)( m_pTree->oStore.nPoints - 1 );
-    return (size_t)( std::upper_bound( m_pTree->oStore.anFirst.begin(), m_pTree->oStore.anFirst.end(), (uint32_t)nSegment ) - m_pTree->oStore.anFirst.begin() ) - 1;
+    if ( Tree()->oStore.nPoints )
+        return nSegment / (size_t)( Tree()->oStore.nPoints - 1 );
+    return (size_t)( std::upper_bound( Tree()->oStore.anFirst.begin(), Tree()->oStore.anFirst.end(), (uint32_t)nSegment ) - Tree()->oStore.anFirst.begin() ) - 1;
 }
 
 void CCurves::StrandPoint( size_t nStrand, int nPoint, double anPoint[ 4 ] ) const
 {
-    if ( m_pTree->oStore.nPoints )
+    if ( Tree()->oStore.nPoints )
     {
-        const double *anAt = &m_pTree->oStore.anGrown[ ( ( nStrand * (size_t)m_pTree->oStore.nPoints ) + (size_t)nPoint ) * 3 ];
+        const double *anAt = &Tree()->oStore.anGrown[ ( ( nStrand * (size_t)Tree()->oStore.nPoints ) + (size_t)nPoint ) * 3 ];
 
         for ( int c = 0; c < 3; c++ )
             anPoint[ c ] = anAt[ c ];
-        anPoint[ 3 ] = 0.5 * ( m_pTree->nRootWidth + ( ( m_pTree->nTipWidth - m_pTree->nRootWidth ) * nPoint / ( m_pTree->oStore.nPoints - 1 ) ) );
+        anPoint[ 3 ] = 0.5 * ( Tree()->nRootWidth + ( ( Tree()->nTipWidth - Tree()->nRootWidth ) * nPoint / ( Tree()->oStore.nPoints - 1 ) ) );
         return;
     }
 
         // A strand has a point more than it has pieces, or for Bezier
         // curves than three times as many.
-    size_t          nFirst = ( (size_t)m_pTree->oStore.anFirst[ nStrand ] * ( ( m_nBasis == BASIS_BEZIER ) ? 3 : 1 ) ) + nStrand;
-    const double   *anAt = &m_pTree->oStore.anWide[ ( nFirst + (size_t)nPoint ) * 4 ];
+    size_t          nFirst = ( (size_t)Tree()->oStore.anFirst[ nStrand ] * ( ( m_nBasis == BASIS_BEZIER ) ? 3 : 1 ) ) + nStrand;
+    const double   *anAt = &Tree()->oStore.anWide[ ( nFirst + (size_t)nPoint ) * 4 ];
 
     for ( int c = 0; c < 4; c++ )
         anPoint[ c ] = anAt[ c ];
@@ -590,9 +591,9 @@ std::vector<double> CCurves::StrandPoints( size_t nStrand ) const
 
 size_t CCurves::GetBytes( void ) const
 {
-    return ( m_pTree->oStore.anWide.capacity() * sizeof( double ) ) + ( m_pTree->oStore.anGrown.capacity() * sizeof( double ) ) +
-           ( m_pTree->oStore.anFirst.capacity() * sizeof( uint32_t ) ) +
-           ( m_pTree->aoParts.capacity() * sizeof( SPart ) ) + ( m_pTree->aoNodes.capacity() * sizeof( SNode ) );
+    return ( Tree()->oStore.anWide.capacity() * sizeof( double ) ) + ( Tree()->oStore.anGrown.capacity() * sizeof( double ) ) +
+           ( Tree()->oStore.anFirst.capacity() * sizeof( uint32_t ) ) +
+           ( Tree()->aoParts.capacity() * sizeof( SPart ) ) + ( Tree()->aoNodes.capacity() * sizeof( SNode ) );
 }
 
 BOOL CCurves::CheckWidth( void ) const
@@ -1163,7 +1164,9 @@ static inline BOOL EntersBox( const float anLow[ 3 ], const float anHigh[ 3 ], c
 
 BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ], FLT nLow, FLT nHigh, FLT &nT, CRay *pRay )
 {
-    if ( m_pTree->aoNodes.empty() )
+    const STree *pTree = Tree();
+
+    if ( pTree->aoNodes.empty() )
         return FALSE;
 
     SSearch oSearch;
@@ -1197,20 +1200,20 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
     int     nTop = 0;
     double  nEnter;
 
-    if ( ! EntersBox( m_pTree->aoNodes[ 0 ].anLow, m_pTree->aoNodes[ 0 ].anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow,
+    if ( ! EntersBox( pTree->aoNodes[ 0 ].anLow, pTree->aoNodes[ 0 ].anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow,
                       oSearch.nBest, nEnter ) )
         return FALSE;
     anStack[ nTop++ ] = 0;
     while ( nTop > 0 )
     {
         const uint32_t nHere = anStack[ --nTop ];
-        const SNode   &oNode = m_pTree->aoNodes[ (size_t)nHere ];
+        const SNode   &oNode = pTree->aoNodes[ (size_t)nHere ];
 
         if ( oNode.nCount > 0 )
         {
             for ( uint32_t n = oNode.nNext; n < oNode.nNext + oNode.nCount; n++ )
             {
-                const SPart &oPart = m_pTree->aoParts[ (size_t)n ];
+                const SPart &oPart = pTree->aoParts[ (size_t)n ];
                 double       anInFrame[ 4 ][ 4 ];
                 double       anPoints[ 4 ][ 4 ];
                 double       anStartIn[ 3 ], anEndIn[ 3 ];
@@ -1263,8 +1266,8 @@ BOOL CCurves::LocalHit( const FLT anOriginIn[ 3 ], const FLT anDirectionIn[ 3 ],
         }
 
             // The nearer child first, so the farther one is often skipped.
-        const SNode &oLeft = m_pTree->aoNodes[ (size_t)nHere + 1 ];
-        const SNode &oRight = m_pTree->aoNodes[ (size_t)oNode.nNext ];
+        const SNode &oLeft = pTree->aoNodes[ (size_t)nHere + 1 ];
+        const SNode &oRight = pTree->aoNodes[ (size_t)oNode.nNext ];
         double       nEnterLeft = 0.0, nEnterRight = 0.0;
         BOOL         bLeft = EntersBox( oLeft.anLow, oLeft.anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow, oSearch.nBest, nEnterLeft );
         BOOL         bRight = EntersBox( oRight.anLow, oRight.anHigh, oSearch.anOrigin, anInverse, anDirection, oSearch.nLow, oSearch.nBest, nEnterRight );
@@ -1320,7 +1323,7 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
 {
         // The point the ray being shaded hit, met again through the scene's
         // frame.
-    double          nNear = 1e-7 * ( m_pTree->nSize + 1e-3 );
+    double          nNear = 1e-7 * ( Tree()->nSize + 1e-3 );
     const CRay     *pRay = CRay::Shading();
     const SRayHit  *pHit = pRay ? pRay->HitOf( this ) : NULL;
 
@@ -1339,10 +1342,10 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
         // hold the point: a slow search, for a question asked without a ray.
     double nBest = 1e300;
 
-    for ( size_t n = 0; n < m_pTree->aoNodes.size(); n++ )
+    for ( size_t n = 0; n < Tree()->aoNodes.size(); n++ )
     {
-        const SNode &oNode = m_pTree->aoNodes[ n ];
-        double       nPad = 1e-6 * ( m_pTree->nSize + 1e-3 );
+        const SNode &oNode = Tree()->aoNodes[ n ];
+        double       nPad = 1e-6 * ( Tree()->nSize + 1e-3 );
 
         if ( oNode.nCount == 0 )
             continue;
@@ -1352,7 +1355,7 @@ BOOL CCurves::Locate( const double anPoint[ 3 ], SFound &oFound )
             continue;
         for ( uint32_t nWhich = oNode.nNext; nWhich < oNode.nNext + oNode.nCount; nWhich++ )
         {
-            const SPart    &oPart = m_pTree->aoParts[ (size_t)nWhich ];
+            const SPart    &oPart = Tree()->aoParts[ (size_t)nWhich ];
             size_t          nSegment = FirstPiece( oPart.nStrand ) + oPart.nPiece;
             const SSegment  oSegment = GetSegment( nSegment );
             double          nFrom, nTo;
@@ -1506,7 +1509,20 @@ void CCurves::LocalBounds( FLT anLow[ 3 ], FLT anHigh[ 3 ] )
     {
         anLow[ c ] = (FLT)m_pTree->anLow[ c ];
         anHigh[ c ] = (FLT)m_pTree->anHigh[ c ];
+        for ( size_t n = 0; n < m_apBlur.size(); n++ )
+        {
+            anLow[ c ] = (std::min)( anLow[ c ], (FLT)m_apBlur[ n ]->anLow[ c ] );
+            anHigh[ c ] = (std::max)( anHigh[ c ], (FLT)m_apBlur[ n ]->anHigh[ c ] );
+        }
     }
+}
+
+int CCurves::BlurStep( void ) const
+{
+    int nSteps = (int)m_apBlur.size();
+    int nStep = (int)floor( (double)RayMotion::Time() * (double)nSteps );
+
+    return ( nStep < 0 ) ? 0 : ( nStep >= nSteps ) ? nSteps - 1 : nStep;
 }
 
 void CCurves::LocalTriangles( int nSegments, std::vector<FLT> &anPositions, std::vector<FLT> &anNormals )

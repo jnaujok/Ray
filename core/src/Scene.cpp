@@ -893,6 +893,27 @@ void CScene::PrepareForShadows( void )
         m_oLights[ nIndex ]->PrepareToTrace();
 }
 
+namespace
+{
+        // Whether an object is a mesh, or fur on one, whose pose plays; and
+        // how many shapes it has while the shutter is open.
+    BOOL PosePlays( CObjects *pObject )
+    {
+        CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
+        CFur   *pFur = dynamic_cast<CFur *>( pObject );
+
+        return ( ( pMesh && pMesh->PosePlays() ) || ( pFur && pFur->PosePlays() ) ) ? TRUE : FALSE;
+    }
+
+    int BlurSteps( CObjects *pObject )
+    {
+        CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
+        CFur   *pFur = dynamic_cast<CFur *>( pObject );
+
+        return pMesh ? pMesh->GetBlurSteps() : pFur ? pFur->GetBlurSteps() : 1;
+    }
+}
+
 BOOL CScene::HasMotion( void )
 {
     if ( GetCamera().Moves() )
@@ -907,9 +928,7 @@ BOOL CScene::HasMotion( void )
         if ( pAnimated && pAnimated->Blurs() )
             return TRUE;
 
-        CMesh *pMesh = dynamic_cast<CMesh *>( m_oObjects[ nIndex ] );
-
-        if ( pMesh && pMesh->GetBlurSteps() > 1 )
+        if ( BlurSteps( m_oObjects[ nIndex ] ) > 1 )
             return TRUE;
     }
     return FALSE;
@@ -971,8 +990,24 @@ BOOL CScene::PoseMeshes( void )
             for ( int n = 0; n < ( pMoving ? pMoving->GetObjectCount() : 1 ); n++ )
             {
                 CMesh          *pMesh = dynamic_cast<CMesh *>( pMoving ? pMoving->GetObject( n ) : oList[ nIndex ] );
+                CFur           *pFur = dynamic_cast<CFur *>( pMoving ? pMoving->GetObject( n ) : oList[ nIndex ] );
                 BOOL            bChanged = FALSE;
                 std::string     strError;
+
+                if ( pFur )
+                {
+                    RayJson::CWhere oWhere( ( nList == 0 ) ? "prototypes" : "objects", nIndex );
+
+                    if ( ! pFur->PoseAt( oAnimation.nFrame, oAnimation.nFps, oAnimation.nShutter, bChanged ) )
+                    {
+                        m_strLoadError = RayJson::GetError();
+                        RayJson::ClearError();
+                        return FALSE;
+                    }
+                    bAny = ( bAny || bChanged ) ? TRUE : FALSE;
+                    bCarried = ( bCarried || bChanged ) ? TRUE : FALSE;
+                    continue;
+                }
 
                 if ( pMesh == NULL )
                     continue;
@@ -1058,25 +1093,20 @@ BOOL CScene::IsAnimated( void )
         return TRUE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
-        CMesh *pMesh = dynamic_cast<CMesh *>( m_oObjects[ nIndex ] );
-
-        if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) || ( pMesh && pMesh->PosePlays() ) )
+        if ( dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] ) || PosePlays( m_oObjects[ nIndex ] ) )
             return TRUE;
         if ( CMoving *pMoving = dynamic_cast<CMoving *>( m_oObjects[ nIndex ] ) )
         {
             for ( int n = 0; n < pMoving->GetObjectCount(); n++ )
             {
-                pMesh = dynamic_cast<CMesh *>( pMoving->GetObject( n ) );
-                if ( pMesh && pMesh->PosePlays() )
+                if ( PosePlays( pMoving->GetObject( n ) ) )
                     return TRUE;
             }
         }
     }
     for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
     {
-        CMesh *pMesh = dynamic_cast<CMesh *>( m_oPrototypes[ nIndex ] );
-
-        if ( pMesh && pMesh->PosePlays() )
+        if ( PosePlays( m_oPrototypes[ nIndex ] ) )
             return TRUE;
     }
     return FALSE;
@@ -2265,23 +2295,26 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
             bRead = RayJson::Fail( "a mesh whose pose has a \"play\" must be one of the scene's objects or prototypes, or in a moving or animated one of them, not in a csg" );
     }
 
-        // So is moving fur, which an animated object of the scene may carry.
+        // So is moving fur, which an animated object of the scene may carry,
+        // and fur on a mesh whose pose plays, which a moving one may too.
     for ( size_t nFur = 0; bRead && nFur < oFurs.GetFurs().size(); nFur++ )
     {
-        BOOL bFound = FALSE;
+        CFur *pFur = oFurs.GetFurs()[ nFur ];
+        BOOL  bFound = FALSE;
 
         for ( size_t nIndex = 0; ! bFound && nIndex < apObjects.size(); nIndex++ )
         {
-            CAnimated *pCarrier = dynamic_cast<CAnimated *>( apObjects[ nIndex ] );
+            CMoving *pCarrier = pFur->HasMotion() ? dynamic_cast<CAnimated *>( apObjects[ nIndex ] ) : dynamic_cast<CMoving *>( apObjects[ nIndex ] );
 
-            bFound = ( apObjects[ nIndex ] == oFurs.GetFurs()[ nFur ] ) ? TRUE : FALSE;
+            bFound = ( apObjects[ nIndex ] == pFur ) ? TRUE : FALSE;
             for ( int n = 0; pCarrier && ! bFound && n < pCarrier->GetObjectCount(); n++ )
-                bFound = ( pCarrier->GetObject( n ) == oFurs.GetFurs()[ nFur ] ) ? TRUE : FALSE;
-            if ( pCarrier && bFound && ! pCarrier->HasPivot() )
+                bFound = ( pCarrier->GetObject( n ) == pFur ) ? TRUE : FALSE;
+            if ( pCarrier && bFound && ! pCarrier->HasPivot() && ! pFur->PosePlays() )
                 bRead = RayJson::Fail( "an animated object that carries fur with a motion needs a pivot" );
         }
         if ( bRead && ! bFound )
-            bRead = RayJson::Fail( "fur with a motion must be one of the scene's objects, or in one of its animated objects" );
+            bRead = RayJson::Fail( pFur->HasMotion() ? "fur with a motion must be one of the scene's objects, or in one of its animated objects"
+                                                     : "fur on a mesh whose pose has a \"play\" must be one of the scene's objects, or in a moving or animated one of them" );
     }
 
     if ( ! bRead )

@@ -19,6 +19,12 @@
 *   worked out as thin rods when the scene is loaded or goes to another  *
 *   frame (FurMotion.cpp), and every hair bends as those round it do.    *
 *                                                                        *
+*   On a mesh whose pose plays (2.2) the hairs are planted on the skin   *
+*   at rest and groomed there, and then each goes with its own spot of   *
+*   the skin and turns as it does (FurSkin.h). The movers are pulled     *
+*   along by their roots and kept out of the body as it bends, and while *
+*   the shutter is open the hairs go on with the skin.                   *
+*                                                                        *
 *   The mesh is only what the fur grows on: give the scene the same mesh *
 *   as an object of its own for the skin under it to show.               *
 *                                                                        *
@@ -29,6 +35,7 @@
 #define __FUR_H__
 
 #include "Curves.h"
+#include "FurSkin.h"
 #include "Keyframes.h"
 #include "Maps.h"
 
@@ -37,7 +44,6 @@
 #include <vector>
 
 class CAnimated;
-class CMesh;
 
 class CFur : public CCurves
 {
@@ -51,6 +57,8 @@ class CFur : public CCurves
             double  nU;
             double  nV;
             BOOL    bHasUV;
+            int     nFace;          // the skin's face, and the share each of its corners has
+            double  anShare[ 3 ];
         };
 
             // How the fur moves ("motion"). Lengths are the scene's, times
@@ -93,7 +101,28 @@ class CFur : public CCurves
                                        ~CKeep( void );
         };
 
+            // While one exists, a fur read on this thread is a copy of
+            // oFrom: it takes its hairs rather than growing them again.
+        class CSharing
+        {
+                const CFur             *m_pOuter;
+
+            public:
+                                        CSharing( const CFur *pFrom );
+                                       ~CSharing( void );
+                static const CFur      *From( void );
+        };
+
     protected:
+        typedef std::vector<ModelFile::SRig::SMix> CMix;
+
+            // The spot a hair grown on a skin that bends is planted in.
+        struct SPlant
+        {
+            int                 nFace;
+            float               anShare[ 2 ];
+        };
+
             // A guide hair: its root, the skin's normal there, how long it
             // is, and its shape, as steps from its root at even lengths
             // along it.
@@ -143,7 +172,19 @@ class CFur : public CCurves
         std::vector<double>     m_anSpeed;
         int                     m_nStepsMade;
 
-        BOOL                    Waits( void ) const;    // for Settle
+            // For a skin whose pose plays: where its animations are at the
+            // frame, and in each step of the shutter's time; whether it has
+            // been bent since the hairs were last carried.
+        std::unique_ptr<CFurSkin> m_pCarry;
+        CMix                    m_aoPosedAt;
+        std::vector<CMix>       m_aaoBlurAt;
+        BOOL                    m_bPosedAnew;
+        BOOL                    BendSkin( const CMix &aoMix, CFurSkin::SBent &oBent, std::vector<CVector> *paoVertices = NULL );
+            // The grown hairs at rest, in oStore, carried to the skin bent
+            // to aoMix.
+        BOOL                    CarryHairs( const SStore &oStore, const std::vector<SPlant> &aoPlants, const CMix &aoMix, SStore &oCarried );
+
+        BOOL                    Waits( void ) const;    // for Settle, or PoseAt
         void                    Register( void );
         void                    Unregister( void );
         void                    MotionToJson( IASLib::CObjectNode &oNode ) const;
@@ -153,7 +194,7 @@ class CFur : public CCurves
 
             // The skin's faces' areas, each added to those before it.
         BOOL                    SkinAreas( std::vector<double> &anAreas ) const;
-        BOOL                    Grow( SStore &oStore );
+        BOOL                    Grow( SStore &oStore, std::vector<SPlant> &aoPlants );
             // The nIndex-th of nCount roots spread over the skin, for one
             // use of them (nSalt).
         void                    Place( const std::vector<double> &anAreas, uint64_t nSalt, int nIndex, int nCount, SRoot &oRoot ) const;
@@ -177,6 +218,16 @@ class CFur : public CCurves
 
         const std::vector<SRoot> &GetRoots( void ) const { return m_aoRoots; }
         BOOL                    HasMotion( void ) const { return m_bMotion; }
+            /// Whether it grows on a mesh whose pose plays.
+        BOOL                    PosePlays( void ) const { return ( m_pSkin && m_pSkin->PosePlays() ) ? TRUE : FALSE; }
+            /// Then: carries the hairs to where the skin is at frame nFrame,
+            /// and in steps over nShutter of a frame from there (fur with a
+            /// motion waits for Settle to). bChanged says if that was not
+            /// where they were. FALSE, with RayJson::Fail, if it can't.
+        BOOL                    PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged );
+            /// Then: the box around the skin at rest, which a moving or
+            /// animated object turns it about the middle of.
+        BOOL                    GetPivotBounds( CVector &oMinimum, CVector &oMaximum );
             /// Works out where the fur's motion has it at the animation's
             /// frame, among the scene's objects (it meets those that stand
             /// still) and carried by pCarrier (or NULL), and grows it there.

@@ -107,6 +107,7 @@ set(RAY_CORE_SOURCES
     core/src/Curves.cpp
     core/src/Fur.cpp
     core/src/FurMotion.cpp
+    core/src/FurSkin.cpp
     core/src/Moving.cpp
     core/src/Animated.cpp
     core/src/Keyframes.cpp

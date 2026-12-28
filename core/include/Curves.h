@@ -153,6 +153,12 @@ class CCurves : public CLocalShape
 
             // Worked out by PrepareShape; never NULL.
         std::shared_ptr<const STree> m_pTree;
+            // While the shutter is open and the strands bend (fur on a skin
+            // that moves), those of each step of that time, else empty. A
+            // ray meets the ones of its own time.
+        std::vector< std::shared_ptr<const STree> > m_apBlur;
+        int                 BlurStep( void ) const;
+        const STree        *Tree( void ) const { return m_apBlur.empty() ? m_pTree.get() : m_apBlur[ (size_t)BlurStep() ].get(); }
 
         virtual BOOL        PrepareShape( void );
         virtual BOOL        LocalHit( const FLT anOrigin[ 3 ], const FLT anDirection[ 3 ], FLT nLow, FLT nHigh, FLT &nT )
@@ -185,9 +191,9 @@ class CCurves : public CLocalShape
                                        std::vector<size_t> *pAside );
 
         int                 PiecesOf( size_t nStrand ) const
-                            { return m_pTree->oStore.nPoints ? m_pTree->oStore.nPoints - 1 : (int)( m_pTree->oStore.anFirst[ nStrand + 1 ] - m_pTree->oStore.anFirst[ nStrand ] ); }
+                            { return Tree()->oStore.nPoints ? Tree()->oStore.nPoints - 1 : (int)( Tree()->oStore.anFirst[ nStrand + 1 ] - Tree()->oStore.anFirst[ nStrand ] ); }
         size_t              FirstPiece( size_t nStrand ) const
-                            { return m_pTree->oStore.nPoints ? nStrand * (size_t)( m_pTree->oStore.nPoints - 1 ) : (size_t)m_pTree->oStore.anFirst[ nStrand ]; }
+                            { return Tree()->oStore.nPoints ? nStrand * (size_t)( Tree()->oStore.nPoints - 1 ) : (size_t)Tree()->oStore.anFirst[ nStrand ]; }
         size_t              StrandOf( size_t nSegment ) const;
             // The planes a part of a piece ends at.
         void                PartEnds( size_t nStrand, int nPiece, const double anPiece[ 4 ][ 4 ], int nPath, double anStart[ 3 ],
@@ -226,15 +232,17 @@ class CCurves : public CLocalShape
         static BOOL         ReadStrandFile( const std::string &strData, std::vector<SStrand> &aoStrands, int &nBasis, BOOL &bFlat,
                                             std::string &strError );
             /// How many strands are traced, and one's points (x, y, z each).
-        size_t              StrandCount( void ) const { return m_pTree->oStore.Strands(); }
+        size_t              StrandCount( void ) const { return Tree()->oStore.Strands(); }
         std::vector<double> StrandPoints( size_t nStrand ) const;
         size_t              SegmentCount( void ) const { return StrandCount() ? FirstPiece( StrandCount() - 1 ) + (size_t)PiecesOf( StrandCount() - 1 ) : 0; }
         SSegment            GetSegment( size_t nSegment ) const;
             /// Whether both keep the same strands, once.
-        bool                SharesStrandsWith( const CCurves &oOther ) const { return m_pTree == oOther.m_pTree; }
+        bool                SharesStrandsWith( const CCurves &oOther ) const { return m_pTree == oOther.m_pTree && m_apBlur == oOther.m_apBlur; }
             /// The memory the strands and their tree take.
         size_t              GetBytes( void ) const;
-        int                 PartCount( void ) const { return (int)m_pTree->aoParts.size(); }
+            /// How many shapes the strands have while the shutter is open.
+        int                 GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }
+        int                 PartCount( void ) const { return (int)Tree()->aoParts.size(); }
         BOOL                IsFlat( void ) const { return m_bFlat; }
             // For a render backend (SceneSnapshot.h): its pieces, which the
             // backend tests with curves of its own. Ribbons are not carried.

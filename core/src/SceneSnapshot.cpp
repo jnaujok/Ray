@@ -130,6 +130,18 @@ size_t SSceneSnapshot::Bytes( void ) const
            anCurveRoot.size() * sizeof( int );
 }
 
+namespace
+{
+        // How many shapes a mesh, or fur, has while the shutter is open.
+    int BlurSteps( CObjects *pObject )
+    {
+        CMesh   *pMesh = dynamic_cast<CMesh *>( pObject );
+        CCurves *pCurves = dynamic_cast<CCurves *>( pObject );
+
+        return pMesh ? pMesh->GetBlurSteps() : pCurves ? pCurves->GetBlurSteps() : 1;
+    }
+}
+
 bool SSceneSnapshot::Build( CScene &oScene )
 {
     CSettings  &oSettings = oScene.GetSettings();
@@ -427,9 +439,7 @@ bool SSceneSnapshot::Build( CScene &oScene )
 
             for ( size_t nCopy = 0; nCopy < anBlur.size(); nCopy++ )
             {
-                CMesh *pMesh = dynamic_cast<CMesh *>( pMoving->GetStep( 0 )[ nCopy ] );
-
-                anBlur[ nCopy ] = Together( nSteps, pMesh ? pMesh->GetBlurSteps() : 1 );
+                anBlur[ nCopy ] = Together( nSteps, BlurSteps( pMoving->GetStep( 0 )[ nCopy ] ) );
                 bCarried = ( bCarried && anBlur[ nCopy ] <= 1024 ) ? TRUE : FALSE;
             }
             if ( ! bCarried )
@@ -459,10 +469,10 @@ bool SSceneSnapshot::Build( CScene &oScene )
 
             // A mesh whose pose plays while the shutter is open: likewise,
             // as it is in each step.
-        CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
-        int     nBlur = pMesh ? pMesh->GetBlurSteps() : 1;
+            // Fur on one goes with it.
+        int     nBlur = BlurSteps( pObject );
 
-        if ( nBlur > 1 && pMesh->GlowSamples() > 0 )
+        if ( nBlur > 1 && pObject->GlowSamples() > 0 )
         {
             Unsupported( "glowing moving objects" );
             continue;
