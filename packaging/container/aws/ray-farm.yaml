@@ -1,0 +1,286 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Ray's render farm on Amazon ECS with Fargate - engines that scale with their load, and a task that renders a scene from S3
+
+# ../README.md says how to use it. Everything it makes goes with the stack, but the bucket, which is kept.
+
+Parameters:
+  Image:
+    Type: String
+    Description: The container image, such as 123456789012.dkr.ecr.us-east-1.amazonaws.com/ray-engine:1.8.8
+  FarmKeySecret:
+    Type: String
+    Description: ARN of the Secrets Manager secret whose text is the farm key
+    AllowedPattern: "arn:.*"
+  Vpc:
+    Type: AWS::EC2::VPC::Id
+    Description: Its DNS support and DNS hostnames must both be on
+  Subnets:
+    Type: List<AWS::EC2::Subnet::Id>
+  PublicIp:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: ENABLED for public subnets; DISABLED for private ones that reach the registry through a NAT gateway or endpoints
+  Threads:
+    Type: Number
+    Default: 8
+    AllowedValues: [4, 8, 16]
+    Description: vCPUs of each engine; its memory is 4 GB for each
+  MinEngines:
+    Type: Number
+    Default: 1
+    MinValue: 0
+    Description: Scaling starts from a running engine, so 0 is for a farm that is off (with MaxEngines 0)
+  MaxEngines:
+    Type: Number
+    Default: 8
+    MinValue: 0
+  CapacityProvider:
+    Type: String
+    Default: FARGATE_SPOT
+    AllowedValues: [FARGATE_SPOT, FARGATE]
+    Description: Spot costs less, and AWS can take an engine back; others then trace its tiles again
+
+Mappings:
+  Size:
+    "4": {Cpu: "4096", Memory: "16384"}
+    "8": {Cpu: "8192", Memory: "32768"}
+    "16": {Cpu: "16384", Memory: "65536"}
+
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
+
+  Log:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      RetentionInDays: 14
+
+  # Scenes in, pictures out.
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+
+  # What starts the tasks: pulls the image, reads the key, writes the logs.
+  StartRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: "sts:AssumeRole"}
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyName: farm-key
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: "secretsmanager:GetSecretValue", Resource: !Ref FarmKeySecret}
+
+  # The render task's own. The engines have none.
+  RenderRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - {Effect: Allow, Principal: {Service: ecs-tasks.amazonaws.com}, Action: "sts:AssumeRole"}
+      Policies:
+        - PolicyName: bucket
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: ["s3:GetObject", "s3:PutObject"], Resource: !Sub "${Bucket.Arn}/*"}
+
+  RenderGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Ray renders (they call the engines and nobody calls them)
+      VpcId: !Ref Vpc
+
+  EngineGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Ray engines (reached by renders alone)
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 7997, ToPort: 7997, SourceSecurityGroupId: !Ref RenderGroup}
+
+  # engines.<stack>.internal has the addresses of the engines there are. A lookup gives up to eight
+  # of them, so raythrower's dns: finds the rest of a larger farm over its next lookups.
+  Names:
+    Type: AWS::ServiceDiscovery::PrivateDnsNamespace
+    Properties:
+      Name: !Sub "${AWS::StackName}.internal"
+      Vpc: !Ref Vpc
+
+  EngineName:
+    Type: AWS::ServiceDiscovery::Service
+    Properties:
+      Name: engines
+      NamespaceId: !Ref Names
+      DnsConfig:
+        RoutingPolicy: MULTIVALUE
+        DnsRecords:
+          - {Type: A, TTL: 5}
+      HealthCheckCustomConfig: {FailureThreshold: 1}
+
+  EngineTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-engine"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: !FindInMap [Size, !Ref Threads, Cpu]
+      Memory: !FindInMap [Size, !Ref Threads, Memory]
+      ExecutionRoleArn: !GetAtt StartRole.Arn
+      ContainerDefinitions:
+        - Name: engine
+          Image: !Ref Image
+          Command: [rayengine, --serve, --no-announce, --threads, !Ref Threads]
+          StopTimeout: 15
+          PortMappings:
+            - {ContainerPort: 7997}
+          Secrets:
+            - {Name: RAY_FARM_KEY_TEXT, ValueFrom: !Ref FarmKeySecret}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Log
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ray
+
+  Engines:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref Cluster
+      TaskDefinition: !Ref EngineTask
+      CapacityProviderStrategy:
+        - {CapacityProvider: !Ref CapacityProvider, Weight: 1}
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          AssignPublicIp: !Ref PublicIp
+          SecurityGroups: [!Ref EngineGroup]
+          Subnets: !Ref Subnets
+      ServiceRegistries:
+        - {RegistryArn: !GetAtt EngineName.Arn}
+
+  EngineCount:
+    Type: AWS::ApplicationAutoScaling::ScalableTarget
+    Properties:
+      ServiceNamespace: ecs
+      ScalableDimension: ecs:service:DesiredCount
+      ResourceId: !Sub "service/${Cluster}/${Engines.Name}"
+      MinCapacity: !Ref MinEngines
+      MaxCapacity: !Ref MaxEngines
+
+  EngineScaling:
+    Type: AWS::ApplicationAutoScaling::ScalingPolicy
+    Properties:
+      PolicyName: engine-cpu
+      PolicyType: TargetTrackingScaling
+      ScalingTargetId: !Ref EngineCount
+      TargetTrackingScalingPolicyConfiguration:
+        PredefinedMetricSpecification: {PredefinedMetricType: ECSServiceAverageCPUUtilization}
+        TargetValue: 50
+        ScaleOutCooldown: 60
+        ScaleInCooldown: 300
+
+  # One render: fetch the scene, trace it with the engines, store the picture.
+  RenderTask:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Family: !Sub "${AWS::StackName}-render"
+      RequiresCompatibilities: [FARGATE]
+      NetworkMode: awsvpc
+      Cpu: "1024"
+      Memory: "8192"
+      ExecutionRoleArn: !GetAtt StartRole.Arn
+      TaskRoleArn: !GetAtt RenderRole.Arn
+      Volumes:
+        - Name: work
+      ContainerDefinitions:
+        - Name: fetch
+          Image: public.ecr.aws/aws-cli/aws-cli:latest
+          Essential: false
+          EntryPoint: [sh, -ec]
+          Command: ['chmod 1777 /work; aws s3 cp "s3://$BUCKET/$SCENE" /work/scene.ray; chmod 644 /work/scene.ray']
+          Environment:
+            - {Name: BUCKET, Value: !Ref Bucket}
+            - {Name: SCENE, Value: scene.ray}
+          MountPoints:
+            - {SourceVolume: work, ContainerPath: /work}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Log
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ray
+        - Name: render
+          Image: !Ref Image
+          Essential: false
+          DependsOn:
+            - {ContainerName: fetch, Condition: SUCCESS}
+          Command:
+            - sh
+            - -ec
+            - >-
+              umask 022; echo "dns:engines.$FARM.internal" > /tmp/engines;
+              raythrower /work/scene.ray --engines /tmp/engines --timeout 600
+              -o /work/image.out --png /work/image.png $OPTIONS
+          Environment:
+            - {Name: FARM, Value: !Ref AWS::StackName}
+            - {Name: OPTIONS, Value: ""}
+          Secrets:
+            - {Name: RAY_FARM_KEY_TEXT, ValueFrom: !Ref FarmKeySecret}
+          MountPoints:
+            - {SourceVolume: work, ContainerPath: /work}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Log
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ray
+        - Name: store
+          Image: public.ecr.aws/aws-cli/aws-cli:latest
+          Essential: true
+          DependsOn:
+            - {ContainerName: render, Condition: SUCCESS}
+          EntryPoint: [sh, -ec]
+          Command: ['aws s3 cp /work/image.png "s3://$BUCKET/$IMAGE"']
+          Environment:
+            - {Name: BUCKET, Value: !Ref Bucket}
+            - {Name: IMAGE, Value: image.png}
+          MountPoints:
+            - {SourceVolume: work, ContainerPath: /work}
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: !Ref Log
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: ray
+
+Outputs:
+  Cluster:
+    Value: !Ref Cluster
+  Bucket:
+    Value: !Ref Bucket
+  RenderTask:
+    Value: !Ref RenderTask
+  RenderNetwork:
+    Description: For aws ecs run-task --network-configuration
+    Value: !Sub
+      - "awsvpcConfiguration={subnets=[${List}],securityGroups=[${RenderGroup}],assignPublicIp=${PublicIp}}"
+      - List: !Join [",", !Ref Subnets]

@@ -1,0 +1,13 @@
+# For packaging/container/Dockerfile: only what the two programs are built from.
+*
+!CMakeLists.txt
+!cmake
+!core
+!raythrower
+!rayengine
+!editor/CMakeLists.txt
+!editor/logic
+!packaging/linux
+!packaging/container/ray-container.sh
+!LICENSE
+!NOTICE

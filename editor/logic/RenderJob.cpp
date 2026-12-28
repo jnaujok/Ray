@@ -4,6 +4,7 @@
 
 #include "ImageFile.h"
 #include "Light.h"
+#include "Parallel.h"
 #include "PixelSampler.h"
 #include "Rays.h"
 #include "Scene.h"
@@ -203,7 +204,7 @@ namespace RayEditor
 
     void CRenderJob::Run( void )
     {
-        int         nThreads = ( m_oRequest.nThreads > 0 ) ? m_oRequest.nThreads : (int)std::thread::hardware_concurrency();
+        int         nThreads = ( m_oRequest.nThreads > 0 ) ? m_oRequest.nThreads : RayParallel::Cores();
         std::string strError;
         bool        bOK = true;
         CScene      oScene;
