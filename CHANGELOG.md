@@ -39,6 +39,23 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Fixed
 
+- **The torture test's green glass box no longer rests exactly on the floor.** Its base and the floor
+  were at the same height, so for a ray inside the glass near its base, rounding decided which of the
+  two it hit. That left pale patches in the glass, and since Windows and Linux sometimes round a
+  sine or cosine differently in its last digit, it was also most of why a farm of both differed in a
+  few pixels. The box now sits 0.01 higher. At 1024×768 with a 2×2 grid of samples, 40 pixels differ
+  between the two systems instead of 262, all of them on or beside the teapot (not traced yet); at the
+  reference's 160×120, 1 instead of 7. Only the scene changed, not the tracer.
+
+  ![The green glass box before and after: with pale patches at its base and top, and green all through](docs/images/changelog/torture-glass-box.png)
+
+  *Look at the base and the top of the glass: the pale patches are gone.* The full-size render took
+  12 min 13 s on pico-dev's 16 threads while other work ran there. `tests/reference/renders.tar.gz`
+  (`torture_test.raw` only), its preview and `docs/images/torture_test.png` are regenerated; its rays
+  are 0.2% fewer than 1.8.6's.
+- The guides promised that a farm's image is byte for byte the threads' own. They now say that this
+  needs the same build on every machine, and that Windows and Linux together can differ in a few
+  pixels.
 - The getting started guide said that the Windows programs aren't signed; they are, from 1.0.0.
 
 ## [1.8.7] - 2026-12-26

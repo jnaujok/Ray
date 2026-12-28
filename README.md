@@ -749,7 +749,8 @@ packet (IASLib's compact binary JSON) of the scene file's JSON; the large files 
 images, fonts) go beside it as raw data messages, named in the scene by a hash of their bytes and
 sent once to each engine, so they are never base64- or SJSON-encoded. Requests, tiles and pixels are
 small fixed-layout binary messages, the pixels as IEEE-754 doubles, so they cross exactly and
-networked engines make the same image as threads; `RayWire::ToReadable` turns a tile or its pixels
+networked engines of the same build make the same image as threads (Windows and Linux together can
+differ in a few pixels, from their math libraries' rounding); `RayWire::ToReadable` turns a tile or its pixels
 into JSON for reading. See [`core/include/WireProtocol.h`](core/include/WireProtocol.h). An engine
 opens the connection with a hello carrying the protocol version (15).
 
@@ -1003,7 +1004,7 @@ cleaner: 69 rays a pixel on average, about 25 minutes on an idle 16-core machine
 CPU-seconds in 2026-alpha-0.21, which spends more rays on bounce light around large objects;
 2026-alpha-0.22's glows and scattering haze took it to about 1.4 times that; 2026-alpha-0.22.1
 turns the scattering off; 2026-alpha-0.23's cheaper lights bring it to 16,420 CPU-seconds, and 2026-alpha-0.24's cheaper
-bounce light and lathes to 15,301, and 2026-alpha-0.25 to 15,023 with filtered textures). The image is 1.8.6's: a furry monster on a pine mirror frame washed by
+bounce light and lathes to 15,301, and 2026-alpha-0.25 to 15,023 with filtered textures). The image is 1.8.6's with its glass box lifted 0.01 off the floor: a furry monster on a pine mirror frame washed by
 the cyan neon wave, a haze that fades the distance without halos, and filtered textures:
 
 ```sh
