@@ -190,7 +190,10 @@ BOOL CMoving::Build( void )
 
             CMesh  *pMesh = dynamic_cast<CMesh *>( pObject );
 
-            if ( ! ( pMesh ? pMesh->GetPivotBounds( oMinimum, oMaximum ) : pObject->GetBounds( oMinimum, oMaximum ) ) )
+            CFur   *pFur = dynamic_cast<CFur *>( pObject );
+
+            if ( ! ( pMesh ? pMesh->GetPivotBounds( oMinimum, oMaximum ) : pFur ? pFur->GetPivotBounds( oMinimum, oMaximum ) :
+                     pObject->GetBounds( oMinimum, oMaximum ) ) )
                 continue;
             if ( ! bAny )
             {
@@ -296,15 +299,25 @@ CObjects *CMoving::PlacedCopy( CObjects *pObject, const SPlacement &oPlace, int 
         return pCopy;
     }
 
-        // A copy, made by writing the object and reading it back (and moving
-        // fur stays where it was moved to).
+        // A copy, made by writing the object and reading it back (but fur
+        // has the same hairs, not grown again). It carries its files, such as
+        // a texture's picture: at a later frame the scene's own folder or
+        // archive is no longer there to read them from.
     CFur::CKeep         oKeep;
+    CFur::CSharing      oSharing( dynamic_cast<CFur *>( pObject ) );
     IASLib::CObjectNode oNode;
+    RayJson::SDataSet   oData;
 
     oNode.put( "type", strType ? strType : pObject->ClassType() );
-    pObject->ToJson( oNode );
+    {
+        RayJson::CDataCollector oCollect( oData );
+        RayJson::CEmbedData     oEmbed;
 
-    CObjects *pCopy = CObjects::ReadJson( oNode, FALSE );
+        pObject->ToJson( oNode );
+    }
+
+    RayJson::CDataSource    oSource( oData );
+    CObjects               *pCopy = CObjects::ReadJson( oNode, FALSE );
 
     if ( pCopy == NULL )
         return NULL;

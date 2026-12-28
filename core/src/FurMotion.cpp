@@ -16,6 +16,7 @@
 
 #include "Animated.h"
 #include "Fur.h"
+#include "Instance.h"
 #include "Mesh.h"
 #include "Parallel.h"
 #include "SceneJson.h"
@@ -34,6 +35,7 @@ namespace
         // settles; NULL when none is loading.
     thread_local std::vector<CFur *>   *t_papLoading = NULL;
     thread_local int                    t_nKeeping = 0;
+    thread_local const CFur            *t_pSharing = NULL;
     BOOL                                g_bSaveSettled = FALSE;
 
     struct S3
@@ -292,6 +294,21 @@ CFur::CLoading::~CLoading( void )
     t_papLoading = m_papOuter;
 }
 
+CFur::CSharing::CSharing( const CFur *pFrom ) : m_pOuter( t_pSharing )
+{
+    t_pSharing = pFrom;
+}
+
+CFur::CSharing::~CSharing( void )
+{
+    t_pSharing = m_pOuter;
+}
+
+const CFur *CFur::CSharing::From( void )
+{
+    return t_pSharing;
+}
+
 CFur::CKeep::CKeep( void )
 {
     t_nKeeping++;
@@ -309,12 +326,12 @@ void CFur::SetSaveSettled( BOOL bSave )
 
 BOOL CFur::Waits( void ) const
 {
-    return ( m_bMotion && m_anMoved.empty() && t_papLoading ) ? TRUE : FALSE;
+    return ( t_papLoading && ( ( m_bMotion && m_anMoved.empty() ) || ( PosePlays() && m_aoPosedAt.empty() ) ) ) ? TRUE : FALSE;
 }
 
 void CFur::Register( void )
 {
-    if ( m_bMotion && t_papLoading && t_nKeeping == 0 )
+    if ( ( m_bMotion || PosePlays() ) && t_papLoading && t_nKeeping == 0 )
         t_papLoading->push_back( this );
 }
 
@@ -427,8 +444,10 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
 {
     const FLT                   nFrame = oAnimation.nFrame;
 
-    if ( ! m_bMotion || ( ! m_anMoved.empty() && m_nMovedFrame == nFrame ) )
+    if ( ! m_bMotion )
         return TRUE;
+    if ( ! m_anMoved.empty() && m_nMovedFrame == nFrame )
+        return m_bPosedAnew ? Prepare() : TRUE;
     if ( ! m_pSkin || ! m_pSkin->GetGeometry() || m_pSkin->GetGeometry()->FaceCount() == 0 )
         return TRUE;
 
@@ -437,6 +456,7 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
     const int       nSettle = (int)ceil( ( m_oMotion.nSettle / nStep ) - 1e-6 );
     const size_t    nPoints = (size_t)m_nPoints;
     const size_t    nMovers = (size_t)m_oMotion.nMovers;
+    const BOOL      bPlays = PosePlays();
 
     if ( nSeconds > LONGEST )
         return RayJson::Fail( "fur can move for an hour of the animation at most" );
@@ -478,7 +498,9 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
     RestMovers( anAreas, aoRoots, anRest );
 
         // The scene's objects that stand still and that a hair could reach.
+        // (On a skin that bends, for each stretch of steps.)
     double                  nReach = 0.0;
+    double                  nLongest = 0.0;
     S3                      oLow( 1e300, 1e300, 1e300 ), oHigh( -1e300, -1e300, -1e300 );
     std::vector<CObjects *> apNear;
 
@@ -489,6 +511,7 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
         for ( size_t p = 1; p < nPoints; p++ )
             nLong += Long( S3( &anRest[ ( ( n * nPoints ) + p ) * 3 ] ) - S3( &anRest[ ( ( n * nPoints ) + p - 1 ) * 3 ] ) );
         nReach = (std::max)( nReach, Long( S3( aoRoots[ n ].anAt ) ) + nLong + m_oMotion.nThickness );
+        nLongest = (std::max)( nLongest, nLong + m_oMotion.nThickness );
     }
     for ( const SBody &oBody : aoBodies )
     {
@@ -501,7 +524,14 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
 
         if ( dynamic_cast<CMoving *>( pObject ) || dynamic_cast<CCurves *>( pObject ) )
             continue;
-        if ( pObject->GetBounds( oMinimum, oMaximum ) &&
+
+            // A mesh that bends is only where it is at this frame.
+        CInstance  *pInstance = dynamic_cast<CInstance *>( pObject );
+        CMesh      *pMesh = pInstance ? pInstance->GetSource() : dynamic_cast<CMesh *>( pObject );
+
+        if ( pMesh && pMesh->PosePlays() )
+            continue;
+        if ( ! bPlays && pObject->GetBounds( oMinimum, oMaximum ) &&
              ( oMinimum.GetX() > oHigh.x || oMinimum.GetY() > oHigh.y || oMinimum.GetZ() > oHigh.z ||
                oMaximum.GetX() < oLow.x || oMaximum.GetY() < oLow.y || oMaximum.GetZ() < oLow.z ) )
             continue;
@@ -524,12 +554,116 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
     const double    nDamping = m_oMotion.nDamping;
     const int       BLOCK = 8;
 
+        // On a skin that bends: a stretch of steps at a time, with the skin
+        // as it is after each.
+    struct SSkinStep
+    {
+        CFurSkin::SBent     oBent;
+        CMesh               oMesh;
+        S3                  oLow, oHigh;
+    };
+    const size_t                                STRETCH = 32;
+    const size_t                                nSteps = aoBodies.size() - 1;
+    std::vector< std::shared_ptr<SSkinStep> >   apSkins;
+    CMix                                        aoSkinAt;
+    size_t                                      nStretch = 0;
+    const std::vector<CObjects *>               apStill( apNear );
+    auto                                        BendTo = [ & ]( size_t nBody ) -> BOOL
+    {
+        CMix                aoMix;
+        std::vector<CMix>   aaoNone;
+        int                 nSince = (std::max)( 0, nFrom + (int)nBody - nSettle );
+
+        m_pSkin->PoseSteps( oAnimation.nStart + (FLT)( nSince * nStep * oAnimation.nFps ), oAnimation.nFps, 0.0, aoMix, aaoNone );
+        if ( ! apSkins.empty() && aoMix == aoSkinAt )
+        {
+            apSkins.push_back( apSkins.back() );
+            return TRUE;
+        }
+
+        std::shared_ptr<SSkinStep>  pSkin = std::make_shared<SSkinStep>();
+        std::vector<CVector>        aoVertices;
+
+        if ( ! BendSkin( aoMix, pSkin->oBent, &aoVertices ) )
+            return FALSE;
+        if ( ! pSkin->oMesh.SetGeometry( aoVertices, m_pCarry->GetCorners(), FALSE, FALSE ) )
+            return RayJson::Fail( "the mesh fur grows on can't be bent" );
+        pSkin->oMesh.PrepareToTrace();
+
+        CVector oMinimum, oMaximum;
+
+        pSkin->oMesh.GetBounds( oMinimum, oMaximum );
+        pSkin->oLow = S3( oMinimum );
+        pSkin->oHigh = S3( oMaximum );
+        aoSkinAt = aoMix;
+        apSkins.push_back( pSkin );
+        return TRUE;
+    };
+
+    do
+    {
+    const size_t    nFirst = nStretch;
+    const size_t    nLast = bPlays ? (std::min)( nSteps, nFirst + STRETCH ) : nSteps;
+
+    if ( bPlays )
+    {
+            // The last of the stretch before is the first of this.
+        if ( ! apSkins.empty() )
+            apSkins.erase( apSkins.begin(), apSkins.end() - 1 );
+        for ( size_t n = nFirst + apSkins.size(); n <= nLast; n++ )
+        {
+            if ( ! BendTo( n ) )
+                return FALSE;
+        }
+        oLow = S3( 1e300, 1e300, 1e300 );
+        oHigh = S3( -1e300, -1e300, -1e300 );
+        for ( size_t n = nFirst; n <= nLast; n++ )
+        {
+            const SSkinStep &oSkin = *apSkins[ n - nFirst ];
+
+            for ( int nCorner = 0; nCorner < 8; nCorner++ )
+            {
+                S3 oAt = aoBodies[ n ].Point( S3( ( nCorner & 1 ) ? oSkin.oHigh.x : oSkin.oLow.x, ( nCorner & 2 ) ? oSkin.oHigh.y : oSkin.oLow.y,
+                                                  ( nCorner & 4 ) ? oSkin.oHigh.z : oSkin.oLow.z ) );
+
+                oLow = S3( (std::min)( oLow.x, oAt.x - nLongest ), (std::min)( oLow.y, oAt.y - nLongest ), (std::min)( oLow.z, oAt.z - nLongest ) );
+                oHigh = S3( (std::max)( oHigh.x, oAt.x + nLongest ), (std::max)( oHigh.y, oAt.y + nLongest ), (std::max)( oHigh.z, oAt.z + nLongest ) );
+            }
+        }
+        apNear.clear();
+        for ( CObjects *pObject : apStill )
+        {
+            CVector     oMinimum, oMaximum;
+
+            if ( ! pObject->GetBounds( oMinimum, oMaximum ) ||
+                 ! ( oMinimum.GetX() > oHigh.x || oMinimum.GetY() > oHigh.y || oMinimum.GetZ() > oHigh.z ||
+                     oMaximum.GetX() < oLow.x || oMaximum.GetY() < oLow.y || oMaximum.GetZ() < oLow.z ) )
+                apNear.push_back( pObject );
+        }
+    }
+
         // Each mover goes its own way, so they can be shared out.
     RayParallel::For( (int)( ( nMovers + BLOCK - 1 ) / BLOCK ), [ & ]( int nBlock )
     {
         for ( size_t nMover = (size_t)nBlock * BLOCK; nMover < (std::min)( nMovers, (size_t)( nBlock + 1 ) * BLOCK ); nMover++ )
         {
             const S3        oRoot( aoRoots[ nMover ].anAt );
+                // Where this hair's own frame is after step n: its spot of a
+                // skin that bends goes its own way.
+            auto            BodyOf = [ & ]( size_t n ) -> SBody
+            {
+                const SBody        &oBody = aoBodies[ n ];
+                CFurSkin::SFrame    oFrame;
+                SBody               oOwn;
+
+                if ( ! bPlays )
+                    return oBody;
+                m_pCarry->Carry( apSkins[ n - nFirst ]->oBent, aoRoots[ nMover ].nFace, aoRoots[ nMover ].anShare, oFrame );
+                for ( int c = 0; c < 3; c++ )
+                    oOwn.aoAxes[ c ] = oBody.Direction( S3( oFrame.aanTurn[ 0 ][ c ], oFrame.aanTurn[ 1 ][ c ], oFrame.aanTurn[ 2 ][ c ] ) );
+                oOwn.oAt = oBody.Point( S3( oFrame.anAt ) ) - oOwn.Direction( oRoot );
+                return oOwn;
+            };
             double         *anAt = &m_anAt[ nMover * nPoints * 3 ];
             double         *anSpeed = &m_anSpeed[ nMover * nPoints * 3 ];
             SRod            oRod;
@@ -541,7 +675,7 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
             for ( size_t p = 0; p < nPoints; p++ )
             {
                 nLong += oRod.anLong[ p ];
-                aoAt[ p ] = bAfresh ? aoBodies[ 0 ].Point( oRoot + oRod.aoRest[ p ] ) : S3( &anAt[ p * 3 ] );
+                aoAt[ p ] = ( bAfresh && nFirst == 0 ) ? BodyOf( 0 ).Point( oRoot + oRod.aoRest[ p ] ) : S3( &anAt[ p * 3 ] );
                 aoSpeed[ p ] = S3( &anSpeed[ p * 3 ] );
             }
 
@@ -549,10 +683,14 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
                 // or they would be found inside the skin through rounding.
             const double nThick = (std::max)( (double)m_oMotion.nThickness, 0.01 * nLong );
 
-            for ( size_t n = 0; n + 1 < aoBodies.size(); n++ )
+            SBody        oIs = BodyOf( nFirst );
+
+            for ( size_t n = nFirst; n < nLast; n++ )
             {
-                const SBody    &oWas = aoBodies[ n ];
-                const SBody    &oIs = aoBodies[ n + 1 ];
+                const SBody     oWas = oIs;
+
+                oIs = BodyOf( n + 1 );
+
                 double          nNow = ( nFrom + (double)n - nSettle ) * nStep;
 
                 aoNext[ 0 ] = oIs.Point( oRoot );
@@ -577,12 +715,25 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
                 for ( size_t p = 1; p < nPoints; p++ )
                 {
                         // The skin, in its own frame, then the scene.
-                    S3 oIn = oIs.Unpoint( aoNext[ p ] );
-                    S3 oBefore = oIn;
+                    const SBody    &oBody = bPlays ? aoBodies[ n + 1 ] : oIs;
+                    S3              oIn = oBody.Unpoint( aoNext[ p ] );
+                    S3              oBefore = oIn;
 
-                    KeepOff( m_pSkin.get(), oWas.Unpoint( aoAt[ p ] ), oIn, nThick, m_oMotion.nFriction );
+                    if ( bPlays )
+                    {
+                            // From where it would be if it had only gone with
+                            // its root; and a piece doesn't go into the skin
+                            // that has come to meet it.
+                        CMesh  *pBent = &apSkins[ n + 1 - nFirst ]->oMesh;
+                        S3      oLast = oBody.Unpoint( ( p > 1 ) ? aoNext[ p - 1 ] : aoNext[ 0 ] + ( oIs.Direction( S3( aoRoots[ nMover ].anNormal ) ) * nThick ) );
+
+                        KeepOff( pBent, oBody.Unpoint( oIs.Point( oWas.Unpoint( aoAt[ p ] ) ) ), oIn, nThick, m_oMotion.nFriction );
+                        KeepOff( pBent, oLast, oIn, nThick, 0.0 );
+                    }
+                    else
+                        KeepOff( m_pSkin.get(), oWas.Unpoint( aoAt[ p ] ), oIn, nThick, m_oMotion.nFriction );
                     if ( Dot( oIn - oBefore, oIn - oBefore ) > 0.0 )
-                        aoNext[ p ] = oIs.Point( oIn );
+                        aoNext[ p ] = oBody.Point( oIn );
                     for ( CObjects *pObject : apNear )
                         KeepOff( pObject, aoAt[ p ], aoNext[ p ], nThick, m_oMotion.nFriction );
                 }
@@ -597,7 +748,7 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
                 // for a hair of length 1 and rounded as a saved scene is.
             for ( size_t p = 0; p < nPoints; p++ )
             {
-                S3 oShape = ( aoBodies.back().Unpoint( aoAt[ p ] ) - oRoot ) * ( 1.0 / nLong );
+                S3 oShape = ( oIs.Unpoint( aoAt[ p ] ) - oRoot ) * ( 1.0 / nLong );
 
                 m_anMoved[ ( ( ( nMover * nPoints ) + p ) * 3 ) ] = RayJson::Rounded( oShape.x );
                 m_anMoved[ ( ( ( nMover * nPoints ) + p ) * 3 ) + 1 ] = RayJson::Rounded( oShape.y );
@@ -611,9 +762,11 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
             }
         }
     } );
+    nStretch = nLast;
+    }
+    while ( nStretch < nSteps );
     m_nStepsMade = nWanted;
     m_nMovedFrame = nFrame;
     m_bMovedGiven = FALSE;
-        // A carrier grows its copies, so this one is only for them.
-    return pCarrier ? TRUE : Prepare();
+    return Prepare();
 }

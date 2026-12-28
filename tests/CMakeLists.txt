@@ -910,6 +910,20 @@ add_test(NAME render_arrive
                  -DREFERENCE=${REFERENCE_DIR}/arrive_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_arrive PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 300)
+# Fur on characters that move: hairs that go with the skin and hairs that swing, blurred, one figure
+# carried by an animated object.
+add_test(NAME render_furred
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/furred_test.ray
+                 -DDIR=${RENDER_DIR}/furred
+                 -DFIRST=13
+                 -DLAST=14
+                 -DREFERENCE=${REFERENCE_DIR}/furred_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_furred PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+add_test(NAME roundtrip_furred_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/furred_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_arrive_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/arrive_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_stride_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/stride_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_play_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/play_test.ray ${RENDER_DIR})

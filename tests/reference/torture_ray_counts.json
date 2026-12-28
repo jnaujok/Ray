@@ -1,21 +1,21 @@
 {
-  "release": "2.1.2",
+  "release": "2.2.0",
   "scene": "scenes/torture_test.ray",
   "size": "160x120",
   "rays": {
     "camera": 1920000,
-    "shadowPoint": 1483140,
-    "shadowSpot": 227761,
-    "shadowArea": 3176006,
-    "shadowSun": 609912,
-    "shadowSky": 3425851,
-    "shadowGlow": 509861,
+    "shadowPoint": 1483571,
+    "shadowSpot": 227763,
+    "shadowArea": 3176801,
+    "shadowSun": 610058,
+    "shadowSky": 3425825,
+    "shadowGlow": 509873,
     "shadowHaze": 310244,
-    "indirect": 4795599,
-    "reflection": 2099532,
-    "refraction": 769907,
-    "subsurface": 720343,
+    "indirect": 4795927,
+    "reflection": 2099506,
+    "refraction": 769923,
+    "subsurface": 720375,
     "other": 0,
-    "total": 20048156
+    "total": 20049866
   }
 }

@@ -292,8 +292,8 @@ tools/make_gltf_materials.py
 
 Writes `scenes/models/mannequin.glb`, a small wooden figure with a skeleton of 17 joints and two
 animations (`Walk`, 1 second, and `Wave`, 2 seconds); `scenes/pose_test.ray`, which shows it in
-four poses; and `scenes/play_test.ray`, `scenes/stride_test.ray` and `scenes/arrive_test.ray`, in which it
-moves. Its skin is found on a grid from rounded cones along its bones, and each point is held by
+four poses; `scenes/play_test.ray`, `scenes/stride_test.ray` and `scenes/arrive_test.ray`, in which it moves;
+and `scenes/furred_test.ray`, in which it does so in fur. Its skin is found on a grid from rounded cones along its bones, and each point is held by
 up to four joints. It needs Python 3 and NumPy:
 
 ```sh

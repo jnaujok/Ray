@@ -2,8 +2,8 @@
 """Write scenes/models/mannequin.glb, a small jointed figure for a mesh's
 "pose" (2.0.0), scenes/pose_test.ray, which shows it in four poses,
 scenes/play_test.ray (2.1.0), in which it moves, scenes/stride_test.ray
-(2.1.1), in which it blurs, and scenes/arrive_test.ray (2.1.2), in which it
-walks up and waves.
+(2.1.1), in which it blurs, scenes/arrive_test.ray (2.1.2), in which it walks
+up and waves, and scenes/furred_test.ray (2.2.0), in which it wears fur.
 
     make_mannequin.py
 
@@ -498,6 +498,37 @@ def arriving():
     return scene_
 
 
+def furred():
+    """A second of fur on figures that move, the shutter open for half of each frame: one walks on the
+    spot in short fur that only goes with its skin; one walks in from the left, carried by an animated
+    object, in long limp fur that swings with its stride; and one waves, its fur hanging from its arm."""
+    scene_ = playing()
+    floor, walker, _, _, _, _ = scene_["objects"]
+
+    def play(name, x, z, turned, pose, melanin, redness, **fur):
+        body = dict(walker, name=name, pose=dict(pose, play="loop", steps=4), rotation=[0, turned, 0], translation=[x, 0, z])
+        skin = {field: body[field] for field in ("type", "file", "pose", "rotation", "align", "translation", "smooth")}
+        groom = {"type": "fur", "name": name + "'s fur", "mesh": skin, "count": 24000, "length": 0.09, "width": [0.003, 0.0006], "points": 7,
+                 "comb": [0, -1, 0], "lay": 0.6, "clump": 0.4, "clumps": 900,
+                 "materials": [{"type": "hair", "influence": 1.0, "melanin": melanin, "pheomelanin": redness}]}
+        return [body, dict(groom, **fur)]
+
+    limp = {"stiffness": 14, "movers": 500, "settle": 0.5}
+    scene_["settings"].update(imageFile="furred_test.out", animation={"start": 0, "end": 23, "fps": 24, "shutter": 0.5})
+    scene_["settings"]["integrator"].update(bounces=6)
+    scene_["camera"].update(position=[0.0, 1.35, -5.6], lookAt=[0.0, 0.92, 0.0])
+    scene_["camera"]["sampler"]["grid"] = 3
+    scene_["objects"] = [
+        floor,
+        *play("short", 0.45, 0.35, -65, {"animation": "Walk"}, 0.35, 0.6),
+        {"type": "animated", "name": "walking in", "interpolation": "linear", "steps": 4,
+         "objects": play("long", -1.9, 0.0, -90, {"animation": "Walk"}, 0.55, 0.3, length=0.17, motion=limp),
+         "keys": [{"frame": 0, "move": [0, 0, 0]}, {"frame": 24, "move": [STRIDE, 0, 0]}]},
+        *play("waving", 1.45, 0.0, 15, {"animation": "Wave", "time": 0.4}, 0.15, 0.4, length=0.14, motion=limp),
+    ]
+    return scene_
+
+
 if __name__ == "__main__":
     data = model()
     with open(os.path.join(SCENES, "models", "mannequin.glb"), "wb") as out:
@@ -514,4 +545,7 @@ if __name__ == "__main__":
         out.write("\n")
     with open(os.path.join(SCENES, "arrive_test.ray"), "w") as out:
         json.dump(arriving(), out, indent=2)
+        out.write("\n")
+    with open(os.path.join(SCENES, "furred_test.ray"), "w") as out:
+        json.dump(furred(), out, indent=2)
         out.write("\n")

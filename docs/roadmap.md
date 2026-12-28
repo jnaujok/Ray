@@ -1143,11 +1143,12 @@ walking.
      own, not shared, so the memory of a 4 GB card sets how many steps a large character can have.
   3. **2.1.2: walking somewhere.** *Done.* A character inside an `animated` object, so it bends and travels
      at once; blending from one clip to the next; and the pose in `ray-editor`'s view.
-- **2.2: fur on a moving skin.** *L.* Hairs are planted once, on the skin at rest, and each root
+- **2.2: fur on a moving skin.** *Done.* Hairs are planted once, on the skin at rest, and each root
   then stays on its own spot of its own face as the face moves and turns. The hairs that are worked
   out as rods (1.8.4) are pulled along by their roots, so fur lags and swings with a stride, and are
-  kept out of the body as it bends. Motion blur for the hairs too, which moving fur doesn't have on
-  its own today.
+  kept out of the body as it bends. Motion blur for the hairs too: while the shutter is open they go
+  on with the skin, in the shape they have swung to at the frame. Not yet: swinging within the frame,
+  and hairs meeting another character that moves.
 - **2.3: Mosswick walks.** *M.* A skeleton, weights and a walk for Mosswick, made by a script as his
   body and groom are (`tools/make_monster.py`), then a short film: his walk through the bog, in fur,
   with motion blur. It is also the first long job for the render containers.

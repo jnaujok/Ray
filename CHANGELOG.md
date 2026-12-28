@@ -12,6 +12,32 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Fur on a character that moves (2.2.0).** `fur` can grow on a mesh whose pose plays. Its hairs are
+  planted and groomed once, on the skin at rest; each then stays on its own spot of its own face and turns
+  as the skin round it does, so fur neither slides nor flickers. With a `motion`, the hairs worked out as
+  rods are pulled along by their roots, so the fur lags and swings with a stride, and they are kept out
+  of the body as it bends. On the CPU and the GPU, blurred with the skin while the shutter is open, and in
+  `animated` and `moving` objects.
+  - A carrier of such fur needs no `pivot`: it turns about the middle of the character at rest.
+  - Not yet: swinging within the time the shutter is open (the hairs go on with the skin in the shape
+    they have at the frame), and hairs that meet another character whose pose plays.
+  - On the GPU, more than 2.5 million pieces of hair are built into several of OptiX's trees. Building
+    one tree of the three figures' first test took more memory than a 4 GB card has.
+  - New: `scenes/furred_test.ray` (`tools/make_mannequin.py`).
+  - Fixed: a scene with an `animated` object whose parts have a picture on them (a texture, or one that
+    grooms fur) couldn't go to a later frame unless Ray was started in the scene's own folder. The parts
+    now carry their pictures from frame to frame.
+
+  ![Three figures in fur: one walks in, one walks on the spot, one waves](docs/gallery/images/a2.2.0-furred.jpg)
+
+  [The same as a film](docs/gallery/images/a2.2.0-furred.mp4) (960×600, on the GPU).
+  - In the torture test the waving figure has a head of ginger hair, which swings as it is carried along,
+    turns and waves. Rays cast: +0.01% against 2.1.2. The full-size image took 1,309 seconds on
+    pico-dev's 16 cores, shared with other work, so that isn't a speed to compare.
+
+  ![The torture test's figure before and after](docs/images/changelog/2.2.0-torture.png)
+
+  Look for the hair, which grows only on the crown of its head.
 - **Characters that go places, and from one animation to the next (2.1.2).** A mesh whose pose plays can be
   one of the parts of an `animated` object, so it walks while the object's keys carry it, or of a
   `moving` one. A pose's `next` lists the animations it goes on to: each takes over from a frame of its

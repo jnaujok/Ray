@@ -407,10 +407,58 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
 
 BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
 {
+    return PlaceModel( strError, bParts, m_aoPosedAt, NULL );
+}
+
+BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
+{
+    return PlaceModel( strError, FALSE, aoMix, &aoVertices );
+}
+
+BOOL CMesh::KeepAtRest( std::string &strError )
+{
+    m_bAtRest = TRUE;
+    m_apBlur.clear();
+    if ( ! PlaceModel( strError ) )
+        return FALSE;
+
+        // Creasing splits vertices, but leaves the faces in their order; a
+        // scale that mirrors turned their corners round first.
+    std::vector<int>        anFaces( m_pModel->anFaces );
+    const std::vector<int> &anPlaced = m_pGeometry->anFaces;
+
+    if ( m_nFitSize <= 0.0 && m_oScale.GetX() * m_oScale.GetY() * m_oScale.GetZ() < 0.0 )
+    {
+        for ( size_t nFace = 0; nFace + 2 < anFaces.size(); nFace += 3 )
+            std::swap( anFaces[ nFace + 1 ], anFaces[ nFace + 2 ] );
+    }
+    m_anRestFrom.assign( m_pGeometry->aoVertices.size(), 0 );
+    for ( size_t n = 0; n < m_anRestFrom.size() && n < m_pModel->aoVertices.size(); n++ )
+        m_anRestFrom[ n ] = (int)n;
+    for ( size_t n = 0; n < anFaces.size() && n < anPlaced.size(); n++ )
+        m_anRestFrom[ (size_t)anPlaced[ n ] ] = anFaces[ n ];
+    return TRUE;
+}
+
+BOOL CMesh::SkinAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
+{
+    std::vector<CVector> aoPlaced;
+
+    if ( ! PlaceVertices( aoMix, aoPlaced, strError ) )
+        return FALSE;
+    aoVertices.resize( m_anRestFrom.size() );
+    for ( size_t n = 0; n < m_anRestFrom.size(); n++ )
+        aoVertices[ n ] = aoPlaced[ (size_t)m_anRestFrom[ n ] ];
+    return TRUE;
+}
+
+BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> *paoPlaced )
+{
+    const BOOL               bBent = ( paoPlaced || ! m_bAtRest ) ? TRUE : FALSE;
     const ModelFile::SModel &oModel = *m_pModel;
     std::vector<CVector>    aoPosed, aoPosedNormals;
 
-    if ( oModel.pRig )
+    if ( oModel.pRig && bBent )
     {
         std::vector<ModelFile::SRig::SWeight> aoWeights( m_oPose.aoMorphs.size() );
 
@@ -421,11 +469,11 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
             aoWeights[ nWeight ].dWeight = (double)m_oPose.aoMorphs[ nWeight ].second;
         }
         if ( ! oModel.pRig->CheckWeights( aoWeights, strError ) ||
-             ! oModel.pRig->Bend( m_aoPosedAt, aoPosed, aoPosedNormals, strError, &aoWeights ) )
+             ! oModel.pRig->Bend( aoMix, aoPosed, aoPosedNormals, strError, &aoWeights ) )
             return FALSE;
     }
 
-    const std::vector<CVector> &aoGivenNormals = oModel.pRig && ! oModel.aoNormals.empty() ? aoPosedNormals : oModel.aoNormals;
+    const std::vector<CVector> &aoGivenNormals = oModel.pRig && bBent && ! oModel.aoNormals.empty() ? aoPosedNormals : oModel.aoNormals;
     const FLT               nToRadians = PI / 180.0;
     FLT                     nRX = m_oRotation.GetX() * nToRadians;
     FLT                     nRY = m_oRotation.GetY() * nToRadians;
@@ -508,8 +556,11 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
         oVertex.Set( oVertex.GetX() + anShift[ 0 ], oVertex.GetY() + anShift[ 1 ], oVertex.GetZ() + anShift[ 2 ] );
     }
 
-    m_oRestMinimum.Set( anMin[ 0 ] + anShift[ 0 ], anMin[ 1 ] + anShift[ 1 ], anMin[ 2 ] + anShift[ 2 ] );
-    m_oRestMaximum.Set( anMax[ 0 ] + anShift[ 0 ], anMax[ 1 ] + anShift[ 1 ], anMax[ 2 ] + anShift[ 2 ] );
+    if ( ! paoPlaced )
+    {
+        m_oRestMinimum.Set( anMin[ 0 ] + anShift[ 0 ], anMin[ 1 ] + anShift[ 1 ], anMin[ 2 ] + anShift[ 2 ] );
+        m_oRestMaximum.Set( anMax[ 0 ] + anShift[ 0 ], anMax[ 1 ] + anShift[ 1 ], anMax[ 2 ] + anShift[ 2 ] );
+    }
 
         // An include's placement, on top of the mesh's own.
     FLT nORX = m_oOuterRotation.GetX() * nToRadians;
@@ -529,6 +580,11 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
         }
     }
 
+    if ( paoPlaced )
+    {
+        paoPlaced->swap( aoVertices );
+        return TRUE;
+    }
     if ( m_bOuter )
         BoxOf( m_oRestMinimum, m_oRestMaximum, [ & ]( const CVector &oPoint )
         {
@@ -1297,17 +1353,13 @@ std::vector<ModelFile::SRig::SMix> CMesh::PoseMix( FLT nFrame, FLT nFps ) const
     return aoMix;
 }
 
-BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError )
+void CMesh::PoseSteps( FLT nFrame, FLT nFps, FLT nShutter, std::vector<ModelFile::SRig::SMix> &aoAt,
+                       std::vector< std::vector<ModelFile::SRig::SMix> > &aaoBlurAt ) const
 {
-    bChanged = FALSE;
-    if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
-        return TRUE;
+    BOOL bStill = TRUE;
 
-    typedef std::vector<ModelFile::SRig::SMix> CMix;
-
-    CMix                aoAt = PoseMix( nFrame, nFps );
-    std::vector<CMix>   aaoBlurAt;
-    BOOL                bStill = TRUE;
+    aoAt = PoseMix( nFrame, nFps );
+    aaoBlurAt.clear();
 
         // Each step stands for the middle of its share of the shutter's
         // time, as a moving object's copies do.
@@ -1318,6 +1370,20 @@ BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::str
     }
     if ( bStill )
         aaoBlurAt.clear();
+}
+
+BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError )
+{
+    bChanged = FALSE;
+    if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
+        return TRUE;
+
+    typedef std::vector<ModelFile::SRig::SMix> CMix;
+
+    CMix                aoAt;
+    std::vector<CMix>   aaoBlurAt;
+
+    PoseSteps( nFrame, nFps, nShutter, aoAt, aaoBlurAt );
     if ( aoAt == m_aoPosedAt && aaoBlurAt == m_aaoBlurAt )
         return TRUE;
     bChanged = TRUE;
@@ -1453,6 +1519,7 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
 }
 
 CMesh::CMesh( void ) :
+    m_bAtRest( FALSE ),
     m_oScale( 1.0, 1.0, 1.0 ),
     m_nFitSize( 0.0 ),
     m_nCreaseAngle( 0.0 ),

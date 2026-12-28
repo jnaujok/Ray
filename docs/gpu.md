@@ -30,7 +30,9 @@ match is the light, so their cases hold the picture's brightness within 0.5% (th
 hair, so a ray that starts on a strand ignores its own strand until it is out of it: OptiX's
 curve test reports false hits for a ray that starts inside a curve, which shadowed curled
 strands lit from behind. The snapshot still sends every piece's points, so fur of millions of
-hairs can outgrow the card; then use the CPU.
+hairs can outgrow the card; then use the CPU. Fur blurred by a moving skin (2.2.0) is sent once for
+each of the pose's `steps`, so give such a pose few of them (4 to 6). More than 2.5 million pieces are
+built into several of OptiX's trees, as building one takes several times the memory it does once built.
 
 As of 2026-alpha-0.39.4, 115 of the 136 sample scenes render on the GPU. Ten of the rest are
 McGuire's archive scenes, whose models aren't in the repository.
@@ -100,6 +102,7 @@ photons they read are too far off to count.
 | … fur textured by its skin (`"coords": "skin"`) | ✓ | ✓ | 1.8.7 |
 | Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
 | … bent into a pose, with textures that stay on the skin; morph targets | ✓ | ✓ | 2.0.0–1 |
+| … fur on a skin that moves, blurred with it | ✓ | ✓ | 2.2.0 |
 | Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
 | … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |
 | Text objects inside a csg | ✓ | CPU only | |

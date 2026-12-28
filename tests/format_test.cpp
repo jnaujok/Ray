@@ -2930,6 +2930,26 @@ static void BrickTextureChecks( const char *strScenes )
             Check( bUnit, "the interlaced normal map reads as unit normals facing out" );
         }
     }
+        // Objects carried by an animated one are copied again for each frame,
+        // when the scene's folder is no longer the one files are read from.
+    {
+        const char *strText = "{ \"format\": \"Ray scene\", \"version\": 3, \"settings\": { \"animation\": { \"start\": 0, \"end\": 10, \"fps\": 24 } },\n"
+            "  \"camera\": { \"position\": [0, 0, -10], \"lookAt\": [0, 0, 0] },\n"
+            "  \"objects\": [ { \"type\": \"animated\", \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 0] }, { \"frame\": 10, \"move\": [1, 0, 0] } ],\n"
+            "    \"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1, \"materials\": [ { \"type\": \"diffuse\",\n"
+            "      \"color\": { \"texture\": { \"type\": \"image\", \"file\": \"textures/bricks.png\" } } } ] } ] } ],\n"
+            "  \"lights\": [] }";
+        CScene oScene;
+        BOOL   bLoaded;
+
+        {
+            RayJson::CBaseDirectory oBase( strScenes );
+
+            bLoaded = ( oScene.FromJson( strText ) == 0 );
+        }
+        Check( bLoaded, "an animated object with an image texture loads" );
+        Check( bLoaded && oScene.SetFrame( 5.0 ), "and goes to a later frame with its picture" );
+    }
 }
 
 // --------------------------------------------------------------------------
@@ -12937,6 +12957,104 @@ static void PoseChecks( const char *strScenes )
 
     Check( oNested.FromJson( ( strHead + "{\"type\": \"csg\", \"operation\": \"difference\", \"objects\": [{\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1}, " + strWalks + "]}" + strTail ).c_str() ) != 0 &&
            strstr( oNested.GetLoadError(), "scene's objects" ) != NULL, "a playing pose inside a csg is refused" );
+
+        // Fur on a skin that moves (2.2). Every hair is rooted in its own
+        // spot of its own face of the mesh as it is at the frame, as long
+        // as ever, and with the shutter open in one shape a step.
+    std::string strSkin = "{\"type\": \"mesh\", \"file\": \"models/mannequin.glb\", \"smooth\": true, \"pose\": {\"animation\": \"Walk\", \"play\": \"loop\", \"steps\": 3}}";
+    std::string strFur = "{\"type\": \"fur\", \"mesh\": " + strSkin + ", \"count\": 300, \"length\": 0.1, \"lengthVariation\": 0, \"points\": 5, "
+                         "\"comb\": [0, -1, 0], \"lay\": 0.5, \"density\": 0.8, \"coords\": \"skin\"";
+    std::string strLimp = strFur + ", \"motion\": {\"stiffness\": 8, \"movers\": 60, \"settle\": 0.2}}";
+    CScene      oFurry;
+
+    Check( oFurry.FromJson( ( strHead + strSkin + ", " + strFur + "}, " + strLimp + strTail ).c_str() ) == 0, "fur grows on a mesh whose pose plays" );
+    if ( oFurry.GetObjectAt( 2 ) == NULL )
+    {
+        fprintf( stderr, "%s\n", oFurry.GetLoadError() );
+        return;
+    }
+
+    auto Hairs = []( CScene &oScene, int nObject )
+    {
+        CFur               *pFur = dynamic_cast<CFur *>( oScene.GetObjectAt( nObject ) );
+        std::vector<double> anAll;
+
+        for ( size_t n = 0; pFur && n < pFur->StrandCount(); n++ )
+        {
+            std::vector<double> anHair = pFur->StrandPoints( n );
+
+            anAll.insert( anAll.end(), anHair.begin(), anHair.end() );
+        }
+        return anAll;
+    };
+        // How far the roots are from their spots, and the hairs' lengths
+        // from what they were asked to be, at the most.
+    auto Rooted = [ & ]( int nObject, double &nOff, double &nLong )
+    {
+        CMesh                       *pBody = dynamic_cast<CMesh *>( oFurry.GetObjectAt( 0 ) );
+        CFur                        *pFur = dynamic_cast<CFur *>( oFurry.GetObjectAt( nObject ) );
+        CFurSkin                     oSkin( *pBody->GetGeometry() );
+        const std::vector<CVector>  &aoAt = pBody->GetVertices();
+
+        nOff = nLong = 0.0;
+        for ( size_t n = 0; n < pFur->StrandCount(); n++ )
+        {
+            const CFur::SRoot  &oRoot = pFur->GetRoots()[ n ];
+            std::vector<double> anHair = pFur->StrandPoints( n );
+            double              anSpot[ 3 ] = { -anHair[ 0 ], -anHair[ 1 ], -anHair[ 2 ] };
+
+            for ( int c = 0; c < 3; c++ )
+            {
+                CVector oCorner( aoAt[ (size_t)oSkin.GetCorners()[ (size_t)( oRoot.nFace * 3 + c ) ] ] );
+
+                anSpot[ 0 ] += oCorner.GetX() * oRoot.anShare[ c ];
+                anSpot[ 1 ] += oCorner.GetY() * oRoot.anShare[ c ];
+                anSpot[ 2 ] += oCorner.GetZ() * oRoot.anShare[ c ];
+            }
+            nOff = (std::max)( nOff, sqrt( ( anSpot[ 0 ] * anSpot[ 0 ] ) + ( anSpot[ 1 ] * anSpot[ 1 ] ) + ( anSpot[ 2 ] * anSpot[ 2 ] ) ) );
+            nLong = (std::max)( nLong, ABS( LongOf( anHair ) - 0.1 ) );
+        }
+    };
+    double nOff = 0.0, nLong = 0.0;
+
+    Check( oFurry.IsAnimated() && oFurry.HasMovingFur() && oFurry.SetFrame( 3.0 ), "a scene with it goes to a frame" );
+
+    std::vector<double> anGoes = Hairs( oFurry, 1 ), anSwings = Hairs( oFurry, 2 );
+
+    Rooted( 1, nOff, nLong );
+    Check( nOff < 1e-6 && nLong < 1e-6, "each hair is rooted in its own spot of the skin as it moves, as long as ever" );
+    if ( ! ( nOff < 1e-6 && nLong < 1e-6 ) )
+        printf( "  roots off by %g, lengths by %g\n", nOff, nLong );
+    Rooted( 2, nOff, nLong );
+    Check( nOff < 1e-6 && nLong < 1e-6, "and so is one that swings" );
+    if ( ! ( nOff < 1e-6 && nLong < 1e-6 ) )
+        printf( "  roots off by %g, lengths by %g\n", nOff, nLong );
+    Check( oFurry.SetFrame( 8.0 ) && Hairs( oFurry, 1 ) != anGoes && Hairs( oFurry, 2 ) != anSwings, "the hairs move with the skin" );
+    Check( oFurry.SetFrame( 3.0 ) && Hairs( oFurry, 1 ) == anGoes && Hairs( oFurry, 2 ) == anSwings, "and are the same at a frame whichever came before" );
+
+        // Where the skin at rest is what it was, so are the hairs.
+    std::string         strSaved = oFurry.ToJson();
+    CScene              oAgain;
+
+    Check( oAgain.FromJson( strSaved ) == 0 && oAgain.SetFrame( 3.0 ) && Hairs( oAgain, 1 ) == anGoes && Hairs( oAgain, 2 ) == anSwings, "a saved scene grows the same hairs" );
+
+        // The shutter.
+    oFurry.GetSettings().GetAnimation().nShutter = 0.5;
+    Check( oFurry.SetFrame( 3.0 ) && oFurry.HasMotion() && dynamic_cast<CFur *>( oFurry.GetObjectAt( 1 ) )->GetBlurSteps() == 3 &&
+           dynamic_cast<CFur *>( oFurry.GetObjectAt( 2 ) )->GetBlurSteps() == 3, "fur has a shape for each step the shutter is open" );
+
+        // Carried along, by an animated object without a pivot, or a moving one.
+    CScene oFurCarried;
+
+    Check( oFurCarried.FromJson( ( strHead + "{\"type\": \"animated\", \"interpolation\": \"linear\", \"keys\": [{\"frame\": 0, \"move\": [0, 0, 0]}, "
+                                   "{\"frame\": 10, \"move\": [0, 0, 2]}], \"objects\": [" + strSkin + ", " + strLimp + "]}, "
+                                   "{\"type\": \"moving\", \"move\": [0, 0, 0.1], \"steps\": 2, \"objects\": [" + strSkin + ", " + strFur + "}]}" + strTail ).c_str() ) == 0 &&
+           oFurCarried.SetFrame( 5.0 ), "fur on a skin that moves can be carried along" );
+
+    CScene oFurNested;
+
+    Check( oFurNested.FromJson( ( strHead + "{\"type\": \"csg\", \"operation\": \"difference\", \"objects\": [{\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1}, " + strFur + "}]}" + strTail ).c_str() ) != 0,
+           "fur on a skin that moves is refused inside a csg" );
 }
 
 static void GltfMaterialChecks( const char *strScenes )

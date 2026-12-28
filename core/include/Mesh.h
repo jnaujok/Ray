@@ -146,6 +146,14 @@ class CMesh : public CObjects
         std::vector<ModelFile::SRig::SMix> PoseMix( FLT nFrame, FLT nFps ) const;
             // Bends and places m_pModel: the rest of LoadModel.
         BOOL                    PlaceModel( std::string &strError, BOOL bParts = TRUE );
+            // The same up to its placed vertices, in the file's order, bent
+            // to aoMix.
+        BOOL                    PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError );
+        BOOL                    PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix,
+                                            std::vector<CVector> *paoPlaced );
+            // Kept at rest: a skin fur grows on, which bends the fur.
+        BOOL                    m_bAtRest;
+        std::vector<int>        m_anRestFrom;       // then, the file's vertex each of the geometry's is
         BOOL                    PoseFromJson( const IASLib::CJsonNode &oNode );
         void                    PoseToJson( IASLib::CObjectNode &oNode ) const;
         CVector                 m_oScale;
@@ -459,6 +467,15 @@ class CMesh : public CObjects
             /// just once); bChanged says if that was not where it was.
             /// FALSE, with a reason, if it can't be.
         BOOL                    PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError );
+            /// Where its animations are at frame nFrame, and in each step of
+            /// the shutter's time from there (none, if they don't change).
+        void                    PoseSteps( FLT nFrame, FLT nFps, FLT nShutter, std::vector<ModelFile::SRig::SMix> &aoAt,
+                                           std::vector< std::vector<ModelFile::SRig::SMix> > &aaoBlurAt ) const;
+            /// Puts a mesh whose pose plays at rest, for good.
+        BOOL                    KeepAtRest( std::string &strError );
+            /// Then: where its geometry's vertices are with its animations
+            /// at aoMix.
+        BOOL                    SkinAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError );
             /// How many shapes it has while the shutter is open (1: it
             /// doesn't change), and each of them.
         int                     GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }

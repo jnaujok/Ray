@@ -130,7 +130,8 @@ CFur::CFur( void ) :
     m_bMotion( FALSE ),
     m_nMovedFrame( 0.0 ),
     m_bMovedGiven( FALSE ),
-    m_nStepsMade( 0 )
+    m_nStepsMade( 0 ),
+    m_bPosedAnew( FALSE )
 {
     m_nDensity.SetRange( 0.0, 1.0 );
     m_nLength.SetRange( 0.0, 1e30 );
@@ -156,6 +157,9 @@ void CFur::Place( const std::vector<double> &anAreas, uint64_t nSalt, int nIndex
 
     if ( nFace >= anAreas.size() )
         nFace = anAreas.size() - 1;
+    oRoot.nFace = (int)nFace;
+    for ( int k = 0; k < 3; k++ )
+        oRoot.anShare[ k ] = anShare[ k ];
     oRoot.bHasUV = oSkin.anCornerUVs.empty() ? FALSE : TRUE;
     oRoot.nU = oRoot.nV = 0.0;
     for ( int c = 0; c < 3; c++ )
@@ -587,8 +591,10 @@ namespace
     };
 }
 
-BOOL CFur::Grow( SStore &oStore )
+BOOL CFur::Grow( SStore &oStore, std::vector<SPlant> &aoPlants )
 {
+    const BOOL bPlays = PosePlays();
+
     oStore = SStore();
     oStore.nPoints = m_nPoints;
     std::vector<SRoot>().swap( m_aoRoots );
@@ -666,6 +672,8 @@ BOOL CFur::Grow( SStore &oStore )
     oStore.anGrown.resize( (size_t)nHairs * nEach );
     if ( m_bSkinCoords )
         m_aoRoots.resize( (size_t)nHairs );
+    if ( bPlays )
+        aoPlants.resize( (size_t)nHairs );
 
     InBlocks( nHairs, [ & ]( int nFirst, int nLast )
     {
@@ -769,6 +777,8 @@ BOOL CFur::Grow( SStore &oStore )
             }
             if ( m_bSkinCoords )
                 m_aoRoots[ (size_t)nIn ] = oRoot;
+            if ( bPlays )
+                aoPlants[ (size_t)nIn ] = SPlant{ oRoot.nFace, { (float)oRoot.anShare[ 0 ], (float)oRoot.anShare[ 1 ] } };
         }
     } );
 
@@ -784,6 +794,8 @@ BOOL CFur::Grow( SStore &oStore )
             std::copy( &oStore.anGrown[ n * nEach ], &oStore.anGrown[ n * nEach ] + nEach, &oStore.anGrown[ nKept * nEach ] );
             if ( m_bSkinCoords )
                 m_aoRoots[ nKept ] = m_aoRoots[ n ];
+            if ( bPlays )
+                aoPlants[ nKept ] = aoPlants[ n ];
         }
         nKept++;
     }
@@ -794,16 +806,133 @@ BOOL CFur::Grow( SStore &oStore )
         m_aoRoots.resize( nKept );
         m_aoRoots.shrink_to_fit();
     }
+    if ( bPlays )
+        aoPlants.resize( nKept );
     return TRUE;
 }
 
 BOOL CFur::PrepareShape( void )
 {
-    SStore oStore;
+    SStore                                      oStore;
+    std::vector<SPlant>                         aoPlants;
+    std::vector< std::shared_ptr<const STree> > apBlur;
 
-    if ( ! CheckWidth() || ! Grow( oStore ) )
+    if ( const CFur *pFrom = CSharing::From() )
+    {
+        m_pTree = pFrom->m_pTree;
+        m_apBlur = pFrom->m_apBlur;
+        m_aoRoots = pFrom->m_aoRoots;
+        return TRUE;
+    }
+    m_apBlur.clear();
+    m_bPosedAnew = FALSE;
+        // Before an animation begins, its skin is as it will be at its start.
+    if ( PosePlays() && ! Waits() && m_aoPosedAt.empty() )
+        m_pSkin->PoseSteps( -1e30, 0.0, 0.0, m_aoPosedAt, m_aaoBlurAt );
+    if ( ! CheckWidth() || ! Grow( oStore, aoPlants ) )
         return FALSE;
-    BuildTree( oStore, 1.0 / m_nDetail );
+    if ( aoPlants.empty() )
+    {
+        BuildTree( oStore, 1.0 / m_nDetail );
+        return TRUE;
+    }
+    for ( size_t n = 0; n < (std::max)( m_aaoBlurAt.size(), (size_t)1 ); n++ )
+    {
+        SStore oCarried;
+
+        if ( ! CarryHairs( oStore, aoPlants, m_aaoBlurAt.empty() ? m_aoPosedAt : m_aaoBlurAt[ n ], oCarried ) )
+            return FALSE;
+        BuildTree( oCarried, 1.0 / m_nDetail );
+        apBlur.push_back( m_pTree );
+    }
+    if ( apBlur.size() > 1 )
+        m_apBlur.swap( apBlur );
+    return TRUE;
+}
+
+BOOL CFur::BendSkin( const CMix &aoMix, CFurSkin::SBent &oBent, std::vector<CVector> *paoVertices )
+{
+    std::vector<CVector>    aoVertices;
+    std::string             strError;
+
+    if ( ! m_pSkin->SkinAt( aoMix, aoVertices, strError ) )
+        return RayJson::Fail( "the model fur grows on " + strError );
+    m_pCarry->Bend( aoVertices, oBent );
+    if ( paoVertices )
+        paoVertices->swap( aoVertices );
+    return TRUE;
+}
+
+BOOL CFur::CarryHairs( const SStore &oStore, const std::vector<SPlant> &aoPlants, const CMix &aoMix, SStore &oCarried )
+{
+    CFurSkin::SBent oBent;
+    const size_t    nEach = (size_t)m_nPoints * 3;
+
+    if ( ! BendSkin( aoMix, oBent ) )
+        return FALSE;
+    oCarried.nPoints = oStore.nPoints;
+    oCarried.anGrown.resize( oStore.anGrown.size() );
+    InBlocks( (int)aoPlants.size(), [ & ]( int nFirst, int nLast )
+    {
+        for ( int n = nFirst; n < nLast; n++ )
+        {
+            const SPlant       &oPlant = aoPlants[ (size_t)n ];
+            const double       *anFrom = &oStore.anGrown[ (size_t)n * nEach ];
+            double             *anTo = &oCarried.anGrown[ (size_t)n * nEach ];
+            double              anShare[ 3 ] = { oPlant.anShare[ 0 ], oPlant.anShare[ 1 ], 1.0 - (double)oPlant.anShare[ 0 ] - (double)oPlant.anShare[ 1 ] };
+            CFurSkin::SFrame    oFrame;
+
+            m_pCarry->Carry( oBent, oPlant.nFace, anShare, oFrame );
+            for ( int p = 0; p < m_nPoints; p++ )
+            {
+                double anStep[ 3 ], anTurned[ 3 ];
+
+                for ( int c = 0; c < 3; c++ )
+                    anStep[ c ] = anFrom[ ( p * 3 ) + c ] - anFrom[ c ];
+                oFrame.Direction( anStep, anTurned );
+                for ( int c = 0; c < 3; c++ )
+                    anTo[ ( p * 3 ) + c ] = oFrame.anAt[ c ] + anTurned[ c ];
+            }
+        }
+    } );
+    return TRUE;
+}
+
+BOOL CFur::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged )
+{
+    CMix                aoAt;
+    std::vector<CMix>   aaoBlurAt;
+
+    bChanged = FALSE;
+    if ( ! PosePlays() )
+        return TRUE;
+    m_pSkin->PoseSteps( nFrame, nFps, nShutter, aoAt, aaoBlurAt );
+    if ( aoAt == m_aoPosedAt && aaoBlurAt == m_aaoBlurAt )
+        return TRUE;
+    bChanged = TRUE;
+    m_aoPosedAt.swap( aoAt );
+    m_aaoBlurAt.swap( aaoBlurAt );
+    m_bPosedAnew = TRUE;
+    return m_bMotion ? TRUE : Prepare();
+}
+
+BOOL CFur::GetPivotBounds( CVector &oMinimum, CVector &oMaximum )
+{
+    CVector oLow, oHigh;
+
+    if ( ! PosePlays() || ! m_pSkin->GetPivotBounds( oLow, oHigh ) )
+        return GetBounds( oMinimum, oMaximum );
+    for ( int nCorner = 0; nCorner < 8; nCorner++ )
+    {
+        FLT     anAt[ 3 ] = { ( nCorner & 1 ) ? oHigh.GetX() : oLow.GetX(), ( nCorner & 2 ) ? oHigh.GetY() : oLow.GetY(),
+                              ( nCorner & 4 ) ? oHigh.GetZ() : oLow.GetZ() };
+        CVector oAt( FromLocalPoint( anAt ) );
+
+        if ( nCorner == 0 )
+            oMinimum = oMaximum = oAt;
+        oMinimum.Set( (std::min)( oMinimum.GetX(), oAt.GetX() ), (std::min)( oMinimum.GetY(), oAt.GetY() ), (std::min)( oMinimum.GetZ(), oAt.GetZ() ) );
+        oMaximum.Set( (std::max)( oMaximum.GetX(), oAt.GetX() ), (std::max)( oMaximum.GetY(), oAt.GetY() ), (std::max)( oMaximum.GetZ(), oAt.GetZ() ) );
+    }
     return TRUE;
 }
 
@@ -980,6 +1109,7 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
 
     if ( pMesh == NULL )
         return FALSE;
+    if ( CSharing::From() == NULL )
     {
         RayJson::CWhere oWhere( "mesh" );
         std::string     strType;
@@ -991,8 +1121,19 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
         m_pSkin.reset( dynamic_cast<CMesh *>( CObjects::ReadJson( *pMesh, FALSE ) ) );
         if ( ! m_pSkin )
             return FALSE;
+        m_pCarry.reset();
+        m_aoPosedAt.clear();
+        m_aaoBlurAt.clear();
         if ( m_pSkin->PosePlays() )
-            return RayJson::Fail( "fur can't grow yet on a mesh whose pose has a \"play\"" );
+        {
+            std::string strError;
+
+                // The scene looks for this fur, not for a mesh in it.
+            CMesh::CPlaying::Gone( m_pSkin.get() );
+            if ( ! m_pSkin->KeepAtRest( strError ) )
+                return RayJson::Fail( "the model " + strError );
+            m_pCarry.reset( new CFurSkin( *m_pSkin->GetGeometry() ) );
+        }
     }
 
     m_bLengthGiven = ( oNode.get( "length" ) != NULL ) ? TRUE : FALSE;

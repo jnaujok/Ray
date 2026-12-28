@@ -3420,8 +3420,8 @@
             "name": "arriving figure",
             "interpolation": "linear",
             "keys": [
-                {"frame": 0, "move": [-0.6, 0.0, 0.0], "turn": [0.0, -30.0, 0.0]},
-                {"frame": 24, "move": [0.6, 0.0, 0.0], "turn": [0.0, 30.0, 0.0]}
+                {"frame": 0, "move": [0.15, 0.0, 0.0], "turn": [0.0, -30.0, 0.0]},
+                {"frame": 24, "move": [1.35, 0.0, 0.0], "turn": [0.0, 30.0, 0.0]}
             ],
             "objects": [
                 {
@@ -3437,7 +3437,7 @@
                     "fitSize": 1.9,
                     "rotation": [0.0, 10.0, 0.0],
                     "align": "bottom",
-                    "translation": [6.75, 5.5, 9.75],
+                    "translation": [6.0, 5.5, 9.75],
                     "smooth": true,
                     "modelMaterials": true,
                     "materialMap": {
@@ -3460,6 +3460,38 @@
                             ]
                         }
                     }
+                },
+                {
+                    "type": "fur",
+                    "name": "waving figure's hair",
+                    "mesh": {
+                        "type": "mesh",
+                        "file": "models/mannequin.glb",
+                        "pose": {
+                            "animation": "Walk",
+                            "time": 0.0,
+                            "play": "loop",
+                            "next": [{"animation": "Wave", "frame": 4, "blend": 10, "time": 0.18, "play": "once", "speed": 2.0}]
+                        },
+                        "fitSize": 1.9,
+                        "rotation": [0.0, 10.0, 0.0],
+                        "align": "bottom",
+                        "translation": [6.0, 5.5, 9.75],
+                        "smooth": true
+                    },
+                    "count": 150000,
+                    "density": {"texture": {"type": "checker", "solid": true, "size": 7.3, "colors": [[1.0, 1.0, 1.0], [0.0, 0.0, 0.0]]}},
+                    "length": 0.1,
+                    "lengthVariation": 0.3,
+                    "width": [0.005, 0.0015],
+                    "points": 8,
+                    "comb": [0.0, -0.35, 1.0],
+                    "lay": 0.75,
+                    "clump": 0.6,
+                    "clumps": 2500,
+                    "seed": 5,
+                    "motion": {"stiffness": 3.0, "movers": 400, "settle": 0.5},
+                    "materials": [{"type": "hair", "influence": 1.0, "model": "kajiya-kay", "color": [0.62, 0.3, 0.1], "highlight": [0.25, 0.18, 0.1], "shininess": 30}]
                 }
             ]
         },
