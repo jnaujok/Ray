@@ -2,6 +2,7 @@
 
 #include "FrameRenderer.h"
 #include "ImageFile.h"
+#include "Parallel.h"
 #include "Passes.h"
 #include "Scene.h"
 #include "StratifiedSampler.h"
@@ -52,9 +53,7 @@ CFrameRenderer::CFrameRenderer( int nThreads )
     : m_pTracing( NULL ), m_nThreads( nThreads ), m_nMasterDevice( RayDevice::DEVICE_CPU ), m_nSeedFrame( 0 ), m_nSeedSample( 0 ), m_bSetFrame( FALSE ), m_nFrame( 0.0 ), m_pLastScene( NULL )
 {
     if ( m_nThreads <= 0 )
-        m_nThreads = (int)std::thread::hardware_concurrency();
-    if ( m_nThreads <= 0 )
-        m_nThreads = 1;
+        m_nThreads = RayParallel::Cores();
     m_pMaster.reset( new CThreadTaskMaster );
     m_nCpuTileSize = m_pMaster->GetTileSize();
     m_pMaster->SpawnTasks( m_nThreads );

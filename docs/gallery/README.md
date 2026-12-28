@@ -57,7 +57,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [1.8](versions/1.8.md) | 7 | 2026-12-25 to 2026-12-27 |
+| [1.8](versions/1.8.md) | 8 | 2026-12-25 to 2026-12-27 |
 | [1.7](versions/1.7.md) | 3 | 2026-12-24 |
 | [1.6](versions/1.6.md) | 3 | 2026-12-24 |
 | [1.5](versions/1.5.md) | 3 | 2026-12-23 |

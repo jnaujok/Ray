@@ -18,7 +18,8 @@ namespace RayParallel
         /// each other's order; each must leave what others read alone.
     void    For( int nJobs, const std::function<void( int )> &fnJob, int nThreads = 0 );
 
-        /// The number of cores, at least 1.
+        /// How many threads can run at once: the number of cores, or a
+        /// container's share of them if it has less; at least 1.
     int     Cores( void );
 }
 

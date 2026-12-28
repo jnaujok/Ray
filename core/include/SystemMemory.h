@@ -13,8 +13,8 @@ namespace SystemMemory
 {
         /// The memory this process holds, in bytes; 0 if unknown.
     long long   ResidentBytes( void );
-        /// What the machine could give programs without swapping, in bytes;
-        /// -1 if unknown.
+        /// What the machine could give programs without swapping, in bytes,
+        /// or this process's container if that is less; -1 if unknown.
     long long   AvailableBytes( void );
 }
 

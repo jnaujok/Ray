@@ -398,6 +398,22 @@ def main():
     if done.returncode != 0:
         fail(f"the render on RAY_ENGINES failed:\n{done.stdout}{done.stderr}")
     same(path("named.raw"), path("glow_test.raw"), "RAY_ENGINES' render")
+    hidden.wait("Done for", since)
+    since = hidden.mark()
+    named["RAY_ENGINES"] = f"dns:localhost:{hidden.port}"
+    done = subprocess.run(command("glow_test", "resolved.raw", "--farm", FARM + "x", "--size", "96x72"),
+                          capture_output=True, text=True, timeout=PATIENCE, env=named)
+    if done.returncode != 0:
+        fail(f"the render on the engines of a name failed:\n{done.stdout}{done.stderr}")
+    same(path("resolved.raw"), path("glow_test.raw"), "the render on the engines of a name")
+    hidden.wait("Done for", since)
+    if len([line for line in hidden.lines[since:] if "Tracing for" in line]) != 1:
+        fail("a name's engine was connected to more than once")
+    named["RAY_ENGINES"] = "dns:no-such-farm.invalid"
+    done = subprocess.run(command("glow_test", "nowhere.raw", "--farm", FARM + "x", "--timeout", "2"),
+                          capture_output=True, text=True, timeout=PATIENCE, env=named)
+    if done.returncode == 0 or "dns:no-such-farm.invalid: the name has no address" not in done.stderr:
+        fail(f"a name with no engines got code {done.returncode}:\n{done.stdout}{done.stderr}")
     hidden.stop()
     with open(log) as written:
         lines = written.read().splitlines()

@@ -16,7 +16,7 @@ rayengine <master-host> [port] [-N<threads>] [--retry <seconds>] [--nice <0-19>]
 |----------|---------|
 | `master-host` | Host name or address of a `raythrower` started with `--listen` |
 | `port` | The master's port (default 7997) |
-| `-N<threads>`, `--threads <threads>` | Trace on this many threads (default: one for each CPU), which share one copy of the scene; the master counts each as a task |
+| `-N<threads>`, `--threads <threads>` | Trace on this many threads (default: one for each CPU it may use), which share one copy of the scene; the master counts each as a task |
 | `--retry <seconds>` | Keep trying to connect for this long if the master isn't listening yet |
 | `--nice <0-19>` | Run at this priority, 0 (normal) to 19 (lowest), so the machine's other work comes first (default 10) |
 
@@ -117,6 +117,15 @@ An engine and a master each look for the key here, and use the first they find:
   `--make-key` makes it. To change the key, replace the file everywhere and restart the engines.
 - An engine that connects to a master itself (`rayengine <master-host>`) isn't asked for a key, and
   asks for none.
+
+### In a container
+
+[`packaging/container/`](../packaging/container/README.md) (1.8.8) has a Dockerfile for the engine and
+what a farm of them needs on Kubernetes or AWS, where engines are added while there is work and taken
+away after. Masters there find them by a DNS name: `dns:<name>` in `raythrower --engines` or
+`RAY_ENGINES`. On Linux an engine held to part of a machine (a container's limits, or a systemd unit's
+`CPUQuota` and `MemoryMax`) starts a thread for each CPU it may use, not each the machine has, and
+reckons whether another render fits by the memory it may use.
 
 ### As a service
 
