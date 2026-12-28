@@ -98,7 +98,7 @@ photons they read are too far off to count.
 | Fur, round, still or moving (sent as curves) | ✓ | ✓ | 1.8.7 |
 | … fur textured by its skin (`"coords": "skin"`) | ✓ | ✓ | 1.8.7 |
 | Meshes (parts, face colors, cut-outs, instances, glTF) | ✓ | ✓ | 0.38.4.3–4 |
-| … bent into a pose, with textures that stay on the skin | ✓ | ✓ | 2.0.0 |
+| … bent into a pose, with textures that stay on the skin; morph targets | ✓ | ✓ | 2.0.0–1 |
 | Csgs of any of those, nested | ✓ | ✓ | 0.38.4.13 |
 | … glowing csgs, unbounded csgs, very deep nesting | ✓ | CPU only | |
 | Text objects inside a csg | ✓ | CPU only | |

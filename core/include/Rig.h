@@ -12,7 +12,9 @@
 *   left out. A mesh without a skin moves with its node. Keys are read   *
 *   with step, linear (rotations the short way round the sphere) or      *
 *   cubic spline interpolation, and held before the first and after the  *
-*   last.                                                                *
+*   last. A mesh's morph targets (2.0.1: a smile, an open mouth) move    *
+*   its vertices first, each by its weight: the file's, an animation's   *
+*   or the scene's own.                                                  *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -53,21 +55,27 @@ namespace ModelFile
             double                  adT[ 3 ] = { 0.0, 0.0, 0.0 };
             double                  adR[ 4 ] = { 0.0, 0.0, 0.0, 1.0 };
             double                  adS[ 3 ] = { 1.0, 1.0, 1.0 };
+                // Its mesh's morph targets: how far each is on, and its name
+                // ("" when the file doesn't say).
+            std::vector<double>     adMorphs;
+            std::vector<std::string> astrMorphs;
         };
 
-        enum EPath { PATH_TRANSLATION = 0, PATH_ROTATION, PATH_SCALE };
+        enum EPath { PATH_TRANSLATION = 0, PATH_ROTATION, PATH_SCALE, PATH_MORPHS };
         enum EKeys { KEYS_STEP = 0, KEYS_LINEAR, KEYS_CUBIC };
 
-            // One node's move, turn or scale through a clip.
+            // One node's move, turn or scale, or its mesh's morph weights,
+            // through a clip.
         struct SChannel
         {
             int                     nNode = -1;
             int                     nPath = PATH_TRANSLATION;
             int                     nKeys = KEYS_LINEAR;
             std::vector<double>     adTimes;
-            std::vector<double>     adValues;   // 3 or 4 a key; with KEYS_CUBIC, the tangent in, the value and the tangent out
+            int                     nMorphs = 0;    // PATH_MORPHS: how many weights a key has
+            std::vector<double>     adValues;   // 3, 4 or nMorphs a key; with KEYS_CUBIC, the tangent in, the value and the tangent out
 
-            int                     Width( void ) const { return ( nPath == PATH_ROTATION ) ? 4 : 3; }
+            int                     Width( void ) const { return ( nPath == PATH_MORPHS ) ? nMorphs : ( nPath == PATH_ROTATION ) ? 4 : 3; }
             void                    At( double dTime, double *pdOut ) const;
         };
 
@@ -84,6 +92,23 @@ namespace ModelFile
             std::vector<SMatrix>    aoInverseBind;  // one a joint
         };
 
+            // A morph target of a primitive: the vertices it moves, and how
+            // far, all the way on.
+        struct SMorph
+        {
+            std::vector<uint32_t>   anPoints;       // of the piece's
+            std::vector<double>     adMoves;        // three of place, then three of normal, a vertex
+        };
+
+            // A weight the scene gives, instead of the file's: for the
+            // targets with a name, or for target nTarget of every mesh.
+        struct SWeight
+        {
+            std::string             strName;
+            int                     nTarget = -1;
+            double                  dWeight = 0.0;
+        };
+
             // A run of the model's vertices, from one primitive.
         struct SPiece
         {
@@ -97,6 +122,8 @@ namespace ModelFile
             std::vector<double>     adNormals;      // likewise, or empty
             std::vector<int>        anJoints;       // nJoints a vertex, indices into the skin's
             std::vector<double>     adWeights;      // nJoints a vertex, adding up to 1
+            std::vector<SMorph>     aoMorphs;
+            BOOL                    bLostMorphs = FALSE;    // it has targets, but Draco compression put its points in another order
         };
 
         std::vector<SNode>          aoNodes;
@@ -110,12 +137,16 @@ namespace ModelFile
         int             FindClip( const std::string &strName ) const;
             // The clips' names, for a message.
         std::string     ClipNames( void ) const;
+            // The morph targets' names, likewise, and whether the scene's
+            // weights are for targets there are.
+        std::string     MorphNames( void ) const;
+        BOOL            CheckWeights( const std::vector<SWeight> &aoWeights, std::string &strError ) const;
             // Every vertex, and its normal, at a time in a clip (-1: the
             // nodes as the file leaves them), in the model's coordinates
             // (z turned round from the file's). aoNormals is as long as
             // aoVertices, with up for vertices without one.
         BOOL            Bend( int nClip, double dTime, std::vector<CVector> &aoVertices, std::vector<CVector> &aoNormals,
-                              std::string &strError ) const;
+                              std::string &strError, const std::vector<SWeight> *paoWeights = NULL ) const;
     };
 }
 

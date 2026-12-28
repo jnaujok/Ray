@@ -12647,6 +12647,72 @@ static void PoseChecks( const char *strScenes )
     }
     Check( dWorst < 1e-9, "a posed mesh's textures are read where the skin was before it was bent" );
 
+        // Morph targets (2.0.1): the puppet's head, whose file starts it
+        // with "smile" at 0.15.
+    std::string             strPuppet = ReadFile( std::string( strScenes ) + "/models/puppet.glb" );
+    ModelFile::SModel       oPuppet, oPlain;
+    std::vector<CVector>    aoSmile, aoTalk, aoOff;
+
+    Check( ModelFile::ReadGltf( strPuppet, NULL, "", "", oPuppet, strError, FALSE, FALSE, TRUE ) == TRUE && oPuppet.pRig &&
+           ModelFile::ReadGltf( strPuppet, NULL, "", "", oPlain, strError ) == TRUE, "a model with morph targets reads" );
+    if ( ! oPuppet.pRig )
+        return;
+
+    typedef std::vector<ModelFile::SRig::SWeight> TWeights;
+
+    auto Weight = []( const char *strName, int nTarget, double dWeight ) { ModelFile::SRig::SWeight oWeight; oWeight.strName = strName; oWeight.nTarget = nTarget; oWeight.dWeight = dWeight; return oWeight; };
+    auto Furthest = []( std::vector<CVector> &aoA, std::vector<CVector> &aoB, double dScale )
+    {
+        double dMost = 0.0;
+
+        for ( size_t i = 0; i < aoA.size() && i < aoB.size(); i++ )
+        {
+            CVector oGap = aoA[ i ] - aoB[ i ];
+
+            dMost = (std::max)( dMost, dScale * (double)oGap.Magnitude() );
+        }
+        return dMost;
+    };
+    TWeights aoNone = { Weight( "smile", -1, 0.0 ) }, aoFull = { Weight( "smile", -1, 1.0 ) }, aoByNumber = { Weight( "", 0, 0.0 ), Weight( "", 1, 1.0 ) };
+
+    oPuppet.pRig->Bend( -1, 0.0, aoOff, aoNormals, strError, &aoNone );
+    Check( Furthest( aoOff, oPlain.aoVertices, 1.0 ) < 1e-9, "all its targets off is the mesh as the file has it" );
+    oPuppet.pRig->Bend( -1, 0.0, aoSmile, aoNormals, strError, &aoFull );
+
+    double dFull = Furthest( aoOff, aoSmile, 1.0 ), dAtRest = Furthest( aoOff, oPuppet.aoVertices, 1.0 );
+
+    Check( dFull > 0.1 && fabs( dAtRest - 0.15 * dFull ) < 1e-6, "at rest the file's own weight is on, and a target moves the points by its weight" );
+    oPuppet.pRig->Bend( -1, 0.0, aoAt, aoNormals, strError, &aoByNumber );
+    Check( Furthest( aoAt, aoSmile, 1.0 ) == 0.0, "targets go by their number too" );
+        // Talk at 0.1 s: halfway from closed to jawOpen 0.7, browsUp 0.3.
+    TWeights aoHalf = { Weight( "jawOpen", -1, 0.35 ), Weight( "browsUp", -1, 0.15 ) };
+
+    oPuppet.pRig->Bend( 0, 0.1, aoTalk, aoNormals, strError );
+    oPuppet.pRig->Bend( -1, 0.0, aoAt, aoNormals, strError, &aoHalf );
+    Check( Furthest( aoAt, aoTalk, 1.0 ) < 1e-6 && Furthest( aoAt, aoOff, 1.0 ) > 0.05, "an animation moves the weights" );
+    oPuppet.pRig->Bend( 0, 0.1, aoAt, aoNormals, strError, &aoFull );
+    Check( Furthest( aoAt, aoTalk, 1.0 ) > 0.05, "and the scene's weight is used over the animation's" );
+
+    std::string             strFace = "{\"file\": \"models/puppet.glb\", \"smooth\": true, \"fitSize\": 2, \"pose\": ";
+    std::unique_ptr<CMesh>  pFace = Mesh( strFace + "{\"animation\": \"Talk\", \"time\": 0.5, \"morphs\": {\"smile\": 0.75, \"blink\": 1}}}", bRead );
+    std::unique_ptr<IASLib::CObjectNode> pSaved( new IASLib::CObjectNode );
+
+    Check( bRead == TRUE, "a mesh's pose takes morphs beside an animation" );
+    pFace->ToJson( *pSaved );
+    Check( pSaved->get( "pose" ) && pSaved->get( "pose" )->get( "morphs" ) && pSaved->get( "pose" )->get( "morphs" )->isObject() &&
+           pSaved->get( "pose" )->get( "morphs" )->get( "smile" )->doubleValue() == 0.75, "morphs are saved by name" );
+    pFace = Mesh( strFace + "{\"morphs\": [0, 0.5, 0]}}", bRead );
+    Check( bRead == TRUE, "a mesh takes morphs in the file's order" );
+    pSaved.reset( new IASLib::CObjectNode );
+    pFace->ToJson( *pSaved );
+    Check( pSaved->get( "pose" ) && pSaved->get( "pose" )->get( "morphs" ) && pSaved->get( "pose" )->get( "morphs" )->isArray() &&
+           pSaved->get( "pose" )->get( "morphs" )->size() == 3, "and saves them so" );
+    Refused( "{\"morphs\": {\"wink\": 1}}", "\"jawOpen\", \"smile\"", "models/puppet.glb" );
+    Refused( "{\"morphs\": [0, 0, 0, 0, 0, 1]}", "no morph target 5", "models/puppet.glb" );
+    Refused( "{\"morphs\": {\"smile\": \"wide\"}}", "number", "models/puppet.glb" );
+    Refused( "{\"morphs\": 1}", "names", "models/puppet.glb" );
+    Refused( "{\"morphs\": {\"smile\": 1}}", "it has none" );
+
         // Creases are judged at rest, and stay as the model bends.
     std::unique_ptr<CMesh>  pCrease = Mesh( strPlace + ", \"creaseAngle\": 30, \"pose\": {\"animation\": \"Wave\", \"time\": 1}}", bRead );
 

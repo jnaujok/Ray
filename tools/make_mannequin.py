@@ -107,7 +107,7 @@ def field(points):
     return best
 
 
-def gradient(points, e=1e-4):
+def gradient(points, e=1e-4, field=field):
     out = np.empty_like(points)
     for axis in range(3):
         step = np.zeros(3)
@@ -116,11 +116,11 @@ def gradient(points, e=1e-4):
     return out / (2.0 * e)
 
 
-def skin():
-    """The surface: points, unit normals and triangles (counterclockwise seen from outside)."""
-    low = np.array([-0.70, -0.045, -0.20])
-    count = np.ceil((np.array([0.70, 1.88, 0.26]) - low) / STEP).astype(int) + 1
-    grid = np.stack(np.meshgrid(*[low[k] + STEP * np.arange(count[k]) for k in range(3)], indexing="ij"), axis=-1)
+def skin(field=field, low=(-0.70, -0.045, -0.20), high=(0.70, 1.88, 0.26), step=STEP):
+    """The surface of a field: points, unit normals and triangles (counterclockwise seen from outside)."""
+    low = np.array(low)
+    count = np.ceil((np.array(high) - low) / step).astype(int) + 1
+    grid = np.stack(np.meshgrid(*[low[k] + step * np.arange(count[k]) for k in range(3)], indexing="ij"), axis=-1)
     value = field(grid.reshape(-1, 3)).reshape(count)
     inside = value < 0.0
 
@@ -147,9 +147,9 @@ def skin():
     index[cells] = np.arange(cells.sum())
     points = total[cells] / number[cells][:, None]
     for _ in range(4):
-        slope = gradient(points)
+        slope = gradient(points, field=field)
         points -= slope * (field(points) / np.maximum((slope * slope).sum(axis=1), 1e-6))[:, None]
-    normals = gradient(points)
+    normals = gradient(points, field=field)
     normals /= np.linalg.norm(normals, axis=1)[:, None]
 
     # An edge that crosses the surface is a four-sided face between its four cells.

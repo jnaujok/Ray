@@ -364,7 +364,17 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
                 return FALSE;
             }
         }
-        if ( ! oModel.pRig->Bend( nClip, (double)m_oPose.nTime, aoPosed, aoPosedNormals, strError ) )
+
+        std::vector<ModelFile::SRig::SWeight> aoWeights( m_oPose.aoMorphs.size() );
+
+        for ( size_t nWeight = 0; nWeight < aoWeights.size(); nWeight++ )
+        {
+            aoWeights[ nWeight ].strName = m_oPose.aoMorphs[ nWeight ].first;
+            aoWeights[ nWeight ].nTarget = m_oPose.bMorphsInOrder ? (int)nWeight : -1;
+            aoWeights[ nWeight ].dWeight = (double)m_oPose.aoMorphs[ nWeight ].second;
+        }
+        if ( ! oModel.pRig->CheckWeights( aoWeights, strError ) ||
+             ! oModel.pRig->Bend( nClip, (double)m_oPose.nTime, aoPosed, aoPosedNormals, strError, &aoWeights ) )
             return FALSE;
     }
 
@@ -1074,7 +1084,7 @@ void CMesh::SGeometry::RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT a
 
 BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrPoseFields[] = { "animation", "time", NULL };
+    static const char *const astrPoseFields[] = { "animation", "time", "morphs", NULL };
     const IASLib::CJsonNode *pPose = oNode.get( "pose" );
 
     m_oPose = SPose();
@@ -1085,7 +1095,7 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     const IASLib::CJsonNode *pClip = pPose->isObject() ? pPose->get( "animation" ) : NULL;
 
     if ( ! pPose->isObject() )
-        return RayJson::Fail( "must be an object: an \"animation\" and a \"time\" in it" );
+        return RayJson::Fail( "must be an object: an \"animation\" and a \"time\" in it, and \"morphs\"" );
     if ( ! RayJson::OnlyFields( *pPose, astrPoseFields ) || ! RayJson::GetNumber( *pPose, "time", m_oPose.nTime, FALSE ) )
         return FALSE;
     if ( pClip && pClip->isTextual() && ! std::string( pClip->textString() ).empty() )
@@ -1099,6 +1109,26 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
         return RayJson::Fail( "time must be 0 or more, in seconds" );
     if ( ! pClip && pPose->get( "time" ) )
         return RayJson::Fail( "time is a time in an \"animation\"" );
+
+    const IASLib::CJsonNode *pMorphs = pPose->get( "morphs" );
+
+    if ( pMorphs && ! pMorphs->isObject() && ! pMorphs->isArray() )
+        return RayJson::Fail( "morphs must be weights by the targets' names, or a list of them in the file's order" );
+    m_oPose.bMorphsInOrder = ( pMorphs && pMorphs->isArray() ) ? TRUE : FALSE;
+    for ( int nMorph = 0; pMorphs && nMorph < pMorphs->size(); nMorph++ )
+    {
+        const IASLib::CJsonNode *pWeight = pMorphs->get( nMorph );
+        std::string              strName;
+
+        if ( ! m_oPose.bMorphsInOrder )
+        {
+            strName = static_cast<const IASLib::CObjectNode *>( pMorphs )->fieldNameString( nMorph );
+            pWeight = pMorphs->get( strName.c_str() );
+        }
+        if ( pWeight == NULL || ! pWeight->isNumber() )
+            return RayJson::Fail( "a morph target's weight must be a number: 0 is off, and 1 all the way on" );
+        m_oPose.aoMorphs.push_back( std::make_pair( strName, (FLT)pWeight->doubleValue() ) );
+    }
     m_oPose.bGiven = TRUE;
     return TRUE;
 }
@@ -1116,6 +1146,22 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
         pPose->put( "animation", m_oPose.nClip );
     if ( ! m_oPose.strClip.empty() || m_oPose.nClip >= 0 )
         RayJson::PutNumber( *pPose, "time", m_oPose.nTime );
+    if ( m_oPose.aoMorphs.empty() )
+        return;
+    if ( m_oPose.bMorphsInOrder )
+    {
+        IASLib::CArrayNode *pMorphs = pPose->putArray( "morphs" );
+
+        for ( const auto &oMorph : m_oPose.aoMorphs )
+            pMorphs->add( (double)oMorph.second );
+    }
+    else
+    {
+        IASLib::CObjectNode *pMorphs = pPose->putObject( "morphs" );
+
+        for ( const auto &oMorph : m_oPose.aoMorphs )
+            RayJson::PutNumber( *pMorphs, oMorph.first.c_str(), oMorph.second );
+    }
 }
 
 CMesh::CMesh( void ) :

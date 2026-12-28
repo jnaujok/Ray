@@ -115,7 +115,8 @@ namespace
             BOOL RigNodes( void );
             BOOL RigSkins( void );
             BOOL RigClips( void );
-            BOOL RigPiece( const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
+            BOOL RigMorphs( const IASLib::CJsonNode &oPrimitive, BOOL bDraco, ModelFile::SRig::SPiece &oPiece );
+            BOOL RigPiece( const IASLib::CJsonNode &oPrimitive, const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
                            const std::vector<double> &adNormals );
             BOOL Node( int nIndex, const SMatrix &oMatrix, int nDepth );
             BOOL Primitive( const IASLib::CJsonNode &oPrimitive, const SMatrix &oMatrix );
@@ -521,6 +522,32 @@ namespace
                 oNode.oMatrix = NodeMatrix( *pNode );
             }
             NodeParts( *pNode, oNode.adT, oNode.adR, oNode.adS );
+
+                // Its mesh's morph targets, which start as the node says, or
+                // else as the mesh does, or else all off.
+            const IASLib::CJsonNode *pMeshes = Array( "meshes" );
+            double                   dMesh = 0.0;
+            const IASLib::CJsonNode *pMesh = ( Number( pNode, "mesh", dMesh ) && pMeshes ) ? pMeshes->get( (int)dMesh ) : NULL;
+            const IASLib::CJsonNode *pPrimitives = pMesh ? pMesh->get( "primitives" ) : NULL;
+            const IASLib::CJsonNode *pFirst = ( pPrimitives && pPrimitives->isArray() && pPrimitives->size() > 0 ) ? pPrimitives->get( 0 ) : NULL;
+            const IASLib::CJsonNode *pTargets = pFirst ? pFirst->get( "targets" ) : NULL;
+
+            if ( pTargets && pTargets->isArray() )
+            {
+                const IASLib::CJsonNode *pWeights = pNode->get( "weights" ) ? pNode->get( "weights" ) : pMesh->get( "weights" );
+                const IASLib::CJsonNode *pExtras = pMesh->get( "extras" );
+                const IASLib::CJsonNode *pNames = ( pExtras && pExtras->isObject() ) ? pExtras->get( "targetNames" ) : NULL;
+
+                oNode.adMorphs.assign( (size_t)pTargets->size(), 0.0 );
+                oNode.astrMorphs.resize( oNode.adMorphs.size() );
+                for ( int nTarget = 0; nTarget < pTargets->size(); nTarget++ )
+                {
+                    if ( pWeights && pWeights->isArray() && nTarget < pWeights->size() )
+                        oNode.adMorphs[ (size_t)nTarget ] = pWeights->get( nTarget )->doubleValue();
+                    if ( pNames && pNames->isArray() && nTarget < pNames->size() && pNames->get( nTarget )->isTextual() )
+                        oNode.astrMorphs[ (size_t)nTarget ] = pNames->get( nTarget )->textString();
+                }
+            }
             for ( int nChild = 0; pChildren && pChildren->isArray() && nChild < pChildren->size(); nChild++ )
             {
                 int nKid = pChildren->get( nChild )->intValue();
@@ -593,13 +620,15 @@ namespace
                 double                      dNode = -1.0, dSampler = -1.0, dInput = -1.0, dOutput = -1.0;
                 ModelFile::SRig::SChannel   oChannel;
 
-                    // One without a node, or that moves something else (a
-                    // face's morph weights), says nothing about the nodes.
-                if ( ! Number( pTarget, "node", dNode ) || ( strPath != "translation" && strPath != "rotation" && strPath != "scale" ) )
+                    // One without a node, or that moves something else, says
+                    // nothing about the nodes.
+                if ( ! Number( pTarget, "node", dNode ) ||
+                     ( strPath != "translation" && strPath != "rotation" && strPath != "scale" && strPath != "weights" ) )
                     continue;
                 oChannel.nNode = (int)dNode;
                 oChannel.nPath = ( strPath == "translation" ) ? ModelFile::SRig::PATH_TRANSLATION :
-                                 ( strPath == "rotation" ) ? ModelFile::SRig::PATH_ROTATION : ModelFile::SRig::PATH_SCALE;
+                                 ( strPath == "rotation" ) ? ModelFile::SRig::PATH_ROTATION :
+                                 ( strPath == "weights" ) ? ModelFile::SRig::PATH_MORPHS : ModelFile::SRig::PATH_SCALE;
 
                 const IASLib::CJsonNode    *pSampler = ( Number( pChannel, "sampler", dSampler ) && pSamplers && pSamplers->isArray() &&
                                                          dSampler >= 0.0 && dSampler < pSamplers->size() ) ? pSamplers->get( (int)dSampler ) : NULL;
@@ -609,11 +638,14 @@ namespace
                 if ( dNode < 0.0 || (size_t)dNode >= m_pRig->aoNodes.size() || ! Number( pSampler, "input", dInput ) ||
                      ! Number( pSampler, "output", dOutput ) )
                     return Fail( "an animation's channel is incomplete" );
+                oChannel.nMorphs = (int)m_pRig->aoNodes[ (size_t)dNode ].adMorphs.size();
+                if ( oChannel.nPath == ModelFile::SRig::PATH_MORPHS && oChannel.nMorphs == 0 )
+                    continue;       // nothing to weigh
                 if ( strKeys != "LINEAR" && strKeys != "STEP" && strKeys != "CUBICSPLINE" )
                     return Fail( "an animation has an unknown interpolation \"" + strKeys + "\"" );
                 oChannel.nKeys = ( strKeys == "STEP" ) ? ModelFile::SRig::KEYS_STEP :
                                  ( strKeys == "LINEAR" ) ? ModelFile::SRig::KEYS_LINEAR : ModelFile::SRig::KEYS_CUBIC;
-                if ( ! Accessor( (int)dInput, 1, oChannel.adTimes ) || ! Accessor( (int)dOutput, oChannel.Width(), oChannel.adValues ) )
+                if ( ! Accessor( (int)dInput, 1, oChannel.adTimes ) || ! Accessor( (int)dOutput, ( oChannel.nPath == ModelFile::SRig::PATH_MORPHS ) ? 1 : oChannel.Width(), oChannel.adValues ) )
                     return FALSE;
                 if ( oChannel.adTimes.empty() ||
                      oChannel.adValues.size() < oChannel.adTimes.size() * (size_t)oChannel.Width() * ( strKeys == "CUBICSPLINE" ? 3 : 1 ) )
@@ -631,7 +663,49 @@ namespace
         return TRUE;
     }
 
-    BOOL CGltfReader::RigPiece( const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
+    BOOL CGltfReader::RigMorphs( const IASLib::CJsonNode &oPrimitive, BOOL bDraco, ModelFile::SRig::SPiece &oPiece )
+    {
+        const IASLib::CJsonNode *pTargets = oPrimitive.get( "targets" );
+
+        if ( pTargets == NULL || ! pTargets->isArray() )
+            return TRUE;
+        if ( bDraco )
+        {
+            oPiece.bLostMorphs = TRUE;
+            return TRUE;
+        }
+        for ( int nTarget = 0; nTarget < pTargets->size(); nTarget++ )
+        {
+            const IASLib::CJsonNode    *pTarget = pTargets->get( nTarget );
+            double                      dPlaces = 0.0, dNormals = 0.0;
+            std::vector<double>         adPlaces, adNormals;
+            ModelFile::SRig::SMorph     oMorph;
+
+            if ( Number( pTarget, "POSITION", dPlaces ) && ! Accessor( (int)dPlaces, 3, adPlaces ) )
+                return FALSE;
+            if ( Number( pTarget, "NORMAL", dNormals ) && ! Accessor( (int)dNormals, 3, adNormals ) )
+                return FALSE;
+            if ( ( ! adPlaces.empty() && adPlaces.size() != oPiece.nCount * 3 ) || ( ! adNormals.empty() && adNormals.size() != oPiece.nCount * 3 ) )
+                return Fail( "a morph target doesn't have a place for every point" );
+            adPlaces.resize( oPiece.nCount * 3, 0.0 );
+            adNormals.resize( oPiece.nCount * 3, 0.0 );
+            for ( size_t nPoint = 0; nPoint < oPiece.nCount; nPoint++ )
+            {
+                const double *pdPlace = &adPlaces[ nPoint * 3 ], *pdNormal = &adNormals[ nPoint * 3 ];
+
+                if ( pdPlace[ 0 ] == 0.0 && pdPlace[ 1 ] == 0.0 && pdPlace[ 2 ] == 0.0 &&
+                     pdNormal[ 0 ] == 0.0 && pdNormal[ 1 ] == 0.0 && pdNormal[ 2 ] == 0.0 )
+                    continue;
+                oMorph.anPoints.push_back( (uint32_t)nPoint );
+                oMorph.adMoves.insert( oMorph.adMoves.end(), pdPlace, pdPlace + 3 );
+                oMorph.adMoves.insert( oMorph.adMoves.end(), pdNormal, pdNormal + 3 );
+            }
+            oPiece.aoMorphs.push_back( oMorph );
+        }
+        return TRUE;
+    }
+
+    BOOL CGltfReader::RigPiece( const IASLib::CJsonNode &oPrimitive, const IASLib::CJsonNode *pAttributes, BOOL bDraco, const std::vector<double> &adPoints,
                                 const std::vector<double> &adNormals )
     {
         ModelFile::SRig::SPiece oPiece;
@@ -642,6 +716,8 @@ namespace
         oPiece.adPoints = adPoints;
         oPiece.adNormals = adNormals;
         oPiece.bNormals = adNormals.empty() ? FALSE : TRUE;
+        if ( ! RigMorphs( oPrimitive, bDraco, oPiece ) )
+            return FALSE;
         if ( m_nSkin >= 0 && ! bDraco )
         {
                 // Four joints a vertex in each set, side by side.
@@ -1105,7 +1181,7 @@ namespace
 
         size_t nFirst = m_oModel.aoVertices.size();
 
-        if ( m_pRig && ! RigPiece( pAttributes, pDraco ? TRUE : FALSE, adPoints, bHasNormals ? adNormals : std::vector<double>() ) )
+        if ( m_pRig && ! RigPiece( oPrimitive, pAttributes, pDraco ? TRUE : FALSE, adPoints, bHasNormals ? adNormals : std::vector<double>() ) )
             return FALSE;
         for ( size_t nPoint = 0; nPoint < nPoints; nPoint++ )
         {

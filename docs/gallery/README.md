@@ -52,12 +52,13 @@ in a browser, or through GitHub Pages).
 | 1.8.6 | <img src="images/a1.8.6-torture.jpg" width="320" alt="Torture test at 1.8.6"> | Mosswick, a small furry monster, sits on the mirror frame: a painted groom, wind and both hair models. |
 | 1.8.7 | <img src="images/a1.8.7-torture.jpg" width="320" alt="Torture test at 1.8.7"> | The furry monster rendered on the GPU: hair and fur on the laptop RTX 3050, matching the CPU's image at 53.0 dB. |
 | after 1.8.7 | <img src="images/a1.8.7-glass-box-torture.jpg" width="320" alt="Torture test at after 1.8.7"> | The green glass box under Spot sits 0.01 above the floor, not exactly on it, so the pale patches in its glass are gone. On the CPU. |
+| 2.0.1 | <img src="images/a2.0.1-torture.jpg" width="320" alt="Torture test at 2.0.1"> | Two characters: a wooden figure waving from the mirror's frame, and a puppet's head, part way through talking, on the floor at the right. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [2.0](versions/2.0.md) | 1 | 2026-12-27 |
+| [2.0](versions/2.0.md) | 2 | 2026-12-27 |
 | [1.8](versions/1.8.md) | 8 | 2026-12-25 to 2026-12-27 |
 | [1.7](versions/1.7.md) | 3 | 2026-12-24 |
 | [1.6](versions/1.6.md) | 3 | 2026-12-24 |
@@ -110,8 +111,7 @@ in a browser, or through GitHub Pages).
 | Version | Plan | State |
 |---|---|---|
 | 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
-| 2.0.1 | Morph targets, for faces | Next |
-| 2.1 | Characters that move: a new pose every frame, with motion blur | Planned |
+| 2.1 | Characters that move: a new pose every frame, with motion blur | Next |
 | 2.2 | Fur that follows a moving skin | Planned |
 | 2.3 | A short film of Mosswick, the furry monster, walking | Planned |
 | 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Planned |

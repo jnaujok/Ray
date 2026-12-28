@@ -1130,7 +1130,7 @@ walking.
   1. **2.0.0: skins.** *Done.* Joints, weights (eight a vertex, or four) and inverse bind matrices, and the
      animations' moves, turns and scales with step, linear and cubic spline keys. The mesh is bent
      when the scene loads, its normals with it; textures that are read in space stay with the skin.
-  2. **2.0.1: morph targets,** for faces: their weights in the file, animated or set by the scene.
+  2. **2.0.1: morph targets,** *done,* for faces: their weights in the file, animated or set by the scene.
 - **2.1: characters that move.** The pose follows the scene's `animation`: a clip that loops, holds
   or plays once, at its own speed, from a given frame. *M to L.*
   1. **2.1.0: a new pose every frame,** on threads, engines and the farm, which still get only a
