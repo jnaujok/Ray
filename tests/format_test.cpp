@@ -9,6 +9,7 @@
 #include "DracoDecoder.h"
 #include "ModelFile.h"
 #include "Rig.h"
+#include "ControlGroup.h"
 #include "DnsSd.h"
 #include "Farm.h"
 #include "FarmKey.h"
@@ -120,6 +121,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <random>
 #include <string>
@@ -150,6 +152,38 @@ static CObjects *HitFace( CObjects *pObject, CRay &oRay, std::unique_ptr<CObject
         pPart = oHold.get();
     }
     return pPart;
+}
+
+    // What a container may use of its machine (ControlGroup.h), read from files
+    // like the system's.
+static void ControlGroupChecks( void )
+{
+    std::string strRoot = "format_test_groups";
+    auto        Put = [ & ]( const std::string &strFile, const std::string &strText )
+    {
+        std::filesystem::path oFile = std::filesystem::path( strRoot ) / strFile;
+
+        std::filesystem::create_directories( oFile.parent_path() );
+        std::ofstream( oFile ) << strText;
+    };
+
+    std::filesystem::remove_all( strRoot );
+    Put( "pod/cpu.max", "350000 100000\n" );
+    Put( "pod/memory.max", "4000\n" );
+    Put( "pod/memory.current", "1500\n" );
+    Put( "pod/memory.stat", "anon 900\ninactive_file 500\nactive_file 100\n" );
+    Put( "pod/engine/cpu.max", "max 100000\n" );
+    Put( "pod/engine/memory.max", "max\n" );
+    Put( "pod/engine/memory.current", "1200\n" );
+
+    ControlGroup::SLimits oPart = ControlGroup::Read( strRoot, "/pod/engine" );
+    ControlGroup::SLimits oFree = ControlGroup::Read( strRoot, "/" );
+    ControlGroup::SLimits oHere = ControlGroup::Read( strRoot + "/pod", "/../elsewhere" );
+
+    Check( oPart.dCpus == 3.5 && oPart.nMemoryLeft == 3000, "a control group is held to the limits of the one it is in" );
+    Check( oFree.dCpus == 0.0 && oFree.nMemoryLeft == -1, "and one with none to none" );
+    Check( oHere.dCpus == 3.5 && oHere.nMemoryLeft == 3000, "a container's own limits are found at its root" );
+    std::filesystem::remove_all( strRoot );
 }
 
     // What engines and masters say to find each other (Farm.h, DnsSd.h).
@@ -13369,7 +13403,8 @@ int main( int argc, char **argv )
     }
     else
     {
-        FarmChecks();
+        ControlGroupChecks();
+    FarmChecks();
         WireChecks();
         JsonChecks();
         TriangleChecks();

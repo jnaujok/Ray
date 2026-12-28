@@ -65,6 +65,12 @@ namespace
 #define SEEK_FIRST_MS       300
 #define SEEK_FIRST_TIMES    3
 #define SEEK_MS             3000
+    // How often a name is looked up for the engines it has now, and how long
+    // after it last gave an address that one is dialed no more. Some name
+    // servers answer with a few of many addresses, others each time (AWS
+    // Cloud Map: eight), so one that isn't in an answer may still be there.
+#define RESOLVE_MS          3000
+#define RESOLVED_GONE_MS    60000
 
     // One connected rayengine, which runs one or more tasks (its hello
     // says how many): task numbers m_nFirstTask on. The master thread writes
@@ -357,6 +363,42 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
         bool                        m_bGivenUp;
         std::string                 m_strProblem;   // why it isn't tracing; empty while it is
         IASLib::CSocket            *m_pGreeting;    // being greeted, for Stop to close
+        std::atomic<long long>      m_nSeenMs;      // when a name last gave this address; -1: no name did
+
+            /// Whether the name that gave this address hasn't for a while.
+        bool IsGone( void ) const { return m_nSeenMs >= 0 && NowMs() - m_nSeenMs > RESOLVED_GONE_MS; }
+
+            /// Waits while the engine is gone: nothing is there to dial, and
+            /// a cluster may give the address to another engine later. True
+            /// at once if it isn't; bWas gets whether it was. False if stopped.
+        bool AwaitSeen( bool &bWas )
+        {
+            bWas = IsGone();
+            if ( bWas )
+                Problem( std::string(), true );     // nothing to report
+            while ( IsGone() )
+            {
+                if ( Rest( 250 ) )
+                    return false;
+            }
+            return true;
+        }
+
+            /// Leaves the engine alone, and says why. One a name gave is only
+            /// left until it is gone, as what has its address after that is
+            /// another. False if the dialer is done.
+        bool GiveUp( const std::string &strWhy )
+        {
+            Problem( strWhy, true );
+            if ( m_nSeenMs < 0 )
+                return false;
+            while ( ! IsGone() )
+            {
+                if ( Rest( 250 ) )
+                    return false;
+            }
+            return true;
+        }
 
             /// Waits nMs, or less if stopped: true if so.
         bool Rest( int nMs )
@@ -594,7 +636,7 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
         }
 
     public:
-        CDialer( CSocketTaskMaster &oMaster, const std::string &strHost, int nPort ) :
+        CDialer( CSocketTaskMaster &oMaster, const std::string &strHost, int nPort, bool bNamed ) :
             IASLib::CThread( "rayengine dialer", true, false, true ),
             m_oMaster( oMaster ),
             m_strHost( strHost ),
@@ -603,9 +645,14 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
             m_bAnswered( false ),
             m_bGivenUp( false ),
             m_strProblem( "not connected" ),
-            m_pGreeting( NULL )
+            m_pGreeting( NULL ),
+            m_nSeenMs( bNamed ? NowMs() : -1 )
         {
         }
+
+        bool IsNamed( void ) const { return m_nSeenMs >= 0; }
+            /// A name has given this address again.
+        void Seen( void ) { m_nSeenMs = NowMs(); }
 
         const std::string &GetHost( void ) const { return m_strHost; }
         int GetPort( void ) const { return m_nPort; }
@@ -641,10 +688,16 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                 int              nTasks = 0;
                 int              nTask = -1;
                 int              nMost = DIAL_LOST_MOST_MS;
+                bool             bWasGone;
                 IASLib::CSocket *pSocket;
 
-                if ( Rest( 0 ) )
+                if ( Rest( 0 ) || ! AwaitSeen( bWasGone ) )
                     return NULL;
+                if ( bWasGone )
+                {
+                    nWait = DIAL_RETRY_MS;
+                    nQuickLosses = 0;
+                }
                 pSocket = Dial( strWhy );
                 if ( pSocket )
                 {
@@ -653,8 +706,9 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                     if ( eGreeted == NEVER )
                     {
                         delete pSocket;
-                        Problem( strWhy, true );
-                        return NULL;
+                        if ( ! GiveUp( strWhy ) )
+                            return NULL;
+                        continue;
                     }
                     if ( eGreeted == BUSY )
                         nMost = DIAL_BUSY_MOST_MS;
@@ -684,8 +738,9 @@ class CSocketTaskMaster::CDialer : public IASLib::CThread
                     nQuickLosses = ( NowMs() - nJoined < DIAL_QUICK_MS ) ? nQuickLosses + 1 : 0;
                     if ( nQuickLosses >= DIAL_QUICK_LOSSES )
                     {
-                        Problem( "it was lost " + std::to_string( nQuickLosses ) + " times soon after joining", true );
-                        return NULL;
+                        if ( ! GiveUp( "it was lost " + std::to_string( nQuickLosses ) + " times soon after joining" ) )
+                            return NULL;
+                        continue;
                     }
                     strWhy = "it was lost";
                     nWait = DIAL_RETRY_MS;
@@ -777,6 +832,83 @@ class CSocketTaskMaster::CSeeker : public IASLib::CThread
         }
 };
 
+    // Looks names up while the master has tasks, for the engines each has now.
+class CSocketTaskMaster::CResolver : public IASLib::CThread
+{
+    protected:
+        CSocketTaskMaster  &m_oMaster;
+        std::atomic<bool>   m_bStop;
+
+            /// Every address of a name: the IPv4 ones if it has any, as an
+            /// engine with one of each would be found twice.
+        static std::vector<std::string> Addresses( const std::string &strHost )
+        {
+            std::vector<std::string>    astrFound;
+
+            for ( int nFamily : { AF_INET, AF_INET6 } )
+            {
+                struct addrinfo  stHints;
+                struct addrinfo *pAddresses = NULL;
+
+                memset( &stHints, 0, sizeof( stHints ) );
+                stHints.ai_family = nFamily;
+                stHints.ai_socktype = SOCK_STREAM;
+                if ( getaddrinfo( strHost.c_str(), NULL, &stHints, &pAddresses ) != 0 )
+                    continue;
+                for ( struct addrinfo *pNext = pAddresses; pNext; pNext = pNext->ai_next )
+                {
+                    char achAddress[ NI_MAXHOST ];
+
+                    if ( getnameinfo( pNext->ai_addr, (socklen_t)pNext->ai_addrlen, achAddress, sizeof( achAddress ), NULL, 0, NI_NUMERICHOST ) == 0 )
+                        astrFound.push_back( achAddress );
+                }
+                freeaddrinfo( pAddresses );
+                if ( ! astrFound.empty() )
+                    break;
+            }
+            return astrFound;
+        }
+
+    public:
+        explicit CResolver( CSocketTaskMaster &oMaster ) :
+            IASLib::CThread( "rayengine resolver", true, false, true ),
+            m_oMaster( oMaster ),
+            m_bStop( false )
+        {
+        }
+
+        void Stop( void ) { m_bStop = true; }
+
+        virtual void *Run( void )
+        {
+            long long nNextMs = 0;
+
+            IASLib::CSocket::InitializeNetworking();
+            while ( ! m_bStop )
+            {
+                if ( NowMs() < nNextMs )
+                {
+                    IASLib::CThread::Millisleep( 50 );
+                    continue;
+                }
+                for ( SName &oName : m_oMaster.m_aoNames )
+                {
+                    std::vector<std::string> astrFound = Addresses( oName.strHost );
+
+                    {
+                        std::lock_guard<std::mutex> oLock( m_oMaster.m_mutexDialers );
+
+                        oName.bFound = ! astrFound.empty();
+                    }
+                    for ( const std::string &strAddress : astrFound )
+                        m_oMaster.AddDialer( strAddress, oName.nPort, true, true );
+                }
+                nNextMs = NowMs() + RESOLVE_MS;
+            }
+            return NULL;
+        }
+};
+
 void CSocketTaskMaster::Beat( void )
 {
     std::vector<CConnection *> apConnections = Connections();
@@ -800,6 +932,7 @@ CSocketTaskMaster::CSocketTaskMaster( int nPort, int nAcceptTimeoutSeconds ) :
     m_pAcceptor( NULL ),
     m_pHeartbeat( NULL ),
     m_pSeeker( NULL ),
+    m_pResolver( NULL ),
     m_bSeek( false ),
     m_nPriority( RAY_FARM_PRIORITY ),
     m_nFindMs( 0 ),
@@ -912,7 +1045,7 @@ CSocketTaskMaster::CConnection *CSocketTaskMaster::GetConnection( int nTask )
 BOOL CSocketTaskMaster::SpawnTasks( int nTasksToSpawn )
 {
     EndTasks();
-    if ( ! m_apDialers.empty() || m_bSeek )
+    if ( ! m_apDialers.empty() || IsLooking() )
         return GatherEngines( nTasksToSpawn );
     if ( ! Listen() )
         return FALSE;
@@ -962,13 +1095,39 @@ void CSocketTaskMaster::AddEngine( const std::string &strHost, int nPort )
     AddDialer( strHost, nPort, false );
 }
 
+void CSocketTaskMaster::AddName( const std::string &strHost, int nPort )
+{
+    for ( const SName &oName : m_aoNames )
+    {
+        if ( oName.strHost == strHost && oName.nPort == nPort )
+            return;
+    }
+    m_aoNames.push_back( { strHost, nPort, false } );
+}
+
+bool CSocketTaskMaster::AddAddress( const std::string &strText )
+{
+    std::string strHost;
+    int         nPort = RAY_WIRE_DEFAULT_PORT;
+        // ("dns:7997" is a machine called dns.)
+    bool        bName = strText.compare( 0, 4, "dns:" ) == 0 && strText.find_first_not_of( "0123456789", 4 ) != std::string::npos;
+
+    if ( ! ParseAddress( bName ? strText.substr( 4 ) : strText, strHost, nPort ) )
+        return false;
+    if ( bName )
+        AddName( strHost, nPort );
+    else
+        AddEngine( strHost, nPort );
+    return true;
+}
+
 void CSocketTaskMaster::FindEngines( const std::string &strFarm )
 {
     m_bSeek = true;
     m_strFarm = strFarm;
 }
 
-void CSocketTaskMaster::AddDialer( const std::string &strHost, int nPort, bool bStart )
+void CSocketTaskMaster::AddDialer( const std::string &strHost, int nPort, bool bStart, bool bNamed )
 {
     std::lock_guard<std::mutex> oLock( m_mutexDialers );
 
@@ -976,9 +1135,13 @@ void CSocketTaskMaster::AddDialer( const std::string &strHost, int nPort, bool b
     for ( CDialer *pDialer : m_apDialers )
     {
         if ( pDialer->GetHost() == strHost && pDialer->GetPort() == nPort )
+        {
+            if ( bNamed && pDialer->IsNamed() )
+                pDialer->Seen();
             return;
+        }
     }
-    m_apDialers.push_back( new CDialer( *this, strHost, nPort ) );
+    m_apDialers.push_back( new CDialer( *this, strHost, nPort, bNamed ) );
     if ( bStart )
         m_apDialers.back()->Start();
 }
@@ -996,6 +1159,11 @@ std::vector<std::string> CSocketTaskMaster::EngineProblems( void )
         pDialer->State( bAnswered, bGivenUp, strProblem );
         if ( ! strProblem.empty() )
             astrProblems.push_back( pDialer->GetHost() + ":" + std::to_string( pDialer->GetPort() ) + ": " + strProblem );
+    }
+    for ( const SName &oName : m_aoNames )
+    {
+        if ( ! oName.bFound )
+            astrProblems.push_back( "dns:" + oName.strHost + ": the name has no address" );
     }
     return astrProblems;
 }
@@ -1056,10 +1224,20 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
         m_pAcceptor = new CAcceptor( *this );
         m_pAcceptor->Start();
     }
-        // A thread runs once, so each gathering has dialers of its own.
-    for ( CDialer *&pDialer : m_apDialers )     // (the seeker isn't running yet)
+        // A thread runs once, so each gathering has dialers of its own (the
+        // seeker and resolver aren't running yet). Those a name gave are
+        // found again, if they are still there.
+    for ( size_t nDialer = m_apDialers.size(); nDialer-- > 0; )
     {
-        CDialer *pFresh = new CDialer( *this, pDialer->GetHost(), pDialer->GetPort() );
+        if ( m_apDialers[ nDialer ]->IsNamed() )
+        {
+            delete m_apDialers[ nDialer ];
+            m_apDialers.erase( m_apDialers.begin() + (ptrdiff_t)nDialer );
+        }
+    }
+    for ( CDialer *&pDialer : m_apDialers )
+    {
+        CDialer *pFresh = new CDialer( *this, pDialer->GetHost(), pDialer->GetPort(), false );
 
         delete pDialer;
         pDialer = pFresh;
@@ -1070,13 +1248,18 @@ BOOL CSocketTaskMaster::GatherEngines( int nTasksWanted )
         m_pSeeker = new CSeeker( *this, m_strFarm );
         m_pSeeker->Start();
     }
+    if ( ! m_aoNames.empty() )
+    {
+        m_pResolver = new CResolver( *this );
+        m_pResolver->Start();
+    }
 
     for ( ;; )
     {
         SEvent    oEvent;
             // While it looks for engines, there may be more.
-        bool      bAllAnswered = ! m_bSeek;
-        bool      bAllGivenUp = ( m_pServer == NULL && ! m_bSeek );
+        bool      bAllAnswered = ! IsLooking();
+        bool      bAllGivenUp = ( m_pServer == NULL && ! IsLooking() );
         bool      bNoneLeft = true;
         long long nWaited = NowMs() - nStart;
 
@@ -1136,14 +1319,21 @@ BOOL CSocketTaskMaster::EndTasks( void )
     std::vector<CConnection *> apConnections;
 
     m_bClosing = true;
-        // The seeker first, which starts dialers; and those before the
-        // connections, which they look at.
+        // The seeker and resolver first, which start dialers; and those
+        // before the connections, which they look at.
     if ( m_pSeeker )
     {
         m_pSeeker->Stop();
         m_pSeeker->Join();
         delete m_pSeeker;
         m_pSeeker = NULL;
+    }
+    if ( m_pResolver )
+    {
+        m_pResolver->Stop();
+        m_pResolver->Join();
+        delete m_pResolver;
+        m_pResolver = NULL;
     }
     for ( CDialer *pDialer : m_apDialers )
         pDialer->Stop();
@@ -1291,15 +1481,12 @@ bool CSocketTaskMaster::AddEngines( const std::string &strList, std::string &str
     {
         size_t      nEnd = strLeft.find_first_of( " ,\t\r\n", nFirst );
         std::string strOne = strLeft.substr( nFirst, ( nEnd == std::string::npos ) ? nEnd : nEnd - nFirst );
-        std::string strHost;
-        int         nPort = RAY_WIRE_DEFAULT_PORT;
 
-        if ( ! ParseAddress( strOne, strHost, nPort ) )
+        if ( ! AddAddress( strOne ) )
         {
-            strError = "\"" + strOne + "\" isn't a host, or a host:port";
+            strError = "\"" + strOne + "\" isn't a host, a host:port or a dns:name";
             return false;
         }
-        AddEngine( strHost, nPort );
         strLeft = ( nEnd == std::string::npos ) ? std::string() : strLeft.substr( nEnd );
     }
     return true;

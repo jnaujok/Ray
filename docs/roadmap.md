@@ -1099,6 +1099,11 @@ adds a new kind of object or material, so existing scenes keep their images byte
   piece's points (about 64 bytes a piece on the card), so fur of millions of hairs won't fit a 4 GB
   card. *M.*
 
+- **1.8.8: a render engine container.** *Done; the AWS template not tried on AWS.* Not hair, but asked
+  for next: a Docker image of `rayengine` and `raythrower`, Kubernetes files that scale the engines with
+  their load, a CloudFormation template for ECS on Fargate, and `dns:<name>` for a master to follow
+  engines that come and go (`packaging/container/`). *M.*
+
 Sources: Before & Afters on Monsters, Inc.'s fur (2021); CGW, October 2001; Pixar Technical Memo
 07-09, "500 Million and Counting" (gofur); Lokovic and Veach, "Deep Shadow Maps" (2000); Chiang,
 Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model" (2016).

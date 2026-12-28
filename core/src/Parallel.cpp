@@ -5,10 +5,12 @@
 **********************************************************************/
 #include "Globals.h"
 
+#include "ControlGroup.h"
 #include "Parallel.h"
 #include "Threading/Thread.h"
 
 #include <atomic>
+#include <cmath>
 #include <thread>
 #include <vector>
 
@@ -45,9 +47,17 @@ namespace RayParallel
 {
     int Cores( void )
     {
-        int nCores = (int)std::thread::hardware_concurrency();
+        static const int s_nCores = []()
+        {
+            int    nCores = (int)std::thread::hardware_concurrency();
+            double dMost = ControlGroup::Own().dCpus;
 
-        return ( nCores < 1 ) ? 1 : nCores;
+            if ( dMost > 0.0 && dMost < (double)nCores )
+                nCores = (int)std::ceil( dMost );
+            return ( nCores < 1 ) ? 1 : nCores;
+        }();
+
+        return s_nCores;
     }
 
     void For( int nJobs, const std::function<void( int )> &fnJob, int nThreads )

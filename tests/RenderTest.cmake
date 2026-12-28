@@ -57,7 +57,7 @@ function(run_raythrower output)
                     RESULT_VARIABLE RESULT
                     OUTPUT_VARIABLE STDOUT
                     ERROR_VARIABLE  STDERR
-                    TIMEOUT 900)
+                    TIMEOUT 1800)  # the longest limit CMakeLists.txt gives a test; CTest enforces the shorter ones
     if(NOT RESULT EQUAL 0)
         message(FATAL_ERROR "raythrower failed (${RESULT}):\n${STDOUT}\n${STDERR}")
     endif()
