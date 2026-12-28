@@ -110,8 +110,13 @@ ctest --preset full             # every test
   side-by-side PNG in `docs/images/changelog/` (before on the left, after on the right, each
   labelled, for the scenes that changed most), linked under the change's entry with a line saying
   what to look for. Make the "before" from the reference renders in git history.
-- **Every new feature goes into the torture test** (`scenes/torture_test.ray`): add it there in the
-  same change, and regenerate its reference render, README preview and the full-size
+- **The torture test is rendered only when a series is done** (Jeffrey, 2026-12-28): at the end of a
+  major version's plan (all of 3.x, say), not at each step or minor version. Until then leave its scene,
+  reference, ray counts and full-size image alone, and run the tests before a merge without its renders:
+  `ctest --preset full -E "render.*torture|ray_cost_torture"`. Each step still has its own test scene. The rules on the
+  torture test below, here and in the gallery's, are for that last step.
+- **Every new feature goes into the torture test** (`scenes/torture_test.ray`): add the series' features
+  there in its last step, and regenerate its reference render, README preview and the full-size
   `docs/images/torture_test.png`. Render the full-size image with a Release build and the adaptive
   sampler, always the same way: `raythrower scenes/torture_test.ray --aa
   adaptive:min=16,max=100,threshold=0.004,confidence=0.95,channels=rgb --png docs/images/torture_test.png` (the `render_torture`

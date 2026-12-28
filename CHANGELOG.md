@@ -21,6 +21,8 @@ Every change that alters rendered output shows its before and after images here.
     It and the bog's models are written on demand and aren't in the repository.
   - New: `scenes/monster_walk_test.ray`.
   - The torture test is unchanged: this step adds a model and scenes, not a feature.
+  - From here on the torture test is rendered once, when a series of versions is done, instead of at each
+    minor version (`CLAUDE.md`).
 
   ![Mosswick walks past a pool in a misty bog at dusk](docs/gallery/images/a2.3.0-mosswick.jpg)
 
