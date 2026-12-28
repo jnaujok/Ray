@@ -1133,7 +1133,7 @@ walking.
      mesh's tree is built again, not refitted: bending and building four models of about 7,000 to
      20,000 triangles takes about 0.06 s of processor time a frame, too little to be worth another
      way of building it.
-  2. **2.1.1: motion blur.** The mesh is bent at several times while the shutter is open, as a
+  2. **2.1.1: motion blur.** *Done.* The mesh is bent at several times while the shutter is open, as a
      moving object is copied in steps today, on the CPU and the GPU. A step's points are then its
      own, not shared, so the memory of a 4 GB card sets how many steps a large character can have.
   3. **2.1.2: walking somewhere.** A character inside an `animated` object, so it bends and travels

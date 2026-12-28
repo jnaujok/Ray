@@ -70,6 +70,7 @@ when the binary format was dropped; they are in the repository's history.
 | `materials_test.ray` | | The material presets: thirty spheres before a gray wall, one of each finish in the library (`{ "preset": name }`), in its order: the marbles, travertine, the granites, slate, sandstone, basalt, sand, concrete, terrazzo and terracotta, the seven woods, jade, amber, obsidian, malachite and lapis lazuli, the brushed metals and rust, lit by two point lights with the `corners` sampler |
 | `projector_test.ray` | | Light profiles and filters: six spot lights on a wall, one of each beam `profile` (smoothstep, linear, cosine, gaussian, fresnel and a table with rings), a spot that projects `textures/uv_grid.ppm` onto the floor like a slide (its `filter`), a black marble ball in its beam, and a warm point light near the floor that falls off with the square of distance (`attenuation`) |
 | `underwater_test.ray` | | Underwater: blue-green haze, a rippled sand floor (the `sand` preset and a stretched noise bump), a basalt boulder, a terracotta block, a jade ball and a travertine column, and sunlight that throws the `caustics` preset over everything (its `filter`) |
+| `stride_test.ray` | | Poses that blur (2.1.1, written by `tools/make_mannequin.py`): 12 frames at 12 a second with the shutter open six tenths of each. The wooden figure walks fast, a smaller instance of it is carried along by an `animated` object, one waves, and one that hasn't started stays sharp |
 | `subsurface_test.ray` | | Subsurface scattering (2026-alpha-0.33): a tan matte ball beside a `subsurface` one of the same color (red spreading furthest, then green, then blue) with a light gloss, and a thin green `subsurface` pane, lit mostly from behind by a sphere light, so light glows through the pane and softens the ball's shadow edge; 320×240, tested at 160×120 |
 | `cornell_box.ray` | | The Cornell box (2026-alpha-0.33.1, written by `tools/make_cornell_scenes.py` from Cornell's measured data, a unit 100 mm): its white, red and green walls in their measured reflectances, the short and the tall block, lit only by its ceiling panel (a `glow` mesh with `samples`) with two bounces of indirect light, seen through the 35 mm lens on 25 mm film from 800 mm in front; 128×128, tested at 64×64 with one ray a pixel |
 | `cornell_spheres.ray` | | The Cornell box with a mirror sphere and a glass sphere in place of the blocks, and the glass sphere's caustic from the panel's photons (`settings.caustics`) |
@@ -1249,6 +1250,7 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 | `play` | | Plays the animation as the scene's own goes on (2.1.0): `"loop"` starts it again each time it ends, and `"once"` stops at its end. Left out, the model stays as it is at `time` |
 | `speed` | `1` | With `play`: the animation's seconds for each second of the scene's (`settings.animation`'s `fps` frames). 2 is twice as fast, and less than 0 plays it backwards |
 | `start` | `0` | With `play`: the frame at which it is at `time`, and starts. Before it, the model stands there |
+| `steps` | `16` | With `play`, and the animation's `shutter` above 0: how many times the model is bent while the shutter is open (1 to 1024), so it streaks as it moves (2.1.1). Each is a whole copy of its points in memory; a pose that isn't changing is kept once |
 | `morphs` | | Weights for the model's morph targets (2.0.1), used instead of the file's and the animation's: by name, `{ "smile": 0.7, "blink": 1 }`, or a list in the file's order, `[0, 0.7]`. 0 is off and 1 all the way on; less than 0 and more than 1 go further. A target the file doesn't have is refused, and the error lists the ones it has |
 
 ```json
@@ -1272,8 +1274,8 @@ has, and draws the skin as it lies in the file. With one, it bends the skin:
 - Fur on a posed mesh grows on the bent skin, so its hairs aren't planted where they were in another pose,
   and it can't grow yet on one whose pose has a `play`.
 - A scene with a pose that has a `play` is an animation (`settings.animation`). The mesh must be one of
-  the scene's `objects` or `prototypes`; its instances move as it does. With the shutter open it
-  doesn't blur yet.
+  the scene's `objects` or `prototypes`; its instances move as it does, in an
+  `animated` object too.
 
 **Alpha cut-outs** (a mesh's `cutout`, added in 2026-alpha-0.33.5). Leaves, fronds, grilles and
 lace are often modelled as flat cards with a picture of the leaf on them and a mask saying where the

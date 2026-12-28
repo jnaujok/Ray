@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Write scenes/models/mannequin.glb, a small jointed figure for a mesh's
-"pose" (2.0.0), scenes/pose_test.ray, which shows it in four poses, and
-scenes/play_test.ray (2.1.0), in which it moves.
+"pose" (2.0.0), scenes/pose_test.ray, which shows it in four poses,
+scenes/play_test.ray (2.1.0), in which it moves, and scenes/stride_test.ray
+(2.1.1), in which it blurs.
 
     make_mannequin.py
 
@@ -441,6 +442,28 @@ def playing():
     return scene_
 
 
+def striding():
+    """The shutter open six tenths of each frame: a fast walk, an instance of it carried along by an
+    animated object (of 8 steps, half the walk's), a fast wave and one held still, which stays sharp."""
+    scene_ = playing()
+    floor, walker, copy, _, waver, _ = scene_["objects"]
+
+    def play(figure, x, name=None, **pose):
+        return dict(figure, name=name or figure["name"], pose=dict(figure["pose"], **pose), translation=[x, 0, 0.0])
+
+    scene_["settings"].update(imageFile="stride_test.out", animation={"start": 0, "end": 11, "fps": 12, "shutter": 0.6})
+    scene_["camera"]["sampler"]["grid"] = 4
+    scene_["objects"] = [
+        floor,
+        play(walker, -1.7, speed=1.5),
+        {"type": "animated", "steps": 8, "objects": [dict(copy, scale=0.8, position=[-0.65, 0, -0.9])], "interpolation": "linear",
+         "keys": [{"frame": 0, "move": [0, 0, 0]}, {"frame": 12, "move": [2.0, 0, -0.4]}]},
+        play(waver, 0.75, start=0, speed=1.5),
+        play(waver, 1.75, name="still", start=100),
+    ]
+    return scene_
+
+
 if __name__ == "__main__":
     data = model()
     with open(os.path.join(SCENES, "models", "mannequin.glb"), "wb") as out:
@@ -451,4 +474,7 @@ if __name__ == "__main__":
         out.write("\n")
     with open(os.path.join(SCENES, "play_test.ray"), "w") as out:
         json.dump(playing(), out, indent=2)
+        out.write("\n")
+    with open(os.path.join(SCENES, "stride_test.ray"), "w") as out:
+        json.dump(striding(), out, indent=2)
         out.write("\n")

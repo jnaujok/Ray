@@ -81,7 +81,7 @@ photons they read are too far off to count.
 | … on gathered bounce light | ✓ | ✓ | 0.39.4 |
 | Weighted light sampling (`lightPicks`) | ✓ | ✓ | 0.38.4.22 |
 | Spectral tracing and glass's dispersion | ✓ | ✓ | 0.38.4.23 |
-| Characters whose poses play through an animation | ✓ | ✓ | 2.1.0 |
+| Characters whose poses play through an animation, with motion blur | ✓ | ✓ | 2.1.0–1 |
 | Motion blur (moving objects, animation, a moving camera) | ✓ | ✓ | 0.38.4.23 |
 | Haze and volumes, with the light they scatter | ✓ | ✓ | 0.38.4.9–10 |
 

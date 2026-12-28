@@ -4,6 +4,7 @@
 #include "SharedTextures.h"
 
 #include "Mesh.h"
+#include "Motion.h"
 #include "PlaceIndex.h"
 #include "CavityTexture.h"
 #include "Simd.h"
@@ -348,7 +349,7 @@ BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, s
     return PlaceModel( strError );
 }
 
-BOOL CMesh::PlaceModel( std::string &strError )
+BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
 {
     const ModelFile::SModel &oModel = *m_pModel;
     std::vector<CVector>    aoPosed, aoPosedNormals;
@@ -611,7 +612,7 @@ BOOL CMesh::PlaceModel( std::string &strError )
         strError = "has a face with a corner out of range";
         return FALSE;
     }
-    return ResolveParts( strError );
+    return bParts ? ResolveParts( strError ) : TRUE;
 }
 
 namespace
@@ -1089,7 +1090,7 @@ void CMesh::SGeometry::RestFrame( int nFace, const CVector aoCorners[ 3 ], FLT a
 
 BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrPoseFields[] = { "animation", "time", "play", "speed", "start", "morphs", NULL };
+    static const char *const astrPoseFields[] = { "animation", "time", "play", "speed", "start", "steps", "morphs", NULL };
     const IASLib::CJsonNode *pPose = oNode.get( "pose" );
 
     m_oPose = SPose();
@@ -1118,14 +1119,14 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     std::string strPlay;
 
     if ( ! RayJson::GetString( *pPose, "play", strPlay, FALSE ) || ! RayJson::GetNumber( *pPose, "speed", m_oPose.nSpeed, FALSE ) ||
-         ! RayJson::GetNumber( *pPose, "start", m_oPose.nStart, FALSE ) )
+         ! RayJson::GetNumber( *pPose, "start", m_oPose.nStart, FALSE ) || ! RayJson::GetInt( *pPose, "steps", m_oPose.nSteps, 1, 1024, FALSE ) )
         return FALSE;
     if ( pPose->get( "play" ) && strPlay != "loop" && strPlay != "once" )
         return RayJson::Fail( "play must be \"loop\" or \"once\"" );
     if ( ! pClip && ! strPlay.empty() )
         return RayJson::Fail( "play plays an \"animation\"" );
-    if ( strPlay.empty() && ( pPose->get( "speed" ) || pPose->get( "start" ) ) )
-        return RayJson::Fail( "speed and start go with \"play\"" );
+    if ( strPlay.empty() && ( pPose->get( "speed" ) || pPose->get( "start" ) || pPose->get( "steps" ) ) )
+        return RayJson::Fail( "speed, start and steps go with \"play\"" );
     if ( ! std::isfinite( (double)m_oPose.nSpeed ) || ! std::isfinite( (double)m_oPose.nStart ) )
         return RayJson::Fail( "speed and start must be numbers" );
     m_oPose.nPlay = ( strPlay == "loop" ) ? SPose::PLAY_LOOP : ( strPlay == "once" ) ? SPose::PLAY_ONCE : SPose::PLAY_NOT;
@@ -1153,12 +1154,8 @@ BOOL CMesh::PoseFromJson( const IASLib::CJsonNode &oNode )
     return TRUE;
 }
 
-BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, BOOL &bChanged, std::string &strError )
+FLT CMesh::PoseTime( FLT nFrame, FLT nFps ) const
 {
-    bChanged = FALSE;
-    if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
-        return TRUE;
-
         // The clip was found when the model was read.
     const ModelFile::SRig  &oRig = *m_pModel->pRig;
     int                     nClip = m_oPose.strClip.empty() ? m_oPose.nClip : oRig.FindClip( m_oPose.strClip );
@@ -1169,20 +1166,63 @@ BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, BOOL &bChanged, std::string &strError 
     if ( nFrame > m_oPose.nStart && nFps > 0.0 )
         dTime += (double)( nFrame - m_oPose.nStart ) / (double)nFps * (double)m_oPose.nSpeed;
     if ( ! ( dLength > 0.0 ) )
-        dTime = 0.0;
-    else if ( m_oPose.nPlay == SPose::PLAY_LOOP )
+        return 0.0;
+    if ( m_oPose.nPlay == SPose::PLAY_LOOP )
     {
         dTime = fmod( dTime, dLength );
-        if ( dTime < 0.0 )
-            dTime += dLength;
+        return (FLT)( ( dTime < 0.0 ) ? dTime + dLength : dTime );
     }
-    else
-        dTime = (std::min)( (std::max)( dTime, 0.0 ), dLength );
-    if ( (FLT)dTime == m_nPosedAt )
+    return (FLT)(std::min)( (std::max)( dTime, 0.0 ), dLength );
+}
+
+BOOL CMesh::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged, std::string &strError )
+{
+    bChanged = FALSE;
+    if ( ! PosePlays() || ! m_pModel || ! m_pModel->pRig )
         return TRUE;
-    m_nPosedAt = (FLT)dTime;
+
+    FLT                 nTime = PoseTime( nFrame, nFps );
+    std::vector<FLT>    anBlurAt;
+    BOOL                bStill = TRUE;
+
+        // Each step stands for the middle of its share of the shutter's
+        // time, as a moving object's copies do.
+    for ( int nStep = 0; nShutter > 0.0 && nStep < m_oPose.nSteps; nStep++ )
+    {
+        anBlurAt.push_back( PoseTime( nFrame + ( nShutter * ( ( (FLT)nStep + 0.5 ) / (FLT)m_oPose.nSteps ) ), nFps ) );
+        bStill = ( bStill && anBlurAt.back() == nTime ) ? TRUE : FALSE;
+    }
+    if ( bStill )
+        anBlurAt.clear();
+    if ( nTime == m_nPosedAt && anBlurAt == m_anBlurAt )
+        return TRUE;
     bChanged = TRUE;
-    return PlaceModel( strError );
+    m_apBlur.clear();
+    m_aanBlurAreas.clear();
+    m_anBlurAt = anBlurAt;
+
+    std::vector< std::shared_ptr<const SGeometry> > apBlur;
+
+    for ( FLT nAt : anBlurAt )
+    {
+        m_nPosedAt = nAt;
+        if ( ! PlaceModel( strError, FALSE ) )
+            return FALSE;
+        apBlur.push_back( m_pGeometry );
+    }
+    m_nPosedAt = nTime;
+    if ( ! PlaceModel( strError ) )
+        return FALSE;
+    m_apBlur = apBlur;
+    return TRUE;
+}
+
+int CMesh::BlurStep( void ) const
+{
+    int nSteps = (int)m_apBlur.size();
+    int nStep = (int)floor( (double)RayMotion::Time() * (double)nSteps );
+
+    return ( nStep < 0 ) ? 0 : ( nStep >= nSteps ) ? nSteps - 1 : nStep;
 }
 
 namespace
@@ -1232,6 +1272,8 @@ void CMesh::PoseToJson( IASLib::CObjectNode &oNode ) const
             RayJson::PutNumber( *pPose, "speed", m_oPose.nSpeed );
         if ( m_oPose.nStart != 0.0 )
             RayJson::PutNumber( *pPose, "start", m_oPose.nStart );
+        if ( m_oPose.nSteps != 16 )
+            pPose->put( "steps", m_oPose.nSteps );
     }
     if ( m_oPose.aoMorphs.empty() )
         return;
@@ -1307,7 +1349,7 @@ CTriangle *CMesh::MakeFace( int nFace )
 {
     std::shared_ptr<const CBumpMap> pBump;
     CMaterialList                  *pMaterials = FaceMaterials( nFace, pBump );
-    CMeshFace                      *pFace = new CMeshFace( this, nFace, *m_pGeometry, pMaterials, m_pPlace.get() );
+    CMeshFace                      *pFace = new CMeshFace( this, nFace, *Now(), pMaterials, m_pPlace.get() );
 
     pFace->SetBump( pBump );
     if ( m_pTextureFrame )
@@ -1355,7 +1397,7 @@ CObjects *CMesh::HitPart( CRay &oRay, BOOL &bFlip, int &nFace )
 
 std::unique_ptr<CObjects> CMesh::MakePart( int nFace )
 {
-    if ( ! m_pGeometry || nFace < 0 || nFace >= m_pGeometry->FaceCount() )
+    if ( ! m_pGeometry || nFace < 0 || nFace >= Now()->FaceCount() )
         return std::unique_ptr<CObjects>();
     return std::unique_ptr<CObjects>( MakeFace( nFace ) );
 }
@@ -2627,11 +2669,11 @@ BOOL CMesh::Intersect( CRay &oRay, CVector &oIntersect, CObjects *pIgnore )
     FLT     anDirection[ 3 ];
     FLT     nLimit = oRay.GetT();
 
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoWide.empty() )
+    if ( pIgnore == this || ! m_pGeometry || Now()->aoWide.empty() )
         return FALSE;
     LocalRay( oRay, anOrigin, anDirection );
 
-    const SGeometry &oGeometry = *m_pGeometry;
+    const SGeometry &oGeometry = *Now();
     FLT              nEntry;
 
     if ( ! NodeEntry( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit, nEntry ) )
@@ -2733,11 +2775,11 @@ BOOL CMesh::Occludes( CRay &oRay, CObjects *pIgnore )
     FLT     anDirection[ 3 ];
     FLT     nLimit = oRay.GetT();
 
-    if ( pIgnore == this || ! m_pGeometry || m_pGeometry->aoWide.empty() )
+    if ( pIgnore == this || ! m_pGeometry || Now()->aoWide.empty() )
         return FALSE;
     LocalRay( oRay, anOrigin, anDirection );
 
-    const SGeometry &oGeometry = *m_pGeometry;
+    const SGeometry &oGeometry = *Now();
     FLT              nEntry;
 
     if ( ! NodeEntry( oGeometry.aoNodes[ 0 ], anOrigin, anDirection, nLimit, nEntry ) )
@@ -2787,6 +2829,21 @@ BOOL CMesh::GetBounds( CVector &oMinimum, CVector &oMaximum )
         return FALSE;
     oMinimum = m_pGeometry->oMinimum;
     oMaximum = m_pGeometry->oMaximum;
+        // Everywhere it is while the shutter is open.
+    for ( size_t nStep = 0; nStep < m_apBlur.size(); nStep++ )
+    {
+        CVector oLow( m_apBlur[ nStep ]->oMinimum );
+        CVector oHigh( m_apBlur[ nStep ]->oMaximum );
+
+        if ( nStep == 0 )
+        {
+            oMinimum = oLow;
+            oMaximum = oHigh;
+            continue;
+        }
+        oMinimum.Set( (std::min)( oMinimum.GetX(), oLow.GetX() ), (std::min)( oMinimum.GetY(), oLow.GetY() ), (std::min)( oMinimum.GetZ(), oLow.GetZ() ) );
+        oMaximum.Set( (std::max)( oMaximum.GetX(), oHigh.GetX() ), (std::max)( oMaximum.GetY(), oHigh.GetY() ), (std::max)( oMaximum.GetZ(), oHigh.GetZ() ) );
+    }
     if ( m_pPlace )
     {
             // The box round the placed box's corners.
@@ -2833,9 +2890,9 @@ BOOL CMesh::IntersectEachFace( CRay &oRay, CVector &oIntersect )
     LocalRay( oRay, anOrigin, anDirection );
         // Each face only reports a hit closer than the ray's closest so far,
         // so the last face that reports one is the closest.
-    for ( int nFace = 0; nFace < m_pGeometry->FaceCount(); nFace++ )
+    for ( int nFace = 0; nFace < Now()->FaceCount(); nFace++ )
     {
-        if ( HitKeptFace( *m_pGeometry, nFace, anOrigin, anDirection, oRay.GetT(), nT, oHit ) )
+        if ( HitKeptFace( *Now(), nFace, anOrigin, anDirection, oRay.GetT(), nT, oHit ) )
         {
             oRay.SetT( nT );
             bHit = TRUE;
@@ -2860,7 +2917,7 @@ CColor CMesh::Shade( CScene &oScene, CRay &oRay, CVector &oIntersect )
     CMaterialList                  *pMaterials = FaceMaterials( nHitFace, pBump );
         // It wears the mesh's own list rather than a copy (1.1.5), unless a
         // texture drives an influence: a copy takes only the constants.
-    CMeshFace                       oFace( this, nHitFace, *m_pGeometry, pMaterials, m_pPlace.get(), ! pMaterials->HasInfluenceMaps() );
+    CMeshFace                       oFace( this, nHitFace, *Now(), pMaterials, m_pPlace.get(), ! pMaterials->HasInfluenceMaps() );
 
     oFace.SetBump( pBump );
     if ( m_pTextureFrame )
@@ -2908,11 +2965,14 @@ CMaterialList *CMesh::FaceMaterials( int nFace, std::shared_ptr<const CBumpMap> 
     if ( m_pFaceSource && ! m_bOwnMaterials )
         return m_pFaceSource->FaceMaterials( nFace, pBump );
     pBump = m_pBump;
-    if ( m_anPartEntry.empty() || ! m_pGeometry || m_pGeometry->anFacePart.empty() || nFace < 0 ||
-         (size_t)nFace >= m_pGeometry->anFacePart.size() )
+
+    const SGeometry *pGeometry = Now();
+
+    if ( m_anPartEntry.empty() || ! pGeometry || pGeometry->anFacePart.empty() || nFace < 0 ||
+         (size_t)nFace >= pGeometry->anFacePart.size() )
         return &m_oMaterials;
 
-    int nPart = m_pGeometry->anFacePart[ (size_t)nFace ];
+    int nPart = pGeometry->anFacePart[ (size_t)nFace ];
 
     if ( nPart < 0 || (size_t)nPart >= m_anPartEntry.size() || m_anPartEntry[ (size_t)nPart ] < 0 )
         return &m_oMaterials;
@@ -3767,21 +3827,17 @@ void CMesh::CutoutToJson( IASLib::CObjectNode &oNode ) const
     RayJson::PutNumber( *pCut, "cutoff", m_pCutout->nCutoff );
 }
 
-void CMesh::SumAreas( void )
+void CMesh::SumAreasOf( const SGeometry &oGeometry, std::vector<FLT> &anSum )
 {
-    if ( ! m_pGeometry )
-        return;
-
-    const SGeometry            &oGeometry = *m_pGeometry;
     const std::vector<CVector> &aoVertices = oGeometry.aoVertices;
     int                         nFaces = oGeometry.FaceCount();
 
-    if ( m_anAreaSum.size() == (size_t)nFaces )
+    if ( anSum.size() == (size_t)nFaces )
         return;
 
     FLT nSum = 0.0;
 
-    m_anAreaSum.resize( (size_t)nFaces );
+    anSum.resize( (size_t)nFaces );
     for ( int nFace = 0; nFace < nFaces; nFace++ )
     {
         CVector oA( aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 ] ] );
@@ -3792,7 +3848,40 @@ void CMesh::SumAreas( void )
         CVector oCross( oAB.Cross( oAC ) );
 
         nSum = nSum + ( oCross.Magnitude() * 0.5 );
-        m_anAreaSum[ (size_t)nFace ] = nSum;
+        anSum[ (size_t)nFace ] = nSum;
+    }
+}
+
+void CMesh::SumAreas( void )
+{
+    if ( ! m_pGeometry )
+        return;
+    SumAreasOf( *m_pGeometry, m_anAreaSum );
+    if ( m_aanBlurAreas.size() == m_apBlur.size() )
+        return;
+    m_aanBlurAreas.resize( m_apBlur.size() );
+    for ( size_t nStep = 0; nStep < m_apBlur.size(); nStep++ )
+        SumAreasOf( *m_apBlur[ nStep ], m_aanBlurAreas[ nStep ] );
+}
+
+void CMesh::PrepareShape( SGeometry &oGeometry )
+{
+    if ( m_bCavityTexture && ! oGeometry.bCavityBuilt )
+    {
+        BuildCavity( oGeometry );
+        oGeometry.bCavityBuilt = TRUE;
+    }
+    for ( size_t nKey = 0; nKey < m_aoBroadKeys.size(); nKey++ )
+    {
+        if ( oGeometry.FindBroad( m_aoBroadKeys[ nKey ].first, m_aoBroadKeys[ nKey ].second ) )
+            continue;
+
+        SBroad oBroad;
+
+        oBroad.nDistance = m_aoBroadKeys[ nKey ].first;
+        oBroad.nCorner = m_aoBroadKeys[ nKey ].second;
+        BuildBroad( oGeometry, oBroad );
+        oGeometry.aoBroad.push_back( std::move( oBroad ) );
     }
 }
 
@@ -3805,25 +3894,10 @@ void CMesh::PrepareToTrace( void )
             // Built once for each geometry, however many meshes share it.
         static std::mutex           s_oShapeLock;
         std::lock_guard<std::mutex> oLock( s_oShapeLock );
-        SGeometry                  &oGeometry = const_cast<SGeometry &>( *m_pGeometry );
 
-        if ( m_bCavityTexture && ! oGeometry.bCavityBuilt )
-        {
-            BuildCavity( oGeometry );
-            oGeometry.bCavityBuilt = TRUE;
-        }
-        for ( size_t nKey = 0; nKey < m_aoBroadKeys.size(); nKey++ )
-        {
-            if ( oGeometry.FindBroad( m_aoBroadKeys[ nKey ].first, m_aoBroadKeys[ nKey ].second ) )
-                continue;
-
-            SBroad oBroad;
-
-            oBroad.nDistance = m_aoBroadKeys[ nKey ].first;
-            oBroad.nCorner = m_aoBroadKeys[ nKey ].second;
-            BuildBroad( oGeometry, oBroad );
-            oGeometry.aoBroad.push_back( std::move( oBroad ) );
-        }
+        PrepareShape( const_cast<SGeometry &>( *m_pGeometry ) );
+        for ( const std::shared_ptr<const SGeometry> &pStep : m_apBlur )
+            PrepareShape( const_cast<SGeometry &>( *pStep ) );
     }
 }
 
@@ -3849,22 +3923,23 @@ BOOL CMesh::AimAt( const CVector &oFrom, FLT nU, FLT nV, CVector &oDirection, FL
     }
 
         // Toward a point spread evenly over the faces by area.
-    const SGeometry            &oGeometry = *m_pGeometry;
+    const SGeometry            &oGeometry = *Now();
+    const std::vector<FLT>     &anAreaSum = AreasNow();
     const std::vector<CVector> &aoVertices = oGeometry.aoVertices;
 
-    FLT     nTotal = m_anAreaSum.back();
+    FLT     nTotal = anAreaSum.back();
 
     if ( ! ( nTotal > 0.0 ) )
         return FALSE;
 
     FLT     nPick = ( ( nU * 2.0 ) - 1.0 ) * nTotal;
-    size_t  nFace = (size_t)( std::upper_bound( m_anAreaSum.begin(), m_anAreaSum.end(), nPick ) - m_anAreaSum.begin() );
+    size_t  nFace = (size_t)( std::upper_bound( anAreaSum.begin(), anAreaSum.end(), nPick ) - anAreaSum.begin() );
 
-    if ( nFace >= m_anAreaSum.size() )
-        nFace = m_anAreaSum.size() - 1;
+    if ( nFace >= anAreaSum.size() )
+        nFace = anAreaSum.size() - 1;
 
-    FLT     nBefore = ( nFace > 0 ) ? m_anAreaSum[ nFace - 1 ] : 0.0;
-    FLT     nArea = m_anAreaSum[ nFace ] - nBefore;
+    FLT     nBefore = ( nFace > 0 ) ? anAreaSum[ nFace - 1 ] : 0.0;
+    FLT     nArea = anAreaSum[ nFace ] - nBefore;
     FLT     nS = ( nArea > 0.0 ) ? ( nPick - nBefore ) / nArea : 0.5;
 
     nS = ( nS < 0.0 ) ? 0.0 : ( ( nS > 1.0 ) ? 1.0 : nS );
@@ -3907,7 +3982,7 @@ FLT CMesh::AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirectio
     int             nHitFace = pRecord ? pRecord->nIndex : -1;
 
     SumAreas();
-    if ( ! m_pGeometry || nHitFace < 0 || nHitFace >= m_pGeometry->FaceCount() || m_anAreaSum.empty() ||
+    if ( ! m_pGeometry || nHitFace < 0 || nHitFace >= Now()->FaceCount() || AreasNow().empty() ||
          ! GetBounds( oMinimum, oMaximum ) || ! ( nDistance > 0.0 ) )
         return 0.0;
         // A point on a face that another face hides.
@@ -3924,11 +3999,11 @@ FLT CMesh::AimWeight( CRay &oRay, const CVector &oFrom, const CVector &oDirectio
 
         // The chance the faces picked it: by the face's area seen from
         // there, d^2 / ( area cos ).
-    CVector oFaceNormal( PlaceDirection( m_pGeometry->aoFaceNormals[ (size_t)nHitFace ] ) );
+    CVector oFaceNormal( PlaceDirection( Now()->aoFaceNormals[ (size_t)nHitFace ] ) );
     FLT     nCosAt = ABS( oFaceNormal.Dot( oAlong ) );
     FLT     nArea = 0.0;
         // The faces' area where they are (an instance's grows with its scale).
-    FLT     nTotal = m_pPlace ? m_anAreaSum.back() * m_pPlace->AreaScale() : m_anAreaSum.back();
+    FLT     nTotal = m_pPlace ? AreasNow().back() * m_pPlace->AreaScale() : AreasNow().back();
 
     if ( nCosAt > 1e-12 )
         nArea = ( nDistance * nDistance ) / ( nTotal * nCosAt );
@@ -4065,6 +4140,8 @@ void CMesh::LocalRay( CRay &oRay, FLT anOrigin[ 3 ], FLT anDirection[ 3 ] ) cons
 void CMesh::CopyOf( CMesh *pSource, const SPlace &oPlace )
 {
     m_pGeometry = pSource->m_pGeometry;
+    m_apBlur = pSource->m_apBlur;
+    m_aanBlurAreas.clear();
     m_pPlace.reset( new SPlace( oPlace ) );
     m_pFaceSource = pSource;
     m_bSmooth = pSource->m_bSmooth;
@@ -4114,6 +4191,8 @@ void CMesh::CopyOf( CMesh *pSource, const SPlace &oPlace )
 void CMesh::ForgetGeometry( void )
 {
     m_pGeometry.reset();
+    m_apBlur.clear();
+    m_aanBlurAreas.clear();
     m_pFaceSource = NULL;
     m_anAreaSum.clear();
 }
