@@ -60,7 +60,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [2.2](versions/2.2.md) | 1 | 2026-12-27 |
+| [2.2](versions/2.2.md) | 1 | 2026-12-28 |
 | [2.1](versions/2.1.md) | 3 | 2026-12-27 |
 | [2.0](versions/2.0.md) | 2 | 2026-12-27 |
 | [1.8](versions/1.8.md) | 8 | 2026-12-25 to 2026-12-27 |
