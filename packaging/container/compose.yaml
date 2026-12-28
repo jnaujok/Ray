@@ -1,0 +1,30 @@
+# A farm on one machine, to try the container: README.md beside this says how.
+#
+#     RAY_FARM_KEY_TEXT=$(head -n 1 farm.key) docker compose up -d --scale engine=3
+services:
+  engine:
+    image: ${RAY_IMAGE:-ray-engine}
+    command: [rayengine, --serve, --no-announce]
+    environment:
+      RAY_FARM_KEY_TEXT: ${RAY_FARM_KEY_TEXT:?the farm key, as rayengine --make-key prints}
+    cpus: ${RAY_ENGINE_CPUS:-2}
+    read_only: true
+    tmpfs: ["/tmp:mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 15s
+
+  # docker compose run --rm -T render < scene.ray > image.png
+  render:
+    image: ${RAY_IMAGE:-ray-engine}
+    profiles: [render]
+    environment:
+      RAY_FARM_KEY_TEXT: ${RAY_FARM_KEY_TEXT:?}
+    command:
+      - sh
+      - -ec
+      - |
+        cat > /tmp/scene.ray
+        echo dns:engine > /tmp/engines
+        raythrower /tmp/scene.ray --engines /tmp/engines -o /tmp/image.out --png /tmp/image.png >&2
+        cat /tmp/image.png

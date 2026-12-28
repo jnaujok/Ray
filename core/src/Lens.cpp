@@ -3,6 +3,7 @@
 #include "Lens.h"
 #include "SharedSpectrum.h"
 #include "LensPlan.h"
+#include "Parallel.h"
 #include "SharedLens.h"
 #include "SimdLevel.h"
 #include "SceneJson.h"
@@ -2492,7 +2493,7 @@ void CLens::BuildTables( void )
         }
     };
 
-    int nThreads = (int)std::thread::hardware_concurrency();
+    int nThreads = RayParallel::Cores();
 
     nThreads = ( nThreads < 1 ) ? 1 : ( nThreads > nJobs ) ? nJobs : nThreads;
 

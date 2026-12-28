@@ -81,6 +81,7 @@ class CSocketTaskMaster : public CTaskMaster
         class CHeartbeat;
         class CDialer;
         class CSeeker;
+        class CResolver;
 
     protected:
         int                         m_nPort;
@@ -92,7 +93,16 @@ class CSocketTaskMaster : public CTaskMaster
         CHeartbeat                 *m_pHeartbeat;
         std::mutex                  m_mutexDialers;     // m_apDialers, which the seeker adds to
         std::vector<CDialer *>      m_apDialers;        // one for each standing engine
+            // A name whose every address is an engine's (AddName).
+        struct SName
+        {
+            std::string     strHost;
+            int             nPort;
+            bool            bFound;     // it had an address when last looked up
+        };
+        std::vector<SName>          m_aoNames;          // fixed while tasks run, but for bFound (m_mutexDialers)
         CSeeker                    *m_pSeeker;
+        CResolver                  *m_pResolver;
         bool                        m_bSeek;            // FindEngines was called
         std::string                 m_strFarm;          // whose engines to look for
         CFarmKey                    m_oKey;             // the standing engines' farm key
@@ -117,8 +127,11 @@ class CSocketTaskMaster : public CTaskMaster
         int             AddConnection( IASLib::CSocket *pSocket, int &nTasks, const std::string *pstrHello = NULL,
                                        bool bPost = false );
             /// Adds a standing engine, unless it is there already; with
-            /// bStart, connects to it at once.
-        void            AddDialer( const std::string &strHost, int nPort, bool bStart );
+            /// bStart, connects to it at once. With bNamed, it is one a name
+            /// gave, just now.
+        void            AddDialer( const std::string &strHost, int nPort, bool bStart, bool bNamed = false );
+            /// Whether engines can turn up that aren't known yet.
+        bool            IsLooking( void ) const { return m_bSeek || ! m_aoNames.empty(); }
             /// Waits for standing engines: SpawnTasks when there are any.
         BOOL            GatherEngines( int nTasksWanted );
             /// Every connection, once each.
@@ -160,6 +173,15 @@ class CSocketTaskMaster : public CTaskMaster
             /// Has SpawnTasks connect to the standing engine (rayengine
             /// --serve) at strHost:nPort. Any number; call before SpawnTasks.
         void            AddEngine( const std::string &strHost, int nPort );
+            /// Has SpawnTasks look the name strHost up, connect to the engine
+            /// at port nPort of every address it has, and go on looking it up
+            /// until EndTasks, for engines that come and go: a name that a
+            /// cluster keeps (a headless Service of Kubernetes, AWS Cloud
+            /// Map) for as many as there are. Call before SpawnTasks.
+        void            AddName( const std::string &strHost, int nPort );
+            /// AddEngine or AddName, as text has it: "host", "host:port",
+            /// "dns:name" or "dns:name:port". False if it is none of them.
+        bool            AddAddress( const std::string &strText );
             /// Has SpawnTasks look on the local network for the standing
             /// engines of farm strFarm, and go on looking until EndTasks.
             /// Call before SpawnTasks.
@@ -180,8 +202,8 @@ class CSocketTaskMaster : public CTaskMaster
             /// a process that holds much else (Unreal's editor), call this
             /// before SpawnTasks: the engine then asks only that some is free.
         void            SetSharedProcess( void ) { m_bSharedProcess = true; }
-            /// Adds the standing engines a list names: "host" or "host:port",
-            /// with spaces or commas between. False, with why, if one isn't.
+            /// Adds the standing engines a list names, each as AddAddress has
+            /// it, with spaces or commas between. False, with why, if one isn't.
         bool            AddEngines( const std::string &strList, std::string &strError );
             /// Everything SpawnTasks( 0 ) needs to trace on a farm: its
             /// engines on the network, those oRequest and RAY_ENGINES name,
@@ -203,7 +225,7 @@ class CSocketTaskMaster : public CTaskMaster
             /// keeps accepting more in the background. With standing engines
             /// (AddEngine), 0 is as many as answer: it waits for each to
             /// answer or a second, whichever is sooner (the whole second
-            /// with FindEngines), then for the first;
+            /// with FindEngines or AddName), then for the first;
             /// and it listens for others only if Listen was called.
         virtual BOOL    SpawnTasks( int nTasksToSpawn );
         virtual BOOL    EndTasks( void );

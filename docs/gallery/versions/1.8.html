@@ -23,6 +23,13 @@
 <script type="application/json" id="releases-data">
 [
   {
+    "v": "1.8.8",
+    "date": "2026-12-27",
+    "summary": "The render engine in a container, for a farm that is up in minutes on a Kubernetes cluster or AWS. Engines are added while a render needs them and removed after, and raythrower follows them by a DNS name, so one that starts in the middle of a render joins it. On a small test cluster a render took the farm from 1 engine to 4, and its end back to 1; the picture was byte for byte the one threads make. The AWS template hasn't been run on AWS yet. An engine held to part of a machine now starts only as many threads as it has processors.",
+    "shots": [],
+    "none": "Pictures are unchanged."
+  },
+  {
     "v": "after 1.8.7",
     "date": "2026-12-27",
     "summary": "An update to the torture test, not a release. Its green glass box stood exactly on the floor, so rounding decided whether a ray inside the glass hit the box's base or the floor, and pale patches showed in the glass. The box now sits 0.01 higher and is green all through. Windows and Linux sometimes round a sine or cosine differently in its last digit, so this was also most of why the two drew a few pixels differently: at 1024x768 with four rays a pixel, 40 pixels now differ instead of 262.",

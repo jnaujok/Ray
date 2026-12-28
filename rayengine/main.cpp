@@ -14,6 +14,7 @@
 *************************************************************************/
 #include "Globals.h"
 #include "Machine.h"
+#include "Parallel.h"
 #include "Service.h"
 #include "SocketTaskSlave.h"
 #include "WindowsService.h"
@@ -417,11 +418,7 @@ int main( int argc, char **argv )
         return MakeKey( oOptions.strKey.empty() ? CFarmKey::UserFile() : oOptions.strKey );
 
     if ( oOptions.nThreads <= 0 )
-    {
-        oOptions.nThreads = (int)std::thread::hardware_concurrency();
-        if ( oOptions.nThreads <= 0 )
-            oOptions.nThreads = 1;
-    }
+        oOptions.nThreads = RayParallel::Cores();
 
     if ( oOptions.bWorker )
     {

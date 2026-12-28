@@ -16,6 +16,7 @@
 #include "RenderBackend.h"
 #include "Denoise.h"
 #include "Farm.h"
+#include "Parallel.h"
 #include "SocketTaskMaster.h"
 #include "WireProtocol.h"
 #include "PixelSampler.h"
@@ -150,7 +151,9 @@ namespace
         printf( "                              enough for -N tasks, --engine-threads each\n" );
         printf( "  --engines <file>            Trace with the standing engines (rayengine --serve) at the\n" );
         printf( "                              addresses in this file, one host or host:port a line (#\n" );
-        printf( "                              starts a comment). Starts with those that answer first;\n" );
+        printf( "                              starts a comment), or dns:name for the engine at every\n" );
+        printf( "                              address the name has, looked up again and again for\n" );
+        printf( "                              engines that come and go. Starts with those that answer;\n" );
         printf( "                              the rest join as they answer or come free. With -N, waits\n" );
         printf( "                              for that many tasks before it starts\n" );
         printf( "  --farm [name]               Trace with every standing engine found on the local\n" );
@@ -1009,9 +1012,7 @@ namespace
         }
         while ( std::getline( oFile, strLine ) )
         {
-            std::string strHost;
-            int         nPort = RAY_WIRE_DEFAULT_PORT;
-            size_t      nFirst;
+            size_t nFirst;
 
             nLine++;
             strLine = strLine.substr( 0, strLine.find( '#' ) );
@@ -1019,12 +1020,11 @@ namespace
             if ( nFirst == std::string::npos )
                 continue;
             strLine = strLine.substr( nFirst, strLine.find_last_not_of( " \t\r" ) + 1 - nFirst );
-            if ( ! CSocketTaskMaster::ParseAddress( strLine, strHost, nPort ) )
+            if ( ! oMaster.AddAddress( strLine ) )
             {
-                fprintf( stderr, "%s, line %d: \"%s\" isn't a host, or a host:port\n", strFile.c_str(), nLine, strLine.c_str() );
+                fprintf( stderr, "%s, line %d: \"%s\" isn't a host, a host:port or a dns:name\n", strFile.c_str(), nLine, strLine.c_str() );
                 return false;
             }
-            oMaster.AddEngine( strHost, nPort );
             nEngines++;
         }
         if ( nEngines == 0 )
@@ -1240,11 +1240,7 @@ int main( int argc, char **argv )
         fprintf( stderr, "Couldn't lower the priority to %d\n", oOptions.nNice );
 
     if ( oOptions.nTasks <= 0 )
-    {
-        oOptions.nTasks = (int)std::thread::hardware_concurrency();
-        if ( oOptions.nTasks <= 0 )
-            oOptions.nTasks = 1;
-    }
+        oOptions.nTasks = RayParallel::Cores();
 
         // Load the scene.
     DWORD nLoaded = oScene.Load( oOptions.strScene.c_str() );
