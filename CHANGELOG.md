@@ -31,7 +31,13 @@ Every change that alters rendered output shows its before and after images here.
   ![Three figures in fur: one walks in, one walks on the spot, one waves](docs/gallery/images/a2.2.0-furred.jpg)
 
   [The same as a film](docs/gallery/images/a2.2.0-furred.mp4) (960×600, on the GPU).
-@@TORTURE22@@
+  - In the torture test the waving figure has a head of ginger hair, which swings as it is carried along,
+    turns and waves. Rays cast: +0.09% against 2.1.2. The full-size image took 1,248 seconds on
+    pico-dev's 16 cores, shared with other work, so that isn't a speed to compare.
+
+  ![The torture test's figure before and after](docs/images/changelog/2.2.0-torture.png)
+
+  Look for the hair, which grows only on the crown of its head.
 - **Characters that go places, and from one animation to the next (2.1.2).** A mesh whose pose plays can be
   one of the parts of an `animated` object, so it walks while the object's keys carry it, or of a
   `moving` one. A pose's `next` lists the animations it goes on to: each takes over from a frame of its

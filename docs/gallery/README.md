@@ -54,11 +54,13 @@ in a browser, or through GitHub Pages).
 | after 1.8.7 | <img src="images/a1.8.7-glass-box-torture.jpg" width="320" alt="Torture test at after 1.8.7"> | The green glass box under Spot sits 0.01 above the floor, not exactly on it, so the pale patches in its glass are gone. On the CPU. |
 | 2.0.1 | <img src="images/a2.0.1-torture.jpg" width="320" alt="Torture test at 2.0.1"> | Two characters: a wooden figure waving from the mirror's frame, and a puppet's head, part way through talking, on the floor at the right. |
 | 2.1.2 | <img src="images/a2.1.2-torture.jpg" width="320" alt="Torture test at 2.1.2"> | The waving figure on the mirror's frame is on its way: carried along and turning, blending from its walk to its wave, and blurred by the open shutter. |
+| 2.2.0 | <img src="images/a2.2.0-torture.jpg" width="320" alt="Torture test at 2.2.0"> | The waving figure on the mirror's frame has a head of ginger hair: fur that goes with a moving skin and swings, blurred with it. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [2.2](versions/2.2.md) | 1 | 2026-12-27 |
 | [2.1](versions/2.1.md) | 3 | 2026-12-27 |
 | [2.0](versions/2.0.md) | 2 | 2026-12-27 |
 | [1.8](versions/1.8.md) | 8 | 2026-12-25 to 2026-12-27 |
@@ -113,8 +115,7 @@ in a browser, or through GitHub Pages).
 | Version | Plan | State |
 |---|---|---|
 | 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
-| 2.2 | Fur that follows a moving skin | Next |
-| 2.3 | A short film of Mosswick, the furry monster, walking | Planned |
+| 2.3 | A short film of Mosswick, the furry monster, walking | Next |
 | 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Planned |
 | 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |
 | 5.x | Explosions, flame and fluid flow: fire that lights the scene, smoke, blasts and pouring liquids | Planned |
