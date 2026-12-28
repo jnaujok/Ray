@@ -1149,9 +1149,10 @@ walking.
   kept out of the body as it bends. Motion blur for the hairs too: while the shutter is open they go
   on with the skin, in the shape they have swung to at the frame. Not yet: swinging within the frame,
   and hairs meeting another character that moves.
-- **2.3: Mosswick walks.** *M.* A skeleton, weights and a walk for Mosswick, made by a script as his
-  body and groom are (`tools/make_monster.py`), then a short film: his walk through the bog, in fur,
-  with motion blur. It is also the first long job for the render containers.
+- **2.3: Mosswick walks.** *Done.* A skeleton, weights and a walk for Mosswick, made by a script as his
+  body and groom are (`tools/make_monster_walk.py`), then a short film: his walk through the bog, in fur,
+  with motion blur. It was rendered on one graphics card; it is there as a first long job for the render
+  containers.
 
 ## 3.0 to 3.3: displacement and subdivision surfaces
 

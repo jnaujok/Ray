@@ -12,6 +12,19 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Mosswick walks (2.3.0).** The furry monster of 1.8.6 has a skeleton of 17 joints and a walk, a waddle
+  on feet and knuckles, made by a script as his body and groom are (`tools/make_monster_walk.py`, which
+  writes `scenes/models/mosswick.glb`). At rest he is just as `monster_test.ray` has him, and the same
+  painted pictures groom him. Nothing in Ray itself changes in this step.
+  - With `bog`, the script also writes a film: his walk through a misty bog at dusk, by a pool that mirrors
+    him, among reeds, dead trees and fireflies, with motion blur. 144 frames at 1280×720 and 24 a second.
+    It and the bog's models are written on demand and aren't in the repository.
+  - New: `scenes/monster_walk_test.ray`.
+  - The torture test is unchanged: this step adds a model and scenes, not a feature.
+
+  ![Mosswick walks past a pool in a misty bog at dusk](docs/gallery/images/a2.3.0-mosswick.jpg)
+
+  [The film](docs/gallery/images/a2.3.0-mosswick.mp4) (1280×720, on the GPU).
 - **Fur on a character that moves (2.2.0).** `fur` can grow on a mesh whose pose plays. Its hairs are
   planted and groomed once, on the skin at rest; each then stays on its own spot of its own face and turns
   as the skin round it does, so fur neither slides nor flickers. With a `motion`, the hairs worked out as

@@ -45,3 +45,7 @@ __pycache__/
 
 # Gallery files too large for git (over GitHub's 100 MB), published by tools/publish_gallery_web.sh
 /docs/gallery/large/
+
+# Mosswick's film and its bog, written by tools/make_monster_walk.py bog
+/scenes/mosswick_bog.ray
+/scenes/models/bog/

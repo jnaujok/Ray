@@ -928,6 +928,21 @@ add_test(NAME roundtrip_arrive_test COMMAND format_test ${PROJECT_SOURCE_DIR}/sc
 add_test(NAME roundtrip_stride_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/stride_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_play_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/play_test.ray ${RENDER_DIR})
 
+# Mosswick, the furry monster, walking (tools/make_monster_walk.py): a coat grown by painted pictures on a
+# skeleton, carried along, blurred.
+add_test(NAME render_monster_walk
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/monster_walk_test.ray
+                 -DDIR=${RENDER_DIR}/monster_walk
+                 -DFIRST=13
+                 -DLAST=14
+                 -DREFERENCE=${REFERENCE_DIR}/monster_walk_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_monster_walk PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+add_test(NAME roundtrip_monster_walk_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/monster_walk_test.ray ${RENDER_DIR})
+
 # Moving fur (tools/make_fur_scene.py): blown by a gusty wind, limp on the
 # floor, and flung out on a spinning ball. Each frame is worked out afresh or
 # from the one before, and sent to engines as worked out; all must agree.
