@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Writes scenes/fur_test.ray and scenes/fur_motion_test.ray: the test scenes of
-fur grown on meshes (1.8.3) and of fur that moves (1.8.4).
+"""Writes scenes/fur_test.ray, scenes/fur_motion_test.ray, scenes/fur_touch_test.ray
+and scenes/fur_detail_test.ray: the test scenes of fur grown on meshes (1.8.3), of
+fur that moves (1.8.4), of hairs that push each other apart and meet things that
+move, and of fur as fine as the camera sees it (1.8.9).
 
 Six balls, each showing a part of the groom. Back row: fur combed down that
 thins out toward the top; the same fur drawn into clumps; loose curls. Front
@@ -94,6 +96,8 @@ def main():
         objects += [skin, dict(fur, color=[0.5, 0.5, 0.5], materials=[dict({"type": "hair"}, **hair)])]
     write(objects, "fur_test")
     write(moving(), "fur_motion_test", {"start": 0, "end": 23, "fps": 24}, 240, 3)
+    write(touching(), "fur_touch_test", {"start": 0, "end": 23, "fps": 24}, 240, 3)
+    write(receding(), "fur_detail_test", None, 240, 4)
 
 
 def moving():
@@ -123,6 +127,59 @@ def moving():
                             "keys": [{"frame": 0, "turn": [0, 0, 0]}, {"frame": 24, "turn": [0, -720, 0]}]})
         else:
             objects += [skin, fur]
+    return objects
+
+
+FLOOR = {"type": "plane", "position": [0.0, 0.0, 0.0], "normal": [0.0, 1.0, 0.0], "color": [0.5, 0.5, 0.5],
+         "materials": [{"type": "diffuse", "color": [0.45, 0.43, 0.4]}]}
+WALL = {"type": "plane", "position": [0.0, 0.0, 4.0], "normal": [0.0, 0.0, -1.0], "color": [0.5, 0.5, 0.5],
+        "materials": [{"type": "diffuse", "color": [0.5, 0.48, 0.45]}]}
+SKIN = [{"type": "diffuse", "color": [0.25, 0.17, 0.13]}]
+
+
+def strip(low, high, y):
+    """A flat strip that faces down, as a mesh."""
+    return {"type": "mesh", "vertices": [[low[0], y, low[1]], [high[0], y, low[1]], [high[0], y, high[1]], [low[0], y, high[1]]],
+            "faces": [[0, 1, 2], [0, 2, 3]]}
+
+
+def touching():
+    """Fur that touches (1.8.9): a ball of limp hair whose hairs pass through
+    each other; the same with hairs that push each other apart; and a fringe
+    that a ball swings through."""
+    limp = {"length": 0.95, "width": [0.011, 0.003], "comb": [0, -1, 0], "lay": 0.3, "points": 10, "clump": 0.3, "clumps": 300}
+    motion = {"stiffness": 0.5, "movers": 400, "settle": 2}
+    objects = [FLOOR, WALL]
+    for n, push in enumerate((0, 1)):
+        at = [-2.1 + (1.9 * n), 2.0, 0.0]
+        fur = dict({"type": "fur", "mesh": ball(*at), "count": 12000, "seed": 1}, **limp,
+                   motion=dict(motion, push=push) if push else motion, color=[0.5, 0.5, 0.5],
+                   materials=[{"type": "hair", "melanin": 0.15, "pheomelanin": 0.25}])
+        objects += [dict(ball(*at), color=[0.5, 0.5, 0.5], materials=SKIN), fur]
+    rail = strip([1.15, -0.06], [2.9, 0.06], 2.95)
+    objects += [dict(rail, color=[0.5, 0.5, 0.5], materials=SKIN),
+                {"type": "fur", "mesh": rail, "count": 9000, "seed": 2, "length": 1.7, "lengthVariation": 0.08, "width": [0.01, 0.004],
+                 "comb": [0, -1, 0], "points": 16,
+                 "motion": {"stiffness": 0.3, "movers": 400, "settle": 1, "push": 0.5}, "color": [0.5, 0.5, 0.5],
+                 "materials": [{"type": "hair", "melanin": 0.2, "pheomelanin": 1.0}]},
+                {"type": "animated", "interpolation": "linear", "pivot": [2.05, 1.95, 0.0],
+                 "objects": [{"type": "sphere", "center": [2.05, 1.95, 0.0], "radius": 0.4, "color": [0.5, 0.5, 0.5],
+                              "materials": [{"type": "diffuse", "color": [0.1, 0.25, 0.5]}]}],
+                 "keys": [{"frame": 0, "move": [0, 0, 1.2]}, {"frame": 24, "move": [0, 0, -1.6]}]}]
+    return objects
+
+
+def receding():
+    """Furry balls further and further off (1.8.9), each with only as many
+    hairs as the camera can tell."""
+    objects = [FLOOR]
+    for n in range(7):
+        far = 1.55 ** n
+        at = [round(-2.6 + (1.15 * far), 3), 0.95, round(-9.0 + (6.0 * far), 3)]
+        fur = dict({"type": "fur", "mesh": ball(*at), "count": 60000, "detail": "auto", "seed": n + 1, "length": 0.3, "width": [0.006, 0.0015],
+                    "comb": [0, -1, 0], "lay": 0.6, "stray": 0.12, "clump": 0.6, "clumps": 200}, color=[0.5, 0.5, 0.5],
+                   materials=[{"type": "hair", "melanin": 0.25, "pheomelanin": [0.1, 1.0][n % 2]}])
+        objects += [dict(ball(*at), color=[0.5, 0.5, 0.5], materials=SKIN), fur]
     return objects
 
 

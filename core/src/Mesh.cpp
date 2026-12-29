@@ -415,6 +415,21 @@ BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std:
     return PlaceModel( strError, FALSE, aoMix, &aoVertices );
 }
 
+std::vector<int> CMesh::BentFaces( void ) const
+{
+    std::vector<int>    anFaces;
+    CVector             oScale( m_oScale );
+
+    if ( m_pModel )
+        anFaces = m_pModel->anFaces;
+    if ( m_nFitSize <= 0.0 && oScale.GetX() * oScale.GetY() * oScale.GetZ() < 0.0 )
+    {
+        for ( size_t nFace = 0; nFace + 2 < anFaces.size(); nFace += 3 )
+            std::swap( anFaces[ nFace + 1 ], anFaces[ nFace + 2 ] );
+    }
+    return anFaces;
+}
+
 BOOL CMesh::KeepAtRest( std::string &strError )
 {
     m_bAtRest = TRUE;
@@ -424,14 +439,9 @@ BOOL CMesh::KeepAtRest( std::string &strError )
 
         // Creasing splits vertices, but leaves the faces in their order; a
         // scale that mirrors turned their corners round first.
-    std::vector<int>        anFaces( m_pModel->anFaces );
+    std::vector<int>        anFaces( BentFaces() );
     const std::vector<int> &anPlaced = m_pGeometry->anFaces;
 
-    if ( m_nFitSize <= 0.0 && m_oScale.GetX() * m_oScale.GetY() * m_oScale.GetZ() < 0.0 )
-    {
-        for ( size_t nFace = 0; nFace + 2 < anFaces.size(); nFace += 3 )
-            std::swap( anFaces[ nFace + 1 ], anFaces[ nFace + 2 ] );
-    }
     m_anRestFrom.assign( m_pGeometry->aoVertices.size(), 0 );
     for ( size_t n = 0; n < m_anRestFrom.size() && n < m_pModel->aoVertices.size(); n++ )
         m_anRestFrom[ n ] = (int)n;

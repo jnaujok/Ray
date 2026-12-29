@@ -74,6 +74,7 @@ class CFur : public CCurves
             FLT     nDamping = 4.0;         // and its skin's
             FLT     nFriction = 0.5;
             FLT     nThickness = 0.0;       // how far hairs keep off what they meet (at least 1% of their length)
+            FLT     nPush = 0.0;            // and off each other, as a share of how far apart the movers' roots are
             int     nMovers = 500;          // the hairs worked out
             FLT     nSettle = 1.0;          // how long it hangs before the animation starts
             FLT     nStep = 0.005;
