@@ -12,6 +12,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **The torture test has the surfaces of 3.x (3.3.1).** `tools/add_surfaces_to_torture.py` puts them in: an old brick
+  pillar at the right with a copper knob, cut smooth from a coarse cage, on its cap; at the left an oak stump with bark, wearing a
+  mop of limp hair that pushes itself apart (`push`) at `"detail": "auto"`, with a blue ball that has swung into it; and in
+  front a boulder of layered rock. Everything is cut as finely as it is seen. Its reference render, preview, full-size
+  image and ray counts are regenerated: it casts 3.8% more rays than 2.2.0's at 160×120, for the new surfaces. The full-size picture took 17 minutes (1,041 s of tracing) with
+  16 threads on pico-dev.
+
+  ![The torture test before (2.2) and after (3.3.1): look for the pillar at the right edge, the stump at the left, and the boulder at the bottom left](docs/images/changelog/torture-surfaces.png)
+
 - **Bark, rock and brick (3.3.0).** Nine ready-made surfaces whose color, roughness and heights are made of the same
   patterns, so they line up: `red-brick`, `old-brick`, `cobblestone`, `fieldstone`, `oak-bark`, `pine-bark`,
   `layered-rock`, `rough-rock` and `cracked-earth`. Name one in a mesh's `materials` and again in its `displacement`:
