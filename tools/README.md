@@ -385,6 +385,15 @@ cuts from them, and `scenes/models/mug.obj`, a mug's cage of four-sided faces wi
 tools/make_subdivision_scene.py
 ```
 
+## `make_displacement_scene.py`
+
+Writes `scenes/displacement_test.ray`, which shows meshes pushed out by textures (`displacement`): a boulder,
+a cobbled block, a brick chimney, a hammered ball and a figure in scales.
+
+```sh
+tools/make_displacement_scene.py
+```
+
 ## `make_fur_scene.py` and `make_pbrt_fur.py`
 
 `make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of

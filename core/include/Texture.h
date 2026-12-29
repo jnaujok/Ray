@@ -47,6 +47,9 @@ struct STexturePoint
     BOOL                bHasUV;
     CColor              oColor;         // the surface's own color (a colored model's face), if bHasColor
     BOOL                bHasColor;
+        // Read as a height, to shape a surface (CDisplacement): an image gives
+        // its 16 bits, if it has them, and is read more smoothly.
+    BOOL                bHeight = FALSE;
         // The surface that was hit and where (in the scene), for a texture
         // that asks it for more (faceColors' "sample": "uv"); NULL if none.
     class CObjects     *pSurface = NULL;

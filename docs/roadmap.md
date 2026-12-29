@@ -1169,7 +1169,7 @@ model meant to be smoothed came in as its coarse cage.
   exact normals at the limit. From OBJ and Blender files (with the creases a `.blend` holds) and
   from faces given in the scene; glTF holds only triangles, which are joined in pairs again. A character's cage is bent first and
   smoothed after, so 2.x's characters gain it. *M to L.*
-- **3.1: displacement.** *M.* Any texture, or an image, pushes the surface along its normal, in
+- **3.1: displacement.** *Done. M.* Any texture, or an image, pushes the surface along its normal, in
   scene units, when the scene loads: the mesh is cut into triangles as fine as it is told to and
   each point is moved. Rays, shadows, bounce light and the GPU then see plain triangles. Cracks at
   the seams of an image's coordinates are the thing to get right.

@@ -112,6 +112,7 @@ when the binary format was dropped; they are in the repository's history.
 | `fur_touch_test.ray` | | Fur that touches (2.3.1; made by `tools/make_fur_scene.py`): two balls in the same limp hair, the second one's pushing each other apart (`push`), and a fringe that a ball swings through; frames 0 to 23, best at 18; 240×160 |
 | `fur_detail_test.ray` | | Fur as fine as the camera sees it (2.3.1; made by `tools/make_fur_scene.py`): seven balls further and further off, each asking for 60,000 hairs with `"detail": "auto"`; 240×160 |
 | `subdivision_test.ray` | | Smooth surfaces cut from coarse meshes (3.0.0; made by `tools/make_subdivision_scene.py`): at the back the cages as they are, and in front the surfaces: a cube, a cube with a sharp top and a partly sharp foot, a jack, a mug from an OBJ file (`models/mug.obj`) with a checker on its surface coordinates, an open sheet that keeps its corners, and the mannequin waving, bent first and smoothed after. Path traced with 2 bounces; 400×200 |
+| `displacement_test.ray` | | Meshes pushed out by textures (3.1.0; made by `tools/make_displacement_scene.py`): a boulder from a cube and noise, a cobbled block whose edges stay whole, a brick chimney from an image of heights and one of colors, a hammered ball pushed in, and the mannequin waving in scales. Path traced with 2 bounces; 400×160 |
 | `monster_test.ray` | | Mosswick, a furry monster (1.8.6; made by `tools/make_monster.py`): a long coat whose length, thickness and clumps come from the red, green and blue of `textures/mosswick_groom.png` and its color from `textures/mosswick_coat.png`, read at each hair's root on the skin, blown by a gusty wind; short fur on its feet and eye stalks. Path traced with 12 bounces; 240×192, a 4×4 stratified sampler |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
@@ -735,7 +736,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `cone` | `base` and `top` (required): the centers of its ends; `baseRadius` (required); `topRadius` (default `0`, a point; more makes a truncated cone); `capped` (default `true`) |
 | `box` | `center` (required); `size` (required): one number for a cube, or `[x, y, z]`, each more than 0; `rotation` (default `[0, 0, 0]`): degrees about x, then y, then z |
 | `triangle` | `corners` (required): three points; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each corner; `uvs`: a `[u, v]` for each corner |
-| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0 (three or more with a `subdivision`); `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below); `cutout`: an alpha cut-out (below); `subdivision`: a smooth surface cut from the faces (*Subdivision surfaces* below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
+| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0 (three or more with a `subdivision`); `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below); `cutout`: an alpha cut-out (below); `subdivision`: a smooth surface cut from the faces (*Subdivision surfaces* below); `displacement`: pushed out by a texture (*Displacement* below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
 | `csg` | `operation` (required): `"union"`, `"intersection"` or `"difference"`; `objects` (required): two or more closed shapes; `childMaterials` (default `false`) |
 | `torus` | `center` (required); `majorRadius` (required): from the center to the middle of the tube; `minorRadius` (required): the tube's radius; `rotation` |
 | `disc` | `center` (required); `radius` (required); `innerRadius` (default `0`, less than `radius`): a hole in the middle; `rotation` |
@@ -1303,6 +1304,37 @@ OBJ files can say what is sharp in the lines Pixar's OpenSubdiv uses, `t crease 
 `t corner 1/1/0 a sharpness`, counting vertices from 0. A `.blend` file's edge and vertex creases are read;
 Blender's 0 to 1 becomes a sharpness of ten times its square, as in Blender. Its Subdivision Surface
 modifier isn't: give the mesh a `subdivision`.
+
+**Displacement** (a mesh's `displacement`, added in 3.1.0). Each point of the mesh is moved along its
+normal by a texture's value there, when the scene loads. Unlike a bump map, which only changes how a surface is
+lit, this changes its outline and casts shadows. It works for a mesh with its own `vertices` and for a model file:
+
+| Field | Default | |
+|-------|---------|---|
+| `texture` | (required) | Any texture but `cavity` and `faceColors`, which are read from the finished surface. Its brightness is the height, from 0 to 1 |
+| `depth` | `0.05` | How far a height of 1 moves the surface, in scene units: not scaled by the mesh's own `scale`, but scaled by an include's. Less than 0 pushes in. It can be a texture itself, to have more in one place than another |
+| `middle` | `0` | The height that stays where it is; lower ones go in |
+
+```json
+{ "type": "mesh", "file": "models/mug.obj", "subdivision": 5,
+  "displacement": { "texture": { "type": "noise", "scale": 0.1 }, "depth": 0.02, "middle": 0.5 },
+  "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.6 } ] }
+```
+
+Only points move, so a mesh is as rough as it has points: give it a `subdivision` whose triangles are
+smaller than what the texture shows. `"scheme": "linear"` cuts a mesh without rounding it, for walls and blocks. The
+texture is averaged over about the distance between points, as far as it can be, so a coarse cut is a smoother
+one and not a ragged one.
+
+The mesh is smooth unless it says `"smooth": false`. One that comes with no normals keeps the edges its faces meet at by more than
+30° (or by the `subdivision`'s `creaseAngle`, or a model file's), before it is pushed out; both sides of such an edge move out by the full depth, as a
+box grows. `"smooth": true` blends across every edge.
+
+All of the mesh's textures are read where the surface was before it was pushed, so a color or roughness with the
+same pattern lines up with the heights. A `uvMap` is laid on it then too. An image of heights is best a gray PNG of
+16 bits; one of 8 bits can show its steps on a wide gentle slope. Vertices at exactly the same place are one
+point, moved by the average of what each reads, so a seam in the surface coordinates can't open. A character is
+bent, then smoothed, then pushed out, and `fur` grows on the result.
 
 **Poses** (a model mesh's `pose`, added in 2.0.0). A glTF character is a skin over a skeleton, with
 animations that move the skeleton's joints. Without a `pose` Ray leaves the skeleton out, as it always

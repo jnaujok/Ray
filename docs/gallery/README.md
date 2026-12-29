@@ -60,6 +60,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
+| [3.1](versions/3.1.md) | 1 | 2026-12-29 |
 | [3.0](versions/3.0.md) | 1 | 2026-12-29 |
 | [2.3](versions/2.3.md) | 2 | 2026-12-28 to 2026-12-29 |
 | [2.2](versions/2.2.md) | 1 | 2026-12-28 |
@@ -116,7 +117,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 3.1 to 3.3 | Displacement: real bark, rock and brick, with detail where it shows | Next |
+| 3.2 and 3.3 | Detail where it shows, then real bark, rock and brick | Next |
 | 3.4 and 3.5 | Snow that lies and falls: sparkle, drifts, snow on things, footprints, flakes and a winter sky | Planned |
 | 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |
 | 5.x | Explosions, flame and fluid flow: fire that lights the scene, smoke, blasts and pouring liquids | Planned |

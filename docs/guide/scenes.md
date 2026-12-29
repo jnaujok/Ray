@@ -224,6 +224,19 @@ Three is plenty for most things; each more makes four times as many triangles. E
 Blender file's own creases, list them in `creases`, or give a `creaseAngle`. A character with a `pose` is bent
 first and smoothed after.
 
+A bump map only makes a surface look rough. A `displacement` makes it so: each point of the mesh is pushed out by
+a texture, and the bumps show in its outline and cast shadows. It needs plenty of points, so give the mesh a
+`subdivision` too (`"scheme": "linear"` if it should stay flat):
+
+```json
+{ "type": "mesh", "file": "models/mug.obj", "subdivision": 5,
+  "displacement": { "texture": { "type": "noise", "scale": 0.1 }, "depth": 0.02 },
+  "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.6 } ] }
+```
+
+`depth` is how far white moves the surface; `"middle": 0.5` lets darker parts sink in. Use the same texture for
+the color and the two line up.
+
 An `include` object brings in another scene's objects, so a prop can be built once and used in
 many scenes. In the editor, *File > Export Object* saves one for this.
 

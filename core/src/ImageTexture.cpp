@@ -177,7 +177,7 @@ BOOL CImageTexture::ParseImage( const std::string &strData, const std::string &s
         BOOL        bRead;
 
         if ( CPngImage::IsPng( strData ) )
-            bRead = CPngImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy, &oImage.anAlpha );
+            bRead = CPngImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy, &oImage.anAlpha, &oImage.anDeep );
         else if ( CJpegImage::IsJpeg( strData ) )
             bRead = CJpegImage::Decode( strData, oImage.nWidth, oImage.nHeight, oImage.anPixels, strWhy );
         else
@@ -480,7 +480,54 @@ CColor CImageTexture::ColorAt( const STexturePoint &oAt ) const
                    ( Bilinear( pMips.get(), nLower + 1, nU, nV ) * nBlend );
         }
     }
-    return Bilinear( NULL, 0, nU, nV );
+    return oAt.bHeight ? HeightAt( nU, nV ) : Bilinear( NULL, 0, nU, nV );
+}
+
+CColor CImageTexture::HeightAt( FLT nU, FLT nV ) const
+{
+    const int   nWidth = m_pImage->nWidth, nHeight = m_pImage->nHeight;
+    const FLT   anAt[ 2 ] = { ( nU * nWidth ) - 0.5, ( ( 1.0 - nV ) * nHeight ) - 0.5 };    // v = 0 is the bottom
+    int         anFirst[ 2 ];
+    FLT         aanWeight[ 2 ][ 4 ];
+    CColor      oSum( 0.0, 0.0, 0.0 );
+
+        // A cubic B-spline's weights.
+    for ( int nAxis = 0; nAxis < 2; nAxis++ )
+    {
+        FLT nFloor = (FLT)floor( (double)anAt[ nAxis ] );
+        FLT t = anAt[ nAxis ] - nFloor, s = 1.0 - t;
+
+        anFirst[ nAxis ] = (int)nFloor - 1;
+        aanWeight[ nAxis ][ 0 ] = s * s * s / 6.0;
+        aanWeight[ nAxis ][ 1 ] = ( 4.0 + ( 3.0 * t * t * ( t - 2.0 ) ) ) / 6.0;
+        aanWeight[ nAxis ][ 2 ] = ( 4.0 + ( 3.0 * s * s * ( s - 2.0 ) ) ) / 6.0;
+        aanWeight[ nAxis ][ 3 ] = t * t * t / 6.0;
+    }
+    for ( int nRow = 0; nRow < 4; nRow++ )
+    {
+        for ( int nColumn = 0; nColumn < 4; nColumn++ )
+        {
+            int     nX = anFirst[ 0 ] + nColumn, nY = anFirst[ 1 ] + nRow;
+            FLT     nWeight = aanWeight[ 0 ][ nColumn ] * aanWeight[ 1 ][ nRow ];
+            CColor  oPixel;
+
+            if ( m_pImage->anDeep.empty() )
+                oPixel = Pixel( nX, nY );
+            else
+            {
+                nX = m_bRepeat ? ( ( nX % nWidth ) + nWidth ) % nWidth : (std::min)( (std::max)( nX, 0 ), nWidth - 1 );
+                nY = m_bRepeat ? ( ( nY % nHeight ) + nHeight ) % nHeight : (std::min)( (std::max)( nY, 0 ), nHeight - 1 );
+
+                double dValue = m_pImage->anDeep[ ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ] / 65535.0;
+
+                if ( m_bSrgb )
+                    dValue = ( dValue <= 0.04045 ) ? dValue / 12.92 : pow( ( dValue + 0.055 ) / 1.055, 2.4 );
+                oPixel.Set( dValue, dValue, dValue );
+            }
+            oSum = oSum + ( oPixel * nWeight );
+        }
+    }
+    return oSum;
 }
 
 void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const
@@ -509,8 +556,9 @@ void CImageTexture::ToJson( IASLib::CObjectNode &oNode ) const
     {
             // A copy for a task carries the image: the file itself where it
             // is smaller than its pixels (a PNG, JPEG or WebP), which the
-            // task decodes to the same pixels; else the pixels.
-        if ( m_pFileData && m_pFileData->size() < m_pImage->anPixels.size() )
+            // task decodes to the same pixels, or has more in it than they
+            // do; else the pixels.
+        if ( m_pFileData && ( m_pFileData->size() < m_pImage->anPixels.size() || ! m_pImage->anDeep.empty() ) )
         {
             RayJson::PutBinary( oNode, "data", m_pFileData );
         }

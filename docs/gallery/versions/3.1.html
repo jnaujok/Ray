@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 3.1 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#3.1">every version</a></span>
+    <h1>Version 3.1</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "3.1.0",
+    "date": "2026-12-29",
+    "summary": "Textures can push a surface out, not only shade it. When the scene loads, every point of a mesh moves along its normal by a texture or an image of heights, so bricks stand out from a wall, a cube becomes a boulder, and the bumps show in the outline and cast shadows. Seams don't crack, sharp edges stay whole, colors stay lined up with heights, and a bent character keeps its scales. It works on the CPU and the GPU.",
+    "shots": [
+      {
+        "src": "images/a3.1.0-displacement.jpg",
+        "wide": true,
+        "title": "Pushed out by textures",
+        "cap": "A cube turned into a boulder, a cobbled block, a brick chimney made from an image of heights, a hammered ball and a waving figure in scales. On the GPU."
+      },
+      {
+        "src": "../images/changelog/3.1.0-bump.png",
+        "wide": true,
+        "title": "Bump map and displacement",
+        "cap": "The same cobbles on the same ball. Left: a bump map, whose outline stays smooth. Right: a displacement."
+      }
+    ],
+    "none": "The torture test is unchanged. This goes into it when the 3.x series is done."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

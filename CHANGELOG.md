@@ -12,6 +12,31 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Surfaces pushed out by a texture (3.1.0).** A mesh's `"displacement"` moves each point of it along its normal
+  by a texture's value there, when the scene loads. A bump map only changes how a surface is lit; this changes
+  its shape, so bricks stand out from a wall's outline and drop shadows into the mortar. A mesh without one renders byte
+  for byte as before.
+  - **Any texture or image**, with a `depth` in scene units (which can be a texture too, or less than 0 to push
+    in) and the `middle` value that stays where it is. The mesh is cut finer first by its `subdivision`; `"scheme":
+    "linear"` keeps its flat faces.
+  - **No cracks.** Every point is pushed once, one way, by the average of what the texture says on each side of a
+    seam. The tests count the open edges of a ball and a mug wrapped in an image: none.
+  - **Sharp edges stay sharp** where a flat mesh's faces meet at more than 30° (`creaseAngle` changes it), and its
+    sides move out by the full depth, as a box grows.
+  - **Colors line up.** The mesh's textures are read where the surface was before it was pushed, so a color and a
+    height made from the same pattern lie on each other, however a character is bent.
+  - 16-bit gray PNG files keep all their steps for heights, and heights are read from an image smoothly, without
+    steps between its pixels.
+  - Characters are bent first, then smoothed, then pushed out, and fur grows on the result.
+  - Rays, shadows, bounce light and the GPU see plain triangles: the GPU's image of the new scene matches the
+    CPU's at 77 dB.
+  - New: `scenes/displacement_test.ray` (`tools/make_displacement_scene.py`).
+  - The torture test is unchanged: this goes into it when the 3.x series is done.
+
+  ![A boulder, a cobbled block, a brick chimney, a hammered ball and a waving figure in scales, all pushed out of plain meshes](docs/gallery/images/a3.1.0-displacement.jpg)
+
+  ![The same cobbles on a ball as a bump map, with a smooth outline, and as a displacement, with a rough one](docs/images/changelog/3.1.0-bump.png)
+
 - **Smooth surfaces from coarse meshes (3.0.0).** A mesh's `"subdivision"` makes its faces a cage and cuts a
   smooth surface from it by Catmull and Clark's rule, the way animated films and Blender do. `"subdivision":
   3` cuts each face in four three times. A mesh without one renders byte for byte as before.

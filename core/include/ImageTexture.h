@@ -44,6 +44,7 @@ class CImageTexture : public CTexture
             int                         nHeight;
             std::vector<unsigned char>  anPixels;   // RGB, top row first
             std::vector<unsigned char>  anAlpha;    // a byte a pixel (PNG alpha or tRNS), or empty: opaque
+            std::vector<unsigned short> anDeep;     // a 16-bit gray PNG's pixels, for heights, or empty
         };
 
             /// The channels an alpha cut-out (a mesh's "cutout") can read.
@@ -87,6 +88,9 @@ class CImageTexture : public CTexture
         mutable std::shared_ptr<const SMips> m_pMips;  // read and set atomically
 
         CColor                  Pixel( int nX, int nY ) const;
+            // The image as heights: blended over four pixels each way, so
+            // its slopes have no creases where one pixel meets the next.
+        CColor                  HeightAt( FLT nU, FLT nV ) const;
             // The image (level 0) or a mipmap level, blended bilinearly at
             // (nU, nV), after scale and offset.
         CColor                  Bilinear( const SMips *pMips, int nLevel, FLT nU, FLT nV ) const;
