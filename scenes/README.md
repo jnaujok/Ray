@@ -111,6 +111,7 @@ when the binary format was dropped; they are in the repository's history.
 | `fur_motion_test.ray` | | Fur that moves (1.8.4; made by `tools/make_fur_scene.py`): three balls with 9,000 hairs each, one blown by a gusty wind, one with limp hair long enough to lie on the floor, and one whose hair is flung out as it spins twice a second; frames 0 to 23; 240×160 |
 | `fur_touch_test.ray` | | Fur that touches (2.3.1; made by `tools/make_fur_scene.py`): two balls in the same limp hair, the second one's pushing each other apart (`push`), and a fringe that a ball swings through; frames 0 to 23, best at 18; 240×160 |
 | `fur_detail_test.ray` | | Fur as fine as the camera sees it (2.3.1; made by `tools/make_fur_scene.py`): seven balls further and further off, each asking for 60,000 hairs with `"detail": "auto"`; 240×160 |
+| `subdivision_test.ray` | | Smooth surfaces cut from coarse meshes (3.0.0; made by `tools/make_subdivision_scene.py`): at the back the cages as they are, and in front the surfaces: a cube, a cube with a sharp top and a partly sharp foot, a jack, a mug from an OBJ file (`models/mug.obj`) with a checker on its surface coordinates, an open sheet that keeps its corners, and the mannequin waving, bent first and smoothed after. Path traced with 2 bounces; 400×200 |
 | `monster_test.ray` | | Mosswick, a furry monster (1.8.6; made by `tools/make_monster.py`): a long coat whose length, thickness and clumps come from the red, green and blue of `textures/mosswick_groom.png` and its color from `textures/mosswick_coat.png`, read at each hair's root on the skin, blown by a gusty wind; short fur on its feet and eye stalks. Path traced with 12 bounces; 240×192, a 4×4 stratified sampler |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
@@ -734,7 +735,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `cone` | `base` and `top` (required): the centers of its ends; `baseRadius` (required); `topRadius` (default `0`, a point; more makes a truncated cone); `capped` (default `true`) |
 | `box` | `center` (required); `size` (required): one number for a cube, or `[x, y, z]`, each more than 0; `rotation` (default `[0, 0, 0]`): degrees about x, then y, then z |
 | `triangle` | `corners` (required): three points; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each corner; `uvs`: a `[u, v]` for each corner |
-| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0; `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below); `cutout`: an alpha cut-out (below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
+| `mesh` | `vertices` (required): points; `faces` (required): three vertex indices each, from 0 (three or more with a `subdivision`); `doubleSided` (default `false`); `smooth` (default `false`, or `true` with `normals`); `normals`: one for each vertex; `uvs`: one for each vertex, or `uvMap` (below); `cutout`: an alpha cut-out (below); `subdivision`: a smooth surface cut from the faces (*Subdivision surfaces* below). Or, instead of `vertices`, `faces`, `normals` and `uvs`, a model `file` (an STL, OBJ or PLY file) and its placement: see *Model files* below |
 | `csg` | `operation` (required): `"union"`, `"intersection"` or `"difference"`; `objects` (required): two or more closed shapes; `childMaterials` (default `false`) |
 | `torus` | `center` (required); `majorRadius` (required): from the center to the middle of the tube; `minorRadius` (required): the tube's radius; `rotation` |
 | `disc` | `center` (required); `radius` (required); `innerRadius` (default `0`, less than `radius`): a hole in the middle; `rotation` |
@@ -1270,6 +1271,38 @@ by these fields, in this order:
 | `materialMap` | | Materials for the model's parts, by name: `{ "part": { "materials": [...], "bump": {...} } }`, each with its own `materials` (required) and optional `bump`; faces of parts not named wear the mesh's own. A glTF file's parts are its materials (by `name`, or `"material N"`), a Blender file's its material slots. A name the model doesn't have is refused, and the error lists the model's parts |
 | `gltfMaterial` | | glTF only: read just the primitives whose material has this `name`, so one part of a model (a visor) can wear different materials from the rest |
 | `modelMaterials` | `false` | glTF only (added in 2026-alpha-0.28): dress each part the `materialMap` doesn't name in the model's own material, so a model arrives looking as its author made it (see below) |
+
+**Subdivision surfaces** (a mesh's `subdivision`, added in 3.0.0). The mesh's faces become a cage: a
+coarse shape that a smooth surface is cut from, by Catmull and Clark's rule, when the scene loads. The
+rest of Ray sees the triangles it is cut into. It works for a mesh with its own `vertices`, whose `faces`
+can then have any number of corners, and for a model file. A number is short for `{ "levels": number }`:
+
+| Field | Default | |
+|-------|---------|---|
+| `levels` | `2` | How many times each face is cut in four, 1 to 10. A four-sided face becomes 2 × 4^levels triangles; a mesh can have 100 million in all. The points are on the surface itself however few times it is cut, so more levels only make its outline finer |
+| `scheme` | `"catmull-clark"` | Or `"linear"`: the faces are cut, but the shape and its normals stay as they are |
+| `creases` | | For a mesh with its own `vertices`: edges that stay sharp, each `[a, b]` or `[a, b, sharpness]`, by the numbers of the vertices at its ends. From 10 (the default) an edge is sharp for good; less is sharp for that many cuts and smooth after, which rounds it off, tighter the sharper it is |
+| `corners` | | For a mesh with its own `vertices`: points that stay where they are, each a vertex or `[vertex, sharpness]` |
+| `creaseAngle` | `0` | More than 0: every edge whose two faces turn from each other by more than this many degrees is sharp. A bent character's are judged at rest |
+| `borderCorners` | `"round"` | An open sheet's border is smoothed along itself. `"keep"` keeps the corners that only one face has |
+| `joinTriangles` | `true` | For a file of triangles only (glTF, STL): puts pairs that look like one four-sided face together again. A cage of triangles gives a lumpier surface |
+
+```json
+{ "type": "mesh", "file": "models/mug.obj", "subdivision": 3,
+  "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.3 } ] }
+```
+
+The surface is smooth unless the mesh says `"smooth": false`, and has its own normals: the file's and the
+mesh's are left out, except with `"linear"`. Vertices at exactly the same place are one point of the cage, so a file
+that parts its vertices at a texture's seam has no crack there; those a skeleton moves apart, such as
+closed lips, stay two. Surface coordinates are smoothed as the surface is, and stay straight along a seam. A character's
+cage is posed first and then smoothed, and `fur` grows on the smooth skin. `scale`, `fitSize` and
+`align` measure the cage, which the surface lies inside of.
+
+OBJ files can say what is sharp in the lines Pixar's OpenSubdiv uses, `t crease 2/1/0 a b sharpness` and
+`t corner 1/1/0 a sharpness`, counting vertices from 0. A `.blend` file's edge and vertex creases are read;
+Blender's 0 to 1 becomes a sharpness of ten times its square, as in Blender. Its Subdivision Surface
+modifier isn't: give the mesh a `subdivision`.
 
 **Poses** (a model mesh's `pose`, added in 2.0.0). A glTF character is a skin over a skeleton, with
 animations that move the skeleton's joints. Without a `pose` Ray leaves the skeleton out, as it always

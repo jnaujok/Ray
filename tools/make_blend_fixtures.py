@@ -22,7 +22,12 @@ Blender has used for meshes:
                        and the parent: a pentagon "Base" and, parented to
                        it, a tetrahedron "Child" turned 90 degrees about x.
 
-and each again gzip-compressed (_gz) and Zstandard-compressed in Blender's
+  blend_creased.blend  Blender 4.2's layout again (3.0.0): a cube "Creased"
+                       whose top's edges have a crease of 1 and one of whose
+                       foot's edges has 0.4 ("crease_edge"), and one of whose
+                       corners has 0.5 ("crease_vert").
+
+the first two again gzip-compressed (_gz) and Zstandard-compressed in Blender's
 manner, several frames (_zst). The numbers are fixed, so the files are the
 same every time; format_test checks what Ray reads from them.
 """
@@ -221,7 +226,7 @@ def legacy():
     return w.write()
 
 
-def modern():
+def modern(creased=False):
     w = Writer("402")
     base_types(w)
     w.struct("Mesh", [("ID", "id"), ("Material", "**mat"), ("int", "totvert"), ("int", "totedge"), ("int", "totpoly"),
@@ -233,7 +238,7 @@ def modern():
     gold = material(w, "Gold", (0.9, 0.7, 0.2))
     grey = material(w, "Grey", (0.5, 0.5, 0.5))
 
-    def mesh(name, verts, faces, mats, uv_second):
+    def mesh(name, verts, faces, mats, uv_second, creases=None, sharp=None):
         pos = w.block(b"DATA", b"".join(struct.pack("<3f", *v) for v in verts), 0, len(verts))
         offsets, corners = [0], []
         for f in faces:
@@ -246,8 +251,15 @@ def modern():
         hidden = w.block(b"DATA", b"".join(struct.pack("<2f", 9.0, 9.0) for c in corners), 0, len(corners))
         mi = w.block(b"DATA", b"".join(struct.pack("<i", m) for m in mats), 0, len(mats))
         body = id_bytes("ME" + name) + struct.pack("<Q", pointer_array(w, [gold, grey]))
-        body += struct.pack("<4i", len(verts), 0, len(faces), len(corners)) + struct.pack("<Q", off)
-        body += custom_data(w, [(48, "position", 0, pos)]) + custom_data(w, [])
+        body += struct.pack("<4i", len(verts), len(creases or {}), len(faces), len(corners)) + struct.pack("<Q", off)
+        points, edges = [(48, "position", 0, pos)], []
+        if creases:
+            ends = w.block(b"DATA", b"".join(struct.pack("<2i", *edge) for edge in creases), 0, len(creases))
+            how = w.block(b"DATA", b"".join(struct.pack("<f", c) for c in creases.values()), 0, len(creases))
+            kept = w.block(b"DATA", b"".join(struct.pack("<f", sharp.get(i, 0.0)) for i in range(len(verts))), 0, len(verts))
+            edges = [(10, "crease_edge", 0, how), (12, ".edge_verts", 0, ends)]
+            points.append((10, "crease_vert", 0, kept))
+        body += custom_data(w, points) + custom_data(w, edges)
         body += custom_data(w, [(11, "material_index", 0, mi)])
         # Two UV maps with the second active (active counts from the first
         # layer of the type), and Blender's own hidden float2 after them.
@@ -260,6 +272,15 @@ def modern():
         body += struct.pack("<hhi", 1, 0, 1) + struct.pack("<3f", *loc) + struct.pack("<3f", *rot) + struct.pack("<3f", *size)
         body += struct.pack("<4f", 1, 0, 0, 0) + struct.pack("<16f", *euler_matrix((0, 0, 0), (0, 0, 0), (1, 1, 1)))
         return w.block(b"OB\0\0", body, w.sdna_index("Object"))
+
+    if creased:
+        creases = {}
+        for face in CUBE_F:
+            for a, b in zip(face, face[1:] + face[:1]):
+                creases[(min(a, b), max(a, b))] = 1.0 if a > 3 and b > 3 else 0.4 if {a, b} == {0, 1} else 0.0
+        obj("Creased", mesh("Cube", CUBE_V, CUBE_F, [0] * 6, lambda i: SQUARE_UV[i % 4], creases, {2: 0.5}),
+            (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
+        return w.write()
 
     pent = [(math.cos(2 * math.pi * i / 5), math.sin(2 * math.pi * i / 5), 0.0) for i in range(5)]
     base_mesh = mesh("Pentagon", pent, [(0, 1, 2, 3, 4)], [0], lambda i: (i / 4.0, 0.5))
@@ -286,6 +307,7 @@ def main(argv):
         open(os.path.join(out, name + "_gz.blend"), "wb").write(gzip.compress(data, 9, mtime=0))
         open(os.path.join(out, name + "_zst.blend"), "wb").write(zstd_frames(data))
         print(name, len(data))
+    open(os.path.join(out, "blend_creased.blend"), "wb").write(modern(creased=True))
     return 0
 
 

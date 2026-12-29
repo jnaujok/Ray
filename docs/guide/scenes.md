@@ -212,6 +212,18 @@ A face made with morph targets (Blender's shape keys) takes its weights in the s
   "pose": { "morphs": { "smile": 1, "browsUp": 0.4 } } }
 ```
 
+A coarse mesh can stand for a smooth surface. `subdivision` cuts each face in four as many times as it
+says and rounds the shape as it goes, the way animated films and Blender do:
+
+```json
+{ "type": "mesh", "file": "models/mug.obj", "subdivision": 3,
+  "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.3 } ] }
+```
+
+Three is plenty for most things; each more makes four times as many triangles. Edges can stay sharp: use a
+Blender file's own creases, list them in `creases`, or give a `creaseAngle`. A character with a `pose` is bent
+first and smoothed after.
+
 An `include` object brings in another scene's objects, so a prop can be built once and used in
 many scenes. In the editor, *File > Export Object* saves one for this.
 

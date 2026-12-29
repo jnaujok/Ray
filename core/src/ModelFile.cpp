@@ -9,6 +9,7 @@
 
 #include "ModelFile.h"
 #include "PlaceIndex.h"
+#include "Rig.h"
 
 #include <cctype>
 #include <cmath>
@@ -52,6 +53,30 @@ namespace
 
         memcpy( &fValue, &nBits, sizeof( fValue ) );
         return fValue;
+    }
+
+        // The creases' and corners' points, given by number in the file, as
+        // vertices of the model; those of no vertex are left out.
+    void NameCreases( RaySubdivision::SCage &oCage, const std::vector<int> &anVertexOf )
+    {
+        std::vector<RaySubdivision::SCrease>  aoCreases;
+        std::vector< std::pair<int, FLT> >    aoCorners;
+
+        for ( RaySubdivision::SCrease oCrease : oCage.aoCreases )
+        {
+            oCrease.nA = anVertexOf[ (size_t)oCrease.nA ];
+            oCrease.nB = anVertexOf[ (size_t)oCrease.nB ];
+            if ( oCrease.nA >= 0 && oCrease.nB >= 0 && oCrease.nSharpness > 0.0 )
+                aoCreases.push_back( oCrease );
+        }
+        for ( std::pair<int, FLT> oCorner : oCage.aoCorners )
+        {
+            oCorner.first = anVertexOf[ (size_t)oCorner.first ];
+            if ( oCorner.first >= 0 && oCorner.second > 0.0 )
+                aoCorners.push_back( oCorner );
+        }
+        oCage.aoCreases.swap( aoCreases );
+        oCage.aoCorners.swap( aoCorners );
     }
 
         // Joins corners at exactly the same place into one vertex.
@@ -344,7 +369,7 @@ BOOL ReadStl( const std::string &strData, SModel &oModel, std::string &strError 
     return TRUE;
 }
 
-BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError )
+BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError, BOOL bCage )
 {
     std::vector<CVector>    aoPositions;
     std::vector<FLT>        anTexCoords;        // u, v pairs
@@ -352,6 +377,7 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
         // The corners of every triangle, as (position, coordinates, normal)
         // indices, -1 where a corner has none.
     std::vector< std::tuple<int, int, int> > aoCorners;
+    std::shared_ptr<RaySubdivision::SCage>  pCage = bCage ? std::make_shared<RaySubdivision::SCage>() : std::shared_ptr<RaySubdivision::SCage>();
     size_t                  nAt = 0;
     long                    nLine = 0;
     std::string             strLine;
@@ -448,6 +474,8 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
                 }
                 aoFace.push_back( std::make_tuple( nV, nT, nN ) );
             }
+            if ( bCage )
+                RaySubdivision::AddFan( *pCage, aoCorners.size() / 3, aoFace.size() );
                 // A fan of triangles from the first corner.
             for ( size_t nCorner = 1; nCorner + 1 < aoFace.size(); nCorner++ )
             {
@@ -455,6 +483,38 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
                 aoCorners.push_back( aoFace[ nCorner ] );
                 aoCorners.push_back( aoFace[ nCorner + 1 ] );
             }
+        }
+        else if ( bCage && strKey == "t" && astrWords.size() >= 3 && ( astrWords[ 1 ] == "crease" || astrWords[ 1 ] == "corner" ) )
+        {
+                // "t crease 2/1/0 a b s": two vertices, counted from 0, and
+                // how sharp the edge between them is; "t corner 1/1/0 a s".
+            const BOOL      bCrease = ( astrWords[ 1 ] == "crease" ) ? TRUE : FALSE;
+            const size_t    nWants = bCrease ? 6 : 5;
+            double          adValue[ 3 ] = { 0.0, 0.0, 0.0 };
+            const size_t    nPlaces = bCrease ? 2 : 1;
+
+            for ( size_t nWord = 3; nWord < nWants; nWord++ )
+            {
+                if ( astrWords.size() != nWants || ! ToNumber( astrWords[ nWord ], adValue[ nWord - 3 ] ) ||
+                     ( nWord - 3 < nPlaces && ( adValue[ nWord - 3 ] < 0.0 || adValue[ nWord - 3 ] >= (double)aoPositions.size() ||
+                                                adValue[ nWord - 3 ] != floor( adValue[ nWord - 3 ] ) ) ) )
+                {
+                    strError = Where() + ": \"t " + astrWords[ 1 ] + "\" needs " +
+                               ( bCrease ? "2/1/0, two vertices (counted from 0) and a sharpness" : "1/1/0, a vertex (counted from 0) and a sharpness" );
+                    return FALSE;
+                }
+            }
+            if ( bCrease )
+            {
+                RaySubdivision::SCrease oCrease;
+
+                oCrease.nA = (int)adValue[ 0 ];
+                oCrease.nB = (int)adValue[ 1 ];
+                oCrease.nSharpness = (std::max)( 0.0, adValue[ 2 ] );
+                pCage->aoCreases.push_back( oCrease );
+            }
+            else
+                pCage->aoCorners.push_back( std::make_pair( (int)adValue[ 0 ], (FLT)(std::max)( 0.0, adValue[ 1 ] ) ) );
         }
             // Anything else (o, g, s, usemtl, mtllib, l, p, ...) is ignored.
     }
@@ -477,7 +537,8 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
     }
 
         // One vertex for each different corner.
-    CPlaceIndex oVertexOf;
+    CPlaceIndex         oVertexOf;
+    std::vector<int>    anFirstOf( bCage ? aoPositions.size() : 0, -1 );     // each position's first vertex
 
     oModel.anFaces.reserve( aoCorners.size() );
     for ( size_t nCorner = 0; nCorner < aoCorners.size(); nCorner++ )
@@ -491,6 +552,13 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
         if ( bNew )
         {
             oModel.aoVertices.push_back( aoPositions[ (size_t)std::get<0>( oKey ) ] );
+            if ( bCage )
+            {
+                int &nFirst = anFirstOf[ (size_t)std::get<0>( oKey ) ];
+
+                nFirst = ( nFirst < 0 ) ? (int)nIndex : nFirst;
+                pCage->anPoint.push_back( nFirst );
+            }
             if ( bAllUVs )
             {
                 oModel.anUVs.push_back( anTexCoords[ (size_t)std::get<1>( oKey ) * 2 ] );
@@ -510,6 +578,11 @@ BOOL ReadObj( const std::string &strData, SModel &oModel, std::string &strError 
             }
         }
         oModel.anFaces.push_back( (int)nIndex );
+    }
+    if ( bCage )
+    {
+        NameCreases( *pCage, anFirstOf );
+        oModel.pCage = pCage;
     }
     return TRUE;
 }
@@ -655,7 +728,7 @@ namespace
 namespace ModelFile
 {
 
-BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError )
+BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError, BOOL bCage )
 {
     oModel = SModel();
     if ( strData.compare( 0, 3, "ply" ) != 0 )
@@ -756,6 +829,7 @@ BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError 
 
     nBody = ( nBody == std::string::npos ) ? strData.size() : nBody + 1;
 
+    std::shared_ptr<RaySubdivision::SCage> pCage = bCage ? std::make_shared<RaySubdivision::SCage>() : std::shared_ptr<RaySubdivision::SCage>();
     CPlyReader          oReader( strData, nBody, nFormat );
     uint64_t            nVertices = 0;
     std::vector<double> adValues;
@@ -851,6 +925,8 @@ BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError 
                         return FALSE;
                     }
                 }
+                if ( bCage && nCount > 2 )
+                    RaySubdivision::AddFan( *pCage, oModel.anFaces.size() / 3, (size_t)nCount );
                     // A polygon, fanned into triangles from its first corner.
                 for ( int nCorner = 2; nCorner < nCount; nCorner++ )
                 {
@@ -881,7 +957,74 @@ BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError 
         strError = "has no faces";
         return FALSE;
     }
+    if ( bCage )
+    {
+            // Its vertices' coordinates are its points', so a seam has two
+            // points at one place.
+        pCage->anPoint = RaySubdivision::JoinPlaces( oModel.aoVertices );
+        oModel.pCage = pCage;
+    }
     return TRUE;
+}
+
+void MakeCage( SModel &oModel, BOOL bJoin )
+{
+    if ( oModel.pCage )
+        return;
+
+    std::shared_ptr<RaySubdivision::SCage>  pCage = std::make_shared<RaySubdivision::SCage>();
+    std::vector<uint64_t>                   anApart;
+    auto                                    Mix = []( uint64_t &nHash, double dValue )
+    {
+        uint64_t nBits;
+
+        dValue += 0.0;      // -0 is 0
+        memcpy( &nBits, &dValue, sizeof( nBits ) );
+        nHash = ( nHash ^ nBits ) * 0x9E3779B97F4A7C15ULL;
+        nHash ^= nHash >> 31;
+    };
+
+        // Vertices at one place that something moves apart (lips that meet)
+        // are two points.
+    if ( oModel.pRig )
+        oModel.pRig->MixMovers( anApart, Mix );
+    pCage->anPoint = RaySubdivision::JoinPlaces( oModel.aoVertices, anApart );
+
+    if ( bJoin )
+    {
+            // A vertex with the same coordinates and normal as another at
+            // its place is the same as it.
+        std::vector<uint64_t>   anLooks( oModel.aoVertices.size(), 0 );
+        std::vector<int>        anFaces( oModel.anFaces ), anKind( oModel.anFaces.size() / 3, 0 );
+
+        for ( size_t nVertex = 0; nVertex < anLooks.size(); nVertex++ )
+        {
+            Mix( anLooks[ nVertex ], (double)pCage->anPoint[ nVertex ] );
+            if ( ! oModel.anUVs.empty() )
+            {
+                Mix( anLooks[ nVertex ], oModel.anUVs[ nVertex * 2 ] );
+                Mix( anLooks[ nVertex ], oModel.anUVs[ nVertex * 2 + 1 ] );
+            }
+            if ( ! oModel.aoNormals.empty() )
+            {
+                Mix( anLooks[ nVertex ], oModel.aoNormals[ nVertex ].GetX() );
+                Mix( anLooks[ nVertex ], oModel.aoNormals[ nVertex ].GetY() );
+                Mix( anLooks[ nVertex ], oModel.aoNormals[ nVertex ].GetZ() );
+            }
+        }
+
+        std::vector<int> anSame = RaySubdivision::JoinPlaces( oModel.aoVertices, anLooks );
+
+        for ( int &nVertex : anFaces )
+            nVertex = anSame[ (size_t)nVertex ];
+        for ( size_t nFace = 0; nFace < anKind.size(); nFace++ )
+            anKind[ nFace ] = ( ( oModel.anFacePart.empty() ? 0 : oModel.anFacePart[ nFace ] ) * 4096 ) +
+                              ( oModel.anFaceImage.empty() ? 0 : oModel.anFaceImage[ nFace ] );
+        RaySubdivision::JoinTriangles( oModel.aoVertices, anFaces, anKind, pCage->anCounts, pCage->anFrom );
+    }
+    else
+        RaySubdivision::EachTriangle( oModel.anFaces.size() / 3, pCage->anCounts, pCage->anFrom );
+    oModel.pCage = pCage;
 }
 
 }
@@ -889,21 +1032,21 @@ BOOL ReadPly( const std::string &strData, SModel &oModel, std::string &strError 
 namespace ModelFile
 {
 
-BOOL Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError )
+BOOL Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError, BOOL bCage )
 {
     std::string strLower = Lower( strName );
 
     if ( IsGltf( strData, strName ) )
         return ReadGltf( strData, NULL, "", "", oModel, strError );
     if ( IsBlend( strData, strName ) )
-        return ReadBlend( strData, "", oModel, strError );
+        return ReadBlend( strData, "", oModel, strError, bCage );
 
     if ( EndsWith( strLower, ".stl" ) )
         return ReadStl( strData, oModel, strError );
     if ( EndsWith( strLower, ".obj" ) )
-        return ReadObj( strData, oModel, strError );
+        return ReadObj( strData, oModel, strError, bCage );
     if ( EndsWith( strLower, ".ply" ) || strData.compare( 0, 4, "ply\n" ) == 0 || strData.compare( 0, 5, "ply\r\n" ) == 0 )
-        return ReadPly( strData, oModel, strError );
+        return ReadPly( strData, oModel, strError, bCage );
 
         // Otherwise by the contents: a binary STL's size, an ASCII STL's
         // "solid", or else OBJ.
@@ -917,7 +1060,7 @@ BOOL Read( const std::string &strData, const std::string &strName, SModel &oMode
         nStart++;
     if ( Lower( strData.substr( nStart, 5 ) ) == "solid" )
         return ReadStl( strData, oModel, strError );
-    return ReadObj( strData, oModel, strError );
+    return ReadObj( strData, oModel, strError, bCage );
 }
 
 }

@@ -30,7 +30,7 @@
 namespace
 {
         // Blender's CustomData layer types this reads.
-    enum { CD_MVERT = 0, CD_PROP_INT32 = 11, CD_MLOOPUV = 16, CD_MPOLY = 25, CD_MLOOP = 26, CD_PROP_FLOAT3 = 48, CD_PROP_FLOAT2 = 49 };
+    enum { CD_MVERT = 0, CD_MEDGE = 3, CD_CREASE = 38, CD_PROP_FLOAT = 10, CD_PROP_INT32 = 11, CD_MLOOPUV = 16, CD_MPOLY = 25, CD_MLOOP = 26, CD_PROP_FLOAT3 = 48, CD_PROP_FLOAT2 = 49 };
     const int OB_MESH = 1;
 
     struct SField
@@ -63,7 +63,7 @@ namespace
             CBlend( const std::string &strData ) : m_strData( strData ), m_pData( (const unsigned char *)strData.data() ) {}
 
             BOOL Parse( std::string &strError );
-            BOOL ReadMeshes( const std::string &strObject, ModelFile::SModel &oModel, std::string &strError );
+            BOOL ReadMeshes( const std::string &strObject, ModelFile::SModel &oModel, std::string &strError, BOOL bCage );
 
         private:
             const std::string                   &m_strData;
@@ -178,6 +178,8 @@ namespace
             bool MeshData( const SBlock &oMesh, std::vector<float> &afPositions, std::vector<int> &anFaceStart,
                            std::vector<int> &anCorners, std::vector<float> &afUVs, std::vector<int> &anMaterial,
                            std::string &strError ) const;
+            void Creases( const SBlock &oMesh, int nVertices, std::vector<RaySubdivision::SCrease> &aoCreases,
+                          std::vector< std::pair<int, FLT> > &aoCorners ) const;
             void Matrix( const SBlock &oObject, double adOut[ 16 ], int nDepth ) const;
             void Colors( const SBlock &oObject, const SBlock &oMesh, std::vector<CColor> &aoColors, std::vector<char> &abHave,
                          std::vector<std::string> &astrNames ) const;
@@ -655,6 +657,74 @@ namespace
         return true;
     }
 
+        // The creased edges and vertices, for a cage. Blender keeps a crease
+        // from 0 to 1, in an edge (up to 3.3), in a layer of its own (3.x)
+        // or in an attribute (4.0); as a sharpness it is ten times its square.
+    void CBlend::Creases( const SBlock &oMesh, int nVertices, std::vector<RaySubdivision::SCrease> &aoCreases,
+                          std::vector< std::pair<int, FLT> > &aoCorners ) const
+    {
+        int                 nEdges = 0;
+        std::vector<SLayer> aoEdge, aoVertex;
+        const SLayer       *pEnds = NULL, *pCreases = NULL, *pOld = NULL;
+        const SStruct      *pEdge = Struct( "MEdge" );
+        auto                Sharpness = []( float fCrease )
+        {
+            return ( fCrease > 0.0f ) ? (FLT)(std::min)( 1.0f, fCrease ) * (FLT)(std::min)( 1.0f, fCrease ) * RaySubdivision::SHARP : 0.0;
+        };
+
+        if ( ! GetInt( oMesh.nData, "Mesh", "totedge", nEdges ) )
+            GetInt( oMesh.nData, "Mesh", "edges_num", nEdges );
+        Layers( oMesh.nData, "edata", aoEdge );
+        Layers( oMesh.nData, "vdata", aoVertex );
+        for ( const SLayer &oLayer : aoEdge )
+        {
+            if ( oLayer.pData == NULL )
+                continue;
+            if ( oLayer.nType == CD_MEDGE && pEdge && oLayer.pData->nLength >= pEdge->nSize * (size_t)nEdges )
+                pOld = &oLayer;
+            else if ( oLayer.strName == ".edge_verts" && oLayer.pData->nLength >= 8 * (size_t)nEdges )
+                pEnds = &oLayer;
+            else if ( ( oLayer.nType == CD_CREASE || ( oLayer.nType == CD_PROP_FLOAT && oLayer.strName == "crease_edge" ) ) &&
+                      oLayer.pData->nLength >= 4 * (size_t)nEdges )
+                pCreases = &oLayer;
+        }
+        for ( int nEdge = 0; ( pOld || ( pEnds && pCreases ) ) && nEdge < nEdges; nEdge++ )
+        {
+            RaySubdivision::SCrease oCrease;
+            size_t                  nAt = pOld ? pOld->pData->nData + pEdge->nSize * (size_t)nEdge : 0;
+            int                     nCrease = 0;
+
+            if ( pOld )
+            {
+                GetInt( nAt, "MEdge", "v1", oCrease.nA );
+                GetInt( nAt, "MEdge", "v2", oCrease.nB );
+                GetInt( nAt, "MEdge", "crease", nCrease );
+            }
+            else
+            {
+                oCrease.nA = I32( pEnds->pData->nData + 8 * (size_t)nEdge );
+                oCrease.nB = I32( pEnds->pData->nData + 8 * (size_t)nEdge + 4 );
+            }
+            oCrease.nSharpness = Sharpness( pCreases ? F32( pCreases->pData->nData + 4 * (size_t)nEdge ) : (float)( nCrease & 255 ) / 255.0f );
+            if ( oCrease.nSharpness > 0.0 && oCrease.nA >= 0 && oCrease.nA < nVertices && oCrease.nB >= 0 && oCrease.nB < nVertices )
+                aoCreases.push_back( oCrease );
+        }
+        for ( const SLayer &oLayer : aoVertex )
+        {
+            if ( oLayer.pData == NULL || oLayer.pData->nLength < 4 * (size_t)nVertices ||
+                 ! ( oLayer.nType == CD_CREASE || ( oLayer.nType == CD_PROP_FLOAT && oLayer.strName == "crease_vert" ) ) )
+                continue;
+            for ( int nVertex = 0; nVertex < nVertices; nVertex++ )
+            {
+                FLT nSharpness = Sharpness( F32( oLayer.pData->nData + 4 * (size_t)nVertex ) );
+
+                if ( nSharpness > 0.0 )
+                    aoCorners.push_back( std::make_pair( nVertex, nSharpness ) );
+            }
+            break;
+        }
+    }
+
         // An object's world matrix (column-major, as Blender keeps them).
     void CBlend::Matrix( const SBlock &oObject, double adOut[ 16 ], int nDepth ) const
     {
@@ -848,13 +918,14 @@ namespace
         }
     }
 
-    BOOL CBlend::ReadMeshes( const std::string &strObject, ModelFile::SModel &oModel, std::string &strError )
+    BOOL CBlend::ReadMeshes( const std::string &strObject, ModelFile::SModel &oModel, std::string &strError, BOOL bCage )
     {
         bool bAny = false;
         bool bFound = strObject.empty();
         bool bAllUVs = true;
         bool bAnyColor = false;
         std::vector<FLT> anUVs;
+        std::shared_ptr<RaySubdivision::SCage> pCage = bCage ? std::make_shared<RaySubdivision::SCage>() : std::shared_ptr<RaySubdivision::SCage>();
 
         for ( const SBlock &oObject : m_aoBlocks )
         {
@@ -899,6 +970,7 @@ namespace
                 // Each different (vertex, UV) pair becomes a vertex.
             std::map<std::pair<int, std::pair<uint32_t, uint32_t> >, int> oJoined;
             size_t nFaces = anFaces.size() / 2;
+            std::vector<int> anFirstOf( bCage ? afPositions.size() / 3 : 0, -1 );   // each vertex's first in the model
 
             if ( afUVs.empty() )
                 bAllUVs = false;
@@ -946,6 +1018,13 @@ namespace
                     anUVs.push_back( afUVs.empty() ? 0.0 : afUVs[ (size_t)c * 2 ] );
                     anUVs.push_back( afUVs.empty() ? 0.0 : afUVs[ (size_t)c * 2 + 1 ] );
                     oJoined[ oKey ] = nNew;
+                    if ( bCage )
+                    {
+                        int &nFirst = anFirstOf[ (size_t)v ];
+
+                        nFirst = ( nFirst < 0 ) ? nNew : nFirst;
+                        pCage->anPoint.push_back( nFirst );
+                    }
                     anFaceVertices.push_back( nNew );
                 }
 
@@ -972,11 +1051,13 @@ namespace
                         oModel.astrParts.push_back( astrNames[ (size_t)nMaterial ] );
                     }
                 }
+                if ( bCage )
+                    RaySubdivision::AddFan( *pCage, oModel.anFaces.size() / 3, anFaceVertices.size(), TRUE );
                 for ( size_t k = 1; k + 1 < anFaceVertices.size(); k++ )
                 {
                     int a = anFaceVertices[ 0 ], b = anFaceVertices[ k ], c = anFaceVertices[ k + 1 ];
 
-                    if ( a == b || b == c || a == c )
+                    if ( ! bCage && ( a == b || b == c || a == c ) )
                         continue;
                     oModel.anFaces.push_back( a );
                     oModel.anFaces.push_back( c );
@@ -984,6 +1065,25 @@ namespace
                     oModel.aoFaceColors.push_back( oColor );
                     oModel.abHasColor.push_back( bHave ? 1 : 0 );
                     oModel.anFacePart.push_back( nPart );
+                }
+            }
+            if ( bCage )
+            {
+                RaySubdivision::SCage oCreases;
+
+                Creases( *pMesh, (int)anFirstOf.size(), oCreases.aoCreases, oCreases.aoCorners );
+                for ( RaySubdivision::SCrease oCrease : oCreases.aoCreases )
+                {
+                    oCrease.nA = anFirstOf[ (size_t)oCrease.nA ];
+                    oCrease.nB = anFirstOf[ (size_t)oCrease.nB ];
+                    if ( oCrease.nA >= 0 && oCrease.nB >= 0 )
+                        pCage->aoCreases.push_back( oCrease );
+                }
+                for ( std::pair<int, FLT> oCorner : oCreases.aoCorners )
+                {
+                    oCorner.first = anFirstOf[ (size_t)oCorner.first ];
+                    if ( oCorner.first >= 0 )
+                        pCage->aoCorners.push_back( oCorner );
                 }
             }
             bAny = true;
@@ -1015,6 +1115,7 @@ namespace
         }
         if ( oModel.astrParts.empty() )
             oModel.anFacePart.clear();
+        oModel.pCage = pCage;
         return TRUE;
     }
 }
@@ -1034,7 +1135,7 @@ BOOL IsBlend( const std::string &strData, const std::string &strName )
     return ( strLower.size() >= 6 && strLower.compare( strLower.size() - 6, 6, ".blend" ) == 0 ) ? TRUE : FALSE;
 }
 
-BOOL ReadBlend( const std::string &strData, const std::string &strObject, SModel &oModel, std::string &strError )
+BOOL ReadBlend( const std::string &strData, const std::string &strObject, SModel &oModel, std::string &strError, BOOL bCage )
 {
     std::string        strUnpacked;
     const std::string *pData = &strData;
@@ -1058,7 +1159,7 @@ BOOL ReadBlend( const std::string &strData, const std::string &strObject, SModel
     oModel = SModel();
     if ( ! oBlend.Parse( strError ) )
         return FALSE;
-    return oBlend.ReadMeshes( strObject, oModel, strError );
+    return oBlend.ReadMeshes( strObject, oModel, strError, bCage );
 }
 
 }

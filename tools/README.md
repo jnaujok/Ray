@@ -376,6 +376,15 @@ tools/make_monster_walk.py bog
 raythrower scenes/mosswick_bog.ray --frames 0-143 --device cuda --denoise optix:0.6 --png "bog_####.png"
 ```
 
+## `make_subdivision_scene.py`
+
+Writes `scenes/subdivision_test.ray`, which shows coarse meshes and the smooth surfaces a `subdivision`
+cuts from them, and `scenes/models/mug.obj`, a mug's cage of four-sided faces with creases.
+
+```sh
+tools/make_subdivision_scene.py
+```
+
 ## `make_fur_scene.py` and `make_pbrt_fur.py`
 
 `make_fur_scene.py` writes `scenes/fur_test.ray`, the `fur` object's test scene: six balls, a part of

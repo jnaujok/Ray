@@ -21,6 +21,11 @@
 *   leaving one face (shadows, reflections) skip only that face, so a    *
 *   mesh shadows and reflects itself.                                    *
 *                                                                        *
+*   With a "subdivision" its faces, which may then have any number of    *
+*   corners, are a cage for a smooth surface (Subdivision.h). It is cut  *
+*   when the geometry is built, after a pose has bent it, so everything  *
+*   past that (rays, textures, fur, the GPU) sees only triangles.        *
+*                                                                        *
 *   An alpha cut-out ("cutout": an image, the channel to read and a      *
 *   cutoff) masks the faces by their surface coordinates: where the mask *
 *   is below the cutoff a face isn't there, so every ray (camera,        *
@@ -160,6 +165,21 @@ class CMesh : public CObjects
         FLT                     m_nFitSize;         // 0: use m_oScale
         FLT                     m_nCreaseAngle;     // >0: the file's normals are ignored, and worked out up to this angle (degrees)
         BOOL                    m_bNodeWorld;       // a picked glTF node sits where its parents put it ("nodeFrame": "world")
+            // The "subdivision", its creases and corners as a scene gives
+            // them for a mesh of its own, and whether a file's triangles are
+            // put together again in pairs.
+        BOOL                    m_bSubdivided;
+        RaySubdivision::SSettings m_oSubdivision;
+        BOOL                    m_bJoinTriangles;
+        BOOL                    SubdivisionFromJson( const IASLib::CJsonNode &oNode );
+        void                    SubdivisionToJson( IASLib::CObjectNode &oNode ) const;
+            // A scene's own creases and corners, added to its cage.
+        BOOL                    CreasesFromJson( const IASLib::CJsonNode &oNode, const std::vector<int> &anFaces, RaySubdivision::SCage &oCage );
+            // Whether a cage isn't too large when it is cut.
+        BOOL                    CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) const;
+            // The surface from a cage whose vertices are at aoVertices.
+        static void             Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined );
+        static void             CutCage( SGeometry &oGeometry );
         BOOL                    m_bModelMaterials;  // parts not in the materialMap wear the model's own materials
             // A placement on top of the mesh's own, given by an include.
         BOOL                    m_bOuter;
@@ -279,6 +299,16 @@ class CMesh : public CObjects
             BOOL                        bDoubleSided;
             SUVMap                      oUVMap;
             std::shared_ptr<const SCutout> pCutout;         // the mesh's cut-out, or NULL
+                // With a subdivision: the cage, how it is cut, whether its
+                // triangles were turned round, and everything above as it was
+                // given; what is above is then the surface cut from it.
+            std::shared_ptr<const RaySubdivision::SCage> pCage;
+            RaySubdivision::SSettings   oSubdivision;
+            BOOL                        bCageFlipped = FALSE;
+            std::shared_ptr<const SGeometry> pGiven;
+
+                // What was given, whether it has been cut or not.
+            const SGeometry            &Given( void ) const { return pGiven ? *pGiven : *this; }
 
                 // The faces kept (those with a surface), in order.
             std::vector<int>            anKept;             // three vertex indices each
@@ -439,7 +469,9 @@ class CMesh : public CObjects
             /// of the sum of its faces' normals; anUVs, if not empty, gives
             /// each vertex's surface coordinates, u then v; aoRest, if not
             /// empty, where each vertex was before the mesh was bent
-            /// (SGeometry::aoRest). Returns FALSE if an index is out of range or a list is the wrong length.
+            /// (SGeometry::aoRest). With pCage, the faces are a cage's, cut
+            /// as SetSubdivision says; bCageFlipped if each of them was
+            /// turned round since the cage was made. Returns FALSE if an index is out of range or a list is the wrong length.
         BOOL                    SetGeometry( const std::vector<CVector> &aoVertices, const std::vector<int> &anFaces,
                                              BOOL bSmooth, BOOL bDoubleSided,
                                              const std::vector<CVector> &aoNormals = std::vector<CVector>(),
@@ -447,7 +479,13 @@ class CMesh : public CObjects
                                              const std::vector<CColor> &aoFaceColors = std::vector<CColor>(),
                                              const std::vector<unsigned char> &abHasColor = std::vector<unsigned char>(),
                                              const ModelFile::SModel *pModel = NULL,
-                                             const std::vector<CVector> &aoRest = std::vector<CVector>() );
+                                             const std::vector<CVector> &aoRest = std::vector<CVector>(),
+                                             const std::shared_ptr<const RaySubdivision::SCage> &pCage = std::shared_ptr<const RaySubdivision::SCage>(),
+                                             BOOL bCageFlipped = FALSE );
+            /// Whether its surface is cut from a cage, and how; SetGeometry
+            /// cuts the cage it is given so.
+        BOOL                    IsSubdivided( void ) const { return m_bSubdivided; }
+        void                    SetSubdivision( const RaySubdivision::SSettings &oSettings ) { m_bSubdivided = TRUE; m_oSubdivision = oSettings; }
             /// Places the mesh again on top of its own placement: scaled by
             /// nScale, turned (degrees about x, then y, then z) and moved, as
             /// an include places what it brings in. Applies at the next load.
@@ -480,7 +518,8 @@ class CMesh : public CObjects
             /// with its animations at aoMix, and its faces (which stay the
             /// same), whatever it is bent to now.
         BOOL                    BentAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
-                                { return PlaceVertices( aoMix, aoVertices, strError ); }
+                                { return PlaceVertices( aoMix, aoVertices, strError ) && CutVertices( aoVertices ); }
+        BOOL                    CutVertices( std::vector<CVector> &aoVertices ) const;
         std::vector<int>        BentFaces( void ) const;
             /// How many shapes it has while the shutter is open (1: it
             /// doesn't change), and each of them.
