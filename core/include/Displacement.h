@@ -14,6 +14,9 @@
 *   in; a texture itself, if you like), and "middle" (the texture value  *
 *   that leaves a point where it is; default 0).                         *
 *                                                                        *
+*   Or a "preset" with a relief (Presets.h), whose texture and depth they *
+*   are, and what else it takes.                                         *
+*                                                                        *
 *   Vertices at one place (split by a seam of the surface coordinates or *
 *   a sharp edge) are one point: they read the texture each where they   *
 *   are on it, and are all pushed by the average, one way. That is what  *
@@ -52,6 +55,7 @@ class CDisplacement
         CScalarMap                  m_nDepth;
         FLT                         m_nMiddle;
         FLT                         m_nPlaced;
+        std::unique_ptr<IASLib::CJsonNode> m_pPreset;  // what named a preset, as it was given, or NULL
         uint64_t                    m_anKey[ 2 ];   // of all it was read from, its images too
 
     public:

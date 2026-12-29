@@ -515,8 +515,8 @@ add_test(NAME roundtrip_text_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scen
 # a texture and a bump map across it. Lathes: chess pieces, a glass goblet, an
 # open vase and a cut-away orange. Extrusions: a tapered star, a twisted
 # column, a beveled frame with a hole, and sweeps (a spring, a closed loop and
-# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. Fur detail: balls further and further off. The monster: long and short fur from painted maps, in a wind. Subdivision: coarse meshes, and the smooth surfaces cut from them. Displacement: a boulder, cobbles, bricks, dents and scales pushed out of plain meshes by textures. Detail: a street and walls cut as finely as they are seen.
-foreach(scene IN ITEMS patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal subdivision displacement detail)
+# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. Fur detail: balls further and further off. The monster: long and short fur from painted maps, in a wind. Subdivision: coarse meshes, and the smooth surfaces cut from them. Displacement: a boulder, cobbles, bricks, dents and scales pushed out of plain meshes by textures. Detail: a street and walls cut as finely as they are seen. Relief: brick, bark and rock by their presets.
+foreach(scene IN ITEMS patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal subdivision displacement detail relief)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -998,7 +998,7 @@ endforeach()
 # model files inside the scene, so they need no files.
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
-                       patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal subdivision displacement detail apollo_lenses film reseau tranquility
+                       patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal subdivision displacement detail relief apollo_lenses film reseau tranquility
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials pose face instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()

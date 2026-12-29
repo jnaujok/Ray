@@ -125,6 +125,10 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   the surface. A character is bent first and smoothed after, and fur grows on its smooth skin. On the CPU and the GPU:
 
   <img src="docs/images/tests/subdivision_test.png" alt="Coarse meshes at the back and the smooth surfaces cut from them in front: two cubes, a jack, a mug, a sheet and a waving figure" width="400">
+- **Bark, rock and brick:** nine presets (3.3.0) whose color, roughness and shape line up: `{ "preset": "oak-bark" }`
+  in a mesh's materials and its displacement is all it takes. On the CPU and the GPU:
+
+  <img src="docs/images/tests/relief_test.png" alt="A brick wall and a well, two trees, a cliff and a boulder" width="320">
 - **Detail where it shows:** `"subdivision": {"size": 2}` (3.2.0) cuts a surface into triangles about two pixels
   long: small up close, large far off, with no gaps between and the same ones for a whole film. On the CPU and the GPU:
 
@@ -367,7 +371,7 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   veins floating in a clear block.
 
   <img src="docs/images/tests/maps_test.png" alt="A glass ball frosted in patches, a mirror ball polished in patches, a glass ball whose refraction wanders, a lace panel of glass and blue paint, under a spot light colored by a marble texture" width="320"> <img src="docs/images/tests/volume_test.png" alt="Art glass with blue and red swirls inside, smoky quartz, amber with dark flecks, and a clear block with gray veins inside" width="320">
-- **Natural materials by name:** a library of 31 presets (marbles, granites, slate, sandstone and
+- **Natural materials by name:** a library of 40 presets (brick, bark and rock with real relief, marbles, granites, slate, sandstone and
   other stones; oak, pine, walnut, cherry, mahogany, ebony and birch; jade, amber, obsidian,
   malachite and lapis lazuli; brushed steel, gold and copper, and rust) that a scene names as a
   texture (`{ "preset": "oak", "scale": 0.03 }`) or as a whole finish in an object's materials
@@ -1316,7 +1320,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/fur_touch_test.png" alt="render_fur_touch" width="240"><br><code>render_fur_touch (frame 18)</code></td><td align="center"><img src="docs/images/tests/fur_detail_test.png" alt="render_fur_detail" width="240"><br><code>render_fur_detail</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/subdivision_test.png" alt="render_subdivision" width="260"><br><code>render_subdivision</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/displacement_test.png" alt="render_displacement" width="260"><br><code>render_displacement</code></td></tr>
-<tr><td align="center"><img src="docs/images/tests/detail_test.png" alt="render_detail" width="260"><br><code>render_detail</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/detail_test.png" alt="render_detail" width="260"><br><code>render_detail</code></td><td align="center"><img src="docs/images/tests/relief_test.png" alt="render_relief" width="260"><br><code>render_relief</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/extrusion_test.png" alt="render_extrusion" width="260"><br><code>render_extrusion</code></td><td align="center"><img src="docs/images/tests/implicit_test.png" alt="render_implicit" width="260"><br><code>render_implicit</code></td><td align="center"><img src="docs/images/tests/blob_test.png" alt="render_blob" width="260"><br><code>render_blob</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fractal_test.png" alt="render_fractal" width="260"><br><code>render_fractal</code></td><td align="center"><img src="docs/images/tests/apollo_lenses_test.png" alt="render_apollo_lenses" width="160"><br><code>render_apollo_lenses</code></td><td align="center"><img src="docs/images/tests/film_test.png" alt="render_film" width="240"><br><code>render_film</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td></tr>

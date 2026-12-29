@@ -2024,6 +2024,21 @@
         "outliers": 0.01,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "relief",
+      "note": "Bricks, layered rock and bark as colors, roughness and heights (3.3.0): the relief presets.",
+      "scene": "scenes/relief_test.ray",
+      "args": [
+        "--size",
+        "160x100"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 34.0,
+        "outliers": 0.01,
+        "brightness": 0.005
+      }
     }
   ]
 }

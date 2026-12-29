@@ -9,6 +9,7 @@
 #include "Displacement.h"
 
 #include "Parallel.h"
+#include "Presets.h"
 #include "SceneJson.h"
 #include "Texture.h"
 
@@ -108,6 +109,17 @@ BOOL CDisplacement::FromJson( const IASLib::CJsonNode &oNode )
 
     if ( ! oNode.isObject() )
         return RayJson::Fail( "must be an object with a \"texture\"" );
+    if ( oNode.get( "preset" ) )
+    {
+        std::unique_ptr<IASLib::CObjectNode> pExpanded( RayPresets::ExpandDisplacement( oNode ) );
+
+        if ( ! pExpanded || ! FromJson( *pExpanded ) )
+            return FALSE;
+            // Written by its name again; in full if part of it was replaced.
+        if ( ! oNode.get( "texture" ) && ! oNode.get( "placed" ) )
+            m_pPreset.reset( oNode.clone() );
+        return TRUE;
+    }
     if ( ! RayJson::OnlyFields( oNode, astrFields ) || ! m_nDepth.Read( oNode, "depth", FALSE ) ||
          ! RayJson::GetNumber( oNode, "middle", m_nMiddle, FALSE ) ||
          ! RayJson::GetNumber( oNode, "placed", m_nPlaced, FALSE ) )
@@ -155,6 +167,14 @@ BOOL CDisplacement::FromJson( const IASLib::CJsonNode &oNode )
 
 void CDisplacement::ToJson( IASLib::CObjectNode &oNode, FLT nPlaced ) const
 {
+    if ( m_pPreset && m_nPlaced * nPlaced == 1.0 )
+    {
+        const IASLib::CObjectNode *pGiven = dynamic_cast<const IASLib::CObjectNode *>( m_pPreset.get() );
+
+        for ( int nIndex = 0; pGiven && nIndex < pGiven->size(); nIndex++ )
+            oNode.set( pGiven->fieldNameString( nIndex ), pGiven->fieldValue( nIndex )->clone() );
+        return;
+    }
     if ( m_pTexture )
         m_pTexture->Write( oNode, "texture" );
     m_nDepth.Write( oNode, "depth" );
