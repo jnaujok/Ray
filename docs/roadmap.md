@@ -1113,11 +1113,11 @@ Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model" (
 Jeffrey, 2026-12-28: the next four major versions, in this order: animated characters, then real
 surface detail, then the sea, then fire and flowing fluids. Each minor version below is a release of
 its own, tagged when its last step is merged. Snow came later the same day, and on 2026-12-29 he
-split it into two sets of work: snow that lies and falls (3.4 and 3.5), once displacement is there to
-shape it, and snow that flies (5.5), once 5.1's gas solver is there to carry it. Every one adds new fields, objects or materials, so
-existing scenes keep their images byte for byte. As for hair and fur, each step comes with a render,
-a test scene of its own, a place in the torture test when its version's last step is in, and its
-cases in `tools/gpu_check.py` where the GPU can draw it.
+split it into two sets of work: snow that lies and falls (3.4 and 3.5), once displacement is there
+to shape it, and snow that flies (5.5), once 5.1's gas solver is there to carry it. Every one adds
+new fields, objects or materials, so existing scenes keep their images byte for byte. As for hair
+and fur, each step comes with a render, a test scene of its own, a place in the torture test when
+its version's last step is in, and its cases in `tools/gpu_check.py` where the GPU can draw it.
 
 ## 2.0 to 2.3: animated characters
 
