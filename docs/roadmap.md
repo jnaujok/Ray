@@ -1161,14 +1161,14 @@ walking.
 ## 3.0 to 3.5: displacement, subdivision surfaces and snow
 
 A bump map only tilts the normal: the outline stays smooth and nothing casts a shadow. A mesh is
-always triangles: the OBJ, PLY and Blender readers split larger faces as they read them, so a model
-meant to be smoothed comes in as its coarse cage.
+drawn as triangles; before 3.0 the OBJ, PLY and Blender readers split larger faces as they read them, so a
+model meant to be smoothed came in as its coarse cage.
 
-- **3.0: subdivision surfaces.** *M to L.* Meshes that keep their four-sided (and larger) faces,
+- **3.0: subdivision surfaces.** *Done.* Meshes that keep their four-sided (and larger) faces,
   smoothed by Catmull and Clark's rule, with sharp and partly sharp edges and open borders, and
   exact normals at the limit. From OBJ and Blender files (with the creases a `.blend` holds) and
-  from faces given in the scene; glTF holds only triangles. A character's cage is bent first and
-  smoothed after, so 2.x's characters gain it.
+  from faces given in the scene; glTF holds only triangles, which are joined in pairs again. A character's cage is bent first and
+  smoothed after, so 2.x's characters gain it. *M to L.*
 - **3.1: displacement.** *M.* Any texture, or an image, pushes the surface along its normal, in
   scene units, when the scene loads: the mesh is cut into triangles as fine as it is told to and
   each point is moved. Rays, shadows, bounce light and the GPU then see plain triangles. Cracks at

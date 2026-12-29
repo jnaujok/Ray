@@ -62,6 +62,7 @@
 #include "Globals.h"
 #include "Vector.h"
 #include "Color.h"
+#include "Subdivision.h"
 
 #include <memory>
 #include <string>
@@ -136,7 +137,15 @@ namespace ModelFile
             // What bends it, if it was asked for: its points above are then as
             // the file's nodes leave them, before any animation.
         std::shared_ptr<const SRig> pRig;
+            // How its triangles go together into a cage for a subdivision
+            // (Subdivision.h), if it was asked for: the file's own faces, or
+            // (MakeCage) the triangles of a file that holds nothing else.
+        std::shared_ptr<const RaySubdivision::SCage> pCage;
     };
+
+        /// Gives a model read from a file of triangles a cage. bJoin puts
+        /// pairs of them that were one four-sided face together again.
+    void        MakeCage( SModel &oModel, BOOL bJoin );
 
         /// The other files a .gltf names (buffers and PNG images), by the
         /// URI it gives them.
@@ -149,7 +158,9 @@ namespace ModelFile
         /// picks the format by its extension, ".stl", ".obj" or ".ply"; any other
         /// name is told apart by the contents. FALSE, with a reason in
         /// strError, if the file can't be read as a model.
-    BOOL        Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError );
+        /// With bCage, a file whose faces can have more corners than three
+        /// keeps them, in pCage.
+    BOOL        Read( const std::string &strData, const std::string &strName, SModel &oModel, std::string &strError, BOOL bCage = FALSE );
 
     BOOL        ReadStl( const std::string &strData, SModel &oModel, std::string &strError );
         /// Whether a file is glTF: by the .glb magic, or a .gltf or .glb name.
@@ -171,19 +182,22 @@ namespace ModelFile
     BOOL        GltfUris( const std::string &strData, std::vector<std::string> &astrUris, std::string &strError );
         /// A URI with its %XX escapes decoded, as a file name.
     std::string UnescapeUri( const std::string &strUri );
-    BOOL        ReadObj( const std::string &strData, SModel &oModel, std::string &strError );
+        /// With bCage its "t crease" and "t corner" lines (the tags of
+        /// Pixar's OpenSubdiv) are read too: how sharp edges and points are.
+    BOOL        ReadObj( const std::string &strData, SModel &oModel, std::string &strError, BOOL bCage = FALSE );
         /// Reads a Stanford PLY file (ASCII, or binary in either byte order):
         /// its vertices' x, y and z (and nx, ny, nz, and u and v or s and t,
         /// when it has them), and its
         /// faces' vertex lists, each fanned into triangles. Other elements and
         /// properties are skipped.
-    BOOL        ReadPly( const std::string &strData, SModel &oModel, std::string &strError );
+    BOOL        ReadPly( const std::string &strData, SModel &oModel, std::string &strError, BOOL bCage = FALSE );
         /// Whether a file is a Blender .blend file: by its "BLENDER" header,
         /// or (compressed) a .blend name.
     BOOL        IsBlend( const std::string &strData, const std::string &strName );
         /// Reads every mesh object in a .blend file (or only the one named
-        /// strObject), gzip- or Zstandard-compressed or not.
-    BOOL        ReadBlend( const std::string &strData, const std::string &strObject, SModel &oModel, std::string &strError );
+        /// strObject), gzip- or Zstandard-compressed or not. With bCage its
+        /// edges' and vertices' creases are read too.
+    BOOL        ReadBlend( const std::string &strData, const std::string &strObject, SModel &oModel, std::string &strError, BOOL bCage = FALSE );
 }
 
 #endif // __MODELFILE_H__

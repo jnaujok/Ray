@@ -12,6 +12,33 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Smooth surfaces from coarse meshes (3.0.0).** A mesh's `"subdivision"` makes its faces a cage and cuts a
+  smooth surface from it by Catmull and Clark's rule, the way animated films and Blender do. `"subdivision":
+  3` cuts each face in four three times. A mesh without one renders byte for byte as before.
+  - **Faces with any number of corners**, given in the scene or read from an OBJ, PLY or Blender file. glTF
+    and STL files hold only triangles, so pairs that were one four-sided face are joined again
+    (`joinTriangles`).
+  - **Sharp and partly sharp edges and points:** `creases` and `corners` in the scene, the creases a `.blend`
+    holds, the `t crease` and `t corner` lines OpenSubdiv's OBJ files have, or every edge that bends by more
+    than a `creaseAngle`. Open borders stay borders, with round or kept corners.
+  - **The surface itself, not a guess at it.** Each point is moved to where endless cutting would put it, with
+    the surface's own normal there, so a coarse cut's points lie on a fine cut's to rounding. Against
+    Blender 4.0's subdivision (Pixar's OpenSubdiv), seven test shapes agree to 2.4e-7, single precision's
+    rounding, but for a few points of two of them that Blender works out approximately (up to 6e-4).
+  - **Characters are bent first and smoothed after**, so a pose can't show the cage's corners. Fur grows on the
+    smooth skin, moves with it, and meets it.
+  - Surface coordinates are smoothed with the surface, and stay straight along a seam, without cracks.
+  - `"scheme": "linear"` cuts the faces and leaves the shape, for what is to come in 3.1.
+  - Rays, shadows, bounce light and the GPU see plain triangles: the GPU's image of the new scene matches the
+    CPU's at 85 dB. The mesh is cut on every core when the scene loads; up to 100 million triangles.
+  - New: `scenes/subdivision_test.ray` and `scenes/models/mug.obj` (`tools/make_subdivision_scene.py`), and
+    `scenes/models/blend_creased.blend`.
+  - The torture test is unchanged: this goes into it when the 3.x series is done.
+
+  ![Coarse meshes at the back and the smooth surfaces cut from them in front: cubes, a jack, a mug, a sheet and a figure](docs/gallery/images/a3.0.0-subdivision.jpg)
+
+  ![A waving wooden figure, its triangles showing at the left and smoothed at the right](docs/images/changelog/3.0.0-figure.png)
+
 - **Snow on the roadmap.** Two sets of work: snow that lies and falls in 3.4 and 3.5 (a sparkling snow
   material, drifts, snow on things, tracks, flakes, a winter sky), and snow that flies in 5.5 (powder and
   spindrift). In `docs/roadmap.md` and the gallery's coming releases; nothing in Ray changes yet.

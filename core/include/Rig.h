@@ -24,6 +24,8 @@
 #include "Globals.h"
 #include "Vector.h"
 
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -133,6 +135,9 @@ namespace ModelFile
         size_t                      nVertices = 0;
         int                         nFrame = -1;    // the node whose own frame the model is in, or -1: the file's scene
 
+            // Mixes what moves each vertex (its joints and weights, and its
+            // morph targets' moves) into a number for each.
+        void            MixMovers( std::vector<uint64_t> &anOut, const std::function<void ( uint64_t &, double )> &fnMix ) const;
             // The clip with a name, or -1.
         int             FindClip( const std::string &strName ) const;
             // The clips' names, for a message.

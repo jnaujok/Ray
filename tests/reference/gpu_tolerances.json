@@ -1979,6 +1979,21 @@
         "outliers": 0.16,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "subdivision",
+      "note": "Coarse cages and the smooth surfaces cut from them (3.0.0): the GPU sees triangles only.",
+      "scene": "scenes/subdivision_test.ray",
+      "args": [
+        "--size",
+        "200x100"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 34.0,
+        "outliers": 0.01,
+        "brightness": 0.005
+      }
     }
   ]
 }

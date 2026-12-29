@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 3.0 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#3.0">every version</a></span>
+    <h1>Version 3.0</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "3.0.0",
+    "date": "2026-12-29",
+    "summary": "Coarse meshes become smooth surfaces. A mesh's faces are cut finer and rounded as the scene loads, by the rule animated films use, and every point lands exactly on the finished surface. Edges can stay sharp or be only a little sharp, Blender's creases come along, and faces can have any number of corners. A character is bent first and smoothed after, and fur grows on the smooth skin. It works on the CPU and the GPU.",
+    "shots": [
+      {
+        "src": "images/a3.0.0-subdivision.jpg",
+        "wide": true,
+        "title": "Smooth surfaces from coarse meshes",
+        "cap": "At the back, the meshes as they are. In front, the surfaces cut from them: a cube, a cube with a sharp top, a jack, a mug, an open sheet and a waving figure. On the GPU."
+      },
+      {
+        "src": "../images/changelog/3.0.0-figure.png",
+        "wide": true,
+        "title": "A figure, before and after",
+        "cap": "The wooden figure bent into a wave. Left: its triangles show. Right: smoothed after bending."
+      }
+    ],
+    "none": "The torture test is unchanged. This goes into it when the 3.x series is done."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

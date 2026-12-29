@@ -17,6 +17,54 @@
 namespace ModelFile
 {
 
+void SRig::MixMovers( std::vector<uint64_t> &anOut, const std::function<void ( uint64_t &, double )> &fnMix ) const
+{
+    anOut.assign( nVertices, 0 );
+    for ( const SPiece &oPiece : aoPieces )
+    {
+        std::vector< std::pair<int, double> > aoHolds;
+
+        for ( size_t nPoint = 0; nPoint < oPiece.nCount && oPiece.nFirst + nPoint < nVertices; nPoint++ )
+        {
+            uint64_t &nOut = anOut[ oPiece.nFirst + nPoint ];
+
+            if ( oPiece.nSkin < 0 )
+            {
+                fnMix( nOut, (double)oPiece.nNode );
+                continue;
+            }
+            aoHolds.clear();
+            for ( size_t nHold = nPoint * (size_t)oPiece.nJoints; nHold < ( nPoint + 1 ) * (size_t)oPiece.nJoints; nHold++ )
+            {
+                if ( oPiece.adWeights[ nHold ] > 0.0 )
+                    aoHolds.push_back( std::make_pair( aoSkins[ (size_t)oPiece.nSkin ].anJoints[ (size_t)oPiece.anJoints[ nHold ] ], oPiece.adWeights[ nHold ] ) );
+            }
+            std::sort( aoHolds.begin(), aoHolds.end() );
+            for ( const std::pair<int, double> &oHold : aoHolds )
+            {
+                fnMix( nOut, (double)oHold.first );
+                fnMix( nOut, (double)(float)oHold.second );
+            }
+        }
+        for ( size_t nMorph = 0; nMorph < oPiece.aoMorphs.size(); nMorph++ )
+        {
+            const SMorph &oMorph = oPiece.aoMorphs[ nMorph ];
+
+            for ( size_t nAt = 0; nAt < oMorph.anPoints.size(); nAt++ )
+            {
+                size_t        nVertex = oPiece.nFirst + oMorph.anPoints[ nAt ];
+                const double *pdMove = &oMorph.adMoves[ nAt * 6 ];
+
+                if ( nVertex >= nVertices || ( pdMove[ 0 ] == 0.0 && pdMove[ 1 ] == 0.0 && pdMove[ 2 ] == 0.0 ) )
+                    continue;
+                fnMix( anOut[ nVertex ], (double)nMorph );
+                for ( int nAxis = 0; nAxis < 3; nAxis++ )
+                    fnMix( anOut[ nVertex ], pdMove[ nAxis ] );
+            }
+        }
+    }
+}
+
 SMatrix SMatrix::Identity( void )
 {
     SMatrix oMatrix;

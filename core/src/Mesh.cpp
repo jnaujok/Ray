@@ -74,7 +74,8 @@ namespace
     std::shared_ptr<const ModelFile::SModel> ReadModelOnce( const std::string &strData, const std::string &strName,
                                                             const ModelFile::SGltfFiles &oFiles, const std::string &strNode,
                                                             const std::string &strMaterial, std::string &strError, BOOL bWorld = FALSE,
-                                                            BOOL bMaterialImages = FALSE, BOOL bRig = FALSE )
+                                                            BOOL bMaterialImages = FALSE, BOOL bRig = FALSE, BOOL bCage = FALSE,
+                                                            BOOL bJoinTriangles = TRUE )
     {
         SModelKey oKey;
         uint64_t  nHash = 1469598103934665603ULL;
@@ -97,6 +98,8 @@ namespace
         nHash = ( nHash ^ ( bWorld ? 0x57 : 0x4C ) ) * 1099511628211ULL;
         nHash = ( nHash ^ ( bMaterialImages ? 0x4D : 0x6D ) ) * 1099511628211ULL;
         nHash = ( nHash ^ ( bRig ? 0x52 : 0x72 ) ) * 1099511628211ULL;
+        if ( bCage )
+            nHash = ( nHash ^ ( bJoinTriangles ? 0x43 : 0x63 ) ) * 1099511628211ULL;
         for ( const auto &oFile : oFiles.aoFiles )
         {
             for ( char chNext : oFile.first )
@@ -128,12 +131,14 @@ namespace
         if ( ModelFile::IsGltf( strData, strName ) )
             bRead = ModelFile::ReadGltf( strData, &oFiles, strNode, strMaterial, *pModel, strError, bWorld, bMaterialImages, bRig );
         else if ( ModelFile::IsBlend( strData, strName ) )
-            bRead = ModelFile::ReadBlend( strData, strNode, *pModel, strError );
+            bRead = ModelFile::ReadBlend( strData, strNode, *pModel, strError, bCage );
         else
-            bRead = ModelFile::Read( strData, strName, *pModel, strError );
+            bRead = ModelFile::Read( strData, strName, *pModel, strError, bCage );
 
         if ( ! bRead )
             return std::shared_ptr<const ModelFile::SModel>();
+        if ( bCage )
+            ModelFile::MakeCage( *pModel, bJoinTriangles );
 
         std::lock_guard<std::mutex> oLock( s_oModelLock );
 
@@ -366,9 +371,9 @@ namespace
 BOOL CMesh::LoadModel( const std::string &strData, const std::string &strName, std::string &strError )
 {
     std::shared_ptr<const ModelFile::SModel> pModel = ReadModelOnce( strData, strName, m_oGltfFiles, m_strNode, m_strGltfMaterial, strError, m_bNodeWorld,
-                                                                        m_bModelMaterials, m_oPose.bGiven );
+                                                                        m_bModelMaterials, m_oPose.bGiven, m_bSubdivided, m_bJoinTriangles );
 
-    if ( ! pModel )
+    if ( ! pModel || ( m_bSubdivided && ! CanCut( *pModel->pCage, strError ) ) )
         return FALSE;
     m_pModel = pModel;
     m_aoPosedAt.clear();
@@ -420,6 +425,8 @@ std::vector<int> CMesh::BentFaces( void ) const
     std::vector<int>    anFaces;
     CVector             oScale( m_oScale );
 
+    if ( m_bSubdivided && m_pGeometry )
+        return m_pGeometry->anFaces;
     if ( m_pModel )
         anFaces = m_pModel->anFaces;
     if ( m_nFitSize <= 0.0 && oScale.GetX() * oScale.GetY() * oScale.GetZ() < 0.0 )
@@ -437,6 +444,10 @@ BOOL CMesh::KeepAtRest( std::string &strError )
     if ( ! PlaceModel( strError ) )
         return FALSE;
 
+        // A surface cut from a cage is cut again wherever its cage is.
+    m_anRestFrom.clear();
+    if ( m_bSubdivided )
+        return TRUE;
         // Creasing splits vertices, but leaves the faces in their order; a
         // scale that mirrors turned their corners round first.
     std::vector<int>        anFaces( BentFaces() );
@@ -456,10 +467,37 @@ BOOL CMesh::SkinAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector
 
     if ( ! PlaceVertices( aoMix, aoPlaced, strError ) )
         return FALSE;
+    if ( m_bSubdivided )
+    {
+        aoVertices.swap( aoPlaced );
+        return CutVertices( aoVertices );
+    }
     aoVertices.resize( m_anRestFrom.size() );
     for ( size_t n = 0; n < m_anRestFrom.size(); n++ )
         aoVertices[ n ] = aoPlaced[ (size_t)m_anRestFrom[ n ] ];
     return TRUE;
+}
+
+BOOL CMesh::CutVertices( std::vector<CVector> &aoVertices ) const
+{
+    RaySubdivision::SRefined oRefined;
+
+    if ( ! m_bSubdivided || ! m_pGeometry )
+        return TRUE;
+    Cut( m_pGeometry->Given(), aoVertices, oRefined );
+    aoVertices.swap( oRefined.aoVertices );
+    return TRUE;
+}
+
+BOOL CMesh::CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) const
+{
+    double dTriangles = RaySubdivision::CountTriangles( oCage, m_oSubdivision.nLevels );
+
+    if ( dTriangles <= RaySubdivision::MOST_TRIANGLES )
+        return TRUE;
+    strError = "would be cut into " + std::to_string( (long long)( dTriangles / 1e6 ) ) + " million triangles (the most is " +
+               std::to_string( (long long)( RaySubdivision::MOST_TRIANGLES / 1e6 ) ) + " million): give the subdivision fewer levels";
+    return FALSE;
 }
 
 BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> *paoPlaced )
@@ -724,11 +762,14 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<Mo
 
     if ( oModel.pRig )
         aoRest = oModel.aoVertices;
+    if ( m_bSubdivided && ! m_oSubdivision.bLinear )
+        aoNormals.clear();      // the surface has its own
     if ( m_nCreaseAngle > 0.0 )
         CreaseNormals( aoVertices, anFaces, anUVs, aoNormals, m_nCreaseAngle, aoRest.empty() ? NULL : &aoRest );
 
     if ( ! SetGeometry( aoVertices, anFaces, m_bSmooth || ! aoNormals.empty(), m_bDoubleSided, aoNormals, anUVs,
-                        oModel.aoFaceColors, oModel.abHasColor, &oExtras, aoRest ) )
+                        oModel.aoFaceColors, oModel.abHasColor, &oExtras, aoRest, oModel.pCage,
+                        ( anScale[ 0 ] * anScale[ 1 ] * anScale[ 2 ] < 0.0 ) ? TRUE : FALSE ) )
     {
         strError = "has a face with a corner out of range";
         return FALSE;
@@ -959,6 +1000,17 @@ namespace
     {
         uint64_t nHash = 0xCBF29CE484222325ULL;
 
+        if ( oGeometry.pGiven )
+        {
+                // Cut from a cage: by what was given, and how it is cut.
+            nHash = HashInputs( *oGeometry.pGiven );
+            Mix( nHash, oGeometry.pCage->anCounts.size() );
+            Mix( nHash, oGeometry.pCage->aoCreases.size() );
+            Mix( nHash, (uint64_t)oGeometry.oSubdivision.nLevels );
+            Mix( nHash, (uint64_t)( oGeometry.oSubdivision.bLinear ? 1 : 0 ) );
+            Mix( nHash, Bits( oGeometry.oSubdivision.nCreaseAngle ) );
+            return nHash;
+        }
         Mix( nHash, oGeometry.aoVertices.size() );
         for ( size_t nIndex = 0; nIndex < oGeometry.aoVertices.size(); nIndex++ )
             MixVector( nHash, oGeometry.aoVertices[ nIndex ] );
@@ -1062,6 +1114,9 @@ namespace
 
     BOOL SameInputs( const CMesh::SGeometry &oA, const CMesh::SGeometry &oB )
     {
+        if ( oA.pGiven || oB.pGiven )
+            return ( oA.pGiven && oB.pGiven && oA.oSubdivision.Same( oB.oSubdivision ) && oA.bCageFlipped == oB.bCageFlipped &&
+                     ( oA.pCage == oB.pCage || oA.pCage->Same( *oB.pCage ) ) && SameInputs( *oA.pGiven, *oB.pGiven ) ) ? TRUE : FALSE;
         if ( oA.bSmooth != oB.bSmooth || oA.bDoubleSided != oB.bDoubleSided || oA.anFaces != oB.anFaces ||
              oA.abGivenHasColor != oB.abGivenHasColor || oA.anUVs.size() != oB.anUVs.size() ||
              oA.aoGivenColors.size() != oB.aoGivenColors.size() ||
@@ -1534,6 +1589,8 @@ CMesh::CMesh( void ) :
     m_nFitSize( 0.0 ),
     m_nCreaseAngle( 0.0 ),
     m_bNodeWorld( FALSE ),
+    m_bSubdivided( FALSE ),
+    m_bJoinTriangles( TRUE ),
     m_bModelMaterials( FALSE ),
     m_bOuter( FALSE ),
     m_nOuterScale( 1.0 ),
@@ -1640,7 +1697,8 @@ std::unique_ptr<CObjects> CMesh::MakePart( int nFace )
 BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vector<int> &anFaces, BOOL bSmooth, BOOL bDoubleSided,
                          const std::vector<CVector> &aoNormals, const std::vector<FLT> &anUVs,
                          const std::vector<CColor> &aoFaceColors, const std::vector<unsigned char> &abHasColor,
-                         const ModelFile::SModel *pModel, const std::vector<CVector> &aoRest )
+                         const ModelFile::SModel *pModel, const std::vector<CVector> &aoRest,
+                         const std::shared_ptr<const RaySubdivision::SCage> &pCage, BOOL bCageFlipped )
 {
     if ( ! aoRest.empty() && aoRest.size() != aoVertices.size() )
         return FALSE;
@@ -1689,6 +1747,16 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
             pGeometry->aoGivenFactor = pModel->aoFaceFactor;
             pGeometry->anGivenImageUVs = pModel->anFaceImageUVs;
         }
+    }
+
+    if ( pCage && m_bSubdivided )
+    {
+        if ( pCage->anPoint.size() != aoVertices.size() )
+            return FALSE;
+        pGeometry->pCage = pCage;
+        pGeometry->oSubdivision = m_oSubdivision;
+        pGeometry->bCageFlipped = bCageFlipped;
+        pGeometry->pGiven = std::make_shared<const SGeometry>( *pGeometry );
     }
 
     m_bSmooth = bSmooth;
@@ -1968,8 +2036,75 @@ void CMesh::BuildBroad( SGeometry &oGeometry, SBroad &oBroad )
     }
 }
 
+void CMesh::Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined )
+{
+    RaySubdivision::SShape oShape;
+
+    oShape.paoVertices = &aoVertices;
+    oShape.panFaces = &oGiven.anFaces;
+    oShape.paoNormals = oGiven.aoGivenNormals.empty() ? NULL : &oGiven.aoGivenNormals;
+    oShape.paoRest = oGiven.aoRest.empty() ? NULL : &oGiven.aoRest;
+    oShape.panUVs = oGiven.anUVs.empty() ? NULL : &oGiven.anUVs;
+    oShape.panImageUVs = oGiven.anGivenImageUVs.empty() ? NULL : &oGiven.anGivenImageUVs;
+    oShape.bFlipped = oGiven.bCageFlipped;
+    RaySubdivision::Refine( oShape, *oGiven.pCage, oGiven.oSubdivision, oRefined );
+}
+
+void CMesh::CutCage( SGeometry &oGeometry )
+{
+    const SGeometry            &oGiven = *oGeometry.pGiven;
+    RaySubdivision::SRefined    oRefined;
+
+    Cut( oGiven, oGiven.aoVertices, oRefined );
+
+        // Each new face's color and part are those of the face it is cut from.
+    const size_t nFaces = oRefined.anOldFace.size();
+
+    if ( ! oGiven.aoGivenColors.empty() )
+    {
+        oGeometry.aoGivenColors.resize( nFaces );
+        oGeometry.abGivenHasColor.resize( nFaces );
+    }
+    if ( ! oGiven.anGivenParts.empty() )
+        oGeometry.anGivenParts.resize( nFaces );
+    if ( ! oGiven.anGivenFaceImage.empty() )
+    {
+        oGeometry.anGivenFaceImage.resize( nFaces );
+        oGeometry.aoGivenFactor.resize( nFaces );
+    }
+    for ( size_t nFace = 0; nFace < nFaces; nFace++ )
+    {
+        size_t nOld = (size_t)oRefined.anOldFace[ nFace ];
+
+        if ( ! oGiven.aoGivenColors.empty() )
+        {
+            oGeometry.aoGivenColors[ nFace ] = oGiven.aoGivenColors[ nOld ];
+            oGeometry.abGivenHasColor[ nFace ] = oGiven.abGivenHasColor[ nOld ];
+        }
+        if ( ! oGiven.anGivenParts.empty() )
+            oGeometry.anGivenParts[ nFace ] = oGiven.anGivenParts[ nOld ];
+        if ( ! oGiven.anGivenFaceImage.empty() )
+        {
+            oGeometry.anGivenFaceImage[ nFace ] = oGiven.anGivenFaceImage[ nOld ];
+            oGeometry.aoGivenFactor[ nFace ] = oGiven.aoGivenFactor[ nOld ];
+        }
+    }
+    oGeometry.aoVertices.swap( oRefined.aoVertices );
+    oGeometry.anFaces.swap( oRefined.anFaces );
+    oGeometry.anUVs.swap( oRefined.anUVs );
+    oGeometry.anGivenImageUVs.swap( oRefined.anImageUVs );
+    oGeometry.aoRest.swap( oRefined.aoRest );
+    if ( oGeometry.bSmooth )
+        oGeometry.aoGivenNormals.swap( oRefined.aoNormals );
+    else
+        oGeometry.aoGivenNormals.clear();
+}
+
 void CMesh::Build( SGeometry &oGeometry )
 {
+    if ( oGeometry.pGiven )
+        CutCage( oGeometry );
+
         // Each vertex's normal is the sum of the normals of the faces around
         // it, then made a unit vector.
     std::vector<CVector> aoSums( oGeometry.aoVertices.size(), CVector( 0.0, 0.0, 0.0 ) );
@@ -3474,7 +3609,7 @@ void CMesh::ApplyOuterToInline( void )
     if ( ! m_bOuter || IsFromFile() || ! m_pGeometry )
         return;
 
-    const SGeometry      oOld = *m_pGeometry;
+    const SGeometry      oOld = m_pGeometry->Given();
     const FLT            nToRadians = PI / 180.0;
     FLT                  nRX = m_oOuterRotation.GetX() * nToRadians;
     FLT                  nRY = m_oOuterRotation.GetY() * nToRadians;
@@ -3497,7 +3632,8 @@ void CMesh::ApplyOuterToInline( void )
         RotateXYZ( anValue, nRX, nRY, nRZ );
         oNormal.Set( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
     }
-    SetGeometry( aoVertices, oOld.anFaces, oOld.bSmooth, oOld.bDoubleSided, aoNormals, oOld.anUVs, oOld.aoGivenColors, oOld.abGivenHasColor );
+    SetGeometry( aoVertices, oOld.anFaces, oOld.bSmooth, oOld.bDoubleSided, aoNormals, oOld.anUVs, oOld.aoGivenColors, oOld.abGivenHasColor,
+                 NULL, oOld.aoRest, oOld.pCage, oOld.bCageFlipped );
 }
 
 void CMesh::ToJson( IASLib::CObjectNode &oNode )
@@ -3548,6 +3684,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
         if ( m_nCreaseAngle > 0.0 )
             RayJson::PutNumber( oNode, "creaseAngle", m_nCreaseAngle );
         RayJson::PutBool( oNode, "doubleSided", m_bDoubleSided );
+        SubdivisionToJson( oNode );
         UVMapToJson( oNode );
         CutoutToJson( oNode );
         RayJson::PutColor( oNode, "color", m_oColor );
@@ -3558,7 +3695,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
     }
 
     static const SGeometry  oNone = SGeometry();
-    const SGeometry        &oGeometry = m_pGeometry ? *m_pGeometry : oNone;
+    const SGeometry        &oGeometry = m_pGeometry ? m_pGeometry->Given() : oNone;
     IASLib::CArrayNode     *pVertices = oNode.putArray( "vertices" );
     IASLib::CArrayNode     *pFaces = oNode.putArray( "faces" );
 
@@ -3571,6 +3708,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
         for ( size_t nIndex = 0; nIndex < oGeometry.aoGivenNormals.size(); nIndex++ )
             RayJson::AddVector( *pNormals, oGeometry.aoGivenNormals[ nIndex ] );
     }
+    SubdivisionToJson( oNode );
     UVMapToJson( oNode );
     CutoutToJson( oNode );
     if ( ! oGeometry.anUVs.empty() )
@@ -3586,8 +3724,177 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
 
     for ( size_t nIndex = 0; nIndex < oGeometry.aoVertices.size(); nIndex++ )
         RayJson::AddVector( *pVertices, oGeometry.aoVertices[ nIndex ] );
+    if ( oGeometry.pCage )
+    {
+        size_t nFrom = 0;
+
+        for ( int nCount : oGeometry.pCage->anCounts )
+        {
+            IASLib::CArrayNode *pFace = pFaces->addArray();
+
+            for ( int nCorner = 0; nCorner < nCount; nCorner++ )
+                pFace->add( oGeometry.anFaces[ (size_t)oGeometry.pCage->anFrom[ nFrom++ ] ] );
+        }
+        return;
+    }
     for ( size_t nIndex = 0; nIndex + 2 < oGeometry.anFaces.size(); nIndex += 3 )
         pFaces->addArray()->add( oGeometry.anFaces[ nIndex ] )->add( oGeometry.anFaces[ nIndex + 1 ] )->add( oGeometry.anFaces[ nIndex + 2 ] );
+}
+
+BOOL CMesh::SubdivisionFromJson( const IASLib::CJsonNode &oNode )
+{
+    static const char *const astrCutFields[] = { "levels", "scheme", "creases", "corners", "creaseAngle", "borderCorners", "joinTriangles", NULL };
+    const IASLib::CJsonNode *pCut = oNode.get( "subdivision" );
+    const std::string        strLevels = "must be a whole number from 1 to " + std::to_string( RaySubdivision::MOST_LEVELS ) +
+                                         ": how many times its faces are cut in four";
+
+    m_bSubdivided = FALSE;
+    m_oSubdivision = RaySubdivision::SSettings();
+    m_bJoinTriangles = TRUE;
+    if ( pCut == NULL )
+        return TRUE;
+
+    RayJson::CWhere          oWhere( "subdivision" );
+    const IASLib::CJsonNode *pLevels = pCut->isObject() ? pCut->get( "levels" ) : pCut;
+    std::string              strScheme = "catmull-clark", strCorners = "round";
+
+    if ( ! pCut->isObject() && ! pCut->isNumber() )
+        return RayJson::Fail( strLevels + ", or an object with \"levels\"" );
+    if ( pLevels )
+    {
+        double dLevels = pLevels->isNumber() ? pLevels->doubleValue() : 0.0;
+
+        if ( ! ( dLevels >= 1.0 && dLevels <= (double)RaySubdivision::MOST_LEVELS ) || dLevels != floor( dLevels ) )
+            return RayJson::Fail( ( pCut->isObject() ? "levels " : "" ) + strLevels );
+        m_oSubdivision.nLevels = (int)dLevels;
+    }
+    m_bSubdivided = TRUE;
+    if ( ! pCut->isObject() )
+        return TRUE;
+    if ( ! RayJson::OnlyFields( *pCut, astrCutFields ) || ! RayJson::GetString( *pCut, "scheme", strScheme, FALSE ) ||
+         ! RayJson::GetString( *pCut, "borderCorners", strCorners, FALSE ) ||
+         ! RayJson::GetNumber( *pCut, "creaseAngle", m_oSubdivision.nCreaseAngle, FALSE ) ||
+         ! RayJson::GetBool( *pCut, "joinTriangles", m_bJoinTriangles, FALSE ) )
+        return FALSE;
+    if ( strScheme != "catmull-clark" && strScheme != "linear" )
+        return RayJson::Fail( "scheme must be \"catmull-clark\" (smooth) or \"linear\" (cut, but the same shape)" );
+    if ( strCorners != "round" && strCorners != "keep" )
+        return RayJson::Fail( "borderCorners must be \"round\" or \"keep\"" );
+    if ( ! ( m_oSubdivision.nCreaseAngle >= 0.0 && m_oSubdivision.nCreaseAngle <= 180.0 ) )
+        return RayJson::Fail( "creaseAngle must be from 0 (off) to 180 degrees" );
+    m_oSubdivision.bLinear = ( strScheme == "linear" ) ? TRUE : FALSE;
+    m_oSubdivision.bKeepCorners = ( strCorners == "keep" ) ? TRUE : FALSE;
+    if ( oNode.get( "file" ) && ( pCut->get( "creases" ) || pCut->get( "corners" ) ) )
+        return RayJson::Fail( "creases and corners are for a mesh with its own \"vertices\"; a file holds its own, or takes a \"creaseAngle\"" );
+    if ( ! oNode.get( "file" ) && pCut->get( "joinTriangles" ) )
+        return RayJson::Fail( "joinTriangles is for a model loaded from a \"file\"" );
+    return TRUE;
+}
+
+BOOL CMesh::CreasesFromJson( const IASLib::CJsonNode &oNode, const std::vector<int> &anFaces, RaySubdivision::SCage &oCage )
+{
+    const IASLib::CJsonNode *pCut = oNode.get( "subdivision" );
+
+    if ( ! pCut || ! pCut->isObject() )
+        return TRUE;
+
+    RayJson::CWhere oWhere( "subdivision" );
+
+    for ( int nList = 0; nList < 2; nList++ )
+    {
+        const char              *strList = nList ? "corners" : "creases";
+        const int                nPlaces = nList ? 1 : 2;
+        const IASLib::CJsonNode *pList = pCut->get( strList );
+
+        if ( ! pList )
+            continue;
+
+        RayJson::CWhere     oListWhere( strList );
+        const std::string   strWants = nList ? "must be a vertex, or [vertex, sharpness]" : "must be [a, b] or [a, b, sharpness]: the edge between two vertices";
+
+        if ( ! pList->isArray() )
+            return RayJson::Fail( nList ? "must be an array of vertices, or of [vertex, sharpness]" : "must be an array of [a, b] or [a, b, sharpness]" );
+        for ( int nItem = 0; nItem < pList->size(); nItem++ )
+        {
+            RayJson::CWhere          oElement( "", nItem );
+            const IASLib::CJsonNode &oItem = *pList->get( nItem );
+            double                   adValue[ 3 ] = { 0.0, 0.0, 0.0 };
+            FLT                      nSharpness = RaySubdivision::SHARP;
+
+            if ( nList && oItem.isNumber() )
+                adValue[ 0 ] = oItem.doubleValue();
+            else
+            {
+                if ( ! oItem.isArray() || oItem.size() < nPlaces || oItem.size() > nPlaces + 1 )
+                    return RayJson::Fail( strWants );
+                for ( int nValue = 0; nValue < oItem.size(); nValue++ )
+                {
+                    if ( ! oItem.get( nValue )->isNumber() )
+                        return RayJson::Fail( strWants );
+                    adValue[ nValue ] = oItem.get( nValue )->doubleValue();
+                }
+                if ( oItem.size() > nPlaces )
+                    nSharpness = (FLT)adValue[ nPlaces ];
+            }
+            for ( int nPlace = 0; nPlace < nPlaces; nPlace++ )
+            {
+                if ( ! ( adValue[ nPlace ] >= 0.0 && adValue[ nPlace ] < (double)oCage.anPoint.size() ) || adValue[ nPlace ] != floor( adValue[ nPlace ] ) )
+                    return RayJson::Fail( "names a vertex the mesh doesn't have" );
+            }
+            if ( ! ( nSharpness >= 0.0 ) )
+                return RayJson::Fail( "a sharpness must be 0 (smooth) or more; from 10 it is sharp however finely it is cut" );
+            if ( nList )
+            {
+                oCage.aoCorners.push_back( std::make_pair( (int)adValue[ 0 ], nSharpness ) );
+                continue;
+            }
+
+            RaySubdivision::SCrease oCrease;
+
+            oCrease.nA = (int)adValue[ 0 ];
+            oCrease.nB = (int)adValue[ 1 ];
+            oCrease.nSharpness = nSharpness;
+            if ( ! RaySubdivision::HasEdge( oCage, anFaces, oCrease.nA, oCrease.nB ) )
+                return RayJson::Fail( "no face has an edge between those two vertices" );
+            oCage.aoCreases.push_back( oCrease );
+        }
+    }
+    return TRUE;
+}
+
+void CMesh::SubdivisionToJson( IASLib::CObjectNode &oNode ) const
+{
+    if ( ! m_bSubdivided )
+        return;
+
+    IASLib::CObjectNode *pCut = oNode.putObject( "subdivision" );
+
+    pCut->put( "levels", m_oSubdivision.nLevels );
+    pCut->put( "scheme", m_oSubdivision.bLinear ? "linear" : "catmull-clark" );
+    if ( m_oSubdivision.nCreaseAngle > 0.0 )
+        RayJson::PutNumber( *pCut, "creaseAngle", m_oSubdivision.nCreaseAngle );
+    pCut->put( "borderCorners", m_oSubdivision.bKeepCorners ? "keep" : "round" );
+    if ( IsFromFile() )
+    {
+        RayJson::PutBool( *pCut, "joinTriangles", m_bJoinTriangles );
+        return;
+    }
+    if ( ! m_pGeometry || ! m_pGeometry->pCage )
+        return;
+    if ( ! m_pGeometry->pCage->aoCreases.empty() )
+    {
+        IASLib::CArrayNode *pCreases = pCut->putArray( "creases" );
+
+        for ( const RaySubdivision::SCrease &oCrease : m_pGeometry->pCage->aoCreases )
+            pCreases->addArray()->add( oCrease.nA )->add( oCrease.nB )->add( (double)oCrease.nSharpness );
+    }
+    if ( ! m_pGeometry->pCage->aoCorners.empty() )
+    {
+        IASLib::CArrayNode *pCorners = pCut->putArray( "corners" );
+
+        for ( const std::pair<int, FLT> &oCorner : m_pGeometry->pCage->aoCorners )
+            pCorners->addArray()->add( oCorner.first )->add( (double)oCorner.second );
+    }
 }
 
 BOOL CMesh::ReadUVMap( const IASLib::CJsonNode &oNode, BOOL bUnused )
@@ -3718,6 +4025,8 @@ BOOL CMesh::ModelFromJson( const IASLib::CJsonNode &oNode, BOOL bSmooth, BOOL bD
         return RayJson::Fail( "nodeFrame is for a picked \"node\"" );
     if ( m_nCreaseAngle < 0.0 || m_nCreaseAngle > 180.0 )
         return RayJson::Fail( "creaseAngle must be from 0 (off) to 180 degrees" );
+    if ( m_bSubdivided && m_nCreaseAngle > 0.0 )
+        return RayJson::Fail( "a mesh with a \"subdivision\" has the smooth surface's own normals: give the subdivision the \"creaseAngle\"" );
     m_bModelMaterials = FALSE;
     if ( ! RayJson::GetBool( oNode, "modelMaterials", m_bModelMaterials, FALSE ) )
         return FALSE;
@@ -3850,7 +4159,8 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 {
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
                                               "file", "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
-                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", "cutout", NULL };
+                                              "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", "cutout",
+                                              "subdivision", NULL };
     static const char *const astrModelOnly[] = { "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
                                                  "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", NULL };
     static const char *const astrInlineOnly[] = { "vertices", "faces", "normals", "uvs", NULL };
@@ -3863,7 +4173,12 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
     BOOL                    bSmooth = bGivenNormals ? TRUE : m_bSmooth;
     BOOL                    bDoubleSided = m_bDoubleSided;
 
-    if ( ! RayJson::OnlyFields( oNode, astrFields ) ||
+    if ( ! RayJson::OnlyFields( oNode, astrFields ) || ! SubdivisionFromJson( oNode ) )
+        return FALSE;
+        // A surface cut from a cage is smooth unless it is told not to be.
+    if ( m_bSubdivided && ! m_oSubdivision.bLinear )
+        bSmooth = TRUE;
+    if (
          ! RayJson::GetBool( oNode, "smooth", bSmooth, FALSE ) ||
          ! RayJson::GetBool( oNode, "doubleSided", bDoubleSided, FALSE ) ||
          ! RayJson::GetColor( oNode, "color", m_oColor, FALSE ) ||
@@ -3908,6 +4223,10 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
 
     const IASLib::CJsonNode *pVertices = RayJson::Field( oNode, "vertices", TRUE );
     const IASLib::CJsonNode *pFaces = RayJson::Field( oNode, "faces", TRUE );
+    std::shared_ptr<RaySubdivision::SCage> pCage;
+
+    if ( m_bSubdivided )
+        pCage = std::make_shared<RaySubdivision::SCage>();
 
     if ( pVertices == NULL || pFaces == NULL )
         return FALSE;
@@ -3937,10 +4256,13 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
         {
             RayJson::CWhere             oElement( "", nIndex );
             const IASLib::CJsonNode    &oFace = *pFaces->get( nIndex );
+            std::vector<int>            anCorners;
 
-            if ( ! oFace.isArray() || oFace.size() != 3 )
-                return RayJson::Fail( "must be an array of three vertex indices" );
-            for ( int nCorner = 0; nCorner < 3; nCorner++ )
+            if ( m_bSubdivided && ( ! oFace.isArray() || oFace.size() < 3 ) )
+                return RayJson::Fail( "must be an array of three or more vertex indices" );
+            if ( ! m_bSubdivided && ( ! oFace.isArray() || oFace.size() != 3 ) )
+                return RayJson::Fail( "must be an array of three vertex indices (faces with more are for a mesh with a \"subdivision\")" );
+            for ( int nCorner = 0; nCorner < oFace.size(); nCorner++ )
             {
                 const IASLib::CJsonNode *pIndex = oFace.get( nCorner );
                 double                   dIndex = ( pIndex && pIndex->isNumber() ) ? pIndex->doubleValue() : -1.0;
@@ -3948,7 +4270,15 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
                 if ( dIndex != floor( dIndex ) || dIndex < 0 || dIndex >= (double)aoVertices.size() )
                     return RayJson::Fail( "vertex indices must be whole numbers from 0 to " +
                                           std::to_string( (long)aoVertices.size() - 1 ) );
-                anFaces.push_back( (int)dIndex );
+                anCorners.push_back( (int)dIndex );
+            }
+            if ( m_bSubdivided )
+                RaySubdivision::AddFan( *pCage, anFaces.size() / 3, anCorners.size() );
+            for ( size_t nCorner = 1; nCorner + 1 < anCorners.size(); nCorner++ )
+            {
+                anFaces.push_back( anCorners[ 0 ] );
+                anFaces.push_back( anCorners[ nCorner ] );
+                anFaces.push_back( anCorners[ nCorner + 1 ] );
             }
         }
     }
@@ -3999,7 +4329,25 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
         }
     }
 
-    if ( ! SetGeometry( aoVertices, anFaces, bSmooth, bDoubleSided, aoNormals, anUVs ) )
+    if ( pCage )
+    {
+        std::string strError;
+
+        if ( anFaces.empty() )
+            pCage.reset();
+        else
+        {
+            pCage->anPoint = RaySubdivision::JoinPlaces( aoVertices );
+            if ( ! CreasesFromJson( oNode, anFaces, *pCage ) )
+                return FALSE;
+            if ( ! CanCut( *pCage, strError ) )
+                return RayJson::Fail( "the mesh " + strError );
+            if ( bGivenNormals && ! m_oSubdivision.bLinear )
+                return RayJson::Fail( "a mesh with a \"subdivision\" has the smooth surface's own normals, so it takes no \"normals\" unless the scheme is \"linear\"" );
+        }
+    }
+    if ( ! SetGeometry( aoVertices, anFaces, bSmooth, bDoubleSided, aoNormals, anUVs, std::vector<CColor>(), std::vector<unsigned char>(), NULL,
+                        std::vector<CVector>(), pCage ) )
         return FALSE;
     if ( m_pCutout && ! HasCutout() && GetFaceCount() > 0 )
     {

@@ -12643,6 +12643,422 @@ static void SideDataChecks( const char *strScenes )
 
     // 2.0.0: skeletons and poses ("pose"): a strip of skin over two joints,
     // one at the origin and one a unit up it, and the mannequin.
+    // Surfaces cut from a coarse cage (3.0.0): Subdivision.h, and a mesh's
+    // "subdivision".
+static void SubdivisionChecks( const char *strScenes )
+{
+    RayJson::CBaseDirectory         oBase( strScenes );
+    typedef RaySubdivision::SRefined SRefined;
+    typedef std::vector<int>        TInts;
+
+        // A cage of faces with any number of corners, cut.
+    struct SMade
+    {
+        std::vector<CVector>    aoVertices;
+        std::vector<int>        anFaces;
+        std::vector<FLT>        anUVs;
+        RaySubdivision::SCage   oCage;
+
+        SMade( const std::vector<CVector> &aoAt, const std::vector<TInts> &aanPolygons ) : aoVertices( aoAt )
+        {
+            for ( const TInts &anPolygon : aanPolygons )
+            {
+                RaySubdivision::AddFan( oCage, anFaces.size() / 3, anPolygon.size() );
+                for ( size_t n = 1; n + 1 < anPolygon.size(); n++ )
+                    anFaces.insert( anFaces.end(), { anPolygon[ 0 ], anPolygon[ n ], anPolygon[ n + 1 ] } );
+            }
+            oCage.anPoint = RaySubdivision::JoinPlaces( aoVertices );
+        }
+        void Crease( int nA, int nB, FLT nSharpness )
+        {
+            RaySubdivision::SCrease oCrease;
+
+            oCrease.nA = nA;
+            oCrease.nB = nB;
+            oCrease.nSharpness = nSharpness;
+            oCage.aoCreases.push_back( oCrease );
+        }
+        SRefined Cut( int nLevels, BOOL bLinear = FALSE ) const
+        {
+            RaySubdivision::SShape      oShape;
+            RaySubdivision::SSettings   oSettings;
+            SRefined                    oRefined;
+
+            oShape.paoVertices = &aoVertices;
+            oShape.panFaces = &anFaces;
+            oShape.panUVs = anUVs.empty() ? NULL : &anUVs;
+            oSettings.nLevels = nLevels;
+            oSettings.bLinear = bLinear;
+            RaySubdivision::Refine( oShape, oCage, oSettings, oRefined );
+            return oRefined;
+        }
+    };
+        // Each point's first vertex.
+    auto Points = []( const SRefined &oOf )
+    {
+        std::vector<CVector> aoAt( (size_t)oOf.nPoints );
+
+        for ( size_t n = oOf.aoVertices.size(); n-- > 0; )
+            aoAt[ (size_t)oOf.anPoint[ n ] ] = oOf.aoVertices[ n ];
+        return aoAt;
+    };
+    auto Crossed = []( CVector oOne, CVector oTwo ) { return oOne.Cross( oTwo ); };
+        // How many of its edges don't have two faces, one each way.
+    auto Open = []( const SRefined &oOf )
+    {
+        std::map< std::pair<int, int>, int > oEdges;
+        int                                  nOpen = 0;
+
+        for ( size_t n = 0; n < oOf.anFaces.size(); n++ )
+        {
+            int nA = oOf.anPoint[ (size_t)oOf.anFaces[ n ] ], nB = oOf.anPoint[ (size_t)oOf.anFaces[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ];
+
+            oEdges[ std::make_pair( nA, nB ) ]++;
+        }
+        for ( const auto &oEdge : oEdges )
+        {
+            auto oOther = oEdges.find( std::make_pair( oEdge.first.second, oEdge.first.first ) );
+
+            if ( oEdge.second != 1 || oOther == oEdges.end() || oOther->second != 1 )
+                nOpen++;
+        }
+        return nOpen;
+    };
+
+    const std::vector<CVector> aoCube = { CVector( -1, -1, -1 ), CVector( 1, -1, -1 ), CVector( 1, 1, -1 ), CVector( -1, 1, -1 ),
+                                          CVector( -1, -1, 1 ), CVector( 1, -1, 1 ), CVector( 1, 1, 1 ), CVector( -1, 1, 1 ) };
+    const std::vector<TInts>   aanCube = { { 0, 3, 2, 1 }, { 4, 5, 6, 7 }, { 0, 1, 5, 4 }, { 1, 2, 6, 5 }, { 2, 3, 7, 6 }, { 3, 0, 4, 7 } };
+
+        // A cut's points are the last one's and then new ones, and all are on
+        // the surface itself, so those of a coarse cut are in a fine one too:
+        // at the same places, whatever is sharp there.
+    std::vector<SMade>         aoShapes;
+    std::vector<const char *>  astrShapes = { "a smooth cube", "a cube with a sharp side", "a cube with partly sharp edges", "a cube with a sharp corner",
+                                              "a cube with one sharp edge", "a pyramid of triangles and a square", "an open sheet" };
+    std::vector<CVector>       aoSheet;
+    std::vector<TInts>         aanSheet;
+
+    for ( int n = 0; n < 5; n++ )
+        aoShapes.push_back( SMade( aoCube, aanCube ) );
+    aoShapes.push_back( SMade( { CVector( -1, 0, -1 ), CVector( 1, 0, -1 ), CVector( 1, 0, 1 ), CVector( -1, 0, 1 ), CVector( 0, 1.5, 0 ) },
+                               { { 0, 1, 2, 3 }, { 1, 0, 4 }, { 2, 1, 4 }, { 3, 2, 4 }, { 0, 3, 4 } } ) );
+    for ( int n = 0; n < 20; n++ )
+        aoSheet.push_back( CVector( n % 5, 0.4 * ( ( ( n % 5 ) * 3 + ( n / 5 ) * 5 ) % 3 ), n / 5 ) );
+    for ( int n = 0; n < 14; n++ )
+    {
+        if ( n % 5 != 4 )
+            aanSheet.push_back( { n, n + 5, n + 6, n + 1 } );
+    }
+    aoShapes.push_back( SMade( aoSheet, aanSheet ) );
+    for ( int n = 0; n < 4; n++ )
+        aoShapes[ 1 ].Crease( aanCube[ 1 ][ (size_t)n ], aanCube[ 1 ][ (size_t)( ( n + 1 ) % 4 ) ], 10.0 );
+    aoShapes[ 2 ].Crease( 4, 5, 1.6 );
+    aoShapes[ 2 ].Crease( 5, 6, 1.6 );
+    aoShapes[ 2 ].Crease( 0, 1, 0.6 );
+    aoShapes[ 3 ].oCage.aoCorners.push_back( std::make_pair( 6, (FLT)10.0 ) );
+    aoShapes[ 4 ].Crease( 5, 6, 10.0 );
+    for ( size_t nShape = 0; nShape < aoShapes.size(); nShape++ )
+    {
+        SRefined             oCoarse = aoShapes[ nShape ].Cut( 2 ), oFine = aoShapes[ nShape ].Cut( 5 );
+        std::vector<CVector> aoCoarse = Points( oCoarse ), aoFine = Points( oFine );
+        double               dOff = 0.0, dTurn = 0.0;
+        bool                 bTurned = false;
+
+        for ( size_t n = 0; n < aoCoarse.size(); n++ )
+            dOff = (std::max)( dOff, (double)( aoCoarse[ n ] - aoFine[ n ] ).Magnitude() );
+        Check( aoCoarse.size() < aoFine.size() && dOff < 1e-12, astrShapes[ nShape ] );
+        if ( dOff >= 1e-12 )
+            printf( "  a cut's points are %g off the surface\n", dOff );
+
+            // Its normals are the surface's: a fine cut's faces about a point
+            // hardly turn from it.
+        for ( size_t nFace = 0; nFace + 2 < oFine.anFaces.size(); nFace += 3 )
+        {
+            CVector oA( oFine.aoVertices[ (size_t)oFine.anFaces[ nFace ] ] );
+            CVector oOne( oFine.aoVertices[ (size_t)oFine.anFaces[ nFace + 1 ] ] - oA ), oTwo( oFine.aoVertices[ (size_t)oFine.anFaces[ nFace + 2 ] ] - oA );
+            CVector oFace( Crossed( oOne, oTwo ) );
+
+            if ( oFace.Magnitude() < 1e-9 )
+                continue;
+            oFace.Normalize();
+            for ( size_t n = nFace; n < nFace + 3; n++ )
+            {
+                CVector oNormal( oFine.aoNormals[ (size_t)oFine.anFaces[ n ] ] );
+
+                dTurn = (std::max)( dTurn, 1.0 - (double)oNormal.Dot( oFace ) );
+                bTurned = bTurned || fabs( oNormal.Magnitude() - 1.0 ) > 1e-9;
+            }
+        }
+            // (A sharp corner is a cone's tip, which has none.)
+        Check( ( dTurn < 0.03 || nShape == 3 ) && ! bTurned, "and its normals are its faces', as fine as it is cut" );
+        if ( dTurn >= 0.03 && nShape != 3 )
+            printf( "  %s: normals up to %g degrees from their faces'\n", astrShapes[ nShape ], acos( 1.0 - dTurn ) * 180.0 / PI );
+        if ( nShape < 6 )
+            Check( Open( oFine ) == 0, "it is closed" );
+        Check( (double)( oFine.anFaces.size() / 3 ) == RaySubdivision::CountTriangles( aoShapes[ nShape ].oCage, 5 ), "it has as many triangles as were counted" );
+    }
+
+        // A corner of a cube goes to 5/12 of the way in: (9 v + 4 sum(edges)
+        // + sum(faces)) / 24, by hand.
+    CVector oCorner( Points( aoShapes[ 0 ].Cut( 1 ) )[ 0 ] );
+
+    Check( fabs( oCorner.GetX() - oCorner.GetY() ) < 1e-12 && fabs( ABS( oCorner.GetX() ) - 0.5 ) < 1e-12, "a cube's corner goes where Catmull and Clark's rule says" );
+
+        // A sharp side stays flat, and its edge a sharp one: two normals.
+    {
+        SRefined oSharp = aoShapes[ 1 ].Cut( 3 );
+        int      nFlat = 0, nSplit = (int)oSharp.aoVertices.size() - oSharp.nPoints;
+
+        for ( size_t n = 0; n < oSharp.aoVertices.size(); n++ )
+        {
+            if ( fabs( oSharp.aoVertices[ n ].GetZ() - 1.0 ) < 1e-12 && fabs( oSharp.aoNormals[ n ].GetZ() - 1.0 ) < 1e-12 )
+                nFlat++;
+        }
+        Check( nFlat == 81 && nSplit == 32, "a side with sharp edges stays flat, and the light breaks at them" );
+    }
+
+        // Surface coordinates: smoothed inside, straight along a seam, and
+        // both sides of a seam at one place.
+    {
+        std::vector<CVector> aoAt;
+        std::vector<TInts>   aanFaces;
+
+        for ( size_t nFace = 0; nFace < aanCube.size(); nFace++ )
+        {
+            aanFaces.push_back( { (int)nFace * 4, (int)nFace * 4 + 1, (int)nFace * 4 + 2, (int)nFace * 4 + 3 } );
+            for ( int nPoint : aanCube[ nFace ] )
+                aoAt.push_back( aoCube[ (size_t)nPoint ] );
+        }
+
+        SMade oBox( aoAt, aanFaces );
+
+        for ( size_t nFace = 0; nFace < 6; nFace++ )
+            oBox.anUVs.insert( oBox.anUVs.end(), { nFace * 2.0, 0.0, nFace * 2.0 + 1.0, 0.0, nFace * 2.0 + 1.0, 1.0, nFace * 2.0, 1.0 } );
+
+        SRefined oCut = oBox.Cut( 3 );
+        double   dArea = 0.0, dOff = 0.0;
+
+        std::vector<CVector> aoPlain = Points( aoShapes[ 0 ].Cut( 3 ) ), aoSeamed = Points( oCut );
+
+        Check( Open( oCut ) == 0 && oCut.nPoints == 386 && oCut.aoVertices.size() == 6 * 81, "faces with coordinates of their own meet without a crack" );
+        for ( size_t n = 0; n < aoPlain.size() && n < aoSeamed.size(); n++ )
+            dOff = (std::max)( dOff, (double)ABS( aoPlain[ n ].Magnitude() - aoSeamed[ n ].Magnitude() ) );
+        Check( dOff < 1e-12, "and are as smooth as without" );
+        for ( size_t n = 0; n + 2 < oCut.anFaces.size(); n += 3 )
+        {
+            const FLT *pA = &oCut.anUVs[ (size_t)oCut.anFaces[ n ] * 2 ], *pB = &oCut.anUVs[ (size_t)oCut.anFaces[ n + 1 ] * 2 ];
+            const FLT *pC = &oCut.anUVs[ (size_t)oCut.anFaces[ n + 2 ] * 2 ];
+
+            dArea += 0.5 * ( ( pB[ 0 ] - pA[ 0 ] ) * ( pC[ 1 ] - pA[ 1 ] ) - ( pB[ 1 ] - pA[ 1 ] ) * ( pC[ 0 ] - pA[ 0 ] ) );
+        }
+        Check( fabs( dArea - 6.0 ) < 1e-9, "each face's coordinates still cover its square" );
+    }
+
+        // A linear cut leaves the shape, however fine.
+    {
+        SRefined oFlat = aoShapes[ 0 ].Cut( 3, TRUE );
+        double   dOff = 0.0;
+
+        for ( CVector oAt : oFlat.aoVertices )
+            dOff = (std::max)( dOff, fabs( (std::max)( ABS( oAt.GetX() ), (std::max)( ABS( oAt.GetY() ), ABS( oAt.GetZ() ) ) ) - 1.0 ) );
+        Check( dOff < 1e-12 && oFlat.anFaces.size() == 6 * 64 * 2 * 3 && Open( oFlat ) == 0, "a linear cut leaves a cube a cube" );
+    }
+
+        // An edge of four faces has no smooth place where it ends: the point
+        // stays, and doesn't fly off.
+    {
+        SMade  oOdd( { CVector( 0, 0, 0 ), CVector( 0, 1, 0 ), CVector( 1, 0, 0 ), CVector( 0, 0, 1 ), CVector( -1, 0, 0 ), CVector( 0, 0, -1 ),
+                       CVector( 101, 0, 0 ) }, { { 0, 1, 2 }, { 1, 0, 3 }, { 0, 1, 4 }, { 1, 0, 5 }, { 0, 2, 3 }, { 0, 4, 5 }, { 1, 3, 2 }, { 1, 5, 4 }, { 2, 3, 6 }, { 3, 2, 6 } } );
+        bool   bIn = true;
+
+        for ( CVector oAt : oOdd.Cut( 3 ).aoVertices )
+            bIn = bIn && oAt.GetX() >= -1.0 && oAt.GetX() <= 101.0 && oAt.GetY() >= 0.0 && oAt.GetY() <= 1.0 && ABS( oAt.GetZ() ) <= 1.0;
+        Check( bIn, "a surface stays within its cage where more than two faces share an edge" );
+    }
+
+        // Triangles go back together as the four-sided faces they were.
+    {
+        TInts anCounts, anFrom;
+
+        RaySubdivision::JoinTriangles( aoShapes[ 6 ].aoVertices, aoShapes[ 6 ].anFaces, TInts(), anCounts, anFrom );
+        Check( anCounts.size() == aanSheet.size() && anFrom.size() == aanSheet.size() * 4, "a sheet's triangles are joined in pairs again" );
+        RaySubdivision::JoinTriangles( aoShapes[ 5 ].aoVertices, aoShapes[ 5 ].anFaces, TInts(), anCounts, anFrom );
+        Check( anCounts.size() == 5, "a pyramid's square is joined, and its sides left alone" );
+    }
+
+        // The files that keep their faces.
+    ModelFile::SModel   oModel;
+    std::string         strError;
+    const std::string   strObj = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nv .5 2 0\nvt 0 0\nvt 1 1\nf 1/1 2/1 3/1 5/1 4/1\nf 4/2 3/2 2/2 1/2\n"
+                                 "t crease 2/1/0 0 1 2.5\nt corner 1/1/0 4 3\n";
+
+    Check( ModelFile::Read( strObj, "a.obj", oModel, strError, TRUE ) == TRUE && oModel.pCage && oModel.pCage->anCounts == TInts( { 5, 4 } ) &&
+           oModel.pCage->aoCreases.size() == 1 && oModel.pCage->aoCreases[ 0 ].nSharpness == 2.5 && oModel.pCage->aoCorners.size() == 1 &&
+           oModel.aoVertices.size() == 9, "an OBJ file's faces, creases and corners make a cage" );
+    if ( oModel.pCage )
+    {
+        bool bSame = true;
+
+        for ( size_t n = 0; n < oModel.aoVertices.size(); n++ )
+            bSame = bSame && ( oModel.aoVertices[ n ] - oModel.aoVertices[ (size_t)oModel.pCage->anPoint[ n ] ] ).Magnitude() == 0.0;
+        Check( bSame && RaySubdivision::HasEdge( *oModel.pCage, oModel.anFaces, 0, 1 ) && ! RaySubdivision::HasEdge( *oModel.pCage, oModel.anFaces, 0, 2 ),
+               "its points are the file's, whatever their surface coordinates" );
+    }
+    oModel = ModelFile::SModel();
+    Check( ModelFile::Read( strObj, "a.obj", oModel, strError ) == TRUE && ! oModel.pCage, "without a subdivision there is none" );
+    Check( ! ModelFile::Read( strObj + "t crease 2/1/0 0 9 1\n", "a.obj", oModel, strError, TRUE ) && strError.find( "crease" ) != std::string::npos,
+           "a crease between vertices a file doesn't have is refused" );
+
+    oModel = ModelFile::SModel();
+    Check( ModelFile::ReadBlend( ReadFile( std::string( strScenes ) + "/models/blend_creased.blend" ), "", oModel, strError, TRUE ) == TRUE && oModel.pCage &&
+           oModel.pCage->anCounts == TInts( 6, 4 ) && oModel.pCage->aoCreases.size() == 5 && oModel.pCage->aoCorners.size() == 1 &&
+           fabs( oModel.pCage->aoCorners[ 0 ].second - 2.5 ) < 1e-6, "a .blend file's faces and creases make a cage" );
+    if ( oModel.pCage )
+    {
+        int nSharp = 0, nPartly = 0;
+
+        for ( const RaySubdivision::SCrease &oCrease : oModel.pCage->aoCreases )
+        {
+            CVector oA( oModel.aoVertices[ (size_t)oCrease.nA ] ), oB( oModel.aoVertices[ (size_t)oCrease.nB ] );
+
+            nSharp += ( oCrease.nSharpness == 10.0 && oA.GetY() == 1.0 && oB.GetY() == 1.0 ) ? 1 : 0;
+            nPartly += ( fabs( oCrease.nSharpness - 1.6 ) < 1e-6 && oA.GetY() == -1.0 && oA.GetZ() == -1.0 && oB.GetZ() == -1.0 ) ? 1 : 0;
+        }
+        Check( nSharp == 4 && nPartly == 1, "a crease is as sharp as Blender has it (ten times its square)" );
+
+            // Its faces look out, as the model's triangles do.
+        RaySubdivision::SShape      oShape;
+        SRefined                    oCut;
+        bool                        bOut = true;
+
+        oShape.paoVertices = &oModel.aoVertices;
+        oShape.panFaces = &oModel.anFaces;
+        RaySubdivision::Refine( oShape, *oModel.pCage, RaySubdivision::SSettings(), oCut );
+        for ( size_t n = 0; n + 2 < oCut.anFaces.size(); n += 3 )
+        {
+            const int *pnOld = &oModel.anFaces[ (size_t)oCut.anOldFace[ n / 3 ] * 3 ];
+            CVector    oA( oCut.aoVertices[ (size_t)oCut.anFaces[ n ] ] ), oOld( oModel.aoVertices[ (size_t)pnOld[ 0 ] ] );
+            CVector    oNew( Crossed( oCut.aoVertices[ (size_t)oCut.anFaces[ n + 1 ] ] - oA, oCut.aoVertices[ (size_t)oCut.anFaces[ n + 2 ] ] - oA ) );
+            CVector    oWas( Crossed( oModel.aoVertices[ (size_t)pnOld[ 1 ] ] - oOld, oModel.aoVertices[ (size_t)pnOld[ 2 ] ] - oOld ) );
+
+            bOut = bOut && oNew.Dot( oWas ) > 0.0;
+        }
+        Check( bOut, "and its faces look the same way" );
+    }
+
+        // A mesh's "subdivision".
+    auto Mesh = [ & ]( const std::string &strText, BOOL &bRead )
+    {
+        std::unique_ptr<IASLib::CJsonNode>  pNode( RayJson::Parse( strText ) );
+        std::unique_ptr<CMesh>              pMesh( new CMesh );
+
+        bRead = ( pNode && pMesh->FromJson( *pNode ) ) ? TRUE : FALSE;
+        strError = bRead ? "" : RayJson::GetError();
+        RayJson::ClearError();
+        return pMesh;
+    };
+    auto Refused = [ & ]( const std::string &strText, const char *strWhy )
+    {
+        BOOL bRead = TRUE;
+
+        Mesh( strText, bRead );
+        Check( bRead == FALSE && strError.find( strWhy ) != std::string::npos, strWhy );
+        if ( strError.find( strWhy ) == std::string::npos )
+            printf( "  it said: %s\n", strError.c_str() );
+    };
+    const std::string   strCube = "{\"vertices\": [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]], "
+                                  "\"faces\": [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]";
+    BOOL                    bRead = FALSE;
+    std::unique_ptr<CMesh>  pCube = Mesh( strCube + ", \"subdivision\": 3}", bRead );
+
+    Check( bRead == TRUE && pCube->GetFaceCount() == 6 * 64 * 2 && pCube->GetGeometry()->bSmooth, "a mesh with a subdivision is cut, and smooth" );
+    pCube = Mesh( strCube + ", \"smooth\": false, \"subdivision\": {\"levels\": 2, \"creases\": [[4, 5], [5, 6, 1.5]], \"corners\": [0, [1, 2]], \"borderCorners\": \"keep\"}}", bRead );
+    Check( bRead == TRUE && ! pCube->GetGeometry()->bSmooth, "and takes creases, corners and flat faces" );
+    if ( bRead )
+    {
+        std::unique_ptr<IASLib::CObjectNode> pOut( new IASLib::CObjectNode );
+
+        pCube->ToJson( *pOut );
+
+        std::unique_ptr<CMesh> pAgain = Mesh( std::string( (const char *)pOut->toString() ), bRead );
+
+        Check( bRead == TRUE && pOut->get( "faces" )->size() == 6 && pOut->get( "faces" )->get( 0 )->size() == 4 && pAgain->GetGeometry() == pCube->GetGeometry(),
+               "a saved mesh keeps its cage, and is the same when read again" );
+    }
+    Refused( strCube + "}", "a mesh with a \"subdivision\"" );
+    Refused( strCube + ", \"subdivision\": 0}", "from 1 to" );
+    Refused( strCube + ", \"subdivision\": {\"levels\": 2.5}}", "from 1 to" );
+    Refused( strCube + ", \"subdivision\": true}", "whole number" );
+    Refused( strCube + ", \"subdivision\": {\"scheme\": \"loop\"}}", "catmull-clark" );
+    Refused( strCube + ", \"subdivision\": {\"creases\": [[0, 6]]}}", "no face has an edge" );
+    Refused( strCube + ", \"subdivision\": {\"creases\": [[0, 8]]}}", "doesn't have" );
+    Refused( strCube + ", \"subdivision\": {\"creases\": [[0]]}}", "between two vertices" );
+    Refused( strCube + ", \"subdivision\": {\"corners\": [[0, -1]]}}", "sharpness" );
+    Refused( "{\"file\": \"models/mug.obj\", \"subdivision\": 2, \"creaseAngle\": 30}", "give the subdivision the" );
+    Refused( "{\"file\": \"models/mug.obj\", \"subdivision\": 10}", "million triangles" );
+    Refused( "{\"file\": \"models/mug.obj\", \"subdivision\": {\"corners\": [1]}}", "its own \"vertices\"" );
+
+        // A mirrored file is the same surface, mirrored; and a bent character
+        // is bent first, and its texture stays with its skin.
+    std::unique_ptr<CMesh>  pMug = Mesh( "{\"file\": \"models/mug.obj\", \"subdivision\": 2}", bRead );
+    BOOL                    bMug = bRead;
+    std::unique_ptr<CMesh>  pTurned = Mesh( "{\"file\": \"models/mug.obj\", \"subdivision\": 2, \"scale\": [-1, 1, 1]}", bRead );
+
+    Check( bMug && bRead && pMug->GetFaceCount() == pTurned->GetFaceCount(), "a mug is cut, and its mirror image" );
+    if ( bMug && bRead )
+    {
+        const CMesh::SGeometry &oMug = *pMug->GetGeometry(), &oTurned = *pTurned->GetGeometry();
+        double                  dLow = (double)( CVector( oMug.oMinimum ).GetX() + CVector( oTurned.oMaximum ).GetX() );
+        double                  dVolume = 0.0, dTurned = 0.0;
+
+        for ( int nTurn = 0; nTurn < 2; nTurn++ )
+        {
+            const CMesh::SGeometry &oOf = nTurn ? oTurned : oMug;
+
+            for ( size_t n = 0; n + 2 < oOf.anKept.size(); n += 3 )
+            {
+                CVector oA( oOf.aoVertices[ (size_t)oOf.anKept[ n ] ] ), oB( oOf.aoVertices[ (size_t)oOf.anKept[ n + 1 ] ] ), oC( oOf.aoVertices[ (size_t)oOf.anKept[ n + 2 ] ] );
+
+                CVector oAcross( Crossed( oB, oC ) );
+
+                ( nTurn ? dTurned : dVolume ) += (double)oA.Dot( oAcross ) / 6.0;
+            }
+        }
+        Check( fabs( dLow ) < 1e-9 && dVolume > 0.1 && fabs( dVolume - dTurned ) < 1e-9, "a mirrored cage's faces are turned round with it" );
+    }
+
+    const std::string       strFigure = "{\"file\": \"models/mannequin.glb\", \"subdivision\": 1, \"pose\": ";
+    std::unique_ptr<CMesh>  pRest = Mesh( strFigure + "{}}", bRead ), pWave = Mesh( strFigure + "{\"animation\": \"Wave\", \"time\": 0.7}}", bRead );
+    std::unique_ptr<CMesh>  pRough = Mesh( "{\"file\": \"models/mannequin.glb\", \"pose\": {\"animation\": \"Wave\", \"time\": 0.7}}", bRead );
+
+    Check( bRead == TRUE && pWave->GetGeometry() && pWave->GetGeometry()->aoRest.size() == pWave->GetGeometry()->aoVertices.size() &&
+           pWave->GetFaceCount() == pRest->GetFaceCount(), "a character is bent, and then smoothed" );
+    if ( pWave->GetGeometry() && pRough->GetGeometry() )
+    {
+        CVector oLow( pWave->GetGeometry()->oMinimum ), oHigh( pRough->GetGeometry()->oMaximum );
+        CVector oIn = CVector( pRough->GetGeometry()->oMinimum ) - oLow, oOut = CVector( pWave->GetGeometry()->oMaximum ) - oHigh;
+
+        Check( oIn.GetX() < 1e-9 && oIn.GetY() < 1e-9 && oIn.GetZ() < 1e-9 && oOut.GetX() < 1e-9 && oOut.GetY() < 1e-9 && oOut.GetZ() < 1e-9,
+               "and stays within its cage" );
+
+        std::vector<ModelFile::SRig::SMix>                aoMix;
+        std::vector< std::vector<ModelFile::SRig::SMix> > aaoNone;
+        std::vector<CVector>                              aoBent;
+        double                                            dOff = 0.0;
+
+        pWave->PoseSteps( 0.0, 24.0, 0.0, aoMix, aaoNone );
+        Check( pWave->BentAt( aoMix, aoBent, strError ) == TRUE && aoBent.size() == pWave->GetGeometry()->aoVertices.size() &&
+               pWave->BentFaces() == pWave->GetGeometry()->anFaces, "what fur and moving things ask of a bent mesh is the smooth one" );
+        for ( size_t n = 0; n < aoBent.size() && n < pWave->GetGeometry()->aoVertices.size(); n++ )
+        {
+            CVector oAt( pWave->GetGeometry()->aoVertices[ n ] );
+
+            dOff = (std::max)( dOff, (double)( aoBent[ n ] - oAt ).Magnitude() );
+        }
+        Check( dOff < 1e-12, "at the same places" );
+    }
+}
+
 static void PoseChecks( const char *strScenes )
 {
     RayJson::CBaseDirectory oBase( strScenes );
@@ -13671,6 +14087,7 @@ int main( int argc, char **argv )
         ImageFormatChecks( argv[ 2 ] );
         GltfMaterialChecks( argv[ 2 ] );
         PoseChecks( argv[ 2 ] );
+        SubdivisionChecks( argv[ 2 ] );
         SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )

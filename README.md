@@ -119,6 +119,12 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   and fur (1.8).
 
   <img src="docs/images/tests/curves_test.png" alt="Straight pieces, a Catmull-Rom curve and a B-spline through the same five points, a tapering spring, a tuft of grass and a tuft of striped ribbons" width="320">
+- **Subdivision surfaces:** a mesh's `"subdivision"` (3.0.0) cuts a smooth surface from its coarse faces by
+  Catmull and Clark's rule, as animated films and Blender do: faces with any number of corners, sharp
+  and partly sharp edges (Blender's creases among them), open borders, and points and normals exactly on
+  the surface. A character is bent first and smoothed after, and fur grows on its smooth skin. On the CPU and the GPU:
+
+  <img src="docs/images/tests/subdivision_test.png" alt="Coarse meshes at the back and the smooth surfaces cut from them in front: two cubes, a jack, a mug, a sheet and a waving figure" width="400">
 - **Fur:** a `fur` object (1.8.3) grows hairs on a mesh when the scene loads, from a groom the scene
   gives: how many, how long, how they are combed or which hand-drawn guide hairs they follow, and how
   they clump, curl, frizz and droop. Textures can thin it, lengthen it, lay it flat and color it. Every
@@ -1299,6 +1305,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/curves_test.png" alt="render_curves" width="260"><br><code>render_curves</code></td><td align="center"><img src="docs/images/tests/hair_test.png" alt="render_hair" width="260"><br><code>render_hair</code></td><td align="center"><img src="docs/images/tests/fur_test.png" alt="render_fur" width="260"><br><code>render_fur</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fur_motion_test.png" alt="render_fur_motion" width="240"><br><code>render_fur_motion (frame 12)</code></td><td align="center"><img src="docs/images/tests/monster_test.png" alt="render_monster" width="240"><br><code>render_monster</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fur_touch_test.png" alt="render_fur_touch" width="240"><br><code>render_fur_touch (frame 18)</code></td><td align="center"><img src="docs/images/tests/fur_detail_test.png" alt="render_fur_detail" width="240"><br><code>render_fur_detail</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/subdivision_test.png" alt="render_subdivision" width="260"><br><code>render_subdivision</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/extrusion_test.png" alt="render_extrusion" width="260"><br><code>render_extrusion</code></td><td align="center"><img src="docs/images/tests/implicit_test.png" alt="render_implicit" width="260"><br><code>render_implicit</code></td><td align="center"><img src="docs/images/tests/blob_test.png" alt="render_blob" width="260"><br><code>render_blob</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fractal_test.png" alt="render_fractal" width="260"><br><code>render_fractal</code></td><td align="center"><img src="docs/images/tests/apollo_lenses_test.png" alt="render_apollo_lenses" width="160"><br><code>render_apollo_lenses</code></td><td align="center"><img src="docs/images/tests/film_test.png" alt="render_film" width="240"><br><code>render_film</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td></tr>
