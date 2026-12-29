@@ -12,6 +12,9 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Snow on the roadmap.** Two sets of work: snow that lies and falls in 3.4 and 3.5 (a sparkling snow
+  material, drifts, snow on things, tracks, flakes, a winter sky), and snow that flies in 5.5 (powder and
+  spindrift). In `docs/roadmap.md` and the gallery's coming releases; nothing in Ray changes yet.
 - **Mosswick walks (2.3.0).** The furry monster of 1.8.6 has a skeleton of 17 joints and a walk, a waddle
   on feet and knuckles, made by a script as his body and groom are (`tools/make_monster_walk.py`, which
   writes `scenes/models/mosswick.glb`). At rest he is just as `monster_test.ray` has him, and the same

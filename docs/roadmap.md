@@ -1112,10 +1112,12 @@ Bitterli, Tappan and Burley, "A Practical and Controllable Hair and Fur Model" (
 
 Jeffrey, 2026-12-28: the next four major versions, in this order: animated characters, then real
 surface detail, then the sea, then fire and flowing fluids. Each minor version below is a release of
-its own, tagged when its last step is merged. Every one adds new fields, objects or materials, so
-existing scenes keep their images byte for byte. As for hair and fur, each step comes with a render,
-a test scene of its own, a place in the torture test when its version's last step is in, and its
-cases in `tools/gpu_check.py` where the GPU can draw it.
+its own, tagged when its last step is merged. Snow came later the same day, and on 2026-12-29 he
+split it into two sets of work: snow that lies and falls (3.4 and 3.5), once displacement is there
+to shape it, and snow that flies (5.5), once 5.1's gas solver is there to carry it. Every one adds
+new fields, objects or materials, so existing scenes keep their images byte for byte. As for hair
+and fur, each step comes with a render, a test scene of its own, a place in the torture test when
+its version's last step is in, and its cases in `tools/gpu_check.py` where the GPU can draw it.
 
 ## 2.0 to 2.3: animated characters
 
@@ -1154,7 +1156,7 @@ walking.
   with motion blur. It was rendered on one graphics card; it is there as a first long job for the render
   containers.
 
-## 3.0 to 3.3: displacement and subdivision surfaces
+## 3.0 to 3.5: displacement, subdivision surfaces and snow
 
 A bump map only tilts the normal: the outline stays smooth and nothing casts a shadow. A mesh is
 always triangles: the OBJ, PLY and Blender readers split larger faces as they read them, so a model
@@ -1177,6 +1179,30 @@ meant to be smoothed comes in as its coarse cage.
   cracked bark, layered rock), as presets whose color, roughness and displacement line up, and a
   showcase scene.
 
+Snow, the first set. Ray can already light shade blue from the sky and let light wander under a
+surface (`subsurface`); it has no drifts, no snow on things, no tracks, no sparkle and no flakes.
+
+- **3.4: snow that lies.** *L.*
+  1. **3.4.0: a snow material.** Light that soaks in a few millimeters and loses its red on the way,
+     crystal grain, and glints: tiny mirror faces fixed to the surface, after Jakob and others, that
+     hold still from frame to frame and look right near and far. As a `snow` preset. The first test
+     is a short camera move, since glints are what a denoiser most easily loses.
+  2. **3.4.1: drifts.** A height texture for 3.1's displacement, shaped by the wind: long ramps, steep
+     sheltered sides, worn ledges, and hollows round trees and posts.
+  3. **3.4.2: snow on things.** A cover that names an object, as `fur` does, and grows a layer where
+     the object faces open sky. Rays toward the sky find what is sheltered, and snow too steep to stay
+     slides off, after Fearing.
+- **3.5: a winter scene.** *L.*
+  1. **3.5.0: tracks.** Objects and posed characters press into the snow and push up a rim; edges too
+     steep to stand slump, and new snow slowly fills the marks. A frame depends on those before it,
+     so tracks are worked out once and saved, as `--bake` does for moving fur. Cells of about a
+     centimeter need 3.2's detail where it shows.
+  2. **3.5.1: falling snow.** Flakes of many sizes, each with its own speed and sway, with motion blur.
+     Their places come from a formula, so a farm can take frames in any order; 4.3's spray can use the
+     same particles.
+  3. **3.5.2: a winter sky.** A sky worked out from the sun's height, so shade changes color with the
+     hour, and the ice halo: a ring 22 degrees round the sun, with sun dogs. Then a showcase scene.
+
 ## 4.0 to 4.3: oceans and moving water
 
 Ray has the glass-like water of its transparent material, caustics by photons, and clouds of haze;
@@ -1198,7 +1224,7 @@ horizon.
   drawn as small spheres near the camera and as haze farther off, with motion blur; and a film of a
   ship in heavy seas.
 
-## 5.0 to 5.4: explosions, flame and fluid flow
+## 5.0 to 5.5: explosions, flame, fluid flow and flying snow
 
 Ray's volumes are smoke and clouds from a noise texture, lit by lamps and marched in steps. They
 don't flow, give off no light of their own, and light scatters in them once.
@@ -1220,10 +1246,17 @@ don't flow, give off no light of their own, and light scatters in them once.
   (FLIP), its surface rebuilt as a mesh for each frame, with thick liquids such as honey and lava.
   It takes over from 4.x's height field where water leaves the surface: falls, breakers and spilled
   glasses. Then a film with all of it.
+- **5.5: snow that flies.** *M to L.* Snow, the second set, on 3.5's tracks and 5.1's solver: powder
+  kicked up by feet and falling lumps, clumps that drag tails of dust which billow and settle, and
+  spindrift, loose snow the wind streams along the ground and off the crests. Then a film: Mosswick
+  walking through deep snow.
 
 Sources: glTF 2.0's specification (skins, animations, morph targets); Catmull and Clark (1978);
 DeRose, Kass and Truong, "Subdivision Surfaces in Character Animation" (1998); Tessendorf,
 "Simulating Ocean Water" (2001); Fedkiw, Stam and Jensen, "Visual Simulation of Smoke" (2001);
 Nguyen, Fedkiw and Jensen, "Physically Based Modeling and Animation of Fire" (2002); Feldman,
 O'Brien and Arikan, "Animating Suspended Particle Explosions" (2003); Zhu and Bridson, "Animating
-Sand as a Fluid" (2005).
+Sand as a Fluid" (2005). For snow: Fearing, "Computer Modelling of Fallen Snow" (2000); Jakob, Hasan,
+Yan, Lawrence, Ramamoorthi and Marschner, "Discrete Stochastic Microfacet Models" (2014); and dxu's
+[wobble-fx snow demo](https://github.com/dxu/wobble-fx/tree/main/snow) (MIT), whose list of twelve
+layers this plan follows. Ray's version is to be written from the published methods.
