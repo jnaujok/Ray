@@ -326,12 +326,13 @@ void CFur::SetSaveSettled( BOOL bSave )
 
 BOOL CFur::Waits( void ) const
 {
-    return ( t_papLoading && ( ( m_bMotion && m_anMoved.empty() ) || ( PosePlays() && m_aoPosedAt.empty() ) ) ) ? TRUE : FALSE;
+    return ( t_papLoading && ( ( m_bMotion && m_anMoved.empty() ) || ( PosePlays() && m_aoPosedAt.empty() ) ||
+                                ( m_bAutoDetail && ! m_bFitted ) ) ) ? TRUE : FALSE;
 }
 
 void CFur::Register( void )
 {
-    if ( ( m_bMotion || PosePlays() ) && t_papLoading && t_nKeeping == 0 )
+    if ( ( m_bMotion || PosePlays() || m_bAutoDetail ) && t_papLoading && t_nKeeping == 0 )
         t_papLoading->push_back( this );
 }
 

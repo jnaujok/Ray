@@ -126,6 +126,8 @@ CFur::CFur( void ) :
     m_nFrizz( 0.0 ),
     m_nSeed( 0 ),
     m_nDetail( 1.0 ),
+    m_bAutoDetail( FALSE ),
+    m_bFitted( FALSE ),
     m_bSkinCoords( FALSE ),
     m_bMotion( FALSE ),
     m_nMovedFrame( 0.0 ),
@@ -819,6 +821,8 @@ BOOL CFur::PrepareShape( void )
 
     if ( const CFur *pFrom = CSharing::From() )
     {
+        m_nDetail = pFrom->m_nDetail;
+        m_bFitted = pFrom->m_bFitted;
         m_pTree = pFrom->m_pTree;
         m_apBlur = pFrom->m_apBlur;
         m_aoRoots = pFrom->m_aoRoots;
@@ -916,11 +920,114 @@ BOOL CFur::PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged )
     return m_bMotion ? TRUE : Prepare();
 }
 
+    // How long its hairs can be: where a texture says, the longest of some
+    // spread over the skin.
+double CFur::LongestHair( const std::vector<double> &anAreas )
+{
+    const int   LOOKS = 256;
+    double      nLongest = 0.0;
+
+    if ( ! m_bLengthGiven && ! m_aoGuides.empty() )
+    {
+        PrepareGuides();
+        for ( const SGuide &oGuide : m_aoGuides )
+            nLongest = (std::max)( nLongest, oGuide.nLength );
+        return nLongest;
+    }
+    if ( ! m_nLength.IsMapped() )
+        return (double)m_nLength.Get();
+    for ( int n = 0; n < LOOKS; n++ )
+    {
+        SRoot           oRoot;
+        STexturePoint   oAt;
+
+        Place( anAreas, SALT_ROOT, n, LOOKS, oRoot );
+        PointOf( oRoot, oAt );
+        nLongest = (std::max)( nLongest, (double)m_nLength.At( oAt ) );
+    }
+    return nLongest;
+}
+
+    // "detail": "auto" lets a hair's root be this much of a pixel wide.
+static const double PIXEL_SHARE = 1.0 / 3.0;
+
+BOOL CFur::FitDetail( const std::vector<CVector> &aoEyes, FLT nPixel, BOOL &bChanged )
+{
+    const double            LEAST_HAIRS = 1000.0;       // fewer would show as hairs, however small
+    const double            STEPS = 4.0;                // the detail doubles in this many steps
+    std::vector<double>     anAreas;
+    CVector                 oLow, oHigh;
+    double                  nNearest = 1e300;
+    double                  nDetail = 1.0;
+
+    bChanged = FALSE;
+    if ( ! m_bAutoDetail )
+        return TRUE;
+    if ( m_pSkin && m_pSkin->GetGeometry() && m_pSkin->GetGeometry()->FaceCount() > 0 && m_pSkin->GetBounds( oLow, oHigh ) )
+    {
+        if ( ! SkinAreas( anAreas ) )
+            return FALSE;
+            // A skin whose pose plays is where that has it.
+        if ( PosePlays() && ! m_aoPosedAt.empty() )
+        {
+            std::vector<CVector>    aoVertices;
+            std::string             strError;
+
+            if ( ! m_pSkin->SkinAt( m_aoPosedAt, aoVertices, strError ) )
+                return RayJson::Fail( "the model fur grows on " + strError );
+            for ( size_t n = 0; n < aoVertices.size(); n++ )
+            {
+                CVector &oAt = aoVertices[ n ];
+
+                if ( n == 0 )
+                    oLow = oHigh = oAt;
+                oLow.Set( (std::min)( oLow.GetX(), oAt.GetX() ), (std::min)( oLow.GetY(), oAt.GetY() ), (std::min)( oLow.GetZ(), oAt.GetZ() ) );
+                oHigh.Set( (std::max)( oHigh.GetX(), oAt.GetX() ), (std::max)( oHigh.GetY(), oAt.GetY() ), (std::max)( oHigh.GetZ(), oAt.GetZ() ) );
+            }
+        }
+        for ( const CVector &oEye : aoEyes )
+        {
+            FLT     anEye[ 3 ];
+            FLT     anLow[ 3 ] = { oLow.GetX(), oLow.GetY(), oLow.GetZ() };
+            FLT     anHigh[ 3 ] = { oHigh.GetX(), oHigh.GetY(), oHigh.GetZ() };
+            double  nSquare = 0.0;
+
+            CVector oFrom( oEye );
+
+            ToLocal( oFrom, anEye );
+            for ( int c = 0; c < 3; c++ )
+            {
+                double nOff = (double)(std::max)( (std::max)( anLow[ c ] - anEye[ c ], anEye[ c ] - anHigh[ c ] ), (FLT)0.0 );
+
+                nSquare += nOff * nOff;
+            }
+            nNearest = (std::min)( nNearest, sqrt( nSquare ) );
+        }
+        nNearest -= LongestHair( anAreas );
+
+        double nMost = PIXEL_SHARE * nNearest * (double)nPixel;
+        double nWidth = (double)(std::max)( m_nRootWidth, m_nTipWidth );
+
+            // In steps, so a camera on its way in or out has the fur grown
+            // anew only now and then, whichever frame is made first. Hairs
+            // come and go one by one, each too thin to see.
+        if ( ! aoEyes.empty() && nMost > nWidth && nWidth > 0.0 )
+            nDetail = pow( 2.0, -floor( log2( nMost / nWidth ) * STEPS ) / STEPS );
+        nDetail = (std::min)( 1.0, (std::max)( nDetail, LEAST_HAIRS / m_nCount ) );
+    }
+    if ( m_bFitted && nDetail == m_nDetail )
+        return TRUE;
+    bChanged = TRUE;
+    m_bFitted = TRUE;
+    m_nDetail = nDetail;
+    return Waits() ? TRUE : Prepare();
+}
+
 BOOL CFur::GetPivotBounds( CVector &oMinimum, CVector &oMaximum )
 {
     CVector oLow, oHigh;
 
-    if ( ! PosePlays() || ! m_pSkin->GetPivotBounds( oLow, oHigh ) )
+    if ( ! ( PosePlays() || ( m_bAutoDetail && m_pSkin ) ) || ! m_pSkin->GetPivotBounds( oLow, oHigh ) )
         return GetBounds( oMinimum, oMaximum );
     for ( int nCorner = 0; nCorner < 8; nCorner++ )
     {
@@ -1010,7 +1117,9 @@ void CFur::ShapeToJson( IASLib::CObjectNode &oNode )
         m_pSkin->ToJson( *pMesh );
     }
     oNode.put( "count", m_nCount );
-    if ( m_nDetail != 1.0 )
+    if ( m_bAutoDetail )
+        oNode.put( "detail", "auto" );
+    else if ( m_nDetail != 1.0 )
         RayJson::PutNumber( oNode, "detail", m_nDetail );
     m_nDensity.Write( oNode, "density" );
     if ( m_bLengthGiven || m_aoGuides.empty() )
@@ -1129,7 +1238,24 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
 
     m_bLengthGiven = ( oNode.get( "length" ) != NULL ) ? TRUE : FALSE;
     m_aoGuides.clear();
-    if ( ! RayJson::GetInt( oNode, "count", m_nCount, 1, MOST_HAIRS, FALSE ) || ! RayJson::GetNumber( oNode, "detail", m_nDetail, FALSE ) ||
+
+    const IASLib::CJsonNode *pDetail = oNode.get( "detail" );
+
+    m_bAutoDetail = ( pDetail && pDetail->isTextual() ) ? TRUE : FALSE;
+    m_bFitted = FALSE;
+    if ( m_bAutoDetail )
+    {
+        std::string strDetail;
+
+        if ( ! RayJson::GetString( oNode, "detail", strDetail, FALSE ) )
+            return FALSE;
+        if ( strDetail != "auto" )
+            return RayJson::Fail( "detail must be a number or \"auto\"" );
+        m_nDetail = 1.0;
+    }
+    else if ( ! RayJson::GetNumber( oNode, "detail", m_nDetail, FALSE ) )
+        return FALSE;
+    if ( ! RayJson::GetInt( oNode, "count", m_nCount, 1, MOST_HAIRS, FALSE ) ||
          ! m_nDensity.Read( oNode, "density", FALSE ) ||
          ! m_nLength.Read( oNode, "length", FALSE ) || ! RayJson::GetNumber( oNode, "lengthVariation", m_nLengthVariation, FALSE ) ||
          ! RayJson::GetBool( oNode, "flat", m_bFlat, FALSE ) || ! RayJson::GetInt( oNode, "points", m_nPoints, 2, MOST_POINTS, FALSE ) ||

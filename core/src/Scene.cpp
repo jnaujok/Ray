@@ -868,6 +868,9 @@ const std::vector<int> &CScene::GetGlowing( void )
 
 void CScene::PrepareToTrace( void )
 {
+        // The image's size or the camera may have changed since the frame.
+    if ( ! FitFur() )
+        fprintf( stderr, "Fur keeps the detail it had: %s\n", m_strLoadError.c_str() );
     if ( ! m_bTreeBuilt )
         BuildTree();
     for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
@@ -948,7 +951,7 @@ BOOL CScene::ApplyFrame( void )
     m_oCamera.SetFrame( oAnimation.nFrame, oAnimation.nShutter );
     if ( ! PoseMeshes() )
         return FALSE;
-    if ( ! SettleFur() )
+    if ( ! FitFur() || ! SettleFur() )
         return FALSE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
@@ -1032,6 +1035,75 @@ BOOL CScene::PoseMeshes( void )
         // Its instances draw the mesh as it is now.
     if ( bAny )
         ResolveInstances();
+    return TRUE;
+}
+
+BOOL CScene::FitFur( void )
+{
+    const RayKeys::SAnimation  &oAnimation = m_oSettings.GetAnimation();
+    BOOL                        bAny = FALSE;
+    FLT                         nPixel = -1.0;
+
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        CMoving    *pMoving = dynamic_cast<CMoving *>( m_oObjects[ nIndex ] );
+        CAnimated  *pAnimated = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+        BOOL        bCarried = FALSE;
+
+        for ( int n = 0; n < ( pMoving ? pMoving->GetObjectCount() : 1 ); n++ )
+        {
+            CFur                   *pFur = dynamic_cast<CFur *>( pMoving ? pMoving->GetObject( n ) : m_oObjects[ nIndex ] );
+            std::vector<CVector>    aoEyes;
+            BOOL                    bChanged = FALSE;
+
+            if ( pFur == NULL || ! pFur->HasAutoDetail() )
+                continue;
+            if ( nPixel < 0.0 )
+            {
+                    // How wide a pixel is, a step away, in the image's middle.
+                int     nWidth = (std::max)( (int)m_oSettings.GetImageWidth(), 1 );
+                FLT     nAspect = (FLT)nWidth / (FLT)(std::max)( (int)m_oSettings.GetImageHeight(), 1 );
+                CVector oMiddle( m_oCamera.RayDirection( 0.0, 0.0, nAspect ) );
+                CVector oNext( m_oCamera.RayDirection( 2.0 / (FLT)nWidth, 0.0, nAspect ) );
+                CVector oApart( oNext - oMiddle );
+
+                nPixel = oApart.Magnitude();
+            }
+                // Where the camera is from an object that is carried: as it
+                // is when the shutter opens, halfway and when it shuts.
+            for ( int nTime = 0; nTime < ( pMoving ? 3 : 1 ); nTime++ )
+            {
+                CVector oEye( m_oCamera.GetPosition() );
+
+                if ( pAnimated )
+                    oEye = pAnimated->PlacementAtFrame( oAnimation.nFrame + ( oAnimation.nShutter * nTime * 0.5 ) ).Unpoint( oEye );
+                else if ( pMoving )
+                    oEye = pMoving->PlacementNow( nTime * 0.5 ).Unpoint( oEye );
+                aoEyes.push_back( oEye );
+            }
+
+            RayJson::CWhere oWhere( "objects", nIndex );
+
+            if ( ! pFur->FitDetail( aoEyes, nPixel, bChanged ) )
+            {
+                m_strLoadError = RayJson::GetError();
+                RayJson::ClearError();
+                return FALSE;
+            }
+            bCarried = ( bCarried || bChanged ) ? TRUE : FALSE;
+        }
+        if ( ! bCarried )
+            continue;
+        bAny = TRUE;
+        if ( pMoving && ! pMoving->Rebuild() )
+        {
+            m_strLoadError = RayJson::GetError();
+            RayJson::ClearError();
+            return FALSE;
+        }
+    }
+    if ( bAny )
+        ForgetTree();
     return TRUE;
 }
 
@@ -2309,12 +2381,14 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
             bFound = ( apObjects[ nIndex ] == pFur ) ? TRUE : FALSE;
             for ( int n = 0; pCarrier && ! bFound && n < pCarrier->GetObjectCount(); n++ )
                 bFound = ( pCarrier->GetObject( n ) == pFur ) ? TRUE : FALSE;
-            if ( pCarrier && bFound && ! pCarrier->HasPivot() && ! pFur->PosePlays() )
+            if ( pCarrier && bFound && pFur->HasMotion() && ! pCarrier->HasPivot() && ! pFur->PosePlays() )
                 bRead = RayJson::Fail( "an animated object that carries fur with a motion needs a pivot" );
         }
         if ( bRead && ! bFound )
             bRead = RayJson::Fail( pFur->HasMotion() ? "fur with a motion must be one of the scene's objects, or in one of its animated objects"
-                                                     : "fur on a mesh whose pose has a \"play\" must be one of the scene's objects, or in a moving or animated one of them" );
+                                                     : pFur->PosePlays()
+                                                     ? "fur on a mesh whose pose has a \"play\" must be one of the scene's objects, or in a moving or animated one of them"
+                                                     : "fur whose detail is \"auto\" must be one of the scene's objects, or in a moving or animated one of them" );
     }
 
     if ( ! bRead )
@@ -2347,6 +2421,12 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     ForgetTree();
     for ( size_t nIndex = 0; nIndex < apLights.size(); nIndex++ )
         AddLight( (CLight *)apLights[ nIndex ] );
+
+        // Fur that is grown as fine as the camera sees it, which cloths may
+        // fall on; it must be where FitFur looks for it.
+    m_oCamera.SetFrame( m_oSettings.GetAnimation().nFrame, m_oSettings.GetAnimation().nShutter );
+    if ( ! FitFur() )
+        return BAD_FILE;
 
         // Cloths that weren't given baked, worked out in the scene's order
         // among its other objects (and the cloths before them).
