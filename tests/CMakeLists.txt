@@ -515,8 +515,8 @@ add_test(NAME roundtrip_text_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scen
 # a texture and a bump map across it. Lathes: chess pieces, a glass goblet, an
 # open vase and a cut-away orange. Extrusions: a tapered star, a twisted
 # column, a beveled frame with a hole, and sweeps (a spring, a closed loop and
-# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. The monster: long and short fur from painted maps, in a wind.
-foreach(scene IN ITEMS patches nurbs curves hair fur monster lathe extrusion implicit blob fractal)
+# a square rail). Hair: seven locks of the hair material, by pigment and by color. Fur: six balls, a part of the groom each. Fur detail: balls further and further off. The monster: long and short fur from painted maps, in a wind.
+foreach(scene IN ITEMS patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal)
     add_test(NAME render_${scene}
              COMMAND ${CMAKE_COMMAND}
                      -DRAYTHROWER=$<TARGET_FILE:raythrower>
@@ -957,6 +957,19 @@ add_test(NAME render_fur_motion
                  -DREFERENCE=${REFERENCE_DIR}/fur_motion_test.raw
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
 set_tests_properties(render_fur_motion PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4)
+# Hairs that push each other apart, and a ball that swings through a fringe.
+add_test(NAME render_fur_touch
+         COMMAND ${CMAKE_COMMAND}
+                 -DRAYTHROWER=$<TARGET_FILE:raythrower>
+                 -DCOMPARE=$<TARGET_FILE:compare_images>
+                 -DSCENE=${PROJECT_SOURCE_DIR}/scenes/fur_touch_test.ray
+                 -DDIR=${RENDER_DIR}/fur_touch
+                 -DFIRST=17
+                 -DLAST=18
+                 -DREFERENCE=${REFERENCE_DIR}/fur_touch_test.raw
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/AnimationTest.cmake)
+set_tests_properties(render_fur_touch PROPERTIES RESOURCE_LOCK ray_network PROCESSORS 4 TIMEOUT 600)
+add_test(NAME roundtrip_fur_touch_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/fur_touch_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_fur_motion_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/fur_motion_test.ray ${RENDER_DIR})
 add_test(NAME roundtrip_animation_test COMMAND format_test ${PROJECT_SOURCE_DIR}/scenes/animation_test.ray ${RENDER_DIR})
 
@@ -985,7 +998,7 @@ endforeach()
 # model files inside the scene, so they need no files.
 foreach(scene IN ITEMS chromatic texture primitives solid_textures soft bump lights bounce bounce_hemisphere haze
                        materials projector underwater environment csg prism models benchy maps volume shapes text
-                       patches nurbs curves hair fur monster lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
+                       patches nurbs curves hair fur fur_detail monster lathe extrusion implicit blob fractal apollo_lenses film reseau tranquility
                        chess_dof as11_40_5903 as11_40_5927 blend images lens_cutaway panorama glow filtering motion denoise layers gltf_materials pose face instances bokeh swirl flare flare_nikkor anamorphic kollmorgen tilt rise daguerreotype filters lamps spectral emulsions tube sensor polarizer cloth polaroid clouds smoke caustics subsurface)
     ray_network_test(${scene} ${PROJECT_SOURCE_DIR}/scenes/${scene}_test.ray)
 endforeach()
@@ -1189,7 +1202,7 @@ endif()
 
 # These take minutes under the sanitizers (the asan and tsan presets) on a busy computer:
 # render_fur_motion took 1063 s with ThreadSanitizer.
-set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur render_fur_motion
+set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur render_fur_detail render_fur_motion render_fur_touch
                      render_monster render_progressive_torture PROPERTIES TIMEOUT 1800)
 
 # GitHub's check on a pull request (build.yml) runs only the tests labelled "smoke", on one Linux

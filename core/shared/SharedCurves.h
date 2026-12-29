@@ -11,7 +11,7 @@
 *                                                                        *
 *   Grown hairs (fur) are all of the same number of points, with one     *
 *   width from root to tip, and there can be millions, so a backend is   *
-*   given only their points (1.8.9): a piece of one is worked out when a *
+*   given only their points (2.3.1): a piece of one is worked out when a *
 *   ray needs it (CurveGrownPiece).                                      *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *

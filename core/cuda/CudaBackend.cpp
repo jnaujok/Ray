@@ -799,7 +799,7 @@ BOOL CCudaBackend::BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, Opt
     return TRUE;
 }
 
-    // Grown hairs' points (1.8.9): twelve bytes each, those of objects with
+    // Grown hairs' points (2.3.1): twelve bytes each, those of objects with
     // the same hairs once, and where each object's start in its record. In
     // stretches, so millions of hairs need no second copy of them here.
 BOOL CCudaBackend::UploadHairs( const SSceneSnapshot &oSnapshot, std::vector<RayShared::SCurveRecord> &aoCurves, std::string &strError )
@@ -888,7 +888,7 @@ namespace
 
     // Builds the tree of nCount of the curves' pieces from nFirst on. The
     // vertices, radii and indices are needed only while it is built, and are
-    // made for it from the strands (1.8.9).
+    // made for it from the strands (2.3.1).
 BOOL CCudaBackend::BuildCurveTree( const SSceneSnapshot &oSnapshot, const std::vector<RayShared::SCurveRecord> &aoCurves, size_t nFirst, size_t nCount,
                                    SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError )
 {
@@ -1589,7 +1589,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         // The curves in one tree; or very many (fur blurred by its skin's
         // motion has every hair once a step) in several, as building a tree
         // takes far more room than it does once it is built (2.2). When there
-        // is no room to build one, half as many are tried (1.8.9), so the
+        // is no room to build one, half as many are tried (2.3.1), so the
         // last of millions of hairs fit in what the others left; several
         // trees trace as fast as one.
     const size_t    LEAST_IN_A_TREE = 100000;

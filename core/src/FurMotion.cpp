@@ -143,13 +143,20 @@ namespace
             oTo = oTo - ( oSlide * (std::min)( 1.0, nFriction * nPush / nSlide ) );
     }
 
-        // An object that moves while the fur does (1.8.9): where it is after
+        // An object that moves while the fur does (2.3.1): where it is after
         // each step, and, if it is a mesh whose pose plays, how it is bent.
+        // Its mesh has only the faces near the fur, as building one of them
+        // all for each step would take longer than the fur's own way.
     struct SShape
     {
-        CMesh                   oMesh;
-        std::vector<CVector>    aoVertices;
-        S3                      oLow, oHigh;
+        std::vector<ModelFile::SRig::SMix>  aoMix;          // how it is bent
+        S3                                  oFur;           // where the fur is, as it sees it
+        double                              nFar;
+        CMesh                               oMesh;
+        std::vector<CVector>                aoVertices;     // all of them
+        S3                                  oLow, oHigh;    // of the faces near
+        BOOL                                bNear = FALSE;
+        std::string                         strError;
     };
     struct SMeets
     {
@@ -159,7 +166,6 @@ namespace
         S3                                      oMiddle;        // of its box, unless it bends
         double                                  nAcross = 1e300;    // from there to its corners
         std::vector<int>                        anCorners;      // a mesh that bends: its faces
-        std::vector<ModelFile::SRig::SMix>      aoBentTo;
         std::vector< std::shared_ptr<SShape> >  apShapes;       // by step, from the first of this stretch; none: it isn't near
     };
 
@@ -528,7 +534,7 @@ namespace
             }
     };
 
-        // Hairs that push each other apart (1.8.9). The movers stand for all
+        // Hairs that push each other apart (2.3.1). The movers stand for all
         // the hairs round them, so each takes up room: two pieces of
         // different movers keep nRoom apart, or as far as they were groomed
         // if that is closer. Each hair's push is worked out from where all
@@ -1173,35 +1179,87 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
         return TRUE;
     };
 
-        // The same for the scene's meshes that bend, if they come near.
-    auto MeetAt = [ & ]( SMeets &oMeets, size_t nBody, std::shared_ptr<SShape> &pShape ) -> BOOL
+        // The same for one of the scene's meshes that bend, all these steps
+        // at once.
+    auto MeetSteps = [ & ]( SMeets &oMeets, size_t nFirst, size_t nLast ) -> BOOL
     {
-        CMix                    aoMix;
-        std::vector<CMix>       aaoNone;
-        std::vector<CVector>    aoVertices;
-        std::string             strError;
-        int                     nSince = (std::max)( 0, nFrom + (int)nBody - nSettle );
-        CVector                 oMinimum, oMaximum;
+        std::vector< std::shared_ptr<SShape> >  apShapes, apNew;
 
-        oMeets.pBends->PoseSteps( oAnimation.nStart + (FLT)( nSince * nStep * oAnimation.nFps ), oAnimation.nFps, 0.0, aoMix, aaoNone );
-        if ( pShape && aoMix == oMeets.aoBentTo )
-            return TRUE;
-        pShape = std::make_shared<SShape>();
-        if ( ! oMeets.pBends->BentAt( aoMix, pShape->aoVertices, strError ) )
-            return RayJson::Fail( "a model fur meets " + strError );
-        if ( ! pShape->oMesh.SetGeometry( pShape->aoVertices, oMeets.anCorners, FALSE, FALSE ) )
-            return RayJson::Fail( "a model fur meets can't be bent" );
-        pShape->oMesh.PrepareToTrace();
-        pShape->oMesh.GetBounds( oMinimum, oMaximum );
-        pShape->oLow = S3( oMinimum );
-        pShape->oHigh = S3( oMaximum );
-        oMeets.aoBentTo = aoMix;
+        for ( size_t n = nFirst; n <= nLast; n++ )
+        {
+            std::shared_ptr<SShape> pShape = std::make_shared<SShape>();
+            std::vector<CMix>       aaoNone;
+            int                     nSince = (std::max)( 0, nFrom + (int)n - nSettle );
+
+            oMeets.pBends->PoseSteps( oAnimation.nStart + (FLT)( nSince * nStep * oAnimation.nFps ), oAnimation.nFps, 0.0, pShape->aoMix, aaoNone );
+            pShape->oFur = oMeets.aoPlaces[ n ].Unpoint( aoBodies[ n ].oAt );
+            pShape->nFar = anFar[ n ];
+            if ( ! apShapes.empty() && apShapes.back()->aoMix == pShape->aoMix && apShapes.back()->nFar == pShape->nFar &&
+                 ! ( Long( apShapes.back()->oFur - pShape->oFur ) > 0.0 ) )
+                pShape = apShapes.back();
+            else
+                apNew.push_back( pShape );
+            apShapes.push_back( pShape );
+        }
+        RayParallel::For( (int)apNew.size(), [ & ]( int nNew )
+        {
+            SShape             &oShape = *apNew[ (size_t)nNew ];
+            std::vector<int>    anFaces;
+            CVector             oMinimum, oMaximum;
+
+            if ( ! oMeets.pBends->BentAt( oShape.aoMix, oShape.aoVertices, oShape.strError ) )
+                return;
+            for ( size_t n = 0; n + 2 < oMeets.anCorners.size(); n += 3 )
+            {
+                double anLow[ 3 ] = { 1e300, 1e300, 1e300 }, anHigh[ 3 ] = { -1e300, -1e300, -1e300 };
+                double anFur[ 3 ] = { oShape.oFur.x, oShape.oFur.y, oShape.oFur.z };
+                double nOff = 0.0;
+
+                for ( size_t c = 0; c < 3; c++ )
+                {
+                    S3      oAt( oShape.aoVertices[ (size_t)oMeets.anCorners[ n + c ] ] );
+                    double  anAt[ 3 ] = { oAt.x, oAt.y, oAt.z };
+
+                    for ( size_t nAxis = 0; nAxis < 3; nAxis++ )
+                    {
+                        anLow[ nAxis ] = (std::min)( anLow[ nAxis ], anAt[ nAxis ] );
+                        anHigh[ nAxis ] = (std::max)( anHigh[ nAxis ], anAt[ nAxis ] );
+                    }
+                }
+                for ( size_t nAxis = 0; nAxis < 3; nAxis++ )
+                {
+                    double nBy = (std::max)( (std::max)( anLow[ nAxis ] - anFur[ nAxis ], anFur[ nAxis ] - anHigh[ nAxis ] ), 0.0 );
+
+                    nOff += nBy * nBy;
+                }
+                if ( nOff <= oShape.nFar * oShape.nFar )
+                    anFaces.insert( anFaces.end(), oMeets.anCorners.begin() + (std::ptrdiff_t)n, oMeets.anCorners.begin() + (std::ptrdiff_t)( n + 3 ) );
+            }
+            if ( anFaces.empty() )
+                return;
+            if ( ! oShape.oMesh.SetGeometry( oShape.aoVertices, anFaces, FALSE, FALSE ) )
+            {
+                oShape.strError = "can't be bent";
+                return;
+            }
+            oShape.oMesh.PrepareToTrace();
+            oShape.oMesh.GetBounds( oMinimum, oMaximum );
+            oShape.oLow = S3( oMinimum );
+            oShape.oHigh = S3( oMaximum );
+            oShape.bNear = TRUE;
+        } );
+        for ( const std::shared_ptr<SShape> &pShape : apNew )
+        {
+            if ( ! pShape->strError.empty() )
+                return RayJson::Fail( "a model fur meets " + pShape->strError );
+        }
+        oMeets.apShapes.swap( apShapes );
         return TRUE;
     };
-        // Whether a thing's ball, nTimes as big, reaches the fur's.
-    auto IsNear = [ & ]( const SMeets &oMeets, size_t nBody, const S3 &oMiddle, double nAcross ) -> BOOL
+        // Whether a thing's ball reaches the fur's.
+    auto IsNear = [ & ]( const SMeets &oMeets, size_t nBody ) -> BOOL
     {
-        return ( Long( oMeets.aoPlaces[ nBody ].Point( oMiddle ) - aoBodies[ nBody ].oAt ) <= nAcross + anFar[ nBody ] ) ? TRUE : FALSE;
+        return ( Long( oMeets.aoPlaces[ nBody ].Point( oMeets.oMiddle ) - aoBodies[ nBody ].oAt ) <= oMeets.nAcross + anFar[ nBody ] ) ? TRUE : FALSE;
     };
 
     std::vector<S3> aoGroomed;
@@ -1270,47 +1328,16 @@ BOOL CFur::Settle( const RayKeys::SAnimation &oAnimation, const std::vector<CObj
 
     for ( SMeets &oMeets : aoMeets )
     {
-        if ( oMeets.pBends )
-        {
-            std::shared_ptr<SShape>                 pLast( oMeets.apShapes.empty() ? NULL : oMeets.apShapes.back() );
-            std::vector< std::shared_ptr<SShape> >  apShapes;
-            BOOL                                    bNear = FALSE;
-
-                // Bending it is slow, so it is tried in a few places first,
-                // with room to spare.
-            for ( int nTry = 0; ! bNear && nTry < 3; nTry++ )
-            {
-                size_t                  nBody = nFirst + ( ( nLast - nFirst ) * (size_t)nTry / 2 );
-                std::shared_ptr<SShape> pShape;
-
-                if ( ! MeetAt( oMeets, nBody, pShape ) )
-                    return FALSE;
-                bNear = IsNear( oMeets, nBody, ( pShape->oLow + pShape->oHigh ) * 0.5, Long( pShape->oHigh - pShape->oLow ) );
-            }
-            oMeets.apShapes.clear();
-            if ( ! bNear )
-                continue;
-            for ( size_t n = nFirst; n <= nLast; n++ )
-            {
-                std::shared_ptr<SShape> pShape( apShapes.empty() ? NULL : apShapes.back() );
-
-                if ( ! MeetAt( oMeets, n, pShape ) )
-                    return FALSE;
-                apShapes.push_back( pShape );
-            }
-            oMeets.apShapes.swap( apShapes );
-        }
+        if ( oMeets.pBends && ! MeetSteps( oMeets, nFirst, nLast ) )
+            return FALSE;
         for ( size_t n = nFirst; n < nLast; n++ )
         {
-            const SShape   *pShape = oMeets.pBends ? oMeets.apShapes[ n + 1 - nFirst ].get() : NULL;
-            SStepMeets      oStep;
+            SStepMeets oStep;
 
-            if ( ! IsNear( oMeets, n + 1, pShape ? ( pShape->oLow + pShape->oHigh ) * 0.5 : oMeets.oMiddle, pShape ? Long( pShape->oHigh - pShape->oLow ) : oMeets.nAcross ) &&
-                 ! IsNear( oMeets, n, pShape ? ( pShape->oLow + pShape->oHigh ) * 0.5 : oMeets.oMiddle, pShape ? Long( pShape->oHigh - pShape->oLow ) : oMeets.nAcross ) )
-                continue;
             oStep.pMeets = &oMeets;
-            oStep.pShape = pShape;
-            aaoSteps[ n - nFirst ].push_back( std::move( oStep ) );
+            oStep.pShape = oMeets.pBends ? oMeets.apShapes[ n + 1 - nFirst ].get() : NULL;
+            if ( oStep.pShape ? oStep.pShape->bNear : ( IsNear( oMeets, n + 1 ) || IsNear( oMeets, n ) ) )
+                aaoSteps[ n - nFirst ].push_back( std::move( oStep ) );
         }
     }
     if ( bBends )

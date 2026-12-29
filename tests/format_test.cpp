@@ -15,6 +15,7 @@
 #include "FarmKey.h"
 #include "WireProtocol.h"
 #include "Mesh.h"
+#include "SharedCurves.h"
 #include "PlaceIndex.h"
 #include "Instance.h"
 #include "Animated.h"
@@ -7922,6 +7923,162 @@ static void FurMotionChecks( void )
                  BAD_FILE, "needs a pivot" );
 }
 
+    // Every point of every hair, with an animated object's fur at a frame.
+static std::vector<double> HairsAt( CScene &oScene, FLT nFrame, int nObject = 0 )
+{
+    std::vector<double> anAll;
+    CAnimated          *pCarrier;
+    CFur               *pFur;
+
+    if ( ! oScene.SetFrame( nFrame ) )
+        return anAll;
+    pCarrier = dynamic_cast<CAnimated *>( oScene.GetObjectAt( nObject ) );
+    pFur = dynamic_cast<CFur *>( pCarrier ? pCarrier->GetStep( 0 )[ 0 ] : oScene.GetObjectAt( nObject ) );
+    for ( size_t n = 0; pFur && n < pFur->StrandCount(); n++ )
+    {
+        std::vector<double> anHair = pFur->StrandPoints( n );
+
+        anAll.insert( anAll.end(), anHair.begin(), anHair.end() );
+    }
+    return anAll;
+}
+
+    // Compact hairs, detail by the camera, hairs that push each other apart
+    // and things that move through them (2.3.1).
+static void FurGapChecks( void )
+{
+        // A grown hair's piece worked out from its points is the one the CPU has.
+    CScene  oCurly;
+    CFur   *pCurly = FurOn( oCurly, "\"count\": 40, \"length\": 0.5, \"points\": 7, \"width\": [0.02, 0.004], \"curl\": 0.05, \"curls\": 2, \"frizz\": 0.03" );
+
+    if ( pCurly )
+    {
+        double nWorst = 0.0;
+
+        for ( size_t n = 0; n < pCurly->SegmentCount(); n++ )
+        {
+            CCurves::SSegment   oSegment = pCurly->GetSegment( n );
+            std::vector<double> anHair = pCurly->StrandPoints( (size_t)oSegment.nStrand );
+            double              anPiece[ 16 ];
+
+            RayShared::CurveGrownPiece( &anHair[ 0 ], (int)anHair.size() / 3, oSegment.nInStrand, 0.01, 0.002, anPiece );
+            for ( int c = 0; c < 16; c++ )
+                nWorst = (std::max)( nWorst, ABS( anPiece[ c ] - oSegment.anPoints[ c / 4 ][ c % 4 ] ) );
+        }
+        Check( pCurly->SegmentCount() == 240 && nWorst < 1e-12, "a hair's pieces worked out from its points are the CPU's" );
+        if ( nWorst >= 1e-12 )
+            printf( "  off by %g\n", nWorst );
+    }
+
+        // "detail": "auto": fewer, wider hairs the further off and the
+        // smaller the image, covering as much.
+    const std::string   strAuto = "\"count\": 40000, \"length\": 0.2, \"stray\": 0, \"width\": 0.004, \"detail\": \"auto\"";
+    double              anDetail[ 4 ];
+
+    for ( int n = 0; n < 4; n++ )
+    {
+        static const char *const astrFrom[] = { "[0, 0, -3]", "[0, 0, -40]", "[0, 0, -40]", "[0, 0, -4000]" };
+        CScene       oScene;
+        std::string  strText = Minimal( "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1",
+                                        ( "\"type\": \"fur\", \"mesh\": { \"type\": \"mesh\", \"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], "
+                                          "\"faces\": [ [0, 3, 2], [0, 2, 1] ] }, " + strAuto ).c_str() );
+
+        strText.replace( strText.find( "[0, 0, -10]" ), 11, astrFrom[ n ] );
+        strText.replace( strText.find( "\"camera\"" ), 0, ( n == 2 ) ? "\"settings\": { \"imageWidth\": 4000, \"imageHeight\": 3000 }, "
+                                                                     : "\"settings\": { \"imageWidth\": 400, \"imageHeight\": 300 }, " );
+        anDetail[ n ] = -1.0;
+        if ( oScene.FromJson( strText ) != 0 )
+        {
+            fprintf( stderr, "FAILED: %s\n", oScene.GetLoadError() );
+            g_nFailures++;
+            continue;
+        }
+
+        CFur *pFur = dynamic_cast<CFur *>( oScene.GetObjectAt( 0 ) );
+
+        if ( pFur == NULL )
+            continue;
+        anDetail[ n ] = pFur->GetDetail();
+        Check( ABS( ( (double)pFur->StrandCount() / ( 40000.0 * anDetail[ n ] ) ) - 1.0 ) < 0.05, "as many hairs grow as the detail asks for" );
+        Check( oScene.ToJson().find( "\"detail\": \"auto\"" ) != std::string::npos, "and a saved scene still says \"auto\"" );
+    }
+    Check( anDetail[ 0 ] == 1.0 && anDetail[ 1 ] > 0.0 && anDetail[ 1 ] < 0.5, "\"detail\": \"auto\" grows all hairs close by and fewer far off" );
+    Check( anDetail[ 2 ] > anDetail[ 1 ], "more in a larger image" );
+    Check( ABS( ( anDetail[ 3 ] * 40.0 ) - 1.0 ) < 0.2, "and never less than a thousand" );
+
+        // Carried nearer, it grows finer.
+    const std::string   strSquare = "\"mesh\": { \"type\": \"mesh\", \"vertices\": [ [-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1] ], \"faces\": [ [0, 3, 2], [0, 2, 1] ] }";
+    CScene              oNearer;
+
+    if ( FirstObject( oNearer, ( "{ \"type\": \"animated\", \"pivot\": [0, 0, 0], \"keys\": [ { \"frame\": 0, \"move\": [0, 0, 300] }, { \"frame\": 24, \"move\": [0, 0, 0] } ], "
+                                 "\"objects\": [ { \"type\": \"fur\", " + strSquare + ", " + strAuto + " } ] }" ).c_str() ) )
+    {
+        std::vector<double> anFar = HairsAt( oNearer, 0.0 ), anNear = HairsAt( oNearer, 24.0 );
+
+        Check( ! anFar.empty() && anNear.size() > anFar.size() * 2, "fur carried nearer grows more hairs" );
+        Check( HairsAt( oNearer, 0.0 ) == anFar, "and the same as before when it goes back" );
+    }
+
+        // Limp hairs that fall over lie on each other, instead of all on the skin.
+    const std::string   strFall = "\"count\": 400, \"length\": 0.5, \"lengthVariation\": 0, \"stray\": 0, \"points\": 8, \"comb\": [1, 0, 0], \"lay\": 0.5, "
+                                  "\"motion\": { \"stiffness\": 0.2, \"movers\": 200, \"settle\": 2";
+    CScene              oLoose, oNone, oPushed, oAgain;
+
+    if ( FurOn( oLoose, ( strFall + " }" ).c_str() ) && FurOn( oNone, ( strFall + ", \"push\": 0 }" ).c_str() ) &&
+         FurOn( oPushed, ( strFall + ", \"push\": 0.7 }" ).c_str() ) && FurOn( oAgain, ( strFall + ", \"push\": 0.7 }" ).c_str() ) )
+    {
+        std::vector<double> anLoose = HairsAt( oLoose, 0.0 ), anPushed = HairsAt( oPushed, 0.0 );
+        double              anHigh[ 2 ] = { 0.0, 0.0 };
+
+        for ( size_t n = 1; n < anLoose.size() && n < anPushed.size(); n += 3 )
+        {
+            anHigh[ 0 ] += anLoose[ n ];
+            anHigh[ 1 ] += anPushed[ n ];
+        }
+        Check( anLoose == HairsAt( oNone, 0.0 ), "\"push\": 0 changes nothing" );
+        Check( anHigh[ 1 ] > anHigh[ 0 ] * 1.5, "hairs that push each other apart lie higher" );
+        if ( ! ( anHigh[ 1 ] > anHigh[ 0 ] * 1.5 ) )
+            printf( "  %g times as high\n", anHigh[ 1 ] / anHigh[ 0 ] );
+        Check( anPushed == HairsAt( oAgain, 0.0 ), "and always lie the same" );
+        Check( oPushed.ToJson().find( "\"push\": 0.7" ) != std::string::npos && oLoose.ToJson().find( "push" ) == std::string::npos, "push is saved" );
+    }
+
+        // A ball rolls through standing fur: no hair is in it, they give
+        // way, and a frame is the same whichever came before.
+    std::string strRolled = "{ \"type\": \"fur\", " + strSquare + ", \"count\": 300, \"length\": 0.5, \"stray\": 0, \"points\": 10, "
+                            "\"motion\": { \"stiffness\": 4, \"movers\": 300, \"settle\": 0.2, \"push\": 0.5 } }";
+    std::string strBalls = ", { \"type\": \"animated\", \"interpolation\": \"linear\", \"pivot\": [0, 0.4, 0], \"keys\": [ { \"frame\": 0, \"move\": [-2, 0, 0] }, "
+                           "{ \"frame\": 24, \"move\": [2, 0, 0] } ], \"objects\": [ { \"type\": \"sphere\", \"center\": [0, 0.4, 0], \"radius\": 0.35 } ] }";
+    CScene      oAlone, oRolled, oRolledTo;
+
+    if ( FirstObject( oAlone, strRolled.c_str() ) && FirstObject( oRolled, ( strRolled + strBalls ).c_str() ) && FirstObject( oRolledTo, ( strRolled + strBalls ).c_str() ) )
+    {
+        std::vector<double> anAlone = HairsAt( oAlone, 14.0 ), anDirect = HairsAt( oRolled, 14.0 );
+        double              nCenter = -2.0 + ( 4.0 * 14.0 / 24.0 );
+        double              nClosest = 1e300, nMoved = 0.0;
+
+        for ( size_t n = 0; n + 2 < anDirect.size() && anDirect.size() == anAlone.size(); n += 3 )
+        {
+            nClosest = (std::min)( nClosest, sqrt( pow( anDirect[ n ] - nCenter, 2 ) + pow( anDirect[ n + 1 ] - 0.4, 2 ) + pow( anDirect[ n + 2 ], 2 ) ) );
+            nMoved = (std::max)( nMoved, ABS( anDirect[ n ] - anAlone[ n ] ) );
+        }
+            // Hairs between those that are worked out can be a little way in.
+        Check( nClosest > 0.29 && nClosest < 0.5, "hairs keep off a ball that rolls through them" );
+        if ( ! ( nClosest > 0.29 && nClosest < 0.5 ) )
+            printf( "  the closest is %g from its middle\n", nClosest );
+        Check( nMoved > 0.1, "and give way to it" );
+        HairsAt( oRolledTo, 3.0 );
+        HairsAt( oRolledTo, 9.0 );
+        Check( HairsAt( oRolledTo, 14.0 ) == anDirect, "the same whichever frames came before" );
+    }
+
+        // What is refused.
+    const char *strBall = "\"type\": \"sphere\", \"center\": [0, 0, 0], \"radius\": 1";
+
+    ExpectError( Minimal( strBall, ( "\"type\": \"fur\", " + strSquare + ", \"detail\": \"some\"" ).c_str() ), BAD_FILE, "detail must be a number or \"auto\"" );
+    ExpectError( Minimal( strBall, ( "\"type\": \"fur\", " + strSquare + ", \"motion\": { \"push\": 5 }" ).c_str() ), BAD_FILE, "push must be from 0 to 4" );
+}
+
     // Strands (1.8.1): tubes and ribbons along curves.
 static void CurveChecks( void )
 {
@@ -13525,6 +13682,7 @@ int main( int argc, char **argv )
         HairChecks();
         FurChecks();
         FurMotionChecks();
+        FurGapChecks();
     }
     else
     {

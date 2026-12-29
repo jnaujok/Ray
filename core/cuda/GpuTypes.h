@@ -344,7 +344,7 @@ namespace RayGpu
         const int                    *pBezierOrder;
         const RayShared::SCurveRecord *pCurves;     // curves (1.8.1): their pieces' points in float, sixteen a piece, in
         const float        *pCurvePoints;           // the shape's frame, and each piece's place in its strand and the
-        const int          *pCurveStrand;           // strand's pieces, two a piece; or (1.8.9) grown hairs' points, three
+        const int          *pCurveStrand;           // strand's pieces, two a piece; or (2.3.1) grown hairs' points, three
         const float        *pCurveHairs;            // floats each, which their pieces are worked out from (CurvePiece)
         const float        *pCurveRoots;            // fur with "coords": "skin" (1.8): six floats a hair (its root's place in
         int                 nCurves;                // texture space, u, v, whether it has them)

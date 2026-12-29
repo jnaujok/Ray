@@ -696,7 +696,7 @@ BOOL CBox::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 }
 
     // Strands (1.8.1): their pieces as they stand, for the backend's own
-    // curves, or (1.8.9) grown hairs' points, which it works them out from.
+    // curves, or (2.3.1) grown hairs' points, which it works them out from.
     // A ribbon faces each ray, which no backend's curve does yet.
 BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 {

@@ -220,7 +220,7 @@ namespace
         // than nLimit, leaving out the denied shape or triangle. OptiX widens
         // its boxes by what a float loses that far from the ray's start, so a
         // ray from far off (a floor's horizon) would test every hair of a fur
-        // (1.8.9); it looks for them from close by, after everything else.
+        // (2.3.1); it looks for them from close by, after everything else.
     __device__ void Trace( const V3 &oOrigin, const V3 &oDirection, float nLimit, int nDenyShape, int nDenyTriangle, bool bAny, double dTime,
                            SHit &oHit, int nOnlyShape = -1 )
     {
@@ -479,7 +479,7 @@ namespace
     }
 
         // A curves shape's record; one of its pieces' sixteen numbers, kept
-        // so or (1.8.9) worked out from its hair's points; and its place in
+        // so or (2.3.1) worked out from its hair's points; and its place in
         // its strand, and how many pieces that has.
     __device__ __forceinline__ const SCurveRecord &CurveOf( const GShape &oShape ) { return params.pCurves[ (int)oShape.anLocal[ 0 ] ]; }
 

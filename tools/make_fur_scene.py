@@ -2,7 +2,7 @@
 """Writes scenes/fur_test.ray, scenes/fur_motion_test.ray, scenes/fur_touch_test.ray
 and scenes/fur_detail_test.ray: the test scenes of fur grown on meshes (1.8.3), of
 fur that moves (1.8.4), of hairs that push each other apart and meet things that
-move, and of fur as fine as the camera sees it (1.8.9).
+move, and of fur as fine as the camera sees it (2.3.1).
 
 Six balls, each showing a part of the groom. Back row: fur combed down that
 thins out toward the top; the same fur drawn into clumps; loose curls. Front
@@ -144,7 +144,7 @@ def strip(low, high, y):
 
 
 def touching():
-    """Fur that touches (1.8.9): a ball of limp hair whose hairs pass through
+    """Fur that touches (2.3.1): a ball of limp hair whose hairs pass through
     each other; the same with hairs that push each other apart; and a fringe
     that a ball swings through."""
     limp = {"length": 0.95, "width": [0.011, 0.003], "comb": [0, -1, 0], "lay": 0.3, "points": 10, "clump": 0.3, "clumps": 300}
@@ -170,7 +170,7 @@ def touching():
 
 
 def receding():
-    """Furry balls further and further off (1.8.9), each with only as many
+    """Furry balls further and further off (2.3.1), each with only as many
     hairs as the camera can tell."""
     objects = [FLOOR]
     for n in range(7):
