@@ -22,6 +22,12 @@
 *   the cage's faces alone, not on where its points are: a character's   *
 *   cage bent two ways gives two surfaces with the same faces.           *
 *                                                                        *
+*   Or each part of it is cut only as finely as it is seen (3.2): a plan *
+*   says which faces are cut, worked out from everywhere a film's camera *
+*   goes, so it is one surface from its first frame to its last. A face  *
+*   next to one that is cut finer has the finer one's points in its own  *
+*   edge, so nothing opens between them.                                 *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #ifndef __SUBDIVISION_H__
@@ -41,6 +47,8 @@ namespace RaySubdivision
         // How far a cage can be cut, and into how many triangles.
     const int MOST_LEVELS = 10;
     const double MOST_TRIANGLES = 100e6;
+        // And where it is cut only as finely as it is seen.
+    const int MOST_LEVELS_SEEN = 20;
 
     struct SCrease
     {
@@ -74,12 +82,41 @@ namespace RaySubdivision
         BOOL                bLinear = FALSE;        // cut, but not smoothed
         BOOL                bKeepCorners = FALSE;   // an open sheet's corners stay
         FLT                 nCreaseAngle = 0.0;     // >0: edges its faces meet at by more are sharp (degrees)
+        FLT                 nSize = 0.0;            // >0: cut until its edges are this many pixels long, at most nLevels times
 
         BOOL                Same( const SSettings &oOther ) const
                             {
                                 return ( nLevels == oOther.nLevels && bLinear == oOther.bLinear && bKeepCorners == oOther.bKeepCorners &&
-                                         nCreaseAngle == oOther.nCreaseAngle ) ? TRUE : FALSE;
+                                         nCreaseAngle == oOther.nCreaseAngle && nSize == oOther.nSize ) ? TRUE : FALSE;
                             }
+    };
+
+        // Where a surface is seen from: the camera at some moment of the
+        // film, in the mesh's own space.
+    struct SEye
+    {
+        CVector             oAt;
+        CVector             oForward;               // a unit vector
+        FLT                 nView = PI;             // from there to the picture's corner, in radians
+        FLT                 nPixel = 0.001;         // how wide a pixel is, a step away
+    };
+
+        // How finely a surface is seen.
+    struct SDetail
+    {
+        std::vector<SEye>   aoEyes;
+        FLT                 nSize = 1.0;            // how many pixels long an edge may be
+        FLT                 nPixel = 0.0;           // >0: a pixel is this wide on all of it, whatever the eyes (a mesh that bends)
+    };
+
+        // Which faces are cut: a list for each level, first the cage's
+        // faces, then the faces of those that were cut, in their order.
+    struct SPlan
+    {
+        std::vector< std::vector<unsigned char> > aabCut;
+
+        BOOL                Same( const SPlan &oOther ) const { return ( aabCut == oOther.aabCut ) ? TRUE : FALSE; }
+        uint64_t            Key( void ) const;
     };
 
         // A mesh to be cut. The normals are only for a linear cut.
@@ -111,6 +148,16 @@ namespace RaySubdivision
     double      CountTriangles( const SCage &oCage, int nLevels );
 
     void        Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, SRefined &oRefined );
+
+        /// Which faces of a cage to cut, at most nLevels times, so that no
+        /// edge is longer than oDetail allows where it is. What a picture
+        /// doesn't show is cut up to OFF_VIEW times as coarsely. FALSE if
+        /// it would be more than MOST_TRIANGLES.
+    const FLT OFF_VIEW = 8.0;
+    BOOL        Plan( const SShape &oShape, const SCage &oCage, int nLevels, const SDetail &oDetail, SPlan &oPlan );
+
+        /// The surface with only a plan's faces cut.
+    void        Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, const SPlan &oPlan, SRefined &oRefined );
 
         /// Each vertex's point when those at exactly the same place are one:
         /// the first of them. anApart, if not empty, is a number a vertex:

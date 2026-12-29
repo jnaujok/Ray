@@ -111,6 +111,7 @@
 #include "LensFlare.h"
 #include "LayeredMaterial.h"
 #include "PbrMaterial.h"
+#include <array>
 #include <map>
 
 
@@ -13059,6 +13060,265 @@ static void SubdivisionChecks( const char *strScenes )
     }
 }
 
+    // Surfaces cut as finely as they are seen (3.2.0): a subdivision's "size".
+static void DetailChecks( const char *strScenes )
+{
+    RayJson::CBaseDirectory oBase( strScenes );
+    std::string             strError;
+
+    auto Mesh = [ & ]( const std::string &strText )
+    {
+        std::unique_ptr<CMesh>             pMesh( new CMesh );
+        std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strText ) );
+
+        strError = "";
+        if ( ! pNode || ! pMesh->FromJson( *pNode ) )
+        {
+            strError = RayJson::GetError();
+            RayJson::ClearError();
+            pMesh.reset();
+        }
+        return pMesh;
+    };
+        // Seen from a place, looking at the origin, by a camera whose pixels
+        // are a hundredth wide a step away.
+    auto Eye = []( FLT nX, FLT nY, FLT nZ, FLT nFrame = 0.0 )
+    {
+        CMesh::SSeen oSeen;
+
+        oSeen.nFrame = nFrame;
+        oSeen.oEye.oAt.Set( nX, nY, nZ );
+        oSeen.oEye.oForward.Set( -nX, -nY, -nZ );
+        oSeen.oEye.oForward.Normalize();
+        oSeen.oEye.nPixel = 0.01;
+        oSeen.oEye.nView = 1.0;
+        return oSeen;
+    };
+    auto Fit = [ & ]( CMesh &oMesh, const std::vector<CMesh::SSeen> &aoSeen )
+    {
+        BOOL bChanged = FALSE;
+
+        strError = "";
+        return ( oMesh.FitDetail( aoSeen, 24.0, bChanged, strError ) && bChanged ) ? TRUE : FALSE;
+    };
+        // Edges with no face the other way, by where their ends are.
+    auto Open = []( const CMesh::SGeometry &oOf )
+    {
+        std::vector<int>                     anPoint( RaySubdivision::JoinPlaces( oOf.aoVertices ) );
+        std::map< std::pair<int, int>, int > oEdges;
+        int                                  nOpen = 0;
+
+        for ( size_t n = 0; n < oOf.anKept.size(); n++ )
+            oEdges[ std::make_pair( anPoint[ (size_t)oOf.anKept[ n ] ], anPoint[ (size_t)oOf.anKept[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ] ) ]++;
+        for ( const auto &oEdge : oEdges )
+        {
+            if ( ! oEdges.count( std::make_pair( oEdge.first.second, oEdge.first.first ) ) )
+                nOpen++;
+        }
+        return nOpen;
+    };
+        // How many of its vertices aren't among another's: at the same
+        // place, with the same normal and coordinates.
+    auto Within = []( const CMesh::SGeometry &oOf, const CMesh::SGeometry &oIn )
+    {
+        typedef std::array<long long, 3> TKey;
+        std::multimap<TKey, size_t> oPlaces;
+        int                         nOut = 0;
+        auto                        Key = []( const CVector &oFrom, double dShift )
+        {
+            CVector oAt( oFrom );
+            TKey    anKey = { (long long)floor( oAt.GetX() * 1e6 + dShift ), (long long)floor( oAt.GetY() * 1e6 + dShift ),
+                              (long long)floor( oAt.GetZ() * 1e6 + dShift ) };
+
+            return anKey;
+        };
+
+        for ( size_t n = 0; n < oIn.aoVertices.size(); n++ )
+            oPlaces.insert( std::make_pair( Key( oIn.aoVertices[ n ], 0.31 ), n ) );
+        for ( size_t n = 0; n < oOf.aoVertices.size(); n++ )
+        {
+            auto oFound = oPlaces.equal_range( Key( oOf.aoVertices[ n ], 0.31 ) );
+            BOOL bSame = FALSE;
+
+            for ( auto itAt = oFound.first; itAt != oFound.second && ! bSame; ++itAt )
+            {
+                CVector oOne( oOf.aoVertexNormals[ n ] ), oTwo( oIn.aoVertexNormals[ itAt->second ] );
+                CVector oApart( oOne - oTwo );
+
+                bSame = ( oApart.Magnitude() < 1e-6 ) ? TRUE : FALSE;
+                for ( size_t c = 0; c < 2 && ! oOf.anUVs.empty(); c++ )
+                    bSame = ( bSame && fabs( oOf.anUVs[ n * 2 + c ] - oIn.anUVs[ itAt->second * 2 + c ] ) < 1e-9 ) ? TRUE : FALSE;
+            }
+            nOut += bSame ? 0 : 1;
+        }
+        return nOut;
+    };
+
+    const std::string strCube = "\"vertices\": [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]], "
+                                "\"faces\": [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]";
+    const std::string strHouse = "\"vertices\": [[-1,0,-1],[1,0,-1],[1,1,-1],[0,1.7,-1],[-1,1,-1],[-1,0,1],[1,0,1],[1,1,1],[0,1.7,1],[-1,1,1]], "
+                                 "\"faces\": [[4,3,2,1,0],[5,6,7,8,9],[0,1,6,5],[1,2,7,6],[2,3,8,7],[3,4,9,8],[4,0,5,9]]";
+    const std::string strSheet = "\"vertices\": [[0,0,0],[1,0,0],[2,0,0],[0,1,0],[1,1,0.5],[2,1,0],[0,2,0],[1,2,0],[2,2,0]], "
+                                 "\"uvs\": [[0,0],[0.5,0],[1,0],[0,0.5],[0.5,0.5],[1,0.5],[0,1],[0.5,1],[1,1]], "
+                                 "\"faces\": [[0,1,4,3],[1,2,5,4],[3,4,7,6],[4,5,8],[4,8,7]]";
+    struct STry { const char *strWhat; std::string strShape, strRest; BOOL bClosed; };
+    const std::vector<STry> aoTries =
+    {
+        { "a smooth cube", strCube, "", TRUE },
+        { "a flat cube", strCube, ", \"scheme\": \"linear\"", TRUE },
+        { "a cube with sharp edges", strCube, ", \"creases\": [[0,1],[1,2],[2,3],[3,0],[2,6]], \"corners\": [5]", TRUE },
+        { "a house with sides of five corners", strHouse, "", TRUE },
+        { "a flat house", strHouse, ", \"scheme\": \"linear\"", TRUE },
+        { "an open sheet of squares and triangles, with coordinates", strSheet, "", FALSE },
+    };
+
+    for ( const STry &oTry : aoTries )
+    {
+        const std::string      strWhat( oTry.strWhat );
+        std::unique_ptr<CMesh> pFine = Mesh( "{" + oTry.strShape + ", \"smooth\": true, \"subdivision\": {\"levels\": 6" + oTry.strRest + "}}" );
+        std::unique_ptr<CMesh> pSeen = Mesh( "{" + oTry.strShape + ", \"smooth\": true, \"subdivision\": {\"levels\": 6, \"size\": 3" + oTry.strRest + "}}" );
+        std::unique_ptr<CMesh> pWhole = Mesh( "{" + oTry.strShape + ", \"smooth\": true, \"subdivision\": {\"levels\": 6, \"size\": 0.1" + oTry.strRest + "}}" );
+
+        if ( ! pFine || ! pSeen || ! pWhole )
+        {
+            Check( FALSE, ( strWhat + " reads: " + strError ).c_str() );
+            continue;
+        }
+
+        BOOL bFit = ( Fit( *pSeen, { Eye( 1.1, 1.3, 1.5 ) } ) && Fit( *pWhole, { Eye( 1.1, 1.3, 1.5 ) } ) ) ? TRUE : FALSE;
+        const CMesh::SGeometry &oFine = *pFine->GetGeometry(), &oSeen = *pSeen->GetGeometry(), &oWhole = *pWhole->GetGeometry();
+
+        Check( bFit && oWhole.FaceCount() == oFine.FaceCount() && oWhole.aoVertices.size() == oFine.aoVertices.size() && Within( oWhole, oFine ) == 0,
+               ( strWhat + ", cut everywhere by its plan, is the surface cut so many times" ).c_str() );
+        Check( oSeen.FaceCount() > 100 && oSeen.FaceCount() < oFine.FaceCount() * 2 / 3 && Within( oSeen, oFine ) == 0,
+               ( strWhat + ", cut finer near the camera, has its points on the same surface" ).c_str() );
+        if ( oTry.bClosed )
+            Check( Open( oSeen ) == 0, ( strWhat + " has no gaps between fine and coarse" ).c_str() );
+        else
+            Check( Open( oSeen ) < Open( oFine ) && Open( oSeen ) >= 8, ( strWhat + " is open only along its border" ).c_str() );
+
+            // Small near the eye, and larger the farther off.
+        double dWorst = 0.0;
+
+        for ( size_t n = 0; n < oSeen.anKept.size(); n++ )
+        {
+            CVector oA( oSeen.aoVertices[ (size_t)oSeen.anKept[ n ] ] ), oB( oSeen.aoVertices[ (size_t)oSeen.anKept[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ] );
+            CVector oEdge( oA - oB ), oEye( 1.1, 1.3, 1.5 ), oFrom( oA - oEye );
+
+            dWorst = (std::max)( dWorst, (double)( oEdge.Magnitude() / oFrom.Magnitude() ) );
+        }
+        Check( dWorst < 0.03 * 3.0 * (double)RaySubdivision::OFF_VIEW, ( strWhat + "'s edges are no longer than asked" ).c_str() );
+    }
+
+        // Partly sharp edges, and coordinates that part: whole all the same.
+    std::unique_ptr<CMesh> pPartly = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 3, \"creases\": [[0,1,1.5],[1,2,2.5],[2,6,3.2]]}}" );
+
+    Check( pPartly && Fit( *pPartly, { Eye( 1.1, 1.3, -1.5 ) } ) && Open( *pPartly->GetGeometry() ) == 0, "partly sharp edges leave no gaps" );
+
+    std::unique_ptr<CMesh> pRough = Mesh( "{" + strCube + ", \"uvMap\": {\"type\": \"spherical\"}, \"subdivision\": {\"size\": 2}, \"displacement\": "
+                                          "{\"texture\": {\"type\": \"image\", \"file\": \"textures/bricks_height.png\"}, \"depth\": 0.1}}" );
+    std::unique_ptr<CMesh> pBlock = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 2, \"scheme\": \"linear\"}, \"displacement\": "
+                                          "{\"texture\": {\"type\": \"noise\", \"scale\": 0.5, \"seed\": 3}, \"depth\": 0.2}}" );
+
+    Check( pRough && Fit( *pRough, { Eye( 1.2, 1.4, 1.6 ) } ) && Open( *pRough->GetGeometry() ) == 0, "a ball pushed out by a picture has no gaps, fine or coarse" );
+    Check( pBlock && Fit( *pBlock, { Eye( 1.2, 1.4, 1.6 ) } ) && Open( *pBlock->GetGeometry() ) == 0, "nor has a block with sharp edges" );
+
+        // A film: cut for the nearest the camera comes to each part, and
+        // the same whatever order its frames come in. Eyes that ask for less
+        // everywhere change nothing.
+    std::vector<CMesh::SSeen> aoPath, aoBack;
+    std::unique_ptr<CMesh>    pPath = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 3}}" ), pBack = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 3}}" );
+    std::unique_ptr<CMesh>    pOne = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 3}}" );
+
+    for ( int n = 0; n <= 40; n++ )
+        aoPath.push_back( Eye( 3.0 * cos( n * 0.05 ), 1.0, 3.0 * sin( n * 0.05 ), n ) );
+    aoBack.assign( aoPath.rbegin(), aoPath.rend() );
+    Check( Fit( *pPath, aoPath ) && Fit( *pBack, aoBack ) && Fit( *pOne, { aoPath[ 0 ] } ) && pPath->GetGeometry() == pBack->GetGeometry() &&
+           pPath->GetFaceCount() > pOne->GetFaceCount() && Open( *pPath->GetGeometry() ) == 0, "a film's mesh is cut once, for all of it" );
+    Check( ! Fit( *pPath, aoPath ) && strError.empty(), "and not again until it is seen from elsewhere" );
+
+        // One a step off looks from all round as the box about it does.
+    std::unique_ptr<CMesh> pFar = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 3}}" );
+
+    Check( Fit( *pFar, { Eye( 300.0, 0.0, 0.0 ) } ) && pFar->GetFaceCount() == 12, "a mesh far off keeps its own faces" );
+
+        // A mirrored model of triangles joined in pairs; a character, whose
+        // poses all have the same faces.
+    std::unique_ptr<CMesh> pMannequin = Mesh( "{\"file\": \"models/mannequin.glb\", \"scale\": [-1,1,1], \"pose\": {\"animation\": \"Walk\", \"play\": \"loop\"}, "
+                                              "\"subdivision\": {\"size\": 4}}" );
+
+    if ( pMannequin )
+    {
+        std::vector<CMesh::SSeen> aoSeen;
+        BOOL                      bChanged = FALSE;
+
+        for ( int n = 0; n < 12; n++ )
+            aoSeen.push_back( Eye( 0.0, 1.0, 3.0, n ) );
+
+        BOOL              bFit = Fit( *pMannequin, aoSeen );
+        std::vector<int>  anFaces( pMannequin->GetGeometry()->anFaces );
+        int               nCount = pMannequin->GetFaceCount();
+
+        Check( bFit && nCount > 1000 && pMannequin->PoseAt( 7.0, 24.0, 0.5, bChanged, strError ) && bChanged &&
+               pMannequin->GetGeometry()->anFaces == anFaces && ! Fit( *pMannequin, aoSeen ), "a character is cut the same at every frame" );
+    }
+    else
+        Check( FALSE, ( "a mirrored character reads: " + strError ).c_str() );
+
+        // In a scene: the image's size and the camera say how fine, a copy
+        // counts as well as the mesh, and it reads back the same.
+    auto Scene = [ & ]( int nWidth, const std::string &strObjects, const std::string &strPrototypes )
+    {
+        std::unique_ptr<CScene> pScene( new CScene );
+        std::string             strText = "{\"format\": \"Ray scene\", \"version\": 3, \"settings\": {\"imageWidth\": " + std::to_string( nWidth ) + ", \"imageHeight\": " +
+                                          std::to_string( nWidth ) + ", \"animation\": {\"start\": 0, \"end\": 10}}, \"camera\": {\"position\": [0,0,-9], \"lookAt\": [0,0,0], "
+                                          "\"keys\": [{\"frame\": 0, \"position\": [0,0,-9]}, {\"frame\": 10, \"position\": [0,0,-4]}]}, \"prototypes\": [" +
+                                          strPrototypes + "], \"objects\": [" + strObjects + "], \"lights\": []}";
+
+        if ( pScene->FromJson( strText ) != 0 )
+        {
+            strError = pScene->GetLoadError();
+            pScene.reset();
+        }
+        return pScene;
+    };
+    const std::string       strSized = "{\"type\": \"mesh\", \"name\": \"cube\", " + strCube + ", \"subdivision\": {\"size\": 4}}";
+    std::unique_ptr<CScene> pSmall = Scene( 100, strSized, "" ), pLarge = Scene( 400, strSized, "" );
+    std::unique_ptr<CScene> pCopies = Scene( 100, "{\"type\": \"instance\", \"of\": \"cube\", \"position\": [0,0,60]}, "
+                                                  "{\"type\": \"instance\", \"of\": \"cube\", \"position\": [0,0,0]}", strSized );
+    auto                    Count = []( CScene &oScene, int n ) { return dynamic_cast<CMesh *>( oScene.GetObjectAt( n ) )->GetFaceCount(); };
+
+    Check( pSmall && pLarge && pCopies && Count( *pLarge, 0 ) > 4 * Count( *pSmall, 0 ), "a larger picture has its meshes cut finer" );
+    if ( pSmall && pCopies )
+    {
+        CMesh                  *pMesh = dynamic_cast<CMesh *>( pSmall->GetObjectAt( 0 ) );
+        const CMesh::SGeometry *pWas = pMesh->GetGeometry();
+        CScene                  oAgain;
+
+        Check( Count( *pCopies, 0 ) == Count( *pSmall, 0 ) && Count( *pCopies, 1 ) == Count( *pSmall, 0 ), "copies share one mesh, cut for the nearest of them" );
+        Check( pSmall->SetFrame( 10.0 ) && pMesh->GetGeometry() == pWas, "the film's last frame has the mesh its first one has" );
+        Check( oAgain.FromJson( pSmall->ToJson( TRUE ) ) == 0 && dynamic_cast<CMesh *>( oAgain.GetObjectAt( 0 ) )->GetGeometry() == pWas,
+               "a scene with such a mesh reads back the same" );
+    }
+
+        // What it says no to.
+    auto Refused = [ & ]( const std::string &strRest, const char *strSays )
+    {
+        return ( ! Mesh( "{" + strCube + ", \"subdivision\": {" + strRest + "}}" ) && strError.find( strSays ) != std::string::npos ) ? TRUE : FALSE;
+    };
+
+    Check( Refused( "\"size\": 0", "from 0.1 to 1000" ) && Refused( "\"size\": 2, \"levels\": 21", "from 1 to 20" ) && Refused( "\"levels\": 11", "from 1 to 10" ),
+           "a size or a number of levels out of range is refused" );
+    Check( ! Scene( 100, "{\"type\": \"fur\", \"mesh\": " + strSized + "}", "" ) && strError.find( "\"levels\", not a \"size\"" ) != std::string::npos,
+           "and so is fur on a mesh cut by its size" );
+
+    std::unique_ptr<CMesh> pHuge = Mesh( "{" + strCube + ", \"subdivision\": {\"size\": 0.1, \"levels\": 13}}" );
+    CMesh::SSeen           oClose = Eye( 1.01, 0.0, 0.0 );
+
+    oClose.oEye.nPixel = 1e-4;
+    Check( pHuge && ! Fit( *pHuge, { oClose } ) && strError.find( "larger \"size\"" ) != std::string::npos, "and one that would be cut into too many triangles" );
+}
+
 static void DisplacementChecks( const char *strScenes )
 {
     RayJson::CBaseDirectory oBase( strScenes );
@@ -14300,6 +14560,7 @@ int main( int argc, char **argv )
         PoseChecks( argv[ 2 ] );
         SubdivisionChecks( argv[ 2 ] );
         DisplacementChecks( argv[ 2 ] );
+        DetailChecks( argv[ 2 ] );
         SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )

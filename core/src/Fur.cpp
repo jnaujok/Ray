@@ -1221,6 +1221,8 @@ BOOL CFur::ShapeFromJson( const IASLib::CJsonNode &oNode )
         m_pSkin.reset( dynamic_cast<CMesh *>( CObjects::ReadJson( *pMesh, FALSE ) ) );
         if ( ! m_pSkin )
             return FALSE;
+        if ( m_pSkin->HasSize() )
+            return RayJson::Fail( "fur needs a mesh that is cut the same however it is seen: give its subdivision \"levels\", not a \"size\"" );
         m_pCarry.reset();
         m_aoPosedAt.clear();
         m_aaoBlurAt.clear();

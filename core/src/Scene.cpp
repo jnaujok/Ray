@@ -41,6 +41,7 @@
 
 #include <filesystem>
 #include <map>
+#include <set>
 
 #include <stdio.h>
 #include <memory>
@@ -869,8 +870,8 @@ const std::vector<int> &CScene::GetGlowing( void )
 void CScene::PrepareToTrace( void )
 {
         // The image's size or the camera may have changed since the frame.
-    if ( ! FitFur() )
-        fprintf( stderr, "Fur keeps the detail it had: %s\n", m_strLoadError.c_str() );
+    if ( ! FitMeshes() || ! FitFur() )
+        fprintf( stderr, "What is as fine as it is seen keeps the detail it had: %s\n", m_strLoadError.c_str() );
     if ( ! m_bTreeBuilt )
         BuildTree();
     for ( int nIndex = 0; nIndex < m_oPrototypes.GetSize(); nIndex++ )
@@ -951,7 +952,7 @@ BOOL CScene::ApplyFrame( void )
     m_oCamera.SetFrame( oAnimation.nFrame, oAnimation.nShutter );
     if ( ! PoseMeshes() )
         return FALSE;
-    if ( ! FitFur() || ! SettleFur() )
+    if ( ! FitMeshes() || ! FitFur() || ! SettleFur() )
         return FALSE;
     for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
     {
@@ -1035,6 +1036,158 @@ BOOL CScene::PoseMeshes( void )
         // Its instances draw the mesh as it is now.
     if ( bAny )
         ResolveInstances();
+    return TRUE;
+}
+
+BOOL CScene::FitMeshes( void )
+{
+    const RayKeys::SAnimation              &oAnimation = m_oSettings.GetAnimation();
+    std::vector< std::pair<CMesh *, int> >  aoMeshes;       // and its list: 0 for a prototype
+    std::map<CMesh *, std::vector<CMesh::SSeen> > oSeen;
+
+    for ( int nList = 0; nList < 2; nList++ )
+    {
+        CObjectsArray &oList = ( nList == 0 ) ? m_oPrototypes : m_oObjects;
+
+        for ( int nIndex = 0; nIndex < oList.GetSize(); nIndex++ )
+        {
+            CMoving    *pMoving = dynamic_cast<CMoving *>( oList[ nIndex ] );
+
+            for ( int n = 0; n < ( pMoving ? pMoving->GetObjectCount() : 1 ); n++ )
+            {
+                CMesh *pMesh = dynamic_cast<CMesh *>( pMoving ? pMoving->GetObject( n ) : oList[ nIndex ] );
+
+                if ( pMesh && pMesh->HasSize() && dynamic_cast<CInstance *>( pMesh ) == NULL )
+                {
+                    aoMeshes.push_back( std::make_pair( pMesh, nIndex * 2 + nList ) );
+                    oSeen[ pMesh ];
+                }
+            }
+        }
+    }
+    if ( aoMeshes.empty() )
+        return TRUE;
+
+        // Where the camera is over the whole film, so that a mesh is cut
+        // once for all of it: as each frame's shutter opens, halfway and as
+        // it shuts.
+    struct SMoment
+    {
+        FLT     nFrame, nTime;
+        CVector oAt, oForward;
+        FLT     nView, nPixel;
+    };
+    std::vector<SMoment>    aoMoments;
+    std::vector<FLT>        anFrames;
+    CCamera                 oCamera( m_oCamera );
+    const int               nTimes = ( oAnimation.nShutter > 0.0 ) ? 3 : 1;
+    const int               nWidth = (std::max)( (int)m_oSettings.GetImageWidth(), 1 );
+    const FLT               nAspect = (FLT)nWidth / (FLT)(std::max)( (int)m_oSettings.GetImageHeight(), 1 );
+
+    for ( int n = 0; oAnimation.bOn && n < oAnimation.FrameCount(); n++ )
+        anFrames.push_back( oAnimation.FrameAt( n ) );
+    if ( std::find( anFrames.begin(), anFrames.end(), oAnimation.nFrame ) == anFrames.end() )
+        anFrames.push_back( oAnimation.nFrame );
+    for ( FLT nFrame : anFrames )
+    {
+        for ( int nTime = 0; nTime < nTimes; nTime++ )
+        {
+            SMoment oMoment;
+
+            oMoment.nTime = nTime * 0.5;
+            oMoment.nFrame = nFrame + ( oAnimation.nShutter * oMoment.nTime );
+            oCamera.SetFrame( oMoment.nFrame, 0.0 );
+            oMoment.oAt = oCamera.GetPosition();
+            oMoment.oForward = oCamera.RayDirection( 0.0, 0.0, nAspect );
+
+            CVector oNext( oCamera.RayDirection( 2.0 / (FLT)nWidth, 0.0, nAspect ) );
+            CVector oCorner( oCamera.RayDirection( 1.0, 1.0, nAspect ) );
+            CVector oApart( oNext - oMoment.oForward );
+
+            oMoment.nPixel = oApart.Magnitude();
+                // A little past the corner, for what a lens bends in.
+            oMoment.nView = ( acos( (std::max)( (FLT)-1.0, (std::min)( (FLT)1.0, oCorner.Dot( oMoment.oForward ) ) ) ) * 1.1 ) + 0.05;
+            aoMoments.push_back( oMoment );
+        }
+    }
+
+        // And where that is from each mesh, and from each copy of it.
+    for ( int nIndex = 0; nIndex < m_oObjects.GetSize(); nIndex++ )
+    {
+        CMoving    *pMoving = dynamic_cast<CMoving *>( m_oObjects[ nIndex ] );
+        CAnimated  *pAnimated = dynamic_cast<CAnimated *>( m_oObjects[ nIndex ] );
+
+        for ( int n = 0; n < ( pMoving ? pMoving->GetObjectCount() : 1 ); n++ )
+        {
+            CMesh      *pMesh = dynamic_cast<CMesh *>( pMoving ? pMoving->GetObject( n ) : m_oObjects[ nIndex ] );
+            CInstance  *pInstance = dynamic_cast<CInstance *>( pMesh );
+            auto        itSeen = oSeen.find( pInstance ? pInstance->GetSource() : pMesh );
+
+            if ( itSeen == oSeen.end() )
+                continue;
+            for ( const SMoment &oMoment : aoMoments )
+            {
+                CMesh::SSeen oAs;
+                auto         Local = [ & ]( const CVector &oPoint )
+                {
+                    CVector oAt( oPoint );
+
+                    if ( pAnimated )
+                        oAt = pAnimated->PlacementAtFrame( oMoment.nFrame ).Unpoint( oAt );
+                    else if ( pMoving )
+                        oAt = pMoving->PlacementNow( oMoment.nTime ).Unpoint( oAt );
+                    if ( pInstance && pInstance->GetPlace() )
+                        oAt = pInstance->GetPlace()->Unpoint( oAt );
+                    return oAt;
+                };
+                CVector      oAt( oMoment.oAt ), oForward( oMoment.oForward );
+
+                oAs.nFrame = oMoment.nFrame;
+                oAs.oEye.oAt = Local( oAt );
+                oAs.oEye.oForward = Local( oAt + oForward ) - oAs.oEye.oAt;
+                oAs.oEye.oForward.Normalize();
+                oAs.oEye.nView = oMoment.nView;
+                oAs.oEye.nPixel = oMoment.nPixel;
+                itSeen->second.push_back( oAs );
+            }
+        }
+    }
+
+    BOOL                bAny = FALSE;
+    std::set<CMoving *> oCarriers;
+
+    for ( const std::pair<CMesh *, int> &oMesh : aoMeshes )
+    {
+        const BOOL  bPrototype = ( oMesh.second % 2 == 0 ) ? TRUE : FALSE;
+        const int   nIndex = oMesh.second / 2;
+        BOOL        bChanged = FALSE;
+        std::string strError;
+
+        if ( ! oMesh.first->FitDetail( oSeen[ oMesh.first ], oAnimation.nFps, bChanged, strError ) )
+        {
+            m_strLoadError = ( bPrototype ? "prototypes[" : "objects[" ) + std::to_string( nIndex ) + "]: the mesh " + strError;
+            return FALSE;
+        }
+        bAny = ( bAny || bChanged ) ? TRUE : FALSE;
+
+        CMoving *pMoving = dynamic_cast<CMoving *>( bPrototype ? m_oPrototypes[ nIndex ] : m_oObjects[ nIndex ] );
+
+        if ( bChanged && pMoving )
+            oCarriers.insert( pMoving );
+    }
+    if ( ! bAny )
+        return TRUE;
+    ResolveInstances();
+    for ( CMoving *pMoving : oCarriers )
+    {
+        if ( ! pMoving->Rebuild() )
+        {
+            m_strLoadError = RayJson::GetError();
+            RayJson::ClearError();
+            return FALSE;
+        }
+    }
+    ForgetTree();
     return TRUE;
 }
 
@@ -2422,10 +2575,10 @@ DWORD CScene::FromJsonTree( const IASLib::CJsonNode &oRoot )
     for ( size_t nIndex = 0; nIndex < apLights.size(); nIndex++ )
         AddLight( (CLight *)apLights[ nIndex ] );
 
-        // Fur that is grown as fine as the camera sees it, which cloths may
-        // fall on; it must be where FitFur looks for it.
+        // Meshes cut, and fur grown, as fine as the camera sees them, which
+        // cloths may fall on; they must be where FitMeshes and FitFur look.
     m_oCamera.SetFrame( m_oSettings.GetAnimation().nFrame, m_oSettings.GetAnimation().nShutter );
-    if ( ! FitFur() )
+    if ( ! FitMeshes() || ! FitFur() )
         return BAD_FILE;
 
         // Cloths that weren't given baked, worked out in the scene's order
