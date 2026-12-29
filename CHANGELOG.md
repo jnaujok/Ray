@@ -17,7 +17,8 @@ Every change that alters rendered output shows its before and after images here.
   mop of limp hair that pushes itself apart (`push`) at `"detail": "auto"`, with a blue ball that has swung into it; and in
   front a boulder of layered rock. Everything is cut as finely as it is seen. Its reference render, preview, full-size
   image and ray counts are regenerated: it casts 3.8% more rays than 2.2.0's at 160×120, for the new surfaces. The full-size picture took 17 minutes (1,041 s of tracing) with
-  16 threads on pico-dev.
+  16 threads on pico-dev. The GPU check of this scene with Ray's own integrator now takes 100 rays a pixel: at 25, glints on
+  single hairs were noise that differed.
 
   ![The torture test before (2.2) and after (3.3.1): look for the pillar at the right edge, the stump at the left, and the boulder at the bottom left](docs/images/changelog/torture-surfaces.png)
 

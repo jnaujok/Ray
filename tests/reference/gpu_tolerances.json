@@ -1764,11 +1764,10 @@
     },
     {
       "name": "torture_own",
-      "note": "The whole torture test with Ray's own integrator: gathered bounce light under the camera's clamp, photon caustics, subsurface (2026-alpha-0.39.4).",
+      "note": "The whole torture test with Ray's own integrator: gathered bounce light under the camera's clamp, photon caustics, subsurface (2026-alpha-0.39.4). 100 rays a pixel since 3.3.1: at 25, single glints in its hair are noise that differs.",
       "scene": "scenes/torture_test.ray",
       "args": [
-        "--size",
-        "160x120"
+        "--aa", "stratified:grid=10", "--size", "160x120"
       ],
       "tolerance": {
         "mean_abs": 0.5,
