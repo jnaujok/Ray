@@ -4,6 +4,29 @@ Where Ray spends its time, as measured for 2026-alpha-0.21, and what was done ab
 change below leaves every image byte for byte the same (the reference renders and the network tests
 check it), except the one marked as a render change.
 
+## Fur on the GPU: only the hairs' points, and rays from close by (2.3.1)
+
+On pico-dev's RTX 3050 (4 GB), old against new:
+
+| Render | Before | After |
+|--------|-------:|------:|
+| 1,000,000 hairs, 300×200 | 204 s | 5.0 s |
+| 300,000 hairs, 60×40 | 22 s | 0.95 s |
+| `fur_test`, 600×400 | 63.8 s | 7.2 s |
+| `hair_test` | 10.7 s | 9.0 s |
+| `curves_round_test` | 0.34 s | 0.31 s |
+| `monster_test` | 4.77 s | 5.12 s |
+| 3,000,000 hairs | out of memory | 12.5 s, 3,521 MiB at the peak |
+
+OptiX widens a curve's box by the rounding error at the ray's start, which grows with how far off that is:
+from tens of units away the boxes of thin hairs all overlapped and a ray was tested against nearly every one. A
+ray from far off now looks for everything but hairs first, then for hairs from a start close to them.
+`hair_test` and `curves_round_test` came out byte for byte as before.
+
+A hair's sixteen numbers a piece became its points at 12 bytes each, and a piece is worked out when a ray
+meets it. What is left is OptiX's tree, about 185 bytes a piece while it is built. When a tree doesn't fit,
+trees of half as many pieces are tried, down to 100,000.
+
 ## Millions of hairs (1.8.5)
 
 The Stanford bunny in 1.6 million hairs of 7 points (Ray's own `fur`), 240×180 with 4 rays a pixel,

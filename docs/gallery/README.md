@@ -60,7 +60,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [2.3](versions/2.3.md) | 1 | 2026-12-28 |
+| [2.3](versions/2.3.md) | 2 | 2026-12-28 to 2026-12-29 |
 | [2.2](versions/2.2.md) | 1 | 2026-12-28 |
 | [2.1](versions/2.1.md) | 3 | 2026-12-27 |
 | [2.0](versions/2.0.md) | 2 | 2026-12-27 |
@@ -115,7 +115,6 @@ in a browser, or through GitHub Pages).
 
 | Version | Plan | State |
 |---|---|---|
-| 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
 | 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Next |
 | 3.4 and 3.5 | Snow that lies and falls: sparkle, drifts, snow on things, footprints, flakes and a winter sky | Planned |
 | 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |

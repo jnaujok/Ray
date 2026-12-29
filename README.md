@@ -124,8 +124,9 @@ Render one at 4K with `raythrower scenes/showcase_lantern.ray --size 3840x2160 -
   they clump, curl, frizz and droop. Textures can thin it, lengthen it, lay it flat and color it. Every
   engine of a farm grows the same hairs from the same seed, so only the settings are sent. With a
   `motion` (1.8.4) it hangs, blows in a gusty wind, lies on what it falls on, and swings on an animated
-  body. A hair takes under a kilobyte (1.8.5), so millions fit, and `detail` grows fewer, wider hairs
-  for fur far away. Fur renders on the GPU too (1.8.7). Mosswick (1.8.6, `tools/make_monster.py`) wears
+  body. Its hairs can push each other apart, and it meets what moves through it (2.3.1). A hair takes
+  under a kilobyte (1.8.5), so millions fit, and `detail` grows fewer, wider hairs for fur far away, by
+  itself with `"auto"`. Fur renders on the GPU too (1.8.7), millions of hairs on a 4 GB card. Mosswick (1.8.6, `tools/make_monster.py`) wears
   long and short fur, groomed by two small painted pictures, and walks in it (2.3.0, `tools/make_monster_walk.py`;
   [the film](docs/gallery/images/a2.3.0-mosswick.mp4)):
 
@@ -1297,6 +1298,7 @@ a curve; they are what light it, since its lights lie in the triangle's own plan
 <tr><td align="center"><img src="docs/images/tests/patches_test.png" alt="render_patches" width="260"><br><code>render_patches</code></td><td align="center"><img src="docs/images/tests/nurbs_test.png" alt="render_nurbs" width="260"><br><code>render_nurbs</code></td><td align="center"><img src="docs/images/tests/lathe_test.png" alt="render_lathe" width="260"><br><code>render_lathe</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/curves_test.png" alt="render_curves" width="260"><br><code>render_curves</code></td><td align="center"><img src="docs/images/tests/hair_test.png" alt="render_hair" width="260"><br><code>render_hair</code></td><td align="center"><img src="docs/images/tests/fur_test.png" alt="render_fur" width="260"><br><code>render_fur</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fur_motion_test.png" alt="render_fur_motion" width="240"><br><code>render_fur_motion (frame 12)</code></td><td align="center"><img src="docs/images/tests/monster_test.png" alt="render_monster" width="240"><br><code>render_monster</code></td></tr>
+<tr><td align="center"><img src="docs/images/tests/fur_touch_test.png" alt="render_fur_touch" width="240"><br><code>render_fur_touch (frame 18)</code></td><td align="center"><img src="docs/images/tests/fur_detail_test.png" alt="render_fur_detail" width="240"><br><code>render_fur_detail</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/extrusion_test.png" alt="render_extrusion" width="260"><br><code>render_extrusion</code></td><td align="center"><img src="docs/images/tests/implicit_test.png" alt="render_implicit" width="260"><br><code>render_implicit</code></td><td align="center"><img src="docs/images/tests/blob_test.png" alt="render_blob" width="260"><br><code>render_blob</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/fractal_test.png" alt="render_fractal" width="260"><br><code>render_fractal</code></td><td align="center"><img src="docs/images/tests/apollo_lenses_test.png" alt="render_apollo_lenses" width="160"><br><code>render_apollo_lenses</code></td><td align="center"><img src="docs/images/tests/film_test.png" alt="render_film" width="240"><br><code>render_film</code></td></tr>
 <tr><td align="center"><img src="docs/images/tests/reseau_test.png" alt="render_reseau" width="260"><br><code>render_reseau</code></td><td align="center"><img src="docs/images/tests/tranquility_test.png" alt="render_tranquility" width="192"><br><code>render_tranquility</code></td><td align="center"><img src="docs/images/tests/chess_dof_test.png" alt="render_chess_dof" width="260"><br><code>render_chess_dof</code></td></tr>

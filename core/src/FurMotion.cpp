@@ -10,6 +10,11 @@
 *   hair needs no tiny steps. Its length is then put right by moving its *
 *   points along it, as in position based dynamics.                      *
 *                                                                        *
+*   Each step ends by keeping the points off the skin and the scene's    *
+*   objects, seen from each one that moves, so it is still. With "push"  *
+*   (2.3.1) the movers take the step together and push each other apart  *
+*   first; without, each goes its own way.                               *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #include "Globals.h"

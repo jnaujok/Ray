@@ -1079,13 +1079,13 @@ adds a new kind of object or material, so existing scenes keep their images byte
   rods (bending solved exactly each step, then lengths put right as cloth's are), with gravity,
   gusty wind, collisions with the skin and the scene's still objects, and roots that follow an
   `animated` object. Worked out once a frame, saved with `raythrower --bake`, and the grown hairs
-  bend as those round them do. Not yet: a skin whose own shape changes, hairs that push each other
-  apart, and other moving objects' collisions. A GPU gets the grown hairs as it does still fur's. *M to L.*
+  bend as those round them do. Since then: a skin whose own shape changes (2.2), and hairs that push each
+  other apart and meet objects that move (2.3.1). A GPU gets the grown hairs as it does still fur's. *M to L.*
 - **1.8.5: millions of hairs in memory.** *Done, on the CPU.* Only each strand's points are kept (in
   double, so images don't change); its pieces and parts are worked out again when a ray needs them,
   and a fur's `detail` grows fewer, wider hairs for fur far away (after Cook and others 2007). About
-  850 bytes a hair: 1.6 million in 2.2 GB at the peak, 8 million in 13.7 GB. Not yet: `detail`
-  chosen from the camera, and the same on the GPU, whose snapshot still takes every piece's points. *M.*
+  850 bytes a hair: 1.6 million in 2.2 GB at the peak, 8 million in 13.7 GB. Since 2.3.1
+  `detail` can be chosen from the camera, and the GPU too takes only the hairs' points. *M.*
 - **1.8.6: a furry test scene and the gallery.** *Done, on the CPU.* Mosswick, a furry monster of our own
   design (not Sulley), with long and short fur, a groom painted in two small pictures, and wind through it
   (`scenes/monster_test.ray`), and a small one in the torture test. *S to M.*
@@ -1095,9 +1095,8 @@ adds a new kind of object or material, so existing scenes keep their images byte
   and round and moving fur render on the GPU and match the CPU, so the torture test, monster and all,
   goes to the GPU again; `tools/gpu_check.py` has their cases. A ray that starts on a strand meets
   nothing of its own strand until it is out of it, since OptiX's curve test finds false hits for a ray
-  that starts inside one. Not done: the compact strands in the snapshot, which still takes every
-  piece's points (about 64 bytes a piece on the card), so fur of millions of hairs won't fit a 4 GB
-  card. *M.*
+  that starts inside one. The compact strands in the snapshot, for fur of millions of hairs on a 4 GB
+  card, came with 2.3.1. *M.*
 
 - **1.8.8: a render engine container.** *Done; the AWS template not tried on AWS.* Not hair, but asked
   for next: a Docker image of `rayengine` and `raythrower`, Kubernetes files that scale the engines with
@@ -1149,12 +1148,15 @@ walking.
   then stays on its own spot of its own face as the face moves and turns. The hairs that are worked
   out as rods (1.8.4) are pulled along by their roots, so fur lags and swings with a stride, and are
   kept out of the body as it bends. Motion blur for the hairs too: while the shutter is open they go
-  on with the skin, in the shape they have swung to at the frame. Not yet: swinging within the frame,
-  and hairs meeting another character that moves.
+  on with the skin, in the shape they have swung to at the frame. Not yet: swinging within the frame.
+  Hairs meet other characters since 2.3.1.
 - **2.3: Mosswick walks.** *Done.* A skeleton, weights and a walk for Mosswick, made by a script as his
   body and groom are (`tools/make_monster_walk.py`), then a short film: his walk through the bog, in fur,
   with motion blur. It was rendered on one graphics card; it is there as a first long job for the render
   containers.
+- **2.3.1: the gaps in fur.** *Done.* What 1.8 left open: compact hairs on the GPU, `"detail": "auto"` from the
+  camera, hairs that push each other apart (`push`), and moving fur that meets other things that move.
+  Its scenes go into the torture test with the 3.x features. Still open: a fur that meets another fur. *M.*
 
 ## 3.0 to 3.5: displacement, subdivision surfaces and snow
 
