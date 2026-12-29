@@ -10,6 +10,7 @@
     #include "Globals.h"
 
 #include "Csg.h"
+#include "Mesh.h"
 #include "Material.h"
 #include "SceneJson.h"
 #include "Motion.h"
@@ -575,6 +576,8 @@ BOOL CCsg::FromJson( const IASLib::CJsonNode &oNode )
             apRead.push_back( pPart );
             if ( ! pPart->FromJson( oPart ) )
                 bRead = FALSE;
+            else if ( dynamic_cast<CMesh *>( pPart ) && ( (CMesh *)pPart )->HasSize() )
+                bRead = RayJson::Fail( "a csg's mesh is cut the same however it is seen: give its subdivision \"levels\", not a \"size\"" );
             else if ( ! pPart->IsClosed() )
                 bRead = RayJson::Fail( "a csg combines only closed shapes: spheres, boxes, capped cylinders and cones, "
                                        "meshes and csgs, not \"" + strType + "\"" );

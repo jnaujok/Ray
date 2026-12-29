@@ -234,6 +234,10 @@ a texture, and the bumps show in its outline and cast shadows. It needs plenty o
   "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.6 } ] }
 ```
 
+For something long or large, such as a wall, a street or a field, say how fine it should look in place of how often to cut it:
+`"subdivision": {"size": 2, "scheme": "linear"}` makes triangles about two pixels long, small near the camera and
+large far away. Build a long wall from several squarish faces.
+
 `depth` is how far white moves the surface; `"middle": 0.5` lets darker parts sink in. Use the same texture for
 the color and the two line up.
 

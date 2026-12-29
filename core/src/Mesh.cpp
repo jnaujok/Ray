@@ -424,7 +424,7 @@ BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std:
 std::vector<int> CMesh::BentFaces( void ) const
 {
     if ( IsShaped() && m_pGeometry )
-        return m_pGeometry->anFaces;
+        return m_pGeometry->anFaces.empty() ? m_pGeometry->anKept : m_pGeometry->anFaces;
     return ModelFaces();
 }
 
@@ -522,6 +522,8 @@ BOOL CMesh::CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) 
 {
     double dTriangles = RaySubdivision::CountTriangles( oCage, m_oSubdivision.nLevels );
 
+    if ( HasSize() )
+        return TRUE;        // FitDetail says
     if ( dTriangles <= RaySubdivision::MOST_TRIANGLES )
         return TRUE;
     strError = "would be cut into " + std::to_string( (long long)( dTriangles / 1e6 ) ) + " million triangles (the most is " +
@@ -1057,6 +1059,8 @@ namespace
             Mix( nHash, (uint64_t)oGeometry.oSubdivision.nLevels );
             Mix( nHash, (uint64_t)( oGeometry.oSubdivision.bLinear ? 1 : 0 ) );
             Mix( nHash, Bits( oGeometry.oSubdivision.nCreaseAngle ) );
+            if ( oGeometry.pPlan )
+                Mix( nHash, oGeometry.pPlan->Key() );
             return nHash;
         }
         Mix( nHash, oGeometry.aoVertices.size() );
@@ -1164,6 +1168,7 @@ namespace
     {
         if ( oA.pGiven || oB.pGiven )
             return ( oA.pGiven && oB.pGiven && oA.oSubdivision.Same( oB.oSubdivision ) && oA.bCageFlipped == oB.bCageFlipped &&
+                     ( oA.pPlan == oB.pPlan || ( oA.pPlan && oB.pPlan && oA.pPlan->Same( *oB.pPlan ) ) ) &&
                      ( oA.pCage == oB.pCage || ( oA.pCage && oB.pCage && oA.pCage->Same( *oB.pCage ) ) ) &&
                      ( oA.pPush == oB.pPush || ( oA.pPush && oB.pPush && oA.pPush->Same( *oB.pPush ) ) ) && SameInputs( *oA.pGiven, *oB.pGiven ) ) ? TRUE : FALSE;
         if ( oA.bSmooth != oB.bSmooth || oA.bDoubleSided != oB.bDoubleSided || oA.anFaces != oB.anFaces ||
@@ -1805,6 +1810,8 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
             return FALSE;
         pGeometry->pCage = pCage;
         pGeometry->oSubdivision = m_oSubdivision;
+        if ( HasSize() && m_pPlan && m_pPlan->aabCut[ 0 ].size() == pCage->anCounts.size() )
+            pGeometry->pPlan = m_pPlan;
         pGeometry->bCageFlipped = bCageFlipped;
     }
     if ( m_pDisplacement && ! anFaces.empty() )
@@ -1825,9 +1832,14 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
 
     m_bSmooth = bSmooth;
     m_bDoubleSided = bDoubleSided;
-    m_pGeometry.reset();
     m_anAreaSum.clear();
+    m_pGeometry.reset();
+    m_pGeometry = Shared( pGeometry );
+    return TRUE;
+}
 
+std::shared_ptr<const CMesh::SGeometry> CMesh::Shared( const std::shared_ptr<SGeometry> &pGeometry )
+{
     uint64_t                        nHash = HashInputs( *pGeometry );
     std::unique_lock<std::mutex>    oLock( g_oGeometryLock );
 
@@ -1840,11 +1852,7 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
             std::shared_ptr<const SGeometry> pShared = itEntry->second.lock();
 
             if ( pShared && SameInputs( *pShared, *pGeometry ) )
-            {
-                m_pGeometry = pShared;
-                m_anAreaSum.clear();
-                return TRUE;
-            }
+                return pShared;
         }
 
         BOOL bBuilding = FALSE;
@@ -1871,10 +1879,116 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
         else
             ++itEntry;
     }
-    m_pGeometry = pGeometry;
-    m_anAreaSum.clear();
-    g_oGeometries.insert( std::make_pair( nHash, std::weak_ptr<const SGeometry>( m_pGeometry ) ) );
+    g_oGeometries.insert( std::make_pair( nHash, std::weak_ptr<const SGeometry>( pGeometry ) ) );
     g_oBuilt.notify_all();
+    return pGeometry;
+}
+
+BOOL CMesh::FitDetail( const std::vector<SSeen> &aoSeen, FLT nFps, BOOL &bChanged, std::string &strError )
+{
+    std::vector<FLT> anSeen;
+
+    bChanged = FALSE;
+    if ( ! HasSize() || ! m_pGeometry || ! m_pGeometry->pCage )
+        return TRUE;
+    anSeen.push_back( nFps );
+    for ( const SSeen &oSeen : aoSeen )
+    {
+        CVector oAt( oSeen.oEye.oAt ), oForward( oSeen.oEye.oForward );
+
+        anSeen.insert( anSeen.end(), { oSeen.nFrame, oAt.GetX(), oAt.GetY(), oAt.GetZ(), oForward.GetX(), oForward.GetY(), oForward.GetZ(),
+                                       oSeen.oEye.nView, oSeen.oEye.nPixel } );
+    }
+    if ( m_pPlan && anSeen == m_anSeen )
+        return TRUE;
+
+    const SGeometry            &oGiven = m_pGeometry->Given();
+    std::vector<CVector>        aoVertices( oGiven.aoVertices );
+    RaySubdivision::SDetail     oDetail;
+    RaySubdivision::SShape      oShape;
+
+    std::shared_ptr<RaySubdivision::SPlan> pPlan = std::make_shared<RaySubdivision::SPlan>();
+
+    oDetail.nSize = m_oSubdivision.nSize;
+    if ( PosePlays() && m_pModel && m_pModel->pRig && ! aoSeen.empty() )
+    {
+            // A character is cut as its first pose is, all of it as finely
+            // as the camera's nearest to any of it in the film asks: where
+            // its box is in each of up to so many poses.
+        const size_t            MOST_POSES = 240;
+        const size_t            nStep = ( aoSeen.size() + MOST_POSES - 1 ) / MOST_POSES;
+        const std::vector<int>  anFrom( GivenFrom() );
+        const int               nPoses = (int)( ( aoSeen.size() + nStep - 1 ) / nStep );
+        std::vector<CVector>    aoPlaced;
+        FLT                     nLeast = 1e300;
+
+        for ( int nPose = 0; nPose < nPoses; nPose++ )
+        {
+            const SSeen &oSeen = aoSeen[ (size_t)nPose * nStep ];
+            CVector      oEye( oSeen.oEye.oAt );
+            FLT          anEye[ 3 ] = { oEye.GetX(), oEye.GetY(), oEye.GetZ() };
+            FLT          anLow[ 3 ] = { 1e300, 1e300, 1e300 }, anHigh[ 3 ] = { -1e300, -1e300, -1e300 };
+            FLT          nSquare = 0.0;
+
+            if ( nPose == 0 || aoSeen[ (size_t)nPose * nStep ].nFrame != aoSeen[ (size_t)( nPose - 1 ) * nStep ].nFrame )
+            {
+                if ( ! PlaceVertices( PoseMix( oSeen.nFrame, nFps ), aoPlaced, strError ) )
+                    return FALSE;
+                for ( size_t n = 0; nPose == 0 && n < anFrom.size(); n++ )
+                    aoVertices[ n ] = aoPlaced[ (size_t)anFrom[ n ] ];
+            }
+            for ( CVector &oAt : aoPlaced )
+            {
+                FLT anAt[ 3 ] = { oAt.GetX(), oAt.GetY(), oAt.GetZ() };
+
+                for ( int c = 0; c < 3; c++ )
+                {
+                    anLow[ c ] = (std::min)( anLow[ c ], anAt[ c ] );
+                    anHigh[ c ] = (std::max)( anHigh[ c ], anAt[ c ] );
+                }
+            }
+            for ( int c = 0; c < 3; c++ )
+            {
+                FLT nOff = (std::max)( (std::max)( anLow[ c ] - anEye[ c ], anEye[ c ] - anHigh[ c ] ), (FLT)0.0 );
+
+                nSquare += nOff * nOff;
+            }
+            nLeast = (std::min)( nLeast, (FLT)SQRT( nSquare ) * oSeen.oEye.nPixel );
+        }
+        oDetail.nPixel = (std::max)( nLeast, (FLT)1e-12 );
+    }
+    else
+    {
+        for ( const SSeen &oSeen : aoSeen )
+            oDetail.aoEyes.push_back( oSeen.oEye );
+    }
+    CutShape( oGiven, aoVertices, oShape );
+    if ( ! RaySubdivision::Plan( oShape, *oGiven.pCage, m_oSubdivision.nLevels, oDetail, *pPlan ) )
+    {
+        strError = "would be cut into more than " + std::to_string( (long long)( RaySubdivision::MOST_TRIANGLES / 1e6 ) ) +
+                   " million triangles, as near as the camera comes: give the subdivision a larger \"size\", or fewer \"levels\"";
+        return FALSE;
+    }
+    m_anSeen.swap( anSeen );
+    if ( m_pPlan && m_pPlan->Same( *pPlan ) )
+        return TRUE;
+    m_pPlan = pPlan;
+    bChanged = TRUE;
+
+    auto Again = [ this ]( const std::shared_ptr<const SGeometry> &pOld )
+    {
+        std::shared_ptr<SGeometry> pNew = std::make_shared<SGeometry>( pOld->Given() );
+
+        pNew->pPlan = m_pPlan;
+        pNew->pGiven = std::make_shared<const SGeometry>( *pNew );
+        return Shared( pNew );
+    };
+
+    for ( std::shared_ptr<const SGeometry> &pStep : m_apBlur )
+        pStep = Again( pStep );
+    m_pGeometry = Again( m_pGeometry );
+    m_anAreaSum.clear();
+    m_aanBlurAreas.clear();
     return TRUE;
 }
 
@@ -2100,10 +2214,8 @@ void CMesh::BuildBroad( SGeometry &oGeometry, SBroad &oBroad )
     }
 }
 
-void CMesh::Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined )
+void CMesh::CutShape( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SShape &oShape )
 {
-    RaySubdivision::SShape oShape;
-
     oShape.paoVertices = &aoVertices;
     oShape.panFaces = &oGiven.anFaces;
     oShape.paoNormals = oGiven.aoGivenNormals.empty() ? NULL : &oGiven.aoGivenNormals;
@@ -2111,7 +2223,22 @@ void CMesh::Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices
     oShape.panUVs = oGiven.anUVs.empty() ? NULL : &oGiven.anUVs;
     oShape.panImageUVs = oGiven.anGivenImageUVs.empty() ? NULL : &oGiven.anGivenImageUVs;
     oShape.bFlipped = oGiven.bCageFlipped;
-    RaySubdivision::Refine( oShape, *oGiven.pCage, oGiven.oSubdivision, oRefined );
+}
+
+void CMesh::Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined )
+{
+    RaySubdivision::SShape      oShape;
+    RaySubdivision::SSettings   oSettings( oGiven.oSubdivision );
+
+    CutShape( oGiven, aoVertices, oShape );
+    if ( oGiven.pPlan )
+    {
+        RaySubdivision::Refine( oShape, *oGiven.pCage, oSettings, *oGiven.pPlan, oRefined );
+        return;
+    }
+    if ( oSettings.nSize > 0.0 )
+        oSettings.nLevels = 1;      // until the scene says how it is seen
+    RaySubdivision::Refine( oShape, *oGiven.pCage, oSettings, oRefined );
 }
 
 BOOL CMesh::SGeometry::SPush::Same( const SPush &oOther ) const
@@ -2289,6 +2416,9 @@ void CMesh::Build( SGeometry &oGeometry )
     std::vector<CVector> aoSums( oGeometry.aoVertices.size(), CVector( 0.0, 0.0, 0.0 ) );
     std::vector<size_t>  anKeptFrom;        // where each kept face's indices start
 
+    oGeometry.anKept.reserve( oGeometry.anFaces.size() );
+    oGeometry.aoFaceNormals.reserve( oGeometry.anFaces.size() / 3 );
+    anKeptFrom.reserve( oGeometry.anFaces.size() / 3 );
     for ( size_t nFace = 0; nFace + 2 < oGeometry.anFaces.size(); nFace += 3 )
     {
         CVector oNormal = CTriangle::FaceNormal( oGeometry.aoVertices[ (size_t)oGeometry.anFaces[ nFace ] ],
@@ -2327,8 +2457,13 @@ void CMesh::Build( SGeometry &oGeometry )
     for ( size_t nIndex = 0; nIndex < aoSums.size(); nIndex++ )
         aoSums[ nIndex ].Normalize();
 
-    if ( oGeometry.bSmooth )
-        oGeometry.aoVertexNormals = oGeometry.aoGivenNormals.empty() ? aoSums : oGeometry.aoGivenNormals;
+    if ( oGeometry.bSmooth && oGeometry.aoGivenNormals.empty() )
+        oGeometry.aoVertexNormals.swap( aoSums );
+    else if ( oGeometry.bSmooth && oGeometry.pGiven )
+        oGeometry.aoVertexNormals.swap( oGeometry.aoGivenNormals );
+    else if ( oGeometry.bSmooth )
+        oGeometry.aoVertexNormals = oGeometry.aoGivenNormals;
+    std::vector<CVector>().swap( aoSums );
 
     if ( ! oGeometry.anUVs.empty() )
     {
@@ -2343,6 +2478,19 @@ void CMesh::Build( SGeometry &oGeometry )
                 oGeometry.anCornerUVs[ ( nKept * 6 ) + ( (size_t)nCorner * 2 ) + 1 ] = oGeometry.anUVs[ ( nVertex * 2 ) + 1 ];
             }
         }
+    }
+
+        // What was given is kept as it was given (pGiven), so a mesh that is
+        // cut or pushed out, of millions of faces perhaps, doesn't keep what
+        // it was made of twice.
+    const BOOL bMapNeeded = ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE ) ? TRUE : FALSE;
+
+    if ( oGeometry.pGiven )
+    {
+        std::vector<FLT>().swap( oGeometry.anUVs );
+        std::vector<CVector>().swap( oGeometry.aoGivenNormals );
+        if ( oGeometry.anFaces.size() == oGeometry.anKept.size() )
+            std::vector<int>().swap( oGeometry.anFaces );
     }
 
         // The bounding box, a little larger than the vertices so rays that
@@ -2369,6 +2517,8 @@ void CMesh::Build( SGeometry &oGeometry )
         oGeometry.nMargin = nMargin;
         BuildTree( oGeometry, nMargin );
         BuildWide( oGeometry );
+            // Rays walk aoWide, from the root's box.
+        std::vector<SNode>( oGeometry.aoNodes.begin(), oGeometry.aoNodes.begin() + (std::min)( oGeometry.aoNodes.size(), (size_t)1 ) ).swap( oGeometry.aoNodes );
     }
 
     if ( ! anMapped.empty() )
@@ -2377,7 +2527,7 @@ void CMesh::Build( SGeometry &oGeometry )
         for ( size_t nFrom : anKeptFrom )
             oGeometry.anCornerUVs.insert( oGeometry.anCornerUVs.end(), &anMapped[ nFrom * 2 ], &anMapped[ nFrom * 2 ] + 6 );
     }
-    else if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
+    else if ( bMapNeeded )
         MapUVs( oGeometry );
 
         // Which faces a cut-out masks: every face, by the mesh's own surface
@@ -2645,13 +2795,14 @@ BOOL CMesh::TreeIsAsOneThreadBuildsIt( void ) const
     if ( ! m_pGeometry )
         return TRUE;
 
-    SGeometry oOne( *m_pGeometry );
+    SGeometry oOne( *m_pGeometry ), oMany( *m_pGeometry );
 
     BuildTree( oOne, m_pGeometry->nMargin, FALSE );
-    if ( oOne.anOrder != m_pGeometry->anOrder || oOne.aoNodes.size() != m_pGeometry->aoNodes.size() )
+    BuildTree( oMany, m_pGeometry->nMargin );
+    if ( oOne.anOrder != m_pGeometry->anOrder || oOne.anOrder != oMany.anOrder || oOne.aoNodes.size() != oMany.aoNodes.size() )
         return FALSE;
     return ( oOne.aoNodes.empty() ||
-             memcmp( oOne.aoNodes.data(), m_pGeometry->aoNodes.data(), oOne.aoNodes.size() * sizeof( SNode ) ) == 0 ) ? TRUE : FALSE;
+             memcmp( oOne.aoNodes.data(), oMany.aoNodes.data(), oOne.aoNodes.size() * sizeof( SNode ) ) == 0 ) ? TRUE : FALSE;
 }
 
 void CMesh::BuildTree( SGeometry &oGeometry, FLT nMargin, BOOL bParallel )
@@ -3933,7 +4084,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
 
 BOOL CMesh::SubdivisionFromJson( const IASLib::CJsonNode &oNode )
 {
-    static const char *const astrCutFields[] = { "levels", "scheme", "creases", "corners", "creaseAngle", "borderCorners", "joinTriangles", NULL };
+    static const char *const astrCutFields[] = { "levels", "size", "scheme", "creases", "corners", "creaseAngle", "borderCorners", "joinTriangles", NULL };
     const IASLib::CJsonNode *pCut = oNode.get( "subdivision" );
     const std::string        strLevels = "must be a whole number from 1 to " + std::to_string( RaySubdivision::MOST_LEVELS ) +
                                          ": how many times its faces are cut in four";
@@ -3953,8 +4104,12 @@ BOOL CMesh::SubdivisionFromJson( const IASLib::CJsonNode &oNode )
     if ( pLevels )
     {
         double dLevels = pLevels->isNumber() ? pLevels->doubleValue() : 0.0;
+        BOOL   bSize = ( pCut->isObject() && pCut->get( "size" ) ) ? TRUE : FALSE;
 
-        if ( ! ( dLevels >= 1.0 && dLevels <= (double)RaySubdivision::MOST_LEVELS ) || dLevels != floor( dLevels ) )
+        if ( bSize && ! ( dLevels >= 1.0 && dLevels <= (double)RaySubdivision::MOST_LEVELS_SEEN && dLevels == floor( dLevels ) ) )
+            return RayJson::Fail( "levels must be a whole number from 1 to " + std::to_string( RaySubdivision::MOST_LEVELS_SEEN ) +
+                                  ": how many times its faces are cut in four at most, however near they are" );
+        if ( ! bSize && ! ( dLevels >= 1.0 && dLevels <= (double)RaySubdivision::MOST_LEVELS && dLevels == floor( dLevels ) ) )
             return RayJson::Fail( ( pCut->isObject() ? "levels " : "" ) + strLevels );
         m_oSubdivision.nLevels = (int)dLevels;
     }
@@ -3964,8 +4119,16 @@ BOOL CMesh::SubdivisionFromJson( const IASLib::CJsonNode &oNode )
     if ( ! RayJson::OnlyFields( *pCut, astrCutFields ) || ! RayJson::GetString( *pCut, "scheme", strScheme, FALSE ) ||
          ! RayJson::GetString( *pCut, "borderCorners", strCorners, FALSE ) ||
          ! RayJson::GetNumber( *pCut, "creaseAngle", m_oSubdivision.nCreaseAngle, FALSE ) ||
+         ! RayJson::GetNumber( *pCut, "size", m_oSubdivision.nSize, FALSE ) ||
          ! RayJson::GetBool( *pCut, "joinTriangles", m_bJoinTriangles, FALSE ) )
         return FALSE;
+    if ( pCut->get( "size" ) )
+    {
+        if ( ! ( m_oSubdivision.nSize >= 0.1 && m_oSubdivision.nSize <= 1000.0 ) )
+            return RayJson::Fail( "size must be from 0.1 to 1000: how many pixels long the edges of its triangles may be" );
+        if ( ! pLevels )
+            m_oSubdivision.nLevels = RaySubdivision::MOST_LEVELS_SEEN;
+    }
     if ( strScheme != "catmull-clark" && strScheme != "linear" )
         return RayJson::Fail( "scheme must be \"catmull-clark\" (smooth) or \"linear\" (cut, but the same shape)" );
     if ( strCorners != "round" && strCorners != "keep" )
@@ -4060,6 +4223,8 @@ void CMesh::SubdivisionToJson( IASLib::CObjectNode &oNode ) const
     IASLib::CObjectNode *pCut = oNode.putObject( "subdivision" );
 
     pCut->put( "levels", m_oSubdivision.nLevels );
+    if ( m_oSubdivision.nSize > 0.0 )
+        RayJson::PutNumber( *pCut, "size", m_oSubdivision.nSize );
     pCut->put( "scheme", m_oSubdivision.bLinear ? "linear" : "catmull-clark" );
     if ( m_oSubdivision.nCreaseAngle > 0.0 )
         RayJson::PutNumber( *pCut, "creaseAngle", m_oSubdivision.nCreaseAngle );

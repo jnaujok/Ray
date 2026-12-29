@@ -173,6 +173,10 @@ class CMesh : public CObjects
         BOOL                    m_bSubdivided;
         RaySubdivision::SSettings m_oSubdivision;
         BOOL                    m_bJoinTriangles;
+            // With the subdivision's "size", which faces are cut, and what
+            // was seen when that was worked out (FitDetail).
+        std::shared_ptr<const RaySubdivision::SPlan> m_pPlan;
+        std::vector<FLT>        m_anSeen;
         BOOL                    SubdivisionFromJson( const IASLib::CJsonNode &oNode );
         void                    SubdivisionToJson( IASLib::CObjectNode &oNode ) const;
         BOOL                    DisplacementFromJson( const IASLib::CJsonNode &oNode );
@@ -182,6 +186,7 @@ class CMesh : public CObjects
             // Whether a cage isn't too large when it is cut.
         BOOL                    CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) const;
             // The surface from a cage whose vertices are at aoVertices.
+        static void             CutShape( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SShape &oShape );
         static void             Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined );
             // Cuts a geometry's cage, if it has one, and pushes the surface
             // out by its displacement, if it has one. anMapped is then the
@@ -324,6 +329,7 @@ class CMesh : public CObjects
                 // is then the surface made from it.
             std::shared_ptr<const RaySubdivision::SCage> pCage;
             RaySubdivision::SSettings   oSubdivision;
+            std::shared_ptr<const RaySubdivision::SPlan> pPlan;     // which faces are cut, for one cut as finely as it is seen
             BOOL                        bCageFlipped = FALSE;
                 // With a displacement: what pushes the surface out, how much
                 // larger than the scene's units it stands, edges sharper
@@ -378,7 +384,7 @@ class CMesh : public CObjects
             CVector                     oMinimum;           // the bounding box
             CVector                     oMaximum;
             FLT                         nMargin = 0.0;      // how much larger the boxes are than their faces
-            std::vector<SNode>          aoNodes;            // the root first
+            std::vector<SNode>          aoNodes;            // the root first (built, only the root: rays walk aoWide)
             std::vector<int>            anOrder;            // face indices, grouped by leaf
             std::vector<SWideNode>      aoWide;             // aoNodes as rays walk it, the root first
             FLT                         anMiddle[ 3 ] = { 0.0, 0.0, 0.0 };  // what aoWide's boxes are measured from
@@ -441,6 +447,8 @@ class CMesh : public CObjects
 
     protected:
         std::shared_ptr<const SGeometry> m_pGeometry;
+            // Builds pGeometry, or finds one built from the same inputs.
+        static std::shared_ptr<const SGeometry> Shared( const std::shared_ptr<SGeometry> &pGeometry );
             // An instance's placement of the geometry (NULL: where it is),
             // the mesh it copies, whose materials its faces wear unless it
             // has its own, and whether it has them.
@@ -516,6 +524,19 @@ class CMesh : public CObjects
                                              const std::vector<CVector> &aoRest = std::vector<CVector>(),
                                              const std::shared_ptr<const RaySubdivision::SCage> &pCage = std::shared_ptr<const RaySubdivision::SCage>(),
                                              BOOL bCageFlipped = FALSE );
+            /// Where the mesh is seen from at a moment of the film: the
+            /// camera, in the mesh's own space.
+        struct SSeen
+        {
+            FLT                     nFrame = 0.0;
+            RaySubdivision::SEye    oEye;
+        };
+            /// Whether it is cut as finely as it is seen (its subdivision's
+            /// "size"), and cutting it so: for everywhere it is seen from in
+            /// the whole film, so it is the same at every frame. FALSE, with
+            /// a reason, if that is too much.
+        BOOL                    HasSize( void ) const { return ( m_bSubdivided && m_oSubdivision.nSize > 0.0 ) ? TRUE : FALSE; }
+        BOOL                    FitDetail( const std::vector<SSeen> &aoSeen, FLT nFps, BOOL &bChanged, std::string &strError );
             /// Whether its surface is cut from a cage, and how; SetGeometry
             /// cuts the cage it is given so.
         BOOL                    IsSubdivided( void ) const { return m_bSubdivided; }

@@ -109,7 +109,8 @@ namespace RayGpu
         int         nFirstColor;        // mesh: its faces' colors from here in pFaceColors (four floats a face), or -1
         int         nCutout;            // mesh: its cut-out, or -1
         int         nFirstFace;         // mesh: its faces' model images, coordinates, factors and alpha, or -1
-        int         nFirstRest;         // a posed mesh: one more than where its faces' frames begin in pRestFrames; 0: none
+        int         nFirstRest;         // a posed or pushed mesh: one more than where its points begin in pRestPoints; 0: none
+        int         nFirstPoint;        // mesh: where its points begin in pPoints
         int         nFirstSpine;        // a round tube: its middle line's points from here in pSpines, or -1
         int         nSpinePoints;
         float       nSweepRadius;
@@ -323,9 +324,10 @@ namespace RayGpu
         unsigned long long  nTraversable;           // OptixTraversableHandle
         const GShape       *pShapes;
         const GMaterial    *pMaterials;
-        const float        *pTriangles;             // nine a triangle
+        const int          *pTriangles;             // three a triangle: its corners, in pPoints
+        const float        *pPoints;                // three a point
         const float        *pFaceNormals;           // three a triangle
-        const float        *pCornerNormals;         // nine a triangle
+        const float        *pPointNormals;          // three a point
         const float        *pAreaSums;              // one a triangle, running within its mesh
         const int          *pCsgParts;              // csgs' parts' shapes
         const RayShared::SLatheRecord *pLathes;     // lathes, and their pieces and regions
@@ -353,7 +355,7 @@ namespace RayGpu
         float               nCurveReach;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
-        const float        *pTriangleUVs;           // six a triangle
+        const float        *pPointUVs;              // two a point
         const int          *pAnalytic;              // custom primitive -> shape
         const int          *pAnalyticPiece;         // custom primitive -> a patch surface's piece, or -1: the whole shape
         const GLight       *pLights;
@@ -387,7 +389,7 @@ namespace RayGpu
         const float        *pFaceImageUVs;          // six a face
         const float        *pFaceFactors;           // three a face
         const float        *pFaceAlpha;             // two a face
-        const float        *pRestFrames;            // twelve a posed mesh's face
+        const float        *pRestPoints;            // three a posed or pushed mesh's point
         const float        *pFilmWavelengths;
         const float        *pFilmWeights;
         const float        *pSheenTable;

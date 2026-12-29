@@ -14,6 +14,11 @@
 *   or (surface coordinates) at the corners, where a seam gives a point  *
 *   more than one value.                                                 *
 *                                                                        *
+*   With a plan, each level holds the faces to be cut and those about    *
+*   them, which the cut's sums need. A point's place on the surface is   *
+*   worked out when it first turns up, with all its faces about it, and  *
+*   is the same however often it would be cut again.                     *
+*                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
 #include "Globals.h"
@@ -563,7 +568,8 @@ namespace
         // Where the surface itself is at the points (every face now has four
         // corners), in adLimit.
     void Limit( const SLevel &oLevel, const std::vector<SPointRule> &aoRules, const SChannel &oChannel,
-                const std::vector<int> &anStart, const std::vector<int> &anCorners, std::vector<double> &adLimit )
+                const std::vector<int> &anStart, const std::vector<int> &anCorners, std::vector<double> &adLimit,
+                const std::vector<unsigned char> *pabWant = NULL )
     {
         const size_t        W = (size_t)oChannel.nWidth;
         const int          *pnValue = oChannel.ValueOf( oLevel );
@@ -591,6 +597,8 @@ namespace
                 size_t            nValue = nPoint;
                 double            n = (double)oRule.nEdges;
 
+                if ( pabWant && ! ( *pabWant )[ nPoint ] )
+                    continue;
                 if ( oRule.nRuleNow == RULE_CORNER || oRule.nEdges == 0 || ( pSeams && ! oSeams.abInside[ nPoint ] ) )
                     continue;
                 if ( pSeams )
@@ -671,7 +679,8 @@ namespace
         // it; else its faces' normals added up, each by the angle of its
         // corner there.
     void Normals( const SLevel &oLevel, const std::vector<SPointRule> &aoRules, const std::vector<double> &adPoints, size_t W, BOOL bLimit,
-                  const std::vector<int> &anStart, const std::vector<int> &anCorners, std::vector<double> &adNormals, std::vector<int> &anPart )
+                  const std::vector<int> &anStart, const std::vector<int> &anCorners, std::vector<double> &adNormals, std::vector<int> &anPart,
+                  const std::vector<unsigned char> *pabWant = NULL )
     {
             // The face after a corner's about its point: the corner there
             // whose edge is the one this one's face comes back along.
@@ -712,6 +721,9 @@ namespace
 
             for ( size_t nPoint = nFirstPoint; nPoint < nLastPoint; nPoint++ )
             {
+                if ( pabWant && ! ( *pabWant )[ nPoint ] )
+                    continue;
+
                 const SPointRule &oRule = aoRules[ nPoint ];
                 int               nFrom = anStart[ nPoint ], nTo = anStart[ nPoint + 1 ];
                 int               nParts = 0;
@@ -926,14 +938,24 @@ double CountTriangles( const SCage &oCage, int nLevels )
     return (double)oCage.anFrom.size() * 2.0 * pow( 4.0, (double)( nLevels - 1 ) );
 }
 
-void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, SRefined &oRefined )
+namespace
 {
-    SLevel              oLevel;
-    std::vector<int>    anSource( oCage.anFrom );       // each corner's place among the triangles' corners
-    std::vector<int>    anPolygon;                      // each corner's face of the cage
-    std::vector<int>    anPointOf( oCage.anPoint.size(), -1 );
+        // A cage ready to be cut, and what is cut with it.
+    struct SCutting
+    {
+        SLevel              oLevel;
+        std::vector<int>    anPolygon;                      // each corner's face of the cage
+        std::vector<int>    anStart, anCorners;             // each point's corners
+        SChannel            oPlaces, oUVs, oImageUVs, oGiven;   // the points (and where they were before), surface and image
+                                                                // coordinates, and a linear cut's normals
+    };
 
-    oRefined = SRefined();
+void Begin( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, SCutting &oCutting )
+{
+    SLevel             &oLevel = oCutting.oLevel;
+    std::vector<int>    anSource( oCage.anFrom );       // each corner's place among the triangles' corners
+    std::vector<int>   &anPolygon = oCutting.anPolygon;
+    std::vector<int>    anPointOf( oCage.anPoint.size(), -1 );
 
         // The cage's faces, turned round if the triangles were.
     oLevel.anFirst.push_back( 0 );
@@ -1061,7 +1083,7 @@ void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSetting
             oLevel.anSharp[ nEdge ] = (float)SHARP;
     }
 
-    std::vector<int> anStart, anCorners;
+    std::vector<int> &anStart = oCutting.anStart, &anCorners = oCutting.anCorners;
 
     CornersOf( oLevel, anStart, anCorners );
     if ( oSettings.bKeepCorners )
@@ -1081,9 +1103,8 @@ void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSetting
     }
 
         // What is cut with it.
-    SChannel            oPlaces, oUVs, oImageUVs, oGiven;
-    const BOOL          bRest = oShape.paoRest ? TRUE : FALSE;
-    const size_t        W = bRest ? 6 : 3;
+    SChannel               &oPlaces = oCutting.oPlaces, &oUVs = oCutting.oUVs, &oImageUVs = oCutting.oImageUVs, &oGiven = oCutting.oGiven;
+    const size_t            W = oShape.paoRest ? 6 : 3;
     std::vector<SPointRule> aoRules;
 
     oPlaces.nWidth = (int)W;
@@ -1148,6 +1169,21 @@ void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSetting
                 std::copy( &adNormals[ (size_t)nCorner * 3 ], &adNormals[ (size_t)nCorner * 3 ] + 3, pd );
         }, oGiven, anPart );
     }
+}
+}
+
+void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, SRefined &oRefined )
+{
+    SCutting                oCutting;
+    SLevel                 &oLevel = oCutting.oLevel;
+    std::vector<int>       &anPolygon = oCutting.anPolygon, &anStart = oCutting.anStart, &anCorners = oCutting.anCorners;
+    SChannel               &oPlaces = oCutting.oPlaces, &oUVs = oCutting.oUVs, &oImageUVs = oCutting.oImageUVs, &oGiven = oCutting.oGiven;
+    const BOOL              bRest = oShape.paoRest ? TRUE : FALSE;
+    const size_t            W = bRest ? 6 : 3;
+    std::vector<SPointRule> aoRules;
+
+    oRefined = SRefined();
+    Begin( oShape, oCage, oSettings, oCutting );
 
     for ( int nLevel = 0; nLevel < oSettings.nLevels; nLevel++ )
     {
@@ -1271,6 +1307,767 @@ void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSetting
                 }
             }
             oRefined.anOldFace.push_back( anOldFace[ (size_t)anPolygon[ (size_t)nFrom ] ] );
+        }
+    }
+}
+
+uint64_t SPlan::Key( void ) const
+{
+    uint64_t nHash = 0xCBF29CE484222325ULL;
+
+    for ( const std::vector<unsigned char> &abCut : aabCut )
+    {
+        nHash = ( nHash ^ abCut.size() ) * 0x9E3779B97F4A7C15ULL;
+        for ( size_t n = 0; n < abCut.size(); n += 64 )
+        {
+            uint64_t nBits = 0;
+
+            for ( size_t nBit = 0; nBit < 64 && n + nBit < abCut.size(); nBit++ )
+                nBits |= (uint64_t)( abCut[ n + nBit ] ? 1 : 0 ) << nBit;
+            nHash = ( nHash ^ nBits ) * 0x9E3779B97F4A7C15ULL;
+            nHash ^= nHash >> 29;
+        }
+    }
+    return nHash;
+}
+
+namespace
+{
+        // Works out a plan, a face and what it is cut into at a time.
+    class CPlanner
+    {
+        public:
+            struct SSeen
+            {
+                S3                  oAt, oForward;
+                double              dView, dPixel;
+            };
+                // A face still to be looked at, and the eyes that count.
+            struct SJob
+            {
+                S3                  aoCorners[ 4 ];
+                std::vector<SSeen>  aoEyes;
+            };
+
+            const double            m_dSize;
+            const double            m_dPixel;
+            const int               m_nLevels;
+            const int               m_nSplit;       // faces this deep are left as jobs
+
+            CPlanner( const SDetail &oDetail, int nLevels, int nSplit ) :
+                m_dSize( (double)oDetail.nSize ), m_dPixel( (double)oDetail.nPixel ), m_nLevels( nLevels ), m_nSplit( nSplit ) {}
+
+                // How much coarser a part may be dAngle from the middle of
+                // the picture, whose corner is dView from it.
+            static double Coarser( double dAngle, double dView )
+            {
+                const double RAMP = 0.5;        // radians
+
+                return 1.0 + ( (double)OFF_VIEW - 1.0 ) * (std::min)( 1.0, (std::max)( 0.0, dAngle - dView ) / RAMP );
+            }
+
+                // The angle at an eye between the way it looks and a place,
+                // and how large something dRadius about the place looks.
+            static double Angle( const SSeen &oEye, const S3 &oTo, double dFar )
+            {
+                return ( dFar > 0.0 ) ? acos( (std::max)( -1.0, (std::min)( 1.0, Dot( oTo, oEye.oForward ) / dFar ) ) ) : 0.0;
+            }
+
+            static double Reach( double dRadius, double dFar ) { return ( dRadius < dFar ) ? asin( dRadius / dFar ) : PI; }
+
+            BOOL TooLong( const S3 &oA, const S3 &oB, const std::vector<SSeen> &aoEyes ) const
+            {
+                S3     oAlong = oB - oA;
+                double dSquare = Dot( oAlong, oAlong ), dLong = sqrt( dSquare );
+
+                if ( ! ( dLong > 0.0 ) )
+                    return FALSE;
+                if ( m_dPixel > 0.0 )
+                    return ( dLong > m_dSize * m_dPixel ) ? TRUE : FALSE;
+                for ( const SSeen &oEye : aoEyes )
+                {
+                    S3     oTo = oA - oEye.oAt;
+                    double dWhere = (std::max)( 0.0, (std::min)( 1.0, - Dot( oTo, oAlong ) / dSquare ) );
+                    S3     oNear = oTo + oAlong * dWhere;
+                    double dMost = sqrt( Dot( oNear, oNear ) ) * oEye.dPixel * m_dSize;
+
+                    if ( dLong <= dMost )
+                        continue;
+
+                    S3     oMiddle = oTo + oAlong * 0.5;
+                    double dMiddle = sqrt( Dot( oMiddle, oMiddle ) );
+
+                    if ( dLong > dMost * Coarser( Angle( oEye, oMiddle, dMiddle ) - Reach( dLong * 0.5, dMiddle ), oEye.dView ) )
+                        return TRUE;
+                }
+                return FALSE;
+            }
+
+                // Leaves out the eyes that ask for less of every part of a
+                // face than another does.
+            static void Prune( const S3 *poCorners, size_t nCorners, std::vector<SSeen> &aoEyes )
+            {
+                if ( aoEyes.size() < 2 )
+                    return;
+
+                S3                  oMiddle;
+                double              dRadius = 0.0, dLeast = 1e300;
+                std::vector<double> adLow( aoEyes.size() );
+
+                for ( size_t n = 0; n < nCorners; n++ )
+                    oMiddle = oMiddle + poCorners[ n ] * ( 1.0 / (double)nCorners );
+                for ( size_t n = 0; n < nCorners; n++ )
+                {
+                    S3 oOff = poCorners[ n ] - oMiddle;
+
+                    dRadius = (std::max)( dRadius, sqrt( Dot( oOff, oOff ) ) );
+                }
+                for ( size_t n = 0; n < aoEyes.size(); n++ )
+                {
+                    S3     oTo = oMiddle - aoEyes[ n ].oAt;
+                    double dFar = sqrt( Dot( oTo, oTo ) );
+                    double dAngle = Angle( aoEyes[ n ], oTo, dFar ), dReach = Reach( dRadius, dFar );
+
+                    adLow[ n ] = (std::max)( 0.0, dFar - dRadius ) * aoEyes[ n ].dPixel * Coarser( dAngle - dReach, aoEyes[ n ].dView );
+                    dLeast = (std::min)( dLeast, ( dFar + dRadius ) * aoEyes[ n ].dPixel * Coarser( dAngle + dReach, aoEyes[ n ].dView ) );
+                }
+
+                size_t nKept = 0;
+
+                for ( size_t n = 0; n < aoEyes.size(); n++ )
+                {
+                    if ( adLow[ n ] <= dLeast )
+                        aoEyes[ nKept++ ] = aoEyes[ n ];
+                }
+                aoEyes.resize( nKept );
+            }
+
+                // Whether a face is cut, and all it is cut into: each
+                // level's come in the order the plan has them.
+            void Visit( const S3 *poCorners, size_t nCorners, int nLevel, const std::vector<SSeen> &aoEyes, SPlan &oPlan, std::vector<SJob> *paoJobs ) const
+            {
+                if ( paoJobs && nLevel == m_nSplit && nCorners == 4 )
+                {
+                    paoJobs->push_back( SJob() );
+                    std::copy( poCorners, poCorners + 4, paoJobs->back().aoCorners );
+                    paoJobs->back().aoEyes = aoEyes;
+                    return;
+                }
+
+                BOOL bCut = FALSE;
+
+                for ( size_t n = 0; n < nCorners && nLevel < m_nLevels && ! bCut; n++ )
+                    bCut = TooLong( poCorners[ n ], poCorners[ ( n + 1 ) % nCorners ], aoEyes );
+                if ( oPlan.aabCut.size() <= (size_t)nLevel )
+                    oPlan.aabCut.resize( (size_t)nLevel + 1 );
+                oPlan.aabCut[ (size_t)nLevel ].push_back( bCut ? 1 : 0 );
+                if ( ! bCut )
+                    return;
+
+                S3 oMiddle;
+
+                for ( size_t n = 0; n < nCorners; n++ )
+                    oMiddle = oMiddle + poCorners[ n ] * ( 1.0 / (double)nCorners );
+
+                std::vector<SSeen>          aoFewer;
+                const std::vector<SSeen>   *paoEyes = &aoEyes;
+
+                if ( aoEyes.size() > 1 )
+                {
+                    aoFewer = aoEyes;
+                    Prune( poCorners, nCorners, aoFewer );
+                    paoEyes = &aoFewer;
+                }
+                for ( size_t n = 0; n < nCorners; n++ )
+                {
+                    S3 aoNew[ 4 ] = { poCorners[ n ], ( poCorners[ n ] + poCorners[ ( n + 1 ) % nCorners ] ) * 0.5, oMiddle,
+                                      ( poCorners[ n ] + poCorners[ ( n + nCorners - 1 ) % nCorners ] ) * 0.5 };
+
+                    Visit( aoNew, 4, nLevel + 1, *paoEyes, oPlan, paoJobs );
+                }
+            }
+    };
+
+        // A corner of what a face that isn't cut any more is drawn as: its
+        // own corners, and the points finer faces have on its edges.
+    struct SNode
+    {
+        int                 nVertex;
+        int                 nImage;
+        int                 nNext;
+        float               nAt;            // how far along its edge
+        BOOL                bCorner;
+    };
+
+    struct SPolygon
+    {
+        int                 nFirst;         // its first node
+        int                 nCorners;       // without the points on its edges
+        int                 nNodes;
+        int                 nOf;            // the cage's face
+    };
+
+        // What goes with a level's faces and corners when a plan is followed.
+    struct SFollow
+    {
+        std::vector<int>    anReal;         // each face's place in the plan's list, or -1: only there for the sums
+        std::vector<int>    anOf;           // each face's face of the cage
+        std::vector<int>    anVertex;       // each corner's vertex of the surface, or -1
+        std::vector<int>    anImage;        // and image coordinates
+        std::vector<int>    anNode;         // a corner whose edge is on an uncut face's: the node it goes on from, or -1
+        std::vector<int>    anGlobal;       // each point's number on the surface, or -1
+    };
+
+        // Keeps only some of a level's faces, in their order.
+    void KeepFaces( SCutting &oCutting, SFollow &oFollow, const std::vector<unsigned char> &abKeep )
+    {
+        SLevel             &oLevel = oCutting.oLevel;
+        SLevel              oNew;
+        SFollow             oWith;
+        std::vector<int>    anPoint( oLevel.nPoints, -1 ), anEdge( oLevel.Edges(), -1 ), anCornerFrom;
+
+        oNew.anFirst.push_back( 0 );
+        for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+        {
+            if ( ! abKeep[ nFace ] )
+                continue;
+            for ( int nCorner = oLevel.anFirst[ nFace ]; nCorner < oLevel.anFirst[ nFace + 1 ]; nCorner++ )
+            {
+                int &nPoint = anPoint[ (size_t)oLevel.anCorner[ (size_t)nCorner ] ];
+
+                if ( nPoint < 0 )
+                {
+                    nPoint = (int)oNew.nPoints++;
+                    oNew.anPointSharp.push_back( oLevel.anPointSharp[ (size_t)oLevel.anCorner[ (size_t)nCorner ] ] );
+                    oWith.anGlobal.push_back( oFollow.anGlobal[ (size_t)oLevel.anCorner[ (size_t)nCorner ] ] );
+                }
+                oNew.anCorner.push_back( nPoint );
+                anCornerFrom.push_back( nCorner );
+                oWith.anVertex.push_back( oFollow.anVertex[ (size_t)nCorner ] );
+                oWith.anImage.push_back( oFollow.anImage[ (size_t)nCorner ] );
+                oWith.anNode.push_back( oFollow.anNode[ (size_t)nCorner ] );
+            }
+            oNew.anFirst.push_back( (int)oNew.anCorner.size() );
+            oWith.anReal.push_back( oFollow.anReal[ nFace ] );
+            oWith.anOf.push_back( oFollow.anOf[ nFace ] );
+        }
+        oNew.anEdge.resize( oNew.anCorner.size() );
+        for ( size_t nCorner = 0; nCorner < anCornerFrom.size(); nCorner++ )
+        {
+            size_t nOld = (size_t)oLevel.anEdge[ (size_t)anCornerFrom[ nCorner ] ];
+
+            if ( anEdge[ nOld ] < 0 )
+            {
+                anEdge[ nOld ] = (int)oNew.anSharp.size();
+                oNew.anEnds.push_back( anPoint[ (size_t)oLevel.anEnds[ nOld * 2 ] ] );
+                oNew.anEnds.push_back( anPoint[ (size_t)oLevel.anEnds[ nOld * 2 + 1 ] ] );
+                oNew.anSharp.push_back( oLevel.anSharp[ nOld ] );
+                oNew.anSides.push_back( oLevel.anSides[ nOld ] );
+            }
+            oNew.anEdge[ nCorner ] = anEdge[ nOld ];
+        }
+
+        for ( SChannel *pChannel : { &oCutting.oPlaces, &oCutting.oUVs, &oCutting.oImageUVs, &oCutting.oGiven } )
+        {
+            const size_t        W = (size_t)pChannel->nWidth;
+            std::vector<double> adNew;
+
+            if ( pChannel->adValues.empty() )
+                continue;
+            if ( ! pChannel->bAtCorners )
+            {
+                adNew.resize( oNew.nPoints * W );
+                for ( size_t nPoint = 0; nPoint < anPoint.size(); nPoint++ )
+                {
+                    if ( anPoint[ nPoint ] >= 0 )
+                        std::copy( &pChannel->adValues[ nPoint * W ], &pChannel->adValues[ nPoint * W ] + W, &adNew[ (size_t)anPoint[ nPoint ] * W ] );
+                }
+            }
+            else
+            {
+                std::vector<int> anValue( pChannel->adValues.size() / W, -1 ), anNew( anCornerFrom.size() );
+
+                for ( size_t nCorner = 0; nCorner < anCornerFrom.size(); nCorner++ )
+                {
+                    size_t nOld = (size_t)pChannel->anValue[ (size_t)anCornerFrom[ nCorner ] ];
+
+                    if ( anValue[ nOld ] < 0 )
+                    {
+                        anValue[ nOld ] = (int)( adNew.size() / W );
+                        adNew.insert( adNew.end(), pChannel->adValues.begin() + (std::ptrdiff_t)( nOld * W ),
+                                      pChannel->adValues.begin() + (std::ptrdiff_t)( ( nOld + 1 ) * W ) );
+                    }
+                    anNew[ nCorner ] = anValue[ nOld ];
+                }
+                pChannel->anValue.swap( anNew );
+            }
+            pChannel->adValues.swap( adNew );
+        }
+        std::swap( oLevel, oNew );
+        std::swap( oFollow, oWith );
+    }
+
+        // The triangles of a face with points on its edges, none of them
+        // without a surface: the corner with the shortest way across it is
+        // cut off, and again, until three are left.
+    void CutCorners( const std::vector<SNode> &aoNodes, const SPolygon &oPolygon, std::vector<int> &anOut )
+    {
+        struct SAt { int nNode; double x, y; };
+        std::vector<SAt> aoAt;
+        int              nCorner = -1;
+        auto             Corner = [ & ]( int n, double &x, double &y )
+        {
+            double dAngle = 2.0 * PI * ( (double)n + 0.5 ) / (double)oPolygon.nCorners;
+
+            x = cos( dAngle );
+            y = sin( dAngle );
+        };
+        auto             Area = []( const SAt &a, const SAt &b, const SAt &c )
+        {
+            return ( b.x - a.x ) * ( c.y - a.y ) - ( b.y - a.y ) * ( c.x - a.x );
+        };
+
+        for ( int nNode = oPolygon.nFirst; aoAt.size() < (size_t)oPolygon.nNodes; nNode = aoNodes[ (size_t)nNode ].nNext )
+        {
+            double x, y, x2, y2, t = (double)aoNodes[ (size_t)nNode ].nAt;
+
+            if ( aoNodes[ (size_t)nNode ].bCorner )
+                nCorner++;
+            Corner( nCorner, x, y );
+            Corner( nCorner + 1, x2, y2 );
+            aoAt.push_back( { nNode, x + ( x2 - x ) * t, y + ( y2 - y ) * t } );
+        }
+
+        double dWhole = 0.0;
+
+        for ( size_t n = 1; n + 1 < aoAt.size(); n++ )
+            dWhole += Area( aoAt[ 0 ], aoAt[ n ], aoAt[ n + 1 ] );
+        while ( aoAt.size() >= 3 )
+        {
+            const size_t nCount = aoAt.size();
+            size_t       nBest = 0;
+            double       dBest = 1e300;
+
+            for ( size_t n = 0; n < nCount && nCount > 3; n++ )
+            {
+                const SAt  &oBefore = aoAt[ ( n + nCount - 1 ) % nCount ], &oAfter = aoAt[ ( n + 1 ) % nCount ];
+                double      dArea = Area( oBefore, aoAt[ n ], oAfter );
+                double      dAcross = ( oAfter.x - oBefore.x ) * ( oAfter.x - oBefore.x ) + ( oAfter.y - oBefore.y ) * ( oAfter.y - oBefore.y );
+
+                if ( dArea > 1e-9 * dAcross && dWhole - dArea > 1e-9 && dAcross < dBest )
+                {
+                    dBest = dAcross;
+                    nBest = n;
+                }
+            }
+
+            const size_t anAt[ 3 ] = { ( nBest + nCount - 1 ) % nCount, nBest, ( nBest + 1 ) % nCount };
+
+            for ( size_t n : anAt )
+                anOut.push_back( aoAt[ n ].nNode );
+            dWhole -= Area( aoAt[ anAt[ 0 ] ], aoAt[ anAt[ 1 ] ], aoAt[ anAt[ 2 ] ] );
+            aoAt.erase( aoAt.begin() + (std::ptrdiff_t)nBest );
+        }
+    }
+}
+
+BOOL Plan( const SShape &oShape, const SCage &oCage, int nLevels, const SDetail &oDetail, SPlan &oPlan )
+{
+    const size_t                    LEAST_JOBS = 256;
+    std::vector<CPlanner::SSeen>    aoEyes;
+    std::vector<CPlanner::SJob>     aoJobs;
+    int                             nSplit = 1;
+
+    oPlan = SPlan();
+    if ( oCage.anCounts.empty() )
+        return TRUE;
+    for ( const SEye &oFrom : oDetail.aoEyes )
+    {
+        CVector oAt( oFrom.oAt ), oForward( oFrom.oForward );
+
+        aoEyes.push_back( { S3( oAt.GetX(), oAt.GetY(), oAt.GetZ() ), S3( oForward.GetX(), oForward.GetY(), oForward.GetZ() ), (double)oFrom.nView, (double)oFrom.nPixel } );
+    }
+    for ( size_t nJobs = oCage.anFrom.size(); nJobs < LEAST_JOBS; nJobs *= 4 )
+        nSplit++;
+
+    CPlanner            oPlanner( oDetail, nLevels, nSplit );
+    std::vector<S3>     aoAt;
+    size_t              nFrom = 0;
+    auto                Place = [ & ]( int nCorner )
+    {
+            // Its triangles may have been turned round (as in Begin).
+        size_t  nAt = (size_t)oCage.anFrom[ (size_t)nCorner ];
+
+        if ( oShape.bFlipped )
+            nAt = ( nAt % 3 == 1 ) ? nAt + 1 : ( nAt % 3 == 2 ) ? nAt - 1 : nAt;
+
+        CVector oAt( ( *oShape.paoVertices )[ (size_t)( *oShape.panFaces )[ nAt ] ] );
+
+        return S3( oAt.GetX(), oAt.GetY(), oAt.GetZ() );
+    };
+
+        // First only the eyes that count for the whole of it.
+    if ( aoEyes.size() > 1 )
+    {
+        for ( size_t n = 0; n < oCage.anFrom.size(); n++ )
+            aoAt.push_back( Place( (int)n ) );
+        CPlanner::Prune( aoAt.data(), aoAt.size(), aoEyes );
+    }
+    for ( int nCount : oCage.anCounts )
+    {
+        aoAt.clear();
+        for ( int n = 0; n < nCount; n++ )
+            aoAt.push_back( Place( (int)nFrom + n ) );
+        if ( oShape.bFlipped )
+            std::reverse( aoAt.begin() + 1, aoAt.end() );
+        oPlanner.Visit( aoAt.data(), aoAt.size(), 0, aoEyes, oPlan, &aoJobs );
+        nFrom += (size_t)nCount;
+    }
+
+        // As many triangles as there may be, over all the jobs.
+    std::vector<SPlan>  aoParts( aoJobs.size() );
+    double              dTriangles = 0.0;
+
+    RayParallel::For( (int)aoJobs.size(), [ & ]( int nJob )
+    {
+        oPlanner.Visit( aoJobs[ (size_t)nJob ].aoCorners, 4, nSplit, aoJobs[ (size_t)nJob ].aoEyes, aoParts[ (size_t)nJob ], NULL );
+    } );
+    for ( const SPlan &oPart : aoParts )
+    {
+        if ( oPlan.aabCut.size() < oPart.aabCut.size() )
+            oPlan.aabCut.resize( oPart.aabCut.size() );
+        for ( size_t nLevel = 0; nLevel < oPart.aabCut.size(); nLevel++ )
+            oPlan.aabCut[ nLevel ].insert( oPlan.aabCut[ nLevel ].end(), oPart.aabCut[ nLevel ].begin(), oPart.aabCut[ nLevel ].end() );
+    }
+    for ( const std::vector<unsigned char> &abCut : oPlan.aabCut )
+    {
+        for ( unsigned char bCut : abCut )
+            dTriangles += bCut ? 0.0 : 2.0;
+    }
+    return ( dTriangles <= MOST_TRIANGLES ) ? TRUE : FALSE;
+}
+
+void Refine( const SShape &oShape, const SCage &oCage, const SSettings &oSettings, const SPlan &oPlan, SRefined &oRefined )
+{
+    SCutting                    oCutting;
+    SLevel                     &oLevel = oCutting.oLevel;
+    std::vector<int>           &anStart = oCutting.anStart, &anCorners = oCutting.anCorners;
+    SChannel                   &oPlaces = oCutting.oPlaces, &oUVs = oCutting.oUVs, &oImageUVs = oCutting.oImageUVs, &oGiven = oCutting.oGiven;
+    const BOOL                  bRest = oShape.paoRest ? TRUE : FALSE;
+    const size_t                W = bRest ? 6 : 3;
+    std::vector<SPointRule>     aoRules;
+    SFollow                     oFollow;
+    std::vector<SNode>          aoNodes;
+    std::vector<SPolygon>       aoPolygons;
+    std::vector<unsigned char>  abFading;       // points that aren't final yet, as an edge by them is only partly sharp
+    std::vector<double>         adImages;       // image coordinates, two each
+
+    oRefined = SRefined();
+    Begin( oShape, oCage, oSettings, oCutting );
+    for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+    {
+        oFollow.anReal.push_back( (int)nFace );
+        oFollow.anOf.push_back( (int)nFace );
+    }
+    oFollow.anVertex.assign( oLevel.Corners(), -1 );
+    oFollow.anImage.assign( oLevel.Corners(), -1 );
+    oFollow.anNode.assign( oLevel.Corners(), -1 );
+    oFollow.anGlobal.assign( oLevel.nPoints, -1 );
+
+        // A face that isn't cut any more, from its corners' vertices.
+    auto Finish = [ & ]( int nOf, int nCorners, const auto &VertexOf, const auto &ImageOf, const auto &NodeOf )
+    {
+        int nFirst = (int)aoNodes.size();
+
+        for ( int n = 0; n < nCorners; n++ )
+        {
+            aoNodes.push_back( { VertexOf( n ), ImageOf( n ), ( n + 1 < nCorners ) ? nFirst + n + 1 : nFirst, 0.0f, TRUE } );
+            NodeOf( n ) = nFirst + n;
+        }
+        aoPolygons.push_back( { nFirst, nCorners, nCorners, nOf } );
+    };
+
+    for ( size_t nLevel = 0; nLevel < oPlan.aabCut.size(); nLevel++ )
+    {
+        const std::vector<unsigned char>   &abPlan = oPlan.aabCut[ nLevel ];
+        std::vector<unsigned char>          abCut( oLevel.Faces() ), abKeep( oLevel.Faces(), 0 ), abAbout( oLevel.nPoints, 0 );
+        BOOL                                bAny = FALSE;
+        auto                                IsCut = [ & ]( size_t nFace )
+        {
+            int nReal = oFollow.anReal[ nFace ];
+
+            return ( nReal >= 0 && (size_t)nReal < abPlan.size() && abPlan[ (size_t)nReal ] ) ? TRUE : FALSE;
+        };
+
+        for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+        {
+            const int nFrom = oLevel.anFirst[ nFace ], nTo = oLevel.anFirst[ nFace + 1 ];
+
+            if ( IsCut( nFace ) )
+            {
+                bAny = TRUE;
+                for ( int nCorner = nFrom; nCorner < nTo; nCorner++ )
+                    abAbout[ (size_t)oLevel.anCorner[ (size_t)nCorner ] ] = 1;
+            }
+            else if ( oFollow.anReal[ nFace ] >= 0 && nLevel > 0 )
+                Finish( oFollow.anOf[ nFace ], nTo - nFrom, [ & ]( int n ) { return oFollow.anVertex[ (size_t)( nFrom + n ) ]; },
+                        [ & ]( int n ) { return oFollow.anImage[ (size_t)( nFrom + n ) ]; },
+                        [ & ]( int n ) -> int & { return oFollow.anNode[ (size_t)( nFrom + n ) ]; } );
+        }
+            // The cage's faces are all cut once, whichever are kept: the
+            // surface is only known where every face has four corners.
+        if ( nLevel > 0 )
+        {
+            if ( ! bAny )
+                break;
+            for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+            {
+                for ( int nCorner = oLevel.anFirst[ nFace ]; nCorner < oLevel.anFirst[ nFace + 1 ] && ! abKeep[ nFace ]; nCorner++ )
+                    abKeep[ nFace ] = abAbout[ (size_t)oLevel.anCorner[ (size_t)nCorner ] ];
+            }
+            KeepFaces( oCutting, oFollow, abKeep );
+        }
+
+        std::vector<unsigned char>  abSplit( oLevel.Edges(), 0 );
+        std::vector<int>            anOldFirst( oLevel.anFirst ), anOldEdge( oLevel.anEdge );
+        SFollow                     oNew;
+        int                         nNextReal = 0;
+
+        abCut.assign( oLevel.Faces(), 0 );
+        oNew.anVertex.assign( oLevel.Corners() * 4, -1 );
+        oNew.anImage.assign( oLevel.Corners() * 4, -1 );
+        oNew.anNode.assign( oLevel.Corners() * 4, -1 );
+        for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+        {
+            abCut[ nFace ] = IsCut( nFace ) ? 1 : 0;
+            for ( int nCorner = oLevel.anFirst[ nFace ]; nCorner < oLevel.anFirst[ nFace + 1 ]; nCorner++ )
+            {
+                oNew.anReal.push_back( abCut[ nFace ] ? nNextReal++ : -1 );
+                oNew.anOf.push_back( oFollow.anOf[ nFace ] );
+                oNew.anVertex[ (size_t)nCorner * 4 ] = oFollow.anVertex[ (size_t)nCorner ];
+                oNew.anImage[ (size_t)nCorner * 4 ] = oFollow.anImage[ (size_t)nCorner ];
+                if ( abCut[ nFace ] )
+                    abSplit[ (size_t)oLevel.anEdge[ (size_t)nCorner ] ] = 1;
+            }
+        }
+
+        const size_t nOldPoints = oLevel.nPoints;
+
+        if ( ! oSettings.bLinear )
+            PointRules( oLevel, aoRules );
+        else
+            aoRules.assign( oLevel.nPoints, SPointRule() );
+        CutChannel( oLevel, aoRules, oPlaces );
+        if ( oShape.panUVs )
+            CutChannel( oLevel, aoRules, oUVs );
+        if ( oShape.panImageUVs )
+            CutChannel( oLevel, aoRules, oImageUVs );
+        if ( oSettings.bLinear )
+            CutChannel( oLevel, aoRules, oGiven );
+        CutFaces( oLevel );
+        CornersOf( oLevel, anStart, anCorners );
+        oNew.anGlobal = oFollow.anGlobal;
+        oNew.anGlobal.resize( oLevel.nPoints, -1 );
+
+            // The points that are on the surface now.
+        std::vector<unsigned char> abWant( oLevel.nPoints, 0 );
+
+        for ( size_t nFace = 0; nFace < oLevel.Faces(); nFace++ )
+        {
+            if ( oNew.anReal[ nFace ] < 0 )
+                continue;
+            for ( size_t nCorner = nFace * 4; nCorner < nFace * 4 + 4; nCorner++ )
+                abWant[ (size_t)oLevel.anCorner[ nCorner ] ] = 1;
+        }
+        if ( nLevel == 0 )
+            std::fill( abWant.begin(), abWant.begin() + (std::ptrdiff_t)nOldPoints, 1 );
+        for ( size_t nPoint = 0; nPoint < oLevel.nPoints; nPoint++ )
+        {
+            int nGlobal = oNew.anGlobal[ nPoint ];
+
+            if ( nGlobal >= 0 && ! abFading[ (size_t)nGlobal ] )
+                abWant[ nPoint ] = 0;
+        }
+
+        std::vector<double>         adNormals, adLimit, adUVs, adImageUVs;
+        std::vector<int>            anPart;
+        const std::vector<double>  *padPlaces = &oPlaces.adValues, *padUVs = &oUVs.adValues, *padImageUVs = &oImageUVs.adValues;
+
+        if ( ! oSettings.bLinear )
+        {
+            PointRules( oLevel, aoRules );
+            Normals( oLevel, aoRules, oPlaces.adValues, W, TRUE, anStart, anCorners, adNormals, anPart, &abWant );
+            Limit( oLevel, aoRules, oPlaces, anStart, anCorners, adLimit, &abWant );
+            padPlaces = &adLimit;
+            if ( oShape.panUVs )
+            {
+                Limit( oLevel, aoRules, oUVs, anStart, anCorners, adUVs, &abWant );
+                padUVs = &adUVs;
+            }
+            if ( oShape.panImageUVs )
+            {
+                Limit( oLevel, aoRules, oImageUVs, anStart, anCorners, adImageUVs, &abWant );
+                padImageUVs = &adImageUVs;
+            }
+        }
+
+        const std::vector<int>     &anPartOf = oSettings.bLinear ? oGiven.anValue : anPart;
+
+        for ( size_t nPoint = 0; nPoint < oLevel.nPoints; nPoint++ )
+        {
+            if ( ! abWant[ nPoint ] )
+                continue;
+
+            const double *pdAt = &( *padPlaces )[ nPoint * W ];
+            BOOL          bNew = ( oNew.anGlobal[ nPoint ] < 0 ) ? TRUE : FALSE;
+
+            if ( bNew )
+            {
+                oNew.anGlobal[ nPoint ] = oRefined.nPoints++;
+                abFading.push_back( 0 );
+            }
+            if ( ! oSettings.bLinear )
+            {
+                BOOL bFading = ( oLevel.anPointSharp[ nPoint ] > 0.0f && oLevel.anPointSharp[ nPoint ] < (float)SHARP ) ? TRUE : FALSE;
+
+                for ( int n = anStart[ nPoint ]; n < anStart[ nPoint + 1 ]; n++ )
+                {
+                    size_t      nCorner = (size_t)anCorners[ (size_t)n ];
+                    const float anSharp[ 2 ] = { oLevel.anSharp[ (size_t)oLevel.anEdge[ nCorner ] ],
+                                                 oLevel.anSharp[ (size_t)oLevel.anEdge[ ( nCorner & ~(size_t)3 ) | ( ( nCorner + 3 ) & 3 ) ] ] };
+
+                    for ( float nSharp : anSharp )
+                        bFading = ( bFading || ( nSharp > 0.0f && nSharp < (float)SHARP ) ) ? TRUE : FALSE;
+                }
+                    // Nor is the normal where one sharp edge ends.
+                bFading = ( bFading || aoRules[ nPoint ].nNow == 1 ) ? TRUE : FALSE;
+                abFading[ (size_t)oNew.anGlobal[ nPoint ] ] = bFading ? 1 : 0;
+            }
+            for ( int n = anStart[ nPoint ]; n < anStart[ nPoint + 1 ]; n++ )
+            {
+                size_t        nCorner = (size_t)anCorners[ (size_t)n ];
+                const double *pdNormal = oSettings.bLinear ? &oGiven.adValues[ (size_t)anPartOf[ nCorner ] * 3 ] : &adNormals[ nCorner * 3 ];
+                CVector       oNormal( pdNormal[ 0 ], pdNormal[ 1 ], pdNormal[ 2 ] );
+
+                if ( oSettings.bLinear )
+                {
+                    if ( oNormal.Magnitude() > 0.0 )
+                        oNormal.Normalize();
+                    else
+                        oNormal.Set( 0.0, 1.0, 0.0 );
+                }
+                if ( ! bNew )
+                {
+                        // Closer to where it ends up than it was.
+                    size_t nVertex = (size_t)oNew.anVertex[ nCorner ];
+
+                    oRefined.aoVertices[ nVertex ].Set( pdAt[ 0 ], pdAt[ 1 ], pdAt[ 2 ] );
+                    oRefined.aoNormals[ nVertex ] = oNormal;
+                    if ( bRest )
+                        oRefined.aoRest[ nVertex ].Set( pdAt[ 3 ], pdAt[ 4 ], pdAt[ 5 ] );
+                    continue;
+                }
+
+                int nBefore = anStart[ nPoint ];
+
+                while ( nBefore < n && ( anPartOf[ (size_t)anCorners[ (size_t)nBefore ] ] != anPartOf[ nCorner ] ||
+                                         ( oShape.panUVs && oUVs.anValue[ (size_t)anCorners[ (size_t)nBefore ] ] != oUVs.anValue[ nCorner ] ) ) )
+                    nBefore++;
+                if ( nBefore < n )
+                    oNew.anVertex[ nCorner ] = oNew.anVertex[ (size_t)anCorners[ (size_t)nBefore ] ];
+                else
+                {
+                    oNew.anVertex[ nCorner ] = (int)oRefined.aoVertices.size();
+                    oRefined.aoVertices.push_back( CVector( pdAt[ 0 ], pdAt[ 1 ], pdAt[ 2 ] ) );
+                    oRefined.aoNormals.push_back( oNormal );
+                    oRefined.anPoint.push_back( oNew.anGlobal[ nPoint ] );
+                    if ( bRest )
+                        oRefined.aoRest.push_back( CVector( pdAt[ 3 ], pdAt[ 4 ], pdAt[ 5 ] ) );
+                    if ( oShape.panUVs )
+                    {
+                        oRefined.anUVs.push_back( ( *padUVs )[ (size_t)oUVs.anValue[ nCorner ] * 2 ] );
+                        oRefined.anUVs.push_back( ( *padUVs )[ (size_t)oUVs.anValue[ nCorner ] * 2 + 1 ] );
+                    }
+                }
+                if ( ! oShape.panImageUVs )
+                    continue;
+                for ( nBefore = anStart[ nPoint ]; nBefore < n && oImageUVs.anValue[ (size_t)anCorners[ (size_t)nBefore ] ] != oImageUVs.anValue[ nCorner ]; )
+                    nBefore++;
+                if ( nBefore < n )
+                    oNew.anImage[ nCorner ] = oNew.anImage[ (size_t)anCorners[ (size_t)nBefore ] ];
+                else
+                {
+                    oNew.anImage[ nCorner ] = (int)( adImages.size() / 2 );
+                    adImages.push_back( ( *padImageUVs )[ (size_t)oImageUVs.anValue[ nCorner ] * 2 ] );
+                    adImages.push_back( ( *padImageUVs )[ (size_t)oImageUVs.anValue[ nCorner ] * 2 + 1 ] );
+                }
+            }
+        }
+
+            // The points this put on the edges of faces that weren't cut.
+        std::vector<int> anPolygonOf;
+
+        for ( size_t nFace = 0; nFace + 1 < anOldFirst.size(); nFace++ )
+        {
+            const int nFrom = anOldFirst[ nFace ], nTo = anOldFirst[ nFace + 1 ];
+
+            if ( nLevel == 0 && ! abCut[ nFace ] )
+                Finish( oFollow.anOf[ nFace ], nTo - nFrom, [ & ]( int n ) { return oNew.anVertex[ (size_t)( nFrom + n ) * 4 ]; },
+                        [ & ]( int n ) { return oNew.anImage[ (size_t)( nFrom + n ) * 4 ]; },
+                        [ & ]( int n ) -> int & { return oFollow.anNode[ (size_t)( nFrom + n ) ]; } );
+            for ( int nCorner = nFrom; nCorner < nTo; nCorner++ )
+            {
+                int nNode = oFollow.anNode[ (size_t)nCorner ];
+
+                if ( nNode < 0 || ! abSplit[ (size_t)anOldEdge[ (size_t)nCorner ] ] )
+                    continue;
+
+                const size_t nMiddle = (size_t)nCorner * 4 + 1, nAfter = (size_t)( ( nCorner + 1 < nTo ) ? nCorner + 1 : nFrom ) * 4 + 3;
+                const int    nNext = aoNodes[ (size_t)nNode ].nNext;
+                const float  nTill = aoNodes[ (size_t)nNext ].bCorner ? 1.0f : aoNodes[ (size_t)nNext ].nAt;
+
+                oNew.anNode[ (size_t)nCorner * 4 ] = nNode;
+                oNew.anNode[ nAfter ] = (int)aoNodes.size();
+                aoNodes[ (size_t)nNode ].nNext = (int)aoNodes.size();
+                aoNodes.push_back( { oNew.anVertex[ nMiddle ], oNew.anImage[ nMiddle ], nNext, 0.5f * ( aoNodes[ (size_t)nNode ].nAt + nTill ), FALSE } );
+            }
+        }
+        std::swap( oFollow, oNew );
+    }
+
+        // Each face's triangles, from its first corner.
+    std::vector<int> anOldFace( oCage.anCounts.size() ), anNodes;
+
+    for ( size_t nFace = 0, nFrom = 0; nFace < oCage.anCounts.size(); nFrom += (size_t)oCage.anCounts[ nFace ], nFace++ )
+        anOldFace[ nFace ] = oCage.anFrom[ nFrom ] / 3;
+    oRefined.anFaces.reserve( aoPolygons.size() * 6 );
+    oRefined.anOldFace.reserve( aoPolygons.size() * 2 );
+    for ( SPolygon &oPolygon : aoPolygons )
+    {
+        oPolygon.nNodes = 1;
+        for ( int nNode = aoNodes[ (size_t)oPolygon.nFirst ].nNext; nNode != oPolygon.nFirst; nNode = aoNodes[ (size_t)nNode ].nNext )
+            oPolygon.nNodes++;
+        anNodes.clear();
+        if ( oPolygon.nNodes > oPolygon.nCorners )
+            CutCorners( aoNodes, oPolygon, anNodes );
+        else
+        {
+            for ( int n = 1; n + 1 < oPolygon.nCorners; n++ )
+                for ( int nOf : { 0, n, n + 1 } )
+                    anNodes.push_back( oPolygon.nFirst + nOf );
+        }
+        for ( size_t n = 0; n < anNodes.size(); n++ )
+        {
+            const SNode &oNode = aoNodes[ (size_t)anNodes[ n ] ];
+
+            oRefined.anFaces.push_back( oNode.nVertex );
+            if ( oShape.panImageUVs )
+            {
+                oRefined.anImageUVs.push_back( adImages[ (size_t)oNode.nImage * 2 ] );
+                oRefined.anImageUVs.push_back( adImages[ (size_t)oNode.nImage * 2 + 1 ] );
+            }
+            if ( n % 3 == 0 )
+                oRefined.anOldFace.push_back( anOldFace[ (size_t)oPolygon.nOf ] );
         }
     }
 }

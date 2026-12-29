@@ -86,6 +86,9 @@ class CScene
             // Puts the camera and animated objects at the settings' frame.
         BOOL                ApplyFrame( void );
         BOOL                SettleFur( void );
+            // Cuts meshes whose subdivision has a "size" as fine as the
+            // camera sees them in the whole film; FALSE likewise.
+        BOOL                FitMeshes( void );
             // Grows fur whose detail is "auto" as fine as the camera sees
             // it; FALSE (with m_strLoadError) if it can't.
         BOOL                FitFur( void );

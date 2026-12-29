@@ -232,8 +232,9 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oShapes;
         SDeviceBuffer           m_oMaterials;
         SDeviceBuffer           m_oTriangles;
+        SDeviceBuffer           m_oPoints;
         SDeviceBuffer           m_oFaceNormals;
-        SDeviceBuffer           m_oCornerNormals;
+        SDeviceBuffer           m_oPointNormals;
         SDeviceBuffer           m_oAreaSums;
         SDeviceBuffer           m_oSpines;
         SDeviceBuffer           m_oCsgParts;
@@ -259,7 +260,7 @@ class CCudaBackend : public IRenderBackend
         float                   m_anCurveHigh[ 3 ];
         std::vector< std::unique_ptr<SDeviceBuffer> > m_apCurveTrees;  // one, or for very many, several
         SDeviceBuffer           m_oTriangleShape;
-        SDeviceBuffer           m_oTriangleUVs;
+        SDeviceBuffer           m_oPointUVs;
         SDeviceBuffer           m_oSkyPixels;
         SDeviceBuffer           m_oImages;
         SDeviceBuffer           m_oSkyMap;
@@ -294,7 +295,7 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oFaceImageUVs;
         SDeviceBuffer           m_oFaceFactors;
         SDeviceBuffer           m_oFaceAlpha;
-        SDeviceBuffer           m_oRestFrames;
+        SDeviceBuffer           m_oRestPoints;
         SDeviceBuffer           m_oTextureChildren;
         SDeviceBuffer           m_oFilmWavelengths;
         SDeviceBuffer           m_oFilmWeights;
@@ -389,8 +390,8 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveHairs,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oRestFrames, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oPoints, &m_oFaceNormals, &m_oPointNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveHairs,
+                                   &m_oTriangleShape, &m_oPointUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oRestPoints, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -1022,6 +1023,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oTo.nCutout = oFrom.nCutout;
         oTo.nFirstFace = oFrom.nFirstFace;
         oTo.nFirstRest = oFrom.nFirstRest;
+        oTo.nFirstPoint = oFrom.nFirstPoint;
         oTo.nFirstSpine = oFrom.nFirstSpine;
         oTo.nSpinePoints = oFrom.nSpinePoints;
         oTo.nSweepRadius = (float)oFrom.nSweepRadius;
@@ -1380,7 +1382,6 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<float> anFaceImageUVs( oSnapshot.anFaceImageUVs.begin(), oSnapshot.anFaceImageUVs.end() );
     std::vector<float> anFaceFactors( oSnapshot.anFaceFactors.begin(), oSnapshot.anFaceFactors.end() );
     std::vector<float> anFaceAlpha( oSnapshot.anFaceAlpha.begin(), oSnapshot.anFaceAlpha.end() );
-    std::vector<float> anRestFrames( oSnapshot.anRestFrames.begin(), oSnapshot.anRestFrames.end() );
     std::vector<float> anFilmWavelengths( oSnapshot.anFilmWavelengths.begin(), oSnapshot.anFilmWavelengths.end() );
     std::vector<float> anFilmWeights( oSnapshot.anFilmWeights.begin(), oSnapshot.anFilmWeights.end() );
     std::vector<float> anSheenTable( oSnapshot.anSheenTable.begin(), oSnapshot.anSheenTable.end() );
@@ -1411,12 +1412,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<float> anRampColors( oSnapshot.anRampColors.begin(), oSnapshot.anRampColors.end() );
     std::vector<float> anProfileTables( oSnapshot.anProfileTables.begin(), oSnapshot.anProfileTables.end() );
 
-    std::vector<float> anTriangles( oSnapshot.anTriangles.begin(), oSnapshot.anTriangles.end() );
-    std::vector<float> anFaceNormals( oSnapshot.anFaceNormals.begin(), oSnapshot.anFaceNormals.end() );
-    std::vector<float> anCornerNormals( oSnapshot.anCornerNormals.begin(), oSnapshot.anCornerNormals.end() );
     std::vector<float> anAreaSums( oSnapshot.anAreaSums.begin(), oSnapshot.anAreaSums.end() );
     std::vector<float> anSpines( oSnapshot.anSpines.begin(), oSnapshot.anSpines.end() );
-    std::vector<float> anTriangleUVs( oSnapshot.anTriangleUVs.begin(), oSnapshot.anTriangleUVs.end() );
 
         // Will it fit? The scene's arrays, about twice the triangles again
         // for their tree, the colors of the largest launch, and what the
@@ -1428,8 +1425,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     size_t nFree = 0;
     size_t nTotal = 0;
     size_t nNeeded = oSnapshot.abImages.size() + aoShapes.size() * sizeof( RayGpu::GShape ) + aoMaterials.size() * sizeof( RayGpu::GMaterial ) +
-                     ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( float ) +
-                     anTriangles.size() * sizeof( float ) * 2 + aoPhotons.size() * ( sizeof( RayGpu::GPhoton ) + sizeof( RayGpu::GPhotonAt ) ) +
+                     ( oSnapshot.anTriangles.size() + oSnapshot.anTriangleShape.size() ) * sizeof( int ) +
+                     ( oSnapshot.anPoints.size() + oSnapshot.anPointNormals.size() + oSnapshot.anPointUVs.size() + oSnapshot.anRestPoints.size() +
+                       oSnapshot.anFaceNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( float ) +
+                     ( oSnapshot.anTriangles.size() / 3 ) * 72 + aoPhotons.size() * ( sizeof( RayGpu::GPhoton ) + sizeof( RayGpu::GPhotonAt ) ) +
                      aoPhotonCells.size() * sizeof( RayGpu::GPhotonCell ) + ( 64u << 20 ) +
                      GpuThreads( oProperties ) * ( (size_t)RayGpu::STACK_FAR * RayGpu::STACK_RAY_BYTES + 8192 );
 
@@ -1472,8 +1471,8 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     if ( ! UploadHairs( oSnapshot, aoCurves, strError ) )
         return FALSE;
     if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
-         ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
-         ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
+         ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, oSnapshot.anTriangles, strError ) || ! UploadVector( m_oPoints, oSnapshot.anPoints, strError ) ||
+         ! UploadVector( m_oFaceNormals, oSnapshot.anFaceNormals, strError ) || ! UploadVector( m_oPointNormals, oSnapshot.anPointNormals, strError ) ||
          ! UploadVector( m_oAreaSums, anAreaSums, strError ) || ! UploadVector( m_oSpines, anSpines, strError ) ||
          ! UploadVector( m_oCsgParts, oSnapshot.anCsgParts, strError ) ||
          ! UploadVector( m_oLathes, oSnapshot.aoLathes, strError ) || ! UploadVector( m_oLathePieces, oSnapshot.aoLathePieces, strError ) ||
@@ -1512,7 +1511,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oFaceImageUVs, anFaceImageUVs, strError ) ||
          ! UploadVector( m_oFaceFactors, anFaceFactors, strError ) ||
          ! UploadVector( m_oFaceAlpha, anFaceAlpha, strError ) ||
-         ! UploadVector( m_oRestFrames, anRestFrames, strError ) ||
+         ! UploadVector( m_oRestPoints, oSnapshot.anRestPoints, strError ) ||
          ! UploadVector( m_oTextureChildren, oSnapshot.anTextureChildren, strError ) ||
          ! UploadVector( m_oFilmWavelengths, anFilmWavelengths, strError ) ||
          ! UploadVector( m_oFilmWeights, anFilmWeights, strError ) ||
@@ -1520,7 +1519,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oTextureWeights, anTextureWeights, strError ) ||
          ! UploadVector( m_oPermute, oSnapshot.abPermute, strError ) || ! UploadVector( m_oRampColors, anRampColors, strError ) ||
          ! UploadVector( m_oProfileTables, anProfileTables, strError ) ||
-         ! UploadVector( m_oTriangleUVs, anTriangleUVs, strError ) ||
+         ! UploadVector( m_oPointUVs, oSnapshot.anPointUVs, strError ) ||
          ! UploadVector( m_oSkyPixels, oSnapshot.oEnvironment.anPixels, strError ) ||
          ! UploadVector( m_oSkyMap, oSnapshot.oEnvironment.anMap, strError ) ||
          ! UploadVector( m_oImages, oSnapshot.abImages, strError ) )
@@ -1531,18 +1530,22 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<OptixInstance> aoInstances;
     unsigned int               nFlags = OPTIX_GEOMETRY_FLAG_NONE;
 
-    if ( ! anTriangles.empty() )
+    if ( ! oSnapshot.anTriangles.empty() )
     {
         OptixBuildInput        oInput;
-        CUdeviceptr            nVertices = m_oTriangles.Pointer();
+        CUdeviceptr            nVertices = m_oPoints.Pointer();
         OptixTraversableHandle nHandle = 0;
 
         memset( &oInput, 0, sizeof( oInput ) );
         oInput.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
         oInput.triangleArray.vertexFormat = OPTIX_VERTEX_FORMAT_FLOAT3;
         oInput.triangleArray.vertexStrideInBytes = sizeof( float ) * 3;
-        oInput.triangleArray.numVertices = (unsigned int)( anTriangles.size() / 3 );
+        oInput.triangleArray.numVertices = (unsigned int)( oSnapshot.anPoints.size() / 3 );
         oInput.triangleArray.vertexBuffers = &nVertices;
+        oInput.triangleArray.indexFormat = OPTIX_INDICES_FORMAT_UNSIGNED_INT3;
+        oInput.triangleArray.indexStrideInBytes = sizeof( int ) * 3;
+        oInput.triangleArray.numIndexTriplets = (unsigned int)( oSnapshot.anTriangles.size() / 3 );
+        oInput.triangleArray.indexBuffer = m_oTriangles.Pointer();
         oInput.triangleArray.flags = &nFlags;
         oInput.triangleArray.numSbtRecords = 1;
         if ( ! BuildTree( oInput, m_oTriangleTree, nHandle, strError ) )
@@ -1657,9 +1660,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nTraversable = (unsigned long long)nTop;
     oLaunch.pShapes = (const RayGpu::GShape *)m_oShapes.pData;
     oLaunch.pMaterials = (const RayGpu::GMaterial *)m_oMaterials.pData;
-    oLaunch.pTriangles = (const float *)m_oTriangles.pData;
+    oLaunch.pTriangles = (const int *)m_oTriangles.pData;
+    oLaunch.pPoints = (const float *)m_oPoints.pData;
     oLaunch.pFaceNormals = (const float *)m_oFaceNormals.pData;
-    oLaunch.pCornerNormals = (const float *)m_oCornerNormals.pData;
+    oLaunch.pPointNormals = (const float *)m_oPointNormals.pData;
     oLaunch.pAreaSums = (const float *)m_oAreaSums.pData;
     oLaunch.pSpines = (const float *)m_oSpines.pData;
     oLaunch.pCsgParts = (const int *)m_oCsgParts.pData;
@@ -1695,7 +1699,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pCurveRoots = (const float *)m_oCurveRoots.pData;
     oLaunch.nCurveRoots = (int)( oSnapshot.anCurveRoots.size() / 6 );
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
-    oLaunch.pTriangleUVs = (const float *)m_oTriangleUVs.pData;
+    oLaunch.pPointUVs = (const float *)m_oPointUVs.pData;
     oLaunch.pAnalytic = (const int *)m_oAnalytic.pData;
     oLaunch.pAnalyticPiece = (const int *)m_oAnalyticPiece.pData;
     oLaunch.pLights = (const RayGpu::GLight *)m_oLights.pData;
@@ -1738,7 +1742,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pFaceImageUVs = (const float *)m_oFaceImageUVs.pData;
     oLaunch.pFaceFactors = (const float *)m_oFaceFactors.pData;
     oLaunch.pFaceAlpha = (const float *)m_oFaceAlpha.pData;
-    oLaunch.pRestFrames = (const float *)m_oRestFrames.pData;
+    oLaunch.pRestPoints = (const float *)m_oRestPoints.pData;
     oLaunch.pTextureChildren = (const int *)m_oTextureChildren.pData;
     oLaunch.pFilmWavelengths = (const float *)m_oFilmWavelengths.pData;
     oLaunch.pFilmWeights = (const float *)m_oFilmWeights.pData;
@@ -1752,7 +1756,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.nLights = (int)aoLights.size();
     oLaunch.nGlowing = (int)oSnapshot.anGlowing.size();
     oLaunch.nLightPicks = oSnapshot.nLightPicks;
-    oLaunch.nTriangles = (int)( anTriangles.size() / 9 );
+    oLaunch.nTriangles = (int)( oSnapshot.anTriangles.size() / 3 );
     for ( const RayGpu::GShape &oShape : aoShapes )
     {
         oLaunch.nShapeKinds |= 1 << oShape.nKind;

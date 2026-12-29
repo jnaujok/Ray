@@ -4,6 +4,30 @@ Where Ray spends its time, as measured for 2026-alpha-0.21, and what was done ab
 change below leaves every image byte for byte the same (the reference renders and the network tests
 check it), except the one marked as a render change.
 
+## Meshes: shared points kept once (3.2.0)
+
+The GPU used to be given each triangle whole: its three corners, their normals, their surface coordinates and, for a
+mesh that was bent or pushed out, twelve numbers that say where it was. Neighbors share their corners, so a point went
+six times over. Now a triangle is three numbers of points, and each point is kept once. On the CPU a mesh
+that is cut (`subdivision`) or pushed out (`displacement`) no longer keeps its faces, normals and coordinates both as they were made and
+as they are used, and only the four-way tree that rays walk is kept, not the two-way one it is made from.
+
+A cobbled wall, 640×480 with 256 samples a pixel, on an RTX 3050 with 4 GB (Core i7-11800H, 16 threads), 3.1.0 and 3.2.0:
+
+| Triangles | | 3.1.0 | 3.2.0 |
+|---|---|---|---|
+| 2.1 million | main memory, at the most | 1.81 GB | 0.93 GB |
+| | GPU memory, at the most | 732 MB | 520 MB |
+| | tracing | 4.40 s | 4.24 s |
+| 8.4 million | main memory, at the most | 6.2 GB | 2.2 GB |
+| | GPU memory, at the most | ran out | 1.3 GB |
+| | tracing | (failed) | 6.22 s |
+
+Five of the test scenes come out the same to the last bit on the GPU, and the wall differs by at most 1 in 255.
+
+And fewer are needed. Cut evenly 10 times, the wall is 2.1 million triangles and still coarse up close. With `"size": 4` it renders on the CPU with 352 MB in place of 575 MB, in less time,
+with finer stones near the camera.
+
 ## Fur on the GPU: only the hairs' points, and rays from close by (2.3.1)
 
 On pico-dev's RTX 3050 (4 GB), old against new:

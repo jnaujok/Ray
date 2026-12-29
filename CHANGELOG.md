@@ -12,6 +12,28 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Detail where it shows (3.2.0).** A mesh's `"subdivision": {"size": 2}` cuts its surface by how it looks in the picture: no
+  triangle edge longer than that many pixels, small ones up close and large ones far off. A long wall or a street
+  no longer needs millions of triangles everywhere to look real where the camera is near it.
+  - **No gaps** where fine meets coarse: the coarser side takes the finer one's points into its edges. The tests
+    count the open edges of nine cuts: none.
+  - **The same for a whole film.** The camera's whole path (and the object's, and each copy's) is looked at once,
+    and each part is cut for the nearest it is ever seen, so nothing changes from frame to frame and nothing shimmers.
+  - Works with sharp and partly sharp edges, faces of any number of corners, `displacement`, moving meshes,
+    copies (`instance`) and characters, which are cut all over as finely as their nearest part needs. What the
+    camera never looks at is cut up to eight times more coarsely; it still casts shadows and shows in mirrors.
+  - Not for a mesh that `fur` grows on or that is part of a `csg`: those say so and ask for `levels`.
+  - **Less memory for every mesh.** The points that triangles share are kept once on the GPU, and what a cut mesh was
+    made of is no longer kept twice. A displaced wall of 8.4 million triangles takes 2.2 GB of main memory in place
+    of 6.2 GB, and now renders on a 4 GB card, where 3.1.0 ran out. Images are the same and speed is not lower
+    (`docs/performance.md`).
+  - New: `scenes/detail_test.ray` (`tools/make_detail_scene.py`).
+  - The torture test is unchanged: this goes into it when the 3.x series is done.
+
+  ![A cobbled street between stone walls, all cut to the same fineness in the picture](docs/gallery/images/a3.2.0-detail.jpg)
+
+  ![The same street cut coarsely, so the triangles show: small in the distance, large in the world, the same size in the picture](docs/images/changelog/3.2.0-triangles.jpg)
+
 - **Surfaces pushed out by a texture (3.1.0).** A mesh's `"displacement"` moves each point of it along its normal
   by a texture's value there, when the scene loads. A bump map only changes how a surface is lit; this changes
   its shape, so bricks stand out from a wall's outline and drop shadows into the mortar. A mesh without one renders byte

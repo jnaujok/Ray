@@ -385,6 +385,15 @@ cuts from them, and `scenes/models/mug.obj`, a mug's cage of four-sided faces wi
 tools/make_subdivision_scene.py
 ```
 
+## `make_detail_scene.py`
+
+Writes `scenes/detail_test.ray`, which shows surfaces cut as finely as the camera sees them (a `subdivision`'s
+`size`): a cobbled street between two stone walls.
+
+```sh
+tools/make_detail_scene.py
+```
+
 ## `make_displacement_scene.py`
 
 Writes `scenes/displacement_test.ray`, which shows meshes pushed out by textures (`displacement`): a boulder,

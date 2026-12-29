@@ -1173,10 +1173,11 @@ model meant to be smoothed came in as its coarse cage.
   scene units, when the scene loads: the mesh is cut into triangles as fine as it is told to and
   each point is moved. Rays, shadows, bounce light and the GPU then see plain triangles. Cracks at
   the seams of an image's coordinates are the thing to get right.
-- **3.2: detail where it shows.** *L.* Triangles sized by how large they are in the picture, fine up
+- **3.2: detail where it shows.** *Done. L.* Triangles sized by how large they are in the picture, fine up
   close and coarse far off, held the same for a whole film so nothing shimmers; and a cheaper way to
-  keep millions of them in memory (offsets from the coarse face, not whole points). A brute-force
-  cut of a wall runs out of a 4 GB card long before a wall looks real.
+  keep millions of them in memory: shared points kept once and nothing kept twice, which halved it and lost no
+  speed. (Offsets from the coarse face, the first idea, would save more, but every ray would have to work the points out again.) A brute-force
+  cut of a wall ran out of a 4 GB card long before the wall looked real.
 - **3.3: bark, rock and brick.** *S to M.* Textures made for height as well as color (brick courses,
   cracked bark, layered rock), as presets whose color, roughness and displacement line up, and a
   showcase scene.
