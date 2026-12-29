@@ -24,6 +24,7 @@
 #include "SharedFields.h"
 #include "SharedBezier.h"
 #include "SharedCurves.h"
+#include <memory>
 #include <stddef.h>
 #include <stdint.h>
 #include <string>
@@ -512,11 +513,15 @@ struct SSceneSnapshot
     std::vector<RayShared::SBezierNode>     aoBezierNodes;          // the pieces' trees
     std::vector<int>                        anBezierOrder;          // and the trees' leaves' pieces
     std::vector<RayShared::SCurveRecord>    aoCurves;               // strands (SHAPE_LOCAL, LOCAL_CURVES; 1.8.1)
-    std::vector<double>                     anCurvePoints;          // their pieces' points, sixteen numbers a piece, in the shape's frame,
+        // One a curves object: grown hairs' points (three numbers each, in
+        // the shape's frame), shared with the object rather than copied, as
+        // there can be millions; NULL for strands the scene gives, whose
+        // pieces are the two after it.
+    std::vector<std::shared_ptr<const std::vector<double>>> apCurveHairs;
+    std::vector<double>                     anCurvePoints;          // pieces' points, sixteen numbers a piece, in the shape's frame,
     std::vector<int>                        anCurveStrand;          // and two a piece: its place in its strand, and the strand's pieces
-    std::vector<int>                        anCurveRoot;            // one a piece: where its hair grows from, in anCurveRoots, or -1 (fur
-    std::vector<double>                     anCurveRoots;           // with "coords": "skin"); six a root: the place in the scene, the skin's
-                                                                    // coordinates there, and whether it has any
+    std::vector<float>                      anCurveRoots;           // where hairs grow from (fur with "coords": "skin"), six a hair: the
+                                                                    // place in the scene, the skin's coordinates there, and whether it has any
     std::vector<RaySnapshot::SModelImage>   aoModelImages;
     std::vector<const void *>               apModelImageKeys;       // the decoded image each came from, so each goes once
     std::vector<int>                        anFaceImages;           // four a face (ModelFile::EMap): in aoModelImages, or -1

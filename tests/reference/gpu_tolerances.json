@@ -1947,6 +1947,38 @@
         "outliers": 0.16,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "fur_touch",
+      "note": "Hairs that push each other apart, and a ball swinging through a fringe (2.3.1).",
+      "scene": "scenes/fur_touch_test.ray",
+      "args": [
+        "--frame",
+        "18",
+        "--size",
+        "160x107"
+      ],
+      "tolerance": {
+        "mean_abs": 5.0,
+        "psnr": 24.0,
+        "outliers": 0.16,
+        "brightness": 0.005
+      }
+    },
+    {
+      "name": "fur_detail",
+      "note": "Fur as fine as the camera sees it, near and far (2.3.1).",
+      "scene": "scenes/fur_detail_test.ray",
+      "args": [
+        "--size",
+        "160x107"
+      ],
+      "tolerance": {
+        "mean_abs": 5.0,
+        "psnr": 24.0,
+        "outliers": 0.16,
+        "brightness": 0.005
+      }
     }
   ]
 }

@@ -15,6 +15,28 @@ Every change that alters rendered output shows its before and after images here.
 - **Snow on the roadmap.** Two sets of work: snow that lies and falls in 3.4 and 3.5 (a sparkling snow
   material, drifts, snow on things, tracks, flakes, a winter sky), and snow that flies in 5.5 (powder and
   spindrift). In `docs/roadmap.md` and the gallery's coming releases; nothing in Ray changes yet.
+- **The gaps in fur (2.3.1).** Four things 1.8 left open:
+  - **Hairs push each other apart.** `"push"` in a fur's `motion` gives each hair that is worked out room of
+    its own, so limp hair stays full where it fell into itself. Off (`0`) unless given.
+  - **Moving fur meets what moves:** `animated` objects, characters whose pose plays, and the other parts of
+    what carries it, so the fur of an arm meets the body. A frame still comes out the same whichever frames
+    were made before it, on threads and engines. Not met: other fur, and instances of a mesh whose pose
+    plays.
+  - **`"detail": "auto"`** grows only as many hairs, each as much wider, as the camera can tell apart, chosen
+    again at each frame. Six furs 160 units away: 727 MB before, 41 MB after, 3.64 s before, 1.97 s after,
+    with the brightness within 0.05%.
+  - **Millions of hairs on the GPU.** A backend gets only a grown hair's points, 12 bytes each, and works its
+    pieces out when a ray meets them. Three million hairs ran out of memory on a 4 GB card; they now render,
+    and so do four million.
+  - New: `scenes/fur_touch_test.ray` and `scenes/fur_detail_test.ray` (`tools/make_fur_scene.py`).
+  - The torture test's scene is unchanged: these go into it with the 3.x features. Its small render is the
+    same as before.
+
+  ![Two balls of limp hair, the second pushing itself apart, and a ball that has swung through a fringe](docs/gallery/images/a2.3.1-touch.jpg)
+
+  [The same as a film](docs/gallery/images/a2.3.1-touch.mp4) (960×640, on the GPU).
+
+  ![A row of furry balls going off into the distance](docs/gallery/images/a2.3.1-detail.jpg)
 - **Mosswick walks (2.3.0).** The furry monster of 1.8.6 has a skeleton of 17 joints and a walk, a waddle
   on feet and knuckles, made by a script as his body and groom are (`tools/make_monster_walk.py`, which
   writes `scenes/models/mosswick.glb`). At rest he is just as `monster_test.ray` has him, and the same
@@ -153,6 +175,18 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Changed
 
+- **Fur with a `motion` looks a little different where it touches something that moves (2.3.1),** since it
+  now meets it. Of the test scenes, `monster_walk_test.ray` and `fur_motion_test.ray` change, and their
+  references with them. Working out Mosswick's fur for one frame takes longer (3.0 to 5.5 s here).
+
+  ![The walking monster and the three moving furs, before and after](docs/images/changelog/2.3.1-moving-fur.png)
+
+  Look at the fur of Mosswick's arms and tail against his body, and at the middle ball's right side, where
+  its long hair now lies against the spinning ball.
+- **Dense fur renders faster on the GPU (2.3.1).** OptiX grows its boxes with the distance a ray starts from,
+  so rays from far off tested almost every hair. They now look for hairs from close by. A million
+  hairs at 300×200 took 204 s and take 5.0 s; `fur_test.ray` at 600×400 went from 63.8 to 7.2 s.
+  `monster_test.ray` got 7% slower (4.77 to 5.12 s).
 - **GitHub Actions does far less by itself.** The seven jobs that ran on every push, and again on
   every pull request, used about 50 minutes of build time a run. A pull request now gets one Linux build
   and the tests labelled `smoke` (`RAY_CI_SMOKE` in `tests/CMakeLists.txt`, `ctest --preset smoke`);

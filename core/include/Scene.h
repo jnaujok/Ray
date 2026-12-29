@@ -86,6 +86,9 @@ class CScene
             // Puts the camera and animated objects at the settings' frame.
         BOOL                ApplyFrame( void );
         BOOL                SettleFur( void );
+            // Grows fur whose detail is "auto" as fine as the camera sees
+            // it; FALSE (with m_strLoadError) if it can't.
+        BOOL                FitFur( void );
             /// Bends the meshes whose poses play as this frame has them.
         BOOL                PoseMeshes( void );
             // Points each instance among apObjects at the mesh it names (in

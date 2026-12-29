@@ -74,6 +74,7 @@ class CFur : public CCurves
             FLT     nDamping = 4.0;         // and its skin's
             FLT     nFriction = 0.5;
             FLT     nThickness = 0.0;       // how far hairs keep off what they meet (at least 1% of their length)
+            FLT     nPush = 0.0;            // and off each other, as a share of how far apart the movers' roots are
             int     nMovers = 500;          // the hairs worked out
             FLT     nSettle = 1.0;          // how long it hangs before the animation starts
             FLT     nStep = 0.005;
@@ -153,6 +154,8 @@ class CFur : public CCurves
         FLT                     m_nFrizz;           // a point's random step, as a share of the hair's length
         int                     m_nSeed;
         double                  m_nDetail;          // the share of the hairs grown, the wider for it
+        BOOL                    m_bAutoDetail;      // "auto": chosen from the camera (FitDetail)
+        BOOL                    m_bFitted;          // and it has been
         BOOL                    m_bSkinCoords;      // textures are read where the hair grows ("coords": "skin")
         std::vector<SGuide>     m_aoGuides;
 
@@ -204,6 +207,7 @@ class CFur : public CCurves
         void                    Style( const SRoot &oRoot, uint64_t nKey, double *anShape, BOOL bPlain = FALSE ) const;
         BOOL                    ReadGuides( const IASLib::CJsonNode &oNode );
         void                    PrepareGuides( void );
+        double                  LongestHair( const std::vector<double> &anAreas );
 
         virtual BOOL            PrepareShape( void );
         virtual void            ShapeToJson( IASLib::CObjectNode &oNode );
@@ -225,8 +229,19 @@ class CFur : public CCurves
             /// motion waits for Settle to). bChanged says if that was not
             /// where they were. FALSE, with RayJson::Fail, if it can't.
         BOOL                    PoseAt( FLT nFrame, FLT nFps, FLT nShutter, BOOL &bChanged );
-            /// Then: the box around the skin at rest, which a moving or
-            /// animated object turns it about the middle of.
+            /// Whether its detail is chosen from the camera ("auto"), and
+            /// what it is.
+        BOOL                    HasAutoDetail( void ) const { return m_bAutoDetail; }
+        double                  GetDetail( void ) const { return m_nDetail; }
+            /// Then: grows it with as few hairs as look the same from the
+            /// places aoEyes (where the camera is, in the space the fur was
+            /// made in), a pixel being nPixel of the distance wide: a root
+            /// is up to a third of a pixel. bChanged says if that is not as
+            /// many as it had. FALSE, with RayJson::Fail, if it can't.
+        BOOL                    FitDetail( const std::vector<CVector> &aoEyes, FLT nPixel, BOOL &bChanged );
+            /// The box a moving or animated object turns it about the
+            /// middle of: around its hairs, or the skin (at rest) when its
+            /// pose plays or its detail is the camera's to choose.
         BOOL                    GetPivotBounds( CVector &oMinimum, CVector &oMaximum );
             /// Works out where the fur's motion has it at the animation's
             /// frame, among the scene's objects (it meets those that stand

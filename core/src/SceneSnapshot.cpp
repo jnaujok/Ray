@@ -126,8 +126,8 @@ size_t SSceneSnapshot::Bytes( void ) const
            ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
            anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
            ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size() +
-           ( anCurveRoots.size() + anRestFrames.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double ) +
-           anCurveRoot.size() * sizeof( int );
+           anCurvePoints.size() * sizeof( double ) + anCurveStrand.size() * sizeof( int ) + anCurveRoots.size() * sizeof( float ) +
+           ( anRestFrames.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double );
 }
 
 namespace
@@ -696,7 +696,8 @@ BOOL CBox::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 }
 
     // Strands (1.8.1): their pieces as they stand, for the backend's own
-    // curves. A ribbon faces each ray, which no backend's curve does yet.
+    // curves, or (2.3.1) grown hairs' points, which it works them out from.
+    // A ribbon faces each ray, which no backend's curve does yet.
 BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 {
     if ( m_bFlat )
@@ -719,9 +720,29 @@ BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
 
     RayShared::SCurveRecord oRecord;
 
-    oRecord.nFirstSegment = (int)( oSnapshot.anCurvePoints.size() / 16 );
+    const std::shared_ptr<const STree> pTree = m_apBlur.empty() ? m_pTree : m_apBlur[ (size_t)BlurStep() ];
+    const size_t                       nBefore = oSnapshot.aoCurves.empty() ? 0 : (size_t)oSnapshot.aoCurves.back().nFirstSegment +
+                                                                                  (size_t)oSnapshot.aoCurves.back().nSegments;
+
+        // OptiX numbers a scene's curves with 29 bits.
+    if ( nBefore + SegmentCount() > ( (size_t)1 << 29 ) )
+    {
+        oSnapshot.Unsupported( "more than 536 million pieces of curves" );
+        return FALSE;
+    }
+    memset( &oRecord, 0, sizeof( oRecord ) );
+    oRecord.nFirstSegment = (int)nBefore;
     oRecord.nSegments = (int)SegmentCount();
-    for ( size_t n = 0; n < SegmentCount(); n++ )
+    oRecord.nFirstRoot = -1;
+    oRecord.nPoints = pTree->oStore.nPoints;
+    oRecord.nRootRadius = 0.5 * pTree->nRootWidth;
+    oRecord.nTipRadius = 0.5 * pTree->nTipWidth;
+    oRecord.nFirst = (unsigned long long)( oSnapshot.anCurvePoints.size() / 16 );
+    if ( oRecord.nPoints )
+        oSnapshot.apCurveHairs.push_back( std::shared_ptr<const std::vector<double> >( pTree, &pTree->oStore.anGrown ) );
+    else
+        oSnapshot.apCurveHairs.push_back( NULL );
+    for ( size_t n = 0; oRecord.nPoints == 0 && n < SegmentCount(); n++ )
     {
         const SSegment oSegment = GetSegment( n );
 
@@ -732,7 +753,6 @@ BOOL CCurves::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
         }
         oSnapshot.anCurveStrand.push_back( oSegment.nInStrand );
         oSnapshot.anCurveStrand.push_back( oSegment.nOfStrand );
-        oSnapshot.anCurveRoot.push_back( -1 );
     }
     oShape.anLocal[ 0 ] = (double)oSnapshot.aoCurves.size();
         // Light goes through a strand of hair (PrepareToTrace): a ray meets

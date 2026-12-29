@@ -109,6 +109,8 @@ when the binary format was dropped; they are in the repository's history.
 | `hair_test.ray` | | Hair (1.8.2): seven hanging locks of 300 strands each in the `hair` material: blond, red, brown and black by their melanin and pheomelanin, brown again but smoother, a dyed blue given as a `color`, and that blue in the cheap Kajiya-Kay model; path traced, 320×160. Made by `tools/make_hair_scene.py` |
 | `fur_test.ray` | | Fur (1.8.3): six balls with 7,000 hairs each. Back: combed down, half as thick in some patches by a `density` map; the same drawn into clumps; loose curls. Front: fur that follows five guide hairs; light and dark patches from a texture read at each hair's root, longer in the dark ones; and a short, frizzy coat. Made by `tools/make_fur_scene.py`. Path traced with 12 bounces |
 | `fur_motion_test.ray` | | Fur that moves (1.8.4; made by `tools/make_fur_scene.py`): three balls with 9,000 hairs each, one blown by a gusty wind, one with limp hair long enough to lie on the floor, and one whose hair is flung out as it spins twice a second; frames 0 to 23; 240×160 |
+| `fur_touch_test.ray` | | Fur that touches (2.3.1; made by `tools/make_fur_scene.py`): two balls in the same limp hair, the second one's pushing each other apart (`push`), and a fringe that a ball swings through; frames 0 to 23, best at 18; 240×160 |
+| `fur_detail_test.ray` | | Fur as fine as the camera sees it (2.3.1; made by `tools/make_fur_scene.py`): seven balls further and further off, each asking for 60,000 hairs with `"detail": "auto"`; 240×160 |
 | `monster_test.ray` | | Mosswick, a furry monster (1.8.6; made by `tools/make_monster.py`): a long coat whose length, thickness and clumps come from the red, green and blue of `textures/mosswick_groom.png` and its color from `textures/mosswick_coat.png`, read at each hair's root on the skin, blown by a gusty wind; short fur on its feet and eye stalks. Path traced with 12 bounces; 240×192, a 4×4 stratified sampler |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
@@ -753,7 +755,7 @@ scene is saved: `raythrower --save-object` finds an object by it).
 | `bezier` | `patches` (required, unless `file`): each `{ "points": [...] }` (u varies fastest) or `{ "indices": [...] }` into the shape's own `points`, with `degree` (`[u, v]`, from 1 to 15; needed unless the points are a square number: 16 is bicubic) and `uv` (default `[0, 0, 1, 1]`); or `file`: a `.bpt` file of patches; `points`: the shared points for `indices`; a point is `[x, y, z]` or `[x, y, z, weight]`; `scale` (default `1`): a number or `[x, y, z]`; `closed` (default `false`); `center` (default `[0, 0, 0]`); `rotation` |
 | `bspline` | `points` (required): rows of points along v, each an array along u, `[x, y, z]` or `[x, y, z, weight]`; `degree` (default `[3, 3]`, or one number for both); `knotsU`, `knotsV` (default clamped and evenly spaced): points in a row (or rows) + degree + 1 numbers, never decreasing; `scale`; `closed`; `center` (default `[0, 0, 0]`); `rotation` |
 | `curves` | `strands` (required, or `file`): each a list of points, `[x, y, z]` or `[x, y, z, width]`, or `{ "points": [...], "width": ... }` for a width of its own; `file`: a strand file to read them from instead (1.8.2, see below); `basis` (default `"catmull-rom"`): `"catmull-rom"`, `"bspline"`, `"bezier"` or `"linear"`; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons that face each ray; `center` (default `[0, 0, 0]`); `rotation` |
-| `fur` | Hairs grown on a mesh when the scene loads (1.8.3, see below). `mesh` (required): a `mesh` object to grow on, written as any other; `count` (default `10000`, up to 20 million): hairs over the whole mesh; `detail` (default `1`): for fur far away, the share of them grown, each as much wider (1.8.5, see below); `density` (default `1`; a number or a map, 0 to 1): the share of them kept; `length` (default `0.1`; a number or a map); `lengthVariation` (default `0.2`): up to this share shorter, at random; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons, as for `curves`; `points` (default `6`, 2 to 64): control points a hair; `comb` (default `[0, 0, 0]`): the way hairs lie; `lay` (default `0.6`; a number or a map): how flat, 0 standing to 1 lying; `guides`: hairs to follow instead of `comb` and `lay`, each a list of points; `droop` (default `0`): how much their weight bends them down; `stray` (default `0.1`): how far each leans its own way; `clump` (default `0`; a number or a map, 0 to 1), `clumps` (default one for every 50 hairs) and `clumpShape` (default `1.5`); `curl` (default `0`): a curl's radius, and `curls` (default `2`): its turns; `frizz` (default `0`); `coords` (default `"strand"`, or `"skin"`); `seed` (default `0`); `motion`: how it moves (1.8.4, see below); `center`; `rotation` |
+| `fur` | Hairs grown on a mesh when the scene loads (1.8.3, see below). `mesh` (required): a `mesh` object to grow on, written as any other; `count` (default `10000`, up to 20 million): hairs over the whole mesh; `detail` (default `1`): for fur far away, the share of them grown, each as much wider (1.8.5), or `"auto"` to have it chosen from the camera (2.3.1; see below); `density` (default `1`; a number or a map, 0 to 1): the share of them kept; `length` (default `0.1`; a number or a map); `lengthVariation` (default `0.2`): up to this share shorter, at random; `width` (default `0.01`): a number, or `[root, tip]`; `flat` (default `false`): ribbons, as for `curves`; `points` (default `6`, 2 to 64): control points a hair; `comb` (default `[0, 0, 0]`): the way hairs lie; `lay` (default `0.6`; a number or a map): how flat, 0 standing to 1 lying; `guides`: hairs to follow instead of `comb` and `lay`, each a list of points; `droop` (default `0`): how much their weight bends them down; `stray` (default `0.1`): how far each leans its own way; `clump` (default `0`; a number or a map, 0 to 1), `clumps` (default one for every 50 hairs) and `clumpShape` (default `1.5`); `curl` (default `0`): a curl's radius, and `curls` (default `2`): its turns; `frizz` (default `0`); `coords` (default `"strand"`, or `"skin"`); `seed` (default `0`); `motion`: how it moves (1.8.4, see below); `center`; `rotation` |
 | `implicit` | `formula` (required): see below; `parameters`: an object of names and numbers; `bounds` (required): half-sizes, a number or `[x, y, z]`; `steps` (default `256`, 4 to 1000000); `lipschitz` (default none); `scale` (default `1`); `center` (required); `rotation` |
 | `blob` | `balls` (required): `{ "center", "radius", "strength" }` each (`strength` default `1`); `threshold` (default `0.5`); `scale`; `center` (required); `rotation` |
 | `fractal` | `kind` (required): `"mandelbulb"`, `"menger"` or `"sierpinski"`; `iterations`; `power`, `bailout` (mandelbulb only); `epsilon` (default `0.0001`); `maxSteps` (default `256`); `stepFactor` (default `1`); `scale`; `center` (required); `rotation` |
@@ -984,7 +986,14 @@ the skin's normal, on the side the faces' fronts are.
 as much, so the fur covers the skin as well and looks alike from a distance: with `0.25`, a quarter of
 the hairs, four times as wide. Use it where hairs are much thinner than a pixel, down to about where
 the wider hairs are a third of a pixel across; closer than that the fur looks coarse. The clumps, combing and `motion`
-are those of the whole fur. Ray doesn't pick it from the camera.
+are those of the whole fur.
+
+With `"detail": "auto"` (2.3.1) Ray picks it: the least that keeps the hairs, where the fur can be nearest
+the camera, within a third of a pixel at their roots, and at least a thousand of them. It depends on the
+camera, the image's size and where the fur is, so it is chosen again at each frame, in steps of about a
+fifth so that it seldom changes. Close by, all hairs are grown. Mirrors and shadows aren't looked at: fur that is far from the
+camera but close to a mirror is as coarse in it. Such fur must be one of the scene's `objects`, or in a
+`moving` or `animated` one of them.
 
 **Fur that moves.** With a `motion` (1.8.4), fur hangs, blows in the wind, meets the scene's
 objects, and swings on an `animated` object that carries it. `"motion": {}` gives it weight and no
@@ -1002,6 +1011,7 @@ when the scene loads or goes to another frame, and every hair bends as those aro
 | `damping` | `4` | How fast it takes up its skin's, which quiets its swinging |
 | `friction` | `0.5` | Against what it lies on |
 | `thickness` | `0` | How far hairs keep off the skin and the scene's objects (never less than 1% of their length) |
+| `push` | `0` | Hairs push each other apart (2.3.1): the room each mover takes, as a share of how far apart their roots are, up to 4. `1` keeps limp hair full where it would fall into itself. Neighbors groomed closer than that may stay as close. 0: they pass through each other |
 | `movers` | `500` | The hairs worked out. More follow smaller eddies and finer shapes |
 | `settle` | `1` | Seconds it hangs before the animation starts (or, with none, before the picture) |
 | `step` | `0.005` | Seconds a step |
@@ -1010,8 +1020,11 @@ when the scene loads or goes to another frame, and every hair bends as those aro
   should hang needs a small `stiffness`, not much `droop`.
 - Fur with a `motion` must be one of the scene's `objects`, or in the `objects` of an `animated` one,
   which then needs a `pivot` (but not for a skin whose pose plays). Put the skin in with it.
-- Fur meets its own skin and the scene's objects that stand still, but not moving objects, other
-  hairs, or other fur.
+- Fur meets its own skin and the scene's objects: those that stand still and, since 2.3.1, `animated`
+  ones, characters whose pose plays, and the other parts of what carries it. A `moving` object is met where
+  it is when the shutter opens. Not met: other fur and curves, and instances of a mesh whose pose plays.
+- Only the movers meet things and push each other, and the hairs between them follow, so a hair can show a
+  little way inside a small object. More `movers` help. With `push`, twice as many take about twice as long.
 - A frame comes out the same whichever frames were made before it. On a farm the frames of such a
   scene are worked out once, by the master, and sent whole.
 - `raythrower --bake` saves where the movers are at the scene's frame as `baked`, so the saved scene
@@ -1027,7 +1040,8 @@ when the scene loads or goes to another frame, and every hair bends as those aro
   is a direction at rest: hair combed down an arm points along it when it is raised.
 - With a `motion`, the movers' roots are pulled along by the skin, so fur lags and swings with a stride,
   and they are kept out of the body as it bends. An `animated` carrier needs no `pivot` then: it turns
-  about the middle of the character at rest. Fur doesn't meet other characters whose pose plays.
+  about the middle of the character at rest. Since 2.3.1 fur also meets the other characters, and the rest of
+  its own (the arm's fur meets the body), which takes longer: each is bent for every step.
 - With the shutter open there is a shape of the fur for each of the pose's `steps`, each as large as
   the fur at rest, so give the poses of furry characters few steps (4 to 6). Within the frame the
   hairs keep the shape they have swung to and go with the skin.
@@ -1043,9 +1057,10 @@ when the scene loads or goes to another frame, and every hair bends as those aro
       "materials": [ { "type": "hair", "melanin": 0.3 } ] } ] }
 ```
 
-Hairs take a lot of memory for now: 1.6 million of them, with 7 points each, a clump and some frizz,
-took 16 GB, about 10 KB a hair (1.8.5 is to pack them). Fur and the `hair` material render on the GPU too (1.8.7); the GPU keeps every
-piece of every hair, about 64 bytes a piece, so millions of hairs need the CPU or a large card.
+A hair takes about 850 bytes on the CPU (1.8.5). Fur and the `hair` material render on the GPU too (1.8.7). It
+keeps only the hairs' points, 12 bytes each (2.3.1), beside OptiX's own tree, which takes most of the
+room: a 4 GB card holds about four million hairs of 7 points, some 24 million pieces of curve. Fur far from
+the camera needs far fewer with `"detail": "auto"`.
 
 **Implicit surfaces, blobs and fractals.** These three are defined by a number at every point:
 negative inside, zero on the surface. Each is worked out at size 1 in its own frame, scaled by

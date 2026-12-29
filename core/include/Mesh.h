@@ -476,6 +476,12 @@ class CMesh : public CObjects
             /// Then: where its geometry's vertices are with its animations
             /// at aoMix.
         BOOL                    SkinAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError );
+            /// Where a mesh whose pose plays has its model's own vertices
+            /// with its animations at aoMix, and its faces (which stay the
+            /// same), whatever it is bent to now.
+        BOOL                    BentAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
+                                { return PlaceVertices( aoMix, aoVertices, strError ); }
+        std::vector<int>        BentFaces( void ) const;
             /// How many shapes it has while the shutter is open (1: it
             /// doesn't change), and each of them.
         int                     GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }

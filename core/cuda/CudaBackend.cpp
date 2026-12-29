@@ -21,6 +21,7 @@
 #include "RenderBackend.h"
 #include "SceneSnapshot.h"
 #include "Passes.h"
+#include "Parallel.h"
 #include "Scene.h"
 #include "GpuTypes.h"
 #include "Camera.h"
@@ -39,6 +40,7 @@
 #include <optix_function_table_definition.h>
 #include <optix_stack_size.h>
 
+#include <float.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,6 +48,8 @@
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <string>
@@ -250,7 +254,9 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oCurves;
         SDeviceBuffer           m_oCurvePoints;
         SDeviceBuffer           m_oCurveStrand;
-        SDeviceBuffer           m_oCurveShape;
+        SDeviceBuffer           m_oCurveHairs;
+        float                   m_anCurveLow[ 3 ];      // what the curves' trees hold
+        float                   m_anCurveHigh[ 3 ];
         std::vector< std::unique_ptr<SDeviceBuffer> > m_apCurveTrees;  // one, or for very many, several
         SDeviceBuffer           m_oTriangleShape;
         SDeviceBuffer           m_oTriangleUVs;
@@ -259,7 +265,6 @@ class CCudaBackend : public IRenderBackend
         SDeviceBuffer           m_oSkyMap;
         SDeviceBuffer           m_oAimRows;
         SDeviceBuffer           m_oAimCells;
-        SDeviceBuffer           m_oCurveRoot;
         SDeviceBuffer           m_oCurveRoots;
         SDeviceBuffer           m_oAnalytic;
         SDeviceBuffer           m_oAnalyticPiece;
@@ -334,6 +339,9 @@ class CCudaBackend : public IRenderBackend
         BOOL                    MakePipeline( std::string &strError );
         BOOL                    MakeStackBlocks( std::string &strError );
         BOOL                    BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
+        BOOL                    BuildCurveTree( const SSceneSnapshot &oSnapshot, const std::vector<RayShared::SCurveRecord> &aoCurves, size_t nFirst,
+                                                size_t nCount, SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError );
+        BOOL                    UploadHairs( const SSceneSnapshot &oSnapshot, std::vector<RayShared::SCurveRecord> &aoCurves, std::string &strError );
         BOOL                    Upload( const SSceneSnapshot &oSnapshot, std::string &strError );
         BOOL                    UploadScene( CScene &oScene, std::string &strError );
         BOOL                    MakeProgram( std::string &strError );
@@ -381,8 +389,8 @@ CCudaBackend::~CCudaBackend( void )
 
 void CCudaBackend::Forget( void )
 {
-    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveShape,
-                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoot, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oRestFrames, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
+    SDeviceBuffer *apBuffers[] = { &m_oShapes, &m_oMaterials, &m_oTriangles, &m_oFaceNormals, &m_oCornerNormals, &m_oAreaSums, &m_oSpines, &m_oCsgParts, &m_oLathes, &m_oLathePieces, &m_oLatheRegion, &m_oBlobs, &m_oBlobBalls, &m_oImplicits, &m_oImplicitOps, &m_oBeziers, &m_oBezierPatches, &m_oBezierPoints, &m_oBezierPointsF, &m_oBezierPieces, &m_oBezierNodes, &m_oBezierOrder, &m_oCurves, &m_oCurvePoints, &m_oCurveStrand, &m_oCurveHairs,
+                                   &m_oTriangleShape, &m_oTriangleUVs, &m_oSkyPixels, &m_oSkyMap, &m_oAimRows, &m_oAimCells, &m_oCurveRoots, &m_oImages, &m_oAnalytic, &m_oAnalyticPiece, &m_oLights, &m_oGlowing, &m_oObjects, &m_oPhotonsAt, &m_oStackBlocks, &m_oStackTaken, &m_oTaken, &m_oPhotons, &m_oPhotonCells, &m_oTextures, &m_oBumps, &m_oScalars, &m_oHazes, &m_oColorSettings, &m_oMaterialSets, &m_oTriangleSets, &m_oCavityPairs, &m_oCavityValues, &m_oMipPixels, &m_oFaceColors, &m_oCutouts, &m_oModelImages, &m_oFaceImages, &m_oFaceImageUVs, &m_oFaceFactors, &m_oFaceAlpha, &m_oRestFrames, &m_oTextureChildren, &m_oFilmWavelengths, &m_oFilmWeights, &m_oSheenTable, &m_oAdaptiveFactor, &m_oTextureWeights, &m_oPermute, &m_oRampColors,
                                    &m_oProfileTables, &m_oTriangleTree, &m_oAnalyticTree,
                                    &m_oAabbs, &m_oInstances, &m_oTopTree, &m_oColors, &m_oPasses, &m_oPixels, &m_oPrimary, &m_oLens, &m_oLensSurfaces, &m_oLensPupils, &m_aoLensPass[ 0 ], &m_aoLensPass[ 1 ], &m_aoLensPass[ 2 ], &m_aoLensPass[ 3 ], &m_oActive, &m_oAdaptiveStates, &m_oSettled };
 
@@ -466,6 +474,7 @@ void CCudaBackend::BoundValues( std::vector<OptixModuleCompileBoundValueEntry> &
     RAY_BOUND( nSkySamples, false )
     RAY_BOUND( nAimWidth, false )
     RAY_BOUND( nCurveRoots, false )
+    RAY_BOUND( nCurveReach, false )
     RAY_BOUND( nIndirectBounces, false )
     RAY_BOUND_UNLESS( nPhotons, false, m_bMayFocus )
     RAY_BOUND( nLights, false )
@@ -790,6 +799,140 @@ BOOL CCudaBackend::BuildTree( OptixBuildInput &oInput, SDeviceBuffer &oTree, Opt
     return TRUE;
 }
 
+    // Grown hairs' points (2.3.1): twelve bytes each, those of objects with
+    // the same hairs once, and where each object's start in its record. In
+    // stretches, so millions of hairs need no second copy of them here.
+BOOL CCudaBackend::UploadHairs( const SSceneSnapshot &oSnapshot, std::vector<RayShared::SCurveRecord> &aoCurves, std::string &strError )
+{
+    std::map<const void *, size_t>  oPlaces;
+    size_t                          nAll = 0;
+
+    for ( size_t n = 0; n < aoCurves.size(); n++ )
+    {
+        if ( aoCurves[ n ].nPoints == 0 )
+            continue;
+
+        const std::vector<double>  &anHairs = *oSnapshot.apCurveHairs[ n ];
+        auto                        oPlace = oPlaces.insert( std::make_pair( (const void *)&anHairs, nAll ) );
+
+        if ( oPlace.second )
+            nAll += anHairs.size();
+        aoCurves[ n ].nFirst = (unsigned long long)( oPlace.first->second / 3 );
+    }
+    if ( ! m_oCurveHairs.Alloc( nAll * sizeof( float ), strError ) )
+        return FALSE;
+
+    std::vector<float>  anStretch;
+    const size_t        STRETCH = (size_t)1 << 22;
+
+    for ( const auto &oPlace : oPlaces )
+    {
+        const std::vector<double> &anHairs = *(const std::vector<double> *)oPlace.first;
+
+        for ( size_t n = 0; n < anHairs.size(); n += STRETCH )
+        {
+            const size_t nCount = (std::min)( STRETCH, anHairs.size() - n );
+
+            anStretch.assign( anHairs.begin() + (std::ptrdiff_t)n, anHairs.begin() + (std::ptrdiff_t)( n + nCount ) );
+            RAY_CUDA_TRY( cudaMemcpy( (float *)m_oCurveHairs.pData + oPlace.second + n, anStretch.data(), nCount * sizeof( float ), cudaMemcpyHostToDevice ),
+                          "cudaMemcpy" );
+        }
+    }
+    return TRUE;
+}
+
+namespace
+{
+        // The four points (placed in the scene; a curves' frame only turns
+        // and moves it) and radii of each of a tree's pieces, from piece
+        // nFirst on, as many as there is room for.
+    void CurveVertices( const SSceneSnapshot &oSnapshot, const std::vector<RayShared::SCurveRecord> &aoCurves, size_t nFirst,
+                        std::vector<float> &anVertices, std::vector<float> &anRadii )
+    {
+        const size_t    nCount = anRadii.size() / 4;
+        const size_t    BLOCK = 16384;
+
+        RayParallel::For( (int)( ( nCount + BLOCK - 1 ) / BLOCK ), [ & ]( int nBlock )
+        {
+            for ( size_t n = (size_t)nBlock * BLOCK; n < (std::min)( nCount, (size_t)( nBlock + 1 ) * BLOCK ); n++ )
+            {
+                const int                       nCurve = RayShared::CurveOfSegment( aoCurves.data(), (int)aoCurves.size(), (int)( nFirst + n ) );
+                const RayShared::SCurveRecord  &oRecord = aoCurves[ (size_t)nCurve ];
+                const RaySnapshot::SShape      &oFrom = oSnapshot.aoShapes[ (size_t)oRecord.nShape ];
+                const size_t                    nIn = nFirst + n - (size_t)oRecord.nFirstSegment;
+                double                          anPiece[ 16 ];
+
+                if ( oRecord.nPoints )
+                {
+                    const size_t nPieces = (size_t)oRecord.nPoints - 1;
+
+                    RayShared::CurveGrownPiece( &( *oSnapshot.apCurveHairs[ (size_t)nCurve ] )[ ( nIn / nPieces ) * (size_t)oRecord.nPoints * 3 ], oRecord.nPoints,
+                                                (int)( nIn % nPieces ), oRecord.nRootRadius, oRecord.nTipRadius, anPiece );
+                }
+                else
+                    memcpy( anPiece, &oSnapshot.anCurvePoints[ ( (size_t)oRecord.nFirst + nIn ) * 16 ], sizeof( anPiece ) );
+                for ( size_t nPoint = 0; nPoint < 4; nPoint++ )
+                {
+                    const double *pnLocal = &anPiece[ nPoint * 4 ];
+
+                    for ( size_t c = 0; c < 3; c++ )
+                        anVertices[ ( ( ( n * 4 ) + nPoint ) * 3 ) + c ] =
+                            (float)( oFrom.anCenter[ c ] + ( pnLocal[ 0 ] * oFrom.anAxes[ c ] ) + ( pnLocal[ 1 ] * oFrom.anAxes[ 3 + c ] ) +
+                                     ( pnLocal[ 2 ] * oFrom.anAxes[ 6 + c ] ) );
+                    anRadii[ ( n * 4 ) + nPoint ] = (float)pnLocal[ 3 ];
+                }
+            }
+        } );
+    }
+}
+
+    // Builds the tree of nCount of the curves' pieces from nFirst on. The
+    // vertices, radii and indices are needed only while it is built, and are
+    // made for it from the strands (2.3.1).
+BOOL CCudaBackend::BuildCurveTree( const SSceneSnapshot &oSnapshot, const std::vector<RayShared::SCurveRecord> &aoCurves, size_t nFirst, size_t nCount,
+                                   SDeviceBuffer &oTree, OptixTraversableHandle &nHandle, std::string &strError )
+{
+    const size_t              nPoints = nCount * 4;
+    std::vector<float>        anVertices( nPoints * 3 );
+    std::vector<float>        anRadii( nPoints );
+    std::vector<unsigned int> anIndex( nCount );
+    OptixBuildInput           oInput;
+    SDeviceBuffer             oVertices;
+    SDeviceBuffer             oRadii;
+    SDeviceBuffer             oIndex;
+
+    CurveVertices( oSnapshot, aoCurves, nFirst, anVertices, anRadii );
+    for ( size_t n = 0; n < nPoints; n++ )
+        for ( size_t c = 0; c < 3; c++ )
+        {
+            m_anCurveLow[ c ] = (std::min)( m_anCurveLow[ c ], anVertices[ ( n * 3 ) + c ] - anRadii[ n ] );
+            m_anCurveHigh[ c ] = (std::max)( m_anCurveHigh[ c ], anVertices[ ( n * 3 ) + c ] + anRadii[ n ] );
+        }
+    for ( size_t n = 0; n < nCount; n++ )
+        anIndex[ n ] = (unsigned int)( n * 4 );
+    if ( ! UploadVector( oVertices, anVertices, strError ) || ! UploadVector( oRadii, anRadii, strError ) || ! UploadVector( oIndex, anIndex, strError ) )
+        return FALSE;
+
+    CUdeviceptr nVertices = oVertices.Pointer();
+    CUdeviceptr nRadii = oRadii.Pointer();
+
+    memset( &oInput, 0, sizeof( oInput ) );
+    oInput.type = OPTIX_BUILD_INPUT_TYPE_CURVES;
+    oInput.curveArray.curveType = OPTIX_PRIMITIVE_TYPE_ROUND_CUBIC_BEZIER;
+    oInput.curveArray.numPrimitives = (unsigned int)nCount;
+    oInput.curveArray.vertexBuffers = &nVertices;
+    oInput.curveArray.numVertices = (unsigned int)nPoints;
+    oInput.curveArray.vertexStrideInBytes = sizeof( float ) * 3;
+    oInput.curveArray.widthBuffers = &nRadii;
+    oInput.curveArray.widthStrideInBytes = sizeof( float );
+    oInput.curveArray.indexBuffer = oIndex.Pointer();
+    oInput.curveArray.indexStrideInBytes = sizeof( unsigned int );
+    oInput.curveArray.flag = OPTIX_GEOMETRY_FLAG_NONE;
+    oInput.curveArray.primitiveIndexOffset = (unsigned int)nFirst;
+    oInput.curveArray.endcapFlags = OPTIX_CURVE_ENDCAP_DEFAULT;
+    return BuildTree( oInput, oTree, nHandle, strError );
+}
+
 BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strError )
 {
     std::vector<RayGpu::GShape>     aoShapes( oSnapshot.aoShapes.size() );
@@ -833,15 +976,9 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     std::vector<OptixAabb>          aoAabbs;
     std::vector<int>                anAnalytic;
     std::vector<int>                anAnalyticPiece;
-        // The curves' pieces for OptiX (1.8.1): four points and radii a
-        // piece, in the snapshot's order of pieces, and each piece's shape.
-    std::vector<float>              anCurveVertices;
-    std::vector<float>              anCurveRadii;
-    std::vector<unsigned int>       anCurveIndex;
-    std::vector<int>                anCurveShape( oSnapshot.anCurvePoints.size() / 16, -1 );
+        // The curves objects, each with its shape.
+    std::vector<RayShared::SCurveRecord> aoCurves( oSnapshot.aoCurves );
 
-    anCurveVertices.reserve( ( oSnapshot.anCurvePoints.size() / 16 ) * 12 );
-    anCurveRadii.reserve( oSnapshot.anCurvePoints.size() / 4 );
     for ( size_t nShape = 0; nShape < aoShapes.size(); nShape++ )
     {
         const RaySnapshot::SShape  &oFrom = oSnapshot.aoShapes[ nShape ];
@@ -960,32 +1097,12 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         }
         else if ( oFrom.nKind == RaySnapshot::SHAPE_LOCAL && oFrom.nLocalKind == RayShared::LOCAL_CURVES )
         {
-                // Curves (1.8.1): each piece a curve of OptiX's own, placed
-                // in the scene (the shape's frame only turns and moves it),
-                // in a tree of their own below.
+                // Curves (1.8.1): each piece a curve of OptiX's own, in trees
+                // of their own below.
             int nCurve = (int)oFrom.anLocal[ 0 ];
 
-            if ( oFrom.nCsgRoot < 0 && nCurve >= 0 && nCurve < (int)oSnapshot.aoCurves.size() )
-            {
-                const RayShared::SCurveRecord &oRecord = oSnapshot.aoCurves[ (size_t)nCurve ];
-
-                for ( int nSegment = 0; nSegment < oRecord.nSegments; nSegment++ )
-                {
-                    const double *pnPoints = &oSnapshot.anCurvePoints[ (size_t)( oRecord.nFirstSegment + nSegment ) * 16 ];
-
-                    for ( int nPoint = 0; nPoint < 4; nPoint++ )
-                    {
-                        const double *pnLocal = pnPoints + ( nPoint * 4 );
-
-                        for ( int c = 0; c < 3; c++ )
-                            anCurveVertices.push_back( (float)( oFrom.anCenter[ c ] + ( pnLocal[ 0 ] * oFrom.anAxes[ c ] ) +
-                                                                ( pnLocal[ 1 ] * oFrom.anAxes[ 3 + c ] ) + ( pnLocal[ 2 ] * oFrom.anAxes[ 6 + c ] ) ) );
-                        anCurveRadii.push_back( (float)pnLocal[ 3 ] );
-                    }
-                    anCurveIndex.push_back( (unsigned int)( oRecord.nFirstSegment + nSegment ) * 4u );
-                    anCurveShape[ (size_t)( oRecord.nFirstSegment + nSegment ) ] = (int)nShape;
-                }
-            }
+            if ( nCurve >= 0 && nCurve < (int)aoCurves.size() )
+                aoCurves[ (size_t)nCurve ].nShape = (int)nShape;
         }
         else if ( oFrom.nKind != RaySnapshot::SHAPE_MESH && oFrom.nCsgRoot < 0 )
         {
@@ -1346,11 +1463,14 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
             aoBezierNodesF[ (size_t)( oRecord.nFirstNode + n ) ] = RayShared::BezierNodeF( oSnapshot.aoBezierNodes[ (size_t)( oRecord.nFirstNode + n ) ], nPad );
     }
     std::vector<float> anCurvePointsF( oSnapshot.anCurvePoints.begin(), oSnapshot.anCurvePoints.end() );
-    std::vector<float> anCurveRootsF( oSnapshot.anCurveRoots.begin(), oSnapshot.anCurveRoots.end() );
     std::vector<float> anAimRowsF( oSnapshot.oEnvironment.anAimRows.begin(), oSnapshot.oEnvironment.anAimRows.end() );
     std::vector<float> anAimCellsF( oSnapshot.oEnvironment.anAimCells.begin(), oSnapshot.oEnvironment.anAimCells.end() );
 
-    m_bCurves = anCurveIndex.empty() ? FALSE : TRUE;
+    const size_t       nCurvePieces = aoCurves.empty() ? 0 : (size_t)aoCurves.back().nFirstSegment + (size_t)aoCurves.back().nSegments;
+
+    m_bCurves = ( nCurvePieces == 0 ) ? FALSE : TRUE;
+    if ( ! UploadHairs( oSnapshot, aoCurves, strError ) )
+        return FALSE;
     if ( ! UploadVector( m_oShapes, aoShapes, strError ) || ! UploadVector( m_oMaterials, aoMaterials, strError ) ||
          ! UploadVector( m_oLights, aoLights, strError ) || ! UploadVector( m_oTriangles, anTriangles, strError ) ||
          ! UploadVector( m_oFaceNormals, anFaceNormals, strError ) || ! UploadVector( m_oCornerNormals, anCornerNormals, strError ) ||
@@ -1367,12 +1487,10 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
          ! UploadVector( m_oBezierPieces, aoBezierPiecesF, strError ) ||
          ! UploadVector( m_oBezierNodes, aoBezierNodesF, strError ) ||
          ! UploadVector( m_oBezierOrder, oSnapshot.anBezierOrder, strError ) ||
-         ! UploadVector( m_oCurves, oSnapshot.aoCurves, strError ) ||
+         ! UploadVector( m_oCurves, aoCurves, strError ) ||
          ! UploadVector( m_oCurvePoints, anCurvePointsF, strError ) ||
          ! UploadVector( m_oCurveStrand, oSnapshot.anCurveStrand, strError ) ||
-         ! UploadVector( m_oCurveShape, anCurveShape, strError ) ||
-         ! UploadVector( m_oCurveRoot, oSnapshot.anCurveRoot, strError ) ||
-         ! UploadVector( m_oCurveRoots, anCurveRootsF, strError ) ||
+         ! UploadVector( m_oCurveRoots, oSnapshot.anCurveRoots, strError ) ||
          ! UploadVector( m_oAimRows, anAimRowsF, strError ) ||
          ! UploadVector( m_oAimCells, anAimCellsF, strError ) ||
          ! UploadVector( m_oTriangleShape, oSnapshot.anTriangleShape, strError ) ||
@@ -1436,7 +1554,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
         oInstance.instanceId = 0;
         oInstance.sbtOffset = 0;
-        oInstance.visibilityMask = 255;
+        oInstance.visibilityMask = RayGpu::MASK_SOLID;
         oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
         oInstance.traversableHandle = nHandle;
         aoInstances.push_back( oInstance );
@@ -1462,7 +1580,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
         oInstance.instanceId = 1;
         oInstance.sbtOffset = 1;
-        oInstance.visibilityMask = 255;
+        oInstance.visibilityMask = RayGpu::MASK_SOLID;
         oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
         oInstance.traversableHandle = nHandle;
         aoInstances.push_back( oInstance );
@@ -1470,51 +1588,38 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
 
         // The curves in one tree; or very many (fur blurred by its skin's
         // motion has every hair once a step) in several, as building a tree
-        // takes far more room than it does once it is built (2.2).
-    const size_t CURVES_A_TREE = 2500000;
+        // takes far more room than it does once it is built (2.2). When there
+        // is no room to build one, half as many are tried (2.3.1), so the
+        // last of millions of hairs fit in what the others left; several
+        // trees trace as fast as one.
+    const size_t    LEAST_IN_A_TREE = 100000;
+    size_t          nInTree = 2500000;
 
     m_apCurveTrees.clear();
-
-    for ( size_t nFirst = 0; nFirst < anCurveIndex.size(); nFirst += CURVES_A_TREE )
+    for ( size_t c = 0; c < 3; c++ )
     {
-            // The vertices, radii and indices are needed only while the tree
-            // is built.
-        const size_t              nCount = (std::min)( CURVES_A_TREE, anCurveIndex.size() - nFirst );
-        const size_t              nFirstPoint = anCurveIndex[ nFirst ];
-        std::vector<unsigned int> anIndex( anCurveIndex.begin() + (std::ptrdiff_t)nFirst, anCurveIndex.begin() + (std::ptrdiff_t)( nFirst + nCount ) );
-        const size_t              nPoints = (size_t)anIndex.back() + 4 - nFirstPoint;
-        OptixBuildInput           oInput;
-        SDeviceBuffer             oVertices;
-        SDeviceBuffer             oRadii;
-        SDeviceBuffer             oIndex;
-        OptixTraversableHandle    nHandle = 0;
+        m_anCurveLow[ c ] = FLT_MAX;
+        m_anCurveHigh[ c ] = -FLT_MAX;
+    }
 
-        for ( unsigned int &nPoint : anIndex )
-            nPoint -= (unsigned int)nFirstPoint;
-        if ( ! oVertices.Upload( &anCurveVertices[ nFirstPoint * 3 ], nPoints * 3 * sizeof( float ), strError ) ||
-             ! oRadii.Upload( &anCurveRadii[ nFirstPoint ], nPoints * sizeof( float ), strError ) || ! UploadVector( oIndex, anIndex, strError ) )
-            return FALSE;
+    for ( size_t nFirst = 0; nFirst < nCurvePieces; )
+    {
+        OptixTraversableHandle  nHandle = 0;
+        size_t                  nCount = 0;
 
-        CUdeviceptr nVertices = oVertices.Pointer();
-        CUdeviceptr nRadii = oRadii.Pointer();
-
-        memset( &oInput, 0, sizeof( oInput ) );
-        oInput.type = OPTIX_BUILD_INPUT_TYPE_CURVES;
-        oInput.curveArray.curveType = OPTIX_PRIMITIVE_TYPE_ROUND_CUBIC_BEZIER;
-        oInput.curveArray.numPrimitives = (unsigned int)nCount;
-        oInput.curveArray.vertexBuffers = &nVertices;
-        oInput.curveArray.numVertices = (unsigned int)nPoints;
-        oInput.curveArray.vertexStrideInBytes = sizeof( float ) * 3;
-        oInput.curveArray.widthBuffers = &nRadii;
-        oInput.curveArray.widthStrideInBytes = sizeof( float );
-        oInput.curveArray.indexBuffer = oIndex.Pointer();
-        oInput.curveArray.indexStrideInBytes = sizeof( unsigned int );
-        oInput.curveArray.flag = OPTIX_GEOMETRY_FLAG_NONE;
-        oInput.curveArray.primitiveIndexOffset = (unsigned int)nFirst;
-        oInput.curveArray.endcapFlags = OPTIX_CURVE_ENDCAP_DEFAULT;
         m_apCurveTrees.emplace_back( new SDeviceBuffer );
-        if ( ! BuildTree( oInput, *m_apCurveTrees.back(), nHandle, strError ) )
-            return FALSE;
+        for ( ;; )
+        {
+            nCount = (std::min)( nInTree, nCurvePieces - nFirst );
+            if ( BuildCurveTree( oSnapshot, aoCurves, nFirst, nCount, *m_apCurveTrees.back(), nHandle, strError ) )
+                break;
+            if ( nCount <= LEAST_IN_A_TREE )
+                return FALSE;
+            strError.clear();
+            nInTree = nCount / 2;
+            m_apCurveTrees.back()->Free();
+        }
+        nFirst += nCount;
 
         OptixInstance oInstance;
 
@@ -1522,7 +1627,7 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
         oInstance.transform[ 0 ] = oInstance.transform[ 5 ] = oInstance.transform[ 10 ] = 1.0f;
         oInstance.instanceId = 2;
         oInstance.sbtOffset = 2;
-        oInstance.visibilityMask = 255;
+        oInstance.visibilityMask = RayGpu::MASK_CURVES;
         oInstance.flags = OPTIX_INSTANCE_FLAG_NONE;
         oInstance.traversableHandle = nHandle;
         aoInstances.push_back( oInstance );
@@ -1575,8 +1680,18 @@ BOOL CCudaBackend::Upload( const SSceneSnapshot &oSnapshot, std::string &strErro
     oLaunch.pCurves = (const RayShared::SCurveRecord *)m_oCurves.pData;
     oLaunch.pCurvePoints = (const float *)m_oCurvePoints.pData;
     oLaunch.pCurveStrand = (const int *)m_oCurveStrand.pData;
-    oLaunch.pCurveShape = (const int *)m_oCurveShape.pData;
-    oLaunch.pCurveRoot = (const int *)m_oCurveRoot.pData;
+    oLaunch.pCurveHairs = (const float *)m_oCurveHairs.pData;
+    oLaunch.nCurves = (int)aoCurves.size();
+    oLaunch.nCurveReach = 0.0f;
+    if ( nCurvePieces > 0 )
+    {
+        float anHalf[ 3 ];
+
+        for ( size_t c = 0; c < 3; c++ )
+            anHalf[ c ] = 0.5f * ( m_anCurveHigh[ c ] - m_anCurveLow[ c ] );
+        oLaunch.oCurveCenter = RayShared::Vec3<float>( m_anCurveLow[ 0 ] + anHalf[ 0 ], m_anCurveLow[ 1 ] + anHalf[ 1 ], m_anCurveLow[ 2 ] + anHalf[ 2 ] );
+        oLaunch.nCurveReach = 1.001f * sqrtf( ( anHalf[ 0 ] * anHalf[ 0 ] ) + ( anHalf[ 1 ] * anHalf[ 1 ] ) + ( anHalf[ 2 ] * anHalf[ 2 ] ) );
+    }
     oLaunch.pCurveRoots = (const float *)m_oCurveRoots.pData;
     oLaunch.nCurveRoots = (int)( oSnapshot.anCurveRoots.size() / 6 );
     oLaunch.pTriangleShape = (const int *)m_oTriangleShape.pData;
