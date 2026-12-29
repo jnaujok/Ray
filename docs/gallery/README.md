@@ -117,5 +117,7 @@ in a browser, or through GitHub Pages).
 |---|---|---|
 | 1.8.x | Compact strands on the GPU, for fur of millions of hairs | Planned |
 | 3.x | Displacement and subdivision surfaces: real bark, rock and brick, and smooth models from coarse meshes | Next |
+| 3.4 and 3.5 | Snow that lies and falls: sparkle, drifts, snow on things, footprints, flakes and a winter sky | Planned |
 | 4.x | Oceans and moving water: waves, foam, wakes and spray | Planned |
 | 5.x | Explosions, flame and fluid flow: fire that lights the scene, smoke, blasts and pouring liquids | Planned |
+| 5.5 | Snow that flies: kicked-up powder and spindrift, and Mosswick walking through deep snow | Planned |
