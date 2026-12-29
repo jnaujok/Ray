@@ -13059,6 +13059,217 @@ static void SubdivisionChecks( const char *strScenes )
     }
 }
 
+static void DisplacementChecks( const char *strScenes )
+{
+    RayJson::CBaseDirectory oBase( strScenes );
+    std::string             strError;
+    BOOL                    bRead = FALSE;
+
+    auto Mesh = [ & ]( const std::string &strText, BOOL &bDone )
+    {
+        std::unique_ptr<CMesh>             pMesh( new CMesh );
+        std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strText ) );
+
+        bDone = ( pNode && pMesh->FromJson( *pNode ) ) ? TRUE : FALSE;
+        strError = bDone ? "" : RayJson::GetError();
+        RayJson::ClearError();
+        return pMesh;
+    };
+        // How many edges of its kept faces don't have a face each way, by
+        // where their ends are.
+    auto Open = []( const CMesh::SGeometry &oOf )
+    {
+        std::vector<int>                     anPoint( RaySubdivision::JoinPlaces( oOf.aoVertices ) );
+        std::map< std::pair<int, int>, int > oEdges;
+        int                                  nOpen = 0;
+
+        for ( size_t n = 0; n < oOf.anFaces.size(); n++ )
+            oEdges[ std::make_pair( anPoint[ (size_t)oOf.anFaces[ n ] ], anPoint[ (size_t)oOf.anFaces[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ] ) ]++;
+        for ( const auto &oEdge : oEdges )
+        {
+            if ( ! oEdges.count( std::make_pair( oEdge.first.second, oEdge.first.first ) ) )
+                nOpen++;
+        }
+        return nOpen;
+    };
+    auto Off = []( const CVector &oOne, const CVector &oTwo ) { CVector oA( oOne ), oB( oTwo ); return (double)( oA - oB ).Magnitude(); };
+
+    const std::string strCube = "\"vertices\": [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]], "
+                                "\"faces\": [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]]";
+    const std::string strEven = "{\"type\": \"checker\", \"colors\": [[1,1,1],[1,1,1]]}";
+    const std::string strRough = "{\"type\": \"noise\", \"scale\": 0.7, \"seed\": 3, \"colors\": [[0,0,0],[1,1,1]]}";
+    const std::string strLinear = "\"subdivision\": {\"levels\": 3, \"scheme\": \"linear\"}";
+
+        // A cube grows on every side, its edges whole.
+    std::unique_ptr<CMesh> pGrown = Mesh( "{" + strCube + ", " + strLinear + ", \"displacement\": {\"texture\": " + strEven + ", \"depth\": 0.25}}", bRead );
+    std::unique_ptr<CMesh> pShrunk = Mesh( "{" + strCube + ", " + strLinear + ", \"displacement\": {\"texture\": " + strEven + ", \"depth\": 0.5, \"middle\": 1.5}}", bRead );
+    double                 dWorst = 0.0;
+
+    Check( bRead == TRUE && pGrown->GetFaceCount() == 768 && pGrown->GetGeometry()->bSmooth, "a mesh with a displacement reads, and is smooth unless it says not" );
+    for ( int nOf = 0; nOf < 2 && bRead; nOf++ )
+    {
+        const CMesh::SGeometry &oOf = *( nOf ? pShrunk : pGrown )->GetGeometry();
+        double                  dSize = nOf ? 0.75 : 1.25;
+
+        for ( size_t n = 0; n < oOf.aoVertices.size(); n++ )
+        {
+            CVector oAt( oOf.aoVertices[ n ] ), oNormal( oOf.aoVertexNormals[ n ] );
+            double  dMost = (std::max)( fabs( (double)oAt.GetX() ), (std::max)( fabs( (double)oAt.GetY() ), fabs( (double)oAt.GetZ() ) ) );
+
+            dWorst = (std::max)( dWorst, fabs( dMost - dSize ) );
+            dWorst = (std::max)( dWorst, fabs( (double)oAt.Dot( oNormal ) - dSize ) );
+        }
+    }
+    Check( dWorst < 1e-9, "an even height moves each side of a cube out by it, its edges and corners sharp; a \"middle\" above it moves them in" );
+    Check( pGrown->GetGeometry()->aoRest.size() == pGrown->GetGeometry()->aoVertices.size() && Open( *pGrown->GetGeometry() ) == 0,
+           "and it keeps where each point was, for its textures" );
+
+    std::unique_ptr<CMesh> pRounded = Mesh( "{" + strCube + ", " + strLinear + ", \"smooth\": true, \"displacement\": {\"texture\": " + strEven + "}}", bRead );
+    std::unique_ptr<CMesh> pFlat = Mesh( "{" + strCube + ", " + strLinear + ", \"smooth\": false, \"displacement\": {\"texture\": " + strEven + "}}", bRead );
+
+    Check( pRounded->GetGeometry()->aoVertices.size() < pGrown->GetGeometry()->aoVertices.size() && ! pFlat->GetGeometry()->bSmooth &&
+           pFlat->GetGeometry()->aoVertexNormals.empty(), "\"smooth\": true blends across every edge, and false none" );
+
+    std::unique_ptr<CMesh> pAngled = Mesh( "{" + strCube + ", \"subdivision\": {\"levels\": 3, \"scheme\": \"linear\", \"creaseAngle\": 91}, "
+                                           "\"displacement\": {\"texture\": " + strEven + "}}", bRead );
+
+    Check( pAngled->GetGeometry()->aoVertices.size() == pRounded->GetGeometry()->aoVertices.size(), "and the subdivision's \"creaseAngle\" says which" );
+
+        // By noise, on a smooth surface: each point along its normal, by the
+        // texture where it was.
+    std::unique_ptr<CMesh>    pBall = Mesh( "{" + strCube + ", \"subdivision\": 4}", bRead );
+    std::unique_ptr<CMesh>    pRock = Mesh( "{" + strCube + ", \"subdivision\": 4, \"displacement\": {\"texture\": " + strRough + ", \"depth\": 0.3}}", bRead );
+    std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strRough ) );
+    std::unique_ptr<CTexture> pNoise( CTexture::Read( *pNode ) );
+    const CMesh::SGeometry   &oBall = *pBall->GetGeometry(), &oRock = *pRock->GetGeometry();
+    double                    dRest = 0.0, dAside = 0.0, dHeight = 0.0, dMost = 0.0;
+
+    Check( bRead == TRUE && oBall.aoVertices.size() == oRock.aoVertices.size() && Open( oRock ) == 0, "a smooth mesh is cut, and then pushed out, with no gaps" );
+    for ( size_t n = 0; n < oBall.aoVertices.size() && n < oRock.aoVertices.size(); n++ )
+    {
+        CVector         oWas( oBall.aoVertices[ n ] ), oIs( oRock.aoVertices[ n ] ), oNormal( oBall.aoVertexNormals[ n ] );
+        CVector         oStep = oIs - oWas;
+        double          dStep = (double)oStep.Dot( oNormal );
+        STexturePoint   oAt;
+
+        oAt.oPoint = oAt.oHit = oWas;
+        oAt.nU = oAt.nV = 0.0;
+        oAt.bHasUV = oAt.bHasColor = FALSE;
+
+        CColor oColor = pNoise->ColorAt( oAt );
+
+        dRest = (std::max)( dRest, Off( oRock.aoRest[ n ], oWas ) );
+        dAside = (std::max)( dAside, fabs( (double)oStep.Magnitude() - fabs( dStep ) ) );
+        dHeight = (std::max)( dHeight, fabs( dStep - 0.3 * (double)oColor.GetR() ) );
+        dMost = (std::max)( dMost, dStep );
+    }
+    Check( dRest < 1e-12 && dAside < 1e-9 && dHeight < 0.02 && dMost > 0.1, "each point goes along its normal, by the texture where it was" );
+
+        // A picture of heights round a ball, across its seam and its poles.
+    std::unique_ptr<CMesh> pWrapped = Mesh( "{" + strCube + ", \"subdivision\": 4, \"uvMap\": {\"type\": \"spherical\"}, \"displacement\": "
+                                            "{\"texture\": {\"type\": \"image\", \"file\": \"textures/bricks_height.png\"}, \"depth\": 0.1}}", bRead );
+    std::unique_ptr<CMesh> pMapped = Mesh( "{" + strCube + ", \"subdivision\": 4, \"uvMap\": {\"type\": \"spherical\"}}", bRead );
+
+    Check( bRead == TRUE && Open( *pWrapped->GetGeometry() ) == 0, "an image of heights leaves no gap at the seam of its coordinates" );
+    Check( pWrapped->GetGeometry()->anCornerUVs == pMapped->GetGeometry()->anCornerUVs, "a uvMap is laid on the surface before it is pushed out" );
+
+    std::unique_ptr<CMesh> pSeamed = Mesh( "{\"file\": \"models/mug.obj\", \"subdivision\": 3, \"displacement\": "
+                                           "{\"texture\": {\"type\": \"image\", \"file\": \"textures/bricks_height.png\"}, \"depth\": 0.02}}", bRead );
+
+    Check( bRead == TRUE && pSeamed->GetGeometry() && pSeamed->GetGeometry()->anUVs.size() > 0 && Open( *pSeamed->GetGeometry() ) == 0,
+           "nor where a model's own coordinates part" );
+
+        // Meshes of the same shape share it only if they are pushed alike.
+    {
+        const std::string      strRock = "{" + strCube + ", \"subdivision\": 4, \"displacement\": {\"texture\": " + strRough + ", \"depth\": ";
+        std::unique_ptr<CMesh> pSame = Mesh( strRock + "0.3}}", bRead ), pOther = Mesh( strRock + "0.31}}", bRead );
+
+        Check( pSame->GetGeometry() == pRock->GetGeometry() && pOther->GetGeometry() != pRock->GetGeometry(), "meshes pushed alike share their shape, and others don't" );
+    }
+    {
+        IASLib::CObjectNode    oNode;
+
+        pRock->ToJson( oNode );
+
+        std::unique_ptr<CMesh> pAgain( new CMesh );
+
+        Check( oNode.get( "displacement" ) != NULL && pAgain->FromJson( oNode ) == TRUE && pAgain->GetGeometry() == pRock->GetGeometry(),
+               "a displacement is written as it was read, and the mesh as it was before it" );
+
+        IASLib::CObjectNode    oEdges;
+        std::unique_ptr<CMesh> pEdges( new CMesh );
+
+        pGrown->ToJson( oEdges );
+        Check( pEdges->FromJson( oEdges ) == TRUE && pEdges->GetGeometry() == pGrown->GetGeometry(), "with its edges as sharp" );
+    }
+
+        // Placed by an include, everything grows together.
+    {
+        CMesh                              oPlaced;
+        std::unique_ptr<IASLib::CJsonNode> pGiven( RayJson::Parse( "{" + strCube + ", " + strLinear + ", \"displacement\": {\"texture\": " + strEven +
+                                                                   ", \"depth\": 0.25}}" ) );
+        IASLib::CObjectNode                oNode;
+        CMesh                              oAgain;
+
+        oPlaced.SetOuterPlacement( 2.0, CVector( 0, 0, 0 ), CVector( 0, 0, 0 ) );
+        bRead = oPlaced.FromJson( *pGiven );
+        oPlaced.ApplyOuterToInline();
+        oPlaced.ToJson( oNode );
+        Check( bRead == TRUE && fabs( (double)CVector( oPlaced.GetGeometry()->oMaximum ).GetX() - 2.5 ) < 1e-4, "an include's scale grows what is pushed out too" );
+        Check( oAgain.FromJson( oNode ) == TRUE && fabs( (double)CVector( oAgain.GetGeometry()->oMaximum ).GetX() - 2.5 ) < 1e-4, "and so it does in an engine's copy" );
+    }
+
+        // A 16-bit image keeps its steps.
+    {
+        std::unique_ptr<IASLib::CJsonNode> pImage( RayJson::Parse( "{\"type\": \"image\", \"file\": \"textures/bricks_height.png\"}" ) );
+        std::unique_ptr<CTexture>          pTexture( CTexture::Read( *pImage ) );
+        const CImageTexture               *pRead = dynamic_cast<const CImageTexture *>( pTexture.get() );
+
+        Check( pRead && pRead->GetImage() && pRead->GetImage()->anDeep.size() == 256 * 256, "a 16-bit gray PNG keeps its 16 bits for heights" );
+    }
+
+        // A character, bent and then pushed out; and what fur asks of it.
+    const std::string       strFigure = "{\"file\": \"models/mannequin.glb\", \"displacement\": {\"texture\": " + strRough + ", \"depth\": 0.02}, ";
+
+    for ( int nHow = 0; nHow < 3; nHow++ )
+    {
+        const char                               *const astrHow[] = { "\"subdivision\": 1, ", "", "\"creaseAngle\": 40, " };
+        std::unique_ptr<CMesh>                    pWave = Mesh( strFigure + astrHow[ nHow ] + "\"pose\": {\"animation\": \"Wave\", \"time\": 0.7}}", bRead );
+        std::unique_ptr<CMesh>                    pRest = Mesh( strFigure + astrHow[ nHow ] + "\"pose\": {\"animation\": \"Wave\", \"time\": 0.1}}", bRead );
+        std::vector<ModelFile::SRig::SMix>                aoMix;
+        std::vector< std::vector<ModelFile::SRig::SMix> > aaoNone;
+        std::vector<CVector>                              aoBent, aoSkin;
+        double                                            dOff = 0.0;
+
+        Check( bRead == TRUE && pWave->GetGeometry() && pRest->GetGeometry() && pWave->GetFaceCount() > 0, "a bent character is pushed out" );
+        if ( bRead != TRUE )
+            continue;
+        pWave->PoseSteps( 0.0, 24.0, 0.0, aoMix, aaoNone );
+        Check( pRest->KeepAtRest( strError ) == TRUE && pRest->SkinAt( aoMix, aoSkin, strError ) == TRUE && pWave->BentAt( aoMix, aoBent, strError ) == TRUE &&
+               aoBent.size() == pWave->GetGeometry()->aoVertices.size() && aoSkin.size() == aoBent.size() &&
+               pRest->GetGeometry()->anFaces == pWave->GetGeometry()->anFaces, "the same points and faces however it is bent" );
+        for ( size_t n = 0; n < aoBent.size() && n < aoSkin.size() && n < pWave->GetGeometry()->aoVertices.size(); n++ )
+            dOff = (std::max)( dOff, (std::max)( Off( aoBent[ n ], pWave->GetGeometry()->aoVertices[ n ] ), Off( aoSkin[ n ], aoBent[ n ] ) ) );
+        Check( dOff < 1e-12, "and fur finds them where they are" );
+    }
+
+    struct SWrong { const char *strGiven, *strWhy, *strSays; };
+    static const SWrong aoWrong[] =
+    {
+        { "0.1", "a displacement is an object", "must be an object with a \"texture\"" },
+        { "{\"depth\": 0.1}", "it needs a texture", "needs a \"texture\"" },
+        { "{\"texture\": {\"type\": \"checker\"}, \"height\": 1}", "and has only its own fields", "height" },
+        { "{\"texture\": {\"type\": \"cavity\"}}", "a texture read from the shape can't make it", "read from the finished surface" },
+        { "{\"texture\": {\"type\": \"checker\"}, \"depth\": \"deep\"}", "its depth is a number or a texture", "depth" },
+    };
+
+    for ( const SWrong &oWrong : aoWrong )
+    {
+        Mesh( "{" + strCube + ", " + strLinear + ", \"displacement\": " + oWrong.strGiven + "}", bRead );
+        Check( bRead == FALSE && strError.find( oWrong.strSays ) != std::string::npos, oWrong.strWhy );
+    }
+}
+
 static void PoseChecks( const char *strScenes )
 {
     RayJson::CBaseDirectory oBase( strScenes );
@@ -14088,6 +14299,7 @@ int main( int argc, char **argv )
         GltfMaterialChecks( argv[ 2 ] );
         PoseChecks( argv[ 2 ] );
         SubdivisionChecks( argv[ 2 ] );
+        DisplacementChecks( argv[ 2 ] );
         SideDataChecks( argv[ 2 ] );
     }
     else if ( argc >= 3 )

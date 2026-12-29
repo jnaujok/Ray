@@ -415,18 +415,24 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts )
     return PlaceModel( strError, bParts, m_aoPosedAt, NULL );
 }
 
-BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
+BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError,
+                            std::vector<CVector> *paoNormals )
 {
-    return PlaceModel( strError, FALSE, aoMix, &aoVertices );
+    return PlaceModel( strError, FALSE, aoMix, &aoVertices, paoNormals );
 }
 
 std::vector<int> CMesh::BentFaces( void ) const
 {
+    if ( IsShaped() && m_pGeometry )
+        return m_pGeometry->anFaces;
+    return ModelFaces();
+}
+
+std::vector<int> CMesh::ModelFaces( void ) const
+{
     std::vector<int>    anFaces;
     CVector             oScale( m_oScale );
 
-    if ( m_bSubdivided && m_pGeometry )
-        return m_pGeometry->anFaces;
     if ( m_pModel )
         anFaces = m_pModel->anFaces;
     if ( m_nFitSize <= 0.0 && oScale.GetX() * oScale.GetY() * oScale.GetZ() < 0.0 )
@@ -444,48 +450,71 @@ BOOL CMesh::KeepAtRest( std::string &strError )
     if ( ! PlaceModel( strError ) )
         return FALSE;
 
-        // A surface cut from a cage is cut again wherever its cage is.
+        // A surface cut from a cage, or pushed out, is made again wherever
+        // its cage is.
     m_anRestFrom.clear();
-    if ( m_bSubdivided )
-        return TRUE;
+    if ( ! IsShaped() )
+        m_anRestFrom = GivenFrom();
+    return TRUE;
+}
+
+std::vector<int> CMesh::GivenFrom( void ) const
+{
         // Creasing splits vertices, but leaves the faces in their order; a
         // scale that mirrors turned their corners round first.
-    std::vector<int>        anFaces( BentFaces() );
-    const std::vector<int> &anPlaced = m_pGeometry->anFaces;
+    const SGeometry        &oGiven = m_pGeometry->Given();
+    const std::vector<int> &anPlaced = oGiven.anFaces;
+    std::vector<int>        anFaces( ModelFaces() ), anFrom( oGiven.aoVertices.size(), 0 );
 
-    m_anRestFrom.assign( m_pGeometry->aoVertices.size(), 0 );
-    for ( size_t n = 0; n < m_anRestFrom.size() && n < m_pModel->aoVertices.size(); n++ )
-        m_anRestFrom[ n ] = (int)n;
+    for ( size_t n = 0; n < anFrom.size() && n < m_pModel->aoVertices.size(); n++ )
+        anFrom[ n ] = (int)n;
     for ( size_t n = 0; n < anFaces.size() && n < anPlaced.size(); n++ )
-        m_anRestFrom[ (size_t)anPlaced[ n ] ] = anFaces[ n ];
-    return TRUE;
+        anFrom[ (size_t)anPlaced[ n ] ] = anFaces[ n ];
+    return anFrom;
 }
 
 BOOL CMesh::SkinAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
 {
     std::vector<CVector> aoPlaced;
 
+    if ( IsShaped() )
+        return BentAt( aoMix, aoVertices, strError );
     if ( ! PlaceVertices( aoMix, aoPlaced, strError ) )
         return FALSE;
-    if ( m_bSubdivided )
-    {
-        aoVertices.swap( aoPlaced );
-        return CutVertices( aoVertices );
-    }
     aoVertices.resize( m_anRestFrom.size() );
     for ( size_t n = 0; n < m_anRestFrom.size(); n++ )
         aoVertices[ n ] = aoPlaced[ (size_t)m_anRestFrom[ n ] ];
     return TRUE;
 }
 
-BOOL CMesh::CutVertices( std::vector<CVector> &aoVertices ) const
+BOOL CMesh::ShapeVertices( std::vector<CVector> &aoVertices, const std::vector<CVector> &aoNormals ) const
 {
-    RaySubdivision::SRefined oRefined;
-
-    if ( ! m_bSubdivided || ! m_pGeometry )
+    if ( ! IsShaped() || ! m_pGeometry )
         return TRUE;
-    Cut( m_pGeometry->Given(), aoVertices, oRefined );
-    aoVertices.swap( oRefined.aoVertices );
+    if ( ! m_pDisplacement )
+    {
+        RaySubdivision::SRefined oRefined;
+
+        Cut( m_pGeometry->Given(), aoVertices, oRefined );
+        aoVertices.swap( oRefined.aoVertices );
+        return TRUE;
+    }
+
+    SGeometry           oShape( m_pGeometry->Given() );
+    std::vector<int>    anFrom( GivenFrom() );
+    std::vector<FLT>    anMapped;
+
+        // Its normals are the model's own, bent; or, where they were worked
+        // out for it (a creaseAngle), worked out again.
+    for ( size_t n = 0; n < anFrom.size(); n++ )
+        oShape.aoVertices[ n ] = aoVertices[ (size_t)anFrom[ n ] ];
+    if ( aoNormals.empty() )
+        oShape.aoGivenNormals.clear();
+    for ( size_t n = 0; n < oShape.aoGivenNormals.size(); n++ )
+        oShape.aoGivenNormals[ n ] = aoNormals[ (size_t)anFrom[ n ] ];
+    oShape.pGiven = std::make_shared<const SGeometry>( oShape );
+    Shape( oShape, anMapped );
+    aoVertices.swap( oShape.aoVertices );
     return TRUE;
 }
 
@@ -500,7 +529,8 @@ BOOL CMesh::CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) 
     return FALSE;
 }
 
-BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> *paoPlaced )
+BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> *paoPlaced,
+                         std::vector<CVector> *paoNormals )
 {
     const BOOL               bBent = ( paoPlaced || ! m_bAtRest ) ? TRUE : FALSE;
     const ModelFile::SModel &oModel = *m_pModel;
@@ -631,9 +661,10 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<Mo
     if ( paoPlaced )
     {
         paoPlaced->swap( aoVertices );
-        return TRUE;
+        if ( ! paoNormals )
+            return TRUE;
     }
-    if ( m_bOuter )
+    else if ( m_bOuter )
         BoxOf( m_oRestMinimum, m_oRestMaximum, [ & ]( const CVector &oPoint )
         {
             CVector oVertex( oPoint );
@@ -657,6 +688,14 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<Mo
             RotateXYZ( anValue, nORX, nORY, nORZ );
         aoNormals[ nIndex ].Set( anValue[ 0 ], anValue[ 1 ], anValue[ 2 ] );
         aoNormals[ nIndex ].Normalize();
+    }
+
+    if ( m_bSubdivided && ! m_oSubdivision.bLinear )
+        aoNormals.clear();      // the surface has its own
+    if ( paoPlaced )
+    {
+        paoNormals->swap( aoNormals );
+        return TRUE;
     }
 
         // A mirroring scale turns the faces inside out; put their corners
@@ -762,12 +801,11 @@ BOOL CMesh::PlaceModel( std::string &strError, BOOL bParts, const std::vector<Mo
 
     if ( oModel.pRig )
         aoRest = oModel.aoVertices;
-    if ( m_bSubdivided && ! m_oSubdivision.bLinear )
-        aoNormals.clear();      // the surface has its own
-    if ( m_nCreaseAngle > 0.0 )
+        // (One that is pushed out has its edges looked at after it is cut.)
+    if ( m_nCreaseAngle > 0.0 && ! m_pDisplacement )
         CreaseNormals( aoVertices, anFaces, anUVs, aoNormals, m_nCreaseAngle, aoRest.empty() ? NULL : &aoRest );
 
-    if ( ! SetGeometry( aoVertices, anFaces, m_bSmooth || ! aoNormals.empty(), m_bDoubleSided, aoNormals, anUVs,
+    if ( ! SetGeometry( aoVertices, anFaces, m_bSmooth || ( ! aoNormals.empty() && ! ( m_pDisplacement && m_bSmoothGiven ) ), m_bDoubleSided, aoNormals, anUVs,
                         oModel.aoFaceColors, oModel.abHasColor, &oExtras, aoRest, oModel.pCage,
                         ( anScale[ 0 ] * anScale[ 1 ] * anScale[ 2 ] < 0.0 ) ? TRUE : FALSE ) )
     {
@@ -1002,8 +1040,18 @@ namespace
 
         if ( oGeometry.pGiven )
         {
-                // Cut from a cage: by what was given, and how it is cut.
+                // Cut from a cage, or pushed out: by what was given, and how.
             nHash = HashInputs( *oGeometry.pGiven );
+            if ( oGeometry.pPush )
+            {
+                Mix( nHash, oGeometry.pPush->pBy->Key() );
+                Mix( nHash, Bits( oGeometry.pPush->nScale ) );
+                Mix( nHash, Bits( oGeometry.pPush->nCrease ) );
+                for ( int nAt = 0; oGeometry.pPush->pFrame && nAt < 12; nAt++ )
+                    Mix( nHash, Bits( oGeometry.pPush->pFrame->anMatrix[ nAt ] ) );
+            }
+            if ( ! oGeometry.pCage )
+                return nHash;
             Mix( nHash, oGeometry.pCage->anCounts.size() );
             Mix( nHash, oGeometry.pCage->aoCreases.size() );
             Mix( nHash, (uint64_t)oGeometry.oSubdivision.nLevels );
@@ -1116,7 +1164,8 @@ namespace
     {
         if ( oA.pGiven || oB.pGiven )
             return ( oA.pGiven && oB.pGiven && oA.oSubdivision.Same( oB.oSubdivision ) && oA.bCageFlipped == oB.bCageFlipped &&
-                     ( oA.pCage == oB.pCage || oA.pCage->Same( *oB.pCage ) ) && SameInputs( *oA.pGiven, *oB.pGiven ) ) ? TRUE : FALSE;
+                     ( oA.pCage == oB.pCage || ( oA.pCage && oB.pCage && oA.pCage->Same( *oB.pCage ) ) ) &&
+                     ( oA.pPush == oB.pPush || ( oA.pPush && oB.pPush && oA.pPush->Same( *oB.pPush ) ) ) && SameInputs( *oA.pGiven, *oB.pGiven ) ) ? TRUE : FALSE;
         if ( oA.bSmooth != oB.bSmooth || oA.bDoubleSided != oB.bDoubleSided || oA.anFaces != oB.anFaces ||
              oA.abGivenHasColor != oB.abGivenHasColor || oA.anUVs.size() != oB.anUVs.size() ||
              oA.aoGivenColors.size() != oB.aoGivenColors.size() ||
@@ -1591,6 +1640,7 @@ CMesh::CMesh( void ) :
     m_bNodeWorld( FALSE ),
     m_bSubdivided( FALSE ),
     m_bJoinTriangles( TRUE ),
+    m_bSmoothGiven( FALSE ),
     m_bModelMaterials( FALSE ),
     m_bOuter( FALSE ),
     m_nOuterScale( 1.0 ),
@@ -1756,8 +1806,22 @@ BOOL CMesh::SetGeometry( const std::vector<CVector> &aoVertices, const std::vect
         pGeometry->pCage = pCage;
         pGeometry->oSubdivision = m_oSubdivision;
         pGeometry->bCageFlipped = bCageFlipped;
-        pGeometry->pGiven = std::make_shared<const SGeometry>( *pGeometry );
     }
+    if ( m_pDisplacement && ! anFaces.empty() )
+    {
+        std::shared_ptr<SGeometry::SPush> pPush = std::make_shared<SGeometry::SPush>();
+
+        pPush->pBy = m_pDisplacement;
+        pPush->nScale = m_bOuter ? m_nOuterScale : 1.0;
+        pPush->nCrease = ( m_nCreaseAngle > 0.0 ) ? m_nCreaseAngle :
+                         ( m_bSubdivided && m_oSubdivision.nCreaseAngle > 0.0 ) ? m_oSubdivision.nCreaseAngle :
+                         ( bSmooth && m_bSmoothGiven ) ? 180.0 : CDisplacement::DEFAULT_CREASE;
+        if ( aoRest.empty() )
+            pPush->pFrame = m_pTextureFrame;
+        pGeometry->pPush = pPush;
+    }
+    if ( pGeometry->pCage || pGeometry->pPush )
+        pGeometry->pGiven = std::make_shared<const SGeometry>( *pGeometry );
 
     m_bSmooth = bSmooth;
     m_bDoubleSided = bDoubleSided;
@@ -2050,7 +2114,117 @@ void CMesh::Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices
     RaySubdivision::Refine( oShape, *oGiven.pCage, oGiven.oSubdivision, oRefined );
 }
 
-void CMesh::CutCage( SGeometry &oGeometry )
+BOOL CMesh::SGeometry::SPush::Same( const SPush &oOther ) const
+{
+    if ( ! ( pBy == oOther.pBy || pBy->Same( *oOther.pBy ) ) || nScale != oOther.nScale || nCrease != oOther.nCrease ||
+         ( pFrame ? TRUE : FALSE ) != ( oOther.pFrame ? TRUE : FALSE ) )
+        return FALSE;
+    for ( int nAt = 0; pFrame && nAt < 12; nAt++ )
+    {
+        if ( pFrame->anMatrix[ nAt ] != oOther.pFrame->anMatrix[ nAt ] )
+            return FALSE;
+    }
+    return TRUE;
+}
+
+void CMesh::Shape( SGeometry &oGeometry, std::vector<FLT> &anMapped )
+{
+    std::vector<int>    anPoint;
+    int                 nPoints = 0;
+
+    if ( ! oGeometry.pGiven )
+        return;
+    if ( oGeometry.pCage )
+        CutCage( oGeometry, anPoint, nPoints );
+    if ( ! oGeometry.pPush )
+        return;
+    if ( ! oGeometry.pCage )
+    {
+            // Vertices at the same place are one point: where they were
+            // before the mesh was bent, so that it stays the same mesh.
+        anPoint = RaySubdivision::JoinPlaces( oGeometry.aoRest.empty() ? oGeometry.aoVertices : oGeometry.aoRest );
+        nPoints = (int)oGeometry.aoVertices.size();
+    }
+    PushOut( oGeometry, anPoint, nPoints, anMapped );
+}
+
+void CMesh::PushOut( SGeometry &oGeometry, std::vector<int> &anPoint, int nPoints, std::vector<FLT> &anMapped )
+{
+    const SGeometry::SPush &oPush = *oGeometry.pPush;
+
+    if ( oGeometry.aoGivenNormals.empty() )
+    {
+        std::vector<int>    anFrom;
+        auto                Split = [ & ]( std::vector<CVector> &aoList )
+        {
+            std::vector<CVector> aoNew;
+
+            if ( aoList.empty() )
+                return;
+            aoNew.reserve( anFrom.size() );
+            for ( int nFrom : anFrom )
+                aoNew.push_back( aoList[ (size_t)nFrom ] );
+            aoList.swap( aoNew );
+        };
+
+        CDisplacement::SplitCreases( oGeometry.aoVertices, oGeometry.aoRest.empty() ? oGeometry.aoVertices : oGeometry.aoRest, oPush.nCrease,
+                                     oGeometry.anFaces, anPoint, nPoints, oGeometry.aoGivenNormals, anFrom );
+        Split( oGeometry.aoVertices );
+        Split( oGeometry.aoRest );
+        if ( ! oGeometry.anUVs.empty() )
+        {
+            std::vector<FLT> anNew;
+
+            anNew.reserve( anFrom.size() * 2 );
+            for ( int nFrom : anFrom )
+                anNew.insert( anNew.end(), &oGeometry.anUVs[ (size_t)nFrom * 2 ], &oGeometry.anUVs[ (size_t)nFrom * 2 ] + 2 );
+            oGeometry.anUVs.swap( anNew );
+        }
+    }
+    if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
+    {
+            // Mapped before it is pushed, so that a picture doesn't stretch
+            // over what it raises, and shows where it raised it.
+        SGeometry oFlat;
+
+        oFlat.oUVMap = oGeometry.oUVMap;
+        oFlat.aoVertices = oGeometry.aoVertices;
+        oFlat.anKept = oGeometry.anFaces;
+        oFlat.aoFaceNormals.reserve( oFlat.anKept.size() / 3 );
+        for ( size_t nAt = 0; nAt + 2 < oFlat.anKept.size(); nAt += 3 )
+            oFlat.aoFaceNormals.push_back( CTriangle::FaceNormal( oFlat.aoVertices[ (size_t)oFlat.anKept[ nAt ] ],
+                                                                  oFlat.aoVertices[ (size_t)oFlat.anKept[ nAt + 1 ] ],
+                                                                  oFlat.aoVertices[ (size_t)oFlat.anKept[ nAt + 2 ] ] ) );
+        MapUVs( oFlat );
+        anMapped.swap( oFlat.anCornerUVs );
+    }
+    if ( oGeometry.aoRest.empty() )
+    {
+        oGeometry.aoRest = oGeometry.aoVertices;
+        if ( oPush.pFrame )
+        {
+            for ( CVector &oRest : oGeometry.aoRest )
+                oRest = oPush.pFrame->Apply( oRest );
+        }
+    }
+
+    CDisplacement::SSurface oSurface;
+
+    oSurface.paoVertices = &oGeometry.aoVertices;
+    oSurface.paoNormals = &oGeometry.aoGivenNormals;
+    oSurface.paoTexture = &oGeometry.aoRest;
+    oSurface.panFaces = &oGeometry.anFaces;
+    oSurface.panUVs = oGeometry.anUVs.empty() ? NULL : &oGeometry.anUVs;
+    oSurface.panCornerUVs = anMapped.empty() ? NULL : &anMapped;
+    oSurface.panPoint = &anPoint;
+    oSurface.nPoints = nPoints;
+    oSurface.nScale = oPush.nScale;
+    oPush.pBy->Push( oSurface );
+    if ( ! oGeometry.bSmooth )
+        oGeometry.aoGivenNormals.clear();
+}
+
+void CMesh::CutCage( SGeometry &oGeometry, std::vector<int> &anPoint, int &nPoints )
 {
     const SGeometry            &oGiven = *oGeometry.pGiven;
     RaySubdivision::SRefined    oRefined;
@@ -2094,7 +2268,11 @@ void CMesh::CutCage( SGeometry &oGeometry )
     oGeometry.anUVs.swap( oRefined.anUVs );
     oGeometry.anGivenImageUVs.swap( oRefined.anImageUVs );
     oGeometry.aoRest.swap( oRefined.aoRest );
-    if ( oGeometry.bSmooth )
+    anPoint.swap( oRefined.anPoint );
+    nPoints = oRefined.nPoints;
+        // To be pushed out, a mesh that was only cut and came with no
+        // normals has its edges looked at first.
+    if ( oGeometry.pPush ? ! ( oGeometry.oSubdivision.bLinear && oGiven.aoGivenNormals.empty() ) : oGeometry.bSmooth )
         oGeometry.aoGivenNormals.swap( oRefined.aoNormals );
     else
         oGeometry.aoGivenNormals.clear();
@@ -2102,8 +2280,9 @@ void CMesh::CutCage( SGeometry &oGeometry )
 
 void CMesh::Build( SGeometry &oGeometry )
 {
-    if ( oGeometry.pGiven )
-        CutCage( oGeometry );
+    std::vector<FLT>     anMapped;
+
+    Shape( oGeometry, anMapped );
 
         // Each vertex's normal is the sum of the normals of the faces around
         // it, then made a unit vector.
@@ -2192,7 +2371,13 @@ void CMesh::Build( SGeometry &oGeometry )
         BuildWide( oGeometry );
     }
 
-    if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
+    if ( ! anMapped.empty() )
+    {
+        oGeometry.anCornerUVs.reserve( anKeptFrom.size() * 6 );
+        for ( size_t nFrom : anKeptFrom )
+            oGeometry.anCornerUVs.insert( oGeometry.anCornerUVs.end(), &anMapped[ nFrom * 2 ], &anMapped[ nFrom * 2 ] + 6 );
+    }
+    else if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
         MapUVs( oGeometry );
 
         // Which faces a cut-out masks: every face, by the mesh's own surface
@@ -3680,11 +3865,14 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
         RayJson::PutVector( oNode, "rotation", m_oRotation );
         oNode.put( "align", astrAligns[ m_nAlign ] );
         RayJson::PutVector( oNode, "translation", m_oTranslation );
-        RayJson::PutBool( oNode, "smooth", m_bSmooth );
+            // (Unless it said, one that is pushed out keeps its sharp edges.)
+        if ( ! m_pDisplacement || m_bSmoothGiven )
+            RayJson::PutBool( oNode, "smooth", m_bSmooth );
         if ( m_nCreaseAngle > 0.0 )
             RayJson::PutNumber( oNode, "creaseAngle", m_nCreaseAngle );
         RayJson::PutBool( oNode, "doubleSided", m_bDoubleSided );
         SubdivisionToJson( oNode );
+        DisplacementToJson( oNode );
         UVMapToJson( oNode );
         CutoutToJson( oNode );
         RayJson::PutColor( oNode, "color", m_oColor );
@@ -3699,7 +3887,8 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
     IASLib::CArrayNode     *pVertices = oNode.putArray( "vertices" );
     IASLib::CArrayNode     *pFaces = oNode.putArray( "faces" );
 
-    RayJson::PutBool( oNode, "smooth", m_bSmooth );
+    if ( ! m_pDisplacement || m_bSmoothGiven )
+        RayJson::PutBool( oNode, "smooth", m_bSmooth );
     RayJson::PutBool( oNode, "doubleSided", m_bDoubleSided );
     if ( ! oGeometry.aoGivenNormals.empty() )
     {
@@ -3709,6 +3898,7 @@ void CMesh::ToJson( IASLib::CObjectNode &oNode )
             RayJson::AddVector( *pNormals, oGeometry.aoGivenNormals[ nIndex ] );
     }
     SubdivisionToJson( oNode );
+    DisplacementToJson( oNode );
     UVMapToJson( oNode );
     CutoutToJson( oNode );
     if ( ! oGeometry.anUVs.empty() )
@@ -3895,6 +4085,30 @@ void CMesh::SubdivisionToJson( IASLib::CObjectNode &oNode ) const
         for ( const std::pair<int, FLT> &oCorner : m_pGeometry->pCage->aoCorners )
             pCorners->addArray()->add( oCorner.first )->add( (double)oCorner.second );
     }
+}
+
+void CMesh::DisplacementToJson( IASLib::CObjectNode &oNode ) const
+{
+        // A mesh of the scene's own is written where an include put it.
+    if ( m_pDisplacement )
+        m_pDisplacement->ToJson( *oNode.putObject( "displacement" ), ( m_bOuter && ! IsFromFile() ) ? m_nOuterScale : 1.0 );
+}
+
+BOOL CMesh::DisplacementFromJson( const IASLib::CJsonNode &oNode )
+{
+    const IASLib::CJsonNode *pPush = oNode.get( "displacement" );
+
+    m_pDisplacement.reset();
+    if ( ! pPush )
+        return TRUE;
+
+    RayJson::CWhere                 oWhere( "displacement" );
+    std::shared_ptr<CDisplacement>  pNew = std::make_shared<CDisplacement>();
+
+    if ( ! pNew->FromJson( *pPush ) )
+        return FALSE;
+    m_pDisplacement = pNew;
+    return TRUE;
 }
 
 BOOL CMesh::ReadUVMap( const IASLib::CJsonNode &oNode, BOOL bUnused )
@@ -4160,7 +4374,7 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
     static const char *const astrFields[] = { "vertices", "faces", "normals", "uvs", "uvMap", "smooth", "doubleSided", "color", "materials", "bump",
                                               "file", "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
                                               "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", "cutout",
-                                              "subdivision", NULL };
+                                              "subdivision", "displacement", NULL };
     static const char *const astrModelOnly[] = { "data", "scale", "fitSize", "rotation", "align", "translation", "node", "gltfMaterial", "files",
                                                  "creaseAngle", "nodeFrame", "materialMap", "modelMaterials", "pose", NULL };
     static const char *const astrInlineOnly[] = { "vertices", "faces", "normals", "uvs", NULL };
@@ -4173,11 +4387,13 @@ BOOL CMesh::FromJson( const IASLib::CJsonNode &oNode )
     BOOL                    bSmooth = bGivenNormals ? TRUE : m_bSmooth;
     BOOL                    bDoubleSided = m_bDoubleSided;
 
-    if ( ! RayJson::OnlyFields( oNode, astrFields ) || ! SubdivisionFromJson( oNode ) )
+    if ( ! RayJson::OnlyFields( oNode, astrFields ) || ! SubdivisionFromJson( oNode ) || ! DisplacementFromJson( oNode ) )
         return FALSE;
-        // A surface cut from a cage is smooth unless it is told not to be.
-    if ( m_bSubdivided && ! m_oSubdivision.bLinear )
+        // A surface cut from a cage, or pushed out, is smooth unless it is
+        // told not to be.
+    if ( ( m_bSubdivided && ! m_oSubdivision.bLinear ) || m_pDisplacement )
         bSmooth = TRUE;
+    m_bSmoothGiven = oNode.get( "smooth" ) ? TRUE : FALSE;
     if (
          ! RayJson::GetBool( oNode, "smooth", bSmooth, FALSE ) ||
          ! RayJson::GetBool( oNode, "doubleSided", bDoubleSided, FALSE ) ||

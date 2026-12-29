@@ -490,10 +490,12 @@ BOOL CPngImage::IsPng( const std::string &strData )
 }
 
 BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, std::vector<BYTE> &anPixels,
-                        std::string &strError, std::vector<BYTE> *panAlpha )
+                        std::string &strError, std::vector<BYTE> *panAlpha, std::vector<unsigned short> *panDeep )
 {
     if ( panAlpha )
         panAlpha->clear();
+    if ( panDeep )
+        panDeep->clear();
     if ( ! IsPng( strData ) )
     {
         strError = "isn't a PNG image";
@@ -652,6 +654,8 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
     nWidth = (int)nImageWidth;
     nHeight = (int)nImageHeight;
     anPixels.assign( (size_t)nImageWidth * (size_t)nImageHeight * 3, 0 );
+    if ( panDeep && nDepth == 16 && ( nColorType == 0 || nColorType == 4 ) )
+        panDeep->assign( (size_t)nImageWidth * (size_t)nImageHeight, 0 );
 
         // Alpha, for callers that want it: from an alpha channel, a palette's
         // tRNS alphas, or a tRNS color key (a gray or RGB value that is
@@ -773,6 +777,8 @@ BOOL CPngImage::Decode( const std::string &strData, int &nWidth, int &nHeight, s
                     else
                         anByte[ nChannel ] = (BYTE)nValue;
                 }
+                if ( panDeep && ! panDeep->empty() )
+                    ( *panDeep )[ nY * nImageWidth + nX ] = (unsigned short)anSample[ 0 ];
                 if ( nColorChannels == 1 )
                     anByte[ 1 ] = anByte[ 2 ] = anByte[ 0 ];
                 memcpy( pOut, anByte, 3 );

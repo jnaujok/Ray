@@ -141,6 +141,7 @@ set(RAY_CORE_SOURCES
     core/src/Mesh.cpp
     core/src/Instance.cpp
     core/src/Subdivision.cpp
+    core/src/Displacement.cpp
     core/src/ModelFile.cpp
     core/src/GltfFile.cpp
     core/src/Rig.cpp
@@ -324,7 +325,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "3.0.0")
+set(RAY_RELEASE "3.1.0")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

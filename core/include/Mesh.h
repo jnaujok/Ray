@@ -46,6 +46,7 @@
 #include <string>
 #include <vector>
 
+#include "Displacement.h"
 #include "ModelFile.h"
 #include "Rig.h"
 
@@ -153,9 +154,10 @@ class CMesh : public CObjects
         BOOL                    PlaceModel( std::string &strError, BOOL bParts = TRUE );
             // The same up to its placed vertices, in the file's order, bent
             // to aoMix.
-        BOOL                    PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError );
+        BOOL                    PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError,
+                                               std::vector<CVector> *paoNormals = NULL );
         BOOL                    PlaceModel( std::string &strError, BOOL bParts, const std::vector<ModelFile::SRig::SMix> &aoMix,
-                                            std::vector<CVector> *paoPlaced );
+                                            std::vector<CVector> *paoPlaced, std::vector<CVector> *paoNormals = NULL );
             // Kept at rest: a skin fur grows on, which bends the fur.
         BOOL                    m_bAtRest;
         std::vector<int>        m_anRestFrom;       // then, the file's vertex each of the geometry's is
@@ -173,13 +175,30 @@ class CMesh : public CObjects
         BOOL                    m_bJoinTriangles;
         BOOL                    SubdivisionFromJson( const IASLib::CJsonNode &oNode );
         void                    SubdivisionToJson( IASLib::CObjectNode &oNode ) const;
+        BOOL                    DisplacementFromJson( const IASLib::CJsonNode &oNode );
+        void                    DisplacementToJson( IASLib::CObjectNode &oNode ) const;
             // A scene's own creases and corners, added to its cage.
         BOOL                    CreasesFromJson( const IASLib::CJsonNode &oNode, const std::vector<int> &anFaces, RaySubdivision::SCage &oCage );
             // Whether a cage isn't too large when it is cut.
         BOOL                    CanCut( const RaySubdivision::SCage &oCage, std::string &strError ) const;
             // The surface from a cage whose vertices are at aoVertices.
         static void             Cut( const SGeometry &oGiven, const std::vector<CVector> &aoVertices, RaySubdivision::SRefined &oRefined );
-        static void             CutCage( SGeometry &oGeometry );
+            // Cuts a geometry's cage, if it has one, and pushes the surface
+            // out by its displacement, if it has one. anMapped is then the
+            // uvMap's coordinates, six a face, where it was before that.
+        static void             Shape( SGeometry &oGeometry, std::vector<FLT> &anMapped );
+        static void             CutCage( SGeometry &oGeometry, std::vector<int> &anPoint, int &nPoints );
+        static void             PushOut( SGeometry &oGeometry, std::vector<int> &anPoint, int nPoints, std::vector<FLT> &anMapped );
+            // The "displacement", or NULL, and whether the scene said that
+            // the mesh is "smooth" or not (else its edges are looked at).
+        std::shared_ptr<const CDisplacement> m_pDisplacement;
+        BOOL                    m_bSmoothGiven;
+        BOOL                    IsShaped( void ) const { return ( m_bSubdivided || m_pDisplacement ) ? TRUE : FALSE; }
+            // The file's vertex that each of the geometry's is, as given.
+        std::vector<int>        GivenFrom( void ) const;
+            // The surface from a model's vertices (and normals, if any),
+            // placed: as m_pGeometry's was from its own.
+        BOOL                    ShapeVertices( std::vector<CVector> &aoVertices, const std::vector<CVector> &aoNormals ) const;
         BOOL                    m_bModelMaterials;  // parts not in the materialMap wear the model's own materials
             // A placement on top of the mesh's own, given by an include.
         BOOL                    m_bOuter;
@@ -300,11 +319,26 @@ class CMesh : public CObjects
             SUVMap                      oUVMap;
             std::shared_ptr<const SCutout> pCutout;         // the mesh's cut-out, or NULL
                 // With a subdivision: the cage, how it is cut, whether its
-                // triangles were turned round, and everything above as it was
-                // given; what is above is then the surface cut from it.
+                // triangles were turned round. With that or a displacement,
+                // everything above as it was given, in pGiven; what is above
+                // is then the surface made from it.
             std::shared_ptr<const RaySubdivision::SCage> pCage;
             RaySubdivision::SSettings   oSubdivision;
             BOOL                        bCageFlipped = FALSE;
+                // With a displacement: what pushes the surface out, how much
+                // larger than the scene's units it stands, edges sharper
+                // than nCrease degrees staying sharp where no normals were
+                // given, and from where it is to a texture read in space.
+                // aoRest is then where each vertex was before, there.
+            struct SPush
+            {
+                std::shared_ptr<const CDisplacement> pBy;
+                FLT                     nScale = 1.0;
+                FLT                     nCrease = 180.0;
+                std::shared_ptr<const STextureFrame> pFrame;
+                BOOL                    Same( const SPush &oOther ) const;
+            };
+            std::shared_ptr<const SPush> pPush;
             std::shared_ptr<const SGeometry> pGiven;
 
                 // What was given, whether it has been cut or not.
@@ -518,9 +552,15 @@ class CMesh : public CObjects
             /// with its animations at aoMix, and its faces (which stay the
             /// same), whatever it is bent to now.
         BOOL                    BentAt( const std::vector<ModelFile::SRig::SMix> &aoMix, std::vector<CVector> &aoVertices, std::string &strError )
-                                { return PlaceVertices( aoMix, aoVertices, strError ) && CutVertices( aoVertices ); }
-        BOOL                    CutVertices( std::vector<CVector> &aoVertices ) const;
+                                {
+                                    std::vector<CVector> aoNormals;
+
+                                    return PlaceVertices( aoMix, aoVertices, strError, m_pDisplacement ? &aoNormals : NULL ) &&
+                                           ShapeVertices( aoVertices, aoNormals );
+                                }
         std::vector<int>        BentFaces( void ) const;
+            /// The model file's faces, as it is placed.
+        std::vector<int>        ModelFaces( void ) const;
             /// How many shapes it has while the shutter is open (1: it
             /// doesn't change), and each of them.
         int                     GetBlurSteps( void ) const { return m_apBlur.empty() ? 1 : (int)m_apBlur.size(); }

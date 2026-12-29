@@ -1994,6 +1994,21 @@
         "outliers": 0.01,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "displacement",
+      "note": "Meshes pushed out by textures: noise, cells and an image (3.1.0): triangles, and textures read where they were.",
+      "scene": "scenes/displacement_test.ray",
+      "args": [
+        "--size",
+        "200x80"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 34.0,
+        "outliers": 0.01,
+        "brightness": 0.005
+      }
     }
   ]
 }

@@ -35,9 +35,10 @@ class CPngImage
             /// Decodes a PNG file's contents to 8-bit RGB pixels, top row
             /// first. FALSE, with why in strError, if it isn't a PNG Ray can
             /// read or it is damaged. With panAlpha, its alpha too, a byte a
-            /// pixel, or empty for an image with no transparency.
+            /// pixel, or empty for an image with no transparency. With panDeep,
+            /// a 16-bit gray image's pixels as they are, or empty for any other.
         static BOOL     Decode( const std::string &strData, int &nWidth, int &nHeight, std::vector<BYTE> &anPixels,
-                                std::string &strError, std::vector<BYTE> *panAlpha = NULL );
+                                std::string &strError, std::vector<BYTE> *panAlpha = NULL, std::vector<unsigned short> *panDeep = NULL );
 
             /// Inflates a zlib stream (checking its header and checksum).
             /// FALSE, with why in strError, if it is damaged or would
