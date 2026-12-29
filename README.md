@@ -857,10 +857,10 @@ SHA256SUMS.txt`. Try one with `raythrower scenes/scan_test.ray --png scan_test.p
   driver keeps it for later renders.
 
 Everything is made by `.github/workflows/release.yml`, run by hand for a tag from the Actions page
-(Release, Run workflow) or with `gh workflow run release.yml -f tag=<tag>`. The one exception is
-1.8.7, which was built by the same steps on Jeffrey's own computers: Linux in containers of the same
+(Release, Run workflow) or with `gh workflow run release.yml -f tag=<tag>`. The exceptions are
+1.8.7 and 3.3, which were built by the same steps on Jeffrey's own computers: Linux in containers of the same
 systems, Windows with Visual C++, and macOS cross-compiled on Linux. The release notes are
-`docs/releases/<tag>.md` if there is one ([1.8.7](docs/releases/1.8.7.md)), else that tag's section of the
+`docs/releases/<tag>.md` if there is one ([3.3](docs/releases/3.3.md), [1.8.7](docs/releases/1.8.7.md)), else that tag's section of the
 changelog (`tools/changelog_section.py`). To build the packages yourself, see
 [Packages](#packages) below.
 
