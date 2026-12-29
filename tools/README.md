@@ -363,6 +363,15 @@ tools/make_monster.py hero.ray
 tools/add_monster_to_torture.py
 ```
 
+## `add_surfaces_to_torture.py`
+
+Puts the features of 3.x and 2.3.1 in the torture test, in place of what it put there before: a brick pillar with a
+smooth knob, a barked stump with a mop of hair, and a boulder. Given a file name, it writes the scene there instead.
+
+```sh
+tools/add_surfaces_to_torture.py
+```
+
 ## `make_monster_walk.py`
 
 Gives Mosswick a skeleton and a walk: writes `scenes/models/mosswick.glb` (his skin's parts and hard

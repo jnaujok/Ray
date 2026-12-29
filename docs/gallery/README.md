@@ -55,12 +55,13 @@ in a browser, or through GitHub Pages).
 | 2.0.1 | <img src="images/a2.0.1-torture.jpg" width="320" alt="Torture test at 2.0.1"> | Two characters: a wooden figure waving from the mirror's frame, and a puppet's head, part way through talking, on the floor at the right. |
 | 2.1.2 | <img src="images/a2.1.2-torture.jpg" width="320" alt="Torture test at 2.1.2"> | The waving figure on the mirror's frame is on its way: carried along and turning, blending from its walk to its wave, and blurred by the open shutter. |
 | 2.2.0 | <img src="images/a2.2.0-torture.jpg" width="320" alt="Torture test at 2.2.0"> | The waving figure on the mirror's frame has a head of ginger hair: fur that goes with a moving skin and swings, blurred with it. |
+| 3.3.1 | <img src="images/a3.3.1-torture.jpg" width="320" alt="Torture test at 3.3.1"> | The surfaces of 3.x: a pillar of real brick with a smooth copper knob, an oak stump with bark under a mop of hair that a ball has swung into, and a boulder of layered rock. |
 
 ## Releases, version by version
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [3.3](versions/3.3.md) | 1 | 2026-12-29 |
+| [3.3](versions/3.3.md) | 2 | 2026-12-29 |
 | [3.2](versions/3.2.md) | 1 | 2026-12-29 |
 | [3.1](versions/3.1.md) | 1 | 2026-12-29 |
 | [3.0](versions/3.0.md) | 1 | 2026-12-29 |

@@ -1068,7 +1068,7 @@ boxes instead of the spheres round them, which cuts its bounce rays by 31% (24,5
 and all its rays by 10% (106,661,710), and finds a lathe's hits with a Newton search that stops
 early, which changes no image; together 11% less CPU.
 
-<img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, a wooden figure waving from the frame and a wooden puppet's head on the floor, under an HDR sky in a light haze, through a real lens" width="720">
+<img src="docs/images/torture_test.png" alt="The torture test at 1024x768: a marble teapot among mirrors, glass, a flint prism, a drilled die, an orange 3DBenchy, a puzzle cube, a textured ring, a gold torus, a pebbled lump of regolith, textured shapes and a wood-framed mirror wall with RAY in red letters on top and a cyan neon wave above them, a glowing lantern on a checkered pillar, a wooden figure waving from the frame and a wooden puppet's head on the floor, a brick pillar, a barked stump with a mop of hair and a boulder of layered rock, under an HDR sky in a light haze, through a real lens" width="720">
 
 **Bring in a model**: name an STL or OBJ file in a mesh, and place it (here a printable model,
 which stands on z, turned to stand on y, 2 units across, on the floor):
