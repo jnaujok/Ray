@@ -139,7 +139,7 @@ namespace
         oScene.PrepareToTrace();
         Check( oSnapshot.Build( oScene ), "cornell_path's snapshot carries everything" );
         Check( oSnapshot.aoShapes.size() == 8, "cornell_path has five boxes, two spheres and a mesh" );
-        Check( oSnapshot.anTriangles.size() == 2 * 9 && oSnapshot.anTriangleShape.size() == 2, "its light is two triangles" );
+        Check( oSnapshot.anTriangles.size() == 2 * 3 && oSnapshot.anTriangleShape.size() == 2 && oSnapshot.anPoints.size() == 4 * 3, "its light is two triangles that share two points" );
         Check( oSnapshot.anGlowing.size() == 1 && oSnapshot.anGlowing[ 0 ] == 7, "its light glows and lights the scene" );
         Check( oSnapshot.bPath && oSnapshot.nPathBounces == 8 && oSnapshot.nPathRoulette == 3, "the path integrator's settings" );
         Check( oSnapshot.oCamera.nGrid == 2 && oSnapshot.oCamera.nWidth == 128, "the camera's sampler and size" );

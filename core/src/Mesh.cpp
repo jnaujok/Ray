@@ -424,7 +424,7 @@ BOOL CMesh::PlaceVertices( const std::vector<ModelFile::SRig::SMix> &aoMix, std:
 std::vector<int> CMesh::BentFaces( void ) const
 {
     if ( IsShaped() && m_pGeometry )
-        return m_pGeometry->anFaces;
+        return m_pGeometry->anFaces.empty() ? m_pGeometry->anKept : m_pGeometry->anFaces;
     return ModelFaces();
 }
 
@@ -2416,6 +2416,9 @@ void CMesh::Build( SGeometry &oGeometry )
     std::vector<CVector> aoSums( oGeometry.aoVertices.size(), CVector( 0.0, 0.0, 0.0 ) );
     std::vector<size_t>  anKeptFrom;        // where each kept face's indices start
 
+    oGeometry.anKept.reserve( oGeometry.anFaces.size() );
+    oGeometry.aoFaceNormals.reserve( oGeometry.anFaces.size() / 3 );
+    anKeptFrom.reserve( oGeometry.anFaces.size() / 3 );
     for ( size_t nFace = 0; nFace + 2 < oGeometry.anFaces.size(); nFace += 3 )
     {
         CVector oNormal = CTriangle::FaceNormal( oGeometry.aoVertices[ (size_t)oGeometry.anFaces[ nFace ] ],
@@ -2454,8 +2457,13 @@ void CMesh::Build( SGeometry &oGeometry )
     for ( size_t nIndex = 0; nIndex < aoSums.size(); nIndex++ )
         aoSums[ nIndex ].Normalize();
 
-    if ( oGeometry.bSmooth )
-        oGeometry.aoVertexNormals = oGeometry.aoGivenNormals.empty() ? aoSums : oGeometry.aoGivenNormals;
+    if ( oGeometry.bSmooth && oGeometry.aoGivenNormals.empty() )
+        oGeometry.aoVertexNormals.swap( aoSums );
+    else if ( oGeometry.bSmooth && oGeometry.pGiven )
+        oGeometry.aoVertexNormals.swap( oGeometry.aoGivenNormals );
+    else if ( oGeometry.bSmooth )
+        oGeometry.aoVertexNormals = oGeometry.aoGivenNormals;
+    std::vector<CVector>().swap( aoSums );
 
     if ( ! oGeometry.anUVs.empty() )
     {
@@ -2470,6 +2478,19 @@ void CMesh::Build( SGeometry &oGeometry )
                 oGeometry.anCornerUVs[ ( nKept * 6 ) + ( (size_t)nCorner * 2 ) + 1 ] = oGeometry.anUVs[ ( nVertex * 2 ) + 1 ];
             }
         }
+    }
+
+        // What was given is kept as it was given (pGiven), so a mesh that is
+        // cut or pushed out, of millions of faces perhaps, doesn't keep what
+        // it was made of twice.
+    const BOOL bMapNeeded = ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE ) ? TRUE : FALSE;
+
+    if ( oGeometry.pGiven )
+    {
+        std::vector<FLT>().swap( oGeometry.anUVs );
+        std::vector<CVector>().swap( oGeometry.aoGivenNormals );
+        if ( oGeometry.anFaces.size() == oGeometry.anKept.size() )
+            std::vector<int>().swap( oGeometry.anFaces );
     }
 
         // The bounding box, a little larger than the vertices so rays that
@@ -2496,6 +2517,8 @@ void CMesh::Build( SGeometry &oGeometry )
         oGeometry.nMargin = nMargin;
         BuildTree( oGeometry, nMargin );
         BuildWide( oGeometry );
+            // Rays walk aoWide, from the root's box.
+        std::vector<SNode>( oGeometry.aoNodes.begin(), oGeometry.aoNodes.begin() + (std::min)( oGeometry.aoNodes.size(), (size_t)1 ) ).swap( oGeometry.aoNodes );
     }
 
     if ( ! anMapped.empty() )
@@ -2504,7 +2527,7 @@ void CMesh::Build( SGeometry &oGeometry )
         for ( size_t nFrom : anKeptFrom )
             oGeometry.anCornerUVs.insert( oGeometry.anCornerUVs.end(), &anMapped[ nFrom * 2 ], &anMapped[ nFrom * 2 ] + 6 );
     }
-    else if ( oGeometry.anUVs.empty() && oGeometry.oUVMap.nType != UVMAP_NONE )
+    else if ( bMapNeeded )
         MapUVs( oGeometry );
 
         // Which faces a cut-out masks: every face, by the mesh's own surface
@@ -2772,13 +2795,14 @@ BOOL CMesh::TreeIsAsOneThreadBuildsIt( void ) const
     if ( ! m_pGeometry )
         return TRUE;
 
-    SGeometry oOne( *m_pGeometry );
+    SGeometry oOne( *m_pGeometry ), oMany( *m_pGeometry );
 
     BuildTree( oOne, m_pGeometry->nMargin, FALSE );
-    if ( oOne.anOrder != m_pGeometry->anOrder || oOne.aoNodes.size() != m_pGeometry->aoNodes.size() )
+    BuildTree( oMany, m_pGeometry->nMargin );
+    if ( oOne.anOrder != m_pGeometry->anOrder || oOne.anOrder != oMany.anOrder || oOne.aoNodes.size() != oMany.aoNodes.size() )
         return FALSE;
     return ( oOne.aoNodes.empty() ||
-             memcmp( oOne.aoNodes.data(), m_pGeometry->aoNodes.data(), oOne.aoNodes.size() * sizeof( SNode ) ) == 0 ) ? TRUE : FALSE;
+             memcmp( oOne.aoNodes.data(), oMany.aoNodes.data(), oOne.aoNodes.size() * sizeof( SNode ) ) == 0 ) ? TRUE : FALSE;
 }
 
 void CMesh::BuildTree( SGeometry &oGeometry, FLT nMargin, BOOL bParallel )

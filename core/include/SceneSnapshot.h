@@ -271,7 +271,7 @@ namespace RaySnapshot
         int         nFirstTriangle = 0;         // mesh: its triangles, in anTriangles
         int         nTriangles = 0;
         int         bDoubleSided = 0;           // mesh: hit from behind too
-        int         bSmooth = 0;                // mesh: shaded by its corners' normals (anCornerNormals)
+        int         bSmooth = 0;                // mesh: shaded by its corners' normals (anPointNormals)
         double      nHeight = 0.0;              // cone: from base to top
         double      nTopRadius = 0.0;           // cone: nRadius is its base's
         double      nSlope = 0.0;
@@ -294,7 +294,8 @@ namespace RaySnapshot
         int         bHasUV = 1;                 // CObjects::SurfaceCoords answers (a mesh: with its corners' coordinates)
         int         bTextureFrame = 0;          // textures read the point through anTextureFrame (CObjects::TextureSpace)
         double      anTextureFrame[ 12 ] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 };
-        int         nFirstRest = 0;             // a posed mesh: one more than where its faces' frames begin in anRestFrames; 0: none
+        int         nFirstRest = 0;             // a posed or pushed mesh: one more than where its points begin in anRestPoints; 0: none
+        int         nFirstPoint = 0;            // mesh: where its points begin in anPoints
         int         nFirstSpine = -1;           // a round tube (CSweep): its middle line's points begin here in anSpines, or -1
         int         nSpinePoints = 0;
         double      nSweepRadius = 0.0;
@@ -483,15 +484,18 @@ struct SSceneSnapshot
         // the face's three times), and the running sum of each mesh's
         // face areas (one, from the mesh's first face), as CMesh::AimAt
         // picks a face by.
-    std::vector<double>                     anTriangles;
-    std::vector<double>                     anFaceNormals;
-    std::vector<double>                     anCornerNormals;
+        // Meshes' points, each kept once for all the faces about it that
+        // agree on it: a face is three of them.
+    std::vector<int>                        anTriangles;            // three a triangle: its corners, in anPoints
+    std::vector<float>                      anPoints;               // three a point: where it is
+    std::vector<float>                      anPointNormals;         // three a point, for a smooth mesh (else 0)
+    std::vector<float>                      anPointUVs;             // two a point (0 without)
+    std::vector<float>                      anFaceNormals;
     std::vector<double>                     anAreaSums;
     std::vector<double>                     anSpines;               // round tubes' middle lines, three numbers a point
     std::vector<int>                        anCsgParts;             // csgs' parts' shapes, each csg's in order
     int                                     nCsgDepth = 0;          // while a csg's parts are taken: how deep
     std::vector<int>                        anTriangleShape;        // each triangle's shape
-    std::vector<double>                     anTriangleUVs;          // six a triangle (u, v at each corner; 0 without)
     std::vector<RaySnapshot::SLight>        aoLights;
     RaySnapshot::SEnvironment               oEnvironment;
     int                                     bHaze = 0;              // aoHazes starts with the scene's haze
@@ -528,7 +532,7 @@ struct SSceneSnapshot
     std::vector<double>                     anFaceImageUVs;         // six a face
     std::vector<double>                     anFaceFactors;          // three a face: the base color image's factor
     std::vector<double>                     anFaceAlpha;            // two a face: its part's base alpha, and its cutoff (-1: not cut)
-    std::vector<double>                     anRestFrames;           // twelve a posed mesh's face (CMesh::SGeometry::RestFrame)
+    std::vector<float>                      anRestPoints;           // three a posed or pushed mesh's point: where it was, for its textures
     std::vector<double>                     anFilmWavelengths;      // layered materials: the film's wavelengths, their weights
     std::vector<double>                     anFilmWeights;          // (three a wavelength) and the sheen's albedo table (SharedLayers.h)
     std::vector<double>                     anSheenTable;

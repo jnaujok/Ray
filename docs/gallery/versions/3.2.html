@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ray 3.2 releases</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="../gallery.css">
+</head>
+<body>
+<!-- One version's releases, newest first. The gallery's main page (../index.html) loads this
+     page's data below into itself when its menu picks this version; opened on its own, it shows
+     the same releases. Image paths in the data are relative to the gallery folder. -->
+<div class="wrap">
+  <header>
+    <span class="eyebrow">Ray release gallery · <a href="../index.html#3.2">every version</a></span>
+    <h1>Version 3.2</h1>
+  </header>
+  <section class="releases" id="releases" aria-label="Releases, newest first"></section>
+</div>
+<dialog id="zoom"><img id="zoom-img" alt=""><p id="zoom-cap"></p></dialog>
+<script type="application/json" id="releases-data">
+[
+  {
+    "v": "3.2.0",
+    "date": "2026-12-29",
+    "summary": "A surface can be cut as finely as you will see it. Give a mesh a size in pixels, and its triangles are small near the camera and large far away, with no gaps between them and the same ones for a whole film, so nothing shimmers. And every mesh now takes less memory: a wall of 8.4 million triangles needs 2.2 GB in place of 6.2 GB, and fits on a 4 GB graphics card that couldn't hold it before.",
+    "shots": [
+      {
+        "src": "images/a3.2.0-detail.jpg",
+        "wide": true,
+        "title": "A street cut by how it looks",
+        "cap": "The street is twelve plain faces and each wall is eighteen. The stones are pushed out of them, with triangles about four pixels long from here to the far end. The far pebble is a copy of the near one. On the GPU."
+      },
+      {
+        "src": "../images/changelog/3.2.0-triangles.jpg",
+        "wide": true,
+        "title": "The triangles",
+        "cap": "The same street cut much more coarsely and left unsmoothed, so its triangles show. They are large on the far wall and small near the camera, and about the same size in the picture."
+      }
+    ],
+    "none": "The torture test is unchanged. This goes into it when the 3.x series is done."
+  }
+]
+</script>
+<script src="../gallery.js"></script>
+<script>Gallery.showReleases(Gallery.readReleases(document), document.getElementById("releases"), "../");</script>
+</body>
+</html>

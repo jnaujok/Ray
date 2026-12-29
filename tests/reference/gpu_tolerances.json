@@ -2009,6 +2009,21 @@
         "outliers": 0.01,
         "brightness": 0.005
       }
+    },
+    {
+      "name": "detail",
+      "note": "Surfaces cut as finely as they are seen, and a copy of one (3.2.0): triangles that share their points.",
+      "scene": "scenes/detail_test.ray",
+      "args": [
+        "--size",
+        "160x90"
+      ],
+      "tolerance": {
+        "mean_abs": 0.5,
+        "psnr": 34.0,
+        "outliers": 0.01,
+        "brightness": 0.005
+      }
     }
   ]
 }

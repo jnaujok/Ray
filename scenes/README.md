@@ -113,6 +113,7 @@ when the binary format was dropped; they are in the repository's history.
 | `fur_detail_test.ray` | | Fur as fine as the camera sees it (2.3.1; made by `tools/make_fur_scene.py`): seven balls further and further off, each asking for 60,000 hairs with `"detail": "auto"`; 240×160 |
 | `subdivision_test.ray` | | Smooth surfaces cut from coarse meshes (3.0.0; made by `tools/make_subdivision_scene.py`): at the back the cages as they are, and in front the surfaces: a cube, a cube with a sharp top and a partly sharp foot, a jack, a mug from an OBJ file (`models/mug.obj`) with a checker on its surface coordinates, an open sheet that keeps its corners, and the mannequin waving, bent first and smoothed after. Path traced with 2 bounces; 400×200 |
 | `displacement_test.ray` | | Meshes pushed out by textures (3.1.0; made by `tools/make_displacement_scene.py`): a boulder from a cube and noise, a cobbled block whose edges stay whole, a brick chimney from an image of heights and one of colors, a hammered ball pushed in, and the mannequin waving in scales. Path traced with 2 bounces; 400×160 |
+| `detail_test.ray` | | Surfaces cut as finely as the camera sees them (3.2.0; made by `tools/make_detail_scene.py`): a cobbled street of twelve faces between two stone walls of eighteen, a pebble with a copy of it far off, and a post with sharp ends. Path traced with 2 bounces; 320×180 |
 | `monster_test.ray` | | Mosswick, a furry monster (1.8.6; made by `tools/make_monster.py`): a long coat whose length, thickness and clumps come from the red, green and blue of `textures/mosswick_groom.png` and its color from `textures/mosswick_coat.png`, read at each hair's root on the skin, blown by a gusty wind; short fur on its feet and eye stalks. Path traced with 12 bounces; 240×192, a 4×4 stratified sampler |
 | `curves_round_test.ray` | | The same scene with the last tuft round as well, so all of it renders on the GPU (which leaves ribbons to the CPU); `tools/gpu_check.py` compares the two there. Made by the same script |
 | `nurbs_test.ray` | | B-spline and NURBS surfaces: a gold torus made of rational quadratic circles both ways (a `bspline` with weights) in front of the analytic `torus` of the same size, and a bicubic B-spline sheet, gently waved, with `textures/uv_grid.ppm` running across all its patches and a fine noise bump, with the `corners` sampler |
@@ -1281,6 +1282,7 @@ can then have any number of corners, and for a model file. A number is short for
 | Field | Default | |
 |-------|---------|---|
 | `levels` | `2` | How many times each face is cut in four, 1 to 10. A four-sided face becomes 2 × 4^levels triangles; a mesh can have 100 million in all. The points are on the surface itself however few times it is cut, so more levels only make its outline finer |
+| `size` | | Cut by how it looks (3.2.0): no edge of a triangle longer than this many pixels, 0.1 to 1000. 1.5 to 4 looks smooth. `levels` is then the most times a face is cut, 1 to 20 (20 if left out). See below |
 | `scheme` | `"catmull-clark"` | Or `"linear"`: the faces are cut, but the shape and its normals stay as they are |
 | `creases` | | For a mesh with its own `vertices`: edges that stay sharp, each `[a, b]` or `[a, b, sharpness]`, by the numbers of the vertices at its ends. From 10 (the default) an edge is sharp for good; less is sharp for that many cuts and smooth after, which rounds it off, tighter the sharper it is |
 | `corners` | | For a mesh with its own `vertices`: points that stay where they are, each a vertex or `[vertex, sharpness]` |
@@ -1304,6 +1306,27 @@ OBJ files can say what is sharp in the lines Pixar's OpenSubdiv uses, `t crease 
 `t corner 1/1/0 a sharpness`, counting vertices from 0. A `.blend` file's edge and vertex creases are read;
 Blender's 0 to 1 becomes a sharpness of ten times its square, as in Blender. Its Subdivision Surface
 modifier isn't: give the mesh a `subdivision`.
+
+**Detail where it shows** (`size`, added in 3.2.0). A long wall seen from one end needs tiny triangles near the
+camera and only large ones far away. With a `size` in pixels each part of the surface is cut as finely as that asks
+for, and no finer:
+
+```json
+{ "type": "mesh", "vertices": [[0,0,0],[4,0,0],[8,0,0],[0,3,0],[4,3,0],[8,3,0]], "faces": [[0,3,4,1],[1,4,5,2]],
+  "subdivision": { "size": 2, "scheme": "linear" },
+  "displacement": { "texture": { "type": "cells", "mode": "edges", "scale": 0.3 }, "depth": 0.08 } }
+```
+
+The scene's own image size and camera say how large a pixel is, so a larger picture is cut finer. In an
+animation the camera's whole path is looked at when the scene loads, with the object's motion and every
+`instance` of it, and each part is cut once, for the nearest it is ever seen from. The surface is then the same in every frame. A
+playing character is cut all over as finely as its nearest part ever needs.
+
+About twice as many triangles are made as the size asks for, since a face is always cut in four, and
+faces much longer than they are wide cost more again: make a long wall of several squarish faces. What is
+well outside the picture is cut up to eight times more coarsely; a mirror that shows it shows it
+so. A mesh that would need more than 100 million triangles is refused: give a larger `size`. `fur`'s skin and a `csg`'s parts can't have
+a `size`, only `levels`.
 
 **Displacement** (a mesh's `displacement`, added in 3.1.0). Each point of the mesh is moved along its
 normal by a texture's value there, when the scene loads. Unlike a bump map, which only changes how a surface is

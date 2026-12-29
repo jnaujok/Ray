@@ -384,7 +384,7 @@ class CMesh : public CObjects
             CVector                     oMinimum;           // the bounding box
             CVector                     oMaximum;
             FLT                         nMargin = 0.0;      // how much larger the boxes are than their faces
-            std::vector<SNode>          aoNodes;            // the root first
+            std::vector<SNode>          aoNodes;            // the root first (built, only the root: rays walk aoWide)
             std::vector<int>            anOrder;            // face indices, grouped by leaf
             std::vector<SWideNode>      aoWide;             // aoNodes as rays walk it, the root first
             FLT                         anMiddle[ 3 ] = { 0.0, 0.0, 0.0 };  // what aoWide's boxes are measured from

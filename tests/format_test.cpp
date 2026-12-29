@@ -13049,7 +13049,7 @@ static void SubdivisionChecks( const char *strScenes )
 
         pWave->PoseSteps( 0.0, 24.0, 0.0, aoMix, aaoNone );
         Check( pWave->BentAt( aoMix, aoBent, strError ) == TRUE && aoBent.size() == pWave->GetGeometry()->aoVertices.size() &&
-               pWave->BentFaces() == pWave->GetGeometry()->anFaces, "what fur and moving things ask of a bent mesh is the smooth one" );
+               pWave->BentFaces() == pWave->GetGeometry()->anKept, "what fur and moving things ask of a bent mesh is the smooth one" );
         for ( size_t n = 0; n < aoBent.size() && n < pWave->GetGeometry()->aoVertices.size(); n++ )
         {
             CVector oAt( pWave->GetGeometry()->aoVertices[ n ] );
@@ -13256,11 +13256,11 @@ static void DetailChecks( const char *strScenes )
             aoSeen.push_back( Eye( 0.0, 1.0, 3.0, n ) );
 
         BOOL              bFit = Fit( *pMannequin, aoSeen );
-        std::vector<int>  anFaces( pMannequin->GetGeometry()->anFaces );
+        std::vector<int>  anFaces( pMannequin->GetGeometry()->anKept );
         int               nCount = pMannequin->GetFaceCount();
 
         Check( bFit && nCount > 1000 && pMannequin->PoseAt( 7.0, 24.0, 0.5, bChanged, strError ) && bChanged &&
-               pMannequin->GetGeometry()->anFaces == anFaces && ! Fit( *pMannequin, aoSeen ), "a character is cut the same at every frame" );
+               pMannequin->GetGeometry()->anKept == anFaces && ! Fit( *pMannequin, aoSeen ), "a character is cut the same at every frame" );
     }
     else
         Check( FALSE, ( "a mirrored character reads: " + strError ).c_str() );
@@ -13343,8 +13343,8 @@ static void DisplacementChecks( const char *strScenes )
         std::map< std::pair<int, int>, int > oEdges;
         int                                  nOpen = 0;
 
-        for ( size_t n = 0; n < oOf.anFaces.size(); n++ )
-            oEdges[ std::make_pair( anPoint[ (size_t)oOf.anFaces[ n ] ], anPoint[ (size_t)oOf.anFaces[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ] ) ]++;
+        for ( size_t n = 0; n < oOf.anKept.size(); n++ )
+            oEdges[ std::make_pair( anPoint[ (size_t)oOf.anKept[ n ] ], anPoint[ (size_t)oOf.anKept[ ( n % 3 == 2 ) ? n - 2 : n + 1 ] ] ) ]++;
         for ( const auto &oEdge : oEdges )
         {
             if ( ! oEdges.count( std::make_pair( oEdge.first.second, oEdge.first.first ) ) )
@@ -13436,7 +13436,7 @@ static void DisplacementChecks( const char *strScenes )
     std::unique_ptr<CMesh> pSeamed = Mesh( "{\"file\": \"models/mug.obj\", \"subdivision\": 3, \"displacement\": "
                                            "{\"texture\": {\"type\": \"image\", \"file\": \"textures/bricks_height.png\"}, \"depth\": 0.02}}", bRead );
 
-    Check( bRead == TRUE && pSeamed->GetGeometry() && pSeamed->GetGeometry()->anUVs.size() > 0 && Open( *pSeamed->GetGeometry() ) == 0,
+    Check( bRead == TRUE && pSeamed->GetGeometry() && pSeamed->GetGeometry()->anCornerUVs.size() > 0 && Open( *pSeamed->GetGeometry() ) == 0,
            "nor where a model's own coordinates part" );
 
         // Meshes of the same shape share it only if they are pushed alike.
@@ -13507,7 +13507,7 @@ static void DisplacementChecks( const char *strScenes )
         pWave->PoseSteps( 0.0, 24.0, 0.0, aoMix, aaoNone );
         Check( pRest->KeepAtRest( strError ) == TRUE && pRest->SkinAt( aoMix, aoSkin, strError ) == TRUE && pWave->BentAt( aoMix, aoBent, strError ) == TRUE &&
                aoBent.size() == pWave->GetGeometry()->aoVertices.size() && aoSkin.size() == aoBent.size() &&
-               pRest->GetGeometry()->anFaces == pWave->GetGeometry()->anFaces, "the same points and faces however it is bent" );
+               pRest->GetGeometry()->anKept == pWave->GetGeometry()->anKept, "the same points and faces however it is bent" );
         for ( size_t n = 0; n < aoBent.size() && n < aoSkin.size() && n < pWave->GetGeometry()->aoVertices.size(); n++ )
             dOff = (std::max)( dOff, (std::max)( Off( aoBent[ n ], pWave->GetGeometry()->aoVertices[ n ] ), Off( aoSkin[ n ], aoBent[ n ] ) ) );
         Check( dOff < 1e-12, "and fur finds them where they are" );

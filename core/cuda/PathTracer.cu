@@ -175,6 +175,8 @@ namespace
     const int STACK_NEAR = 8;                   // on its thread's own stack, the rest in a shared block (SStack)
 
     __device__ __forceinline__ V3 Load3( const float *pn ) { return Vec3<float>( pn[ 0 ], pn[ 1 ], pn[ 2 ] ); }
+        // A corner of a mesh's face: a point its faces share.
+    __device__ __forceinline__ V3 PointAt( int nPoint ) { return Load3( params.pPoints + (size_t)nPoint * 3 ); }
     __device__ __forceinline__ void Store3( float *pn, const V3 &oFrom ) { pn[ 0 ] = oFrom.x; pn[ 1 ] = oFrom.y; pn[ 2 ] = oFrom.z; }
     __device__ __forceinline__ C3 LoadC( const float *pn ) { return Color<float>( pn[ 0 ], pn[ 1 ], pn[ 2 ] ); }
     __device__ __forceinline__ float3 F3( const V3 &o ) { return make_float3( o.x, o.y, o.z ); }
@@ -665,15 +667,15 @@ namespace
 
             // A mesh face (CTriangle::NormalAt): its own, or its corners'
             // blended by the point's barycentric weights.
-        const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
+        const int   *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
         V3           oSurface = Load3( params.pFaceNormals + (size_t)nTriangle * 3 );
         V3           oNormal = oSurface;
 
         if ( oShape.bSmooth )
         {
-            V3    oA = Load3( pnCorners );
-            V3    oEdge1 = Sub( Load3( pnCorners + 3 ), oA );
-            V3    oEdge2 = Sub( Load3( pnCorners + 6 ), oA );
+            V3    oA = PointAt( pnCorners[ 0 ] );
+            V3    oEdge1 = Sub( PointAt( pnCorners[ 1 ] ), oA );
+            V3    oEdge2 = Sub( PointAt( pnCorners[ 2 ] ), oA );
             V3    oToHit = Sub( oPoint, oA );
             float n11 = Dot( oEdge1, oEdge1 );
             float n12 = Dot( oEdge1, oEdge2 );
@@ -687,10 +689,9 @@ namespace
                 float        nW2 = ( ( n22 * nH1 ) - ( n12 * nH2 ) ) / nDenom;
                 float        nW3 = ( ( n11 * nH2 ) - ( n12 * nH1 ) ) / nDenom;
                 float        nW1 = 1.0f - nW2 - nW3;
-                const float *pnNormals = params.pCornerNormals + (size_t)nTriangle * 9;
-
-                oNormal = Add( Add( Scale( Load3( pnNormals ), nW1 ), Scale( Load3( pnNormals + 3 ), nW2 ) ),
-                               Scale( Load3( pnNormals + 6 ), nW3 ) );
+                
+                oNormal = Add( Add( Scale( Load3( params.pPointNormals + (size_t)pnCorners[ 0 ] * 3 ), nW1 ), Scale( Load3( params.pPointNormals + (size_t)pnCorners[ 1 ] * 3 ), nW2 ) ),
+                               Scale( Load3( params.pPointNormals + (size_t)pnCorners[ 2 ] * 3 ), nW3 ) );
                 Normalize( oNormal );
             }
         }
@@ -824,10 +825,10 @@ namespace
             if ( nTriangle < 0 )
                 return false;
 
-            const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
-            V3           oA = Load3( pnCorners );
-            V3           oEdge1 = Sub( Load3( pnCorners + 3 ), oA );
-            V3           oEdge2 = Sub( Load3( pnCorners + 6 ), oA );
+            const int   *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
+            V3           oA = PointAt( pnCorners[ 0 ] );
+            V3           oEdge1 = Sub( PointAt( pnCorners[ 1 ] ), oA );
+            V3           oEdge2 = Sub( PointAt( pnCorners[ 2 ] ), oA );
             V3           oToHit = Sub( oPoint, oA );
             float        n11 = Dot( oEdge1, oEdge1 );
             float        n12 = Dot( oEdge1, oEdge2 );
@@ -842,10 +843,12 @@ namespace
             float        nW2 = ( ( n22 * nH1 ) - ( n12 * nH2 ) ) / nDenom;
             float        nW3 = ( ( n11 * nH2 ) - ( n12 * nH1 ) ) / nDenom;
             float        nW1 = 1.0f - nW2 - nW3;
-            const float *pnUV = params.pTriangleUVs + (size_t)nTriangle * 6;
+            const float *pnUVA = params.pPointUVs + (size_t)pnCorners[ 0 ] * 2;
+            const float *pnUVB = params.pPointUVs + (size_t)pnCorners[ 1 ] * 2;
+            const float *pnUVC = params.pPointUVs + (size_t)pnCorners[ 2 ] * 2;
 
-            nU = ( nW1 * pnUV[ 0 ] ) + ( nW2 * pnUV[ 2 ] ) + ( nW3 * pnUV[ 4 ] );
-            nV = ( nW1 * pnUV[ 1 ] ) + ( nW2 * pnUV[ 3 ] ) + ( nW3 * pnUV[ 5 ] );
+            nU = ( nW1 * pnUVA[ 0 ] ) + ( nW2 * pnUVB[ 0 ] ) + ( nW3 * pnUVC[ 0 ] );
+            nV = ( nW1 * pnUVA[ 1 ] ) + ( nW2 * pnUVB[ 1 ] ) + ( nW3 * pnUVC[ 1 ] );
         }
         return true;
     }
@@ -859,12 +862,35 @@ namespace
             // A posed mesh (2.0.0): where the spot was before it was bent.
         if ( oShape.nFirstRest > 0 && nTriangle >= 0 )
         {
-            const float *r = params.pRestFrames + (size_t)( oShape.nFirstRest - 1 + nTriangle - oShape.nFirstTriangle ) * 12;
-            V3           oFrom = Sub( oPoint, Load3( params.pTriangles + (size_t)nTriangle * 9 ) );
+                // The point's weights at the face's corners, and those corners
+                // where they were.
+            const int   *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
+            V3           oA = PointAt( pnCorners[ 0 ] );
+            V3           oEdge1 = Sub( PointAt( pnCorners[ 1 ] ), oA );
+            V3           oEdge2 = Sub( PointAt( pnCorners[ 2 ] ), oA );
+            V3           oToHit = Sub( oPoint, oA );
+            float        n11 = Dot( oEdge1, oEdge1 );
+            float        n12 = Dot( oEdge1, oEdge2 );
+            float        n22 = Dot( oEdge2, oEdge2 );
+            float        nH1 = Dot( oToHit, oEdge1 );
+            float        nH2 = Dot( oToHit, oEdge2 );
+            float        nDenom = ( n11 * n22 ) - ( n12 * n12 );
+            const float *pnRest = params.pRestPoints + ( (size_t)( oShape.nFirstRest - 1 ) * 3 );
+            V3           oWas = Load3( pnRest + (size_t)( pnCorners[ 0 ] - oShape.nFirstPoint ) * 3 );
 
-            return Vec3<float>( ( r[ 0 ] * oFrom.x ) + ( r[ 1 ] * oFrom.y ) + ( r[ 2 ] * oFrom.z ) + r[ 3 ],
-                                ( r[ 4 ] * oFrom.x ) + ( r[ 5 ] * oFrom.y ) + ( r[ 6 ] * oFrom.z ) + r[ 7 ],
-                                ( r[ 8 ] * oFrom.x ) + ( r[ 9 ] * oFrom.y ) + ( r[ 10 ] * oFrom.z ) + r[ 11 ] );
+            if ( ! ( nDenom > 0.0f ) )
+                return oWas;
+
+            V3    oWas1 = Sub( Load3( pnRest + (size_t)( pnCorners[ 1 ] - oShape.nFirstPoint ) * 3 ), oWas );
+            V3    oWas2 = Sub( Load3( pnRest + (size_t)( pnCorners[ 2 ] - oShape.nFirstPoint ) * 3 ), oWas );
+            V3    oWasUp = Cross( oWas1, oWas2 );
+            float nWasArea = Magnitude( oWasUp );
+                // Off the face (where a bump looks), as much as the face
+                // itself has grown or shrunk (CMesh::SGeometry::RestFrame).
+            float nOff = ( nWasArea > 0.0f ) ? Dot( oToHit, Cross( oEdge1, oEdge2 ) ) / sqrtf( nDenom * sqrtf( nDenom ) * nWasArea ) : 0.0f;
+
+            return Add( Add( oWas, Scale( oWasUp, nOff ) ),
+                        Add( Scale( oWas1, ( ( n22 * nH1 ) - ( n12 * nH2 ) ) / nDenom ), Scale( oWas2, ( ( n11 * nH2 ) - ( n12 * nH1 ) ) / nDenom ) ) );
         }
         if ( ! oShape.bTextureFrame )
             return oPoint;
@@ -1106,9 +1132,9 @@ namespace
                 float  nWA;
                 float  nWB;
                 float  nWC;
-                const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
+                const int   *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
 
-                if ( nImage >= 0 && FaceWeights<float>( Load3( pnCorners ), Load3( pnCorners + 3 ), Load3( pnCorners + 6 ), oPoint, nWA, nWB, nWC ) )
+                if ( nImage >= 0 && FaceWeights<float>( PointAt( pnCorners[ 0 ] ), PointAt( pnCorners[ 1 ] ), PointAt( pnCorners[ 2 ] ), oPoint, nWA, nWB, nWC ) )
                 {
                     const GModelImage &oImage = params.pModelImages[ nImage ];
                     const float       *pnUV = params.pFaceImageUVs + nFace * 6;
@@ -1244,10 +1270,10 @@ namespace
         if ( nStart < 0 )
             return false;
 
-        const float *pnCorners = params.pTriangles + (size_t)nTriangle * 9;
-        V3           oA = Load3( pnCorners );
-        V3           oEdge1 = Sub( Load3( pnCorners + 3 ), oA );
-        V3           oEdge2 = Sub( Load3( pnCorners + 6 ), oA );
+        const int   *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
+        V3           oA = PointAt( pnCorners[ 0 ] );
+        V3           oEdge1 = Sub( PointAt( pnCorners[ 1 ] ), oA );
+        V3           oEdge2 = Sub( PointAt( pnCorners[ 2 ] ), oA );
         V3           oToHit = Sub( oPoint, oA );
         float        n11 = Dot( oEdge1, oEdge1 );
         float        n12 = Dot( oEdge1, oEdge2 );
@@ -2052,9 +2078,9 @@ namespace
         nS = ( nS < 0.0f ) ? 0.0f : ( ( nS > 1.0f ) ? 1.0f : nS );
 
         float        nRoot = sqrtf( nS );
-        const float *pnCorners = params.pTriangles + (size_t)( oShape.nFirstTriangle + nFace ) * 9;
-        V3           oPoint = Add( Add( Scale( Load3( pnCorners ), 1.0f - nRoot ), Scale( Load3( pnCorners + 3 ), nRoot * ( 1.0f - nV ) ) ),
-                                   Scale( Load3( pnCorners + 6 ), nRoot * nV ) );
+        const int   *pnCorners = params.pTriangles + (size_t)( oShape.nFirstTriangle + nFace ) * 3;
+        V3           oPoint = Add( Add( Scale( PointAt( pnCorners[ 0 ] ), 1.0f - nRoot ), Scale( PointAt( pnCorners[ 1 ] ), nRoot * ( 1.0f - nV ) ) ),
+                                   Scale( PointAt( pnCorners[ 2 ] ), nRoot * nV ) );
         V3           oTo = Sub( oPoint, oFrom );
         float        nDistance = Magnitude( oTo );
 
@@ -5851,10 +5877,13 @@ extern "C" __global__ void __anyhit__triangle( void )
     {
         const GCutout &oCut = params.pCutouts[ oShape.nCutout ];
         float2         oWeights = optixGetTriangleBarycentrics();
-        const float   *pnUV = params.pTriangleUVs + (size_t)nTriangle * 6;
+        const int     *pnCorners = params.pTriangles + (size_t)nTriangle * 3;
+        const float   *pnUVA = params.pPointUVs + (size_t)pnCorners[ 0 ] * 2;
+        const float   *pnUVB = params.pPointUVs + (size_t)pnCorners[ 1 ] * 2;
+        const float   *pnUVC = params.pPointUVs + (size_t)pnCorners[ 2 ] * 2;
         float          nWA = 1.0f - oWeights.x - oWeights.y;
-        float          nU = ( nWA * pnUV[ 0 ] ) + ( oWeights.x * pnUV[ 2 ] ) + ( oWeights.y * pnUV[ 4 ] );
-        float          nV = ( nWA * pnUV[ 1 ] ) + ( oWeights.x * pnUV[ 3 ] ) + ( oWeights.y * pnUV[ 5 ] );
+        float          nU = ( nWA * pnUVA[ 0 ] ) + ( oWeights.x * pnUVB[ 0 ] ) + ( oWeights.y * pnUVC[ 0 ] );
+        float          nV = ( nWA * pnUVA[ 1 ] ) + ( oWeights.x * pnUVB[ 1 ] ) + ( oWeights.y * pnUVC[ 1 ] );
         float          nValue = ImageChannel<float>( params.pImages + oCut.nImage, ( oCut.nAlpha >= 0 ) ? params.pImages + oCut.nAlpha : NULL,
                                                      oCut.nWidth, oCut.nHeight, nU * oCut.anUVScale[ 0 ] + oCut.anUVOffset[ 0 ],
                                                      nV * oCut.anUVScale[ 1 ] + oCut.anUVOffset[ 1 ], oCut.nChannel, oCut.bRepeat != 0 );

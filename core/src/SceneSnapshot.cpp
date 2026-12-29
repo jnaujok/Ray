@@ -88,6 +88,12 @@ namespace
         anTo[ 2 ] = (double)oCopy.GetB();
     }
 
+    void Add( std::vector<float> &anTo, const double anFrom[ 3 ] )
+    {
+        for ( int nAt = 0; nAt < 3; nAt++ )
+            anTo.push_back( (float)anFrom[ nAt ] );
+    }
+
     std::string TypeOf( LPCSTR strClass )
     {
         std::string strName( strClass ? strClass : "?" );
@@ -123,11 +129,12 @@ std::string SSceneSnapshot::Unsupported( void ) const
 size_t SSceneSnapshot::Bytes( void ) const
 {
     return sizeof( *this ) + aoShapes.size() * sizeof( RaySnapshot::SShape ) + aoMaterials.size() * sizeof( RaySnapshot::SMaterial ) +
-           ( anTriangles.size() + anFaceNormals.size() + anCornerNormals.size() + anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
-           anTriangleShape.size() * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
+           ( anAreaSums.size() + anSpines.size() ) * sizeof( double ) +
+           ( anPoints.size() + anPointNormals.size() + anPointUVs.size() + anFaceNormals.size() + anRestPoints.size() ) * sizeof( float ) +
+           ( anTriangles.size() + anTriangleShape.size() ) * sizeof( int ) + aoLights.size() * sizeof( RaySnapshot::SLight ) + anGlowing.size() * sizeof( int ) +
            ( oEnvironment.anPixels.size() + oEnvironment.anMap.size() ) * sizeof( float ) + abImages.size() +
            anCurvePoints.size() * sizeof( double ) + anCurveStrand.size() * sizeof( int ) + anCurveRoots.size() * sizeof( float ) +
-           ( anRestFrames.size() + oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double );
+           ( oEnvironment.anAimRows.size() + oEnvironment.anAimCells.size() ) * sizeof( double );
 }
 
 namespace
@@ -1006,51 +1013,79 @@ BOOL CMesh::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape )
     oShape.bHasUV = oGeometry.anCornerUVs.empty() ? 0 : 1;
     oShape.bDoubleSided = oGeometry.bDoubleSided ? 1 : 0;
     oShape.bSmooth = ( oGeometry.bSmooth && ! oGeometry.aoVertexNormals.empty() ) ? 1 : 0;
-    oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 9 );
+    oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 3 );
     oShape.nTriangles = oGeometry.FaceCount();
-    if ( ! oGeometry.aoRest.empty() )
-    {
-            // Where each face's textures are read (CMeshFace::TextureSpace).
-        oShape.nFirstRest = (int)( oSnapshot.anRestFrames.size() / 12 ) + 1;
-        for ( int nFace = 0; nFace < oGeometry.FaceCount(); nFace++ )
-        {
-            CVector aoCorners[ 3 ];
-            FLT     anFrame[ 12 ];
-
-            for ( int nCorner = 0; nCorner < 3; nCorner++ )
-                aoCorners[ nCorner ] = PlacePoint( oGeometry.aoVertices[ (size_t)oGeometry.anKept[ (size_t)nFace * 3 + (size_t)nCorner ] ] );
-            oGeometry.RestFrame( nFace, aoCorners, anFrame );
-            oSnapshot.anRestFrames.insert( oSnapshot.anRestFrames.end(), anFrame, anFrame + 12 );
-        }
-    }
     SumAreas();
 
     FLT nScale = m_pPlace ? m_pPlace->AreaScale() : 1.0;
 
-    for ( int nFace = 0; nFace < oGeometry.FaceCount(); nFace++ )
+        // Each vertex goes once, as its first face has it; and again for faces
+        // that have other surface coordinates there (a seam's).
+    const size_t        nFaces = (size_t)oGeometry.FaceCount();
+    const size_t        nFirstPoint = oSnapshot.anPoints.size() / 3;
+    const BOOL          bRest = oGeometry.aoRest.empty() ? FALSE : TRUE;
+    std::vector<int>    anFirst( oGeometry.aoVertices.size(), -1 );
+    std::vector<int>    anNext;
+    auto                Room = []( auto &aFrom, size_t nMore )
     {
-        for ( int nCorner = 0; nCorner < 3; nCorner++ )
+        if ( aFrom.capacity() < aFrom.size() + nMore )
+            aFrom.reserve( (std::max)( aFrom.size() + nMore, aFrom.size() + aFrom.size() / 2 ) );
+    };
+
+    anNext.reserve( oGeometry.aoVertices.size() );
+    Room( oSnapshot.anTriangles, nFaces * 3 );
+    Room( oSnapshot.anFaceNormals, nFaces * 3 );
+    Room( oSnapshot.anAreaSums, nFaces );
+    Room( oSnapshot.anTriangleShape, nFaces );
+    Room( oSnapshot.anPoints, oGeometry.aoVertices.size() * 3 );
+    Room( oSnapshot.anPointNormals, oGeometry.aoVertices.size() * 3 );
+    Room( oSnapshot.anPointUVs, oGeometry.aoVertices.size() * 2 );
+    if ( bRest )
+        Room( oSnapshot.anRestPoints, oGeometry.aoVertices.size() * 3 );
+    oShape.nFirstPoint = (int)nFirstPoint;
+    if ( bRest )
+        oShape.nFirstRest = (int)( oSnapshot.anRestPoints.size() / 3 ) + 1;
+    for ( size_t nFace = 0; nFace < nFaces; nFace++ )
+    {
+        double anAt[ 3 ];
+
+        for ( size_t nCorner = 0; nCorner < 3; nCorner++ )
         {
-            int     nVertex = oGeometry.anKept[ (size_t)nFace * 3 + (size_t)nCorner ];
-            double  anCorner[ 3 ];
+            size_t  nVertex = (size_t)oGeometry.anKept[ nFace * 3 + nCorner ];
+            float   nU = oGeometry.anCornerUVs.empty() ? 0.0f : (float)oGeometry.anCornerUVs[ nFace * 6 + nCorner * 2 ];
+            float   nV = oGeometry.anCornerUVs.empty() ? 0.0f : (float)oGeometry.anCornerUVs[ nFace * 6 + nCorner * 2 + 1 ];
+            int     nPoint = anFirst[ nVertex ];
 
-            Put( anCorner, PlacePoint( oGeometry.aoVertices[ (size_t)nVertex ] ) );
-            oSnapshot.anTriangles.insert( oSnapshot.anTriangles.end(), anCorner, anCorner + 3 );
-            if ( oShape.bSmooth )
-                Put( anCorner, PlaceDirection( oGeometry.aoVertexNormals[ (size_t)nVertex ] ) );
-            else
-                Put( anCorner, PlaceDirection( oGeometry.aoFaceNormals[ (size_t)nFace ] ) );
-            oSnapshot.anCornerNormals.insert( oSnapshot.anCornerNormals.end(), anCorner, anCorner + 3 );
+            while ( nPoint >= 0 && ( oSnapshot.anPointUVs[ ( nFirstPoint + (size_t)nPoint ) * 2 ] != nU ||
+                                     oSnapshot.anPointUVs[ ( nFirstPoint + (size_t)nPoint ) * 2 + 1 ] != nV ) )
+                nPoint = anNext[ (size_t)nPoint ];
+            if ( nPoint < 0 )
+            {
+                nPoint = (int)anNext.size();
+                anNext.push_back( anFirst[ nVertex ] );
+                anFirst[ nVertex ] = nPoint;
+                Put( anAt, PlacePoint( oGeometry.aoVertices[ nVertex ] ) );
+                Add( oSnapshot.anPoints, anAt );
+                if ( oShape.bSmooth )
+                    Put( anAt, PlaceDirection( oGeometry.aoVertexNormals[ nVertex ] ) );
+                else
+                    anAt[ 0 ] = anAt[ 1 ] = anAt[ 2 ] = 0.0;
+                Add( oSnapshot.anPointNormals, anAt );
+                oSnapshot.anPointUVs.push_back( nU );
+                oSnapshot.anPointUVs.push_back( nV );
+                if ( bRest )
+                {
+                        // Where its textures are read (CMeshFace::TextureSpace).
+                    Put( anAt, oGeometry.aoRest[ nVertex ] );
+                    Add( oSnapshot.anRestPoints, anAt );
+                }
+            }
+            oSnapshot.anTriangles.push_back( (int)nFirstPoint + nPoint );
         }
-
-        double anNormal[ 3 ];
-
-        Put( anNormal, PlaceDirection( oGeometry.aoFaceNormals[ (size_t)nFace ] ) );
-        oSnapshot.anFaceNormals.insert( oSnapshot.anFaceNormals.end(), anNormal, anNormal + 3 );
-        oSnapshot.anAreaSums.push_back( (double)( m_anAreaSum[ (size_t)nFace ] * nScale ) );
+        Put( anAt, PlaceDirection( oGeometry.aoFaceNormals[ nFace ] ) );
+        Add( oSnapshot.anFaceNormals, anAt );
+        oSnapshot.anAreaSums.push_back( (double)( m_anAreaSum[ nFace ] * nScale ) );
         oSnapshot.anTriangleShape.push_back( (int)oSnapshot.aoShapes.size() );
-        for ( int nAt = 0; nAt < 6; nAt++ )
-            oSnapshot.anTriangleUVs.push_back( oGeometry.anCornerUVs.empty() ? 0.0 : (double)oGeometry.anCornerUVs[ (size_t)nFace * 6 + nAt ] );
     }
     return SnapshotMaterials( oSnapshot, oShape );
 }
@@ -1808,16 +1843,19 @@ BOOL CTriangle::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape
     oShape.bHasUV = m_bHasUVs ? 1 : 0;
     oShape.bDoubleSided = m_bDoubleSided ? 1 : 0;
     oShape.bSmooth = m_bSmooth ? 1 : 0;
-    oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 9 );
+    oShape.nFirstTriangle = (int)( oSnapshot.anTriangles.size() / 3 );
     oShape.nTriangles = 1;
     for ( int nCorner = 0; nCorner < 3; nCorner++ )
     {
         double anAt[ 3 ];
 
+        oSnapshot.anTriangles.push_back( (int)( oSnapshot.anPoints.size() / 3 ) );
         Put( anAt, *apCorners[ nCorner ] );
-        oSnapshot.anTriangles.insert( oSnapshot.anTriangles.end(), anAt, anAt + 3 );
+        Add( oSnapshot.anPoints, anAt );
         Put( anAt, m_bSmooth ? *apNormals[ nCorner ] : m_oSurfaceNormal );
-        oSnapshot.anCornerNormals.insert( oSnapshot.anCornerNormals.end(), anAt, anAt + 3 );
+        Add( oSnapshot.anPointNormals, anAt );
+        oSnapshot.anPointUVs.push_back( m_bHasUVs ? (float)m_anUVs[ nCorner * 2 ] : 0.0f );
+        oSnapshot.anPointUVs.push_back( m_bHasUVs ? (float)m_anUVs[ nCorner * 2 + 1 ] : 0.0f );
     }
 
     double  anNormal[ 3 ];
@@ -1826,11 +1864,9 @@ BOOL CTriangle::Snapshot( SSceneSnapshot &oSnapshot, RaySnapshot::SShape &oShape
     CVector oCross = oSide1.Cross( oSide2 );
 
     Put( anNormal, m_oSurfaceNormal );
-    oSnapshot.anFaceNormals.insert( oSnapshot.anFaceNormals.end(), anNormal, anNormal + 3 );
+    Add( oSnapshot.anFaceNormals, anNormal );
     oSnapshot.anAreaSums.push_back( (double)( oCross.Magnitude() * 0.5 ) );
     oSnapshot.anTriangleShape.push_back( (int)oSnapshot.aoShapes.size() );
-    for ( int nAt = 0; nAt < 6; nAt++ )
-        oSnapshot.anTriangleUVs.push_back( m_bHasUVs ? (double)m_anUVs[ nAt ] : 0.0 );
     if ( m_bHasFaceColor )
     {
         double anColor[ 3 ];
