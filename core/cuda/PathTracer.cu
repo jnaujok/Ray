@@ -169,6 +169,8 @@ namespace
         // coordinates' size: the CPU's 1e-7 is below float's resolution.
     constexpr float NUDGE = 2e-5f;
     constexpr float FAR_LIMIT = 1e30f;
+        // A ray from this many times the curves' reach off is far (Trace).
+    constexpr float FAR_FROM_CURVES = 32.0f;
         // Rays waiting to be traced, at most.
     const int STACK_NEAR = 8;                   // on its thread's own stack, the rest in a shared block (SStack)
 
@@ -215,7 +217,10 @@ namespace
     }
 
         // Traces one ray: the nearest hit (or any, for a shadow ray) closer
-        // than nLimit, leaving out the denied shape or triangle.
+        // than nLimit, leaving out the denied shape or triangle. OptiX widens
+        // its boxes by what a float loses that far from the ray's start, so a
+        // ray from far off (a floor's horizon) would test every hair of a fur
+        // (1.8.9); it looks for them from close by, after everything else.
     __device__ void Trace( const V3 &oOrigin, const V3 &oDirection, float nLimit, int nDenyShape, int nDenyTriangle, bool bAny, double dTime,
                            SHit &oHit, int nOnlyShape = -1 )
     {
@@ -232,8 +237,39 @@ namespace
         oHit.dTime = dTime;
         oHit.nOnlyShape = nOnlyShape;
         oHit.nPatch = -1;
-        optixTrace( (OptixTraversableHandle)params.nTraversable, F3( oOrigin ), F3( oDirection ), 0.0f, nLimit, 0.0f,
-                    OptixVisibilityMask( 255 ), bAny ? OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT : OPTIX_RAY_FLAG_NONE, 0, 1, 0, nLow, nHigh );
+
+        V3    oStart = oOrigin;
+        V3    oToCurves = Sub( params.oCurveCenter, oOrigin );
+        float nAway = Dot( oToCurves, oToCurves );
+        float nReach = params.nCurveReach;
+        bool  bFar = nReach > 0.0f && nAway > ( FAR_FROM_CURVES * FAR_FROM_CURVES ) * nReach * nReach;
+        float nMoved = 0.0f;
+        int   nMask = bFar ? RayGpu::MASK_SOLID : 255;
+
+        for ( ;; )
+        {
+            optixTrace( (OptixTraversableHandle)params.nTraversable, F3( oStart ), F3( oDirection ), 0.0f, nLimit, 0.0f, OptixVisibilityMask( nMask ),
+                        bAny ? OPTIX_RAY_FLAG_TERMINATE_ON_FIRST_HIT : OPTIX_RAY_FLAG_NONE, 0, 1, 0, nLow, nHigh );
+            if ( ! bFar || nMask == RayGpu::MASK_CURVES || ( bAny && oHit.nShape >= 0 ) )
+                break;
+
+                // Does it come near the curves (the ball about them) at all?
+            float nSquare = Dot( oDirection, oDirection );
+            float nNearest = Dot( oToCurves, oDirection ) / nSquare;
+            V3    oPast = Sub( oToCurves, Scale( oDirection, nNearest ) );
+            float nWide = nReach + ( 4.0e-6f * sqrtf( nAway ) );
+
+            nMoved = nNearest - ( ( 2.0f * nWide ) / sqrtf( nSquare ) );
+            nLimit = oHit.nT;
+            if ( nNearest <= 0.0f || nMoved >= nLimit || Dot( oPast, oPast ) > nWide * nWide )
+                break;
+            oStart = Add( oOrigin, Scale( oDirection, nMoved ) );
+            nMask = RayGpu::MASK_CURVES;
+            oHit.nT = -1.0f;
+            nLimit -= nMoved;
+        }
+        if ( nMask == RayGpu::MASK_CURVES )
+            oHit.nT = ( ( oHit.nT < 0.0f ) ? nLimit : oHit.nT ) + nMoved;
     }
 
     __device__ __forceinline__ void Count( unsigned long long *pnCounts, int nKind ) { pnCounts[ nKind ]++; }
@@ -442,6 +478,46 @@ namespace
                              params.pBezierPieces, params.pBezierNodes, params.pBezierOrder );
     }
 
+        // A curves shape's record; one of its pieces' sixteen numbers, kept
+        // so or (1.8.9) worked out from its hair's points; and its place in
+        // its strand, and how many pieces that has.
+    __device__ __forceinline__ const SCurveRecord &CurveOf( const GShape &oShape ) { return params.pCurves[ (int)oShape.anLocal[ 0 ] ]; }
+
+    __device__ __forceinline__ void CurvePiece( const SCurveRecord &oCurve, int nSegment, float anPiece[ 16 ] )
+    {
+        int nIn = nSegment - oCurve.nFirstSegment;
+
+        if ( oCurve.nPoints )
+        {
+            int nPieces = oCurve.nPoints - 1;
+
+            CurveGrownPiece<float>( params.pCurveHairs + ( ( oCurve.nFirst + ( (size_t)( nIn / nPieces ) * (size_t)oCurve.nPoints ) ) * 3 ), oCurve.nPoints,
+                                    nIn % nPieces, (float)oCurve.nRootRadius, (float)oCurve.nTipRadius, anPiece );
+            return;
+        }
+
+        const float *pnFrom = params.pCurvePoints + ( ( (size_t)oCurve.nFirst + (size_t)nIn ) * 16 );
+
+        for ( int n = 0; n < 16; n++ )
+            anPiece[ n ] = pnFrom[ n ];
+    }
+
+    __device__ __forceinline__ int CurveInStrand( const SCurveRecord &oCurve, int nSegment, int &nOfStrand )
+    {
+        int nIn = nSegment - oCurve.nFirstSegment;
+
+        if ( oCurve.nPoints )
+        {
+            nOfStrand = oCurve.nPoints - 1;
+            return nIn % nOfStrand;
+        }
+
+        const int *pnStrand = params.pCurveStrand + ( ( (size_t)oCurve.nFirst + (size_t)nIn ) * 2 );
+
+        nOfStrand = pnStrand[ 1 ];
+        return pnStrand[ 0 ];
+    }
+
     __device__ V3 NormalAt( const GShape &oShape, int nTriangle, const V3 &oPoint, const V3 &oDirection, int nPatch = -1, float nPatchU = 0.0f,
                             float nPatchV = 0.0f )
     {
@@ -519,8 +595,12 @@ namespace
 
                 DirectionToLocal<float>( oDirection, oShape.anAxes, anToward );
                 if ( oShape.nCurveSegment >= 0 )
-                    CurveFrame<float>( params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 ), oShape.nCurveAt, anAt, anToward, false, anTangent,
-                                       anNormal );
+                {
+                    float anPiece[ 16 ];
+
+                    CurvePiece( CurveOf( oShape ), oShape.nCurveSegment, anPiece );
+                    CurveFrame<float>( anPiece, oShape.nCurveAt, anAt, anToward, false, anTangent, anNormal );
+                }
                 else
                 {
                     float nLength = sqrtf( ( anToward[ 0 ] * anToward[ 0 ] ) + ( anToward[ 1 ] * anToward[ 1 ] ) + ( anToward[ 2 ] * anToward[ 2 ] ) );
@@ -708,14 +788,17 @@ namespace
                 }
                 if ( oShape.nCurveSegment >= 0 )
                 {
-                    const int *pnStrand = params.pCurveStrand + ( (size_t)oShape.nCurveSegment * 2 );
-                    float      anTangent[ 3 ];
-                    float      anNormal[ 3 ];
+                    const SCurveRecord &oCurve = CurveOf( oShape );
+                    float               anPiece[ 16 ];
+                    float               anTangent[ 3 ];
+                    float               anNormal[ 3 ];
+                    int                 nOfStrand;
+                    int                 nInStrand = CurveInStrand( oCurve, oShape.nCurveSegment, nOfStrand );
 
-                    CurveFrame<float>( params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 ), oShape.nCurveAt, anAt, (const float *)NULL, false,
-                                       anTangent, anNormal );
+                    CurvePiece( oCurve, oShape.nCurveSegment, anPiece );
+                    CurveFrame<float>( anPiece, oShape.nCurveAt, anAt, (const float *)NULL, false, anTangent, anNormal );
                     nU = CurveAround<float>( anTangent, anNormal );
-                    nV = ( (float)pnStrand[ 0 ] + oShape.nCurveAt ) / (float)pnStrand[ 1 ];
+                    nV = ( (float)nInStrand + oShape.nCurveAt ) / (float)nOfStrand;
                 }
             }
             else if ( IsLocal( oShape.nLocalKind, LOCAL_LATHE ) )
@@ -1508,16 +1591,17 @@ namespace
         if ( bStrand )
         {
                 // The strand's axis where the ray met it (CCurves::AxisAt).
-            const float *pnPoints = params.pCurvePoints + ( (size_t)oShape.nCurveSegment * 16 );
+            float        anPiece[ 16 ];
             float        anAt[ 3 ];
             float        anOn[ 4 ];
             float        anSlope[ 4 ];
             float        anTangent[ 3 ];
             float        anOutward[ 3 ];
 
+            CurvePiece( CurveOf( oShape ), oShape.nCurveSegment, anPiece );
             ToLocal<float>( oPoint, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-            CurveFrame<float>( pnPoints, oShape.nCurveAt, anAt, (const float *)NULL, false, anTangent, anOutward );
-            CurvePoint<float>( pnPoints, oShape.nCurveAt, anOn, anSlope );
+            CurveFrame<float>( anPiece, oShape.nCurveAt, anAt, (const float *)NULL, false, anTangent, anOutward );
+            CurvePoint<float>( anPiece, oShape.nCurveAt, anOn, anSlope );
             oAlong = FromLocalDirection<float>( oShape.anAxes, anTangent );
             oCenter = Add( Load3( oShape.anCenter ), FromLocalDirection<float>( oShape.anAxes, anOn ) );
             nRadius = anOn[ 3 ];
@@ -4402,7 +4486,12 @@ namespace
             oFiltered.nCurveSegment = oHit.nPatch;
             oFiltered.nCurveAt = oHit.nU;
             if ( params.nCurveRoots > 0 && oHit.nPatch >= 0 )
-                oFiltered.nCurveRoot = params.pCurveRoot[ oHit.nPatch ] + 1;
+            {
+                const SCurveRecord &oCurve = CurveOf( oFiltered );
+
+                if ( oCurve.nFirstRoot >= 0 )
+                    oFiltered.nCurveRoot = oCurve.nFirstRoot + ( ( oHit.nPatch - oCurve.nFirstSegment ) / ( oCurve.nPoints - 1 ) ) + 1;
+            }
             pShape = &oFiltered;
         }
         else if ( ( params.nMaterialKinds & ( 1 << MATERIAL_HAIR ) ) && ! bProbe )
@@ -5634,7 +5723,7 @@ extern "C" __global__ void __closesthit__curve( void )
     int   nSegment = (int)optixGetPrimitiveIndex();
 
     pHit->nT = optixGetRayTmax();
-    pHit->nShape = params.pCurveShape[ nSegment ];
+    pHit->nShape = params.pCurves[ CurveOfSegment( params.pCurves, params.nCurves, nSegment ) ].nShape;
     pHit->nTriangle = -1;
     pHit->nPatch = nSegment;
     pHit->nU = optixGetCurveParameter();
@@ -5643,16 +5732,21 @@ extern "C" __global__ void __closesthit__curve( void )
 
 extern "C" __global__ void __anyhit__curve( void )
 {
-    SHit         *pHit = HitOf();
-    int           nSegment = (int)optixGetPrimitiveIndex();
-    int           nShape = params.pCurveShape[ nSegment ];
-    const GShape &oShape = params.pShapes[ nShape ];
+    SHit               *pHit = HitOf();
+    int                 nSegment = (int)optixGetPrimitiveIndex();
+    const SCurveRecord &oCurve = params.pCurves[ CurveOfSegment( params.pCurves, params.nCurves, nSegment ) ];
+    int                 nShape = oCurve.nShape;
+    const GShape       &oShape = params.pShapes[ nShape ];
+    float               anPiece[ 16 ];
 
     if ( ! ThereAt( oShape, pHit->dTime ) || ( pHit->nOnlyShape >= 0 && nShape != pHit->nOnlyShape ) )
     {
         optixIgnoreIntersection();
         return;
     }
+    if ( oShape.anLocal[ 1 ] != 0.0f || nShape == pHit->nDenyShape )
+        CurvePiece( oCurve, nSegment, anPiece );
+
         // Light goes through a strand of hair (1.8; anLocal[ 1 ], CCurves'
         // m_bThrough): a ray meets it only on its way in, so one starting on
         // a strand leaves by its far side without meeting it.
@@ -5667,8 +5761,7 @@ extern "C" __global__ void __anyhit__curve( void )
         float  anOutward[ 3 ];
 
         ToLocal<float>( oAt, Load3( oShape.anCenter ), oShape.anAxes, anAt );
-        CurveFrame<float>( params.pCurvePoints + ( (size_t)nSegment * 16 ), optixGetCurveParameter(), anAt, (const float *)NULL, false, anTangent,
-                           anOutward );
+        CurveFrame<float>( anPiece, optixGetCurveParameter(), anAt, (const float *)NULL, false, anTangent, anOutward );
 
         V3 oOutward = FromLocalDirection<float>( oShape.anAxes, anOutward );
 
@@ -5687,7 +5780,7 @@ extern "C" __global__ void __anyhit__curve( void )
         float  nLength = sqrtf( ( oWay.x * oWay.x ) + ( oWay.y * oWay.y ) + ( oWay.z * oWay.z ) );
         float  nFloat = NUDGE * ( 1.0f + fabsf( oStart.x ) + fabsf( oStart.y ) + fabsf( oStart.z ) );
 
-        CurvePoint<float>( params.pCurvePoints + ( (size_t)nSegment * 16 ), optixGetCurveParameter(), anOn, anSlope );
+        CurvePoint<float>( anPiece, optixGetCurveParameter(), anOn, anSlope );
         if ( optixGetRayTmax() * nLength < fmaxf( 0.05f * anOn[ 3 ], nFloat ) )
         {
             optixIgnoreIntersection();
@@ -5701,9 +5794,10 @@ extern "C" __global__ void __anyhit__curve( void )
             // out of it: as far as the longest way across a straight tube of
             // the strand's width in the ray's direction, 16 radii at most.
         int nFrom = pHit->nDenyTriangle;
+        int nOfStrand;
 
         if ( oShape.anLocal[ 1 ] != 0.0f && nFrom >= 0 &&
-             nFrom - params.pCurveStrand[ nFrom * 2 ] == nSegment - params.pCurveStrand[ nSegment * 2 ] )
+             nFrom - CurveInStrand( oCurve, nFrom, nOfStrand ) == nSegment - CurveInStrand( oCurve, nSegment, nOfStrand ) )
         {
             float anTangent[ 3 ] = { anSlope[ 0 ], anSlope[ 1 ], anSlope[ 2 ] };
 

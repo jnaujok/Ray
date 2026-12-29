@@ -28,6 +28,9 @@ namespace RayGpu
         // (PathTracer.cu's SStack, SPending).
     const int STACK_FAR = 24;
     const int STACK_RAY_BYTES = 128;
+        // What a ray looks for: everything but the curves, or only them.
+    const int MASK_SOLID = 1;
+    const int MASK_CURVES = 2;
 
         // A shape (RaySnapshot::SShape).
         // A caustics photon and a cell of the photon map's table
@@ -340,12 +343,14 @@ namespace RayGpu
         const RayShared::SBezierNodeF *pBezierNodes;
         const int                    *pBezierOrder;
         const RayShared::SCurveRecord *pCurves;     // curves (1.8.1): their pieces' points in float, sixteen a piece, in
-        const float        *pCurvePoints;           // the shape's frame; each piece's place in its strand and the
-        const int          *pCurveStrand;           // strand's pieces, two a piece; and each piece's shape
-        const int          *pCurveShape;
-        const int          *pCurveRoot;             // fur with "coords": "skin" (1.8): each piece's hair's root, or -1, and
-        const float        *pCurveRoots;            // six floats a root (its place in texture space, u, v, whether it has them)
+        const float        *pCurvePoints;           // the shape's frame, and each piece's place in its strand and the
+        const int          *pCurveStrand;           // strand's pieces, two a piece; or (1.8.9) grown hairs' points, three
+        const float        *pCurveHairs;            // floats each, which their pieces are worked out from (CurvePiece)
+        const float        *pCurveRoots;            // fur with "coords": "skin" (1.8): six floats a hair (its root's place in
+        int                 nCurves;                // texture space, u, v, whether it has them)
         int                 nCurveRoots;
+        RayShared::TVec3<float> oCurveCenter;       // a ball about all the curves, and how far it reaches; 0: there are none
+        float               nCurveReach;
         const float        *pSpines;                // round tubes' middle lines, three floats a point
         const int          *pTriangleShape;
         const float        *pTriangleUVs;           // six a triangle
