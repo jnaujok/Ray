@@ -27,6 +27,7 @@
 #include "SharedShapes.h"
 #include "SharedMaterials.h"
 #include "SharedLights.h"
+#include "SharedRelief.h"
 #include "SharedTextures.h"
 #include "SharedEnvironment.h"
 #include "SharedHaze.h"
@@ -68,7 +69,8 @@ namespace
     enum { HAIR_MODEL = 0, HAIR_COLORED = 1, HAIR_TILT = 2, HAIR_INDEX = 3, HAIR_SHININESS = 4 };
     enum { LIGHT_POINT = 0, LIGHT_SPHERE = 1, LIGHT_RECTANGLE = 2, LIGHT_SUN = 3, LIGHT_SPOT = 4 };
     enum { TEXTURE_NOISE = 0, TEXTURE_MARBLE = 1, TEXTURE_WOOD = 2, TEXTURE_CELLS = 3, TEXTURE_CHECKER = 4, TEXTURE_IMAGE = 5, TEXTURE_FACE_COLORS = 6, TEXTURE_COMBINE = 7,
-           TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10 };
+           TEXTURE_CAUSTICS = 8, TEXTURE_CAVITY = 9, TEXTURE_LAYERS = 10, TEXTURE_BRICKS = 11, TEXTURE_STRATA = 12,
+           TEXTURE_BARK = 13 };
 
         // Whether a kind is the one asked about, false at once for one the
         // scene has none of: with the masks bound as constants
@@ -1069,6 +1071,20 @@ namespace
         return MipBilinear( oTexture, nLevel, nU, nV );
     }
 
+        // The patterns made for height (SharedRelief.h): bricks, layered rock
+        // and bark, apart from the shorter ones (CSolidTexture's kinds).
+    __device__ __noinline__ float ReliefPattern( const GTexture &oTexture, const unsigned char *anPermute, float nX, float nY, float nZ )
+    {
+        if ( IsTexture( oTexture.nKind, TEXTURE_BRICKS ) )
+            return BricksPattern<float>( anPermute, oTexture.nTurbulence, oTexture.anCavity, oTexture.nMode >> 1, oTexture.nMode & 1, nX, nY, nZ );
+        if ( IsTexture( oTexture.nKind, TEXTURE_STRATA ) )
+            return StrataPattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, oTexture.anCavity[ 0 ], Load3( oTexture.anAxis ),
+                                         oTexture.nMode, nX, nY, nZ );
+        if ( IsTexture( oTexture.nKind, TEXTURE_BARK ) )
+            return BarkPattern<float>( anPermute, oTexture.nTurbulence, oTexture.anCavity[ 0 ], oTexture.anCavity[ 1 ], Load3( oTexture.anAxis ), nX, nY, nZ );
+        return 0.0f;
+    }
+
         // A texture's color at a point of a shape: oAt in its texture
         // space, oPoint in the scene (CSolidTexture::ColorAt and the kinds'
         // patterns, CCheckerTexture::ColorAt).
@@ -1206,6 +1222,18 @@ namespace
             // Printed layers in the scene's space are found from the hit
             // point itself (CLayersTexture::ColorAt).
         V3                   oSolid = ( IsTexture( oTexture.nKind, TEXTURE_LAYERS ) && oTexture.nMode == 0 ) ? oPoint : oAt;
+
+            // Bricks on the surface: u along the wall and v up it
+            // (CBricksTexture::ColorAt).
+        if ( IsTexture( oTexture.nKind, TEXTURE_BRICKS ) && oTexture.bUV )
+        {
+            float nU;
+            float nV;
+
+            if ( SurfaceUV( oShape, nTriangle, oPoint, nU, nV ) )
+                oSolid = ( oTexture.nMode < 2 ) ? Vec3<float>( nV, nU, 0.0f ) : ( oTexture.nMode < 4 ) ? Vec3<float>( nU, nV, 0.0f ) : Vec3<float>( nU, 0.0f, nV );
+        }
+
         float                nX = ( oSolid.x - oTexture.anOrigin[ 0 ] ) / ( oTexture.nScale * oTexture.anStretch[ 0 ] );
         float                nY = ( oSolid.y - oTexture.anOrigin[ 1 ] ) / ( oTexture.nScale * oTexture.anStretch[ 1 ] );
         float                nZ = ( oSolid.z - oTexture.anOrigin[ 2 ] ) / ( oTexture.nScale * oTexture.anStretch[ 2 ] );
@@ -1221,6 +1249,8 @@ namespace
             nPattern = CellsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nMode, nX, nY, nZ );
         else if ( IsTexture( oTexture.nKind, TEXTURE_CAUSTICS ) )
             nPattern = CausticsPattern<float>( anPermute, oTexture.nTurbulence, oTexture.nLineWidth, oTexture.nMode, nX, nY, nZ );
+        else if ( oTexture.nKind >= TEXTURE_BRICKS && ( params.nTextureKinds >> TEXTURE_BRICKS ) )
+            nPattern = ReliefPattern( oTexture, anPermute, nX, nY, nZ );
         else
             nPattern = NoisePattern<float>( anPermute, oTexture.nOctaves, oTexture.nTurbulence, nX, nY, nZ );
         return Ramp<float>( params.pRampColors + oTexture.nFirstColor * 3, oTexture.nColors, nPattern );

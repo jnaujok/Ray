@@ -89,6 +89,9 @@ set(RAY_CORE_SOURCES
     core/src/BumpMap.cpp
     core/src/BoxSampler.cpp
     core/src/Camera.cpp
+    core/src/BarkTexture.cpp
+    core/src/BricksTexture.cpp
+    core/src/StrataTexture.cpp
     core/src/CausticsTexture.cpp
     core/src/CombineTexture.cpp
     core/src/DnsSd.cpp
@@ -325,7 +328,7 @@ endif()
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "3.2.0")
+set(RAY_RELEASE "3.3.0")
 if(RAY_BUILD_LIBRARY)
     set_target_properties(ray_core IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON

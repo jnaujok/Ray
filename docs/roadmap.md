@@ -1178,7 +1178,7 @@ model meant to be smoothed came in as its coarse cage.
   keep millions of them in memory: shared points kept once and nothing kept twice, which halved it and lost no
   speed. (Offsets from the coarse face, the first idea, would save more, but every ray would have to work the points out again.) A brute-force
   cut of a wall ran out of a 4 GB card long before the wall looked real.
-- **3.3: bark, rock and brick.** *S to M.* Textures made for height as well as color (brick courses,
+- **3.3: bark, rock and brick.** *Done. S to M.* Textures made for height as well as color (brick courses,
   cracked bark, layered rock), as presets whose color, roughness and displacement line up, and a
   showcase scene.
 

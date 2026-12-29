@@ -21,6 +21,12 @@
 *       is laid over the preset's material of that type, added if the    *
 *       preset has none, or taken out if it is null.                     *
 *                                                                        *
+*   "size" beside any preset makes all of its patterns that much larger.  *
+*   Those with a relief (brick, bark, rock) have a displacement too,     *
+*   which a mesh's "displacement" names in the same way; they also take  *
+*   "axis", "seed", "origin" and "solid", laid over every pattern at     *
+*   once, so the same ones given in both places keep them lined up.      *
+*                                                                        *
 *   Laying over means objects merge field by field and anything else is  *
 *   replaced. A scene saved again keeps the preset's name and only what  *
 *   was given beside it, as long as the result is still exactly that;    *
@@ -55,6 +61,7 @@ namespace RayPresets
         const char     *strDescription;
         const char     *strTexture;         // the texture, as JSON
         const char     *strMaterials;       // the finish, as a JSON array of materials; NULL for a texture only
+        const char     *strDisplacement;    // the heights that go with them, as a mesh's "displacement"; NULL if it is flat
     };
 
         /// Every preset, and how many there are.
@@ -71,6 +78,11 @@ namespace RayPresets
         /// (see above). A new array the caller owns; NULL, with
         /// RayJson::Fail, on an unknown preset or field.
     IASLib::CArrayNode     *ExpandMaterials( const IASLib::CJsonNode &oGiven );
+
+        /// The displacement one with a "preset" stands for, lined up with that
+        /// preset's materials. A new object the caller owns; NULL, with
+        /// RayJson::Fail, if there is no such preset or it is flat.
+    IASLib::CObjectNode    *ExpandDisplacement( const IASLib::CJsonNode &oGiven );
 
         /// Lays oOver over oBase: objects merge field by field, anything
         /// else replaces what was there.

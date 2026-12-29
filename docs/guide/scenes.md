@@ -234,6 +234,16 @@ a texture, and the bumps show in its outline and cast shadows. It needs plenty o
   "materials": [ { "type": "pbr", "color": "#D8D2C4", "roughness": 0.6 } ] }
 ```
 
+Brick, bark and rock are ready made. Name one twice, for the shape and for the materials:
+
+```json
+"subdivision": { "size": 2, "scheme": "linear" },
+"displacement": { "preset": "old-brick" }, "materials": [ { "preset": "old-brick" } ]
+```
+
+There are `red-brick`, `old-brick`, `cobblestone`, `fieldstone`, `oak-bark`, `pine-bark`, `layered-rock`, `rough-rock` and
+`cracked-earth`, in real sizes in meters. `"size": 2` in both places makes one twice as large.
+
 For something long or large, such as a wall, a street or a field, say how fine it should look in place of how often to cut it:
 `"subdivision": {"size": 2, "scheme": "linear"}` makes triangles about two pixels long, small near the camera and
 large far away. Build a long wall from several squarish faces.

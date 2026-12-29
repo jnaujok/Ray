@@ -81,7 +81,10 @@ namespace RaySnapshot
         TEXTURE_CAUSTICS = 8,       // the web of lines (2026-alpha-0.38.4.21): nMode its layers, nLineWidth its lines' width
         TEXTURE_CAVITY = 9,         // a mesh's hollows (2026-alpha-0.38.4.22): nCavityKey, anCavity; the ramp's surface, color and worn
                                     // colors; its children the surface's texture (bAdd & 1) and the noise (bAdd & 2)
-        TEXTURE_LAYERS = 10         // printed layers (2026-alpha-0.38.4.24): anAxis, nMode 1 in texture space (else the hit point's)
+        TEXTURE_LAYERS = 10,         // printed layers (2026-alpha-0.38.4.24): anAxis, nMode 1 in texture space (else the hit point's)
+        TEXTURE_BRICKS = 11,        // anCavity its numbers (CBricksTexture), nMode its axis twice and mode, bUV 1 on the surface
+        TEXTURE_STRATA = 12,        // anCavity[ 0 ] its edge, nMode its mode
+        TEXTURE_BARK = 13           // anCavity its length and furrow
     };
 
     enum ELight

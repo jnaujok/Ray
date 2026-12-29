@@ -78,6 +78,7 @@
 #include "FaceColorTexture.h"
 #include "Spectrum.h"
 #include "Maps.h"
+#include "Displacement.h"
 #include "Presets.h"
 #include "CellsTexture.h"
 #include "CausticsTexture.h"
@@ -13530,6 +13531,168 @@ static void DisplacementChecks( const char *strScenes )
     }
 }
 
+static std::unique_ptr<IASLib::CJsonNode> Parsed( const std::string &strText )
+{
+    return std::unique_ptr<IASLib::CJsonNode>( RayJson::Parse( strText ) );
+}
+
+    // The patterns made for height (bricks, strata, bark), and the presets
+    // whose color and heights are made of them.
+static void ReliefChecks( void )
+{
+    auto Texture = []( const std::string &strText )
+    {
+        std::unique_ptr<IASLib::CJsonNode> pNode( RayJson::Parse( strText ) );
+        std::unique_ptr<CTexture>          pRead( pNode ? CTexture::Read( *pNode ) : NULL );
+
+        return pRead;
+    };
+    auto Red = []( const CTexture *pOf, FLT nX, FLT nY, FLT nZ )
+    {
+        STexturePoint oAt;
+
+        oAt.oPoint = CVector( nX, nY, nZ );
+        oAt.nU = nX;
+        oAt.nV = nY;
+        oAt.bHasUV = TRUE;
+        oAt.bHasColor = FALSE;
+        return pOf ? (double)pOf->ColorAt( oAt ).GetR() : -1.0;
+    };
+
+        // Bricks 2 by 1 with joints of 0.2: the first course is y from 0 to
+        // 1.2, its first brick x from 0 to 2.2.
+    const std::string strWall = "{\"type\": \"bricks\", \"brick\": [2, 1], \"mortar\": 0.2, \"bevel\": 0.1, \"uneven\": 0";
+    std::unique_ptr<CTexture> pWall( Texture( strWall + "}" ) );
+    std::unique_ptr<CTexture> pOwn( Texture( strWall + ", \"mode\": \"bricks\"}" ) );
+    std::unique_ptr<CTexture> pFloor( Texture( strWall + ", \"axis\": \"z\"}" ) );
+    std::unique_ptr<CTexture> pFlat( Texture( strWall + ", \"solid\": false}" ) );
+
+    Check( pWall && pOwn && pFloor && pFlat, "bricks read" );
+    Check( Red( pWall.get(), 1.1, 0.6, 0.0 ) == 1.0 && Red( pWall.get(), 1.1, 0.05, 0.0 ) == 0.0 && Red( pWall.get(), 0.05, 0.6, 0.0 ) == 0.0,
+           "a brick stands out, and the mortar under and beside it doesn't" );
+    Check( Red( pWall.get(), 0.05, 1.8, 0.0 ) == 1.0 && Red( pWall.get(), 1.15, 1.8, 0.0 ) == 0.0, "the next course is moved on by half a brick" );
+    Check( Red( pWall.get(), 0.6, 0.6, 0.5 ) == Red( pWall.get(), 1.1, 0.6, 0.0 ) && Red( pWall.get(), 0.0, 0.6, 2.2 ) == 0.0,
+           "a course runs on around a corner" );
+    Check( Red( pFloor.get(), 1.1, 0.0, 0.6 ) == 1.0 && Red( pFloor.get(), 1.1, 0.0, 0.05 ) == 0.0, "courses can go across a floor" );
+    Check( Red( pFlat.get(), 1.1, 0.6, 0.77 ) == 1.0 && Red( pFlat.get(), 0.05, 0.6, 1.0 ) == 0.0, "or lie on the surface, along u and up v" );
+    Check( Red( pOwn.get(), 1.1, 0.05, 0.0 ) == 0.0 && Red( pOwn.get(), 1.1, 0.6, 0.0 ) >= 0.25 &&
+           Red( pOwn.get(), 0.6, 0.5, 0.0 ) == Red( pOwn.get(), 1.6, 0.8, 0.0 ) && Red( pOwn.get(), 1.1, 0.6, 0.0 ) != Red( pOwn.get(), 3.3, 0.6, 0.0 ),
+           "each brick has a number of its own, the same all over it" );
+
+        // The others are smooth, or a displacement would tear, and in range.
+    std::unique_ptr<CTexture> pBeds( Texture( "{\"type\": \"strata\", \"seed\": 4}" ) );
+    std::unique_ptr<CTexture> pStill( Texture( "{\"type\": \"strata\", \"seed\": 4, \"turbulence\": 0}" ) );
+    std::unique_ptr<CTexture> pBark( Texture( "{\"type\": \"bark\", \"seed\": 4, \"colors\": [[0,0,0],[1,1,1]]}" ) );
+    const CTexture           *apSmooth[] = { pWall.get(), pBeds.get(), pBark.get() };
+    bool                      bSmooth = true, bRange = true, bLevel = true;
+
+    for ( const CTexture *pOne : apSmooth )
+    {
+        double dLow = 2.0, dHigh = -1.0, dStep = 0.0, dLast = Red( pOne, -5.0, -7.0, 2.0 );
+
+        for ( int n = 1; n <= 20000; n++ )
+        {
+            double dAt = n * 0.0005, dNow = Red( pOne, -5.0 + dAt, -7.0 + ( 1.3 * dAt ), 2.0 - ( 0.4 * dAt ) );
+
+            dStep = (std::max)( dStep, fabs( dNow - dLast ) );
+            dLow = (std::min)( dLow, dNow );
+            dHigh = (std::max)( dHigh, dNow );
+            dLast = dNow;
+        }
+        bSmooth = bSmooth && dStep < 0.05;
+        bRange = bRange && dLow >= 0.0 && dLow < 0.25 && dHigh <= 1.0 && dHigh > 0.75;
+    }
+    for ( int n = 0; n < 50; n++ )
+        bLevel = bLevel && Red( pStill.get(), 0.31 * n, 0.2 * n, 0.0 ) == Red( pStill.get(), 7.0, 0.2 * n, -3.0 * n );
+    Check( bSmooth, "bricks, beds and bark have no sudden steps" );
+    Check( bRange, "and use the whole of 0 to 1 and no more" );
+    Check( bLevel, "beds that aren't folded are level" );
+
+        // The presets: read, line up, and are written by name.
+    int                         nCount, nRelief = 0;
+    const RayPresets::SPreset  *aoPresets = RayPresets::GetPresets( nCount );
+    bool                        bPush = true, bLarger = true, bNamed = true;
+
+    for ( int nIndex = 0; nIndex < nCount; nIndex++ )
+    {
+        if ( ! aoPresets[ nIndex ].strDisplacement )
+            continue;
+        nRelief++;
+
+        const std::string                  strName = std::string( "\"preset\": \"" ) + aoPresets[ nIndex ].strName + "\"";
+        std::unique_ptr<IASLib::CJsonNode> pOnce( RayJson::Parse( "{" + strName + "}" ) );
+        std::unique_ptr<IASLib::CJsonNode> pTwice( RayJson::Parse( "{" + strName + ", \"size\": 2, \"seed\": 8}" ) );
+        CDisplacement                      oOnce, oTwice, oAgain;
+        IASLib::CObjectNode                oSaved;
+
+        bPush = bPush && oOnce.FromJson( *pOnce ) && oTwice.FromJson( *pTwice );
+        oTwice.ToJson( oSaved );
+        bNamed = bNamed && RayJson::Write( oSaved ) == RayJson::Write( *pTwice ) && oAgain.FromJson( oSaved );
+
+        std::unique_ptr<IASLib::CObjectNode> pFull( RayPresets::ExpandDisplacement( *pOnce ) );
+        std::unique_ptr<IASLib::CObjectNode> pWide( RayPresets::ExpandDisplacement( *Parsed( "{" + strName + ", \"size\": 2}" ) ) );
+        std::unique_ptr<CTexture>            pSmall( pFull ? CTexture::Read( *pFull->get( "texture" ) ) : NULL );
+        std::unique_ptr<CTexture>            pLarge( pWide ? CTexture::Read( *pWide->get( "texture" ) ) : NULL );
+
+        bLarger = bLarger && pSmall && pLarge && Near( pWide->get( "depth" )->doubleValue(), 2.0 * pFull->get( "depth" )->doubleValue() );
+        for ( int n = 0; n < 40 && bLarger; n++ )
+            bLarger = Near( Red( pSmall.get(), 0.037 * n, 0.021 * n, 0.011 * n ), Red( pLarge.get(), 0.074 * n, 0.042 * n, 0.022 * n ) );
+        RayJson::ClearError();
+    }
+    Check( nRelief >= 9 && bPush, "every preset with a relief gives a displacement" );
+    Check( bLarger, "\"size\" makes a preset's patterns and its heights that much larger" );
+    Check( bNamed, "and it is written by its name" );
+    {
+        std::unique_ptr<CTexture>            pColor( Texture( "{\"preset\": \"red-brick\", \"size\": 3, \"seed\": 8}" ) );
+        std::unique_ptr<IASLib::CObjectNode> pPush( RayPresets::ExpandDisplacement( *Parsed( "{\"preset\": \"red-brick\", \"size\": 3, \"seed\": 8}" ) ) );
+        IASLib::CJsonNode                   *pParts = pPush ? pPush->get( "texture" )->get( "textures" ) : NULL;
+        std::unique_ptr<CTexture>            pHeight( pParts ? CTexture::Read( *pParts->get( 0 ) ) : NULL );
+        double                               dMortar = 0.52;
+        int                                  nLow = 0;
+        bool                                 bAlike = pColor && pHeight;
+
+        for ( int n = 0; n < 4000 && bAlike; n++ )
+        {
+            FLT  nX = 0.00137 * n, nY = 0.00071 * n;
+            bool bLow = Red( pHeight.get(), nX, nY, 0.0 ) == 0.0;
+
+            nLow += bLow ? 1 : 0;
+            bAlike = ( bLow == Near( Red( pColor.get(), nX, nY, 0.0 ), dMortar ) );
+        }
+        Check( bAlike && nLow > 100, "the mortar's color is where the heights are lowest, and nowhere else" );
+    }
+
+    struct SWrong { const char *strGiven, *strWhy, *strSays; };
+    static const SWrong aoWrong[] =
+    {
+        { "{\"type\": \"bricks\", \"brick\": [1, 0]}", "a brick has a length and a height", "[length, height]" },
+        { "{\"type\": \"bricks\", \"axis\": \"up\"}", "courses go up x, y or z", "axis must be" },
+        { "{\"type\": \"bricks\", \"mode\": \"stones\"}", "bricks have two modes", "\\\"height\\\" or \\\"bricks\\\"" },
+        { "{\"type\": \"bricks\", \"uneven\": 2}", "uneven is a share", "uneven must be" },
+        { "{\"type\": \"strata\", \"edge\": 0}", "a step takes some of a bed", "edge must be" },
+        { "{\"type\": \"bark\", \"length\": 0.5}", "bark is longer than it is wide", "length must be" },
+        { "{\"preset\": \"oak-bark\", \"size\": 0}", "a size is more than 0", "more than 0" },
+        { "{\"preset\": \"oak-bark\", \"solid\": false}", "only bricks lie on the surface", "no pattern that takes this" },
+    };
+
+    for ( const SWrong &oWrong : aoWrong )
+    {
+        std::unique_ptr<CTexture> pNone( Texture( oWrong.strGiven ) );
+        std::string               strSays( oWrong.strSays );
+
+        strSays.erase( std::remove( strSays.begin(), strSays.end(), '\\' ), strSays.end() );
+        Check( ! pNone && RayJson::GetError().find( strSays ) != std::string::npos, oWrong.strWhy );
+        RayJson::ClearError();
+    }
+    {
+        CDisplacement oFlat;
+
+        Check( ! oFlat.FromJson( *Parsed( "{\"preset\": \"oak\"}" ) ) && RayJson::GetError().find( "is flat" ) != std::string::npos,
+               "a preset without a relief can't push a surface out" );
+        RayJson::ClearError();
+    }
+}
+
 static void PoseChecks( const char *strScenes )
 {
     RayJson::CBaseDirectory oBase( strScenes );
@@ -14560,6 +14723,7 @@ int main( int argc, char **argv )
         PoseChecks( argv[ 2 ] );
         SubdivisionChecks( argv[ 2 ] );
         DisplacementChecks( argv[ 2 ] );
+        ReliefChecks();
         DetailChecks( argv[ 2 ] );
         SideDataChecks( argv[ 2 ] );
     }

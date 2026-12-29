@@ -394,6 +394,14 @@ Writes `scenes/detail_test.ray`, which shows surfaces cut as finely as the camer
 tools/make_detail_scene.py
 ```
 
+## `make_relief_scene.py`
+
+Writes `scenes/relief_test.ray`, which shows the presets with a relief: brick, bark and rock.
+
+```sh
+tools/make_relief_scene.py [size] [grid]
+```
+
 ## `make_displacement_scene.py`
 
 Writes `scenes/displacement_test.ray`, which shows meshes pushed out by textures (`displacement`): a boulder,

@@ -7,6 +7,9 @@
 #include "NoiseTexture.h"
 #include "WoodTexture.h"
 #include "LayersTexture.h"
+#include "BarkTexture.h"
+#include "BricksTexture.h"
+#include "StrataTexture.h"
 #include "FaceColorTexture.h"
 #include "CavityTexture.h"
 #include "CellsTexture.h"
@@ -29,6 +32,9 @@ namespace
     CTexture *CreateCavity( void ) { return new CCavityTexture; }
     CTexture *CreateCells( void )   { return new CCellsTexture; }
     CTexture *CreateCaustics( void ) { return new CCausticsTexture; }
+    CTexture *CreateBricks( void )  { return new CBricksTexture; }
+    CTexture *CreateStrata( void )  { return new CStrataTexture; }
+    CTexture *CreateBark( void )    { return new CBarkTexture; }
     CTexture *CreateCombine( void ) { return new CCombineTexture; }
 
         // Every texture that can be named in a scene.
@@ -43,6 +49,9 @@ namespace
         { "faceColors", "the colors a colored model file gives its faces",    CreateFaceColors },
         { "cells",   "solid cellular noise: flecks, spots or cell edges",     CreateCells },
         { "caustics", "the web of light that waves focus under water",        CreateCaustics },
+        { "bricks",  "courses of brick and mortar, as a height or a color",   CreateBricks },
+        { "strata",  "layered rock: uneven beds, folded, as a height or a color", CreateStrata },
+        { "bark",    "a tree's bark: long plates and deep furrows",          CreateBark },
         { "combine", "two or more textures multiplied or added together",     CreateCombine },
         { "cavity",  "another color in a mesh's grooves and hollows",         CreateCavity },
     };

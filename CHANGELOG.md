@@ -12,6 +12,21 @@ Every change that alters rendered output shows its before and after images here.
 
 ### Added
 
+- **Bark, rock and brick (3.3.0).** Nine ready-made surfaces whose color, roughness and heights are made of the same
+  patterns, so they line up: `red-brick`, `old-brick`, `cobblestone`, `fieldstone`, `oak-bark`, `pine-bark`,
+  `layered-rock`, `rough-rock` and `cracked-earth`. Name one in a mesh's `materials` and again in its `displacement`:
+  `{ "preset": "oak-bark" }`. They are in real sizes, in meters.
+  - `"size": 2` beside a preset makes all of it twice as large, its depth too. `seed`, `origin`, `axis` and
+    (for bricks) `solid` also apply to every pattern in it. `size` works with the older presets as well.
+  - Three new textures for heights and colors: **`bricks`** (courses that run on around a wall's corners, or follow a round
+    chimney), **`strata`** (uneven, folded beds of rock) and **`bark`** (long plates, deep furrows and
+    cracks across). On the CPU and the GPU.
+  - New: `scenes/relief_test.ray` (`tools/make_relief_scene.py`).
+
+  ![An old brick wall and a well, an oak and a pine, a cliff, a boulder and a stone wall, all from presets](docs/gallery/images/a3.3.0-relief.jpg)
+
+  ![The nine presets](docs/gallery/images/a3.3.0-presets.jpg)
+
 - **Detail where it shows (3.2.0).** A mesh's `"subdivision": {"size": 2}` cuts its surface by how it looks in the picture: no
   triangle edge longer than that many pixels, small ones up close and large ones far off. A long wall or a street
   no longer needs millions of triangles everywhere to look real where the camera is near it.
