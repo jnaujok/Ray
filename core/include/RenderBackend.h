@@ -11,7 +11,8 @@
 *                                                                        *
 *   RayDevice picks the backend: "cpu" (the default), "cuda", or "auto"  *
 *   (the GPU when the build has it, a device is there and the scene's    *
-*   snapshot carries everything it needs; else the CPU).                 *
+*   snapshot carries everything it needs; else the CPU). The names        *
+*   themselves are in DeviceNames.h.                                     *
 *                                                                        *
 * Copyright (c) 2026, Jeffrey R. Naujok                                  *
 *************************************************************************/
@@ -19,6 +20,7 @@
 #define __RENDERBACKEND_H__
 
 #include "Globals.h"
+#include "DeviceNames.h"
 #include "TileTracer.h"
 #include "RayCounts.h"
 
@@ -66,21 +68,6 @@ class CCpuBackend : public IRenderBackend
 
 namespace RayDevice
 {
-    enum EDevice
-    {
-        DEVICE_CPU = 0,
-        DEVICE_CUDA = 1,
-        DEVICE_AUTO = 2,
-        DEVICE_HYBRID = 3,      // the GPU as one tile engine beside CPU threads (2026-alpha-0.38.5.1)
-        DEVICE_FARM = 4         // other machines' standing engines (1.7.2): for CFrameRenderer and the editor, whose
-                                // task master it is; Parse and Choose don't take it
-    };
-
-        /// "cpu", "cuda", "auto" or "hybrid" into nDevice; FALSE for
-        /// anything else.
-    BOOL            Parse( const char *strName, int &nDevice );
-    const char     *Name( int nDevice );
-
         /// Makes a GPU backend: the CUDA module registers it when the build
         /// has one (RAY_CUDA).
     typedef IRenderBackend *( *FMakeBackend )( void );

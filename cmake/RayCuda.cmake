@@ -1,7 +1,7 @@
 # ---------------------------------------------------------------------------
 # The NVIDIA GPU backend (RAY_CUDA, 2026-alpha-0.38.2): the OptiX path tracer
 # (core/cuda/PathTracer.cu) compiled to PTX by nvcc and embedded in the
-# program, and its host code (core/cuda/CudaBackend.cpp) in ray_core, which
+# program, and its host code (core/cuda/CudaBackend.cpp) in ray_render, which
 # registers it with RayDevice. OptiX itself comes with the NVIDIA driver; its
 # headers are NVIDIA's optix-dev repository, fetched at a pinned tag, never
 # kept in this repository. RAY_OPTIX_INCLUDE points at a local copy instead.
@@ -58,7 +58,7 @@ add_custom_command(OUTPUT ${RAY_PTX_SOURCE}
     COMMENT "Embedding the PTX"
     VERBATIM)
 
-target_sources(ray_core PRIVATE core/cuda/CudaBackend.cpp ${RAY_PTX_SOURCE})
-target_include_directories(ray_core PRIVATE core/cuda ${RAY_OPTIX_INCLUDE})
-target_link_libraries(ray_core PUBLIC ${RAY_CUDART} ${CMAKE_DL_LIBS})
-target_compile_definitions(ray_core PUBLIC RAY_HAVE_CUDA=1)
+target_sources(ray_render PRIVATE core/cuda/CudaBackend.cpp ${RAY_PTX_SOURCE})
+target_include_directories(ray_render PRIVATE core/cuda ${RAY_OPTIX_INCLUDE})
+target_link_libraries(ray_render PUBLIC ${RAY_CUDART} ${CMAKE_DL_LIBS})
+target_compile_definitions(ray_render PUBLIC RAY_HAVE_CUDA=1)

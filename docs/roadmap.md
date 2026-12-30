@@ -1158,6 +1158,19 @@ walking.
   camera, hairs that push each other apart (`push`), and moving fur that meets other things that move.
   Its scenes go into the torture test with the 3.x features. Still open: a fur that meets another fur. *M.*
 
+## 3.3.2: a scene library Ray and Wave share
+
+Jeffrey, 2026-12-29: before snow, the part of Ray that reads and describes a scene becomes a library,
+`scene_core`, that Ray and Wave (his separate GPU path tracer) both link, so a new kind of scene is
+written once. No picture may change on the way.
+
+- **The line, drawn and kept by the build.** *Done in 3.3.2.* Two libraries, no files moved; device names
+  and the order a picture is finished in cut loose from the render driver; photons on the core's side.
+- **What a GPU can't trace, sorted.** Limits of Ray's own GPU backend move to a list it owns; things the
+  flattened scene can't describe stay refusals in the core, and it grows where Wave patches it today.
+- **Folders and Wave.** Once Wave matches Ray 3.3: the core in a folder of its own, and Wave linking it
+  without a patch. After 4.0 it gets its own repository.
+
 ## 3.0 to 3.5: displacement, subdivision surfaces and snow
 
 A bump map only tilts the normal: the outline stays smooth and nothing casts a shadow. A mesh is

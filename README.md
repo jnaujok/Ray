@@ -1205,7 +1205,7 @@ the suite about three times slower; use it for the debugger.
 
 GitHub Actions runs little by itself, to keep its cost down: a pull request that changes more than
 documentation gets one Linux build and the tests labelled `smoke` (every scene's round trip, the
-format and wire checks, the lint, image output, the editor's logic and the animation render;
+format and wire checks, the lints, image output, the editor's logic and the animation render;
 `RAY_CI_SMOKE` in `tests/CMakeLists.txt`). Run the full suite locally before every merge (`ctest
 --preset full`, and `asan-fast` when `core/` changes).
 
@@ -1371,7 +1371,7 @@ at its default exposure looks like `srgb` here: what it adds is the `--hdr` file
 
 | Path | Contents |
 |------|----------|
-| [`core/`](core) | The ray tracer: scene, objects, materials, serialization, task masters, TCP transport, and `RayCore`'s C interface (`RayCoreApi.h`) and frame renderer; `core/shared/` holds the header-only code the CPU and the GPU backend both compile (2026-alpha-0.38.1), and `core/cuda/` the GPU backend (CUDA and OptiX, 2026-alpha-0.38.2) |
+| [`core/`](core) | The ray tracer, built as two libraries: `scene_core` (what reads and describes a scene, traces a ray through it and finishes a picture; any renderer can link it) and `ray_render` (tiles, tasks, the farm and the choice of device), together `ray_core` (3.3.2). Scene, objects, materials, serialization, task masters, TCP transport, and `RayCore`'s C interface (`RayCoreApi.h`) and frame renderer; `core/shared/` holds the header-only code the CPU and the GPU backend both compile (2026-alpha-0.38.1), and `core/cuda/` the GPU backend (CUDA and OptiX, 2026-alpha-0.38.2) |
 | [`raythrower/`](raythrower) | Command-line master |
 | [`rayengine/`](rayengine) | Networked tracing task |
 | [`integrations/unreal/`](integrations/unreal) | The Ray Path Tracer plugin for Unreal Engine 5's Movie Render Queue (`RayRenderer/`), the script that stages RayCore into it, and its headless test |

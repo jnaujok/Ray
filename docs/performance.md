@@ -1156,7 +1156,7 @@ The camera's own rays still go through the lens one at a time, one for each samp
 
 ## The core as a shared library (2026-alpha-0.36.1)
 
-`RayCore` is linked from `ray_core`'s own objects, so building it compiles `ray_core` and IASLib
+`RayCore` is linked from `ray_core`'s objects, so building it compiles `ray_core` and IASLib
 position-independent (`-fPIC`) with hidden symbols, and the programs use those same objects. Hidden
 symbols keep calls inside the library direct (no lookup through the symbol table, no semantic
 interposition stopping inlining), and nothing reorders arithmetic. `tools/bench.py`, two runs each,

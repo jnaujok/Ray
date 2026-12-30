@@ -4,13 +4,19 @@
 
 add_executable(compare_images compare_images.cpp)
 
+# The scene library's own tests link scene_core alone, without Ray's render
+# driver: one of its files that used the driver would leave them unlinked.
 add_executable(format_test format_test.cpp)
-target_link_libraries(format_test PRIVATE ray_core)
+target_link_libraries(format_test PRIVATE scene_core)
 
-# The shared host/device code, the scene snapshot and the device choice
-# (2026-alpha-0.38.1), built with the host compiler: no GPU needed.
+# The shared host/device code and the scene snapshot (2026-alpha-0.38.1),
+# built with the host compiler: no GPU needed.
 add_executable(shared_test shared_test.cpp)
-target_link_libraries(shared_test PRIVATE ray_core)
+target_link_libraries(shared_test PRIVATE scene_core)
+
+# The render driver: the wire, the farm, tasks, and the device choice.
+add_executable(driver_test driver_test.cpp)
+target_link_libraries(driver_test PRIVATE ray_core)
 
 # RayCore, the core as a shared library, through its C interface only.
 if(RAY_BUILD_LIBRARY)
@@ -67,6 +73,7 @@ add_test(NAME ray_stream_format COMMAND format_test)
 # moving fur against what an elastic rod does. Not in GitHub's smoke set.
 add_test(NAME hair_checks COMMAND format_test --hair)
 add_test(NAME shared_code COMMAND shared_test ${PROJECT_SOURCE_DIR}/scenes)
+add_test(NAME wire_and_tasks COMMAND driver_test ${PROJECT_SOURCE_DIR}/scenes)
 
 # The GPU backend (RAY_CUDA): cornell_path on the GPU against the CPU, within
 # its tolerances (tools/gpu_check.py, tests/reference/gpu_tolerances.json).
@@ -86,6 +93,11 @@ endif()
 # the Windows build, on every platform.
 add_test(NAME lint_minmax
          COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/LintMinMax.cmake)
+
+# scene_core's files, and the headers they use, include nothing of ray_render's.
+add_test(NAME lint_core_line
+         COMMAND ${CMAKE_COMMAND} -DROOT=${PROJECT_SOURCE_DIR} "-DSOURCES=${SCENE_CORE_SOURCES}"
+                 "-DDRIVER=${RAY_RENDER_HEADERS}" -P ${CMAKE_CURRENT_SOURCE_DIR}/LintCoreLine.cmake)
 
 foreach(scene IN LISTS RAY_TEST_SCENES)
     set(scene_file "${PROJECT_SOURCE_DIR}/scenes/${scene}.ray")
@@ -186,7 +198,7 @@ add_test(NAME roundtrip_teapot_textured COMMAND format_test ${PROJECT_SOURCE_DIR
 add_test(NAME texture_checks COMMAND format_test --textures ${PROJECT_SOURCE_DIR}/scenes ${RENDER_DIR})
 # Engines that come and go: one quits after its first tile, another joins
 # during the trace; the image must still be exactly what threads make.
-add_test(NAME engine_churn COMMAND format_test --engines ${PROJECT_SOURCE_DIR}/scenes ${RENDER_DIR})
+add_test(NAME engine_churn COMMAND driver_test --engines ${PROJECT_SOURCE_DIR}/scenes ${RENDER_DIR})
 set_tests_properties(engine_churn PROPERTIES RESOURCE_LOCK ray_network TIMEOUT 120)
 
 # Cylinders, cones and boxes: open and capped, truncated, turned, textured
@@ -1211,7 +1223,9 @@ set_tests_properties(render_bounce_hemisphere render_glow render_hair render_fur
 set(RAY_CI_SMOKE
     ray_stream_format
     shared_code
+    wire_and_tasks
     lint_minmax
+    lint_core_line
     image_output
     editor_logic
     render_animation)
