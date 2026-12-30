@@ -10,6 +10,13 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A test of GPU and CPU threads sharing a picture no longer depends on timing.** Its scene is so small that on a busy
+  machine the CPU threads could finish it before the worker that stands in for the GPU had started, and
+  `ray_stream_format` failed. The picture was right each time. The threads' first tiles now wait for that worker.
+  Only the test changed, not Ray.
+
 ## [3.3.1] - 2026-12-29
 
 Everything since 1.8.7: the 2.x and 3.x series.

@@ -12006,6 +12006,42 @@ static void AnimationChecks( void )
     remove( strFresh0.c_str() );
 }
 
+    // A master whose CPU workers' first tiles wait for its GPU worker. The scene
+    // of HybridChecks is so small that on a busy machine two workers could
+    // trace all of it before the third had started. With no CUDA in the build
+    // they wait until the GPU worker has traced a tile (it is given its
+    // second), else until it is given one: it may find no GPU and be lost.
+class CGpuFirstMaster : public CThreadTaskMaster
+{
+    protected:
+        struct SHeld
+        {
+            int         nTask;
+            uint32_t    nTrace;
+            STile       oTile;
+        };
+        std::vector<SHeld>  m_aoHeld;
+        int                 m_nGpuGiven = 0;
+
+        virtual BOOL TileToTask( int nTask, uint32_t nTrace, const STile &oTile )
+        {
+            const int nNeeded = RayDevice::HasCuda() ? 1 : 2;
+
+            if ( ! TaskOnGpu( nTask ) && m_nGpuTasks > 0 && m_nGpuGiven < nNeeded )
+            {
+                m_aoHeld.push_back( { nTask, nTrace, oTile } );
+                return TRUE;
+            }
+            if ( TaskOnGpu( nTask ) && ++m_nGpuGiven == nNeeded )
+            {
+                for ( const SHeld &oHeld : m_aoHeld )
+                    CThreadTaskMaster::TileToTask( oHeld.nTask, oHeld.nTrace, oHeld.oTile );
+                m_aoHeld.clear();
+            }
+            return CThreadTaskMaster::TileToTask( nTask, nTrace, oTile );
+        }
+};
+
     // GPU and CPU tasks both (2026-alpha-0.38.5.1): the GPU task takes big
     // tiles without a patch surface, the CPU tasks split the rest to their
     // size and take a patch surface's tiles first. Without a GPU the "GPU"
@@ -12031,7 +12067,7 @@ static void HybridChecks( void )
     for ( int nRun = 0; nRun < 2; nRun++ )
     {
         CScene              oScene;
-        CThreadTaskMaster   oMaster;
+        CGpuFirstMaster     oMaster;
 
         Check( oScene.FromJson( strScene ) == 0, "the hybrid scene loads" );
         oScene.GetSettings().SetImageWidth( 96 );
