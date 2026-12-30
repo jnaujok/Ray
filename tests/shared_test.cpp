@@ -1,12 +1,12 @@
 /*************************************************************************
 *   shared_test                                                          *
 *                                                                        *
-*   The shared host/device code (core/shared/, 2026-alpha-0.38.1), the   *
-*   scene snapshot and the device choice, without a GPU: the float       *
-*   instances the GPU will use agree closely with the double ones the    *
-*   CPU uses, a scene the path tracer can carry flattens completely, one *
-*   it can't names what it can't, and asking for a GPU a build doesn't   *
-*   have fails cleanly.                                                  *
+*   The shared host/device code (core/shared/, 2026-alpha-0.38.1) and    *
+*   the scene snapshot, without a GPU: the float instances the GPU will  *
+*   use agree closely with the double ones the CPU uses, a scene the     *
+*   path tracer can carry flattens completely, and one it can't names    *
+*   what it can't. It links scene_core alone (driver_test checks the     *
+*   choice of device).                                                   *
 *                                                                        *
 *   shared_test <scenes directory>                                       *
 *                                                                        *
@@ -20,7 +20,6 @@
 #include "SharedMaterials.h"
 #include "SharedLights.h"
 #include "SceneSnapshot.h"
-#include "RenderBackend.h"
 #include "Scene.h"
 
 #include <math.h>
@@ -166,26 +165,6 @@ namespace
         oPanorama.PrepareToTrace();
         Check( ! oPanoramic.Build( oPanorama ) && ! oPanoramic.Unsupported().empty(), "a panorama's snapshot names what it can't carry" );
     }
-
-    void DeviceChecks( const std::string &strScenes )
-    {
-        int nDevice = -1;
-
-        Check( RayDevice::Parse( "cuda", nDevice ) && nDevice == RayDevice::DEVICE_CUDA, "\"cuda\" is a device" );
-        Check( ! RayDevice::Parse( "metal", nDevice ), "\"metal\" isn't" );
-
-        CScene      oScene;
-        std::string strWhy;
-
-        Check( oScene.Load( ( strScenes + "/cornell_path.ray" ).c_str() ) == 0, "cornell_path loads again" );
-        Check( RayDevice::Choose( RayDevice::DEVICE_CPU, oScene, strWhy ) == RayDevice::DEVICE_CPU, "cpu is the CPU" );
-        if ( ! RayDevice::HasCuda() )
-        {
-            Check( RayDevice::Choose( RayDevice::DEVICE_CUDA, oScene, strWhy ) == -1 && ! strWhy.empty(),
-                   "cuda without the backend fails, saying why" );
-            Check( RayDevice::Choose( RayDevice::DEVICE_AUTO, oScene, strWhy ) == RayDevice::DEVICE_CPU, "auto without it is the CPU" );
-        }
-    }
 }
 
 int main( int argc, char **argv )
@@ -197,7 +176,6 @@ int main( int argc, char **argv )
     }
     FloatAgrees();
     SnapshotChecks( argv[ 1 ] );
-    DeviceChecks( argv[ 1 ] );
     printf( "%d checks, %d failed\n", s_nChecks, s_nFailures );
     return ( s_nFailures == 0 ) ? 0 : 1;
 }

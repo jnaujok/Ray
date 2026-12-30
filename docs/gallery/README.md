@@ -61,7 +61,7 @@ in a browser, or through GitHub Pages).
 
 | Version | Releases | Dates |
 |---|---:|---|
-| [3.3](versions/3.3.md) | 2 | 2026-12-29 |
+| [3.3](versions/3.3.md) | 3 | 2026-12-29 |
 | [3.2](versions/3.2.md) | 1 | 2026-12-29 |
 | [3.1](versions/3.1.md) | 1 | 2026-12-29 |
 | [3.0](versions/3.0.md) | 1 | 2026-12-29 |

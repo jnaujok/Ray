@@ -8,6 +8,7 @@
 #include "TaskMaster.h"
 #include "LensFlare.h"
 #include "Passes.h"
+#include "PictureFinish.h"
 #include "Color.h"
 #include "Threading/Thread.h"
 #include "WireProtocol.h"
@@ -306,29 +307,16 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     m_nTilesTakenOver = 0;
     m_oRayCounts.Clear();
     m_strLastError.clear();
-        // A color model that works on the whole image (film) needs every
-        // pixel's linear color.
-    if ( oScene.GetCamera().GetColorModel().NeedsWholeImage() && ! oImageFile.KeepsLinear() )
-        oImageFile.KeepLinear();
-        // Bloom spreads light over the whole image once it is in, and the
-        // denoiser blurs it, guided by the passes: every pixel's color (and
-        // its passes) is kept until then.
-    const CBloom                    &oBloom = oScene.GetCamera().GetBloom();
-    const CDenoise                  &oDenoise = oScene.GetCamera().GetDenoise();
+        // What finishes the picture once it is in (CPictureFinish) may need
+        // every pixel's color, and its passes: they are kept until then.
     std::vector<FLT>                anWhole;
     std::vector<double>             anPasses;
 
-    if ( oDenoise.IsOn() )
-        oSettings.SetPasses( TRUE );
-    const CFilters                  &oFilters = oScene.GetCamera().GetFilters();
-
-    const CLens                    *pFlareLens = oScene.GetCamera().GetLens();
-    BOOL                            bFlare = ( pFlareLens && pFlareLens->GetFlare().bOn && ! oScene.GetCamera().IsPanorama() ) ? TRUE : FALSE;
-
+    CPictureFinish::Prepare( oScene, oImageFile );
     m_oFlareReport = CLensFlare::SReport();
-    if ( ( oBloom.IsOn() || oDenoise.IsOn() || oFilters.NeedsWholeImage() || bFlare ) && nWidth > 0 && nHeight > 0 )
+    if ( CPictureFinish::NeedsColors( oScene ) && nWidth > 0 && nHeight > 0 )
         anWhole.assign( (size_t)nWidth * (size_t)nHeight * 3, 0.0 );
-    if ( oDenoise.IsOn() && nWidth > 0 && nHeight > 0 )
+    if ( CPictureFinish::NeedsPasses( oScene ) && nWidth > 0 && nHeight > 0 )
         anPasses.assign( (size_t)nWidth * (size_t)nHeight * RayPasses::VALUES, 0.0 );
     if ( ( GetTaskCount() <= 0 ) || ( nWidth <= 0 ) || ( nHeight <= 0 ) )
     {
@@ -1054,32 +1042,8 @@ BOOL CTaskMaster::TraceScene( CScene &oScene, CImageFile &oImageFile )
     }
     if ( pCheckpoint )
         fclose( pCheckpoint );
-    if ( bRetVal && ! anWhole.empty() )
-    {
-            // Denoise, then spread the bright light, then write every pixel
-            // again.
-        if ( oDenoise.IsOn() )
-            oDenoise.Apply( anWhole, anPasses, nWidth, nHeight, oScene.GetCamera().GetExposure() );
-            // The lens's flare, traced from the lights onto the whole image.
-        if ( bFlare )
-            CLensFlare::Add( oScene, nWidth, nHeight, anWhole, &m_oFlareReport );
-            // Filters over the lens spread the light first, then the lens
-            // and film's own glow.
-        oFilters.Apply( anWhole, nWidth, nHeight );
-        if ( oBloom.IsOn() )
-            oBloom.Apply( anWhole, nWidth, nHeight );
-        for ( int nY = 0; nY < nHeight; nY++ )
-        {
-            for ( int nX = 0; nX < nWidth; nX++ )
-            {
-                size_t nPixel = ( ( (size_t)nY * (size_t)nWidth ) + (size_t)nX ) * 3;
-
-                oWriter.PutPixel( nX, nY, CColor( anWhole[ nPixel ], anWhole[ nPixel + 1 ], anWhole[ nPixel + 2 ] ) );
-            }
-        }
-    }
-    if ( bRetVal && oScene.GetCamera().GetColorModel().NeedsWholeImage() )
-        oScene.GetCamera().GetColorModel().Finish( oImageFile );
+    if ( bRetVal )
+        CPictureFinish::Finish( oScene, oImageFile, nWidth, nHeight, anWhole, anPasses, &m_oFlareReport );
         // The last pass is the finished image.
     if ( bRetVal && nProgressive > 0 && m_fnPass )
         m_fnPass( *this, 1 );

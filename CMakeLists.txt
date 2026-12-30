@@ -71,17 +71,28 @@ FetchContent_Declare(IASLib
 FetchContent_MakeAvailable(IASLib)
 
 # ---------------------------------------------------------------------------
-# Ray tracing core, shared by every program.
+# Ray's code in two parts, with a line between them:
 #
-# It is an OBJECT library on purpose: scene object and material classes
+#   scene_core   everything that reads and describes a scene, traces a ray
+#                through it and finishes a picture: loaders, shapes, materials,
+#                textures, lights, lenses, settings, photons, samplers, color
+#                models, the flattened scene (SceneSnapshot) and the math in
+#                core/shared. Any renderer can link it.
+#   ray_render   what drives Ray's own render: tiles, tasks, the farm and its
+#                wire, the choice of device, and the GPU backend (RAY_CUDA).
+#
+# scene_core uses nothing of ray_render's. Two things hold it to that: the
+# scene tests (format_test, shared_test) link scene_core alone, and
+# lint_core_line checks what its files include (RAY_RENDER_HEADERS below).
+# ray_core is the two together, what every program links.
+#
+# Both are OBJECT libraries on purpose: scene object and material classes
 # register themselves with static constructors (DYNAMIC_IMPLEMENTS), and a
 # static library would let the linker drop them.
 # ---------------------------------------------------------------------------
-set(RAY_CORE_SOURCES
+set(SCENE_CORE_SOURCES
     core/src/AdaptiveSampler.cpp
     core/src/SceneSnapshot.cpp
-    core/src/RenderBackend.cpp
-    core/src/ProcessPriority.cpp
     core/src/AmbientMaterial.cpp
     core/src/GlowMaterial.cpp
     core/src/HairMaterial.cpp
@@ -94,10 +105,6 @@ set(RAY_CORE_SOURCES
     core/src/StrataTexture.cpp
     core/src/CausticsTexture.cpp
     core/src/CombineTexture.cpp
-    core/src/DnsSd.cpp
-    core/src/Farm.cpp
-    core/src/FarmKey.cpp
-    core/src/SystemMemory.cpp
     core/src/ControlGroup.cpp
     core/src/CavityTexture.cpp
     core/src/CellsTexture.cpp
@@ -119,6 +126,7 @@ set(RAY_CORE_SOURCES
     core/src/ColorModel.cpp
     core/src/CornerSampler.cpp
     core/src/Cylinder.cpp
+    core/src/DeviceNames.cpp
     core/src/DiffuseMaterial.cpp
     core/src/FaceColorTexture.cpp
     core/src/GammaColorModel.cpp
@@ -155,6 +163,7 @@ set(RAY_CORE_SOURCES
     core/src/NoiseTexture.cpp
     core/src/Objects.cpp
     core/src/ObjectsArray.cpp
+    core/src/PictureFinish.cpp
     core/src/PixelAccumulator.cpp
     core/src/PixelSampler.cpp
     core/src/JpegImage.cpp
@@ -176,9 +185,7 @@ set(RAY_CORE_SOURCES
     core/src/ReinhardColorModel.cpp
     core/src/Scene.cpp
     core/src/SceneJson.cpp
-    core/src/SocketTaskMaster.cpp
     core/src/SolidTexture.cpp
-    core/src/SocketTaskSlave.cpp
     core/src/SubsurfaceMaterial.cpp
     core/src/SpecularMaterial.cpp
     core/src/Sphere.cpp
@@ -222,18 +229,50 @@ set(RAY_CORE_SOURCES
     core/src/SrgbColorModel.cpp
     core/src/StratifiedSampler.cpp
     core/src/Texture.cpp
+    core/src/Transform.cpp
+    core/src/TransparentMaterial.cpp
+    core/src/Triangle.cpp
+    core/src/Vector.cpp
+    core/src/WoodTexture.cpp
+    core/src/SimdLevel.cpp
+)
+
+set(RAY_RENDER_SOURCES
+    core/src/RenderBackend.cpp
+    core/src/ProcessPriority.cpp
+    core/src/DnsSd.cpp
+    core/src/Farm.cpp
+    core/src/FarmKey.cpp
+    core/src/SystemMemory.cpp
+    core/src/SocketTaskMaster.cpp
+    core/src/SocketTaskSlave.cpp
     core/src/TaskMaster.cpp
     core/src/TaskSlave.cpp
     core/src/ThreadTaskMaster.cpp
     core/src/TileTracer.cpp
     core/src/FrameRenderer.cpp
-    core/src/Transform.cpp
-    core/src/TransparentMaterial.cpp
-    core/src/Triangle.cpp
-    core/src/Vector.cpp
     core/src/WireProtocol.cpp
-    core/src/WoodTexture.cpp
-    core/src/SimdLevel.cpp
+)
+
+# Headers of ray_render, which no file of scene_core may include.
+set(RAY_RENDER_HEADERS
+    core/include/DnsSd.h
+    core/include/Farm.h
+    core/include/FarmKey.h
+    core/include/FrameRenderer.h
+    core/include/MsgTag.h
+    core/include/ProcessPriority.h
+    core/include/RayCoreApi.h
+    core/include/RenderBackend.h
+    core/include/SocketTaskMaster.h
+    core/include/SocketTaskSlave.h
+    core/include/SystemMemory.h
+    core/include/TaskMaster.h
+    core/include/TaskSlave.h
+    core/include/ThreadTaskMaster.h
+    core/include/TileTracer.h
+    core/include/WireProtocol.h
+    core/include/WorkQueue.h
 )
 
 # The lane kernels (2026-alpha-0.37.1): each source in core/src/simd/ built for
@@ -243,7 +282,7 @@ set(RAY_CORE_SOURCES
 set(RAY_SIMD_X86 OFF)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$" AND NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
     set(RAY_SIMD_X86 ON)
-    list(APPEND RAY_CORE_SOURCES
+    list(APPEND SCENE_CORE_SOURCES
         core/src/simd/LensKernel_sse2.cpp
         core/src/simd/LensKernel_avx2.cpp
         core/src/simd/LensKernel_avx512.cpp)
@@ -257,17 +296,26 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64|x64)$" AND NOT CMAKE_OSX
     endif()
 endif()
 
-add_library(ray_core OBJECT ${RAY_CORE_SOURCES})
-target_include_directories(ray_core PUBLIC core/include core/shared)
-target_include_directories(ray_core PRIVATE core/src/simd)
+add_library(scene_core OBJECT ${SCENE_CORE_SOURCES})
+target_include_directories(scene_core PUBLIC core/include core/shared)
+target_include_directories(scene_core PRIVATE core/src/simd)
 if(RAY_SIMD_X86)
-    target_compile_definitions(ray_core PRIVATE RAY_SIMD_KERNELS_X86=1)
+    target_compile_definitions(scene_core PRIVATE RAY_SIMD_KERNELS_X86=1)
 endif()
-target_link_libraries(ray_core PUBLIC IASLib::IASLib)
+target_link_libraries(scene_core PUBLIC IASLib::IASLib)
+
+add_library(ray_render OBJECT ${RAY_RENDER_SOURCES})
+target_link_libraries(ray_render PUBLIC scene_core)
 if(WIN32)
     # For Farm.cpp: the networks the machine is on.
-    target_link_libraries(ray_core PUBLIC iphlpapi)
+    target_link_libraries(ray_render PUBLIC iphlpapi)
 endif()
+
+# The two together. An object library's objects go only to what links it
+# directly, so they are handed on as sources.
+add_library(ray_core INTERFACE)
+target_link_libraries(ray_core INTERFACE scene_core ray_render)
+target_sources(ray_core INTERFACE $<TARGET_OBJECTS:scene_core> $<TARGET_OBJECTS:ray_render>)
 if(RAY_CUDA)
     include(cmake/RayCuda.cmake)
 endif()
@@ -301,8 +349,8 @@ if(RAY_OIDN)
     endif()
     find_package(OpenImageDenoise ${RAY_OIDN_VERSION} EXACT REQUIRED CONFIG PATHS "${oidn_SOURCE_DIR}" NO_DEFAULT_PATH
                  NO_CMAKE_FIND_ROOT_PATH)  # also when cross-compiling (osxcross)
-    target_link_libraries(ray_core PUBLIC OpenImageDenoise)
-    target_compile_definitions(ray_core PRIVATE RAY_HAVE_OIDN=1)
+    target_link_libraries(scene_core PUBLIC OpenImageDenoise)
+    target_compile_definitions(scene_core PRIVATE RAY_HAVE_OIDN=1)
     # The release's libraries, for the programs and RayCore to load beside
     # them (OpenImageDenoise, its core and its CPU device).
     if(WIN32)
@@ -313,28 +361,30 @@ if(RAY_OIDN)
     message(STATUS "Open Image Denoise ${RAY_OIDN_VERSION}: ${oidn_SOURCE_DIR}")
 endif()
 if(MSVC)
-    target_compile_definitions(ray_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
-    target_compile_options(ray_core PRIVATE /W3)
+    target_compile_definitions(scene_core PUBLIC _CRT_SECURE_NO_WARNINGS NOMINMAX)
+    target_compile_options(scene_core PRIVATE /W3)
+    target_compile_options(ray_render PRIVATE /W3)
 else()
-    target_compile_options(ray_core PRIVATE -Wall)
+    target_compile_options(scene_core PRIVATE -Wall)
+    target_compile_options(ray_render PRIVATE -Wall)
 endif()
 
 # ---------------------------------------------------------------------------
 # RayCore: the core as a shared library (libRayCore.so, libRayCore.dylib,
 # RayCore.dll), for programs that drive Ray themselves, such as Unreal
-# Engine's Movie Render Queue pass. It is made from ray_core's own objects,
+# Engine's Movie Render Queue pass. It is made from ray_core's objects,
 # so the classes that register themselves are all in it, and exports only the
 # C interface in core/include/RayCoreApi.h (IASLib goes inside it). The
 # objects are compiled position-independent with hidden symbols for it, which
 # changes no arithmetic: the programs' images stay byte for byte the same.
 # ---------------------------------------------------------------------------
-set(RAY_RELEASE "3.3.1")
+set(RAY_RELEASE "3.3.2")
 if(RAY_BUILD_LIBRARY)
-    set_target_properties(ray_core IASLib PROPERTIES
+    set_target_properties(scene_core ray_render IASLib PROPERTIES
         POSITION_INDEPENDENT_CODE ON
         CXX_VISIBILITY_PRESET hidden
         VISIBILITY_INLINES_HIDDEN ON)
-    add_library(RayCore SHARED $<TARGET_OBJECTS:ray_core> core/src/RayCoreApi.cpp)
+    add_library(RayCore SHARED $<TARGET_OBJECTS:scene_core> $<TARGET_OBJECTS:ray_render> core/src/RayCoreApi.cpp)
     target_include_directories(RayCore PUBLIC core/include core/shared)
     target_link_libraries(RayCore PRIVATE IASLib::IASLib)
     if(WIN32)

@@ -10,6 +10,22 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+### Changed
+
+- **Ray's code is in two parts (3.3.2), the first steps toward a scene library that Ray and Wave share.** Nothing it
+  renders changes: every picture is byte for byte 3.3.1's.
+  - **`scene_core`** reads and describes a scene, traces a ray through it and finishes a picture: loaders, shapes,
+    materials, lights, lenses, settings, photons, color models, the flattened scene and `core/shared`. **`ray_render`**
+    drives Ray's own render: tiles, tasks, the farm, the choice of device and the GPU backend. `ray_core` is the two
+    together, so programs link it as before. No files moved.
+  - **The line is kept by the build.** `format_test` and `shared_test` now link `scene_core` alone, and the new
+    `lint_core_line` test fails if one of its files includes one of `ray_render`'s headers. The checks that need the
+    render driver (the wire, the farm, tasks and engines, the choice of device) are in the new `driver_test`.
+  - **`CPictureFinish`** is new: the order a traced picture is finished in (denoiser, flare, filters, bloom, color
+    model), which was inside `CTaskMaster::TraceScene`, for any renderer to call.
+  - The devices' names moved from `RenderBackend.h` to `DeviceNames.h`, the only thing the scene side
+    needed from the render side to link.
+
 ### Fixed
 
 - **A test of GPU and CPU threads sharing a picture no longer depends on timing.** Its scene is so small that on a busy

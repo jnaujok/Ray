@@ -28,12 +28,19 @@ v3.0. It is made of three programs and a shared core:
 | `ray-editor`: cross-platform scene editor (wxWidgets) | `editor/` (`logic/` toolkit-free, `gui/` wxWidgets) | Windows, Linux, macOS |
 | Ray Path Tracer: the Unreal Engine 5 Movie Render Queue pass (a plugin linking RayCore) | `integrations/unreal/` | Windows, Linux, macOS |
 
-The core is the `ray_core` OBJECT library, used by the command-line programs and `ray-editor`.
-Keep it an OBJECT library: object and material classes register themselves from static
+The core is two OBJECT libraries with a line between them (3.3.2). **`scene_core`** is everything that
+reads and describes a scene, traces a ray through it and finishes a picture (loaders, shapes, materials,
+lights, lenses, settings, photons, samplers, color models, `SceneSnapshot`, `core/shared`); Wave, a
+separate renderer, is to link it too. **`ray_render`** drives Ray's own render (tiles, tasks, farm, wire,
+`RenderBackend`, `core/cuda`). `scene_core` must use nothing of `ray_render`'s: `lint_core_line` checks its
+includes, and `format_test` and `shared_test` link it alone. A new feature that describes a scene goes in
+`scene_core`; one that drives a render goes in `ray_render`, its header in `RAY_RENDER_HEADERS`. `ray_core`
+is the two together, used by the command-line programs and `ray-editor`.
+Keep both OBJECT libraries: object and material classes register themselves from static
 constructors, which a static library would let the linker drop. `RayCore` (`RAY_BUILD_LIBRARY`)
 is the same objects as a shared library for programs that drive Ray themselves (Unreal's Movie
 Render Queue pass); it exports only the C interface in `core/include/RayCoreApi.h` (bump
-`RAYCORE_API_VERSION` for any change to it), built on `CFrameRenderer`. With it on, `ray_core` and
+`RAYCORE_API_VERSION` for any change to it), built on `CFrameRenderer`. With it on, both and
 IASLib compile position-independent with hidden symbols. Update `RAY_RELEASE` in `CMakeLists.txt`
 each release (what `ray_version` returns). `RAY_OIDN` (off by default; on in `full.yml`'s Linux GCC and
 Windows jobs and when staging RayCore for Unreal) downloads Open Image Denoise's release binaries,
@@ -178,7 +185,7 @@ ctest --preset full             # every test
   floating-point arithmetic.
 - **The wire** (`WireProtocol.h`): the scene goes as SJSON; tiles and their pixels as fixed-layout
   big-endian numbers, the pixels as IEEE-754 doubles. Numbers must cross exactly, so networked
-  engines match threads byte for byte; the `network_*` tests, `engine_churn` and `format_test`'s
+  engines match threads byte for byte; the `network_*` tests, `engine_churn` and `driver_test`'s
   wire checks hold you to it. Bump `RAY_WIRE_VERSION` for any change.
 - **The work unit is a tile.** Tasks (threads or engines) pull tiles from the master's queue and
   trace them with `CTileTracer`, which runs the camera's sampler and lens for the tile, so camera
@@ -265,7 +272,8 @@ ctest --preset full             # every test
   between its own; edit the scripts, not the generated tables. New glasses go in the Sellmeier table
   in `core/src/Lens.cpp` (and the script's copy of it), checked against the catalogue's nd and vd. A color model that needs the whole
   image (grain, the spread of light) says so with `NeedsWholeImage` and does it in `Finish`, which
-  `CTaskMaster::TraceScene` calls once the image is traced.
+  `CPictureFinish` calls last. What is done to a finished picture, and in what order, is
+  `CPictureFinish`'s alone: `CTaskMaster::TraceScene` calls it once the image is traced.
 - **New material presets** go in the table in `core/src/Presets.cpp`: a texture as JSON and,
   unless it is a texture only, a finish (a JSON array of materials whose textures name the preset).
   Read and write textures with `CTexture::Read` and `CTexture::Write`, never `CTexture::Create`
@@ -306,7 +314,7 @@ ctest --preset full             # every test
   add a case with its tolerances to `tests/reference/gpu_tolerances.json` for each new thing the
   GPU renders. NVIDIA's OptiX headers are fetched, never committed. Use pico-dev's RTX 3050, not
   Eratosthenes' GPU, unless Jeffrey says so.
-- **Adding a source file:** add it to `RAY_CORE_SOURCES` in `CMakeLists.txt` (core), or to
+- **Adding a source file:** add it to `SCENE_CORE_SOURCES` or `RAY_RENDER_SOURCES` in `CMakeLists.txt` (core), or to
   `cmake/RayEditor.cmake` / `editor/CMakeLists.txt` (editor).
 - **Packaging:** `cmake/RayPackaging.cmake` installs everything in the `ray` component (so the
   packages leave out IASLib's and wxWidgets' own install rules) and configures CPack for `.deb`

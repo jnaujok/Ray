@@ -1,7 +1,7 @@
     #include "Globals.h"
 
 #include "RaySettings.h"
-#include "RenderBackend.h"
+#include "DeviceNames.h"
 #include "SceneJson.h"
 #include "Sampling.h"
 
