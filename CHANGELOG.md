@@ -10,8 +10,15 @@ Every change that alters rendered output shows its before and after images here.
 
 ## [Unreleased]
 
+## [3.3.1] - 2026-12-29
+
+Everything since 1.8.7: the 2.x and 3.x series.
+
 ### Added
 
+- **Ray 3.3 is a full release on GitHub**, with signed Windows installers and downloads for Linux, macOS and Unreal
+  Engine. Its notes (`docs/releases/3.3.md`) cover 2.x and 3.x. Like 1.8.7 it was built by `release.yml`'s steps on
+  Jeffrey's own computers, with the macOS programs cross-compiled on Linux.
 - **The torture test has the surfaces of 3.x (3.3.1).** `tools/add_surfaces_to_torture.py` puts them in: an old brick
   pillar at the right with a copper knob, cut smooth from a coarse cage, on its cap; at the left an oak stump with bark, wearing a
   mop of limp hair that pushes itself apart (`push`) at `"detail": "auto"`, with a blue ball that has swung into it; and in
